@@ -1,6 +1,54 @@
 import CryptoKit
 import Foundation
 
+/// Shared bounded wrapper for rebuildable project-cache payloads. Canonical
+/// project truth is deliberately not routed through this helper.
+nonisolated enum AISSProjectCacheCompression {
+    static let gzip = "gzip"
+
+    static func compressedPayload(_ payload: Data) -> Data? {
+        TaptionGzip.compressed(payload)
+    }
+
+    static func decodedPayload(
+        _ storedPayload: Data,
+        compression: String?,
+        maximumOutputByteCount: Int
+    ) -> Data? {
+        guard maximumOutputByteCount >= 0 else { return nil }
+        guard compression != nil else {
+            return storedPayload.count <= maximumOutputByteCount
+                ? storedPayload
+                : nil
+        }
+        guard compression == gzip,
+              storedPayload.count >= 18,
+              storedPayload[storedPayload.startIndex] == 0x1f,
+              storedPayload[storedPayload.startIndex + 1] == 0x8b,
+              declaredGzipOutputByteCount(storedPayload) <= maximumOutputByteCount,
+              let decoded = TaptionGzip.decompressed(storedPayload),
+              decoded.count <= maximumOutputByteCount else {
+            return nil
+        }
+        return decoded
+    }
+
+    static func isGzipFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let prefix = try? handle.read(upToCount: 2) else { return false }
+        return prefix == Data([0x1f, 0x8b])
+    }
+
+    private static func declaredGzipOutputByteCount(_ data: Data) -> Int {
+        let offset = data.endIndex - 4
+        return Int(data[offset])
+            | (Int(data[offset + 1]) << 8)
+            | (Int(data[offset + 2]) << 16)
+            | (Int(data[offset + 3]) << 24)
+    }
+}
+
 /// Persists the canonical source waveform peaks as a project asset so reopening a
 /// saved project restores the timeline waveform instantly instead of re-decoding
 /// the source. This is the fix for the owner's reported "saved project open
@@ -39,13 +87,16 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
 
     /// Format generation. Bumping it fails closed against every asset written by
     /// an earlier generation (legacy fallback) without needing a schema change.
-    static let saveGeneration = 1
+    static let legacySaveGeneration = 1
+    static let saveGeneration = 2
 
     /// Holds the full canonical source waveform — 30 minutes at 96 points/second
     /// is ~172,800 peaks, with headroom for multi-hour media. One shared
     /// persistence bound with the global peak disk cache, so both layers have the
     /// same worst-case 4.0 MiB payload. Encode and decode fail closed above it.
     static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
+    static let maximumDecodedPayloadByteCount =
+        maximumPeakCount * MemoryLayout<UInt32>.size + 64 * 1024
 
     struct Manifest: Codable, Equatable {
         let schema: String
@@ -53,6 +104,7 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
         let saveGeneration: Int
         let byteSize: Int
         let sha256: String
+        let compression: String?
         let canonicalMediaFingerprint: String
         let peakCount: Int
         let duration: TimeInterval
@@ -61,6 +113,7 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
             case schema
             case role
             case sha256
+            case compression
             case duration
             case saveGeneration = "save_generation"
             case byteSize = "byte_size"
@@ -113,13 +166,17 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
             return false
         }
 
-        let sha = hexDigest(payload)
+        guard let storedPayload = AISSProjectCacheCompression.compressedPayload(payload) else {
+            return false
+        }
+        let sha = hexDigest(storedPayload)
         let manifest = Manifest(
             schema: schema,
             role: role,
             saveGeneration: saveGeneration,
-            byteSize: payload.count,
+            byteSize: storedPayload.count,
             sha256: sha,
+            compression: AISSProjectCacheCompression.gzip,
             canonicalMediaFingerprint: canonicalMediaFingerprint,
             peakCount: peaks.count,
             duration: duration
@@ -140,12 +197,17 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
 
             // Temp stage → readback + size + hash + decode verify BEFORE the live
             // asset is touched, so a partial write can never replace a good asset.
-            try payload.write(to: assetTempURL)
+            try storedPayload.write(to: assetTempURL)
             let readback = try Data(contentsOf: assetTempURL)
-            guard readback.count == payload.count,
+            guard readback.count == storedPayload.count,
                   hexDigest(readback) == sha,
+                  let decodedPayload = AISSProjectCacheCompression.decodedPayload(
+                    readback,
+                    compression: AISSProjectCacheCompression.gzip,
+                    maximumOutputByteCount: maximumDecodedPayloadByteCount
+                  ),
                   WaveformPeakBinaryCodec.decode(
-                      readback,
+                      decodedPayload,
                       expectedKey: canonicalMediaFingerprint,
                       schema: schema,
                       maximumPeakCount: maximumPeakCount
@@ -199,8 +261,15 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
         guard manifest.schema == schema, manifest.role == role else {
             return .miss(reason: "manifest_mismatch")
         }
-        guard manifest.saveGeneration == saveGeneration else {
+        guard manifest.saveGeneration == legacySaveGeneration
+                || manifest.saveGeneration == saveGeneration else {
             return .miss(reason: "generation_mismatch")
+        }
+        let expectedCompression: String? = manifest.saveGeneration == saveGeneration
+            ? AISSProjectCacheCompression.gzip
+            : nil
+        guard manifest.compression == expectedCompression else {
+            return .miss(reason: "compression_mismatch")
         }
         guard !expectedFingerprint.isEmpty,
               manifest.canonicalMediaFingerprint == expectedFingerprint else {
@@ -212,8 +281,12 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
         guard payload.count == manifest.byteSize, hexDigest(payload) == manifest.sha256 else {
             return .miss(reason: "hash_mismatch")
         }
-        guard let result = WaveformPeakBinaryCodec.decode(
+        guard let decodedPayload = AISSProjectCacheCompression.decodedPayload(
             payload,
+            compression: expectedCompression,
+            maximumOutputByteCount: maximumDecodedPayloadByteCount
+        ), let result = WaveformPeakBinaryCodec.decode(
+            decodedPayload,
             expectedKey: expectedFingerprint,
             schema: schema,
             maximumPeakCount: maximumPeakCount

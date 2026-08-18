@@ -90,6 +90,10 @@ struct AISSProjectVADAssetStoreTests {
             resolvedCacheKey: key,
             projectURL: projectURL
         ))
+        let storedPayload = try Data(
+            contentsOf: AISSProjectVADAssetStore.assetURL(projectURL: projectURL)
+        )
+        #expect(storedPayload.prefix(2) == Data([0x1f, 0x8b]))
         #expect(
             try String(
                 contentsOf: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL),
@@ -103,5 +107,49 @@ struct AISSProjectVADAssetStoreTests {
         let restored = try #require(WaveformSpeechRegionCombinedDiskCache.load(for: key))
         #expect(restored.waveform == expected.waveform)
         #expect(restored.speech == expected.speech)
+    }
+
+    @Test func restoreAcceptsLegacyUncompressedVADProjectAsset() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
+        let projectURL = dir.appendingPathComponent("Legacy.fcpxml")
+        let key = "legacy-key-\(UUID().uuidString)"
+        let expected = AudioWaveformSpeechExtractionResult(
+            waveform: WaveformPeakResult(waveform: [0.2, 0.7], duration: 2),
+            speech: AudioSpeechRegionExtractionResult(
+                speechRanges: [WaveformSpeechRange(start: 0.25, end: 1.5)],
+                duration: 2,
+                detectorLabel: "legacy-detector",
+                detectorSource: "legacy-source",
+                provenance: AudioSpeechRegionExtractor.provenance(
+                    sensitivitySettings: .preset(level: 14),
+                    noiseSuppressionEnabled: true,
+                    fusionStrategy: .adaptiveHysteresisZCRV1,
+                    sourceFPS: 30
+                )
+            )
+        )
+        defer {
+            WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+        WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
+        let legacyPayload = try #require(
+            WaveformSpeechRegionCombinedDiskCache.payloadForTesting(for: key)
+        )
+        WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+        let assetURL = AISSProjectVADAssetStore.assetURL(projectURL: projectURL)
+        try FileManager.default.createDirectory(
+            at: assetURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try legacyPayload.write(to: assetURL)
+        try Data(key.utf8).write(
+            to: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL)
+        )
+
+        #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL))
+        #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key)?.waveform == expected.waveform)
     }
 }

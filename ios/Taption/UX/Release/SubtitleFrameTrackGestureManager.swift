@@ -342,6 +342,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     /// Keep that consumed distance in frame space and add it to every later
     /// gesture sample, so the preview cannot snap back to the raw touch delta.
     var wholeSegmentMoveAutoScrollFrameDelta = 0
+    /// Content-space distance consumed by the edge-scroll clock since gesture
+    /// begin. Fixed-center navigation can advance before SwiftUI refreshes the
+    /// gesture closure's layout snapshot, so frame compensation is derived
+    /// from the part of this distance that the latest finger sample has not
+    /// reflected yet.
+    var wholeSegmentMoveAutoScrollContentOffsetDelta: CGFloat = 0
     var latestSegmentMoveGestureTargetStartFrame: Int?
     @Published var activeSegmentMoveDragScreenX: CGFloat?
     var segmentMoveInitialDragScreenX: CGFloat?
@@ -349,6 +355,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveGrabOffsetFrames: Int?
     var segmentMoveFingerContentWidth: CGFloat?
     var segmentMoveInitialContentOffsetX: CGFloat?
+    var segmentMoveLatestFingerContentOffsetX: CGFloat?
     var segmentMoveUsesFingerAnchoredGeometry = false
     /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:

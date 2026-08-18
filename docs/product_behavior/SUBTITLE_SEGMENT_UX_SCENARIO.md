@@ -65,7 +65,7 @@ During a gesture:
   save mutation.
 - while a body Reorder finger with real horizontal movement is at or inside the
   left `0...20%` or right `80...100%` band of the currently visible viewport,
-  the viewport scrolls continuously at a fixed `720 pt/s` toward that edge.
+  the viewport scrolls continuously at a fixed `360 pt/s` toward that edge.
   Holding without movement never starts the clock. Leaving the band, releasing
   or cancelling stops the clock immediately.
   Clip movement does not inherit this subtitle-specific speed contract.
@@ -333,7 +333,7 @@ Prove on the current representative project that:
 - holding a body without horizontal movement never starts edge scrolling;
 - after real horizontal movement, holding in the left `0...20%` or right
   `80...100%` band of the current viewport scrolls continuously at fixed
-  `720 pt/s`; leaving the band, release, cancel and app deactivation stop
+  `360 pt/s`; leaving the band, release, cancel and app deactivation stop
   scrolling immediately;
 - reorder cancellation restores the complete canonical order in the same
   callback, and release exposes the committed order before returning while the

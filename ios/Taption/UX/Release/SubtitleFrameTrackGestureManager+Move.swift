@@ -1247,7 +1247,25 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames
             )
         guard frameDelta != 0 else { return }
-        wholeSegmentMoveAutoScrollFrameDelta += frameDelta
+        let accumulatedContentOffsetDelta =
+            wholeSegmentMoveAutoScrollContentOffsetDelta
+            + consumedContentOffsetDelta
+        guard accumulatedContentOffsetDelta.isFinite else { return }
+        wholeSegmentMoveAutoScrollContentOffsetDelta =
+            accumulatedContentOffsetDelta
+        if segmentMoveUsesFingerAnchoredGeometry {
+            refreshFingerAnchoredAutoScrollFrameDelta(
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            )
+        } else {
+            let (accumulatedFrameDelta, overflow) =
+                wholeSegmentMoveAutoScrollFrameDelta
+                .addingReportingOverflow(frameDelta)
+            wholeSegmentMoveAutoScrollFrameDelta = overflow
+                ? (frameDelta >= 0 ? Int.max : Int.min)
+                : accumulatedFrameDelta
+        }
 
         if let segmentID = dragSegmentID(from: activeSegmentMoveDragKey),
            let rawTargetStartFrame = latestSegmentMoveGestureTargetStartFrame {
@@ -1280,8 +1298,54 @@ extension SubtitleFrameTrackGestureManager {
 
     func resetWholeSegmentMoveAutoScrollState() {
         wholeSegmentMoveAutoScrollFrameDelta = 0
+        wholeSegmentMoveAutoScrollContentOffsetDelta = 0
         latestSegmentMoveGestureTargetStartFrame = nil
         latestSelectionMoveGestureTargetStartFrame = nil
+    }
+
+    func refreshFingerAnchoredAutoScrollFrameDelta(
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) {
+        guard segmentMoveUsesFingerAnchoredGeometry,
+              let initialContentOffsetX =
+                segmentMoveInitialContentOffsetX,
+              let latestFingerContentOffsetX =
+                segmentMoveLatestFingerContentOffsetX else {
+            return
+        }
+        let reflectedContentOffsetDelta =
+            latestFingerContentOffsetX - initialContentOffsetX
+        let consumedContentOffsetDelta =
+            wholeSegmentMoveAutoScrollContentOffsetDelta
+        guard reflectedContentOffsetDelta.isFinite,
+              consumedContentOffsetDelta.isFinite else {
+            return
+        }
+        let boundedReflectedContentOffsetDelta: CGFloat
+        if consumedContentOffsetDelta > 0 {
+            boundedReflectedContentOffsetDelta = min(
+                consumedContentOffsetDelta,
+                max(0, reflectedContentOffsetDelta)
+            )
+        } else if consumedContentOffsetDelta < 0 {
+            boundedReflectedContentOffsetDelta = max(
+                consumedContentOffsetDelta,
+                min(0, reflectedContentOffsetDelta)
+            )
+        } else {
+            boundedReflectedContentOffsetDelta = 0
+        }
+        let unreflectedContentOffsetDelta =
+            consumedContentOffsetDelta
+            - boundedReflectedContentOffsetDelta
+        wholeSegmentMoveAutoScrollFrameDelta =
+            TimelineDragEdgeAutoScrollPolicy
+            .frameDeltaForConsumedContentOffset(
+                unreflectedContentOffsetDelta,
+                contentWidth: contentWidth,
+                totalFrames: totalFrames
+            )
     }
 
     func segmentStartAnchorFrame(

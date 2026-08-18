@@ -44,9 +44,11 @@ struct AISSProjectWaveformPeakAssetStoreTests {
         #expect(manifest.schema == AISSProjectWaveformPeakAssetStore.schema)
         #expect(manifest.role == AISSProjectWaveformPeakAssetStore.role)
         #expect(manifest.saveGeneration == AISSProjectWaveformPeakAssetStore.saveGeneration)
+        #expect(manifest.compression == AISSProjectCacheCompression.gzip)
         #expect(manifest.canonicalMediaFingerprint == fingerprint)
         #expect(manifest.peakCount == peaks.count)
         let payload = try Data(contentsOf: AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL))
+        #expect(payload.prefix(2) == Data([0x1f, 0x8b]))
         #expect(manifest.byteSize == payload.count)
         #expect(manifest.sha256 == SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined())
 
@@ -98,6 +100,7 @@ struct AISSProjectWaveformPeakAssetStoreTests {
             saveGeneration: manifest.saveGeneration + 1,
             byteSize: manifest.byteSize,
             sha256: manifest.sha256,
+            compression: manifest.compression,
             canonicalMediaFingerprint: manifest.canonicalMediaFingerprint,
             peakCount: manifest.peakCount,
             duration: manifest.duration
@@ -107,6 +110,44 @@ struct AISSProjectWaveformPeakAssetStoreTests {
         #expect(AISSProjectWaveformPeakAssetStore.restore(
             projectURL: projectURL, expectedFingerprint: fingerprint
         ) == .miss(reason: "generation_mismatch"))
+    }
+
+    @Test func restoreAcceptsLegacyUncompressedGenerationOneAsset() throws {
+        let projectURL = try makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let fingerprint = "legacy-identity"
+        let peaks: [Float] = [0.1, 0.2, 0.3]
+        let payload = try #require(WaveformPeakBinaryCodec.encode(
+            WaveformPeakResult(waveform: peaks, duration: 3),
+            key: fingerprint,
+            schema: AISSProjectWaveformPeakAssetStore.schema,
+            maximumPeakCount: AISSProjectWaveformPeakAssetStore.maximumPeakCount
+        ))
+        let assetURL = AISSProjectWaveformPeakAssetStore.assetURL(projectURL: projectURL)
+        try FileManager.default.createDirectory(
+            at: assetURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try payload.write(to: assetURL)
+        let manifest = AISSProjectWaveformPeakAssetStore.Manifest(
+            schema: AISSProjectWaveformPeakAssetStore.schema,
+            role: AISSProjectWaveformPeakAssetStore.role,
+            saveGeneration: AISSProjectWaveformPeakAssetStore.legacySaveGeneration,
+            byteSize: payload.count,
+            sha256: SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined(),
+            compression: nil,
+            canonicalMediaFingerprint: fingerprint,
+            peakCount: peaks.count,
+            duration: 3
+        )
+        try JSONEncoder().encode(manifest).write(
+            to: AISSProjectWaveformPeakAssetStore.manifestURL(projectURL: projectURL)
+        )
+
+        #expect(AISSProjectWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            expectedFingerprint: fingerprint
+        ) == .restored(WaveformPeakResult(waveform: peaks, duration: 3)))
     }
 
     @Test func restoreFailsClosedOnCorruptPayloadHashMismatch() throws {

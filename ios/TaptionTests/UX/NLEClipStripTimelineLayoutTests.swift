@@ -1192,7 +1192,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(trackSource.contains("consumeWholeSegmentMoveAutoScroll("))
         #expect(trackSource.contains("dragScreenX: gestureManager.activeSegmentMoveDragScreenX"))
         #expect(trackSource.contains("? .edgeProximity\n                        : .constantMaximum"))
-        #expect(managerSource.contains("wholeSegmentMoveAutoScrollFrameDelta += frameDelta"))
+        #expect(trackSource.contains("SubtitleSegmentMoveEdgeAutoScrollPolicy\n                            .maximumVelocity"))
+        #expect(managerSource.contains("wholeSegmentMoveAutoScrollContentOffsetDelta"))
+        #expect(managerSource.contains("refreshFingerAnchoredAutoScrollFrameDelta("))
         #expect(managerSource.contains("targetStartFrame + wholeSegmentMoveAutoScrollFrameDelta"))
         #expect(managerSource.contains("latestSegmentMoveGestureTargetStartFrame"))
         #expect(managerSource.contains("latestSelectionMoveGestureTargetStartFrame"))
@@ -2449,6 +2451,15 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(editorCanvasSource.contains(
             "let timelineSnapshot = model.subtitleTimingPreviewTimelineCache"
+        ))
+        #expect(editorCanvasSource.contains(
+            "let subtitlePresentationRevision ="
+        ))
+        #expect(editorCanvasSource.contains(
+            "model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint"
+        ))
+        #expect(editorCanvasSource.contains(
+            "subtitleSourceRevision: subtitlePresentationRevision"
         ))
         #expect(editorCanvasSource.contains(
             "?? model.nleClipTransitionResizePreviewTimelineCache"

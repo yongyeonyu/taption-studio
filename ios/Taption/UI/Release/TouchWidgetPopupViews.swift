@@ -1227,6 +1227,8 @@ struct SubtitleTimeEditPopupView: View {
                 frameFieldChanged(edge: .end)
             }
         }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
     }
 
     @ViewBuilder
@@ -1354,6 +1356,11 @@ struct SubtitleTimeEditPopupView: View {
             )
         }
         displayFormat = nextFormat
+        // Mode conversion rewrites the backing fields programmatically. Their
+        // onChange handlers are gated by the previous mode during this update,
+        // so publish the converted draft explicitly for the retained segment
+        // surfaces before the next user input.
+        publishPreview()
     }
 
     private func frameEditRow(

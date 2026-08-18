@@ -5009,6 +5009,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                         SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
                             viewportWidth: layout.viewportWidth
                         ),
+                    maximumVelocity:
+                        SubtitleSegmentMoveEdgeAutoScrollPolicy
+                            .maximumVelocity,
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
                         gestureManager.consumeWholeSegmentMoveAutoScroll(

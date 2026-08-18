@@ -91,6 +91,22 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(overlaySource.contains("SubtitleTimeEditPopupView("))
     }
 
+    @Test func subtitleTimeFormatSwitchPublishesConvertedPreviewImmediately() throws {
+        let popupSource = try sourceFile("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let switchSource = try sourceSlice(
+            popupSource,
+            from: "private func switchDisplayFormat(",
+            to: "private func frameEditRow("
+        )
+
+        #expect(switchSource.contains("displayFormat = nextFormat"))
+        #expect(switchSource.contains("publishPreview()"))
+        #expect(
+            switchSource.range(of: "displayFormat = nextFormat")!.lowerBound
+                < switchSource.range(of: "publishPreview()")!.lowerBound
+        )
+    }
+
     @Test func subtitleTimePopupUsesThePreviousCenteredLayout() throws {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let overlaySource = try sourceSlice(
@@ -98,10 +114,16 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
             from: "if let draft = pendingSubtitleTimeEditDraft {",
             to: "if let speakerSavePrompt = subtitleSpeakerSavePrompt {"
         )
+        let popupViewSource = try sourceFile("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let popupBodySource = try sourceSlice(
+            popupViewSource,
+            from: "struct SubtitleTimeEditPopupView: View {",
+            to: "@ViewBuilder\n    private var timeEditorRows: some View {"
+        )
 
         #expect(overlaySource.contains("ZStack {"))
-        #expect(overlaySource.contains(".padding(.horizontal, 24)"))
-        #expect(overlaySource.contains(".padding(.vertical, 18)"))
+        #expect(popupBodySource.contains(".padding(.horizontal, 24)"))
+        #expect(popupBodySource.contains(".padding(.vertical, 18)"))
         #expect(!overlaySource.contains("touchWidgetTrackpadInteractionFrame"))
         #expect(!overlaySource.contains("trackpadFrame.midY"))
     }

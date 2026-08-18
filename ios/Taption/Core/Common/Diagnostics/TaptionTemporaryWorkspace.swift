@@ -254,6 +254,29 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static let previewProxyCacheFolderName = "TaptionPreviewProxies"
     nonisolated static let encodedMediaStagingFolderName = ".TaptionEncodedMediaStaging"
     nonisolated static let previewProxyStagingFolderName = ".TaptionPreviewProxyStaging"
+    /// Rebuildable app caches that predate the managed media-cache namespace.
+    /// They still live directly under Library/Caches and must participate in
+    /// both the Settings usage total and an explicit Clear Cache transaction.
+    nonisolated static let recreatableCacheFolderNames = [
+        "TaptionWaveformPeakCache",
+        "TaptionWaveformSpeechRegionCache",
+        "TaptionWaveformSpeechRegionCombinedCache",
+        "TaptionUILanguageCache",
+        "TaptionHelpTranslationCache"
+    ]
+    /// Older export/import owners write crash-safe scratch directories directly
+    /// under tmp instead of TaptionTemporaryWorkspace. Successful flows remove
+    /// them; anything still present when the owner explicitly clears cache is
+    /// disposable staging, never project or recovery truth.
+    nonisolated static let temporaryArtifactFolderNames = [
+        "TaptionProjectExports",
+        "TaptionProjectImports",
+        "TaptionLumaExports",
+        "TaptionProjectCacheRestore"
+    ]
+    nonisolated static let temporaryArtifactFolderPrefixes = [
+        "TaptionFinalCutExport-"
+    ]
     nonisolated static let developerCoverageProfileExtension = "profraw"
     nonisolated static let developerCoverageProfileStaleAge: TimeInterval = 3_600
 
@@ -319,6 +342,45 @@ enum TaptionManagedCacheWorkspace {
         ]
     }
 
+    nonisolated static func recreatableCacheDirectories(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> [URL] {
+        let root = resolvedCachesDirectory(
+            fileManager: fileManager,
+            override: cachesDirectoryURL
+        )
+        return recreatableCacheFolderNames.map {
+            root.appendingPathComponent($0, isDirectory: true)
+        }
+    }
+
+    nonisolated static func temporaryArtifactDirectories(
+        fileManager: FileManager = .default,
+        temporaryDirectoryURL: URL? = nil
+    ) -> [URL] {
+        let root = temporaryDirectoryURL ?? fileManager.temporaryDirectory
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return entries.filter { entry in
+            let name = entry.lastPathComponent
+            let matches = temporaryArtifactFolderNames.contains(name)
+                || temporaryArtifactFolderPrefixes.contains(where: name.hasPrefix)
+            guard matches,
+                  let values = try? entry.resourceValues(
+                    forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+                  ) else {
+                return false
+            }
+            return values.isDirectory == true && values.isSymbolicLink != true
+        }
+    }
+
     nonisolated static func usage(
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
@@ -379,6 +441,18 @@ enum TaptionManagedCacheWorkspace {
         ) {
             total = total.adding(directoryUsage(directory, fileManager: fileManager))
         }
+        for directory in recreatableCacheDirectories(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ) {
+            total = total.adding(directoryUsage(directory, fileManager: fileManager))
+        }
+        for directory in temporaryArtifactDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        ) {
+            total = total.adding(directoryUsage(directory, fileManager: fileManager))
+        }
         for directory in staleDeveloperCoverageProfileDirectories(
             fileManager: fileManager,
             temporaryDirectoryURL: temporaryDirectoryURL,
@@ -408,6 +482,12 @@ enum TaptionManagedCacheWorkspace {
         ] + automationDocumentDirectories(
             fileManager: fileManager,
             documentsDirectoryURL: documentsDirectoryURL
+        ) + recreatableCacheDirectories(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ) + temporaryArtifactDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL
         ) + staleDeveloperCoverageProfileDirectories(
             fileManager: fileManager,
             temporaryDirectoryURL: temporaryDirectoryURL,

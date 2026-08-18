@@ -82,27 +82,34 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
 
         #expect(threshold == 20)
+        #expect(SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity == 360)
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 0,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
-            ) == 720
+            ) == 360
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 20,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
-            ) == 720
+            ) == 360
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 20.01,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
             ) == 0
         )
@@ -111,6 +118,8 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
                 dragScreenX: 79.99,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
             ) == 0
         )
@@ -119,16 +128,20 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
                 dragScreenX: 80,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
-            ) == -720
+            ) == -360
         )
         #expect(
             TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 100,
                 viewportWidth: viewportWidth,
                 edgeThreshold: threshold,
+                maximumVelocity:
+                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
                 speedMode: .constantMaximum
-            ) == -720
+            ) == -360
         )
     }
 

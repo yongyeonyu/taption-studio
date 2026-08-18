@@ -38,6 +38,7 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveGrabOffsetFrames = nil
         segmentMoveFingerContentWidth = nil
         segmentMoveInitialContentOffsetX = nil
+        segmentMoveLatestFingerContentOffsetX = nil
         segmentMoveUsesFingerAnchoredGeometry = false
         if let resolvedDragContentX,
            let contentWidth,
@@ -55,6 +56,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveGrabOffsetFrames = touchedFrame - selectionRange.startFrame
             segmentMoveFingerContentWidth = contentWidth
             segmentMoveInitialContentOffsetX = resolvedContentOffsetX
+            segmentMoveLatestFingerContentOffsetX = resolvedContentOffsetX
             segmentMoveUsesFingerAnchoredGeometry = true
         }
         var transaction = Transaction(animation: nil)
@@ -321,6 +323,7 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveGrabOffsetFrames = nil
         segmentMoveFingerContentWidth = nil
         segmentMoveInitialContentOffsetX = nil
+        segmentMoveLatestFingerContentOffsetX = nil
         segmentMoveUsesFingerAnchoredGeometry = false
     }
 
@@ -359,10 +362,16 @@ extension SubtitleFrameTrackGestureManager {
             atViewportX: screenX,
             contentOffsetX: contentOffsetX
         )
-        // A fresh finger sample already incorporates the viewport's current
-        // transform. Discard the delta accumulated by prior auto-scroll ticks
-        // so it cannot be counted twice after a direction reversal.
-        wholeSegmentMoveAutoScrollFrameDelta = 0
+        // Rebase only the auto-scroll distance that this layout snapshot
+        // actually reflects. In fixed-center mode the playhead can advance
+        // while this gesture closure still carries its old content offset;
+        // clearing all compensation there made the viewport keep scrolling
+        // while the held subtitle froze and then snapped back on release.
+        segmentMoveLatestFingerContentOffsetX = contentOffsetX
+        refreshFingerAnchoredAutoScrollFrameDelta(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
         return touchedFrame - grabOffsetFrames
     }
 

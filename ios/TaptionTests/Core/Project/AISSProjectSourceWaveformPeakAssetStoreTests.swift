@@ -46,6 +46,31 @@ struct AISSProjectSourceWaveformPeakAssetStoreTests {
                 projectURL: projectURL
             )
         )
+        let storedPayload = try Data(contentsOf:
+            AISSProjectSourceWaveformPeakAssetStore.assetURL(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            )
+        )
+        #expect(storedPayload.prefix(2) == Data([0x1f, 0x8b]))
+        let rawPayload = try #require(WaveformPeakBinaryCodec.encode(
+            WaveformPeakResult(waveform: domain.peaks, duration: domain.duration),
+            key: Self.sourceKey,
+            schema: AISSProjectSourceWaveformPeakAssetStore.schema,
+            maximumPeakCount: AISSProjectSourceWaveformPeakAssetStore.maximumPeakCount
+        ))
+        #expect(storedPayload.count < rawPayload.count)
+        let manifestData = try Data(contentsOf:
+            AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+                projectURL: projectURL,
+                sourceKey: Self.sourceKey
+            )
+        )
+        let manifest = try JSONDecoder().decode(
+            AISSProjectSourceWaveformPeakAssetStore.Manifest.self,
+            from: manifestData
+        )
+        #expect(manifest.compression == AISSProjectCacheCompression.gzip)
         let outcome = AISSProjectSourceWaveformPeakAssetStore.restore(
             projectURL: projectURL,
             sourceKey: Self.sourceKey

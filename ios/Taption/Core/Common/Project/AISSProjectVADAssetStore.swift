@@ -4,8 +4,9 @@ import Foundation
 /// asset so reopening the project skips the full VAD re-analysis.
 ///
 /// Layout inside `<project>.assets/`:
-/// - `waveform-vad.tpwvad` — the exported disk-cache entry (self-validating:
-///   magic + schema + embedded key).
+/// - `waveform-vad.tpwvad` — gzip-compressed exported disk-cache entry. After
+///   expansion the payload remains self-validating (magic + schema + embedded
+///   key); restore also accepts the legacy uncompressed payload.
 /// - `waveform-vad.key` — the exact resolved cache key the entry was stored
 ///   under. The key encodes detector, sensitivity settings, noise-suppression
 ///   state, and duration, so restoring seeds the cache under that same key: if
@@ -14,6 +15,8 @@ import Foundation
 nonisolated enum AISSProjectVADAssetStore {
     static let assetFilename = "waveform-vad.tpwvad"
     static let keySidecarFilename = "waveform-vad.key"
+    static let maximumExpandedPayloadByteCount: Int64 = 64 * 1024 * 1024
+    static let maximumCompressedPayloadByteCount: Int64 = 96 * 1024 * 1024
 
     static func assetURL(projectURL: URL) -> URL {
         TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
@@ -32,20 +35,50 @@ nonisolated enum AISSProjectVADAssetStore {
     static func saveAsset(resolvedCacheKey: String, projectURL: URL) -> Bool {
         guard !resolvedCacheKey.isEmpty else { return false }
         let assetURL = assetURL(projectURL: projectURL)
-        guard WaveformSpeechRegionCombinedDiskCache.exportFile(
-            for: resolvedCacheKey,
-            to: assetURL
-        ) else {
-            return false
+        let keyURL = keySidecarURL(projectURL: projectURL)
+        let directory = assetURL.deletingLastPathComponent()
+        let token = UUID().uuidString
+        let rawTempURL = directory.appendingPathComponent("\(assetFilename).raw.tmp-\(token)")
+        let assetTempURL = directory.appendingPathComponent("\(assetFilename).tmp-\(token)")
+        let verifyTempURL = directory.appendingPathComponent("\(assetFilename).verify.tmp-\(token)")
+        let keyTempURL = directory.appendingPathComponent("\(keySidecarFilename).tmp-\(token)")
+        let fileManager = FileManager.default
+        defer {
+            for url in [rawTempURL, assetTempURL, verifyTempURL, keyTempURL] {
+                try? fileManager.removeItem(at: url)
+            }
         }
         do {
-            try Data(resolvedCacheKey.utf8).write(
-                to: keySidecarURL(projectURL: projectURL),
-                options: .atomic
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            guard WaveformSpeechRegionCombinedDiskCache.exportFile(
+                for: resolvedCacheKey,
+                to: rawTempURL
+            ) else {
+                return false
+            }
+            try TaptionGzip.compressFile(
+                at: rawTempURL,
+                to: assetTempURL,
+                maximumInputByteCount: maximumExpandedPayloadByteCount
             )
+            // Verify the staged gzip through the bounded CRC/ISIZE path before
+            // either live file is replaced.
+            try TaptionGzip.decompressFile(
+                at: assetTempURL,
+                to: verifyTempURL,
+                maximumCompressedByteCount: maximumCompressedPayloadByteCount,
+                maximumOutputByteCount: maximumExpandedPayloadByteCount
+            )
+            try Data(resolvedCacheKey.utf8).write(to: keyTempURL)
+            try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
+            do {
+                try atomicallyReplace(at: keyURL, with: keyTempURL, fileManager: fileManager)
+            } catch {
+                try? fileManager.removeItem(at: assetURL)
+                return false
+            }
             return true
         } catch {
-            try? FileManager.default.removeItem(at: assetURL)
             return false
         }
     }
@@ -62,9 +95,46 @@ nonisolated enum AISSProjectVADAssetStore {
               !key.isEmpty else {
             return false
         }
-        return WaveformSpeechRegionCombinedDiskCache.importFileIfAbsent(
-            from: assetURL(projectURL: projectURL),
-            for: key
-        )
+        let assetURL = assetURL(projectURL: projectURL)
+        guard AISSProjectCacheCompression.isGzipFile(assetURL) else {
+            // Backward-compatible read of generation-1 project caches.
+            return WaveformSpeechRegionCombinedDiskCache.importFileIfAbsent(
+                from: assetURL,
+                for: key
+            )
+        }
+        let fileManager = FileManager.default
+        let restoreRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("TaptionProjectCacheRestore", isDirectory: true)
+        let rawURL = restoreRoot
+            .appendingPathComponent("waveform-vad-\(UUID().uuidString).tpwvad")
+        defer { try? fileManager.removeItem(at: rawURL) }
+        do {
+            try fileManager.createDirectory(at: restoreRoot, withIntermediateDirectories: true)
+            try TaptionGzip.decompressFile(
+                at: assetURL,
+                to: rawURL,
+                maximumCompressedByteCount: maximumCompressedPayloadByteCount,
+                maximumOutputByteCount: maximumExpandedPayloadByteCount
+            )
+            return WaveformSpeechRegionCombinedDiskCache.importFileIfAbsent(
+                from: rawURL,
+                for: key
+            )
+        } catch {
+            return false
+        }
+    }
+
+    private static func atomicallyReplace(
+        at destinationURL: URL,
+        with stagedURL: URL,
+        fileManager: FileManager
+    ) throws {
+        if fileManager.fileExists(atPath: destinationURL.path) {
+            _ = try fileManager.replaceItemAt(destinationURL, withItemAt: stagedURL)
+        } else {
+            try fileManager.moveItem(at: stagedURL, to: destinationURL)
+        }
     }
 }

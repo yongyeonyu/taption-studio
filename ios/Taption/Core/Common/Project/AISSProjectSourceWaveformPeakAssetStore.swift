@@ -38,7 +38,8 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
 
     /// Format generation. Bumping it fails closed against every asset written
     /// by an earlier generation without needing a schema change.
-    static let saveGeneration = 1
+    static let legacySaveGeneration = 1
+    static let saveGeneration = 2
 
     /// Same bound as the timeline asset: a 30-minute source at 96 points/second
     /// is ~172,800 peaks, with headroom for multi-hour media.
@@ -50,6 +51,7 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
         let saveGeneration: Int
         let byteSize: Int
         let sha256: String
+        let compression: String?
         let sourceFingerprint: String
         let pointsPerSecond: Int
         let peakCount: Int
@@ -59,6 +61,7 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             case schema
             case role
             case sha256
+            case compression
             case duration
             case saveGeneration = "save_generation"
             case byteSize = "byte_size"
@@ -114,13 +117,17 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             return false
         }
 
-        let sha = hexDigest(payload)
+        guard let storedPayload = AISSProjectCacheCompression.compressedPayload(payload) else {
+            return false
+        }
+        let sha = hexDigest(storedPayload)
         let manifest = Manifest(
             schema: schema,
             role: role,
             saveGeneration: saveGeneration,
-            byteSize: payload.count,
+            byteSize: storedPayload.count,
             sha256: sha,
+            compression: AISSProjectCacheCompression.gzip,
             sourceFingerprint: sourceKey,
             pointsPerSecond: domain.pointsPerSecond,
             peakCount: domain.peaks.count,
@@ -145,12 +152,18 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             // Temp stage → readback + size + hash + decode verify BEFORE the
             // live asset is touched, so a partial write can never replace a
             // good asset.
-            try payload.write(to: assetTempURL)
+            try storedPayload.write(to: assetTempURL)
             let readback = try Data(contentsOf: assetTempURL)
-            guard readback.count == payload.count,
+            guard readback.count == storedPayload.count,
                   hexDigest(readback) == sha,
+                  let decodedPayload = AISSProjectCacheCompression.decodedPayload(
+                    readback,
+                    compression: AISSProjectCacheCompression.gzip,
+                    maximumOutputByteCount:
+                        AISSProjectWaveformPeakAssetStore.maximumDecodedPayloadByteCount
+                  ),
                   WaveformPeakBinaryCodec.decode(
-                      readback,
+                      decodedPayload,
                       expectedKey: sourceKey,
                       schema: schema,
                       maximumPeakCount: maximumPeakCount
@@ -208,8 +221,15 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
         guard manifest.schema == schema, manifest.role == role else {
             return .miss(reason: "manifest_mismatch")
         }
-        guard manifest.saveGeneration == saveGeneration else {
+        guard manifest.saveGeneration == legacySaveGeneration
+                || manifest.saveGeneration == saveGeneration else {
             return .miss(reason: "generation_mismatch")
+        }
+        let expectedCompression: String? = manifest.saveGeneration == saveGeneration
+            ? AISSProjectCacheCompression.gzip
+            : nil
+        guard manifest.compression == expectedCompression else {
+            return .miss(reason: "compression_mismatch")
         }
         guard manifest.sourceFingerprint == sourceKey else {
             return .miss(reason: "source_mismatch")
@@ -220,8 +240,13 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
         guard payload.count == manifest.byteSize, hexDigest(payload) == manifest.sha256 else {
             return .miss(reason: "hash_mismatch")
         }
-        guard let result = WaveformPeakBinaryCodec.decode(
+        guard let decodedPayload = AISSProjectCacheCompression.decodedPayload(
             payload,
+            compression: expectedCompression,
+            maximumOutputByteCount:
+                AISSProjectWaveformPeakAssetStore.maximumDecodedPayloadByteCount
+        ), let result = WaveformPeakBinaryCodec.decode(
+            decodedPayload,
             expectedKey: sourceKey,
             schema: schema,
             maximumPeakCount: maximumPeakCount

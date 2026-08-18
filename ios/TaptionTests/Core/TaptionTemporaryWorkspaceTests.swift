@@ -142,6 +142,7 @@ struct TaptionTemporaryWorkspaceTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: caches) }
         let documents = caches.appendingPathComponent("Documents", isDirectory: true)
+        let temporary = caches.appendingPathComponent("tmp", isDirectory: true)
         let beta = TaptionManagedCacheWorkspace.betaDeviceTestDirectory(cachesDirectoryURL: caches)
             .appendingPathComponent("run-1", isDirectory: true)
         let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
@@ -164,12 +165,14 @@ struct TaptionTemporaryWorkspaceTests {
 
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         ).byteCount == 148)
         let betaOnly = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: false,
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         )
         #expect(betaOnly.byteCount == 131)
         #expect(!FileManager.default.fileExists(atPath: encoded.path))
@@ -178,13 +181,15 @@ struct TaptionTemporaryWorkspaceTests {
         let remaining = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: true,
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         )
         #expect(remaining == .empty)
         #expect(FileManager.default.fileExists(atPath: e5rt.path))
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         ).byteCount == 17)
     }
 
@@ -251,6 +256,65 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(FileManager.default.fileExists(atPath: nonUUIDDirectory.path))
     }
 
+    @Test func explicitManagedClearCountsAndRemovesAllRebuildableLegacyCachesAndTempExports() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+
+        var expectedByteCount: Int64 = 0
+        for (index, directory) in TaptionManagedCacheWorkspace
+            .recreatableCacheDirectories(cachesDirectoryURL: caches)
+            .enumerated() {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let byteCount = index + 3
+            try Data(repeating: UInt8(index), count: byteCount)
+                .write(to: directory.appendingPathComponent("cache.bin"))
+            expectedByteCount += Int64(byteCount)
+        }
+        let exportRoots = [
+            temporary.appendingPathComponent("TaptionProjectExports", isDirectory: true),
+            temporary.appendingPathComponent("TaptionProjectImports", isDirectory: true),
+            temporary.appendingPathComponent("TaptionLumaExports", isDirectory: true),
+            temporary.appendingPathComponent("TaptionFinalCutExport-\(UUID().uuidString)", isDirectory: true)
+        ]
+        for (index, directory) in exportRoots.enumerated() {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let byteCount = index + 11
+            try Data(repeating: UInt8(index), count: byteCount)
+                .write(to: directory.appendingPathComponent("staged.bin"))
+            expectedByteCount += Int64(byteCount)
+        }
+        let unrelated = temporary.appendingPathComponent("KeepMe", isDirectory: true)
+        try FileManager.default.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        try Data(repeating: 9, count: 101).write(to: unrelated.appendingPathComponent("truth.bin"))
+
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        ).byteCount == expectedByteCount)
+
+        let removed = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        )
+
+        #expect(removed.byteCount == expectedByteCount)
+        #expect(removed.fileCount == 9)
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        ) == .empty)
+        #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
     @Test func staleBetaRunSweepPreservesFreshRun() throws {
         let caches = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -283,6 +347,7 @@ struct TaptionTemporaryWorkspaceTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: caches) }
         let documents = caches.appendingPathComponent("Documents", isDirectory: true)
+        let temporary = caches.appendingPathComponent("tmp", isDirectory: true)
         let encodedRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
             cachesDirectoryURL: caches
         )
@@ -309,7 +374,8 @@ struct TaptionTemporaryWorkspaceTests {
             preservingEncodedMediaURL: activeOutput,
             preservingPreviewProxyURL: activeProxy,
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         )
 
         #expect(removed.byteCount == 42)
@@ -319,7 +385,8 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!FileManager.default.fileExists(atPath: staleProxyEntry.path))
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
-            documentsDirectoryURL: documents
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
         ).byteCount == 22)
     }
 

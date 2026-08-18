@@ -283,6 +283,159 @@ struct SubtitleFrameTrackGestureManagerTests {
         manager.cancelSegmentLongPressMerge(segmentID: moving.id)
     }
 
+    @Test func fixedCenterEdgeScrollSurvivesStaleFingerSamplesAndRelease() {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Edge anchored"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 20,
+            currentFrame: 20,
+            totalFrames: 200,
+            fps: 10,
+            resolution: .zero,
+            sourceName: "fixed-center-edge-scroll.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var finishedTargetFrame: Int?
+        manager.configureCallbacks(
+            Self.callbacks(
+                onFinishSubtitleSegmentMove: { _, frame in
+                    finishedTargetFrame = frame
+                }
+            )
+        )
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving],
+            videoState: videoState,
+            dragScreenX: 250,
+            contentWidth: 1_000,
+            totalFrames: 200,
+            contentOffsetX: 0
+        )
+
+        let fingerTarget = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(fingerTarget == 40)
+
+        manager.consumeWholeSegmentMoveAutoScroll(
+            -100,
+            contentWidth: 1_000,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0
+        )
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+        #expect(
+            manager.boundaryDragPreviewFrameRanges?[moving.id]?.startFrame
+                == 60
+        )
+
+        // The fixed-center playhead has moved, but the gesture closure still
+        // carries its pre-scroll layout offset. This sample and release must
+        // not erase the edge-clock distance that is not reflected there yet.
+        let staleLayoutTarget = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(staleLayoutTarget == 60)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+
+        manager.finishSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(finishedTargetFrame == 60)
+    }
+
+    @Test func refreshedFingerOffsetDoesNotDoubleCountEdgeScroll() {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Reflected edge scroll"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 20,
+            currentFrame: 20,
+            totalFrames: 200,
+            fps: 10,
+            resolution: .zero,
+            sourceName: "reflected-edge-scroll.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving],
+            videoState: videoState,
+            dragScreenX: 250,
+            contentWidth: 1_000,
+            totalFrames: 200,
+            contentOffsetX: 0
+        )
+        _ = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        manager.consumeWholeSegmentMoveAutoScroll(
+            -100,
+            contentWidth: 1_000,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0
+        )
+
+        let refreshedLayoutTarget = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentOffsetX: -100
+        )
+        #expect(refreshedLayoutTarget == 60)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 0)
+
+        manager.cancelSegmentLongPressMerge(segmentID: moving.id)
+    }
+
     @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {
         let segmentID = UUID()
         let ranges = [

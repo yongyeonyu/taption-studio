@@ -1019,6 +1019,14 @@ struct ContentView: View {
         let timelineSnapshot = model.subtitleTimingPreviewTimelineCache
             ?? model.nleClipTransitionResizePreviewTimelineCache
             ?? model.timelineDerivedState()
+        // A time-edit draft intentionally leaves the canonical subtitle
+        // revision untouched until Apply. Retained timeline/transcript
+        // surfaces key their materialized rows by this presentation token, so
+        // give the live draft its own fingerprint instead of letting them
+        // reuse the pre-popup rows while the preview array changes.
+        let subtitlePresentationRevision =
+            model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint
+            ?? model.subtitleSourceRevision
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
         let activeSubtitleText = model.activeSubtitleText(
             using: timelineSnapshot,
@@ -1053,7 +1061,7 @@ struct ContentView: View {
             editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot),
             timelineSubtitles: timelineSnapshot.timelineSubtitles,
             timelineSubtitleFrameIndex: timelineSnapshot.timelineSubtitleFrameIndex,
-            subtitleSourceRevision: model.subtitleSourceRevision,
+            subtitleSourceRevision: subtitlePresentationRevision,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,

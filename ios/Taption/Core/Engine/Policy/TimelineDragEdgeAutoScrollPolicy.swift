@@ -8,6 +8,10 @@ enum TimelineDragEdgeAutoScrollSpeedMode: Equatable, Sendable {
 nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
     static let viewportEdgeFraction: CGFloat = 0.20
     static let minimumHorizontalMovement: CGFloat = 1
+    /// Whole-subtitle movement intentionally runs at half the shared edge
+    /// scroll ceiling so the held segment remains easy to place precisely.
+    static let maximumVelocity: CGFloat =
+        TimelineDragEdgeAutoScrollPolicy.maximumVelocity * 0.5
 
     static func edgeThreshold(viewportWidth: CGFloat) -> CGFloat {
         guard viewportWidth.isFinite, viewportWidth > 0 else { return 0 }

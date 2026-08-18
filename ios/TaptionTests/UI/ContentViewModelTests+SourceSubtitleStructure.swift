@@ -893,6 +893,56 @@ struct ContentViewModelSourceSubtitleStructureTests {
     // MARK: - undo: 오버레이 리비전 단위 복원 = 재투영 동일 값
 
     @Test
+    func timePopupApplyPersistsRippleMoveThroughSourceProjectionAndOneUndo() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 90,
+            endFrame: 120,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<180, source: 0..<180)],
+            entries: [first, second]
+        )
+        let before = model.subtitles
+
+        model.previewSubtitleTimingFrames(
+            for: first.id,
+            startFrame: 45,
+            endFrame: 75,
+            movesFollowingSegments: true,
+            lastEditedEdge: .start
+        )
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: 45,
+            endFrame: 75,
+            movesFollowingSegments: true,
+            lastEditedEdge: .start
+        )
+
+        #expect(Self.frameRange(of: try #require(
+            model.subtitles.first { $0.id == first.id }
+        )) == 45..<75)
+        #expect(Self.frameRange(of: try #require(
+            model.subtitles.first { $0.id == second.id }
+        )) == 105..<135)
+        let overlay = try #require(model.nleSourceSubtitleStore.overlays[Self.sourceKey])
+        #expect(overlay.revision(for: first.id)?.entry?.frameRange == 45..<75)
+        #expect(overlay.revision(for: second.id)?.entry?.frameRange == 105..<135)
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(!model.undoSubtitleEdit())
+    }
+
+    @Test
     func undoRestoresExactPreEditProjectionAndOverlay() throws {
         let entry = NLESourceSubtitleEntry(
             startFrame: 100,
