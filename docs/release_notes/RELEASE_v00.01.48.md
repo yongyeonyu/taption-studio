@@ -36,6 +36,13 @@
   skipped. All 17 failed cases adjacent to the changed owners reproduced with
   the same case list on unchanged baseline SHA `deb68b6ee505`; they are recorded
   as pre-existing suite debt rather than evidence of a new regression.
-- Archive, IPA provenance/signing and TestFlight processing evidence are pending
-  the clean candidate commit. Physical-device install, readback and owner-finger
-  behavior remain separate unavailable gates.
+- The clean archive and exported IPA retained `00.01.48 (149)` and provenance
+  `main@69122fbf45ee` / `69122fbf45ee4d1136c8870ec29c1c9c667ca8ec`.
+  The IPA used Apple Distribution signing with `get-task-allow=false` and
+  `beta-reports-active=true`; its SHA-256 is
+  `7ef45e0fc6469131989468163838975c222502a57295c740de5fc4d6bffe84aa`.
+- TestFlight delivery `0c975857-f75e-4cb2-ab11-8c337a8b99d2` completed with
+  build and import state `VALID`, audience `INTERNAL_ONLY`, App Store Connect
+  presence confirmed and non-exempt encryption disabled.
+- Physical-device install, readback and owner-finger behavior remain separate
+  unavailable gates queued as `LOG6P4N8Q2` and `ENC7H3M9Q2` in root `temp.md`.
