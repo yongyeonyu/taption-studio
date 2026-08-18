@@ -31,8 +31,12 @@
   The focused simulator run passed 90 of 90 encoding, language, CAF recovery,
   media-window timing, VAD/DL boundary and release-checkpoint tests with zero
   failures or skips.
-- The clean Release build, signing, iPad install, launch and installed
-  version/build/SHA readback are pending for this cut.
+- Clean `main` candidate `f86312566dc36ba4ec65f2e403e7ec9581bbec68`
+  matched `upstream/main` before the Release build. The signed artifact embeds
+  that exact SHA and reports `00.01.51 (152)`.
+- The Release build and strict code-sign verification passed. It installed and
+  launched on the connected `iPad14,6` running iPadOS 26.6; independent app and
+  launch-log readback both report `00.01.51 (152)` from the new installation.
 - Same-fixture 4K H.264/HEVC/HDR/alpha performance, Auto Caption language and
   VAD/DL behavior, battery policy and exact editor interactions remain separate
   physical-device gates until directly observed.

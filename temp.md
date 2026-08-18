@@ -1,12 +1,3 @@
-# Main candidate and iPad handoff
-
-- [ ] `REL18IPD01` Freeze the currently approved encoding and Auto Caption
-  changes as the next patch/build candidate, validate the admitted scope,
-  commit and push it directly on `main`, then build, install, launch and read
-  back that exact clean candidate on the dynamically connected iPad. Finish
-  with `main` clean and synchronized; keep unobserved interaction and 4K
-  performance items as separate physical gates.
-
 # Build 148 video-export thermal regression
 
 - [ ] `EN18HOT148` The matching iCloud log proves build `148`, version
