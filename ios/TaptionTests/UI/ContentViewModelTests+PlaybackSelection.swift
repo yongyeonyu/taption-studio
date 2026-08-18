@@ -1326,7 +1326,7 @@ extension ContentViewModelTests {
         #expect(model.selectedNLEClipID == first.id)
     }
 
-    @Test func timelineScrubPreviewMovesClipSelectionAwayFromLastTappedClip() {
+    @Test func timelineScrubPreviewDefersRootClipSelectionUntilRelease() {
         let model = ContentViewModel(previewMode: false)
         let first = makeNLESaveClip(
             id: "clip_1",
@@ -1364,12 +1364,12 @@ extension ContentViewModelTests {
 
         model.previewTimelinePosition(toFrame: 120)
 
-        #expect(model.selectedNLEClipID == second.id)
-
-        model.activeTimelineScrubPreviewFrame = 20
-        model.previewTimelinePosition(toFrame: 20)
-
         #expect(model.selectedNLEClipID == first.id)
+
+        model.activeTimelineScrubPreviewFrame = nil
+        model.previewTimelinePosition(toFrame: 120)
+
+        #expect(model.selectedNLEClipID == second.id)
     }
 
     /// 658 device evidence: with 730 legacy-recognized subtitles the post-STT

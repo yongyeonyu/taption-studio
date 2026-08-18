@@ -442,7 +442,11 @@ private struct HelpVersionDetailsView: View {
                     VStack(spacing: 0) {
                         ForEach(entries) { entry in
                             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                                Text(localized(entry.titleKey, entry.fallbackTitle))
+                                Text(
+                                    entry.titleKey.map {
+                                        localized($0, entry.fallbackTitle)
+                                    } ?? entry.fallbackTitle
+                                )
                                     .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
                                     .foregroundStyle(palette.primaryText)
                                 Spacer(minLength: 12)

@@ -18,9 +18,9 @@ import Testing
 /// each intermediate overview tick while the leaf playhead
 /// (`playTimePublisher`) and `PlaybackActiveSubtitleVisualTransactionBus` keep
 /// tracking every input, then publishes each final selection at most once on
-/// release. Detailed navigation applies the same optimization to high-frequency
-/// subtitle crossings, while its infrequent clip-boundary selection still
-/// publishes so trim/edit chrome follows the containing clip.
+/// release. Detailed navigation applies the same optimization to subtitle and
+/// clip crossings; retained leaf surfaces derive their live selection from the
+/// shared project frame so trim/edit chrome still follows the containing clip.
 @Suite(.serialized)
 @MainActor
 struct GlobalCanvasOverviewSelectionDeferralTests {
@@ -112,7 +112,7 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
         }
     }
 
-    // MARK: - Non-regression: detailed navigation keeps live leaf selection
+    // MARK: - Non-regression: detailed navigation defers root selection
 
     @Test func detailedNavigationScrubDefersRootSelectionAndKeepsLeafSelectionLive() {
         let fixture = makeFixture(sourceName: "d2-detailed-live.mp4")
@@ -128,10 +128,10 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
             .sink { visualTransactions.append($0) }
 
         // Same crossing drag WITHOUT the overview throttle: detailed navigation
-        // keeps the high-frequency subtitle root stable but publishes the exact
-        // changing subtitle to the video overlay, timeline lane and subtitle
-        // editor leaf surfaces. Clip selection changes only at the much sparser
-        // cut boundaries and keeps the edit/trim chrome live.
+        // keeps both roots stable while publishing the exact changing subtitle
+        // to the video overlay, timeline lane and subtitle editor leaf surfaces.
+        // The retained clip host reads the same project frame directly, so its
+        // edit/trim chrome stays live without root SwiftUI invalidation.
         for target in overviewDragFrames(count: 36) {
             model.scrubTimelineNavigation(
                 toFrame: target,
@@ -144,7 +144,7 @@ struct GlobalCanvasOverviewSelectionDeferralTests {
 
         withExtendedLifetime((subtitleCancellable, clipCancellable, visualCancellable)) {
             #expect(subtitlePublishes == 0)
-            #expect(clipPublishes > 0)
+            #expect(clipPublishes == 0)
             #expect(model.editingLatencyOverviewDeferredSelectionSuppressedCount > 0)
             #expect(!visualTransactions.isEmpty)
             #expect(

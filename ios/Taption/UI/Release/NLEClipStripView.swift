@@ -85,8 +85,18 @@ enum NLEClipStripRenderWindow {
 }
 
 nonisolated enum NLEClipStripPresentationPolicy {
+    /// Matches the retained clip-node pool. Above this visible density,
+    /// individual 22pt interaction surfaces overlap and cost more than one
+    /// 240 Hz input frame, so the lane keeps only the selected clip controls
+    /// above the retained overview layer.
+    static let maximumMaterializedClipCount = 64
+
     static func showsClipEditing(clipCount: Int) -> Bool {
         clipCount > 0
+    }
+
+    static func usesOverviewLOD(visibleClipCount: Int) -> Bool {
+        visibleClipCount > maximumMaterializedClipCount
     }
 }
 
@@ -340,8 +350,15 @@ struct NLEClipStripView: View {
     nonisolated static let selectedMinimumWidth: CGFloat = 148
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    var transitions: [NLEClipTransition] = []
+    var transitionByPair: [NLEClipTransitionPair: NLEClipTransition] = [:]
     var transitionOverlaps: [NLEClipTransitionOverlap] = []
+    var transitionOverlapIndex = TimelineIntervalIndex<Int>.empty
+    var cachedSelectedTransitionOverlap: NLEClipTransitionOverlap?
+    var cachedSelectedTransitionSeamFrame: Int?
+    var protectedLeadingClipIDs: Set<String> = []
+    var protectedTrailingClipIDs: Set<String> = []
+    var selectedClipID: String?
+    var cachedSelectedBlock: NLEMulticlipTimelinePlanner.ClipStripBlock?
     var selectedTransitionPair: NLEClipTransitionPair?
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
     let totalFrames: Int
@@ -427,16 +444,42 @@ struct NLEClipStripView: View {
                         .frame(height: 1)
                 }
 
-            ForEach(visibleBlocks) { block in
-                clipButton(block)
-            }
+            if usesOverviewLOD {
+                if let cachedSelectedBlock {
+                    clipButton(cachedSelectedBlock)
+                }
+                if let cachedSelectedTransitionOverlap {
+                    transitionSegmentControl(
+                        NLEClipTransitionSegment(
+                            overlap: cachedSelectedTransitionOverlap,
+                            durationFrames:
+                                cachedSelectedTransitionOverlap.transition
+                                    .durationFrames
+                        )
+                    )
+                } else if let selectedTransitionPair,
+                          let cachedSelectedTransitionSeamFrame,
+                          transitionByPair[selectedTransitionPair] == nil {
+                    sharedTransitionBoundaryControl(
+                        NLEClipSharedTransitionBoundary(
+                            pair: selectedTransitionPair,
+                            seamFrame: cachedSelectedTransitionSeamFrame,
+                            transition: nil
+                        )
+                    )
+                }
+            } else {
+                ForEach(visibleBlocks) { block in
+                    clipButton(block)
+                }
 
-            ForEach(sharedTransitionBoundaries) { boundary in
-                sharedTransitionBoundaryControl(boundary)
-            }
+                ForEach(sharedTransitionBoundaries) { boundary in
+                    sharedTransitionBoundaryControl(boundary)
+                }
 
-            ForEach(visibleTransitionSegments) { segment in
-                transitionSegmentControl(segment)
+                ForEach(visibleTransitionSegments) { segment in
+                    transitionSegmentControl(segment)
+                }
             }
 
             if NLEClipEdgeAutoScrollProbePolicy.isEnabled,
@@ -488,6 +531,12 @@ struct NLEClipStripView: View {
         )
     }
 
+    private var usesOverviewLOD: Bool {
+        NLEClipStripPresentationPolicy.usesOverviewLOD(
+            visibleClipCount: visibleBlocks.count
+        )
+    }
+
     private var sharedTransitionBoundaries: [NLEClipSharedTransitionBoundary] {
         guard blocks.count > 1,
               let visibleRange = NLEClipStripRenderWindow.indexRange(
@@ -500,9 +549,6 @@ struct NLEClipStripView: View {
         let lower = max(blocks.startIndex + 1, visibleRange.lowerBound)
         let upper = min(blocks.index(before: blocks.endIndex), visibleRange.upperBound + 1)
         guard lower <= upper else { return [] }
-        let transitionByPair = Dictionary(
-            uniqueKeysWithValues: transitions.map { ($0.pair, $0) }
-        )
         return (lower...upper).compactMap { index in
             let left = blocks[index - 1]
             let right = blocks[index]
@@ -528,12 +574,27 @@ struct NLEClipStripView: View {
             for: layout,
             totalFrames: totalFrames
         )
-        return transitionOverlaps.compactMap { overlap in
-            guard overlap.timelineEndFrame > overlap.timelineStartFrame else {
+        guard let candidateRange =
+            transitionOverlapIndex.candidateIndexRange(
+                overlapping: visibleFrames
+            )
+        else {
+            return []
+        }
+        return candidateRange.compactMap { sortedIndex in
+            guard let overlapIndex =
+                transitionOverlapIndex.interval(
+                    atSortedIndex: sortedIndex
+                )?.id,
+                transitionOverlaps.indices.contains(overlapIndex)
+            else {
                 return nil
             }
+            let overlap = transitionOverlaps[overlapIndex]
             guard overlap.timelineEndFrame >= visibleFrames.lowerBound,
-                  overlap.timelineStartFrame <= visibleFrames.upperBound else {
+                overlap.timelineStartFrame <= visibleFrames.upperBound,
+                overlap.timelineEndFrame > overlap.timelineStartFrame
+            else {
                 return nil
             }
             return NLEClipTransitionSegment(
@@ -549,45 +610,64 @@ struct NLEClipStripView: View {
         let startX = contentX(forFrame: segment.overlap.timelineStartFrame)
         let endX = contentX(forFrame: segment.overlap.timelineEndFrame)
         let width = max(1, endX - startX)
+        let interactionWidth = max(
+            width,
+            BoundaryHandleInteractionTuning.touchTargetSize
+        )
+        let visualInset = (interactionWidth - width) / 2
         let isSelected = selectedTransitionPair == segment.pair
         let bowtieVisualSize = NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3
         return ZStack {
-            NLEClipTransitionTimelineMaskShape(
-                kind: segment.overlap.transition.kind
-            )
-                .fill(Color.green.opacity(0.50))
             ZStack {
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.panelBackground)
-                Rectangle()
-                    .stroke(
-                        editorInterfaceSettings.palette.primaryText,
-                        lineWidth: 1
-                    )
                 NLEClipTransitionTimelineMaskShape(
                     kind: segment.overlap.transition.kind
                 )
-                    .fill(editorInterfaceSettings.palette.accentPrimary)
-                    .padding(3)
+                    .fill(Color.green.opacity(0.50))
+                ZStack {
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.panelBackground)
+                    Rectangle()
+                        .stroke(
+                            editorInterfaceSettings.palette.primaryText,
+                            lineWidth: 1
+                        )
+                    NLEClipTransitionTimelineMaskShape(
+                        kind: segment.overlap.transition.kind
+                    )
+                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                        .padding(3)
+                }
+                    .frame(
+                        width: bowtieVisualSize,
+                        height: bowtieVisualSize
+                    )
+                    .position(
+                        x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
+                        y: trimHandleSurfaceHeight / 2
+                    )
+                if isSelected {
+                    Rectangle()
+                        .stroke(
+                            editorInterfaceSettings.palette.accentPrimary,
+                            lineWidth: 2
+                        )
+                }
             }
-                .frame(
-                    width: bowtieVisualSize,
-                    height: bowtieVisualSize
-                )
-                .position(
-                    x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
-                    y: trimHandleSurfaceHeight / 2
-                )
-            if isSelected {
-                Rectangle()
-                    .stroke(editorInterfaceSettings.palette.accentPrimary, lineWidth: 2)
-            }
+            .frame(width: width, height: trimHandleSurfaceHeight)
+            .position(
+                x: interactionWidth / 2,
+                y: trimHandleSurfaceHeight / 2
+            )
         }
-        .frame(width: width, height: trimHandleSurfaceHeight)
+        .frame(width: interactionWidth, height: trimHandleSurfaceHeight)
         .contentShape(Rectangle())
         .gesture(
             SpatialTapGesture().onEnded { value in
-                let fraction = max(0, min(1, value.location.x / max(width, 1)))
+                let visualLocalX = value.location.x - visualInset
+                let fraction = max(
+                    0,
+                    min(1, visualLocalX / max(width, 1))
+                )
                 let tappedFrame = segment.overlap.timelineStartFrame + Int(
                     (CGFloat(segment.durationFrames) * fraction).rounded(.down)
                 )
@@ -661,10 +741,10 @@ struct NLEClipStripView: View {
         for boundary: NLEClipSharedTransitionBoundary
     ) -> NLEMulticlipTimelinePlanner.ClipAdjustmentEdge? {
         guard !isPlaying, NLEClipTrimHandlesVisualPolicy.isEnabled else { return nil }
-        if blocks.first(where: { $0.id == boundary.pair.leftClipID })?.isSelected == true {
+        if selectedClipID == boundary.pair.leftClipID {
             return .trailing
         }
-        if blocks.first(where: { $0.id == boundary.pair.rightClipID })?.isSelected == true {
+        if selectedClipID == boundary.pair.rightClipID {
             return .leading
         }
         return nil
@@ -754,15 +834,9 @@ struct NLEClipStripView: View {
                             totalFrames: totalFrames
                         ),
                     protectsLeadingSharedTransitionBoundary:
-                        transitions.contains { $0.rightClipID == block.id }
-                        || sharedTransitionBoundaries.contains {
-                            $0.pair.rightClipID == block.id
-                        },
+                        protectedLeadingClipIDs.contains(block.id),
                     protectsTrailingSharedTransitionBoundary:
-                        transitions.contains { $0.leftClipID == block.id }
-                        || sharedTransitionBoundaries.contains {
-                            $0.pair.leftClipID == block.id
-                        }
+                        protectedTrailingClipIDs.contains(block.id)
                 )
                 .frame(
                     width: visualWidth,
@@ -1625,7 +1699,10 @@ struct NLEClipStripView: View {
     /// The selected clip's strip block (the one carrying the trim handles).
     private var selectedTrimBlock: NLEMulticlipTimelinePlanner.ClipStripBlock? {
         guard let selectedAvailability else { return nil }
-        return blocks.first(where: { $0.id == selectedAvailability.clipID })
+        guard cachedSelectedBlock?.id == selectedAvailability.clipID else {
+            return nil
+        }
+        return cachedSelectedBlock
     }
 
     /// The dragged edge's current timeline frame (leading = block start,

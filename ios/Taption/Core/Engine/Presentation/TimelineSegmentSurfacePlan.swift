@@ -366,10 +366,23 @@ nonisolated enum TimelineClipSurfaceSnapshotVersion {
 
     static func resolve(
         clips: [TimelineSnapshot.Clip],
-        isPlaying: Bool
+        isPlaying: Bool,
+        transitionIdentity: UInt64 = 0,
+        selectedTransitionLeftClipID: String? = nil,
+        selectedTransitionRightClipID: String? = nil
     ) -> UInt64 {
         var value = offsetBasis
         mix(isPlaying ? 1 : 0, into: &value)
+        mix(transitionIdentity, into: &value)
+        if let selectedTransitionLeftClipID,
+           let selectedTransitionRightClipID {
+            for byte in selectedTransitionLeftClipID.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+            for byte in selectedTransitionRightClipID.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+        }
         mix(UInt64(clips.count), into: &value)
         for clip in clips {
             for byte in clip.id.utf8 {
@@ -405,75 +418,27 @@ nonisolated enum TimelineClipVectorSurfacePlan {
     static func orderedForVisibility(
         _ clips: [TimelineSnapshot.Clip]
     ) -> [TimelineSnapshot.Clip] {
-        clips.sorted { lhs, rhs in
-            let lhsStart = min(lhs.startFrame, lhs.endFrame)
-            let rhsStart = min(rhs.startFrame, rhs.endFrame)
-            if lhsStart != rhsStart {
-                return lhsStart < rhsStart
-            }
-            return max(lhs.startFrame, lhs.endFrame)
-                < max(rhs.startFrame, rhs.endFrame)
+        guard clips.count > 1 else { return clips }
+        for index in clips.indices.dropFirst()
+        where isOrderedBefore(clips[index], clips[index - 1]) {
+            return clips.sorted(by: isOrderedBefore)
         }
+        return clips
     }
 
-    static func visibleClipIndexRange(
-        clips: [TimelineSnapshot.Clip],
-        frameRange: ClosedRange<Int>
-    ) -> ClosedRange<Int>? {
-        guard !clips.isEmpty else { return nil }
-        let lowerFrame = min(frameRange.lowerBound, frameRange.upperBound)
-        let upperFrame = max(frameRange.lowerBound, frameRange.upperBound)
-
-        var low = 0
-        var high = clips.count
-        while low < high {
-            let middle = (low + high) / 2
-            let start = min(
-                clips[middle].startFrame,
-                clips[middle].endFrame
-            )
-            if start > lowerFrame {
-                high = middle
-            } else {
-                low = middle + 1
-            }
+    private static func isOrderedBefore(
+        _ lhs: TimelineSnapshot.Clip,
+        _ rhs: TimelineSnapshot.Clip
+    ) -> Bool {
+        let lhsStart = min(lhs.startFrame, lhs.endFrame)
+        let rhsStart = min(rhs.startFrame, rhs.endFrame)
+        if lhsStart != rhsStart {
+            return lhsStart < rhsStart
         }
-        var startIndex = max(0, low - 1)
-        while startIndex > 0 {
-            let previous = clips[startIndex - 1]
-            guard max(previous.startFrame, previous.endFrame)
-                    >= lowerFrame else {
-                break
-            }
-            startIndex -= 1
-        }
-        while startIndex < clips.count {
-            let clip = clips[startIndex]
-            if max(clip.startFrame, clip.endFrame) >= lowerFrame {
-                break
-            }
-            startIndex += 1
-        }
-        guard startIndex < clips.count else { return nil }
-
-        low = startIndex
-        high = clips.count
-        while low < high {
-            let middle = (low + high) / 2
-            let start = min(
-                clips[middle].startFrame,
-                clips[middle].endFrame
-            )
-            if start > upperFrame {
-                high = middle
-            } else {
-                low = middle + 1
-            }
-        }
-        let endIndex = min(clips.count - 1, low - 1)
-        guard endIndex >= startIndex else { return nil }
-        return startIndex...endIndex
+        return max(lhs.startFrame, lhs.endFrame)
+            < max(rhs.startFrame, rhs.endFrame)
     }
+
 }
 
 /// Pure geometry/decision core for the retained segment surface: which

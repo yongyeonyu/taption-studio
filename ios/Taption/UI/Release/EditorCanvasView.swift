@@ -83,6 +83,8 @@ struct EditorCanvasView: View {
     let hasUnsavedPersistenceMetadataChanges: Bool
     let timelineTotalFrames: Int
     let timelineDuration: TimeInterval
+    /// Model-owned document cadence used by clip presentation caches. The
+    /// default keeps preview/test construction sites source compatible.
     var nleTimelineClipsRevision: Int = 0
     let isHomeScreen: Bool
     let recentProjects: [RecentProjectEntry]
@@ -212,6 +214,7 @@ struct EditorCanvasView: View {
     let nleTimelineClips: [AISSProjectMappedClip]
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
+    var nleClipTransitionProjectionKey: NLEClipTransitionProjectionKey? = nil
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }

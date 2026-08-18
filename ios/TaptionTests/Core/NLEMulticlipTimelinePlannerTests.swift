@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
 import Testing
 @testable import Taption
 
@@ -215,6 +216,123 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(renamed.map(\.displayName) == ["A2.mov", "B.mov"])
         #expect(cache.rebuildCount == 4)
         #expect(cache.hitCount == 0)
+    }
+
+    @Test @MainActor func denseClipRevisionCachesStayInside240HzInputBudget() {
+        let clipCount = 1_288
+        let framesPerClip = 30
+        let totalFrames = clipCount * framesPerClip
+        let clips = (0..<clipCount).map { index in
+            mappedClip(
+                id: "clip_\(index)",
+                order: index,
+                startFrame: index * framesPerClip,
+                endFrame: (index + 1) * framesPerClip,
+                displayName: "Clip \(index).mov"
+            )
+        }
+        let blockCache = NLEClipStripBlockCacheOwner()
+        let presentationCache = NLEClipStripPresentationCacheOwner()
+        let projectionKey = NLEClipTransitionProjectionKey(
+            topologyRevision: 73,
+            transitionRevision: 0,
+            inputFingerprint: 91
+        )
+        let blocks = blockCache.blocks(
+            for: clips,
+            totalFrames: totalFrames,
+            selectedClipID: "clip_640",
+            timelineRevision: 73
+        )
+        _ = presentationCache.presentation(
+            canonicalBlocks: blocks,
+            timelineRevision: 73,
+            totalFrames: totalFrames,
+            projection: nil,
+            projectionKey: projectionKey,
+            transitions: [],
+            selectedClipID: "clip_640",
+            selectedTransitionPair: nil,
+            isPlaying: false,
+            showsBlocks: true
+        )
+
+        var sampleMilliseconds: [Double] = []
+        sampleMilliseconds.reserveCapacity(240)
+        for _ in 0..<240 {
+            let started = CACurrentMediaTime()
+            let cachedBlocks = blockCache.blocks(
+                for: clips,
+                totalFrames: totalFrames,
+                selectedClipID: "clip_640",
+                timelineRevision: 73
+            )
+            let cachedPresentation = presentationCache.presentation(
+                canonicalBlocks: cachedBlocks,
+                timelineRevision: 73,
+                totalFrames: totalFrames,
+                projection: nil,
+                projectionKey: projectionKey,
+                transitions: [],
+                selectedClipID: "clip_640",
+                selectedTransitionPair: nil,
+                isPlaying: false,
+                showsBlocks: true
+            )
+            #expect(cachedPresentation.spineClips.count == clipCount)
+            sampleMilliseconds.append(
+                (CACurrentMediaTime() - started) * 1_000
+            )
+        }
+
+        let sortedSamples = sampleMilliseconds.sorted()
+        let p95Index = Int(
+            (Double(sortedSamples.count - 1) * 0.95).rounded()
+        )
+        let p95Milliseconds = sortedSamples[p95Index]
+        let maximumMilliseconds = sortedSamples.last ?? .infinity
+        print(
+            "dense_clip_revision_cache_240hz_proxy"
+                + " samples=\(sortedSamples.count)"
+                + " p95_ms=\(p95Milliseconds)"
+                + " max_ms=\(maximumMilliseconds)"
+                + " clip_count=\(clipCount)"
+        )
+        #expect(
+            p95Milliseconds
+                <= InteractionFrameBudgetPolicy.budgetMilliseconds(
+                    displayFPS: 240,
+                    targetHz: 240
+                )
+        )
+        #expect(maximumMilliseconds <= 4.167)
+        #expect(blockCache.rebuildCount == 1)
+        #expect(blockCache.hitCount == 240)
+        #expect(blockCache.signatureMaterializationCount == 0)
+        #expect(presentationCache.rebuildCount == 1)
+        #expect(presentationCache.hitCount == 240)
+
+        let revisedBlocks = blockCache.blocks(
+            for: clips,
+            totalFrames: totalFrames,
+            selectedClipID: "clip_640",
+            timelineRevision: 74
+        )
+        _ = presentationCache.presentation(
+            canonicalBlocks: revisedBlocks,
+            timelineRevision: 74,
+            totalFrames: totalFrames,
+            projection: nil,
+            projectionKey: projectionKey,
+            transitions: [],
+            selectedClipID: "clip_640",
+            selectedTransitionPair: nil,
+            isPlaying: false,
+            showsBlocks: true
+        )
+        #expect(blockCache.rebuildCount == 2)
+        #expect(blockCache.signatureMaterializationCount == 0)
+        #expect(presentationCache.rebuildCount == 2)
     }
 
     @Test func deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap() throws {

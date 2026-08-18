@@ -173,6 +173,19 @@ struct TaptionCoreEnginePublicAPIContractTests {
         #expect(result.clips.count == 2)
     }
 
+    @Test func allocationFreeIntervalCandidateWindowIsPublic() throws {
+        let intervals = TimelineIntervalIndex([
+            (id: "long", start: 0, end: 100),
+            (id: "short", start: 20, end: 30)
+        ])
+        let range = try #require(
+            intervals.candidateIndexRange(overlapping: 25...25)
+        )
+        #expect(range == 0...1)
+        #expect(intervals.interval(atSortedIndex: range.lowerBound)?.id == "long")
+        #expect(intervals.interval(atSortedIndex: range.upperBound)?.id == "short")
+    }
+
     @Test func waveformResultAndPoliciesAreAvailableToClients() {
         let result = WaveformPeaks.downsample(
             [-1, 0.5, 0.25, -0.75],

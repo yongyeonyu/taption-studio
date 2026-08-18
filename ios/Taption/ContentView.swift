@@ -1037,20 +1037,33 @@ struct ContentView: View {
             using: timelineSnapshot,
             activeSubtitleID: activeSubtitleID
         )
-        let activeClipTransitions =
+        let previewClipTransitions =
             model.nleClipTransitionResizePreviewTransitions
             ?? model.nleClipTransitionPreviewTransitions
-            ?? model.nleClipTransitions
-        let activeClipTransitionProjection =
-            NLEClipTransitionProjectionSnapshotResolver.resolve(
+        let activeClipTransitionProjection: NLEClipTransitionProjectionSnapshot
+        if let previewClipTransitions {
+            activeClipTransitionProjection =
+                NLEClipTransitionProjectionSnapshotResolver.resolve(
+                    clips: model.nleTimelineClips,
+                    transitions: previewClipTransitions,
+                    topologyRevision: model.nleTimelineClipsRevision,
+                    transitionRevision: model.nleClipTransitionsRevision
+                )
+        } else if let cached = model.nleClipTransitionProjectionSnapshot {
+            // The model publishes this snapshot in the same didSet callback as
+            // either revision. Reuse it directly so an unrelated 240 Hz
+            // playhead/body update never fingerprints the complete clip list.
+            activeClipTransitionProjection = cached
+        } else {
+            activeClipTransitionProjection =
+                NLEClipTransitionProjectionSnapshotResolver.resolve(
                 clips: model.nleTimelineClips,
-                transitions: activeClipTransitions,
+                transitions: model.nleClipTransitions,
                 topologyRevision: model.nleTimelineClipsRevision,
-                transitionRevision: model.nleClipTransitionsRevision,
-                cached: activeClipTransitions == model.nleClipTransitions
-                    ? model.nleClipTransitionProjectionSnapshot
-                    : nil
-            )
+                transitionRevision: model.nleClipTransitionsRevision
+                )
+        }
+        let activeClipTransitions = activeClipTransitionProjection.transitions
 
         return AnyView(EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
@@ -1306,6 +1319,7 @@ struct ContentView: View {
             nleTimelineClips: model.nleTimelineClips,
             nleClipTransitions: activeClipTransitions,
             nleClipTransitionProjection: activeClipTransitionProjection.projection,
+            nleClipTransitionProjectionKey: activeClipTransitionProjection.key,
             clipReorderModePresentation: isClipReorderModeActive
                 ? clipReorderModeCoordinator.presentation
                 : .idle,

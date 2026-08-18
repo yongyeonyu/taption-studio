@@ -43,8 +43,10 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    var nleTimelineClipsRevision: Int = 0
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection?
+    var nleClipTransitionProjectionKey: NLEClipTransitionProjectionKey? = nil
     var selectedNLEClipTransitionPair: NLEClipTransitionPair?
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
@@ -88,6 +90,8 @@ struct WaveformPanelView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
+    @StateObject private var nleClipStripPresentationCache =
+        NLEClipStripPresentationCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
     /// Owner C-2 (remaining): the ruler and waveform now report real
     /// `static_rebuild_count_by_role` numbers instead of `n/a`. The key omits
@@ -182,30 +186,26 @@ struct WaveformPanelView: View {
                     for: nleTimelineClips,
                     totalFrames: totalFrames,
                     selectedClipID: selectedNLEClipID,
+                    timelineRevision: nleTimelineClipsRevision,
                     showsBlocks: showsTimelineBlocks
                 )
-                let transitionProjection = nleClipTransitionProjection
-                let displayNLEClipBlocks = NLEClipTransitionStripProjection.blocks(
-                    nleClipBlocks,
-                    projection: transitionProjection,
-                    selectedTransitionPair: selectedNLEClipTransitionPair
-                )
-                let spineClips = displayNLEClipBlocks.map { block in
-                    TimelineSnapshot.Clip(
-                        id: block.id,
-                        startFrame: block.timelineStartFrame,
-                        endFrame: block.timelineEndFrame,
-                        title: block.displayName,
-                        isSelected: block.isSelected,
-                        deletesTrailingBoundary:
-                            block.deletableTrailingBoundary
+                let clipPresentation =
+                    nleClipStripPresentationCache.presentation(
+                        canonicalBlocks: nleClipBlocks,
+                        timelineRevision: nleTimelineClipsRevision,
+                        totalFrames: totalFrames,
+                        projection: nleClipTransitionProjection,
+                        projectionKey: nleClipTransitionProjectionKey,
+                        transitions: nleClipTransitions,
+                        selectedClipID: selectedNLEClipID,
+                        selectedTransitionPair:
+                            selectedNLEClipTransitionPair,
+                        isPlaying: isPlaying,
+                        showsBlocks: showsTimelineBlocks
                     )
-                }
-                let clipSurfaceVersion =
-                    TimelineClipSurfaceSnapshotVersion.resolve(
-                        clips: spineClips,
-                        isPlaying: isPlaying
-                    )
+                let displayNLEClipBlocks = clipPresentation.blocks
+                let spineClips = clipPresentation.spineClips
+                let clipSurfaceVersion = clipPresentation.surfaceVersion
                 let clipSurfaceConfig:
                     TimelineClipSurfaceLayerConfig? = {
                         guard !spineClips.isEmpty || !timelineMarkers.isEmpty else {
@@ -257,12 +257,10 @@ struct WaveformPanelView: View {
                             displayScale: displayScale,
                             isPlaying: isPlaying,
                             suppressedClipID: nil,
-                            protectedLeadingClipIDs: Set(
-                                nleTimelineClips.dropFirst().map(\.id)
-                            ),
-                            protectedTrailingClipIDs: Set(
-                                nleTimelineClips.dropLast().map(\.id)
-                            ),
+                            protectedLeadingClipIDs:
+                                clipPresentation.protectedLeadingClipIDs,
+                            protectedTrailingClipIDs:
+                                clipPresentation.protectedTrailingClipIDs,
                             midlineMarkers: timelineMarkers.map { marker in
                                 TimelineClipSurfaceMidlineMarker(
                                     id: marker.id,
@@ -382,6 +380,16 @@ struct WaveformPanelView: View {
                         guard showsTimelineBlocks else { return rects }
                         rects.append(
                             contentsOf: nleClipInteractionScrubExclusionRects(
+                                blocks: clipPresentation.blocks,
+                                selectedBlock: clipPresentation.selectedBlock,
+                                selectedTransitionOverlap:
+                                    clipPresentation.selectedTransitionOverlap,
+                                selectedTransitionSeamFrame:
+                                    clipPresentation.selectedTransitionSeamFrame,
+                                protectedLeadingClipIDs:
+                                    clipPresentation.protectedLeadingClipIDs,
+                                protectedTrailingClipIDs:
+                                    clipPresentation.protectedTrailingClipIDs,
                                 layout: layout,
                                 totalFrames: totalFrames,
                                 canvasSize: size,
@@ -415,7 +423,7 @@ struct WaveformPanelView: View {
                         overlayLayout, overlaySize in
                         AnyView(
                             nleClipRetainedOverlay(
-                                blocks: displayNLEClipBlocks,
+                                presentation: clipPresentation,
                                 layout: overlayLayout,
                                 totalFrames: totalFrames,
                                 waveformTopY:
@@ -1227,12 +1235,13 @@ struct WaveformPanelView: View {
     /// with `TimelineClipSurfaceHostView`, so the waveform never disappears
     /// and no clip bitmap, filename, arrow or ✕ is stretched.
     private func nleClipRetainedOverlay(
-        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        presentation: NLEClipStripPresentation,
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformTopY: CGFloat,
         waveformHeight: CGFloat
     ) -> some View {
+        let blocks = presentation.blocks
         let retainedPixelWindow = retainedPixelWindow(for: layout)
         return ZStack(alignment: .topLeading) {
             // Clip boxes render above the waveform drawing but below filename,
@@ -1248,7 +1257,7 @@ struct WaveformPanelView: View {
             )
             .allowsHitTesting(false)
             nleClipOverlay(
-                blocks: blocks,
+                presentation: presentation,
                 layout: layout,
                 totalFrames: totalFrames,
                 waveformHeight: waveformHeight
@@ -1297,25 +1306,38 @@ struct WaveformPanelView: View {
 
     @ViewBuilder
     private func nleClipOverlay(
-        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        presentation: NLEClipStripPresentation,
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformHeight: CGFloat
     ) -> some View {
+        let blocks = presentation.blocks
         if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, 1)
-            let transitionProjection = nleClipTransitionProjection
             let availability = nleClipAvailabilityCache.availability(
                 for: nleTimelineClips,
                 selectedClipID: selectedNLEClipID,
                 timelineFPS: videoState.normalizedFPS,
-                minimumFrameCount: 1
+                minimumFrameCount: 1,
+                timelineRevision: nleTimelineClipsRevision
             )
             ZStack(alignment: .topLeading) {
                 NLEClipStripView(
-                    blocks: blocksWithoutCutBoundaryDeleteControls(blocks),
-                    transitions: nleClipTransitions,
-                    transitionOverlaps: transitionProjection?.overlaps ?? [],
+                    blocks: blocks,
+                    transitionByPair: presentation.transitionByPair,
+                    transitionOverlaps: presentation.transitionOverlaps,
+                    transitionOverlapIndex:
+                        presentation.transitionOverlapIndex,
+                    cachedSelectedTransitionOverlap:
+                        presentation.selectedTransitionOverlap,
+                    cachedSelectedTransitionSeamFrame:
+                        presentation.selectedTransitionSeamFrame,
+                    protectedLeadingClipIDs:
+                        presentation.protectedLeadingClipIDs,
+                    protectedTrailingClipIDs:
+                        presentation.protectedTrailingClipIDs,
+                    selectedClipID: presentation.selectedBlock?.id,
+                    cachedSelectedBlock: presentation.selectedBlock,
                     selectedTransitionPair: selectedNLEClipTransitionPair,
                     selectedAvailability: availability.selectedAvailability,
                     totalFrames: resolvedTotalFrames,
@@ -1371,16 +1393,6 @@ struct WaveformPanelView: View {
             }
             .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
             .zIndex(20)
-        }
-    }
-
-    private func blocksWithoutCutBoundaryDeleteControls(
-        _ blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
-        return blocks.map { block in
-            var copy = block
-            copy.deletableTrailingBoundary = false
-            return copy
         }
     }
 
@@ -1441,17 +1453,38 @@ struct WaveformPanelView: View {
     }
 
     private func nleClipInteractionScrubExclusionRects(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        selectedBlock: NLEMulticlipTimelinePlanner.ClipStripBlock?,
+        selectedTransitionOverlap: NLEClipTransitionOverlap?,
+        selectedTransitionSeamFrame: Int?,
+        protectedLeadingClipIDs: Set<String>,
+        protectedTrailingClipIDs: Set<String>,
         layout: TimelineViewportLayout,
         totalFrames: Int,
         canvasSize: CGSize,
         widgetTopY: CGFloat
     ) -> [CGRect] {
         guard NLEClipStripPresentationPolicy.showsClipEditing(
-            clipCount: nleTimelineClips.count
+            clipCount: blocks.count
         ) else {
             return []
         }
-        let resolvedTotalFrames = max(totalFrames, nleTimelineClips.map(\.timelineEndFrame).max() ?? 1)
+        let resolvedTotalFrames = max(totalFrames, 1)
+        guard let visibleRange = NLEClipStripRenderWindow.indexRange(
+            blocks: blocks,
+            totalFrames: resolvedTotalFrames,
+            layout: layout
+        ) else {
+            return []
+        }
+        let materializedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+        if NLEClipStripPresentationPolicy.usesOverviewLOD(
+            visibleClipCount: visibleRange.count
+        ) {
+            materializedBlocks = selectedBlock.map { [$0] } ?? []
+        } else {
+            materializedBlocks = visibleRange.map { blocks[$0] }
+        }
         let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
         // The scrub gesture is `.highPriority`, i.e. a blocking TouchView overlay
         // over the whole lane; only touches inside these rects fall through to
@@ -1460,7 +1493,7 @@ struct WaveformPanelView: View {
         // `NLEClipTapSeekPolicy` in the strip button.
         let hitY = max(0, widgetTopY)
         let availableHeight = max(1, canvasSize.height - hitY)
-        var rects: [CGRect] = nleTimelineClips.compactMap { clip in
+        var rects: [CGRect] = materializedBlocks.compactMap { clip in
             let geometry = NLEClipStripTimelineLayout.clipGeometry(
                 startFrame: clip.timelineStartFrame,
                 endFrame: clip.timelineEndFrame,
@@ -1486,6 +1519,54 @@ struct WaveformPanelView: View {
             return rect
         }
 
+        // Overview LOD keeps exactly one selected transition control. Punch
+        // through the blocking scrub overlay for that same O(1) control so a
+        // zoom-out cannot make the active transition popup's owner disappear.
+        let selectedTransitionCenterX: CGFloat?
+        let selectedTransitionHitWidth: CGFloat
+        if let selectedTransitionOverlap {
+            let startX = NLEClipStripTimelineLayout.contentX(
+                forFrame: selectedTransitionOverlap.timelineStartFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) + layout.contentOffsetX
+            let endX = NLEClipStripTimelineLayout.contentX(
+                forFrame: selectedTransitionOverlap.timelineEndFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) + layout.contentOffsetX
+            selectedTransitionCenterX = (startX + endX) / 2
+            selectedTransitionHitWidth = max(hitSize, endX - startX)
+        } else if let selectedTransitionSeamFrame {
+            selectedTransitionCenterX = NLEClipStripTimelineLayout.contentX(
+                forFrame: selectedTransitionSeamFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ) + layout.contentOffsetX
+            selectedTransitionHitWidth = hitSize
+        } else {
+            selectedTransitionCenterX = nil
+            selectedTransitionHitWidth = 0
+        }
+        if let selectedTransitionCenterX {
+            let rect = CGRect(
+                x: selectedTransitionCenterX
+                    - selectedTransitionHitWidth / 2,
+                y: hitY,
+                width: selectedTransitionHitWidth,
+                height: availableHeight
+            )
+            if rect.maxX >= 0,
+               rect.minX <= canvasSize.width,
+               rect.maxY >= 0,
+               rect.minY <= canvasSize.height {
+                rects.append(rect)
+            }
+        }
+
         guard NLEClipTrimHandlesVisualPolicy.isEnabled else {
             return rects
         }
@@ -1506,13 +1587,11 @@ struct WaveformPanelView: View {
         //      away from the visible arrow and lets the overlay eat the drag.
         var edgeCenterXs: [CGFloat] = []
         edgeCenterXs.reserveCapacity(2)
-        for clip in nleTimelineClips where clip.id == selectedNLEClipID {
-            let clipIndex = nleTimelineClips.firstIndex { $0.id == clip.id }
+        for clip in materializedBlocks where clip.id == selectedNLEClipID {
             let protectsLeadingSharedTransitionBoundary =
-                clipIndex.map { $0 > nleTimelineClips.startIndex } ?? false
+                protectedLeadingClipIDs.contains(clip.id)
             let protectsTrailingSharedTransitionBoundary =
-                clipIndex.map { $0 < nleTimelineClips.index(before: nleTimelineClips.endIndex) }
-                ?? false
+                protectedTrailingClipIDs.contains(clip.id)
             let geometry = NLEClipStripTimelineLayout.clipGeometry(
                 startFrame: clip.timelineStartFrame,
                 endFrame: clip.timelineEndFrame,
@@ -1929,9 +2008,11 @@ private struct NLEClipTrimGhostPreview: Equatable {
 @MainActor
 final class NLEClipStripBlockCacheOwner: ObservableObject {
     private var cachedSignature: NLEClipStripBlockCacheSignature?
+    private var cachedRevisionKey: NLEClipStripBlockCacheRevisionKey?
     private var cachedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
+    private(set) var signatureMaterializationCount = 0
     /// Owner C-2 (remaining): this cache miss IS the clip strip's static
     /// rebuild — the block geometry the retained clip page rasterizes. Zoom and
     /// pan never reach here (the signature has no viewport term), so the
@@ -1946,9 +2027,29 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
         for clips: [AISSProjectMappedClip],
         totalFrames: Int,
         selectedClipID: String?,
+        timelineRevision: Int? = nil,
         showsBlocks: Bool = true
     ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
         guard showsBlocks else { return [] }
+        if let timelineRevision {
+            let revisionKey = NLEClipStripBlockCacheRevisionKey(
+                timelineRevision: timelineRevision,
+                totalFrames: totalFrames,
+                selectedClipID: selectedClipID
+            )
+            if cachedRevisionKey == revisionKey {
+                hitCount &+= 1
+                return cachedBlocks
+            }
+            return rebuild(
+                clips: clips,
+                totalFrames: totalFrames,
+                selectedClipID: selectedClipID,
+                revisionKey: revisionKey,
+                signature: nil
+            )
+        }
+        signatureMaterializationCount &+= 1
         let signature = NLEClipStripBlockCacheSignature(
             clips: clips,
             totalFrames: totalFrames,
@@ -1958,13 +2059,29 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
             hitCount &+= 1
             return cachedBlocks
         }
+        return rebuild(
+            clips: clips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedClipID,
+            revisionKey: nil,
+            signature: signature
+        )
+    }
 
+    private func rebuild(
+        clips: [AISSProjectMappedClip],
+        totalFrames: Int,
+        selectedClipID: String?,
+        revisionKey: NLEClipStripBlockCacheRevisionKey?,
+        signature: NLEClipStripBlockCacheSignature?
+    ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
         let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
             for: clips,
             totalFrames: totalFrames,
             selectedClipID: selectedClipID
         )
         cachedSignature = signature
+        cachedRevisionKey = revisionKey
         cachedBlocks = blocks
         rebuildCount &+= 1
         staticSurfaceLedger.recordRebuild(role: "clip_strip")
@@ -1973,10 +2090,19 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
 
     func reset() {
         cachedSignature = nil
+        cachedRevisionKey = nil
         cachedBlocks = []
         hitCount = 0
         rebuildCount = 0
+        signatureMaterializationCount = 0
     }
+}
+
+private nonisolated struct NLEClipStripBlockCacheRevisionKey: Equatable,
+    Sendable {
+    let timelineRevision: Int
+    let totalFrames: Int
+    let selectedClipID: String?
 }
 
 private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
@@ -2036,9 +2162,241 @@ private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
     }
 }
 
+/// Document-cadence clip presentation shared by the retained SwiftUI page and
+/// the vector host. A playhead-only input now reads this immutable value in
+/// O(1) instead of rebuilding transition dictionaries, clip snapshots, hashes,
+/// and protected-boundary sets across the whole NLE document.
+@MainActor
+final class NLEClipStripPresentationCacheOwner: ObservableObject {
+    private var cachedKey: NLEClipStripPresentationRevisionKey?
+    private var cachedPresentation = NLEClipStripPresentation.empty
+    private(set) var hitCount = 0
+    private(set) var rebuildCount = 0
+
+    func presentation(
+        canonicalBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        timelineRevision: Int,
+        totalFrames: Int,
+        projection: NLEClipTransitionProjection?,
+        projectionKey: NLEClipTransitionProjectionKey?,
+        transitions: [NLEClipTransition],
+        selectedClipID: String?,
+        selectedTransitionPair: NLEClipTransitionPair?,
+        isPlaying: Bool,
+        showsBlocks: Bool
+    ) -> NLEClipStripPresentation {
+        guard let projectionKey else {
+            return rebuildPresentation(
+                canonicalBlocks: canonicalBlocks,
+                projection: projection,
+                transitions: transitions,
+                selectedClipID: selectedClipID,
+                selectedTransitionPair: selectedTransitionPair,
+                isPlaying: isPlaying,
+                showsBlocks: showsBlocks,
+                key: nil
+            )
+        }
+        let key = NLEClipStripPresentationRevisionKey(
+            timelineRevision: timelineRevision,
+            transitionProjectionKey: projectionKey,
+            totalFrames: totalFrames,
+            selectedClipID: selectedClipID,
+            selectedTransitionPair: selectedTransitionPair,
+            isPlaying: isPlaying,
+            showsBlocks: showsBlocks
+        )
+        if cachedKey == key {
+            hitCount &+= 1
+            return cachedPresentation
+        }
+        return rebuildPresentation(
+            canonicalBlocks: canonicalBlocks,
+            projection: projection,
+            transitions: transitions,
+            selectedClipID: selectedClipID,
+            selectedTransitionPair: selectedTransitionPair,
+            isPlaying: isPlaying,
+            showsBlocks: showsBlocks,
+            key: key
+        )
+    }
+
+    private func rebuildPresentation(
+        canonicalBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        projection: NLEClipTransitionProjection?,
+        transitions: [NLEClipTransition],
+        selectedClipID: String?,
+        selectedTransitionPair: NLEClipTransitionPair?,
+        isPlaying: Bool,
+        showsBlocks: Bool,
+        key: NLEClipStripPresentationRevisionKey?
+    ) -> NLEClipStripPresentation {
+        let blocks = NLEClipTransitionStripProjection.blocks(
+            canonicalBlocks,
+            projection: projection,
+            selectedTransitionPair: selectedTransitionPair
+        )
+        let spineClips = blocks.map { block in
+            TimelineSnapshot.Clip(
+                id: block.id,
+                startFrame: block.timelineStartFrame,
+                endFrame: block.timelineEndFrame,
+                title: block.displayName,
+                isSelected: block.isSelected,
+                deletesTrailingBoundary: block.deletableTrailingBoundary
+            )
+        }
+        let transitionByPair = Dictionary(
+            transitions.map { ($0.pair, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let transitionOverlaps = (projection?.overlaps ?? []).sorted {
+            if $0.timelineStartFrame != $1.timelineStartFrame {
+                return $0.timelineStartFrame < $1.timelineStartFrame
+            }
+            return $0.timelineEndFrame < $1.timelineEndFrame
+        }
+        let transitionOverlapIndex = TimelineIntervalIndex(
+            transitionOverlaps.enumerated().map { index, overlap in
+                (
+                    id: index,
+                    start: overlap.timelineStartFrame,
+                    end: overlap.timelineEndFrame
+                )
+            }
+        )
+        let selectedBlock = selectedClipID.flatMap { selectedClipID in
+            blocks.first {
+                $0.id == selectedClipID && $0.isSelected
+            }
+        }
+        let selectedTransitionOverlap = selectedTransitionPair.flatMap { pair in
+            transitionOverlaps.first { $0.transition.pair == pair }
+        }
+        let selectedTransitionSeamFrame = selectedTransitionPair.flatMap { pair in
+            selectedTransitionOverlap?.editPointFrame
+                ?? blocks.first { $0.id == pair.rightClipID }?
+                    .timelineStartFrame
+        }
+        let protectedBoundaryIDs = NLEClipBoundaryProtectionPolicy.resolve(
+            blocks: blocks,
+            transitions: transitions
+        )
+        let presentation = NLEClipStripPresentation(
+            blocks: blocks,
+            spineClips: spineClips,
+            surfaceVersion: TimelineClipSurfaceSnapshotVersion.resolve(
+                clips: spineClips,
+                isPlaying: isPlaying,
+                transitionIdentity: key?.transitionProjectionKey
+                    .inputFingerprint ?? 0,
+                selectedTransitionLeftClipID:
+                    selectedTransitionPair?.leftClipID,
+                selectedTransitionRightClipID:
+                    selectedTransitionPair?.rightClipID
+            ),
+            transitionByPair: transitionByPair,
+            transitionOverlaps: transitionOverlaps,
+            transitionOverlapIndex: transitionOverlapIndex,
+            selectedBlock: selectedBlock,
+            selectedTransitionOverlap: selectedTransitionOverlap,
+            selectedTransitionSeamFrame: selectedTransitionSeamFrame,
+            protectedLeadingClipIDs: showsBlocks
+                ? protectedBoundaryIDs.leading
+                : [],
+            protectedTrailingClipIDs: showsBlocks
+                ? protectedBoundaryIDs.trailing
+                : []
+        )
+        cachedKey = key
+        cachedPresentation = presentation
+        rebuildCount &+= 1
+        return presentation
+    }
+
+    func reset() {
+        cachedKey = nil
+        cachedPresentation = .empty
+        hitCount = 0
+        rebuildCount = 0
+    }
+}
+
+nonisolated enum NLEClipBoundaryProtectionPolicy {
+    struct Result: Equatable, Sendable {
+        let leading: Set<String>
+        let trailing: Set<String>
+    }
+
+    static func resolve(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        transitions: [NLEClipTransition]
+    ) -> Result {
+        var leading = Set<String>()
+        var trailing = Set<String>()
+        if blocks.count > 1 {
+            for index in blocks.indices.dropFirst() {
+                let left = blocks[blocks.index(before: index)]
+                let right = blocks[index]
+                guard left.timelineEndFrame == right.timelineStartFrame else {
+                    continue
+                }
+                trailing.insert(left.id)
+                leading.insert(right.id)
+            }
+        }
+        for transition in transitions {
+            trailing.insert(transition.leftClipID)
+            leading.insert(transition.rightClipID)
+        }
+        return Result(leading: leading, trailing: trailing)
+    }
+}
+
+struct NLEClipStripPresentation {
+    static let empty = NLEClipStripPresentation(
+        blocks: [],
+        spineClips: [],
+        surfaceVersion: 0,
+        transitionByPair: [:],
+        transitionOverlaps: [],
+        transitionOverlapIndex: TimelineIntervalIndex<Int>.empty,
+        selectedBlock: nil,
+        selectedTransitionOverlap: nil,
+        selectedTransitionSeamFrame: nil,
+        protectedLeadingClipIDs: [],
+        protectedTrailingClipIDs: []
+    )
+
+    let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    let spineClips: [TimelineSnapshot.Clip]
+    let surfaceVersion: UInt64
+    let transitionByPair: [NLEClipTransitionPair: NLEClipTransition]
+    let transitionOverlaps: [NLEClipTransitionOverlap]
+    let transitionOverlapIndex: TimelineIntervalIndex<Int>
+    let selectedBlock: NLEMulticlipTimelinePlanner.ClipStripBlock?
+    let selectedTransitionOverlap: NLEClipTransitionOverlap?
+    let selectedTransitionSeamFrame: Int?
+    let protectedLeadingClipIDs: Set<String>
+    let protectedTrailingClipIDs: Set<String>
+}
+
+private nonisolated struct NLEClipStripPresentationRevisionKey: Equatable,
+    Sendable {
+    let timelineRevision: Int
+    let transitionProjectionKey: NLEClipTransitionProjectionKey
+    let totalFrames: Int
+    let selectedClipID: String?
+    let selectedTransitionPair: NLEClipTransitionPair?
+    let isPlaying: Bool
+    let showsBlocks: Bool
+}
+
 @MainActor
 final class NLEClipAvailabilityCacheOwner: ObservableObject {
     private var cachedSignature: NLEClipAvailabilityCacheSignature?
+    private var cachedRevisionKey: NLEClipAvailabilityCacheRevisionKey?
     private var cachedAvailability = NLEClipAvailabilityCacheResult.empty
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
@@ -2047,8 +2405,29 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
         for clips: [AISSProjectMappedClip],
         selectedClipID: String?,
         timelineFPS: Double,
-        minimumFrameCount: Int
+        minimumFrameCount: Int,
+        timelineRevision: Int? = nil
     ) -> NLEClipAvailabilityCacheResult {
+        if let timelineRevision {
+            let revisionKey = NLEClipAvailabilityCacheRevisionKey(
+                timelineRevision: timelineRevision,
+                selectedClipID: selectedClipID,
+                timelineFPS: timelineFPS,
+                minimumFrameCount: minimumFrameCount
+            )
+            if cachedRevisionKey == revisionKey {
+                hitCount &+= 1
+                return cachedAvailability
+            }
+            return rebuildAvailability(
+                clips: clips,
+                selectedClipID: selectedClipID,
+                timelineFPS: timelineFPS,
+                minimumFrameCount: minimumFrameCount,
+                revisionKey: revisionKey,
+                signature: nil
+            )
+        }
         let signature = NLEClipAvailabilityCacheSignature(
             clips: clips,
             selectedClipID: selectedClipID,
@@ -2059,7 +2438,24 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
             hitCount &+= 1
             return cachedAvailability
         }
+        return rebuildAvailability(
+            clips: clips,
+            selectedClipID: selectedClipID,
+            timelineFPS: timelineFPS,
+            minimumFrameCount: minimumFrameCount,
+            revisionKey: nil,
+            signature: signature
+        )
+    }
 
+    private func rebuildAvailability(
+        clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        timelineFPS: Double,
+        minimumFrameCount: Int,
+        revisionKey: NLEClipAvailabilityCacheRevisionKey?,
+        signature: NLEClipAvailabilityCacheSignature?
+    ) -> NLEClipAvailabilityCacheResult {
         let selectedAvailability = selectedClipID.flatMap { clipID in
             NLEMulticlipTimelinePlanner.adjustmentAvailability(
                 for: clipID,
@@ -2072,6 +2468,7 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
             selectedAvailability: selectedAvailability
         )
         cachedSignature = signature
+        cachedRevisionKey = revisionKey
         cachedAvailability = result
         rebuildCount &+= 1
         return result
@@ -2079,9 +2476,32 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
 
     func reset() {
         cachedSignature = nil
+        cachedRevisionKey = nil
         cachedAvailability = .empty
         hitCount = 0
         rebuildCount = 0
+    }
+}
+
+private nonisolated struct NLEClipAvailabilityCacheRevisionKey: Equatable,
+    Sendable {
+    let timelineRevision: Int
+    let selectedClipID: String?
+    let timelineFPSMilliframe: Int64
+    let minimumFrameCount: Int
+
+    init(
+        timelineRevision: Int,
+        selectedClipID: String?,
+        timelineFPS: Double,
+        minimumFrameCount: Int
+    ) {
+        self.timelineRevision = timelineRevision
+        self.selectedClipID = selectedClipID
+        self.timelineFPSMilliframe = Int64(
+            (FrameClockSync.normalizeFPS(timelineFPS) * 1_000).rounded()
+        )
+        self.minimumFrameCount = max(1, minimumFrameCount)
     }
 }
 

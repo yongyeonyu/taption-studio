@@ -321,23 +321,76 @@ struct HelpContentTests {
     @Test func helpVersionDetailsExposeAppLibraryEngineAndLearningContracts() {
         let entries = HelpVersionCatalog.entries
         let ids = Set(entries.map(\.id))
+        let dependencyVersions = Dictionary(
+            uniqueKeysWithValues: HelpVersionCatalog.dependencyEntries.compactMap { entry in
+                entry.value.map { (entry.id, $0) }
+            }
+        )
+        let expectedDependencyVersions = [
+            "dependency-taptionavatarpolicy": "01.00.00",
+            "dependency-taptionbottommenukit": "01.00.00",
+            "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
+            "dependency-taptioncutanalysiskit": "1.1.0",
+            "dependency-taptioncutanalysisruntime": "1.0.0",
+            "dependency-taptioncutanalysisruntimev1_1": "1.1.0",
+            "dependency-taptiondav1d": "1.0.0",
+            "dependency-taptionspeechpolicy": "01.02.00",
+            "dependency-taptionsubtitlepolicy": "01.02.00",
+            "dependency-taptionthemekit": "01.00.00",
+            "dependency-taptionwebmcodecs": "1.0.0",
+            "dependency-taption-waveform-runtime": "01.09.00",
+            "dependency-swift-package-argmax-oss-swift": "1.0.0",
+            "dependency-swift-package-fluidaudio": "0.15.5",
+            "dependency-swift-package-swift-argument-parser": "1.8.2",
+            "dependency-swift-package-swift-custom-dump": "1.6.1",
+            "dependency-swift-package-swift-snapshot-testing": "1.19.2",
+            "dependency-swift-package-swift-syntax": "603.0.2",
+            "dependency-swift-package-xctest-dynamic-overlay": "1.11.0",
+            "dependency-library-dav1d": "1.5.2",
+            "dependency-library-libwebm": "1.0.0.32",
+            "dependency-library-libvpx": "1.15.2",
+            "dependency-library-opus": "1.5.2",
+            "dependency-library-webrtc-apm": "v2.1",
+            "dependency-library-libfvad": "v1.0-14-g532ab66"
+        ]
 
         #expect(ids.contains("app"))
         #expect(ids.contains("build"))
         #expect(ids.contains("commit"))
-        #expect(ids.contains("core-engine"))
-        #expect(ids.contains("waveform"))
         #expect(ids.contains("lora"))
         #expect(ids.contains("dl"))
-        #expect(ids.contains("argmax"))
-        #expect(ids.contains("fluid-audio"))
+        #expect(HelpVersionCatalog.dependencyEntries.count == 25)
+        #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
-            entries.first(where: { $0.id == "core-engine" })?.fallbackTitle
-                == "Core Engine Library"
+            HelpVersionCatalog.dependencyEntries.first {
+                $0.id == "dependency-taptioncoreengine"
+            }?.titleKey == AppUIStrings.helpVersionCoreEngineKey
         )
-        #expect(entries.first(where: { $0.id == "core-engine" })?.value == TaptionCoreEngineVersion.current)
         #expect(entries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
         #expect(entries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
+    }
+
+    @Test func dependencyVersionCatalogFailsVisiblyForMissingOrInvalidData() {
+        let missing = HelpVersionCatalog.dependencyEntries(from: nil)
+        #expect(missing.count == 1)
+        #expect(missing[0].id == "dependency-catalog-unavailable")
+        #expect(missing[0].value == nil)
+        #expect(missing[0].titleKey == AppUIStrings.helpVersionDetailsTitleKey)
+
+        let invalidSchema = Data(
+            #"{"schemaVersion":2,"entries":[]}"#.utf8
+        )
+        #expect(
+            HelpVersionCatalog.dependencyEntries(from: invalidSchema)
+                == missing
+        )
+        let duplicate = Data(
+            #"{"schemaVersion":1,"entries":[{"id":"same","name":"A","version":"1"},{"id":"same","name":"B","version":"2"}]}"#.utf8
+        )
+        #expect(
+            HelpVersionCatalog.dependencyEntries(from: duplicate)
+                == missing
+        )
     }
 
     @Test func helpPrivacyPolicyMentionsDataAndCollect() async throws {

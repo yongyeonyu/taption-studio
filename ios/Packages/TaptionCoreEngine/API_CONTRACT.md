@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.19.00`. Its tag and frozen XCFramework are
+The current source contract is `01.20.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -37,7 +37,9 @@ performance improvements do not require a version bump.
   frame-rate and Foundation-time conversion. CoreMedia conversion remains in
   the app adapter.
 - `PackagedTimelineFrameXTransform`: the shared linear frame ↔ content-space mapping, explicitly named to avoid colliding with the app compatibility adapter.
-- `TimelineIntervalIndex`: immutable frame-domain overlap and point queries.
+- `TimelineIntervalIndex`: immutable frame-domain overlap and point queries,
+  including allocation-free candidate windows and sorted interval access for
+  retained presentation surfaces.
 - `NLETimelineClip`, `NLETrackIdentity`: frame-only clip and track values that
   intentionally exclude URLs, media objects, UI state and persistence data.
 - `NLETimelineIndex`: immutable timeline index with one-pass ordered-input

@@ -1,5 +1,4 @@
 import Foundation
-import TaptionCoreEngine
 import TaptionSubtitlePolicy
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
@@ -24,17 +23,15 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
 
 struct HelpVersionEntry: Identifiable, Equatable, Sendable {
     let id: String
-    let titleKey: String
+    let titleKey: String?
     let fallbackTitle: String
     let value: String?
 }
 
 enum HelpVersionCatalog {
-    /// These are the exact package pins in Xcode's checked-in
-    /// `Package.resolved`. A focused test keeps the displayed values tied to
-    /// that file so Help never silently reports a stale dependency version.
-    static let argmaxOSSPackageVersion = "1.0.0"
-    static let fluidAudioPackageVersion = "0.15.5"
+    private static let dependencyResourceName = "DependencyVersions"
+    private static let dependencyResourceExtension = "json"
+    private static let dependencySchemaVersion = 1
 
     static var entries: [HelpVersionEntry] {
         let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
@@ -43,10 +40,8 @@ enum HelpVersionCatalog {
             entry("app", AppUIStrings.helpVersionAppKey, AppUIStrings.helpVersionAppTitle, AppVersion.bundleReleaseTag),
             entry("build", AppUIStrings.helpVersionBuildKey, AppUIStrings.helpVersionBuildTitle, AppVersion.bundleBuildNumber),
             entry("commit", AppUIStrings.helpVersionCommitKey, AppUIStrings.helpVersionCommitTitle, BuildInfo.commitSHA),
-            entry("source-date", AppUIStrings.helpVersionSourceDateKey, AppUIStrings.helpVersionSourceDateTitle, BuildInfo.sourceDate),
-            entry("core-engine", AppUIStrings.helpVersionCoreEngineKey, AppUIStrings.helpVersionCoreEngineTitle, TaptionCoreEngineVersion.current),
-            entry("waveform", AppUIStrings.helpVersionWaveformRuntimeKey, AppUIStrings.helpVersionWaveformRuntimeTitle, waveformRuntimeVersion),
-            entry("subtitle-policy", AppUIStrings.helpVersionSubtitlePolicyKey, AppUIStrings.helpVersionSubtitlePolicyTitle, policyVersion),
+            entry("source-date", AppUIStrings.helpVersionSourceDateKey, AppUIStrings.helpVersionSourceDateTitle, BuildInfo.sourceDate)
+        ] + dependencyEntries + [
             entry(
                 "lora",
                 AppUIStrings.helpVersionLoRAPolicyKey,
@@ -58,26 +53,92 @@ enum HelpVersionCatalog {
                 AppUIStrings.helpVersionDLPolicyKey,
                 AppUIStrings.helpVersionDLPolicyTitle,
                 policyValue(profileID: koreanPolicy?.dlPolicyID, policyVersion: policyVersion)
-            ),
-            entry("argmax", AppUIStrings.helpVersionArgmaxPackageKey, AppUIStrings.helpVersionArgmaxPackageTitle, argmaxOSSPackageVersion),
-            entry("fluid-audio", AppUIStrings.helpVersionFluidAudioPackageKey, AppUIStrings.helpVersionFluidAudioPackageTitle, fluidAudioPackageVersion)
+            )
         ]
     }
 
-    private static var waveformRuntimeVersion: String? {
-        let identifier = "com.taption.waveform-runtime"
-        let embeddedURL = Bundle.main.privateFrameworksURL?
-            .appendingPathComponent("TaptionWaveformRuntime.framework")
-        let bundle = Bundle(identifier: identifier)
-            ?? embeddedURL.flatMap(Bundle.init(url:))
-            ?? Bundle.allFrameworks.first(where: { $0.bundleIdentifier == identifier })
-        return bundle?.object(forInfoDictionaryKey: "TaptionWaveformRuntimeContractVersion") as? String
-            ?? bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    static var dependencyEntries: [HelpVersionEntry] {
+        let data = Bundle.main.url(
+            forResource: dependencyResourceName,
+            withExtension: dependencyResourceExtension
+        ).flatMap { try? Data(contentsOf: $0) }
+        return dependencyEntries(from: data)
+    }
+
+    static func dependencyEntries(from data: Data?) -> [HelpVersionEntry] {
+        guard let data,
+              let entries = try? decodeDependencyEntries(from: data) else {
+            return [
+                HelpVersionEntry(
+                    id: "dependency-catalog-unavailable",
+                    titleKey: AppUIStrings.helpVersionDetailsTitleKey,
+                    fallbackTitle: AppUIStrings.helpVersionDetailsTitle,
+                    value: nil
+                )
+            ]
+        }
+        return entries
+    }
+
+    static func decodeDependencyEntries(from data: Data) throws -> [HelpVersionEntry] {
+        let manifest = try JSONDecoder().decode(DependencyManifest.self, from: data)
+        guard manifest.schemaVersion == dependencySchemaVersion else {
+            throw DependencyManifestError.unsupportedSchema
+        }
+        var seen = Set<String>()
+        return try manifest.entries.map { dependency in
+            guard seen.insert(dependency.id).inserted,
+                  let name = normalizedValue(dependency.name),
+                  let version = normalizedValue(dependency.version) else {
+                throw DependencyManifestError.invalidEntry
+            }
+            let localizedTitle = localizedTitle(for: dependency)
+            return HelpVersionEntry(
+                id: "dependency-\(dependency.id)",
+                titleKey: localizedTitle?.key,
+                fallbackTitle: localizedTitle?.fallback ?? name,
+                value: version
+            )
+        }
+    }
+
+    private static func localizedTitle(
+        for dependency: Dependency
+    ) -> (key: String, fallback: String)? {
+        switch dependency.id {
+        case "taptioncoreengine":
+            return (
+                AppUIStrings.helpVersionCoreEngineKey,
+                AppUIStrings.helpVersionCoreEngineTitle
+            )
+        case "taption-waveform-runtime":
+            return (
+                AppUIStrings.helpVersionWaveformRuntimeKey,
+                AppUIStrings.helpVersionWaveformRuntimeTitle
+            )
+        case "taptionsubtitlepolicy":
+            return (
+                AppUIStrings.helpVersionSubtitlePolicyKey,
+                AppUIStrings.helpVersionSubtitlePolicyTitle
+            )
+        case "swift-package-argmax-oss-swift":
+            return (
+                AppUIStrings.helpVersionArgmaxPackageKey,
+                AppUIStrings.helpVersionArgmaxPackageTitle
+            )
+        case "swift-package-fluidaudio":
+            return (
+                AppUIStrings.helpVersionFluidAudioPackageKey,
+                AppUIStrings.helpVersionFluidAudioPackageTitle
+            )
+        default:
+            return nil
+        }
     }
 
     private static func entry(
         _ id: String,
-        _ titleKey: String,
+        _ titleKey: String?,
         _ fallbackTitle: String,
         _ value: String?
     ) -> HelpVersionEntry {
@@ -100,6 +161,22 @@ enum HelpVersionCatalog {
         guard let profileID = normalizedValue(profileID),
               let policyVersion = normalizedValue(policyVersion) else { return nil }
         return "\(profileID) · \(policyVersion)"
+    }
+
+    private struct DependencyManifest: Decodable {
+        let schemaVersion: Int
+        let entries: [Dependency]
+    }
+
+    private struct Dependency: Decodable {
+        let id: String
+        let name: String
+        let version: String
+    }
+
+    private enum DependencyManifestError: Error {
+        case unsupportedSchema
+        case invalidEntry
     }
 }
 

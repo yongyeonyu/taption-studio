@@ -3,6 +3,10 @@ import Testing
 @testable import TaptionBottomMenuKit
 
 struct TaptionBottomMenuKitTests {
+    @Test func packageContractVersionIsStable() {
+        #expect(TaptionBottomMenuKitVersion.current == "01.00.00")
+    }
+
     @Test func padCatalogPinsHomeThroughHelpAndVoiceVisibility() {
         #expect(PadBottomMenuCatalog.homeItemID == .exit)
         #expect(

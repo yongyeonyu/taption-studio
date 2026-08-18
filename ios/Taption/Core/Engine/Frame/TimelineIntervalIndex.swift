@@ -43,6 +43,17 @@ nonisolated struct TimelineIntervalIndex<ID: Hashable & Sendable>: Sendable {
 
     var isEmpty: Bool { packageIndex.isEmpty }
     var count: Int { packageIndex.count }
+    static var empty: Self { Self([Interval]()) }
+
+    func candidateIndexRange(
+        overlapping range: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        packageIndex.candidateIndexRange(overlapping: range)
+    }
+
+    func interval(atSortedIndex index: Int) -> Interval? {
+        packageIndex.interval(atSortedIndex: index).map(Interval.init)
+    }
 
     func overlapping(_ range: ClosedRange<Int>) -> [Interval] {
         packageIndex.overlapping(range).map(Interval.init)

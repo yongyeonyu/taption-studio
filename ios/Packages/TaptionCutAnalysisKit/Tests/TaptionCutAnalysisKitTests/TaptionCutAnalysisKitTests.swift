@@ -2,6 +2,10 @@ import XCTest
 @testable import TaptionCutAnalysisKit
 
 final class TaptionCutAnalysisKitTests: XCTestCase {
+    func testPackageContractVersionIsStable() {
+        XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.1.0")
+    }
+
     func testLevelRangeIsExactlyMinusTenThroughPlusTen() throws {
         XCTAssertEqual(CutAnalysisLevel.allCases.map(\.rawValue), Array(-10 ... 10))
         XCTAssertNil(CutAnalysisLevel(rawValue: -11))

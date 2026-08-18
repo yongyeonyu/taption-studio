@@ -1,6 +1,8 @@
 import Foundation
+import QuartzCore
 import SwiftUI
 import struct TaptionCoreEngine.NLEClipTransition
+import struct TaptionCoreEngine.NLEClipTransitionOverlap
 import struct TaptionCoreEngine.NLEClipTransitionPair
 import Testing
 @testable import Taption
@@ -156,6 +158,172 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rendered.count >= 2)
         #expect(rendered.count < 10)
         #expect(rendered.contains { $0.id == "clip-150" })
+    }
+
+    @Test func clipOverviewLODStartsOnlyAboveTheRetainedNodeBudget() {
+        #expect(
+            !NLEClipStripPresentationPolicy.usesOverviewLOD(
+                visibleClipCount: 64
+            )
+        )
+        #expect(
+            NLEClipStripPresentationPolicy.usesOverviewLOD(
+                visibleClipCount: 65
+            )
+        )
+    }
+
+    @Test func clipBoundaryProtectionIgnoresGapsButKeepsCutsAndTransitions() {
+        func block(_ id: String, _ start: Int, _ end: Int) ->
+            NLEMulticlipTimelinePlanner.ClipStripBlock {
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: id,
+                displayName: id,
+                timelineStartFrame: start,
+                timelineEndFrame: end,
+                leadingFraction: CGFloat(start) / 120,
+                widthFraction: CGFloat(end - start) / 120,
+                isSelected: false
+            )
+        }
+        let blocks = [
+            block("a", 0, 30),
+            block("b", 60, 90),
+            block("c", 90, 120)
+        ]
+        let hardCuts = NLEClipBoundaryProtectionPolicy.resolve(
+            blocks: blocks,
+            transitions: []
+        )
+        #expect(hardCuts.trailing == Set(["b"]))
+        #expect(hardCuts.leading == Set(["c"]))
+
+        let withGapTransition = NLEClipBoundaryProtectionPolicy.resolve(
+            blocks: blocks,
+            transitions: [
+                NLEClipTransition(
+                    leftClipID: "a",
+                    rightClipID: "b",
+                    durationFrames: 10
+                )
+            ]
+        )
+        #expect(withGapTransition.trailing == Set(["a", "b"]))
+        #expect(withGapTransition.leading == Set(["b", "c"]))
+    }
+
+    @Test func denseClipInteractionWindowsStayInside240HzBudget() {
+        let clipCount = 1_288
+        let framesPerClip = 30
+        let totalFrames = clipCount * framesPerClip
+        let blocks = (0..<clipCount).map { index in
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "clip-\(index)",
+                displayName: "Clip \(index)",
+                timelineStartFrame: index * framesPerClip,
+                timelineEndFrame: (index + 1) * framesPerClip,
+                leadingFraction: CGFloat(index) / CGFloat(clipCount),
+                widthFraction: 1 / CGFloat(clipCount),
+                isSelected: false
+            )
+        }
+        let overlaps = (0..<(clipCount - 1)).map { index in
+            let startFrame = (index + 1) * framesPerClip - 5
+            return NLEClipTransitionOverlap(
+                transition: NLEClipTransition(
+                    leftClipID: "clip-\(index)",
+                    rightClipID: "clip-\(index + 1)",
+                    durationFrames: 10
+                ),
+                timelineStartFrame: startFrame,
+                timelineEndFrame: startFrame + 10,
+                editPointFrame: startFrame + 5,
+                leftSideFrameCount: 5,
+                rightSideFrameCount: 5
+            )
+        }
+        let overlapIndex = TimelineIntervalIndex(
+            overlaps.enumerated().map { index, overlap in
+                (
+                    id: index,
+                    start: overlap.timelineStartFrame,
+                    end: overlap.timelineEndFrame
+                )
+            }
+        )
+
+        var sampleMilliseconds: [Double] = []
+        sampleMilliseconds.reserveCapacity(240)
+        var geometryChecksum: CGFloat = 0
+        var maximumVisibleCandidates = 0
+        for sampleIndex in 0..<240 {
+            let frame = 3_000 + sampleIndex * framesPerClip
+            let layout = TimelineViewportLayout(
+                viewportWidth: 400,
+                contentWidth: CGFloat(totalFrames),
+                contentOffsetX: 200 - CGFloat(frame),
+                playheadContentX: CGFloat(frame),
+                playheadScreenX: 200,
+                isPlayheadVisible: true
+            )
+            let started = CACurrentMediaTime()
+            let blockRange = NLEClipStripRenderWindow.indexRange(
+                blocks: blocks,
+                totalFrames: totalFrames,
+                layout: layout
+            )
+            let frameRange =
+                SubtitleSegmentRenderWindow
+                    .visibleFrameRangeWithViewportPadding(
+                        for: layout,
+                        totalFrames: totalFrames
+                    )
+            let overlapRange = overlapIndex.candidateIndexRange(
+                overlapping: frameRange
+            )
+            if let blockRange {
+                maximumVisibleCandidates = max(
+                    maximumVisibleCandidates,
+                    blockRange.count
+                )
+                for index in blockRange {
+                    let geometry = NLEClipStripTimelineLayout.clipGeometry(
+                        startFrame: blocks[index].timelineStartFrame,
+                        endFrame: blocks[index].timelineEndFrame,
+                        totalFrames: totalFrames,
+                        layout: layout
+                    )
+                    geometryChecksum += NLEClipStripView.interactionWidth(
+                        visualWidth: geometry.visualWidth,
+                        isSelected: false
+                    )
+                }
+            }
+            if let overlapRange {
+                geometryChecksum += CGFloat(overlapRange.count)
+            }
+            sampleMilliseconds.append(
+                (CACurrentMediaTime() - started) * 1_000
+            )
+        }
+
+        let sortedSamples = sampleMilliseconds.sorted()
+        let p95Index = Int(
+            (Double(sortedSamples.count - 1) * 0.95).rounded()
+        )
+        let p95Milliseconds = sortedSamples[p95Index]
+        let maximumMilliseconds = sortedSamples.last ?? .infinity
+        print(
+            "dense_clip_interaction_window_240hz_proxy"
+                + " samples=\(sortedSamples.count)"
+                + " p95_ms=\(p95Milliseconds)"
+                + " max_ms=\(maximumMilliseconds)"
+                + " max_candidates=\(maximumVisibleCandidates)"
+        )
+        #expect(geometryChecksum > 0)
+        #expect(maximumVisibleCandidates < 64)
+        #expect(p95Milliseconds <= 4.167)
+        #expect(maximumMilliseconds <= 4.167)
     }
 
     @Test func clipStripXCoordinatesUseTimelineContentWidthInsteadOfViewportWidth() {
@@ -394,7 +562,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains("clipTrimDragGesture("))
         #expect(stripSource.contains(".zIndex(3)"))
         #expect(exclusionSource.contains("height: availableHeight"))
-        #expect(exclusionSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
+        #expect(exclusionSource.contains("NLEClipStripRenderWindow.indexRange("))
+        #expect(exclusionSource.contains("NLEClipStripPresentationPolicy.usesOverviewLOD("))
+        #expect(exclusionSource.contains("materializedBlocks = selectedBlock.map { [$0] } ?? []"))
+        #expect(exclusionSource.contains("materializedBlocks = visibleRange.map { blocks[$0] }"))
         #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled else"))
     }
 
@@ -925,6 +1096,144 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(projected.allSatisfy { !$0.isSelected && !$0.deletableTrailingBoundary })
     }
 
+    @Test @MainActor func overviewLODRetainsTheSelectedTransitionControl() {
+        let blocks = [
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "left",
+                displayName: "left",
+                timelineStartFrame: 0,
+                timelineEndFrame: 60,
+                leadingFraction: 0,
+                widthFraction: 0.5,
+                isSelected: true
+            ),
+            NLEMulticlipTimelinePlanner.ClipStripBlock(
+                id: "right",
+                displayName: "right",
+                timelineStartFrame: 60,
+                timelineEndFrame: 120,
+                leadingFraction: 0.5,
+                widthFraction: 0.5,
+                isSelected: false
+            )
+        ]
+        let clips = [
+            makeNLESaveClip(
+                id: "left",
+                order: 0,
+                sourcePath: "/tmp/left.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            ),
+            makeNLESaveClip(
+                id: "right",
+                order: 1,
+                sourcePath: "/tmp/right.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        let transition = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            durationFrames: 20
+        )
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: [transition]
+        )
+        let cache = NLEClipStripPresentationCacheOwner()
+        let presentation = cache.presentation(
+            canonicalBlocks: blocks,
+            timelineRevision: 1,
+            totalFrames: 120,
+            projection: projection,
+            projectionKey: NLEClipTransitionProjectionKey(
+                topologyRevision: 1,
+                transitionRevision: 1,
+                inputFingerprint: 1
+            ),
+            transitions: [transition],
+            selectedClipID: nil,
+            selectedTransitionPair: transition.pair,
+            isPlaying: false,
+            showsBlocks: true
+        )
+
+        #expect(presentation.selectedBlock == nil)
+        #expect(
+            presentation.selectedTransitionOverlap?.transition.pair
+                == transition.pair
+        )
+        #expect(
+            presentation.selectedTransitionSeamFrame
+                == projection.overlaps.first?.editPointFrame
+        )
+        let hardCut = cache.presentation(
+            canonicalBlocks: blocks,
+            timelineRevision: 1,
+            totalFrames: 120,
+            projection: nil,
+            projectionKey: NLEClipTransitionProjectionKey(
+                topologyRevision: 1,
+                transitionRevision: 2,
+                inputFingerprint: 2
+            ),
+            transitions: [],
+            selectedClipID: nil,
+            selectedTransitionPair: transition.pair,
+            isPlaying: false,
+            showsBlocks: true
+        )
+        #expect(hardCut.selectedTransitionOverlap == nil)
+        #expect(hardCut.selectedTransitionSeamFrame == 60)
+    }
+
+    @Test func denseTransitionOverlapLookupVisitsOnlyVisibleWindow() throws {
+        let overlaps = (0..<1_288).map { index in
+            let startFrame = index * 30 + 10
+            let transition = NLEClipTransition(
+                leftClipID: "clip_\(index)",
+                rightClipID: "clip_\(index + 1)",
+                durationFrames: 10
+            )
+            return NLEClipTransitionOverlap(
+                transition: transition,
+                timelineStartFrame: startFrame,
+                timelineEndFrame: startFrame + 10,
+                editPointFrame: startFrame + 5,
+                leftSideFrameCount: 5,
+                rightSideFrameCount: 5
+            )
+        }
+
+        let overlapIndex = TimelineIntervalIndex(
+            overlaps.enumerated().map { index, overlap in
+                (
+                    id: index,
+                    start: overlap.timelineStartFrame,
+                    end: overlap.timelineEndFrame
+                )
+            }
+        )
+        let range = try #require(
+            overlapIndex.candidateIndexRange(
+                overlapping: 15_000...15_090
+            )
+        )
+
+        #expect(range == 500...502)
+        #expect(range.count == 3)
+        #expect(overlaps[range.lowerBound].timelineEndFrame >= 15_000)
+        #expect(overlaps[range.upperBound].timelineStartFrame <= 15_090)
+    }
+
     @Test func transitionSnapProjectionAddsStartCenterEndAndRipplesExistingCuts() {
         let clips = [
             makeNLESaveClip(
@@ -1073,10 +1382,13 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private func sharedTransitionBoundaryControl("
         )
         #expect(source.contains("ForEach(visibleTransitionSegments)"))
+        #expect(source.contains("if let cachedSelectedTransitionOverlap"))
         #expect(transitionSegment.contains(".fill(Color.green.opacity(0.50))"))
         #expect(transitionSegment.contains("NLEClipTransitionTimelineMaskShape("))
         #expect(transitionSegment.contains("NLEClipTransitionBoundaryHitTestingPolicy.visualSize * 1.3"))
         #expect(transitionSegment.contains("height: trimHandleSurfaceHeight"))
+        #expect(transitionSegment.contains("interactionWidth"))
+        #expect(transitionSegment.contains("BoundaryHandleInteractionTuning.touchTargetSize"))
         #expect(transitionSegment.contains("y: trimHandleSurfaceHeight / 2"))
         #expect(!transitionSegment.contains(".frame(height: 1)"))
         #expect(!transitionSegment.contains("y: Self.height / 2"))
@@ -1242,7 +1554,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("NLEClipTrimScrubExclusionPolicy.edgeColumn("))
         #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
         #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
-        #expect(waveformSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
+        #expect(waveformSource.contains("NLEClipStripPresentationPolicy.usesOverviewLOD("))
+        #expect(waveformSource.contains("materializedBlocks = selectedBlock.map { [$0] } ?? []"))
+        #expect(waveformSource.contains("materializedBlocks = visibleRange.map { blocks[$0] }"))
         // Owner directive 2026-07-28: the clip trim guide and the subtitle
         // boundary guide must read one shared red/1pt/dash definition so a
         // style change cannot desync one surface from the other. The literal
@@ -2558,7 +2872,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))
         #expect(
             waveformSource.contains(
-                "nleClipRetainedOverlay(\n                                blocks: displayNLEClipBlocks"
+                "nleClipRetainedOverlay(\n                                presentation: clipPresentation"
             )
         )
         #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                blocks: blocks"))

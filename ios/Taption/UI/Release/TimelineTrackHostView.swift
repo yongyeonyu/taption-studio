@@ -4507,6 +4507,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private let livePreviewStartBoundaryLayer = CAShapeLayer()
         private let livePreviewEndBoundaryLayer = CAShapeLayer()
         private var segmentID: UUID?
+
+        var presentedSegmentID: UUID? { segmentID }
         private var documentVersion: UInt64?
         private var presentedSegment:
             TimelineSnapshot.Segment?
@@ -5140,8 +5142,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     + ":\(format(layer.bounds.width))"
                     + ",\(format(layer.bounds.height))"
             }
+            // Recycled nodes can retain a larger hidden line-layer pool than
+            // a freshly allocated node. Hidden pool capacity is not presented
+            // geometry, so compare only layers that can contribute pixels.
             let lineDigests = (0...overflowLineLayers.count)
-                .map { layerDigest(lineLayer(at: $0)) }
+                .map { lineLayer(at: $0) }
+                .filter { !$0.isHidden }
+                .map { layerDigest($0) }
                 .joined(separator: ";")
             return "root=\(layerDigest(rootLayer))"
                 + "|diamondRoot=\(layerDigest(diamondChromeRootLayer))"
@@ -6550,6 +6557,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         TimelineStaticSurfaceRebuildKeyTracker(role: "subtitle_density_strip")
     private var nodesBySegmentID: [UUID: SegmentNode] = [:]
     private var reusableNodes: [SegmentNode] = []
+    /// Keep a small ready-to-rebind pool so a fast pan does not allocate a new
+    /// Core Animation tree for every newly entered subtitle. Off-window nodes
+    /// leave the document-ID map immediately; otherwise a full-project scrub
+    /// eventually retains one layer tree per subtitle.
+    private static let maximumReusableSegmentNodeCount = 64
     private var visibleNodes: [SegmentNode] = []
     private var nextVisibleNodes: [SegmentNode] = []
     private var visibilityGeneration = 0
@@ -7522,7 +7534,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             guard let node = nodesBySegmentID.removeValue(forKey: segmentID)
             else { continue }
             node.hide()
-            reusableNodes.append(node)
+            recycleSegmentNode(node)
         }
         CATransaction.commit()
 
@@ -9091,6 +9103,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         for node in visibleNodes
         where node.visibilityGeneration != visibilityGeneration {
             node.hide()
+            guard let segmentID = node.presentedSegmentID,
+                  nodesBySegmentID[segmentID] === node else {
+                continue
+            }
+            nodesBySegmentID.removeValue(forKey: segmentID)
+            recycleSegmentNode(node)
         }
         if ownsTransaction {
             CATransaction.commit()
@@ -9443,6 +9461,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         return node
     }
 
+    private func recycleSegmentNode(_ node: SegmentNode) {
+        if reusableNodes.count < Self.maximumReusableSegmentNodeCount {
+            reusableNodes.append(node)
+        } else {
+            node.rootLayer.removeFromSuperlayer()
+        }
+    }
+
     /// Writes a `presentation_ownership = not_owned` row so a device run can
     /// tell "this surface never ran" apart from "it ran and chose blocks".
     ///
@@ -9707,7 +9733,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             guard let node = nodesBySegmentID.removeValue(forKey: segmentID)
             else { continue }
             node.hide()
-            reusableNodes.append(node)
+            recycleSegmentNode(node)
         }
         CATransaction.commit()
     }
@@ -10089,6 +10115,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
         }
         #endif
 
+        var presentedClipID: String { clipID }
+
         func configureIfNeeded(
             clip: TimelineSnapshot.Clip,
             documentVersion: UInt64,
@@ -10353,15 +10381,134 @@ final class TimelineClipSurfaceHostUIView: UIView,
         }
     }
 
+    /// Low-zoom clip base: one immutable compound path replaces hundreds of
+    /// per-clip layer trees. The path rebuilds only when document geometry or
+    /// zoom changes; a touchpad sample updates its position and the one active
+    /// clip node only.
+    private final class ClipOverviewNode {
+        private struct Key: Equatable {
+            let documentVersion: UInt64
+            let totalFrames: Int
+            let pathContentWidth: CGFloat
+            let height: CGFloat
+            let configurationGeneration: Int
+            let suppressedClipID: String?
+        }
+
+        let rootLayer = CAShapeLayer()
+        private var key: Key?
+        private(set) var representedClipCount = 0
+        private(set) var rebuildCount = 0
+
+        init(parentLayer: CALayer) {
+            rootLayer.anchorPoint = .zero
+            rootLayer.isHidden = true
+            rootLayer.zPosition = -2
+            rootLayer.lineJoin = .miter
+            rootLayer.actions = [
+                "position": NSNull(),
+                "bounds": NSNull(),
+                "hidden": NSNull(),
+                "path": NSNull(),
+                "fillColor": NSNull(),
+                "strokeColor": NSNull(),
+                "lineWidth": NSNull(),
+                "transform": NSNull()
+            ]
+            parentLayer.addSublayer(rootLayer)
+        }
+
+        func apply(
+            clips: [TimelineSnapshot.Clip],
+            documentVersion: UInt64,
+            totalFrames: Int,
+            pathContentWidth: CGFloat,
+            contentWidth: CGFloat,
+            contentOffsetX: CGFloat,
+            config: TimelineClipSurfaceLayerConfig,
+            configurationGeneration: Int,
+            suppressedClipID: String?
+        ) {
+            let resolvedTotalFrames = max(1, totalFrames)
+            let resolvedPathContentWidth = max(1, pathContentWidth)
+            let resolvedContentWidth = max(1, contentWidth)
+            let resolvedHeight = max(1, config.height)
+            let nextKey = Key(
+                documentVersion: documentVersion,
+                totalFrames: resolvedTotalFrames,
+                pathContentWidth: resolvedPathContentWidth,
+                height: resolvedHeight,
+                configurationGeneration: configurationGeneration,
+                suppressedClipID: suppressedClipID
+            )
+            if key != nextKey {
+                key = nextKey
+                representedClipCount = clips.reduce(into: 0) { count, clip in
+                    if clip.id != suppressedClipID {
+                        count += 1
+                    }
+                }
+                rebuildCount &+= 1
+                let transform = TimelineFrameXTransform(
+                    contentWidth: resolvedPathContentWidth,
+                    totalFrames: resolvedTotalFrames
+                )
+                let minimumWidth = 1 / max(1, config.displayScale)
+                let path = CGMutablePath()
+                for clip in clips where clip.id != suppressedClipID {
+                    let lower = min(clip.startFrame, clip.endFrame)
+                    let upper = max(clip.startFrame, clip.endFrame)
+                    let minX = transform.contentX(forFrame: lower)
+                    let maxX = transform.contentX(forFrame: upper)
+                    path.addRect(
+                        CGRect(
+                            x: minX,
+                            y: 0,
+                            width: max(minimumWidth, maxX - minX),
+                            height: resolvedHeight
+                        )
+                    )
+                }
+                rootLayer.path = path
+                rootLayer.fillColor = config.regularFillColor.cgColor
+                rootLayer.strokeColor = config.regularStrokeColor.cgColor
+                rootLayer.lineWidth = minimumWidth
+                rootLayer.contentsScale = max(1, config.displayScale)
+                rootLayer.bounds = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: resolvedPathContentWidth,
+                    height: resolvedHeight
+                )
+            }
+            let presentationScaleX = resolvedContentWidth
+                / resolvedPathContentWidth
+            rootLayer.setAffineTransform(
+                CGAffineTransform(scaleX: presentationScaleX, y: 1)
+            )
+            rootLayer.position = CGPoint(
+                x: contentOffsetX,
+                y: config.topY
+            )
+            rootLayer.isHidden = false
+        }
+
+        func hide() {
+            rootLayer.isHidden = true
+        }
+    }
+
     private var config: TimelineClipSurfaceLayerConfig?
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
     private var visibilityOrderedClips: [TimelineSnapshot.Clip] = []
+    private var clipVisibilityIndex = TimelineIntervalIndex<Int>.empty
     private var nodesByClipID: [String: ClipNode] = [:]
     private var reusableNodes: [ClipNode] = []
     private var visibleNodes: [ClipNode] = []
     private var nextVisibleNodes: [ClipNode] = []
+    private lazy var overviewNode = ClipOverviewNode(parentLayer: layer)
     /// Already sorted on config adoption. Per-frame work performs one binary
     /// window lookup plus O(visible markers), never scans the full marker list.
     private var visibilityOrderedMidlineMarkers:
@@ -10382,9 +10529,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
     /// across project switches.  Keep a small retained pool for the next
     /// config but detach the rest; otherwise removed marker layers accumulate
     /// forever beneath the clip surface.
+    private static let maximumReusableClipNodeCount = 64
     private static let maximumReusableMarkerNodeCount = 64
     private var visibilityGeneration = 0
-    private var preparedDocumentVersion: UInt64?
     private var isPinchActive = false
     private var activeBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
@@ -10436,6 +10583,38 @@ final class TimelineClipSurfaceHostUIView: UIView,
 
     var selectedVisibleClipIDForTesting: String? {
         visibleNodes.compactMap(\.selectedClipIDForTesting).first
+    }
+
+    func visibleWidthForTesting(clipID: String) -> CGFloat? {
+        nodesByClipID[clipID]?.visibleWidthForTesting
+    }
+
+    var residentNodeCountForTesting: Int {
+        nodesByClipID.count + reusableNodes.count
+    }
+
+    var activeNodeCountForTesting: Int {
+        nodesByClipID.count
+    }
+
+    var usesOverviewLODForTesting: Bool {
+        !overviewNode.rootLayer.isHidden
+    }
+
+    var overviewRepresentedClipCountForTesting: Int {
+        overviewNode.representedClipCount
+    }
+
+    var overviewRebuildCountForTesting: Int {
+        overviewNode.rebuildCount
+    }
+
+    var materializedContentWidthForTesting: CGFloat {
+        materializedContentWidth
+    }
+
+    var activeBaseContentWidthForTesting: CGFloat? {
+        activeBaseContentWidth
     }
 
     var visibleMidlineMarkerIDsForTesting: Set<String> {
@@ -10529,10 +10708,6 @@ final class TimelineClipSurfaceHostUIView: UIView,
         nextVisibleMarkerNodes.reserveCapacity(
             visibilityOrderedMidlineMarkers.count
         )
-        preparedDocumentVersion = nil
-        if let lastSnapshot {
-            prepareNodesIfNeeded(snapshot: lastSnapshot)
-        }
         renderCurrentGeometryIfNeeded()
     }
 
@@ -10587,26 +10762,29 @@ final class TimelineClipSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         if lastSnapshot?.documentVersion != snapshot.documentVersion {
-            let keepsClipStructure =
-                lastSnapshot?.clips.elementsEqual(
-                    snapshot.clips,
-                    by: { $0.id == $1.id }
-                ) == true
-            if !keepsClipStructure {
-                recycleNodesForDocumentChange()
-            }
-            visibilityOrderedClips =
+            let nextVisibilityOrderedClips =
                 TimelineClipVectorSurfacePlan.orderedForVisibility(
                     snapshot.clips
                 )
+            reconcileNodesForDocumentChange(
+                nextClips: nextVisibilityOrderedClips
+            )
+            visibilityOrderedClips = nextVisibilityOrderedClips
+            clipVisibilityIndex = TimelineIntervalIndex(
+                nextVisibilityOrderedClips.enumerated().map { index, clip in
+                    (
+                        id: index,
+                        start: clip.startFrame,
+                        end: clip.endFrame
+                    )
+                }
+            )
         }
         lastSnapshot = snapshot
         lastFrameInput = frameInput
-        visibleNodes.reserveCapacity(snapshot.clips.count)
-        nextVisibleNodes.reserveCapacity(snapshot.clips.count)
-        if !isPinchActive {
-            prepareNodesIfNeeded(snapshot: snapshot)
-        }
+        // Clip nodes mirror subtitle nodes: materialize only the binary-search
+        // visibility window. Off-screen clips stay as exact frame data and do
+        // not allocate a CALayer tree during project open or a root refresh.
     }
 
     func applyFrame(
@@ -10688,7 +10866,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
         projectFrame: Int
     ) {
         if !isPinchActive {
-            activeBaseContentWidth = lastFrameInput?.contentWidth
+            activeBaseContentWidth = resolvedBaseContentWidth
+                ?? lastFrameInput?.contentWidth
         }
         isPinchActive = true
         applyTimelinePinchGeometry(
@@ -10740,7 +10919,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
 
     func configureMaterializedGeometry(contentWidth: CGFloat) {
         guard contentWidth.isFinite, contentWidth > 0 else { return }
-        guard abs(contentWidth - materializedContentWidth) > 0.000_1 else {
+        guard !materializedContentWidth.isFinite
+                || abs(contentWidth - materializedContentWidth) > 0.000_1
+        else {
             return
         }
         materializedContentWidth = contentWidth
@@ -10929,73 +11110,136 @@ final class TimelineClipSurfaceHostUIView: UIView,
            let marker = midlineMarkersByID[preview.markerID] {
             presentMarker(marker)
         }
-        let candidateRange =
-            TimelineClipVectorSurfacePlan.visibleClipIndexRange(
-                clips: visibilityOrderedClips,
-                frameRange: projection.visibleFrameRange
+        let candidateRange = clipVisibilityIndex.candidateIndexRange(
+            overlapping: projection.visibleFrameRange
+        )
+        func presentClip(at clipIndex: Int) {
+            guard visibilityOrderedClips.indices.contains(clipIndex) else {
+                return
+            }
+            let clip = visibilityOrderedClips[clipIndex]
+            if clip.id == config.suppressedClipID {
+                nodesByClipID[clip.id]?.hide()
+                return
+            }
+            let geometry = projection.geometry(
+                startFrame: clip.startFrame,
+                endFrame: clip.endFrame
             )
-        if let candidateRange {
-            for index in candidateRange {
-                let clip = visibilityOrderedClips[index]
-                if clip.id == config.suppressedClipID {
-                    nodesByClipID[clip.id]?.hide()
+            guard geometry.isVisible else { return }
+            let node = node(for: clip.id)
+            node.configureIfNeeded(
+                clip: clip,
+                documentVersion: snapshot.documentVersion,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
+            node.apply(
+                screenRect: geometry.screenRect,
+                config: config,
+                // IMPORTANT!! The clip containing the one shared project
+                // frame owns the fill and arrows on this same callback.
+                // Snapshot selection may intentionally be deferred for
+                // persistence, but visual truth may never wait for release.
+                isSelected:
+                    TimelineVectorSurfaceHighlightPolicy.contains(
+                        projectFrame: projectFrame,
+                        startFrame: clip.startFrame,
+                        endFrame: clip.endFrame,
+                        totalFrames: snapshot.totalFrames
+                    ),
+                showsTrimArrows:
+                    NLEClipTrimHandlesVisualPolicy.isEnabled
+                    && !frameInput.isPlaying,
+                leadingArrowInset:
+                    config.protectedLeadingClipIDs.contains(clip.id)
+                        ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                            + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                        : config.arrowInset,
+                trailingArrowInset:
+                    config.protectedTrailingClipIDs.contains(clip.id)
+                        ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                            + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+                        : config.arrowInset,
+                // The interactive SwiftUI delete layer remains the normal
+                // owner. It is hidden with the retained page during pinch,
+                // so only then does this fixed-size vector replacement draw.
+                showsDeleteControl: isPinchActive,
+                configurationGeneration: configurationGeneration
+            )
+            node.visibilityGeneration = visibilityGeneration
+            visibleTextCount += node.fixedTextNodeCount
+            visibleArrowCount += node.fixedArrowNodeCount
+            visibleDeleteCount += node.fixedDeleteNodeCount
+            nextVisibleNodes.append(node)
+        }
+        let usesOverviewLOD = candidateRange.map {
+            NLEClipStripPresentationPolicy.usesOverviewLOD(
+                visibleClipCount: $0.count
+            )
+        } ?? false
+        if usesOverviewLOD {
+            overviewNode.apply(
+                clips: visibilityOrderedClips,
+                documentVersion: snapshot.documentVersion,
+                totalFrames: snapshot.totalFrames,
+                pathContentWidth: isPinchActive
+                    ? baseContentWidth
+                    : contentWidth,
+                contentWidth: contentWidth,
+                contentOffsetX: projection.contentOffsetX,
+                config: config,
+                configurationGeneration: configurationGeneration,
+                suppressedClipID: config.suppressedClipID
+            )
+            if let activeRange = clipVisibilityIndex.candidateIndexRange(
+                overlapping: projectFrame...projectFrame
+            ) {
+                for sortedIndex in activeRange {
+                    guard let clipIndex = clipVisibilityIndex.interval(
+                        atSortedIndex: sortedIndex
+                    )?.id,
+                        visibilityOrderedClips.indices.contains(clipIndex)
+                    else {
+                        continue
+                    }
+                    let clip = visibilityOrderedClips[clipIndex]
+                    guard TimelineVectorSurfaceHighlightPolicy.contains(
+                        projectFrame: projectFrame,
+                        startFrame: clip.startFrame,
+                        endFrame: clip.endFrame,
+                        totalFrames: snapshot.totalFrames
+                    ) else {
+                        continue
+                    }
+                    presentClip(at: clipIndex)
+                    break
+                }
+            }
+        } else if let candidateRange {
+            overviewNode.hide()
+            for sortedIndex in candidateRange {
+                guard let clipIndex =
+                    clipVisibilityIndex.interval(
+                        atSortedIndex: sortedIndex
+                    )?.id,
+                    visibilityOrderedClips.indices.contains(clipIndex)
+                else {
                     continue
                 }
-                let geometry = projection.geometry(
-                    startFrame: clip.startFrame,
-                    endFrame: clip.endFrame
-                )
-                guard geometry.isVisible else { continue }
-                let node = node(for: clip.id)
-                node.configureIfNeeded(
-                    clip: clip,
-                    documentVersion: snapshot.documentVersion,
-                    config: config,
-                    configurationGeneration: configurationGeneration
-                )
-                node.apply(
-                    screenRect: geometry.screenRect,
-                    config: config,
-                    // IMPORTANT!! The clip containing the one shared project
-                    // frame owns the fill and arrows on this same callback.
-                    // Snapshot selection may intentionally be deferred for
-                    // persistence, but visual truth may never wait for release.
-                    isSelected:
-                        TimelineVectorSurfaceHighlightPolicy.contains(
-                            projectFrame: projectFrame,
-                            startFrame: clip.startFrame,
-                            endFrame: clip.endFrame,
-                            totalFrames: snapshot.totalFrames
-                        ),
-                    showsTrimArrows:
-                        NLEClipTrimHandlesVisualPolicy.isEnabled
-                        && !frameInput.isPlaying,
-                    leadingArrowInset:
-                        config.protectedLeadingClipIDs.contains(clip.id)
-                            ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                                + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
-                            : config.arrowInset,
-                    trailingArrowInset:
-                        config.protectedTrailingClipIDs.contains(clip.id)
-                            ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                                + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
-                            : config.arrowInset,
-                    // The interactive SwiftUI delete layer remains the normal
-                    // owner. It is hidden with the retained page during pinch,
-                    // so only then does this fixed-size vector replacement draw.
-                    showsDeleteControl: isPinchActive,
-                    configurationGeneration: configurationGeneration
-                )
-                node.visibilityGeneration = visibilityGeneration
-                visibleTextCount += node.fixedTextNodeCount
-                visibleArrowCount += node.fixedArrowNodeCount
-                visibleDeleteCount += node.fixedDeleteNodeCount
-                nextVisibleNodes.append(node)
+                presentClip(at: clipIndex)
             }
+        } else {
+            overviewNode.hide()
         }
         for node in visibleNodes
         where node.visibilityGeneration != visibilityGeneration {
             node.hide()
+            let clipID = node.presentedClipID
+            if nodesByClipID[clipID] === node {
+                nodesByClipID.removeValue(forKey: clipID)
+                recycleClipNode(node)
+            }
         }
         for node in visibleMarkerNodes
         where node.visibilityGeneration != visibilityGeneration {
@@ -11099,40 +11343,40 @@ final class TimelineClipSurfaceHostUIView: UIView,
         return startIndex...endIndex
     }
 
-    private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
-        guard preparedDocumentVersion == nil,
-              let config else {
-            return
+    /// Reconcile only already-resident clip IDs. Added or off-screen clips stay
+    /// as frame records until the visibility window reaches them.
+    private func reconcileNodesForDocumentChange(
+        nextClips: [TimelineSnapshot.Clip]
+    ) {
+        var retainedResidentIDs = Set<String>()
+        retainedResidentIDs.reserveCapacity(nodesByClipID.count)
+        for clip in nextClips where nodesByClipID[clip.id] != nil {
+            retainedResidentIDs.insert(clip.id)
         }
+        let removedIDs = nodesByClipID.keys.filter {
+            !retainedResidentIDs.contains($0)
+        }
+        guard !removedIDs.isEmpty else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for clip in visibilityOrderedClips {
-            let node = node(for: clip.id)
-            node.configureIfNeeded(
-                clip: clip,
-                documentVersion: snapshot.documentVersion,
-                config: config,
-                configurationGeneration: configurationGeneration
-            )
+        for clipID in removedIDs {
+            guard let node = nodesByClipID.removeValue(forKey: clipID) else {
+                continue
+            }
             node.hide()
+            visibleNodes.removeAll { $0 === node }
+            nextVisibleNodes.removeAll { $0 === node }
+            recycleClipNode(node)
         }
         CATransaction.commit()
-        preparedDocumentVersion = snapshot.documentVersion
     }
 
-    private func recycleNodesForDocumentChange() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for node in nodesByClipID.values {
-            node.hide()
+    private func recycleClipNode(_ node: ClipNode) {
+        if reusableNodes.count < Self.maximumReusableClipNodeCount {
             reusableNodes.append(node)
+        } else {
+            node.rootLayer.removeFromSuperlayer()
         }
-        CATransaction.commit()
-        nodesByClipID.removeAll(keepingCapacity: true)
-        visibilityOrderedClips.removeAll(keepingCapacity: true)
-        visibleNodes.removeAll(keepingCapacity: true)
-        nextVisibleNodes.removeAll(keepingCapacity: true)
-        preparedDocumentVersion = nil
     }
 
     private func hideAllNodes() {
@@ -11148,6 +11392,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         for node in visibleMarkerNodes {
             node.hide()
         }
+        overviewNode.hide()
         if ownsTransaction {
             CATransaction.commit()
         }

@@ -3,7 +3,7 @@ import Testing
 
 @Suite struct SubtitleLearningPolicyLibraryTests {
     @Test func versionedSnapshotIsValidAndKeepsExactCutFirst() {
-        #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
+        #expect(SubtitleLearningPolicyLibrary.libraryVersion == TaptionSubtitlePolicyVersion.current)
         #expect(SubtitleLearningPolicyLibrary.isValid)
         #expect(SubtitleLearningPolicyLibrary.highestTimingPriority == "cut_exact")
         #expect(SubtitleLearningPolicyLibrary.timingPriorityOrder == [

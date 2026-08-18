@@ -3,6 +3,10 @@ import Testing
 @testable import TaptionThemeKit
 
 struct TaptionThemeKitTests {
+    @Test func packageContractVersionIsStable() {
+        #expect(TaptionThemeKitVersion.current == "01.00.00")
+    }
+
     @Test func boundaryHandlePolicyUsesCatalogRolesAndStableGeometry() {
         let colors = EditorThemePaletteCatalog.bundled.subtitleBoundaryHandleColors(
             themeID: "blue",

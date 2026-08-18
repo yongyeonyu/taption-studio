@@ -39,24 +39,44 @@ public struct TimelineIntervalIndex<ID: Hashable & Sendable>: Sendable {
 
     public var isEmpty: Bool { sorted.isEmpty }
     public var count: Int { sorted.count }
+    public static var empty: Self { Self([Interval]()) }
+
+    /// Returns the contiguous sorted-index window that can overlap the range
+    /// without materializing an interval array.
+    ///
+    /// The window may contain false positives when an earlier long interval
+    /// raises the prefix maximum across later short intervals. Callers that
+    /// project retained UI nodes should still test the returned interval's
+    /// exact bounds. The operation itself is O(log n) and allocation-free.
+    public func candidateIndexRange(
+        overlapping range: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        guard !sorted.isEmpty else { return nil }
+        let endIndex = firstIndexWithStartGreater(than: range.upperBound) - 1
+        guard endIndex >= 0 else { return nil }
+        let startIndex = firstIndexWithMaximumEndAtLeast(range.lowerBound)
+        guard startIndex <= endIndex else { return nil }
+        return startIndex...endIndex
+    }
+
+    /// Reads one interval from the immutable sorted storage without allocating.
+    public func interval(atSortedIndex index: Int) -> Interval? {
+        guard sorted.indices.contains(index) else { return nil }
+        return sorted[index]
+    }
 
     public func overlapping(_ range: ClosedRange<Int>) -> [Interval] {
-        guard !sorted.isEmpty else { return [] }
-        let lower = range.lowerBound
-        let upper = range.upperBound
-        let startBoundary = firstIndexWithStartGreater(than: upper) - 1
-        guard startBoundary >= 0 else { return [] }
-
+        guard let candidateRange = candidateIndexRange(overlapping: range) else {
+            return []
+        }
         var result: [Interval] = []
-        var index = startBoundary
-        while index >= 0 {
-            if maxEndPrefix[index] < lower { break }
-            if sorted[index].end >= lower {
+        result.reserveCapacity(candidateRange.count)
+        for index in candidateRange {
+            if sorted[index].end >= range.lowerBound {
                 result.append(sorted[index])
             }
-            index -= 1
         }
-        return result.reversed()
+        return result
     }
 
     public func containing(_ frame: Int) -> [Interval] {
@@ -82,6 +102,20 @@ public struct TimelineIntervalIndex<ID: Hashable & Sendable>: Sendable {
         while low < high {
             let middle = low + (high - low) / 2
             if sorted[middle].start <= value {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return low
+    }
+
+    private func firstIndexWithMaximumEndAtLeast(_ value: Int) -> Int {
+        var low = 0
+        var high = maxEndPrefix.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if maxEndPrefix[middle] < value {
                 low = middle + 1
             } else {
                 high = middle

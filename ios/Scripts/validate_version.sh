@@ -6,6 +6,7 @@ PROJECT_FILE="$ROOT_DIR/taption.xcodeproj/project.pbxproj"
 APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
 ENGINE_VERSION_FILE="$ROOT_DIR/Taption/Core/Engine/EngineVersion.swift"
 ENGINE_PACKAGE_VERSION_FILE="$ROOT_DIR/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift"
+DEPENDENCY_CATALOG_SCRIPT="$ROOT_DIR/Scripts/build_dependency_version_catalog.py"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 APP_BUILD="$(sed -n 's/.*static let initialBuildNumber = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
@@ -65,6 +66,12 @@ if [[ ! -f "$RELEASE_DOC" ]]; then
   echo "Missing release note: $(basename "$RELEASE_DOC")" >&2
   exit 1
 fi
+
+if [[ ! -f "$DEPENDENCY_CATALOG_SCRIPT" ]]; then
+  echo "Missing dependency catalog validator: $DEPENDENCY_CATALOG_SCRIPT" >&2
+  exit 1
+fi
+python3 "$DEPENDENCY_CATALOG_SCRIPT" check
 
 EXPECTED_RELEASE_HEADER="# Taption $APP_VERSION ($APP_BUILD)"
 if [[ "$(head -n 1 "$RELEASE_DOC")" != "$EXPECTED_RELEASE_HEADER" ]]; then
@@ -176,5 +183,6 @@ fi
 echo "Version OK: $APP_VERSION"
 echo "Build OK: $APP_BUILD"
 echo "Release note contract OK: one active note, header, metadata, Evidence status"
+echo "Dependency catalog contract OK"
 echo "Engine contract OK: $ENGINE_VERSION"
 echo "Release checkpoint OK: 4 literals match" 

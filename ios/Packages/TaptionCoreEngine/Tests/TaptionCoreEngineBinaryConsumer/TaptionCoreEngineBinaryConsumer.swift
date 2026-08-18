@@ -339,6 +339,11 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     )
     let intervals = TimelineIntervalIndex([(id: 1, start: 0, end: 10)])
     _ = intervals.first(containing: 5)
+    if let candidateRange = intervals.candidateIndexRange(
+        overlapping: 5...5
+    ) {
+        _ = intervals.interval(atSortedIndex: candidateRange.lowerBound)
+    }
     let nleClip = NLETimelineClip(
         id: "clip",
         trackID: "video_track_0",

@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import QuartzCore
 import Testing
 import UIKit
 
@@ -3556,6 +3557,23 @@ struct TimelineSegmentSurfaceHostTests {
                     isPlaying: true
                 )
         )
+        #expect(
+            first
+                != TimelineClipSurfaceSnapshotVersion.resolve(
+                    clips: clips,
+                    isPlaying: false,
+                    transitionIdentity: 1
+                )
+        )
+        #expect(
+            first
+                != TimelineClipSurfaceSnapshotVersion.resolve(
+                    clips: clips,
+                    isPlaying: false,
+                    selectedTransitionLeftClipID: "clip-1",
+                    selectedTransitionRightClipID: "clip-2"
+                )
+        )
         let changedEnd = [
             TimelineSnapshot.Clip(
                 id: clips[0].id,
@@ -3589,13 +3607,322 @@ struct TimelineSegmentSurfaceHostTests {
         }
         let ordered =
             TimelineClipVectorSurfacePlan.orderedForVisibility(clips)
-        let range = TimelineClipVectorSurfacePlan.visibleClipIndexRange(
-            clips: ordered,
-            frameRange: 9_980...10_040
+        let index = TimelineIntervalIndex(
+            ordered.enumerated().map { index, clip in
+                (id: index, start: clip.startFrame, end: clip.endFrame)
+            }
+        )
+        let range = index.candidateIndexRange(
+            overlapping: 9_980...10_040
         )
         #expect(range?.count == 5)
         #expect(range?.lowerBound == 498)
         #expect(range?.upperBound == 502)
+    }
+
+    @Test func denseClipSurfaceVirtualizesNodesInside240HzInputBudget() {
+        let clipCount = 1_288
+        let framesPerClip = 30
+        let totalFrames = clipCount * framesPerClip
+        let clips = (0..<clipCount).map { index in
+            TimelineSnapshot.Clip(
+                id: "clip-\(index)",
+                startFrame: index * framesPerClip,
+                endFrame: (index + 1) * framesPerClip,
+                title: "Clip \(index)",
+                isSelected: false,
+                deletesTrailingBoundary: false
+            )
+        }
+        let snapshot = TimelineSnapshot(
+            documentVersion: 88,
+            totalFrames: totalFrames,
+            fps: 30,
+            segments: [],
+            clips: clips
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig)
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 3_000,
+                contentOffsetX: -2_800,
+                contentWidth: CGFloat(totalFrames),
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.activeNodeCountForTesting == host.visibleNodeCount)
+        #expect(host.residentNodeCountForTesting < 64)
+
+        var sampleMilliseconds: [Double] = []
+        sampleMilliseconds.reserveCapacity(240)
+        for sampleIndex in 0..<240 {
+            let frame = 3_000 + sampleIndex * framesPerClip
+            let started = CACurrentMediaTime()
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: Double(frame) / 30,
+                    playheadFrame: frame,
+                    contentOffsetX: 200 - CGFloat(frame),
+                    contentWidth: CGFloat(totalFrames),
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+            sampleMilliseconds.append(
+                (CACurrentMediaTime() - started) * 1_000
+            )
+        }
+
+        let sortedSamples = sampleMilliseconds.sorted()
+        let p95Index = Int(
+            (Double(sortedSamples.count - 1) * 0.95).rounded()
+        )
+        let p95Milliseconds = sortedSamples[p95Index]
+        let maximumMilliseconds = sortedSamples.last ?? .infinity
+        print(
+            "dense_clip_surface_240hz_proxy"
+                + " samples=\(sortedSamples.count)"
+                + " p95_ms=\(p95Milliseconds)"
+                + " max_ms=\(maximumMilliseconds)"
+                + " resident_nodes=\(host.residentNodeCountForTesting)"
+                + " visible_nodes=\(host.visibleNodeCount)"
+        )
+        #expect(p95Milliseconds <= 4.167)
+        #expect(maximumMilliseconds <= 4.167)
+        #expect(host.activeNodeCountForTesting == host.visibleNodeCount)
+        #expect(
+            host.residentNodeCountForTesting
+                <= host.visibleNodeCount + 64
+        )
+        #expect(host.residentNodeCountForTesting < 64)
+        #expect(host.residentNodeCountForTesting < clipCount)
+    }
+
+    @Test func denseClipAndSubtitleFitViewUseOverviewLODInside240HzBudget() {
+        let itemCount = 1_288
+        let framesPerItem = 30
+        let totalFrames = itemCount * framesPerItem
+        let clips = (0..<itemCount).map { index in
+            TimelineSnapshot.Clip(
+                id: "clip-fit-\(index)",
+                startFrame: index * framesPerItem,
+                endFrame: (index + 1) * framesPerItem,
+                title: "Clip \(index)",
+                isSelected: false,
+                deletesTrailingBoundary: false
+            )
+        }
+        let segments = (0..<itemCount).map { index in
+            TimelineSnapshot.Segment(
+                id: UUID(),
+                startFrame: index * framesPerItem,
+                endFrame: index * framesPerItem + 24,
+                isGap: false,
+                text: "Subtitle \(index)"
+            )
+        }
+        let denseSnapshot = TimelineSnapshot(
+            documentVersion: 91,
+            totalFrames: totalFrames,
+            fps: 30,
+            segments: segments,
+            clips: clips
+        )
+        let clipHost = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        clipHost.configure(clipConfig)
+        let subtitleHost = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        subtitleHost.configure(config(subtitleFill: .systemBlue))
+
+        func frameInput(_ frame: Int) -> TimelineFrameInput {
+            let contentWidth: CGFloat = 400
+            let contentX = CGFloat(frame) / CGFloat(totalFrames)
+                * contentWidth
+            return TimelineFrameInput(
+                playheadTime: Double(frame) / 30,
+                playheadFrame: frame,
+                contentOffsetX: 200 - contentX,
+                contentWidth: contentWidth,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        }
+        let initialInput = frameInput(totalFrames / 2)
+        clipHost.applyFrame(
+            snapshot: denseSnapshot,
+            frameInput: initialInput
+        )
+        subtitleHost.applyFrame(
+            snapshot: denseSnapshot,
+            frameInput: initialInput,
+            committedSubtitleRevision: 91
+        )
+        #expect(clipHost.usesOverviewLODForTesting)
+        #expect(clipHost.overviewRepresentedClipCountForTesting == itemCount)
+        #expect(clipHost.activeNodeCountForTesting <= 1)
+        let initialOverviewRebuilds = clipHost.overviewRebuildCountForTesting
+
+        var sampleMilliseconds: [Double] = []
+        sampleMilliseconds.reserveCapacity(240)
+        for sampleIndex in 0..<240 {
+            let frame = min(
+                totalFrames - 1,
+                60 + sampleIndex * max(1, totalFrames / 240)
+            )
+            let input = frameInput(frame)
+            let started = CACurrentMediaTime()
+            clipHost.applyFrame(snapshot: denseSnapshot, frameInput: input)
+            subtitleHost.applyFrame(
+                snapshot: denseSnapshot,
+                frameInput: input,
+                committedSubtitleRevision: 91
+            )
+            sampleMilliseconds.append(
+                (CACurrentMediaTime() - started) * 1_000
+            )
+        }
+
+        let sortedSamples = sampleMilliseconds.sorted()
+        let p95Index = Int(
+            (Double(sortedSamples.count - 1) * 0.95).rounded()
+        )
+        let p95Milliseconds = sortedSamples[p95Index]
+        let maximumMilliseconds = sortedSamples.last ?? .infinity
+        print(
+            "dense_clip_subtitle_fit_240hz_proxy"
+                + " samples=\(sortedSamples.count)"
+                + " p95_ms=\(p95Milliseconds)"
+                + " max_ms=\(maximumMilliseconds)"
+                + " clip_nodes=\(clipHost.residentNodeCountForTesting)"
+                + " subtitle_nodes=\(subtitleHost.residentNodeCountForTesting)"
+        )
+        #expect(clipHost.usesOverviewLODForTesting)
+        #expect(
+            clipHost.overviewRebuildCountForTesting
+                == initialOverviewRebuilds
+        )
+        #expect(clipHost.activeNodeCountForTesting <= 1)
+        #expect(clipHost.residentNodeCountForTesting < 64)
+        #expect(subtitleHost.residentNodeCountForTesting < 64)
+        #expect(p95Milliseconds <= 4.167)
+        #expect(maximumMilliseconds <= 4.167)
+
+        let overviewRebuildsBeforePinch =
+            clipHost.overviewRebuildCountForTesting
+        var pinchSampleMilliseconds: [Double] = []
+        pinchSampleMilliseconds.reserveCapacity(240)
+        clipHost.beginTimelinePinchGeometry(
+            scaleX: 1,
+            projectFrame: totalFrames / 2
+        )
+        for sampleIndex in 0..<240 {
+            let scale = 1 + CGFloat(sampleIndex) / 478
+            let started = CACurrentMediaTime()
+            clipHost.applyTimelinePinchGeometry(
+                scaleX: scale,
+                projectFrame: totalFrames / 2
+            )
+            pinchSampleMilliseconds.append(
+                (CACurrentMediaTime() - started) * 1_000
+            )
+        }
+        clipHost.finishTimelinePinchGeometry(
+            scaleX: 1.5,
+            projectFrame: totalFrames / 2
+        )
+        let sortedPinchSamples = pinchSampleMilliseconds.sorted()
+        let pinchP95Index = Int(
+            (Double(sortedPinchSamples.count - 1) * 0.95).rounded()
+        )
+        let pinchP95Milliseconds = sortedPinchSamples[pinchP95Index]
+        let pinchMaximumMilliseconds =
+            sortedPinchSamples.last ?? .infinity
+        print(
+            "dense_clip_overview_pinch_240hz_proxy"
+                + " samples=\(sortedPinchSamples.count)"
+                + " p95_ms=\(pinchP95Milliseconds)"
+                + " max_ms=\(pinchMaximumMilliseconds)"
+                + " overview_rebuilds="
+                + "\(clipHost.overviewRebuildCountForTesting)"
+        )
+        #expect(
+            clipHost.overviewRebuildCountForTesting
+                == overviewRebuildsBeforePinch
+        )
+        #expect(pinchP95Milliseconds <= 4.167)
+        #expect(pinchMaximumMilliseconds <= 4.167)
+        clipHost.resetTimelinePinchGeometry()
+    }
+
+    @Test func clipPinchKeepsTheMaterializedWidthAsItsBaseGeometry() {
+        let clipCount = 100
+        let framesPerClip = 30
+        let totalFrames = clipCount * framesPerClip
+        let selectedIndex = clipCount / 2
+        let clips = (0..<clipCount).map { index in
+            TimelineSnapshot.Clip(
+                id: "clip-materialized-\(index)",
+                startFrame: index * framesPerClip,
+                endFrame: (index + 1) * framesPerClip,
+                title: "Clip \(index)",
+                isSelected: index == selectedIndex,
+                deletesTrailingBoundary: false
+            )
+        }
+        let snapshot = TimelineSnapshot(
+            documentVersion: 92,
+            totalFrames: totalFrames,
+            fps: 30,
+            segments: [],
+            clips: clips
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig)
+        host.configureMaterializedGeometry(contentWidth: 1_200)
+        let selectedFrame = selectedIndex * framesPerClip
+            + framesPerClip / 2
+        let materializedContentX = CGFloat(selectedFrame)
+            / CGFloat(totalFrames) * 1_200
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: Double(selectedFrame) / 30,
+                playheadFrame: selectedFrame,
+                contentOffsetX: 200 - materializedContentX,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+
+        host.beginTimelinePinchGeometry(
+            scaleX: 1.5,
+            projectFrame: selectedFrame
+        )
+
+        #expect(host.materializedContentWidthForTesting == 1_200)
+        #expect(host.activeBaseContentWidthForTesting == 1_200)
+        #expect(host.selectedVisibleClipIDForTesting == clips[selectedIndex].id)
+        #expect(
+            abs(
+                (host.visibleWidthForTesting(
+                    clipID: clips[selectedIndex].id
+                ) ?? 0) - 18
+            ) < 0.001
+        )
+        host.resetTimelinePinchGeometry()
     }
 
     @Test func segmentSnapshotVersionIncludesLivePreviewGeometryAndText() {
