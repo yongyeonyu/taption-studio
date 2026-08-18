@@ -235,6 +235,7 @@ struct TrackpadSpecialTouchAreaView: View {
     let showsRecordPremiumBadge: Bool
     let isEnabled: Bool
     let isEditingText: Bool
+    var subtitleMoveModeActions: SubtitleMoveModeActionSet? = nil
     let onTogglePlayback: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onTabTiming: () -> Void
@@ -266,6 +267,7 @@ struct TrackpadSpecialTouchAreaView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
+    @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
 
     private var accentColor: Color {
         editorInterfaceSettings.palette.controlAccentB
@@ -327,6 +329,24 @@ struct TrackpadSpecialTouchAreaView: View {
         .onChange(of: speakerAvatarTarget?.segment.id) { previousID, selectedID in
             if previousID != selectedID {
                 isSpeakerAvatarExpressionPickerPresented = false
+            }
+        }
+        .onDisappear {
+            subtitleMoveModeCoordinator.cancel()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+        ) { _ in
+            subtitleMoveModeCoordinator.cancel()
+        }
+        .onChange(of: isEditingText) { _, isEditing in
+            if isEditing {
+                subtitleMoveModeCoordinator.cancel()
+            }
+        }
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled {
+                subtitleMoveModeCoordinator.cancel()
             }
         }
     }
@@ -639,6 +659,13 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     let diagnosticsAction: String
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
+    var subtitleMoveDirection: SubtitleTransportMoveDirection? = nil
+    var subtitleMoveModeIsActive = false
+    var onSubtitleMovePressBegan:
+        ((SubtitleTransportMoveDirection, SubtitleMoveModePressID) -> Void)? = nil
+    var onSubtitleMovePressEnded:
+        ((SubtitleTransportMoveDirection, SubtitleMoveModePressID) -> Bool)? = nil
+    var onSubtitleMoveCancel: (() -> Void)? = nil
     /// Owner 07-29: a 1s hold on the special area's PLAY button arms control
     /// column reposition mode. Only that one descriptor is handed an action, so
     /// every other special key keeps its exact shipped view tree.
@@ -647,6 +674,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     @State private var isPressActive = false
+    @State private var subtitleMovePressID: SubtitleMoveModePressID?
     /// Armed by the reposition hold so the touch-up that ends it does NOT also
     /// toggle playback. Cleared by the very release it swallows.
     @State private var suppressDeferredAction = false
@@ -663,7 +691,11 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         label()
             .foregroundStyle(deferredIconColor)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(backgroundFill)
+            .background(
+                subtitleMoveModeIsActive
+                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                    : backgroundFill
+            )
             .overlay(
                 Rectangle()
                     .stroke(
@@ -698,6 +730,15 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .onDisappear {
                 cancelKeyboardPreservingPressForDisappear()
             }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: UIApplication.willResignActiveNotification
+                )
+            ) { _ in
+                guard subtitleMoveDirection != nil else { return }
+                onSubtitleMoveCancel?()
+                cancelKeyboardPreservingPressForSystemInterruption()
+            }
             .disabled(!enabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
@@ -706,8 +747,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .accessibilityAction {
                 guard enabled else { return }
                 beginKeyboardPreservingPressIfNeeded()
-                action()
-                endKeyboardPreservingPressIfNeeded()
+                fireDeferredActionAndEndPress()
             }
     }
 
@@ -715,7 +755,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         if !enabled {
             return editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.42)
         }
-        if isPressActive {
+        if subtitleMoveModeIsActive || isPressActive {
             return accentColor
         }
         return iconColorOverride ?? editorInterfaceSettings.palette.controlIslandPrimaryText
@@ -733,6 +773,15 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         guard enabled else {
             endKeyboardPreservingPressIfNeeded()
             return
+        }
+        if let direction = subtitleMoveDirection,
+           let pressID = subtitleMovePressID {
+            let wasConsumed = onSubtitleMovePressEnded?(direction, pressID) ?? false
+            subtitleMovePressID = nil
+            if wasConsumed {
+                endKeyboardPreservingPressIfNeeded()
+                return
+            }
         }
         if preservesKeyboardOnTouch, !isPressActive {
             beginKeyboardPreservingPressIfNeeded()
@@ -820,18 +869,25 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
 
     private func beginKeyboardPreservingPressIfNeeded() {
         let _ = logKeyboardLifecycleFunction()
-        guard preservesKeyboardOnTouch, !isPressActive else { return }
+        guard !isPressActive else { return }
         isPressActive = true
+        if let direction = subtitleMoveDirection {
+            let pressID = SubtitleMoveModePressID()
+            subtitleMovePressID = pressID
+            onSubtitleMovePressBegan?(direction, pressID)
+        }
         logInteraction(phase: "began")
-        onPressBegan()
+        if preservesKeyboardOnTouch {
+            onPressBegan()
+        }
     }
 
     private func endKeyboardPreservingPressIfNeeded() {
         let _ = logKeyboardLifecycleFunction()
-        guard preservesKeyboardOnTouch, isPressActive else { return }
+        guard isPressActive else { return }
         isPressActive = false
         logInteraction(phase: "ended", flush: true)
-        guard endsPreservationOnTouchUp else { return }
+        guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
         onPressEnded()
     }
 
@@ -840,6 +896,15 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
         let wasPressActive = isPressActive
         isPressActive = false
         guard wasPressActive else { return }
+        logInteraction(phase: "cancelled", flush: true)
+        guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
+        onPressEnded()
+    }
+
+    private func cancelKeyboardPreservingPressForSystemInterruption() {
+        let _ = logKeyboardLifecycleFunction()
+        guard isPressActive else { return }
+        isPressActive = false
         logInteraction(phase: "cancelled", flush: true)
         guard preservesKeyboardOnTouch, endsPreservationOnTouchUp else { return }
         onPressEnded()
@@ -933,6 +998,10 @@ private extension TrackpadSpecialTouchAreaView {
         // space keep the deferred lifecycle: they were not reported, and a
         // destructive key firing on touch-down is a different decision.
         let firesActionOnTouchDown: Bool = {
+            if !isEditingText &&
+                (descriptor.action == .previous || descriptor.action == .next) {
+                return false
+            }
             switch descriptor.action {
             case .previous, .next, .cursorLeft, .cursorRight:
                 return true
@@ -956,6 +1025,24 @@ private extension TrackpadSpecialTouchAreaView {
             diagnosticsAction: descriptor.id,
             onPressBegan: onEditingNavigationTouchBegan,
             onPressEnded: onEditingNavigationTouchEnded,
+            subtitleMoveDirection: !isEditingText
+                ? (descriptor.action == .previous
+                    ? .previous
+                    : descriptor.action == .next ? .next : nil)
+                : nil,
+            subtitleMoveModeIsActive: subtitleMoveModeCoordinator.isActive
+                && !isEditingText
+                && (descriptor.action == .previous || descriptor.action == .next),
+            onSubtitleMovePressBegan: { direction, pressID in
+                subtitleMoveModeCoordinator.update(actions: subtitleMoveModeActions)
+                subtitleMoveModeCoordinator.pressBegan(direction, pressID: pressID)
+            },
+            onSubtitleMovePressEnded: { direction, pressID in
+                subtitleMoveModeCoordinator.pressEnded(direction, pressID: pressID)
+            },
+            onSubtitleMoveCancel: {
+                subtitleMoveModeCoordinator.cancel()
+            },
             // Owner 07-29: play button ONLY — every other special key is handed
             // nil and keeps its shipped gesture tree untouched.
             repositionLongPressAction: descriptor.action == .playback

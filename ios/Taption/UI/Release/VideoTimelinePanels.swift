@@ -208,6 +208,34 @@ struct SubtitleSegmentsPanelView: View {
         )
     }
 
+    private var subtitleMoveModeActions: SubtitleMoveModeActionSet {
+        let manager = gestureManager
+        return SubtitleMoveModeActionSet(
+            begin: {
+                manager.beginSubtitleMoveMode(
+                    subtitles: context.subtitles,
+                    videoState: context.videoState
+                )
+            },
+            advance: { direction in
+                manager.advanceSubtitleMoveMode(
+                    direction: direction,
+                    subtitles: context.subtitles,
+                    videoState: context.videoState
+                )
+            },
+            finish: {
+                manager.finishSubtitleMoveMode(
+                    subtitles: context.subtitles,
+                    videoState: context.videoState
+                )
+            },
+            cancel: {
+                manager.cancelSubtitleMoveMode()
+            }
+        )
+    }
+
     private func chooseSelectedSpeakerAvatarExpression(
         _ choice: SpeakerAvatarEditChoice,
         _ scope: SpeakerAvatarEditScope
@@ -848,6 +876,9 @@ struct SubtitleSegmentsPanelView: View {
                     showsRecordPremiumBadge: !context.isPremiumActive,
                     isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
                     isEditingText: routesSpecialNavigationToTextEditing,
+                    subtitleMoveModeActions: routesSpecialNavigationToTextEditing
+                        ? nil
+                        : subtitleMoveModeActions,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onTabTiming: {
@@ -1118,6 +1149,9 @@ struct SubtitleSegmentsPanelView: View {
             showsRecordPremiumBadge: !context.isPremiumActive,
             isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
             isEditingText: routesSpecialNavigationToTextEditing,
+            subtitleMoveModeActions: routesSpecialNavigationToTextEditing
+                ? nil
+                : subtitleMoveModeActions,
             onTogglePlayback: togglePlaybackFromSpecialArea,
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
             onTabTiming: {

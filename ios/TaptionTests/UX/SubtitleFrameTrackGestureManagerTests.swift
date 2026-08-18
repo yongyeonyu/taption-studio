@@ -44,7 +44,42 @@ struct SubtitleFrameTrackGestureManagerTests {
         }
     }
 
-    @Test func transportHoldMovesOneNeighborAndCommitsOnce() {
+    @Test func subtitleMoveModeAdmitsOnlyRealSubtitleContainingPlayhead() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Caption")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "subtitle-move-mode.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        #expect(!manager.beginSubtitleMoveMode(
+            subtitles: [segment],
+            videoState: videoState
+        ))
+
+        let containingState = VideoPresentationState(
+            currentTime: 1.2,
+            duration: 4,
+            currentFrame: 36,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "subtitle-move-mode.mp4"
+        )
+        #expect(manager.beginSubtitleMoveMode(
+            subtitles: [segment],
+            videoState: containingState
+        ))
+        #expect(manager.activeSegmentMoveVisualKind == .segmentReorder)
+        #expect(manager.segmentMovePinsMidpointToPlayhead)
+        manager.cancelSubtitleMoveMode()
+    }
+
+    @Test func subtitleMoveModeMovesOneNeighborAndCommitsOnce() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let moving = SubtitleSegment(index: 2, start: 1, end: 2, text: "Moving")
         let third = SubtitleSegment(index: 3, start: 2, end: 3, text: "Third")
@@ -56,7 +91,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             totalFrames: 120,
             fps: 30,
             resolution: .zero,
-            sourceName: "transport-hold.mp4"
+            sourceName: "subtitle-move-mode.mp4"
         )
         let manager = SubtitleFrameTrackGestureManager()
         var committedTargets: [Int] = []
@@ -70,43 +105,40 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(
-            manager.beginTransportSegmentMoveHold(
-                direction: .next,
+            manager.beginSubtitleMoveMode(
                 subtitles: source,
-                videoState: videoState,
-                selectedSegmentID: moving.id,
-                activeSegmentID: nil
+                videoState: videoState
             )
         )
         #expect(scrubbedFrames.first == 45)
-        manager.advanceTransportSegmentMoveHold(
+        manager.advanceSubtitleMoveMode(
             direction: .next,
             subtitles: source,
             videoState: videoState
         )
-        manager.finishTransportSegmentMoveHold(
+        manager.finishSubtitleMoveMode(
             subtitles: source,
             videoState: videoState
         )
 
         #expect(committedTargets.count == 1)
         #expect(scrubbedFrames.last == 75)
-        #expect(manager.transportMoveHoldSegmentID == nil)
+        #expect(manager.subtitleMoveModeSegmentID == nil)
         #expect(manager.activeSegmentMoveDragKey == nil)
     }
 
-    @Test func cancelledTransportHoldRestoresCanonicalPlayheadWithoutCommit() {
+    @Test func cancelledSubtitleMoveModeRestoresCanonicalPlayheadWithoutCommit() {
         let moving = SubtitleSegment(index: 1, start: 1, end: 2, text: "Moving")
         let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
         let source = [moving, next]
         let videoState = VideoPresentationState(
-            currentTime: 0.2,
+            currentTime: 1.2,
             duration: 4,
-            currentFrame: 6,
+            currentFrame: 36,
             totalFrames: 120,
             fps: 30,
             resolution: .zero,
-            sourceName: "transport-cancel.mp4"
+            sourceName: "subtitle-move-cancel.mp4"
         )
         let manager = SubtitleFrameTrackGestureManager()
         var commitCount = 0
@@ -117,20 +149,53 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(
-            manager.beginTransportSegmentMoveHold(
-                direction: .next,
+            manager.beginSubtitleMoveMode(
                 subtitles: source,
-                videoState: videoState,
-                selectedSegmentID: moving.id,
-                activeSegmentID: nil
+                videoState: videoState
             )
         )
         #expect(scrubbedFrames.first == 45)
-        manager.cancelTransportSegmentMoveHold()
+        manager.cancelSubtitleMoveMode()
 
         #expect(commitCount == 0)
-        #expect(scrubbedFrames.last == 6)
+        #expect(scrubbedFrames.last == 36)
         #expect(manager.boundaryDragPreviewFrameRanges == nil)
+    }
+
+    @Test func subtitleMoveModeExitWithoutAdvanceDoesNotCommit() {
+        let moving = SubtitleSegment(index: 1, start: 1, end: 2, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        let source = [moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 1.2,
+            duration: 4,
+            currentFrame: 36,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "subtitle-move-noop-exit.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var commitCount = 0
+        var scrubbedFrames: [Int] = []
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, _ in commitCount += 1 },
+            onScrubToFrame: { frame, _ in scrubbedFrames.append(frame) }
+        )
+
+        #expect(manager.beginSubtitleMoveMode(
+            subtitles: source,
+            videoState: videoState
+        ))
+        manager.finishSubtitleMoveMode(
+            subtitles: source,
+            videoState: videoState
+        )
+
+        #expect(commitCount == 0)
+        #expect(scrubbedFrames == [45, 36])
+        #expect(manager.subtitleMoveModeSegmentID == nil)
+        #expect(manager.activeSegmentMoveDragKey == nil)
     }
 
     @Test func bodyLongPressPinsMovingMidpointToThePlayhead() {

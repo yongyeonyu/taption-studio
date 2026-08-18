@@ -42,7 +42,6 @@ struct PhoneBottomMenuBarView: View {
     let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
-    var subtitleMoveHoldActions: VideoTransportSubtitleMoveHoldPair? = nil
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
@@ -215,7 +214,6 @@ struct PhoneBottomMenuBarView: View {
                     onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
-                    subtitleMoveHoldActions: subtitleMoveHoldActions,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     isSliceMergeAction: isSliceMergeAction,

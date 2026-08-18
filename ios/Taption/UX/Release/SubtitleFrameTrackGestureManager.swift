@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 import QuartzCore
 
-enum SubtitleTransportMoveDirection: Equatable, Sendable {
+enum SubtitleTransportMoveDirection: Hashable, Sendable {
     case previous
     case next
 }
@@ -365,11 +365,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveUsesFingerAnchoredGeometry = false
     var segmentMovePinsMidpointToPlayhead = false
     var segmentMovePinnedOriginalPlayheadFrame: Int?
-    var transportMoveHoldSegmentID: UUID?
-    var transportMoveHoldRealSegmentIDs: [UUID] = []
-    var transportMoveHoldIndex: Int?
-    var transportMoveHoldLatestTargetStartFrame: Int?
-    var transportMoveHoldDidPreview = false
+    var subtitleMoveModeSegmentID: UUID?
+    var subtitleMoveModeRealSegmentIDs: [UUID] = []
+    var subtitleMoveModeIndex: Int?
+    var subtitleMoveModeLatestTargetStartFrame: Int?
+    var subtitleMoveModeDidPreview = false
     /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove

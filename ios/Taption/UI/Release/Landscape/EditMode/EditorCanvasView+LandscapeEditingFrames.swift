@@ -655,7 +655,6 @@ extension EditorCanvasView {
                         action: onJumpForward
                     )
                 },
-                subtitleMoveHoldActions: subtitleTransportMoveHoldActions,
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 isSliceMergeAction: playheadExactClipMergeFrame != nil,

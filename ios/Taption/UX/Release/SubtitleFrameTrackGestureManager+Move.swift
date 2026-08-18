@@ -2,14 +2,10 @@ import SwiftUI
 
 extension SubtitleFrameTrackGestureManager {
     @discardableResult
-    func beginTransportSegmentMoveHold(
-        direction: SubtitleTransportMoveDirection,
+    func beginSubtitleMoveMode(
         subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState,
-        selectedSegmentID: UUID?,
-        activeSegmentID: UUID?
+        videoState: VideoPresentationState
     ) -> Bool {
-        _ = direction
         guard activeSegmentMoveDragKey == nil else { return false }
         let ranges = SubtitleBoundaryAdjustment.frameRanges(
             from: subtitles,
@@ -22,66 +18,54 @@ extension SubtitleFrameTrackGestureManager {
                     < (ranges[$1.id]?.startFrame ?? 0)
             }
             .map(\.id)
-        guard !realIDs.isEmpty else { return false }
-        let preferredIDs = [selectedSegmentID, activeSegmentID].compactMap { $0 }
         let containingID = realIDs.first { id in
             guard let range = ranges[id] else { return false }
             return range.startFrame <= videoState.currentFrame
                 && videoState.currentFrame < range.endFrame
         }
-        let nearestID = realIDs.min { lhs, rhs in
-            guard let left = ranges[lhs], let right = ranges[rhs] else {
-                return false
-            }
-            let leftDistance = abs(
-                (left.startFrame + left.endFrame) / 2
-                    - videoState.currentFrame
-            )
-            let rightDistance = abs(
-                (right.startFrame + right.endFrame) / 2
-                    - videoState.currentFrame
-            )
-            return leftDistance < rightDistance
-        }
-        guard let segmentID = preferredIDs.first(where: realIDs.contains)
-                ?? containingID
-                ?? nearestID,
+        guard let segmentID = containingID,
               let index = realIDs.firstIndex(of: segmentID) else {
             return false
         }
-        transportMoveHoldSegmentID = segmentID
-        transportMoveHoldRealSegmentIDs = realIDs
-        transportMoveHoldIndex = index
-        transportMoveHoldLatestTargetStartFrame = ranges[segmentID]?.startFrame
-        transportMoveHoldDidPreview = false
+        subtitleMoveModeSegmentID = segmentID
+        subtitleMoveModeRealSegmentIDs = realIDs
+        subtitleMoveModeIndex = index
+        subtitleMoveModeLatestTargetStartFrame = ranges[segmentID]?.startFrame
+        subtitleMoveModeDidPreview = false
         callbacks?.onTouchSelectSubtitleSegment(segmentID)
         beginSegmentLongPressMerge(
             segmentID: segmentID,
             subtitles: subtitles,
             videoState: videoState,
-            inputRoute: "special_transport_hold",
+            inputRoute: "special_subtitle_move_mode",
             pinsMidpointToPlayhead: true
         )
-        return dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
+        let didBegin = dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
+        guard didBegin else {
+            cancelSegmentLongPressMerge(segmentID: segmentID)
+            clearSubtitleMoveMode()
+            return false
+        }
+        return true
     }
 
-    func advanceTransportSegmentMoveHold(
+    func advanceSubtitleMoveMode(
         direction: SubtitleTransportMoveDirection,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState
     ) {
-        guard let segmentID = transportMoveHoldSegmentID,
-              let currentIndex = transportMoveHoldIndex,
+        guard let segmentID = subtitleMoveModeSegmentID,
+              let currentIndex = subtitleMoveModeIndex,
               dragSegmentID(from: activeSegmentMoveDragKey) == segmentID else {
             return
         }
         let nextIndex = direction == .previous
             ? currentIndex - 1
             : currentIndex + 1
-        guard transportMoveHoldRealSegmentIDs.indices.contains(nextIndex),
+        guard subtitleMoveModeRealSegmentIDs.indices.contains(nextIndex),
               let sourceRange = segmentMoveContext?.ranges[segmentID],
               let neighborRange = segmentMoveContext?.ranges[
-                transportMoveHoldRealSegmentIDs[nextIndex]
+                subtitleMoveModeRealSegmentIDs[nextIndex]
               ] else {
             return
         }
@@ -96,18 +80,18 @@ extension SubtitleFrameTrackGestureManager {
             videoState: videoState,
             totalFrames: videoState.totalFrames
         )
-        transportMoveHoldIndex = nextIndex
-        transportMoveHoldLatestTargetStartFrame = targetStartFrame
-        transportMoveHoldDidPreview = true
+        subtitleMoveModeIndex = nextIndex
+        subtitleMoveModeLatestTargetStartFrame = targetStartFrame
+        subtitleMoveModeDidPreview = true
     }
 
-    func finishTransportSegmentMoveHold(
+    func finishSubtitleMoveMode(
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState
     ) {
-        guard let segmentID = transportMoveHoldSegmentID else { return }
-        if transportMoveHoldDidPreview,
-           let targetStartFrame = transportMoveHoldLatestTargetStartFrame {
+        guard let segmentID = subtitleMoveModeSegmentID else { return }
+        if subtitleMoveModeDidPreview,
+           let targetStartFrame = subtitleMoveModeLatestTargetStartFrame {
             finishSegmentMove(
                 segmentID: segmentID,
                 targetStartFrame: targetStartFrame,
@@ -119,22 +103,22 @@ extension SubtitleFrameTrackGestureManager {
         } else {
             cancelSegmentLongPressMerge(segmentID: segmentID)
         }
-        clearTransportSegmentMoveHold()
+        clearSubtitleMoveMode()
     }
 
-    func cancelTransportSegmentMoveHold() {
-        if let segmentID = transportMoveHoldSegmentID {
+    func cancelSubtitleMoveMode() {
+        if let segmentID = subtitleMoveModeSegmentID {
             cancelSegmentLongPressMerge(segmentID: segmentID)
         }
-        clearTransportSegmentMoveHold()
+        clearSubtitleMoveMode()
     }
 
-    func clearTransportSegmentMoveHold() {
-        transportMoveHoldSegmentID = nil
-        transportMoveHoldRealSegmentIDs = []
-        transportMoveHoldIndex = nil
-        transportMoveHoldLatestTargetStartFrame = nil
-        transportMoveHoldDidPreview = false
+    func clearSubtitleMoveMode() {
+        subtitleMoveModeSegmentID = nil
+        subtitleMoveModeRealSegmentIDs = []
+        subtitleMoveModeIndex = nil
+        subtitleMoveModeLatestTargetStartFrame = nil
+        subtitleMoveModeDidPreview = false
     }
 
     func beginSegmentMove(

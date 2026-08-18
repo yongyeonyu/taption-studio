@@ -190,7 +190,6 @@ struct BottomMenuBarView: View {
     let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
-    var subtitleMoveHoldActions: VideoTransportSubtitleMoveHoldPair? = nil
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
@@ -259,7 +258,6 @@ struct BottomMenuBarView: View {
                     onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
-                    subtitleMoveHoldActions: subtitleMoveHoldActions,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     isSliceMergeAction: isSliceMergeAction,
@@ -310,7 +308,6 @@ struct BottomMenuBarView: View {
                     onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
-                    subtitleMoveHoldActions: subtitleMoveHoldActions,
                     onSlice: onSlice,
                     isSliceEnabled: isSliceEnabled,
                     isSliceMergeAction: isSliceMergeAction,
@@ -2021,18 +2018,6 @@ enum PencilEditEntryDiagnostics {
     }
 }
 
-struct VideoTransportSubtitleMoveHoldActions {
-    let onBegan: () -> Bool
-    let onRepeat: () -> Void
-    let onEnded: () -> Void
-    let onCancelled: () -> Void
-}
-
-struct VideoTransportSubtitleMoveHoldPair {
-    let previous: VideoTransportSubtitleMoveHoldActions
-    let next: VideoTransportSubtitleMoveHoldActions
-}
-
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -2049,7 +2034,6 @@ struct FooterVideoTransportControlsView: View {
     let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
-    var subtitleMoveHoldActions: VideoTransportSubtitleMoveHoldPair? = nil
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var isSliceMergeAction = false
@@ -2159,7 +2143,6 @@ struct FooterVideoTransportControlsView: View {
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
-                subtitleMoveHoldActions: subtitleMoveHoldActions?.previous,
                 action: onJumpBackward
             )
             VideoTransportButton(
@@ -2313,7 +2296,6 @@ struct FooterVideoTransportControlsView: View {
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
-                subtitleMoveHoldActions: subtitleMoveHoldActions?.next,
                 action: onJumpForward
             )
         }
@@ -2601,14 +2583,12 @@ struct VideoTransportButton: View {
     /// buttons. Play is reserved for search-mode selection; frame-step,
     /// scissors, eraser and I never receive this recognizer.
     var repositionLongPressAction: (() -> Void)? = nil
-    var subtitleMoveHoldActions: VideoTransportSubtitleMoveHoldActions? = nil
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var repeatTask: Task<Void, Never>?
     @State private var suppressReleaseTap = false
     @State private var pressLifecycleIsActive = false
     @State private var activeTouchSequenceID: String?
-    @State private var isSubtitleMoveHoldActive = false
 
     var body: some View {
         Button {
@@ -2661,9 +2641,7 @@ struct VideoTransportButton: View {
                     style: .continuous
                 )
                 .fill(
-                    isSubtitleMoveHoldActive
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : fillsAccentBackground && isEnabled
+                    fillsAccentBackground && isEnabled
                         ? (resolvedAccentColor
                             ?? editorInterfaceSettings.palette.playbackPlayAccent)
                         : showsAccent
@@ -2709,9 +2687,7 @@ struct VideoTransportButton: View {
             // toggled the cut target instead of cutting).
             LongPressGesture(
                 minimumDuration:
-                    longPressToggle != nil || subtitleMoveHoldActions != nil
-                        ? 0.5
-                        : 0.32,
+                    longPressToggle != nil ? 0.5 : 0.32,
                 maximumDistance: 24
             )
                 .onEnded { _ in
@@ -2763,10 +2739,6 @@ struct VideoTransportButton: View {
                     )
                 }
                 .onEnded { _ in
-                    if isSubtitleMoveHoldActive {
-                        subtitleMoveHoldActions?.onEnded()
-                        isSubtitleMoveHoldActive = false
-                    }
                     if firesActionOnTouchDown,
                        let sequenceID = activeTouchSequenceID {
                         AutomationLogger.shared.log(
@@ -2793,7 +2765,6 @@ struct VideoTransportButton: View {
             pressLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
-            cancelSubtitleMoveHoldIfNeeded()
         }
         // Review A3: SwiftUI drops DragGesture.onEnded on touch CANCELLATION
         // (control center, incoming call) — the fast scan kept stepping and
@@ -2807,7 +2778,6 @@ struct VideoTransportButton: View {
             suppressReleaseTap = false
             repeatTask?.cancel()
             repeatTask = nil
-            cancelSubtitleMoveHoldIfNeeded()
         }
         // A button with a mode toggle must never disable itself: the owner
         // hit a deadlock where switching the scissors to a mode with no
@@ -2821,23 +2791,6 @@ struct VideoTransportButton: View {
     }
 
     private func handleLongPress() {
-        if let subtitleMoveHoldActions {
-            guard isEnabled,
-                  !isSubtitleMoveHoldActive,
-                  subtitleMoveHoldActions.onBegan() else { return }
-            suppressReleaseTap = true
-            isSubtitleMoveHoldActive = true
-            subtitleMoveHoldActions.onRepeat()
-            repeatTask?.cancel()
-            repeatTask = Task { @MainActor in
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                    guard !Task.isCancelled else { return }
-                    subtitleMoveHoldActions.onRepeat()
-                }
-            }
-            return
-        }
         if let longPressToggle {
             // Mode switching is always allowed — it is how the user escapes
             // a mode whose tap action currently has no target. The release
@@ -2852,11 +2805,6 @@ struct VideoTransportButton: View {
         startFastScan()
     }
 
-    private func cancelSubtitleMoveHoldIfNeeded() {
-        guard isSubtitleMoveHoldActive else { return }
-        subtitleMoveHoldActions?.onCancelled()
-        isSubtitleMoveHoldActive = false
-    }
 
     private func startFastScan() {
         guard isEnabled, let longPressAction, repeatTask == nil else { return }
@@ -2886,9 +2834,6 @@ struct VideoTransportButton: View {
     }
 
     private var iconColor: Color {
-        if isSubtitleMoveHoldActive {
-            return editorInterfaceSettings.palette.accentPrimary
-        }
         // The filled accent play control needs the palette's on-accent ink for
         // a high-contrast glyph; disabled falls through to the standard path.
         if fillsAccentBackground, isEnabled {

@@ -15,11 +15,9 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     // MARK: - Invariant 1/2: special buttons and reposition are untouched
 
-    @Test func specialButtonTouchDownAndTouchUpSplitIsUnchanged() {
-        // `<<`/`>>`/caret pair fire on touch-DOWN; the destructive and
-        // transport keys stay on the deferred touch-UP lifecycle. The shuttle
-        // lives on the pad FACE, a different view from this rail, so it can
-        // never win a touch away from these buttons.
+    @Test func specialButtonAvailabilityContractIsUnchanged() {
+        // The move-mode chord changes only the non-editing touch lifecycle;
+        // every established special action keeps its availability contract.
         for action in [
             TrackpadScriptAction.previous,
             .next,
@@ -42,6 +40,19 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(!TrackpadScriptAction.space.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.restart.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.recordToggle.requiresLoadedVideo)
+    }
+
+    @Test func subtitleMoveChordDefersOnlyNonEditingPreviousNextButtons() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"
+        )
+        #expect(source.contains("if !isEditingText &&"))
+        #expect(source.contains("descriptor.action == .previous || descriptor.action == .next"))
+        #expect(source.contains("subtitleMoveModeCoordinator.pressBegan(direction, pressID: pressID)"))
+        #expect(source.contains("subtitleMoveModeCoordinator.pressEnded(direction, pressID: pressID)"))
+        #expect(source.contains("fireDeferredActionAndEndPress()"))
+        #expect(source.contains("UIApplication.willResignActiveNotification"))
+        #expect(source.contains("editorInterfaceSettings.palette.accentPrimaryStrongFill"))
     }
 
     @Test func longPressRepositionContractIsUnchanged() {
@@ -149,7 +160,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         ) == 200)
     }
 
-    @Test func bothBoundaryJumpButtonsOwnSubtitleMoveHoldAndPlayDoesNot() throws {
+    @Test func footerBoundaryJumpButtonsRetainNormalActionOnly() throws {
         let source = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
@@ -159,7 +170,7 @@ struct TrackpadShuttleAndFrameDetentTests {
             range: previousStart.upperBound..<source.endIndex
         ))
         let previousButton = source[previousStart.lowerBound..<previousEnd.lowerBound]
-        #expect(previousButton.contains("subtitleMoveHoldActions:"))
+        #expect(!previousButton.contains("subtitleMoveHoldActions:"))
         #expect(!previousButton.contains("repositionLongPressAction:"))
 
         let playStart = try #require(source.range(of: #"accessibilityID: "button.video.playPause""#))
@@ -178,13 +189,13 @@ struct TrackpadShuttleAndFrameDetentTests {
             range: nextStart.upperBound..<source.endIndex
         ))
         let nextButton = source[nextStart.lowerBound..<nextEnd.lowerBound]
-        #expect(nextButton.contains("subtitleMoveHoldActions:"))
+        #expect(!nextButton.contains("subtitleMoveHoldActions:"))
         #expect(!nextButton.contains("repositionLongPressAction:"))
     }
 
     @Test func repositionAndShuttleCannotShareOneGesture() {
-        // The retained reposition timing stays disjoint from slow search even
-        // though boundary-jump holds now own subtitle movement.
+        // The retained reposition timing stays disjoint from slow search; the
+        // special-area chord now owns subtitle movement instead.
         #expect(
             TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
                 < WidgetRepositionGesturePolicy.activationHoldSeconds

@@ -140,6 +140,25 @@ A net-new feature is not ready to merge until:
   layout tests, input-callback visibility tests, then physical portrait and
   landscape special-button entry, drag, cancel, confirm and save/reopen verification.
 
+## Subtitle move-mode boundary
+
+- `UI/Release/Features/SubtitleMoveMode/SubtitleMoveModeCoordinator.swift`
+  owns the transient sibling-button chord state, mode entry/exit/cancel
+  lifecycle and accelerated directional preview schedule. It owns no project
+  data or document mutation.
+- `UX/Release/SubtitleFrameTrackGestureManager+Move.swift` remains the live
+  frame/reorder owner. The app bridge supplies the immutable subtitle and
+  playhead snapshot for each callback; the existing release path applies one
+  document, Undo and save transaction.
+- `TrackpadSpecialTouchAreaView.swift`, `VideoTimelinePanels.swift` and
+  `TimelineLandscapeEditingFrameControls.swift` own special-area presentation
+  and route normal single-button actions versus consumed chord presses. Text
+  editing navigation remains on the existing keyboard route.
+- Focused proof starts with coordinator chord/acceleration/cancel tests,
+  special-area source-contract tests, and the existing subtitle gesture and
+  input-callback visibility tests; physical iPad portrait/landscape proof is
+  required for entry, preview, exit and interruption.
+
 ## Clip transition boundary
 
 - `TaptionCoreEngine/NLE/NLEClipTransition.swift` owns the public ordered clip

@@ -306,8 +306,8 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMoveForSystemInterruption() {
-        if transportMoveHoldSegmentID != nil {
-            cancelTransportSegmentMoveHold()
+        if subtitleMoveModeSegmentID != nil {
+            cancelSubtitleMoveMode()
             return
         }
         if let segmentID = activeSegmentLongPressSelectionAction?
