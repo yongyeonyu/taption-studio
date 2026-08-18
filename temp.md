@@ -67,66 +67,55 @@
   iPad. Its automated model fixture passed boundary resize and whole-segment
   move, while the overall fixture remains a harness failure in unrelated
   legacy L-handle and gap-index checks. Physically reproduce dissolve-aware clip
-  cut, hard-cut-only split, new-boundary dissolve creation, subtitle-time
-  Apply/no-op, same-gesture move reversal, Special-button hold movement,
-  chapter popup geometry, centered time popup, fullscreen seek and
-  original-source fullscreen. Read the current app container afterward and
-  verify projected/canonical cut frames, transition input source/topology
-  revision, subtitle timing commit and drag-direction events separately from
-  build/install evidence.
+  cut, hard-cut-only split, new-boundary dissolve creation, equal-delta subtitle
+  ripple, duration-only single-segment edits, black-tail silence, same-gesture
+  move reversal, Special-button hold movement, post-move playhead/highlight
+  alignment, move-then-dissolve-then-`I`, chapter popup geometry, centered time
+  popup, fullscreen seek and original-source fullscreen. Read the current app
+  container afterward and verify projected/canonical cut frames, transition
+  input source/topology revision, subtitle timing commit, retained-presentation
+  revision and drag-direction events separately from build/install evidence.
 
 # Encoded-video physical-device performance gate
 
-- [ ] `ENC7H3M9Q2` After an explicitly approved build/install, export the
+- [ ] `ENC7H3M9Q2`, `EX9H2A7Q4M`, `VQ8M3K6R2P`, `EN8F4S2Q7M` After the current
+  parallel source work is frozen into one clean candidate, export the same
   representative 4K fixture as H.264 and HEVC on iPad, then export a selected
-  full-canvas HEVC-alpha subtitle track. Confirm the recorded effective
-  VideoToolbox encoder ID and hardware flag, Metal compositor, decode,
-  subtitle-raster, composite, pixel-conversion, audio-copy and encode/mux stage
-  timings, cancellation, color, audio, duration, transparent alpha, configured
-  aspect/resolution and fullscreen placement parity. Force the
+  full-canvas HEVC-alpha subtitle track. Confirm SDR remains BT.709 rather than
+  being promoted by the literal `SDR`, real HLG/PQ remains HDR, the contributing
+  clip quality envelope is retained, eligible unchanged audio is packet
+  passthrough with matching PTS/layout/sample rate, and edited audio is explicitly
+  classified AAC fallback with no cut click. Confirm the effective VideoToolbox
+  encoder ID and hardware flag, Metal compositor, direct compression-pool render,
+  overlapping audio pump, stage timings, cancellation, duration, alpha,
+  aspect/resolution, peak memory and thermal parity. Force the
   hardware-unavailable route once and confirm the localized notice is shown and
-  no encode or output file starts. Compare against the build 143 baseline of
-  551,936ms for a 3840x2160 HEVC source/output. Build `151` has only the smaller
-  640x360 HEVC hardware/export/cancellation proof described under `TE18ENGIN1`.
+  no encode or output file starts. Compare elapsed time against the build 143
+  baseline of `551,936 ms`; build `151` still has only the smaller 640x360 proof.
 
-# Special-button subtitle move-mode redesign
+# Subtitle translation and black-tail physical gate
 
-- [ ] `SP18CHORD1` Disconnect the current per-button long-press entry path and
-  rebuild the Special `<<` / `>>` interaction as one explicit mode. Pressing
-  both buttons simultaneously enters subtitle move mode and changes both button
-  backgrounds using the active theme color. The currently highlighted real
-  subtitle becomes the move target and is rendered with a black background,
-  blue border and white text. While the mode is active, tapping `<<` or `>>`
-  moves that subtitle's actual timeline time by exactly one previous/next
-  subtitle position; holding repeats the same real move and accelerates up to
-  `x2`. Preserve exact frame timing, live timeline visibility and a single
-  document/undo/save commit per completed interaction.
-  Pressing `<<` and `>>` simultaneously again exits the mode. A hold repeats at
-  one subtitle per `0.5` seconds, then after one second accelerates to one
-  subtitle per `0.25` seconds (`x2`); releasing resets the acceleration.
+- [ ] `ST18RIPBLK`, `ST18BOUND0` On the next clean physical-iPad candidate,
+  reproduce the attached 3840x2160 59.94fps project. Confirm equal canonical
+  start/end deltas shift the selected and every following subtitle without
+  changing durations or gaps, a duration change affects only the selected row,
+  and a backward anchor crossing the previous row is rejected. Verify subtitle
+  rows, blocks, player/playhead, overlap validation and total frames publish in
+  the same callback; save/reopen and one Undo retain the exact result. Every
+  waveform sample after the real source-audio end must remain explicit zero in
+  the generated black tail at every zoom level.
 
-# Subtitle ripple timing and black-tail waveform resynchronization
+# Center-locked subtitle move interactions
 
-- [ ] `ST18RIPBLK` Reproduce the attached 3840x2160 59.94fps project where a
-  subtitle time-tag edit with `Move All Following Subtitles` extends the
-  timeline beyond the original media end. Commit the edited subtitle and every
-  following subtitle at one shared canonical frame delta, rebuild the extended
-  project duration, and immediately publish matching subtitle rows, timeline
-  blocks, player time, playhead frame and overlap validation. Save/reopen must
-  retain that exact synchronized result with one document/Undo/save
-  transaction.
-- [ ] `ST18BOUND0` When moving all following subtitles, translate every later
-  subtitle by the same canonical frame delta while preserving each original
-  start/end boundary, duration and inter-subtitle gap. Do not independently
-  clamp or round later boundaries into overlaps; reject or resolve the edited
-  anchor at the canonical-frame layer before publishing a result with crossed
-  or overlapping subtitle boundaries.
-- [ ] `ST18RIPBLK` Treat the generated black video tail as silent media. The
-  waveform must end at the last real source-audio frame and remain empty across
-  every appended black frame; it must not stretch, repeat or extrapolate source
-  peaks to the extended duration. `ST18BOUND0` requires every displayed
-  waveform sample in the generated black tail to be an explicit zero. Rebuild
-  the ruler, waveform coverage,
-  playhead limits and subtitle projection against the new total frame count,
-  then validate the exact screenshot scenario on physical iPad after a future
-  explicit execution approval.
+- [ ] `SY8K3M7Q2R` Current source orders the pinned midpoint scrub as an
+  unfinished preview before the move commit and clears selection before the
+  committed presentation packet is built. This can leave moved geometry,
+  playhead-active ID and retained highlight on different revisions. Correlate
+  one physical interaction ID across preview, terminal release, document commit
+  and retained publication to confirm the first divergent revision.
+- [ ] `DI8S4N2Q7M` Current source lets a dissolve edit restore stored
+  pre-move `originalSubtitleTimings` because subtitle-move commit neither rebases
+  nor invalidates `nleClipTransitionSubtitleAdjustmentByPair`. Reproduce
+  `move -> dissolve -> I` on the physical candidate and compare canonical,
+  projected, topology, playhead, target-edge and committed frames to confirm
+  whether that stale range is restored or projected twice.

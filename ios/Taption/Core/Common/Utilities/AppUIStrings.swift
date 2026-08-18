@@ -964,7 +964,6 @@ enum AppUIStrings {
     static let subtitleTimeEditStartTitle = "Start"
     static let subtitleTimeEditEndTitle = "End"
     static let subtitleTimeEditApplyTitle = "Apply"
-    static let subtitleTimeEditRippleToggleTitle = "Move all subsequent subtitles"
     static let subtitleTimeEditTimeModeTitle = "Time"
     static let subtitleTimeEditFrameModeTitle = "Frame"
 

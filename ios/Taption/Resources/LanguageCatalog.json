@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "c5e34b7a15b096f60c895f77",
+  "signature": "6dc2c84e22d2d6dfe7cbb351",
   "languageFields": [
     "eng",
     "kor",
@@ -16750,20 +16750,6 @@
       "source": "Frame",
       "eng": "Frame",
       "kor": "프레임",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "screen": "subtitles"
-    },
-    {
-      "variable": "subtitleTimeEditRippleToggleTitle",
-      "source": "Move all subsequent subtitles",
-      "eng": "Move all subsequent subtitles",
-      "kor": "이후 자막 모두 함께 이동",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

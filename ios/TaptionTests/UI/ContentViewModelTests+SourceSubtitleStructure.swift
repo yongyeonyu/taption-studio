@@ -915,16 +915,12 @@ struct ContentViewModelSourceSubtitleStructureTests {
         model.previewSubtitleTimingFrames(
             for: first.id,
             startFrame: 45,
-            endFrame: 75,
-            movesFollowingSegments: true,
-            lastEditedEdge: .start
+            endFrame: 75
         )
         model.updateSubtitleTimingFrames(
             for: first.id,
             startFrame: 45,
-            endFrame: 75,
-            movesFollowingSegments: true,
-            lastEditedEdge: .start
+            endFrame: 75
         )
 
         #expect(Self.frameRange(of: try #require(

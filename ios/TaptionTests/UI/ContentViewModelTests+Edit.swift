@@ -703,7 +703,7 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
     }
 
-    @Test func updateSubtitleTimingRippleMovesSelectedSegmentWholeAndShiftsFollowing() {
+    @Test func equalTimeFieldDeltasMoveSelectedSegmentWholeAndShiftFollowing() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
@@ -711,13 +711,12 @@ extension ContentViewModelTests {
         model.subtitles = [first, second, third]
         let fps = model.canvasVideoState.normalizedFPS
 
-        // Move the first subtitle's start 1.0s -> 2.0s (+1s). The end field is
-        // deliberately wrong: ripple ignores it and preserves the length.
+        // Moving both boundaries by the same frame delta is a whole-segment
+        // translation, so following rows inherit that exact delta.
         model.updateSubtitleTiming(
             for: first.id,
             startText: "00:02",
-            endText: "00:10",
-            movesFollowingSegments: true
+            endText: "00:03"
         )
 
         let startFrame = FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest)
@@ -725,7 +724,7 @@ extension ContentViewModelTests {
         let deltaFrames = FrameClockSync.frame(for: 2.0, fps: fps, mode: .nearest) - startFrame
         let deltaSeconds = FrameClockSync.time(for: deltaFrames, fps: fps)
 
-        // Selected segment moved as a whole, length preserved (end field ignored).
+        // Selected segment moved as a whole and retained its duration.
         #expect(model.subtitles[0].start == FrameClockSync.time(for: startFrame + deltaFrames, fps: fps))
         #expect(model.subtitles[0].end == FrameClockSync.time(for: endFrame + deltaFrames, fps: fps))
         // Every following segment shifted by the same delta.
@@ -746,9 +745,7 @@ extension ContentViewModelTests {
         model.updateSubtitleTimingFrames(
             for: first.id,
             startFrame: -15,
-            endFrame: 105,
-            movesFollowingSegments: false,
-            lastEditedEdge: .start
+            endFrame: 105
         )
 
         #expect(SubtitleTimeEditing.signedFrame(
@@ -765,7 +762,7 @@ extension ContentViewModelTests {
         #expect(!model.undoSubtitleEdit())
     }
 
-    @Test func rippleUsesLastEditedEndEdgeAndPreservesEveryDurationPastVideoTail() {
+    @Test func equalFrameDeltasPreserveEveryDurationPastVideoTail() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
         let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
@@ -778,10 +775,8 @@ extension ContentViewModelTests {
 
         model.updateSubtitleTimingFrames(
             for: first.id,
-            startFrame: firstStart,
-            endFrame: firstEnd + 60,
-            movesFollowingSegments: true,
-            lastEditedEdge: .end
+            startFrame: firstStart + 60,
+            endFrame: firstEnd + 60
         )
 
         #expect(SubtitleTimeEditing.signedFrame(
@@ -803,6 +798,51 @@ extension ContentViewModelTests {
         #expect(model.timelineDerivedState().timelineTotalFrames >= secondEnd + 60)
     }
 
+    @Test func durationChangeEditsOnlySelectedSegmentAndKeepsFollowingFrames() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 3, text: "First")
+        let second = SubtitleSegment(index: 2, start: 5, end: 7, text: "Second")
+        model.subtitles = [first, second]
+        let fps = model.videoState.normalizedFPS
+        let firstStart = SubtitleTimeEditing.signedFrame(for: first.start, fps: fps)
+        let firstEnd = SubtitleTimeEditing.signedFrame(for: first.end, fps: fps)
+        let secondRange = FrameClockSync.segmentFrameRange(for: second, fps: fps)
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: firstStart,
+            endFrame: firstEnd - 15
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(
+            for: model.subtitles[0],
+            fps: fps
+        ) == firstStart...(firstEnd - 15))
+        #expect(FrameClockSync.segmentFrameRange(
+            for: model.subtitles[1],
+            fps: fps
+        ) == secondRange)
+    }
+
+    @Test func backwardWholeSegmentTranslationRejectsCrossingPreviousSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 3, text: "First")
+        let second = SubtitleSegment(index: 2, start: 4, end: 6, text: "Second")
+        model.subtitles = [first, second]
+        let fps = model.videoState.normalizedFPS
+        let secondStart = SubtitleTimeEditing.signedFrame(for: second.start, fps: fps)
+        let secondEnd = SubtitleTimeEditing.signedFrame(for: second.end, fps: fps)
+
+        model.updateSubtitleTimingFrames(
+            for: second.id,
+            startFrame: secondStart - 60,
+            endFrame: secondEnd - 60
+        )
+
+        #expect(model.subtitles == [first, second])
+        #expect(!model.undoSubtitleEdit())
+    }
+
     @Test func subtitleTimePreviewPublishesLiveCacheWithoutMutatingDocument() {
         let model = ContentViewModel(previewMode: false)
         let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Preview")
@@ -811,9 +851,7 @@ extension ContentViewModelTests {
         model.previewSubtitleTimingFrames(
             for: segment.id,
             startFrame: -10,
-            endFrame: 40,
-            movesFollowingSegments: false,
-            lastEditedEdge: .start
+            endFrame: 40
         )
 
         #expect(model.subtitles == [segment])
@@ -843,16 +881,12 @@ extension ContentViewModelTests {
         model.previewSubtitleTimingFrames(
             for: segment.id,
             startFrame: startFrame,
-            endFrame: endFrame,
-            movesFollowingSegments: false,
-            lastEditedEdge: .end
+            endFrame: endFrame
         )
         model.updateSubtitleTimingFrames(
             for: segment.id,
             startFrame: startFrame,
-            endFrame: endFrame,
-            movesFollowingSegments: false,
-            lastEditedEdge: .end
+            endFrame: endFrame
         )
 
         #expect(model.subtitles == [segment])
@@ -880,16 +914,12 @@ extension ContentViewModelTests {
         model.previewSubtitleTimingFrames(
             for: first.id,
             startFrame: -12,
-            endFrame: 75,
-            movesFollowingSegments: false,
-            lastEditedEdge: .end
+            endFrame: 75
         )
         model.updateSubtitleTimingFrames(
             for: first.id,
             startFrame: firstStart + 30,
-            endFrame: firstEnd + 30,
-            movesFollowingSegments: true,
-            lastEditedEdge: .start
+            endFrame: firstEnd + 30
         )
 
         #expect(SubtitleTimeEditing.signedFrame(

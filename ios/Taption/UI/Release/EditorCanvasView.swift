@@ -152,23 +152,19 @@ struct EditorCanvasView: View {
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
-    // Frame-native draft/apply seam. The edge identifies the final field the
-    // user changed so Ripple can preserve every row duration while shifting the
-    // selected row and all following rows by that edge's exact frame delta.
+    // Frame-native draft/apply seam. Equal start/end deltas preserve duration
+    // and shift the selected row plus every following row; a duration change
+    // edits only the selected row.
     let onEditSubtitleTiming: (
         UUID,
         Int,
-        Int,
-        Bool,
-        SubtitleTimeEditedEdge
+        Int
     ) -> Void
     var onPreviewSubtitleTiming: (
         UUID,
         Int,
-        Int,
-        Bool,
-        SubtitleTimeEditedEdge
-    ) -> Void = { _, _, _, _, _ in }
+        Int
+    ) -> Void = { _, _, _ in }
     var onCancelSubtitleTimingPreview: () -> Void = {}
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void

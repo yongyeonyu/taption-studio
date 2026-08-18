@@ -1205,22 +1205,18 @@ struct ContentView: View {
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
-            onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+            onEditSubtitleTiming: { segmentID, startFrame, endFrame in
                 model.updateSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
-                    endFrame: endFrame,
-                    movesFollowingSegments: movesFollowingSegments,
-                    lastEditedEdge: lastEditedEdge
+                    endFrame: endFrame
                 )
             },
-            onPreviewSubtitleTiming: { segmentID, startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+            onPreviewSubtitleTiming: { segmentID, startFrame, endFrame in
                 model.previewSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
-                    endFrame: endFrame,
-                    movesFollowingSegments: movesFollowingSegments,
-                    lastEditedEdge: lastEditedEdge
+                    endFrame: endFrame
                 )
             },
             onCancelSubtitleTimingPreview: {

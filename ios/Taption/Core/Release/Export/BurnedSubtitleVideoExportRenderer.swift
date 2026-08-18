@@ -168,6 +168,57 @@ private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked 
     }
 }
 
+private nonisolated final class BurnedSubtitleAudioPumpCompletion: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var pendingResult: Result<Void, Error>?
+    private var completed = false
+
+    var isCompleted: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return completed
+    }
+
+    func install(_ continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        if let pendingResult {
+            completed = true
+            self.pendingResult = nil
+            lock.unlock()
+            continuation.resume(with: pendingResult)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func succeed() {
+        complete(.success(()))
+    }
+
+    func fail(_ error: Error) {
+        complete(.failure(error))
+    }
+
+    private func complete(_ result: Result<Void, Error>) {
+        lock.lock()
+        guard !completed, pendingResult == nil else {
+            lock.unlock()
+            return
+        }
+        if let continuation {
+            completed = true
+            self.continuation = nil
+            lock.unlock()
+            continuation.resume(with: result)
+        } else {
+            pendingResult = result
+            lock.unlock()
+        }
+    }
+}
+
 /// First-party scheduling values adopted from Taption Encoder
 /// `main@1fab2e446ce2d0f6a19774bc8c4568fe9226925a`. The imported boundary is
 /// intentionally limited to pipeline depth, source-count signalling, the
@@ -352,6 +403,10 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return queuedFrameCount > 0
+    }
+
+    var compressionPixelBufferPool: CVPixelBufferPool? {
+        VTCompressionSessionGetPixelBufferPool(session)
     }
 
     func takeNextEncodedSampleIfAvailable() throws -> CMSampleBuffer? {
@@ -681,6 +736,7 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
             canvasSettings: canvasSettings,
+            requiresAudioMix: source.runtimeAudioMix != nil,
             presentationReferenceWidth: presentationReferenceWidth
         )
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
@@ -737,6 +793,7 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
             canvasSettings: canvasSettings,
+            requiresAudioMix: source.runtimeAudioMix != nil,
             outputFilenameSuffix: "flattened"
         )
         let (outputURL, diagnostics) = try await render(
@@ -776,6 +833,16 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
+    nonisolated static func audioPreservationPolicy(
+        sourceAudioTrackCount: Int,
+        requiresAudioMix: Bool
+    ) -> String {
+        guard sourceAudioTrackCount > 0 else { return "no_audio_fallback" }
+        return requiresAudioMix
+            ? "reencode_edited_audio_aac"
+            : "copy_source_audio_tracks"
+    }
+
     private nonisolated static func makePlan(
         asset: AVAsset,
         sourceDisplayName: String,
@@ -785,6 +852,7 @@ enum BurnedSubtitleVideoExportRenderer {
         sourceProfiles: [BurnedSubtitleVideoSourceProfile],
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
         canvasSettings: VideoCanvasDisplaySettings,
+        requiresAudioMix: Bool,
         presentationReferenceWidth: CGFloat? = nil,
         outputFilenameSuffix: String = "자막입힘"
     ) async throws -> BurnedSubtitleVideoExportPlan {
@@ -851,9 +919,10 @@ enum BurnedSubtitleVideoExportRenderer {
             highestFidelitySourceIndex: outputQuality.highestFidelitySourceIndex,
             inspectedSourceCount: outputQuality.inspectedSourceCount,
             sourceAudioTrackCount: sourceAudioTrackCount,
-            sourceAudioPreservationPolicy: sourceAudioTrackCount > 0
-                ? "copy_source_audio_tracks"
-                : "no_audio_fallback",
+            sourceAudioPreservationPolicy: audioPreservationPolicy(
+                sourceAudioTrackCount: sourceAudioTrackCount,
+                requiresAudioMix: requiresAudioMix
+            ),
             deviceTier: deviceProfile.tierLabel,
             encoderPerformanceMode: TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode,
             presetCandidates: sessionPolicy.presetCandidates,
@@ -1010,16 +1079,6 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
         }
         writer.add(videoInput)
-        var pixelBufferAttributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
-            width: width,
-            height: height,
-            pixelFormat: plan.outputBitDepth > 8
-                ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-                : kCVPixelFormatType_32BGRA
-        )
-        if metalDevice != nil {
-            pixelBufferAttributes[kCVPixelBufferMetalCompatibilityKey as String] = true
-        }
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
         if let sourceAudioMix, !audioTracks.isEmpty {
@@ -1033,17 +1092,20 @@ enum BurnedSubtitleVideoExportRenderer {
                 ]
             )
             candidateAudioInput.expectsMediaDataInRealTime = false
-            if writer.canAdd(candidateAudioInput) {
-                writer.add(candidateAudioInput)
-                audioInput = candidateAudioInput
-                let candidateAudioOutput = AVAssetReaderAudioMixOutput(
-                    audioTracks: audioTracks,
-                    audioSettings: nil
+            guard writer.canAdd(candidateAudioInput) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "edited_audio_fallback_unavailable"
                 )
-                candidateAudioOutput.audioMix = sourceAudioMix
-                candidateAudioOutput.alwaysCopiesSampleData = false
-                audioOutput = candidateAudioOutput
             }
+            writer.add(candidateAudioInput)
+            audioInput = candidateAudioInput
+            let candidateAudioOutput = AVAssetReaderAudioMixOutput(
+                audioTracks: audioTracks,
+                audioSettings: nil
+            )
+            candidateAudioOutput.audioMix = sourceAudioMix
+            candidateAudioOutput.alwaysCopiesSampleData = false
+            audioOutput = candidateAudioOutput
         } else if let audioTrack {
             let formatHint = (try? await audioTrack.load(.formatDescriptions))?.first
             let candidateAudioInput = AVAssetWriterInput(
@@ -1052,13 +1114,16 @@ enum BurnedSubtitleVideoExportRenderer {
                 sourceFormatHint: formatHint
             )
             candidateAudioInput.expectsMediaDataInRealTime = false
-            if writer.canAdd(candidateAudioInput) {
-                writer.add(candidateAudioInput)
-                audioInput = candidateAudioInput
-                let candidateAudioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
-                candidateAudioOutput.alwaysCopiesSampleData = false
-                audioOutput = candidateAudioOutput
+            guard writer.canAdd(candidateAudioInput) else {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "source_audio_passthrough_unavailable"
+                )
             }
+            writer.add(candidateAudioInput)
+            audioInput = candidateAudioInput
+            let candidateAudioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+            candidateAudioOutput.alwaysCopiesSampleData = false
+            audioOutput = candidateAudioOutput
         }
 
         let reader = try AVAssetReader(asset: asset)
@@ -1125,14 +1190,7 @@ enum BurnedSubtitleVideoExportRenderer {
             compositorBackend = "CoreImage/CPU"
         }
         let stageAccumulator = BurnedSubtitleVideoStageAccumulator()
-        var pixelBufferPool: CVPixelBufferPool?
-        CVPixelBufferPoolCreate(
-            kCFAllocatorDefault,
-            nil,
-            pixelBufferAttributes as CFDictionary,
-            &pixelBufferPool
-        )
-        guard let pool = pixelBufferPool else {
+        guard let pool = directEncoder.compressionPixelBufferPool else {
             reader.cancelReading()
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
@@ -1152,23 +1210,27 @@ enum BurnedSubtitleVideoExportRenderer {
         let maxVideoFrames = Int((durationSeconds * Double(max(plan.fps, 1))).rounded(.up)) * 4 + 240
         var processedVideoFrames = 0
         do {
-            // Drain video and audio in INTERLEAVE, not video-then-audio. AVAssetWriter
-            // will not buffer one input unboundedly while the other lags, so a
-            // "finish all video, then all audio" pass deadlocks: the video input goes
-            // permanently not-ready (~a few dozen frames in) waiting for the audio
-            // track to advance, which never starts. Feeding whichever input is ready
-            // each turn keeps both tracks moving together.
+            // Feed audio on its own writer-ready queue. The writer still bounds
+            // both inputs, while audio copy/encoding can now overlap the serial
+            // decode/composite/video submission path instead of consuming one
+            // sample per video-loop turn.
+            async let audioPump: Void = pumpAudio(
+                input: audioInput,
+                output: audioOutput,
+                reader: reader,
+                writer: writer,
+                stageAccumulator: stageAccumulator
+            )
             var videoSourceFinished = false
             var videoFinished = false
-            var audioFinished = (audioInput == nil || audioOutput == nil)
             var idleSpins = 0
             let maximumIdleSpins = TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins()
 
-            while !(videoFinished && audioFinished) {
+            while !videoFinished {
                 if Task.isCancelled { try cancelAndThrowCancelled() }
                 // Once the writer fails, its inputs never become ready again — detect
                 // it rather than spinning forever.
-                if writer.status == .failed {
+                if writer.status == .failed || writer.status == .cancelled {
                     throw BurnedSubtitleVideoExportRenderError.exportFailed(
                         writer.error?.localizedDescription ?? unavailableReason
                     )
@@ -1288,21 +1350,6 @@ enum BurnedSubtitleVideoExportRenderer {
                     didWork = true
                 }
 
-                if !audioFinished, let audioInput, let audioOutput, audioInput.isReadyForMoreMediaData {
-                    if let audioSample = audioOutput.copyNextSampleBuffer() {
-                        let audioCopyStartedAt = ProcessInfo.processInfo.systemUptime
-                        guard audioInput.append(audioSample) else {
-                            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
-                        }
-                        stageAccumulator.add("audio_copy", startedAt: audioCopyStartedAt)
-                        didWork = true
-                    } else {
-                        audioInput.markAsFinished()
-                        audioFinished = true
-                        didWork = true
-                    }
-                }
-
                 if didWork {
                     idleSpins = 0
                 } else {
@@ -1315,7 +1362,7 @@ enum BurnedSubtitleVideoExportRenderer {
                             "writer stalled: no input drained ["
                                 + "writerStatus=\(writer.status.rawValue) "
                                 + "readerStatus=\(reader.status.rawValue) "
-                                + "videoDone=\(videoFinished) audioDone=\(audioFinished) "
+                                + "videoDone=\(videoFinished) "
                                 + "framesDrained=\(processedVideoFrames)]"
                         )
                     }
@@ -1332,6 +1379,7 @@ enum BurnedSubtitleVideoExportRenderer {
                     )
                 }
             }
+            try await audioPump
         } catch let error as BurnedSubtitleVideoExportRenderError {
             reader.cancelReading()
             writer.cancelWriting()
@@ -1386,6 +1434,68 @@ enum BurnedSubtitleVideoExportRenderer {
                 stageTimingsMilliseconds: stageTimings
             )
         )
+    }
+
+    private nonisolated static func pumpAudio(
+        input: AVAssetWriterInput?,
+        output: AVAssetReaderOutput?,
+        reader: AVAssetReader,
+        writer: AVAssetWriter,
+        stageAccumulator: BurnedSubtitleVideoStageAccumulator
+    ) async throws {
+        guard let input, let output else { return }
+        let completion = BurnedSubtitleAudioPumpCompletion()
+        let queue = DispatchQueue(
+            label: "com.taption.studio.burned-subtitle-audio",
+            qos: .userInitiated
+        )
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                completion.install(continuation)
+                input.requestMediaDataWhenReady(on: queue) {
+                    guard !completion.isCompleted else { return }
+                    while input.isReadyForMoreMediaData {
+                        if writer.status == .failed || writer.status == .cancelled {
+                            completion.fail(
+                                BurnedSubtitleVideoExportRenderError.exportFailed(
+                                    writer.error?.localizedDescription ?? unavailableReason
+                                )
+                            )
+                            return
+                        }
+                        if reader.status == .failed || reader.status == .cancelled {
+                            completion.fail(
+                                BurnedSubtitleVideoExportRenderError.exportFailed(
+                                    reader.error?.localizedDescription ?? unavailableReason
+                                )
+                            )
+                            return
+                        }
+                        guard let sample = output.copyNextSampleBuffer() else {
+                            input.markAsFinished()
+                            completion.succeed()
+                            return
+                        }
+                        let audioCopyStartedAt = ProcessInfo.processInfo.systemUptime
+                        guard input.append(sample) else {
+                            reader.cancelReading()
+                            writer.cancelWriting()
+                            completion.fail(
+                                BurnedSubtitleVideoExportRenderError.exportFailed(
+                                    writer.error?.localizedDescription ?? unavailableReason
+                                )
+                            )
+                            return
+                        }
+                        stageAccumulator.add("audio_copy", startedAt: audioCopyStartedAt)
+                    }
+                }
+            }
+        } onCancel: {
+            reader.cancelReading()
+            writer.cancelWriting()
+            completion.fail(BurnedSubtitleVideoExportRenderError.cancelled)
+        }
     }
 
     private nonisolated static func outputCGColorSpace(

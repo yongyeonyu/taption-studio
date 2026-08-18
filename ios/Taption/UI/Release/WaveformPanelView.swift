@@ -128,13 +128,14 @@ struct WaveformPanelView: View {
 
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
-        return sourceCache.updatingDescriptor(
-            duration: WaveformVideoDurationContract.authoritativeDuration(
-                totalFrames: timelineTotalFrames,
-                fps: videoState.fps,
-                fallback: sourceCache.descriptor.duration
-            )
+        let timelineDuration = WaveformVideoDurationContract.authoritativeDuration(
+            totalFrames: timelineTotalFrames,
+            fps: videoState.fps,
+            fallback: sourceCache.descriptor.duration
         )
+        return timelineDuration > sourceCache.descriptor.duration
+            ? sourceCache.extendingWithSilence(toDuration: timelineDuration)
+            : sourceCache.updatingDescriptor(duration: timelineDuration)
     }
 
     private var authoritativeWaveformDuration: TimeInterval {

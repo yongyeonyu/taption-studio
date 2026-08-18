@@ -308,6 +308,47 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         return WaveformLowResolutionCache(descriptor: updatedDescriptor, levels: levels)
     }
 
+    /// Extends timeline-owned presentation with explicit zero-amplitude samples
+    /// while preserving the decoded source sample spacing. This prevents a
+    /// generated black/silent tail from stretching the final source peaks.
+    nonisolated func extendingWithSilence(toDuration duration: TimeInterval) -> WaveformLowResolutionCache {
+        let resolvedDuration = max(0, duration)
+        guard resolvedDuration > descriptor.duration,
+              descriptor.sourcePointsPerSecond.isFinite,
+              descriptor.sourcePointsPerSecond > 0,
+              descriptor.sourcePeakCount > 0 else {
+            return updatingDescriptor(duration: resolvedDuration)
+        }
+        let targetPeakCount = max(
+            descriptor.sourcePeakCount,
+            Int(ceil(resolvedDuration * descriptor.sourcePointsPerSecond))
+        )
+        let extendedLevels = levels.map { level in
+            let targetLevelCount = max(
+                level.peaks.count,
+                Int(ceil(Double(targetPeakCount) / Double(max(1, level.decimation))))
+            )
+            return WaveformCacheLevel(
+                decimation: level.decimation,
+                peaks: level.peaks + Array(
+                    repeating: Float.zero,
+                    count: targetLevelCount - level.peaks.count
+                )
+            )
+        }
+        let extendedDescriptor = WaveformCacheDescriptor(
+            sourceID: descriptor.sourceID,
+            duration: resolvedDuration,
+            fps: descriptor.fps,
+            sourcePeakCount: targetPeakCount,
+            sourcePointsPerSecond: descriptor.sourcePointsPerSecond
+        )
+        return WaveformLowResolutionCache(
+            descriptor: extendedDescriptor,
+            levels: extendedLevels
+        )
+    }
+
     nonisolated static func build(
         peaks: [Float],
         duration: TimeInterval,

@@ -194,6 +194,21 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         )
     }
 
+    func testHardCutAudioDeClickRangeIsFourMillisecondsAndCenteredOnEdit() throws {
+        let range = try XCTUnwrap(
+            NLEMultisourceCompositionBuilder.hardCutAudioDeClickRange(
+                overlapStartFrame: 20,
+                overlapEndFrame: 40,
+                editPointFrame: 30,
+                timelineFPS: 30
+            )
+        )
+
+        XCTAssertEqual(range.duration.seconds, 0.004, accuracy: 0.000_001)
+        XCTAssertEqual(range.start.seconds, 0.998, accuracy: 0.000_001)
+        XCTAssertEqual(range.end.seconds, 1.002, accuracy: 0.000_001)
+    }
+
     func testTransitionFrameRangesStayExactAtSupportedFractionalRates() {
         for fps in [23.976, 29.97, 30, 60] {
             let range = NLEMultisourceCompositionBuilder.frameRange(41..<58, fps: fps)

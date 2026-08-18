@@ -1193,16 +1193,12 @@ extension EditorCanvasView {
     func commitSubtitleTimeEdit(
         segmentID: UUID,
         startFrame: Int,
-        endFrame: Int,
-        movesFollowingSegments: Bool = false,
-        lastEditedEdge: SubtitleTimeEditedEdge
+        endFrame: Int
     ) {
         onEditSubtitleTiming(
             segmentID,
             startFrame,
-            endFrame,
-            movesFollowingSegments,
-            lastEditedEdge
+            endFrame
         )
         pendingSubtitleTimeEditDraft = nil
     }
@@ -1775,22 +1771,18 @@ extension EditorCanvasView {
 
                     SubtitleTimeEditPopupView(
                         draft: draft,
-                        onPreview: { startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                        onPreview: { startFrame, endFrame in
                             onPreviewSubtitleTiming(
                                 draft.segmentID,
                                 startFrame,
-                                endFrame,
-                                movesFollowingSegments,
-                                lastEditedEdge
+                                endFrame
                             )
                         },
-                        onApply: { startFrame, endFrame, movesFollowingSegments, lastEditedEdge in
+                        onApply: { startFrame, endFrame in
                             commitSubtitleTimeEdit(
                                 segmentID: draft.segmentID,
                                 startFrame: startFrame,
-                                endFrame: endFrame,
-                                movesFollowingSegments: movesFollowingSegments,
-                                lastEditedEdge: lastEditedEdge
+                                endFrame: endFrame
                             )
                         }
                     )

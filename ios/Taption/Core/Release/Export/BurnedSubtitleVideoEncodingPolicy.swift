@@ -20,6 +20,25 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
         return lowered.contains("av1") || lowered.contains("av01")
     }
 
+    nonisolated var isHDR: Bool {
+        let summary = (hdrSummary ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let transfer = (transferFunction ?? "").lowercased()
+        return summary.contains("hdr")
+            || summary.contains("hlg")
+            || summary.contains("pq")
+            || summary.contains("dolby vision")
+            || transfer.contains("hlg")
+            || transfer.contains("pq")
+            || transfer.contains("2084")
+    }
+
+    nonisolated var usesHLGTransfer: Bool {
+        (transferFunction ?? "").localizedCaseInsensitiveContains("hlg")
+            || (hdrSummary ?? "").localizedCaseInsensitiveContains("hlg")
+    }
+
     nonisolated var prefersHEVCPipeline: Bool {
         if isAV1 {
             return true
@@ -27,7 +46,7 @@ struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
         if let codec, codec.localizedCaseInsensitiveContains("HEVC") {
             return true
         }
-        if let hdrSummary, !hdrSummary.isEmpty {
+        if isHDR {
             return true
         }
         if let transferFunction {
@@ -146,15 +165,15 @@ enum BurnedSubtitleVideoEncodingPolicy {
             fidelityRank(lhs.element) < fidelityRank(rhs.element)
         } ?? (0, profiles[0])
         let winner = selected.element
-        let hdrIsHLG = (winner.transferFunction ?? "")
-            .localizedCaseInsensitiveContains("hlg")
-        let isHDR = winner.prefersHEVCPipeline
-            && ((winner.hdrSummary?.isEmpty == false)
-                || (winner.colorPrimaries ?? "").contains("2020")
-                || (winner.transferFunction ?? "").localizedCaseInsensitiveContains("pq")
-                || hdrIsHLG)
-        let bitDepth = max(winner.bitDepth ?? (isHDR ? 10 : 8), isHDR ? 10 : 8)
-        let codec: BurnedSubtitleVideoOutputCodec = (winner.prefersHEVCPipeline || bitDepth > 8)
+        let isHDR = profiles.contains(where: \.isHDR)
+        let hdrIsHLG = winner.isHDR && winner.usesHLGTransfer
+        let bitDepth = max(
+            profiles.compactMap(\.bitDepth).max() ?? (isHDR ? 10 : 8),
+            isHDR ? 10 : 8
+        )
+        let codec: BurnedSubtitleVideoOutputCodec = (
+            profiles.contains(where: \.prefersHEVCPipeline) || bitDepth > 8
+        )
             ? .hevc
             : .h264
         let base = HEVCExportBitratePolicy.parameters(
@@ -165,12 +184,16 @@ enum BurnedSubtitleVideoEncodingPolicy {
             isHDR: isHDR,
             hdrIsHLG: hdrIsHLG
         )
-        let sourcePixels = max(winner.resolutionWidth * winner.resolutionHeight, 1)
         let outputPixels = max(renderWidth * renderHeight, 1)
-        let scaledSourceBitrate = winner.bitrate.map { bitrate in
+        let scaledSourceBitrate = profiles.compactMap { profile -> Int? in
+            guard let bitrate = profile.bitrate else { return nil }
+            let sourcePixels = max(
+                profile.resolutionWidth * profile.resolutionHeight,
+                1
+            )
             let scale = min(1, Double(outputPixels) / Double(sourcePixels))
             return Int((Double(max(bitrate, 1)) * scale).rounded(.up))
-        } ?? 0
+        }.max() ?? 0
         let targetBitrate = min(120_000_000, max(base.averageBitRateBitsPerSecond, scaledSourceBitrate))
         let profileLevel: String
         switch codec {
@@ -194,15 +217,8 @@ enum BurnedSubtitleVideoEncodingPolicy {
     private nonisolated static func fidelityRank(
         _ profile: BurnedSubtitleVideoSourceProfile
     ) -> (Int, Int, Int, Int, Int) {
-        let transfer = (profile.transferFunction ?? "").lowercased()
-        let primaries = (profile.colorPrimaries ?? "").lowercased()
-        let isHDR = profile.hdrSummary?.isEmpty == false
-            || transfer.contains("hlg")
-            || transfer.contains("pq")
-            || transfer.contains("2084")
-            || primaries.contains("2020")
         return (
-            isHDR ? 1 : 0,
+            profile.isHDR ? 1 : 0,
             profile.bitDepth ?? 8,
             max(profile.resolutionWidth, 0) * max(profile.resolutionHeight, 0),
             profile.bitrate ?? 0,

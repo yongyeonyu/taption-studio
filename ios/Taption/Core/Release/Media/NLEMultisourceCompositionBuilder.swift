@@ -662,6 +662,37 @@ extension NLEMultisourceCompositionBuilder {
         )
     }
 
+    /// A hard-cut transition keeps its semantic edit point but ramps across a
+    /// four-millisecond window so unrelated non-zero samples cannot create an
+    /// impulse click at the splice.
+    nonisolated static func hardCutAudioDeClickRange(
+        overlapStartFrame: Int,
+        overlapEndFrame: Int,
+        editPointFrame: Int,
+        timelineFPS: Double
+    ) -> CMTimeRange? {
+        guard overlapEndFrame > overlapStartFrame else { return nil }
+        let overlapStart = FrameClockSync.cmTime(
+            for: overlapStartFrame,
+            fps: timelineFPS
+        )
+        let overlapEnd = FrameClockSync.cmTime(
+            for: overlapEndFrame,
+            fps: timelineFPS
+        )
+        let editPoint = FrameClockSync.cmTime(
+            for: editPointFrame,
+            fps: timelineFPS
+        )
+        let halfWindow = CMTime(value: 96, timescale: 48_000)
+        let requestedStart = CMTimeSubtract(editPoint, halfWindow)
+        let requestedEnd = CMTimeAdd(editPoint, halfWindow)
+        let start = requestedStart < overlapStart ? overlapStart : requestedStart
+        let end = requestedEnd > overlapEnd ? overlapEnd : requestedEnd
+        guard end > start else { return nil }
+        return CMTimeRange(start: start, end: end)
+    }
+
     /// Transition-aware A/B build. The existing `build` API remains the exact
     /// hard-cut compatibility path used by older callers and package contracts.
     nonisolated static func buildProduct(
@@ -1013,6 +1044,14 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
         overlaps: [NLEClipTransitionOverlap],
         timelineFPS: Double
     ) -> AVMutableAudioMix? {
+        // A single composition track with no A/B overlap needs no gain
+        // automation. Returning nil lets the export renderer retain its
+        // compressed packets. Multiple populated lanes still require a mix so
+        // alternating clips cannot silently lose the non-primary lane.
+        let populatedAudioTrackCount = audioTracks.compactMap { $0 }.count
+        if overlaps.isEmpty, populatedAudioTrackCount <= 1 {
+            return nil
+        }
         var parametersByLane: [Int: AVMutableAudioMixInputParameters] = [:]
         for lane in audioTracks.indices {
             guard let track = audioTracks[lane] else { continue }
@@ -1107,9 +1146,30 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                     fps: timelineFPS
                 )
                 leftParameters?.setVolume(1, at: start)
-                leftParameters?.setVolume(0, at: editPoint)
                 rightParameters?.setVolume(0, at: start)
-                rightParameters?.setVolume(1, at: editPoint)
+                if let deClickRange = NLEMultisourceCompositionBuilder
+                    .hardCutAudioDeClickRange(
+                        overlapStartFrame: overlap.timelineStartFrame,
+                        overlapEndFrame: overlap.timelineEndFrame,
+                        editPointFrame: overlap.editPointFrame,
+                        timelineFPS: timelineFPS
+                    ) {
+                    leftParameters?.setVolumeRamp(
+                        fromStartVolume: 1,
+                        toEndVolume: 0,
+                        timeRange: deClickRange
+                    )
+                    rightParameters?.setVolumeRamp(
+                        fromStartVolume: 0,
+                        toEndVolume: 1,
+                        timeRange: deClickRange
+                    )
+                    leftParameters?.setVolume(0, at: deClickRange.end)
+                    rightParameters?.setVolume(1, at: deClickRange.end)
+                } else {
+                    leftParameters?.setVolume(0, at: editPoint)
+                    rightParameters?.setVolume(1, at: editPoint)
+                }
             }
         }
         let mix = AVMutableAudioMix()

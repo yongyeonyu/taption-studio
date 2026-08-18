@@ -2064,19 +2064,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "subtitleTimeEditRippleToggleTitle",
-      "source": "Move all subsequent subtitles",
-      "eng": "Move all subsequent subtitles",
-      "kor": "이후 자막 모두 함께 이동",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "subtitleTimeEditStartTitle",
       "source": "Start",
       "eng": "Start",

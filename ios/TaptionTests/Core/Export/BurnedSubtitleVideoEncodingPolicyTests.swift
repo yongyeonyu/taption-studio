@@ -185,4 +185,116 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         #expect(quality.bitDepth == 8)
         #expect(quality.colorSpace == .bt709)
     }
+
+    @Test func explicitSDRSummaryDoesNotPromoteH264SourceToHDR() {
+        let source = BurnedSubtitleVideoSourceProfile(
+            codec: "H.264",
+            bitrate: 20_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 1920,
+            resolutionHeight: 1080,
+            fps: 30
+        )
+
+        let quality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [source],
+            outputFormat: .mp4,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30
+        )
+
+        #expect(!source.isHDR)
+        #expect(!source.prefersHEVCPipeline)
+        #expect(quality.codec == .h264)
+        #expect(quality.bitDepth == 8)
+        #expect(quality.colorSpace == .bt709)
+    }
+
+    @Test func hdrTransferMetadataWinsWhenSummaryTextIsNonDiagnostic() {
+        let source = BurnedSubtitleVideoSourceProfile(
+            codec: "HEVC / H.265",
+            bitrate: 24_000_000,
+            colorPrimaries: "BT.2020",
+            transferFunction: "SMPTE ST 2084",
+            hdrSummary: "10-bit",
+            bitDepth: 10,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "x420",
+            resolutionWidth: 3840,
+            resolutionHeight: 2160,
+            fps: 30
+        )
+
+        #expect(source.isHDR)
+    }
+
+    @Test func mixedSourceQualityUsesEnvelopeInsteadOfOnlyWinnerAttributes() {
+        let highResolution = BurnedSubtitleVideoSourceProfile(
+            codec: "H.264",
+            bitrate: 12_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 3840,
+            resolutionHeight: 2160,
+            fps: 30
+        )
+        let highBitrateHEVC = BurnedSubtitleVideoSourceProfile(
+            codec: "HEVC / H.265",
+            bitrate: 40_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 10,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "x420",
+            resolutionWidth: 1920,
+            resolutionHeight: 1080,
+            fps: 30
+        )
+
+        let quality = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [highResolution, highBitrateHEVC],
+            outputFormat: .mov,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30
+        )
+
+        #expect(quality.highestFidelitySourceIndex == 1)
+        #expect(quality.codec == .hevc)
+        #expect(quality.bitDepth == 10)
+        #expect(quality.colorSpace == .bt709)
+        #expect(quality.averageBitRate >= 40_000_000)
+    }
+
+    @Test func audioPolicyReportsPassthroughAndEditedFallbackSeparately() {
+        #expect(
+            BurnedSubtitleVideoExportRenderer.audioPreservationPolicy(
+                sourceAudioTrackCount: 1,
+                requiresAudioMix: false
+            ) == "copy_source_audio_tracks"
+        )
+        #expect(
+            BurnedSubtitleVideoExportRenderer.audioPreservationPolicy(
+                sourceAudioTrackCount: 2,
+                requiresAudioMix: true
+            ) == "reencode_edited_audio_aac"
+        )
+        #expect(
+            BurnedSubtitleVideoExportRenderer.audioPreservationPolicy(
+                sourceAudioTrackCount: 0,
+                requiresAudioMix: false
+            ) == "no_audio_fallback"
+        )
+    }
 }

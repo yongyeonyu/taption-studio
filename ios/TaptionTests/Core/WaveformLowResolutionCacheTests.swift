@@ -21,6 +21,27 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertEqual(cache.levels.first?.peaks.max() ?? 0, 1, accuracy: 0.0001)
     }
 
+    func testExtendingTimelinePadsEveryLevelWithExplicitSilence() {
+        let cache = WaveformLowResolutionCache.build(
+            peaks: [0.25, 1, 0.5, 0.75],
+            duration: 2,
+            fps: 30,
+            sourceID: "black-tail.mov",
+            maxLevels: 3
+        )
+
+        let extended = cache.extendingWithSilence(toDuration: 4)
+
+        XCTAssertEqual(extended.descriptor.duration, 4, accuracy: 0.0001)
+        XCTAssertEqual(extended.descriptor.sourcePointsPerSecond, 2, accuracy: 0.0001)
+        XCTAssertEqual(extended.descriptor.sourcePeakCount, 8)
+        XCTAssertEqual(extended.levels.map(\.peakCount), [8, 4, 2])
+        XCTAssertEqual(Array(extended.levels[0].peaks.prefix(4)), cache.levels[0].peaks)
+        XCTAssertTrue(extended.levels[0].peaks.suffix(4).allSatisfy { $0 == 0 })
+        XCTAssertTrue(extended.levels[1].peaks.suffix(2).allSatisfy { $0 == 0 })
+        XCTAssertTrue(extended.levels[2].peaks.suffix(1).allSatisfy { $0 == 0 })
+    }
+
     func testLevelSelectionKeepsDetailWhenZoomedInAndCoarsensWhenZoomedOut() {
         let peaks = (0..<64).map { Float(($0 % 8) + 1) / 8 }
         let cache = WaveformLowResolutionCache.build(

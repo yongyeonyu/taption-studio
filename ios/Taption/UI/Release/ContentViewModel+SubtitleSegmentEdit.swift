@@ -4,8 +4,11 @@ nonisolated struct SubtitleTimingEditPreviewDraft: Equatable, Sendable {
     let segmentID: UUID
     let startFrame: Int
     let endFrame: Int
-    let movesFollowingSegments: Bool
-    let lastEditedEdge: SubtitleTimeEditedEdge
+}
+
+private struct SubtitleTimingEditResolution {
+    let subtitles: [SubtitleSegment]
+    let shiftsFollowingSegments: Bool
 }
 
 // MARK: - Subtitle Segment Edit Extension
@@ -194,8 +197,7 @@ extension ContentViewModel {
     func updateSubtitleTiming(
         for segmentID: UUID,
         startText: String,
-        endText: String,
-        movesFollowingSegments: Bool = false
+        endText: String
     ) {
         let fps = videoState.normalizedFPS
         guard let newStart = SubtitleTimeEditing.parse(startText, fps: fps),
@@ -219,47 +221,39 @@ extension ContentViewModel {
             endFrame: SubtitleTimeEditing.signedFrame(
                 for: newEnd,
                 fps: fps
-            ),
-            movesFollowingSegments: movesFollowingSegments,
-            lastEditedEdge: .start
+            )
         )
     }
 
     func previewSubtitleTimingFrames(
         for segmentID: UUID,
         startFrame: Int,
-        endFrame: Int,
-        movesFollowingSegments: Bool,
-        lastEditedEdge: SubtitleTimeEditedEdge
+        endFrame: Int
     ) {
         let resolvedEndFrame = max(startFrame + 1, endFrame)
         guard let preview = subtitleTimingEditResult(
             source: subtitles,
             segmentID: segmentID,
             startFrame: startFrame,
-            endFrame: resolvedEndFrame,
-            movesFollowingSegments: movesFollowingSegments,
-            lastEditedEdge: lastEditedEdge
+            endFrame: resolvedEndFrame
         ) else { return }
         subtitleTimingEditPreviewDraft = SubtitleTimingEditPreviewDraft(
             segmentID: segmentID,
             startFrame: startFrame,
-            endFrame: resolvedEndFrame,
-            movesFollowingSegments: movesFollowingSegments,
-            lastEditedEdge: lastEditedEdge
+            endFrame: resolvedEndFrame
         )
         let fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
         let totalFrames = max(
             1,
             canvasVideoState.totalFrames,
-            preview.compactMap {
+            preview.subtitles.compactMap {
                 SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
             }.max() ?? 0
         )
         subtitleTimingPreviewTimelineCache = Self.buildTimelineCache(
-            sourceSubtitles: preview,
+            sourceSubtitles: preview.subtitles,
             signature: TimelineCacheSignature(
-                sourceFingerprint: Self.timelineSourceFingerprint(for: preview),
+                sourceFingerprint: Self.timelineSourceFingerprint(for: preview.subtitles),
                 fpsMilliframe: Int((fps * 1_000).rounded()),
                 totalFrames: totalFrames
             ),
@@ -279,19 +273,15 @@ extension ContentViewModel {
     func updateSubtitleTimingFrames(
         for segmentID: UUID,
         startFrame: Int,
-        endFrame: Int,
-        movesFollowingSegments: Bool,
-        lastEditedEdge: SubtitleTimeEditedEdge
+        endFrame: Int
     ) {
         // Apply owns the submitted popup state. The preview cache can trail the
-        // checkbox or final stepper input by one SwiftUI update and must never
-        // override the values delivered by the Apply action.
+        // final stepper input by one SwiftUI update and must never override the
+        // values delivered by the Apply action.
         let finalDraft = SubtitleTimingEditPreviewDraft(
             segmentID: segmentID,
             startFrame: startFrame,
-            endFrame: max(startFrame + 1, endFrame),
-            movesFollowingSegments: movesFollowingSegments,
-            lastEditedEdge: lastEditedEdge
+            endFrame: max(startFrame + 1, endFrame)
         )
         guard let index = subtitleIndex(for: segmentID) else {
             subtitleTimingPreviewTimelineCache = nil
@@ -305,13 +295,11 @@ extension ContentViewModel {
             )
             return
         }
-        guard let updated = subtitleTimingEditResult(
+        guard let resolution = subtitleTimingEditResult(
                 source: subtitles,
                 segmentID: segmentID,
                 startFrame: finalDraft.startFrame,
-                endFrame: finalDraft.endFrame,
-                movesFollowingSegments: finalDraft.movesFollowingSegments,
-                lastEditedEdge: finalDraft.lastEditedEdge
+                endFrame: finalDraft.endFrame
               ) else {
             subtitleTimingPreviewTimelineCache = nil
             subtitleTimingEditPreviewDraft = nil
@@ -324,6 +312,7 @@ extension ContentViewModel {
             )
             return
         }
+        let updated = resolution.subtitles
         guard updated != subtitles else {
             subtitleTimingPreviewTimelineCache = nil
             subtitleTimingEditPreviewDraft = nil
@@ -344,7 +333,7 @@ extension ContentViewModel {
         pendingSubtitleTimelineEditScript = .unsupported
         subtitles = updated
         selectedSubtitleID = segmentID
-        let changedRange = finalDraft.movesFollowingSegments
+        let changedRange = resolution.shiftsFollowingSegments
             ? index..<before.count
             : index..<(index + 1)
         registerSubtitleEdit(
@@ -366,7 +355,7 @@ extension ContentViewModel {
                     for: updated[index].end,
                     fps: videoState.normalizedFPS
                 )),
-                "ripple_shift_applied": .bool(finalDraft.movesFollowingSegments),
+                "ripple_shift_applied": .bool(resolution.shiftsFollowingSegments),
                 "status": .string("ok")
             ]
         )
@@ -383,25 +372,13 @@ extension ContentViewModel {
         source: [SubtitleSegment],
         segmentID: UUID,
         startFrame: Int,
-        endFrame: Int,
-        movesFollowingSegments: Bool,
-        lastEditedEdge: SubtitleTimeEditedEdge
-    ) -> [SubtitleSegment]? {
+        endFrame: Int
+    ) -> SubtitleTimingEditResolution? {
         guard let index = source.firstIndex(where: { $0.id == segmentID }) else {
             return nil
         }
         let fps = FrameClockSync.normalizeFPS(videoState.normalizedFPS)
         let requestedEndFrame = max(startFrame + 1, endFrame)
-        var result = source
-        if !movesFollowingSegments {
-            result[index] = source[index].updatingSignedTiming(
-                startFrame: startFrame,
-                endFrame: requestedEndFrame,
-                fps: fps
-            )
-            return result
-        }
-
         let originalStart = SubtitleTimeEditing.signedFrame(
             for: source[index].start,
             fps: fps
@@ -410,10 +387,29 @@ extension ContentViewModel {
             originalStart + 1,
             SubtitleTimeEditing.signedFrame(for: source[index].end, fps: fps)
         )
-        let delta = lastEditedEdge == .start
-            ? startFrame - originalStart
-            : requestedEndFrame - originalEnd
-        guard delta != 0 else { return source }
+        let startDelta = startFrame - originalStart
+        let endDelta = requestedEndFrame - originalEnd
+        let shiftsFollowingSegments = startDelta != 0 && startDelta == endDelta
+        var result = source
+        if !shiftsFollowingSegments {
+            result[index] = source[index].updatingSignedTiming(
+                startFrame: startFrame,
+                endFrame: requestedEndFrame,
+                fps: fps
+            )
+            return SubtitleTimingEditResolution(
+                subtitles: result,
+                shiftsFollowingSegments: false
+            )
+        }
+
+        if index > source.startIndex {
+            let previousEnd = SubtitleTimeEditing.signedFrame(
+                for: source[index - 1].end,
+                fps: fps
+            )
+            guard startFrame >= previousEnd else { return nil }
+        }
         for offset in index..<source.count {
             let rowStart = SubtitleTimeEditing.signedFrame(
                 for: source[offset].start,
@@ -424,12 +420,15 @@ extension ContentViewModel {
                 SubtitleTimeEditing.signedFrame(for: source[offset].end, fps: fps)
             )
             result[offset] = source[offset].updatingSignedTiming(
-                startFrame: rowStart + delta,
-                endFrame: rowEnd + delta,
+                startFrame: rowStart + startDelta,
+                endFrame: rowEnd + startDelta,
                 fps: fps
             )
         }
-        return result
+        return SubtitleTimingEditResolution(
+            subtitles: result,
+            shiftsFollowingSegments: true
+        )
     }
 
     func addSubtitleRow() {
