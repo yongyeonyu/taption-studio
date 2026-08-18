@@ -1546,6 +1546,7 @@ nonisolated enum SubtitleTimelineEditingHighlightPolicy {
 struct SubtitleFrameTrackView: View, Equatable {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
+    @ObservedObject var gestureManager: SubtitleFrameTrackGestureManager
     let trackHeight: CGFloat
     let canonicalLaneViewportWidth: CGFloat?
     let accentTheme: EditorAccentTheme
@@ -1564,7 +1565,6 @@ struct SubtitleFrameTrackView: View, Equatable {
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     
-    @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
     @State private var dragEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
@@ -4294,7 +4294,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 dragScreenX: startLocationX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
-                                contentOffsetX: layout.contentOffsetX
+                                contentOffsetX: layout.contentOffsetX,
+                                pinsMidpointToPlayhead: false
                             )
                         },
                         onLongPressReorderChanged: { translationX in
@@ -4525,7 +4526,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 dragScreenX: startLocationX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
-                                contentOffsetX: layout.contentOffsetX
+                                contentOffsetX: layout.contentOffsetX,
+                                pinsMidpointToPlayhead: false
                             )
                         },
                         onLongPressReorderChanged: { translationX in
@@ -4789,7 +4791,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     onCancelSubtitleSegmentMove: callbacks.onCancelSubtitleSegmentMove,
                     onTouchSelectSubtitleSegment: callbacks.onTouchSelectSubtitleSegment,
                     onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
-                    onUserNavigationStarted: callbacks.onUserNavigationStarted
+                    onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                    onScrubToFrame: callbacks.onScrubToFrame
                 )
                 gestureManager.configureCallbacks(callbacks)
                 gestureManager.configureLivePresentationCoordinator(
@@ -5012,6 +5015,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                     maximumVelocity:
                         SubtitleSegmentMoveEdgeAutoScrollPolicy
                             .maximumVelocity,
+                    directionPivotX:
+                        gestureManager.segmentMoveInitialDragScreenX,
+                    usesPivotedReversal:
+                        gestureManager.activeSegmentMoveDragScreenX != nil,
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
                         gestureManager.consumeWholeSegmentMoveAutoScroll(

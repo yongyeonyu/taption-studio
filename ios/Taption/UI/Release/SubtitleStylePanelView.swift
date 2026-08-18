@@ -983,7 +983,10 @@ struct SubtitleStylePopupView: View {
                 HStack(spacing: 5) {
                     Text(uiText(AppUIStrings.subtitleStyleMyDefaultsTitle))
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .bold
+                        ))
                 }
                 .font(TaptionButtonFamily.listRowAction.metrics.font())
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))

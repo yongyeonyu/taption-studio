@@ -1,6 +1,142 @@
 import SwiftUI
 
 extension SubtitleFrameTrackGestureManager {
+    @discardableResult
+    func beginTransportSegmentMoveHold(
+        direction: SubtitleTransportMoveDirection,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        selectedSegmentID: UUID?,
+        activeSegmentID: UUID?
+    ) -> Bool {
+        _ = direction
+        guard activeSegmentMoveDragKey == nil else { return false }
+        let ranges = SubtitleBoundaryAdjustment.frameRanges(
+            from: subtitles,
+            fps: videoState.normalizedFPS
+        )
+        let realIDs = subtitles
+            .filter { !$0.isGap && ranges[$0.id] != nil }
+            .sorted {
+                (ranges[$0.id]?.startFrame ?? 0)
+                    < (ranges[$1.id]?.startFrame ?? 0)
+            }
+            .map(\.id)
+        guard !realIDs.isEmpty else { return false }
+        let preferredIDs = [selectedSegmentID, activeSegmentID].compactMap { $0 }
+        let containingID = realIDs.first { id in
+            guard let range = ranges[id] else { return false }
+            return range.startFrame <= videoState.currentFrame
+                && videoState.currentFrame < range.endFrame
+        }
+        let nearestID = realIDs.min { lhs, rhs in
+            guard let left = ranges[lhs], let right = ranges[rhs] else {
+                return false
+            }
+            let leftDistance = abs(
+                (left.startFrame + left.endFrame) / 2
+                    - videoState.currentFrame
+            )
+            let rightDistance = abs(
+                (right.startFrame + right.endFrame) / 2
+                    - videoState.currentFrame
+            )
+            return leftDistance < rightDistance
+        }
+        guard let segmentID = preferredIDs.first(where: realIDs.contains)
+                ?? containingID
+                ?? nearestID,
+              let index = realIDs.firstIndex(of: segmentID) else {
+            return false
+        }
+        transportMoveHoldSegmentID = segmentID
+        transportMoveHoldRealSegmentIDs = realIDs
+        transportMoveHoldIndex = index
+        transportMoveHoldLatestTargetStartFrame = ranges[segmentID]?.startFrame
+        transportMoveHoldDidPreview = false
+        callbacks?.onTouchSelectSubtitleSegment(segmentID)
+        beginSegmentLongPressMerge(
+            segmentID: segmentID,
+            subtitles: subtitles,
+            videoState: videoState,
+            inputRoute: "special_transport_hold",
+            pinsMidpointToPlayhead: true
+        )
+        return dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
+    }
+
+    func advanceTransportSegmentMoveHold(
+        direction: SubtitleTransportMoveDirection,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState
+    ) {
+        guard let segmentID = transportMoveHoldSegmentID,
+              let currentIndex = transportMoveHoldIndex,
+              dragSegmentID(from: activeSegmentMoveDragKey) == segmentID else {
+            return
+        }
+        let nextIndex = direction == .previous
+            ? currentIndex - 1
+            : currentIndex + 1
+        guard transportMoveHoldRealSegmentIDs.indices.contains(nextIndex),
+              let sourceRange = segmentMoveContext?.ranges[segmentID],
+              let neighborRange = segmentMoveContext?.ranges[
+                transportMoveHoldRealSegmentIDs[nextIndex]
+              ] else {
+            return
+        }
+        let duration = max(1, sourceRange.endFrame - sourceRange.startFrame)
+        let neighborMidpoint =
+            (neighborRange.startFrame + neighborRange.endFrame) / 2
+        let targetStartFrame = neighborMidpoint - duration / 2
+        _ = updateSegmentMove(
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
+        )
+        transportMoveHoldIndex = nextIndex
+        transportMoveHoldLatestTargetStartFrame = targetStartFrame
+        transportMoveHoldDidPreview = true
+    }
+
+    func finishTransportSegmentMoveHold(
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState
+    ) {
+        guard let segmentID = transportMoveHoldSegmentID else { return }
+        if transportMoveHoldDidPreview,
+           let targetStartFrame = transportMoveHoldLatestTargetStartFrame {
+            finishSegmentMove(
+                segmentID: segmentID,
+                targetStartFrame: targetStartFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: videoState.totalFrames
+            )
+            clearSegmentLongPressMerge()
+        } else {
+            cancelSegmentLongPressMerge(segmentID: segmentID)
+        }
+        clearTransportSegmentMoveHold()
+    }
+
+    func cancelTransportSegmentMoveHold() {
+        if let segmentID = transportMoveHoldSegmentID {
+            cancelSegmentLongPressMerge(segmentID: segmentID)
+        }
+        clearTransportSegmentMoveHold()
+    }
+
+    func clearTransportSegmentMoveHold() {
+        transportMoveHoldSegmentID = nil
+        transportMoveHoldRealSegmentIDs = []
+        transportMoveHoldIndex = nil
+        transportMoveHoldLatestTargetStartFrame = nil
+        transportMoveHoldDidPreview = false
+    }
+
     func beginSegmentMove(
         segmentID: UUID,
         subtitles: [SubtitleSegment],
@@ -152,6 +288,10 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
+        publishPinnedSegmentMidpoint(
+            segmentID: segmentID,
+            ranges: resolution.movedFrameRanges
+        )
         // Detailed source/range diagnostics are emitted at gesture begin and
         // release. The previous 8-Hz preview logger rescanned the full subtitle
         // document and sorted IDs inside the touch callback, causing avoidable
@@ -242,6 +382,10 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
+        publishPinnedSegmentMidpoint(
+            segmentID: segmentID,
+            ranges: resolution.movedFrameRanges
+        )
         var fields = segmentMoveFields(
             segmentID: segmentID,
             source: source,
@@ -307,6 +451,8 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInitialDragScreenX = nil
             activeSegmentMoveDragScreenX = nil
             segmentMoveHasPhysicalHorizontalMovement = false
+            segmentMovePinsMidpointToPlayhead = false
+            segmentMovePinnedOriginalPlayheadFrame = nil
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -740,6 +886,9 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMove() {
+        let pinnedRestoreFrame = segmentMovePinsMidpointToPlayhead
+            ? segmentMovePinnedOriginalPlayheadFrame
+            : nil
         let previousSegmentMoveKey = activeSegmentMoveDragKey
         let canonicalRestoreSegmentIDs =
             liveWholeSegmentMoveReplacementSegmentIDs
@@ -779,6 +928,8 @@ extension SubtitleFrameTrackGestureManager {
             resetWholeSegmentMoveAutoScrollState()
             segmentMoveInitialDragScreenX = nil
             activeSegmentMoveDragScreenX = nil
+            segmentMovePinsMidpointToPlayhead = false
+            segmentMovePinnedOriginalPlayheadFrame = nil
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -795,9 +946,24 @@ extension SubtitleFrameTrackGestureManager {
         if let segmentID = dragSegmentID(from: previousSegmentMoveKey) {
             callbacks?.onCancelSubtitleSegmentMove(segmentID)
         }
+        if let pinnedRestoreFrame {
+            callbacks?.onScrubToFrame(pinnedRestoreFrame, false)
+        }
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
         lastWholeSegmentMovePresentationCheapAnomaly = false
+    }
+
+    private func publishPinnedSegmentMidpoint(
+        segmentID: UUID,
+        ranges: [UUID: SubtitleBoundaryFrameRange]
+    ) {
+        guard segmentMovePinsMidpointToPlayhead,
+              let range = ranges[segmentID] else { return }
+        callbacks?.onScrubToFrame(
+            (range.startFrame + range.endFrame) / 2,
+            false
+        )
     }
 
     func beginSelectionMove(

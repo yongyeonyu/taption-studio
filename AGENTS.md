@@ -138,6 +138,10 @@ product documents or skills.
 ## Universal implementation rules
 
 - Do not change established UI/UX beyond the owner's explicit behavior.
+- New or modified app-owned UI must consume `TaptionThemeKit` semantic or
+  component tokens through the app adapters. Do not consume primitive tokens,
+  add repeated visual literals, or move exact timeline/frame/gesture geometry
+  into the visual token catalog.
 - During gestures, update transient visible state on every input frame and
   commit document, undo and save state once on release.
 - A user-visible mutation must publish its post-cache state before the owning

@@ -29,6 +29,8 @@ final class TimelineDragEdgeAutoScrollFixedCenterProgress {
 struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
     @State private var fixedCenterProgress =
         TimelineDragEdgeAutoScrollFixedCenterProgress()
+    @State private var subtitleMoveProgress =
+        SubtitleSegmentMoveEdgeAutoScrollProgress()
 
     let clock: TimelineDragEdgeAutoScrollClock
     let isActive: Bool
@@ -40,6 +42,8 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
     var constantMaximumEdgeThreshold: CGFloat? = nil
     var maximumVelocity: CGFloat =
         TimelineDragEdgeAutoScrollPolicy.maximumVelocity
+    var directionPivotX: CGFloat? = nil
+    var usesPivotedReversal = false
     let viewportState: Binding<TimelineViewportState>
     var diagnosticSource: String? = nil
     var onContentOffsetConsumed: (CGFloat) -> Void = { _ in }
@@ -56,6 +60,7 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                 logProbe("appear", fields: ["active": .bool(isActive)])
                 if isActive {
                     fixedCenterProgress.reset()
+                    subtitleMoveProgress.reset()
                     clock.start()
                 }
             }
@@ -64,10 +69,12 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
                 logProbe("active_changed", fields: ["active": .bool(active)])
                 if active {
                     fixedCenterProgress.reset()
+                    subtitleMoveProgress.reset()
                     clock.start()
                 } else {
                     clock.stop()
                     fixedCenterProgress.reset()
+                    subtitleMoveProgress.reset()
                 }
             }
             .onChange(of: layout) { _, _ in refreshTick() }
@@ -76,9 +83,14 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             .onChange(of: speedMode) { _, _ in refreshTick() }
             .onChange(of: constantMaximumEdgeThreshold) { _, _ in refreshTick() }
             .onChange(of: maximumVelocity) { _, _ in refreshTick() }
+            .onChange(of: directionPivotX) { _, _ in
+                subtitleMoveProgress.reset()
+                refreshTick()
+            }
             .onDisappear {
                 clock.stop()
                 fixedCenterProgress.reset()
+                subtitleMoveProgress.reset()
             }
     }
 
@@ -100,16 +112,28 @@ struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
             } else {
                 return
             }
-            let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: resolvedDragScreenX,
-                viewportWidth: layout.viewportWidth,
-                edgeThreshold: speedMode == .constantMaximum
-                    ? constantMaximumEdgeThreshold
-                        ?? TimelineDragEdgeAutoScrollPolicy.edgeThreshold
-                    : TimelineDragEdgeAutoScrollPolicy.edgeThreshold,
-                maximumVelocity: maximumVelocity,
-                speedMode: speedMode
-            )
+            let resolvedEdgeThreshold = speedMode == .constantMaximum
+                ? constantMaximumEdgeThreshold
+                    ?? TimelineDragEdgeAutoScrollPolicy.edgeThreshold
+                : TimelineDragEdgeAutoScrollPolicy.edgeThreshold
+            let velocity: CGFloat
+            if usesPivotedReversal, let directionPivotX {
+                velocity = subtitleMoveProgress.contentOffsetVelocity(
+                    dragScreenX: resolvedDragScreenX,
+                    originalTouchX: directionPivotX,
+                    viewportWidth: layout.viewportWidth,
+                    edgeThreshold: resolvedEdgeThreshold,
+                    maximumVelocity: maximumVelocity
+                )
+            } else {
+                velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                    dragScreenX: resolvedDragScreenX,
+                    viewportWidth: layout.viewportWidth,
+                    edgeThreshold: resolvedEdgeThreshold,
+                    maximumVelocity: maximumVelocity,
+                    speedMode: speedMode
+                )
+            }
             logProbe(
                 "tick",
                 fields: [

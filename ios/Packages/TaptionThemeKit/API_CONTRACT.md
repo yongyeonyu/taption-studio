@@ -1,13 +1,22 @@
 # TaptionThemeKit API contract
 
-`TaptionThemeKit` is the UI-free source package for authored editor-theme data
-and deterministic visual-state calculations. It may use Foundation value types
-only and must not import SwiftUI, UIKit or AppKit.
+`TaptionThemeKit` is the UI-free source package for authored editor-theme data,
+Taption design tokens and deterministic visual-state calculations. It may use
+Foundation value types only and must not import SwiftUI, UIKit or AppKit.
+
+The non-color catalog adapts the official
+[KRDS design-token model](https://www.krds.go.kr/html/site/style/style_07.html)
+to Taption: primitive values feed semantic product roles, which feed concrete
+component tokens. Taption keeps its product identity and exact editor geometry;
+this is a governance and ownership model, not a government-site visual skin.
 
 ## Public API
 
 - Theme catalog schema, RGB values, validation, role/item lookup and numeric
   color calculations.
+- `TaptionDesignTokenCatalog`, its typed semantic groups and its button,
+  toggle and popup component tokens. Primitive values stay private to the
+  package and are available only as reference IDs for audits.
 - `PackagedSubtitleBoundaryHandleKind`,
   `PackagedSubtitleBoundaryArrowMetrics`,
   `PackagedSubtitleBoundaryHandleRGB`,
@@ -19,3 +28,21 @@ only and must not import SwiftUI, UIKit or AppKit.
 
 The app adapter owns `Color`/`UIColor` conversion, persisted theme selection and
 surface routing.
+
+## Design-token levels
+
+- `taption-design-tokens.json` is the canonical non-color source. Its
+  primitive keys contain only raw number, opacity, duration and font-weight
+  values and are never consumed by shipping views.
+- Semantic tokens name typography, spacing, radius, elevation, opacity, size,
+  motion, border and compact/regular responsive roles. App code consumes these
+  only through `TaptionDesignTokens.semantic`.
+- Component tokens use KRDS-style double-dash names and reference semantic
+  tokens for shared button, toggle and popup contracts. App code consumes them
+  only through `TaptionDesignTokens.components`.
+- Existing color primitives, surface roles, state roles and contrast math stay
+  in `editor-theme-palettes.json`; do not create a parallel color token source.
+- Existing typography, spacing, radius, elevation, hit-target and shared-control
+  values are preserved during adoption. Timeline, subtitle-frame and gesture
+  geometry remain with their existing interaction owners and must not be moved
+  into the visual token catalog.

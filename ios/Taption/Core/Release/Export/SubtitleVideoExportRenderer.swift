@@ -168,6 +168,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
     let renderWidth: Int
     let renderHeight: Int
     let referenceVideoHeight: Int
+    let presentationReferenceWidth: CGFloat?
     let canvasSettings: VideoCanvasDisplaySettings
     let fps: Double
     let duration: TimeInterval
@@ -180,6 +181,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
         renderWidth: Int,
         renderHeight: Int,
         referenceVideoHeight: Int? = nil,
+        presentationReferenceWidth: CGFloat? = nil,
         canvasSettings: VideoCanvasDisplaySettings = .default,
         fps: Double,
         duration: TimeInterval,
@@ -195,6 +197,7 @@ struct SubtitleVideoExportPlan: Equatable, Sendable {
                 renderWidth: renderWidth,
                 renderHeight: renderHeight
             ).referenceVideoHeight
+        self.presentationReferenceWidth = presentationReferenceWidth
         self.canvasSettings = canvasSettings
         self.fps = fps
         self.duration = duration
@@ -349,12 +352,15 @@ enum SubtitleVideoExportRenderer {
     nonisolated static func overlayRenderHeight(
         settings: SubtitleStyleSettings,
         width: Int,
-        height: Int? = nil
+        height: Int? = nil,
+        presentationReferenceWidth: CGFloat? = nil
     ) -> Int {
         SubtitleOverlayPresentationMetrics.overlayRenderHeight(
             settings: settings,
             containerWidth: CGFloat(width),
-            containerHeight: height.map(CGFloat.init)
+            containerHeight: height.map(CGFloat.init),
+            referenceWidth: presentationReferenceWidth
+                ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
         )
     }
 
@@ -382,6 +388,7 @@ enum SubtitleVideoExportRenderer {
         loadedVideoHeight: Int? = nil,
         loadedVideoDuration: TimeInterval? = nil,
         canvasSettings: VideoCanvasDisplaySettings? = nil,
+        presentationReferenceWidth: CGFloat? = nil,
         sourceDisplayName: String?,
         fallbackBaseName: String,
         fps: Double,
@@ -459,6 +466,7 @@ enum SubtitleVideoExportRenderer {
             renderWidth: resolvedWidth,
             renderHeight: renderHeight,
             referenceVideoHeight: layoutPlan.referenceVideoHeight,
+            presentationReferenceWidth: presentationReferenceWidth,
             canvasSettings: canvasSettings ?? .default,
             fps: normalizedFPS,
             duration: duration,
@@ -767,7 +775,8 @@ enum SubtitleVideoExportRenderer {
             settings: settings,
             width: plan.renderWidth,
             height: plan.renderHeight,
-            referenceHeight: CGFloat(plan.referenceVideoHeight)
+            referenceHeight: CGFloat(plan.referenceVideoHeight),
+            presentationReferenceWidth: plan.presentationReferenceWidth
         )
         // Decode each speaker avatar once for the whole export instead of once
         // per distinct cue that carries it (same token recurs across cues).
@@ -1385,7 +1394,8 @@ enum SubtitleVideoExportRenderer {
             width: Int,
             height: Int,
             settings: SubtitleStyleSettings,
-            referenceHeight: CGFloat? = nil
+            referenceHeight: CGFloat? = nil,
+            presentationReferenceWidth: CGFloat? = nil
         ) {
             self.width = width
             self.height = height
@@ -1393,7 +1403,8 @@ enum SubtitleVideoExportRenderer {
                 settings: settings.normalized,
                 width: width,
                 height: height,
-                referenceHeight: referenceHeight
+                referenceHeight: referenceHeight,
+                presentationReferenceWidth: presentationReferenceWidth
             )
         }
 

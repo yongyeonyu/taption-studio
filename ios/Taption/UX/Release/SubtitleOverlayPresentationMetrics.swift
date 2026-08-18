@@ -237,12 +237,14 @@ enum SubtitleOverlayPresentationMetrics {
     nonisolated static func overlayRenderHeight(
         settings: SubtitleStyleSettings,
         containerWidth: CGFloat,
-        containerHeight: CGFloat? = nil
+        containerHeight: CGFloat? = nil,
+        referenceWidth: CGFloat = referenceVideoWidth
     ) -> Int {
         let plan = renderPlan(
             settings: settings,
             containerWidth: containerWidth,
             containerHeight: containerHeight ?? referenceVideoHeight,
+            referenceWidth: referenceWidth,
             surface: .subtitleVideo,
             includesSpeakerDecoration: true
         )

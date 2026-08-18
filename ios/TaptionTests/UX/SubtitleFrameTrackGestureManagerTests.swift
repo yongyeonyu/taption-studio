@@ -44,6 +44,138 @@ struct SubtitleFrameTrackGestureManagerTests {
         }
     }
 
+    @Test func transportHoldMovesOneNeighborAndCommitsOnce() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let moving = SubtitleSegment(index: 2, start: 1, end: 2, text: "Moving")
+        let third = SubtitleSegment(index: 3, start: 2, end: 3, text: "Third")
+        let source = [first, moving, third]
+        let videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 4,
+            currentFrame: 45,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "transport-hold.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var committedTargets: [Int] = []
+        var scrubbedFrames: [Int] = []
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleSegmentMove: { id, target in
+                #expect(id == moving.id)
+                committedTargets.append(target)
+            },
+            onScrubToFrame: { frame, _ in scrubbedFrames.append(frame) }
+        )
+
+        #expect(
+            manager.beginTransportSegmentMoveHold(
+                direction: .next,
+                subtitles: source,
+                videoState: videoState,
+                selectedSegmentID: moving.id,
+                activeSegmentID: nil
+            )
+        )
+        #expect(scrubbedFrames.first == 45)
+        manager.advanceTransportSegmentMoveHold(
+            direction: .next,
+            subtitles: source,
+            videoState: videoState
+        )
+        manager.finishTransportSegmentMoveHold(
+            subtitles: source,
+            videoState: videoState
+        )
+
+        #expect(committedTargets.count == 1)
+        #expect(scrubbedFrames.last == 75)
+        #expect(manager.transportMoveHoldSegmentID == nil)
+        #expect(manager.activeSegmentMoveDragKey == nil)
+    }
+
+    @Test func cancelledTransportHoldRestoresCanonicalPlayheadWithoutCommit() {
+        let moving = SubtitleSegment(index: 1, start: 1, end: 2, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        let source = [moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0.2,
+            duration: 4,
+            currentFrame: 6,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "transport-cancel.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var commitCount = 0
+        var scrubbedFrames: [Int] = []
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, _ in commitCount += 1 },
+            onScrubToFrame: { frame, _ in scrubbedFrames.append(frame) }
+        )
+
+        #expect(
+            manager.beginTransportSegmentMoveHold(
+                direction: .next,
+                subtitles: source,
+                videoState: videoState,
+                selectedSegmentID: moving.id,
+                activeSegmentID: nil
+            )
+        )
+        #expect(scrubbedFrames.first == 45)
+        manager.cancelTransportSegmentMoveHold()
+
+        #expect(commitCount == 0)
+        #expect(scrubbedFrames.last == 6)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+    }
+
+    @Test func bodyLongPressPinsMovingMidpointToThePlayhead() {
+        let moving = SubtitleSegment(index: 1, start: 1, end: 2, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 3, end: 4, text: "Next")
+        let source = [moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "body-pin.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var scrubbedFrames: [Int] = []
+        manager.callbacks = Self.callbacks(
+            onScrubToFrame: { frame, _ in scrubbedFrames.append(frame) }
+        )
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: source,
+            videoState: videoState,
+            dragScreenX: 200,
+            contentWidth: 1_500,
+            totalFrames: 150
+        )
+        #expect(scrubbedFrames == [45])
+        _ = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 300,
+            targetFrame: 60,
+            subtitles: source,
+            videoState: videoState,
+            totalFrames: 150
+        )
+
+        #expect(scrubbedFrames.last == 75)
+        #expect(manager.segmentMovePinsMidpointToPlayhead)
+        manager.cancelSegmentLongPressMerge(segmentID: moving.id)
+        #expect(scrubbedFrames.last == 0)
+    }
+
     @Test func realSubtitleReorderPublishesCrossedSilenceReplacementImmediately() throws {
         let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
         let gap = SubtitleTimelineRows.silenceSegment(
@@ -252,7 +384,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             dragScreenX: 250,
             contentWidth: 1_000,
             totalFrames: 100,
-            contentOffsetX: 0
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
         )
 
         let movedRight = manager.updateSegmentLongPressMerge(
@@ -315,7 +448,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             dragScreenX: 250,
             contentWidth: 1_000,
             totalFrames: 200,
-            contentOffsetX: 0
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
         )
 
         let fingerTarget = manager.updateSegmentLongPressMerge(
@@ -398,7 +532,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             dragScreenX: 250,
             contentWidth: 1_000,
             totalFrames: 200,
-            contentOffsetX: 0
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
         )
         _ = manager.updateSegmentLongPressMerge(
             segmentID: moving.id,
@@ -3135,7 +3270,8 @@ struct SubtitleFrameTrackGestureManagerTests {
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
         onCancelSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
-        onUserNavigationStarted: @escaping () -> Void = {}
+        onUserNavigationStarted: @escaping () -> Void = {},
+        onScrubToFrame: @escaping (Int, Bool) -> Void = { _, _ in }
     ) -> SubtitleFrameTrackGestureCallbacks {
         SubtitleFrameTrackGestureCallbacks(
             onCancelSubtitleSelectionMove: {},
@@ -3151,7 +3287,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             onCancelSubtitleSegmentMove: onCancelSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},
-            onUserNavigationStarted: onUserNavigationStarted
+            onUserNavigationStarted: onUserNavigationStarted,
+            onScrubToFrame: onScrubToFrame
         )
     }
 }

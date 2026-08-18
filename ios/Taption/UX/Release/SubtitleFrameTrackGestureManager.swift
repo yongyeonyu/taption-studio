@@ -2,6 +2,11 @@ import SwiftUI
 import Combine
 import QuartzCore
 
+enum SubtitleTransportMoveDirection: Equatable, Sendable {
+    case previous
+    case next
+}
+
 struct SubtitleFrameTrackGestureCallbacks {
     let onCancelSubtitleSelectionMove: () -> Void
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
@@ -18,6 +23,7 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onTouchSelectSubtitleSegment: (UUID) -> Void
     let onCancelSubtitleSelectionAction: () -> Void
     let onUserNavigationStarted: () -> Void
+    let onScrubToFrame: (Int, Bool) -> Void
 }
 
 struct SubtitleBoundaryDragAdjustmentSummary {
@@ -357,6 +363,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveInitialContentOffsetX: CGFloat?
     var segmentMoveLatestFingerContentOffsetX: CGFloat?
     var segmentMoveUsesFingerAnchoredGeometry = false
+    var segmentMovePinsMidpointToPlayhead = false
+    var segmentMovePinnedOriginalPlayheadFrame: Int?
+    var transportMoveHoldSegmentID: UUID?
+    var transportMoveHoldRealSegmentIDs: [UUID] = []
+    var transportMoveHoldIndex: Int?
+    var transportMoveHoldLatestTargetStartFrame: Int?
+    var transportMoveHoldDidPreview = false
     /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove

@@ -33,6 +33,9 @@ struct TimelineModeTransitionPresentationPacket {
 final class TimelineInteractionStateStore: ObservableObject {
     @Published private var committedZoomState = TimelineZoomState()
     @Published private var committedViewportState = TimelineViewportState()
+    /// One gesture owner shared by the timeline surface and transport hold
+    /// controls, so either input route previews and commits the same session.
+    let subtitleGestureManager = SubtitleFrameTrackGestureManager()
 
     /// A branch transition is resolved before the incoming SwiftUI subtree is
     /// constructed. These overrides are deliberately non-published: the body

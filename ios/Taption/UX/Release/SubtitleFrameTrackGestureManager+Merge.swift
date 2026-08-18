@@ -9,7 +9,8 @@ extension SubtitleFrameTrackGestureManager {
         dragScreenX: CGFloat? = nil,
         contentWidth: CGFloat? = nil,
         totalFrames: Int? = nil,
-        contentOffsetX: CGFloat = 0
+        contentOffsetX: CGFloat = 0,
+        pinsMidpointToPlayhead: Bool = true
     ) {
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
@@ -40,6 +41,10 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveInitialContentOffsetX = nil
         segmentMoveLatestFingerContentOffsetX = nil
         segmentMoveUsesFingerAnchoredGeometry = false
+        segmentMovePinsMidpointToPlayhead = pinsMidpointToPlayhead
+        segmentMovePinnedOriginalPlayheadFrame = pinsMidpointToPlayhead
+            ? videoState.currentFrame
+            : nil
         if let resolvedDragContentX,
            let contentWidth,
            contentWidth.isFinite,
@@ -58,6 +63,9 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInitialContentOffsetX = resolvedContentOffsetX
             segmentMoveLatestFingerContentOffsetX = resolvedContentOffsetX
             segmentMoveUsesFingerAnchoredGeometry = true
+        }
+        if pinsMidpointToPlayhead {
+            segmentMoveUsesFingerAnchoredGeometry = false
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -101,6 +109,12 @@ extension SubtitleFrameTrackGestureManager {
             videoState: videoState,
             visualKind: .segmentReorder
         )
+        if pinsMidpointToPlayhead {
+            callbacks?.onScrubToFrame(
+                (selectionRange.startFrame + selectionRange.endFrame) / 2,
+                false
+            )
+        }
     }
 
     @discardableResult
@@ -292,6 +306,10 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMoveForSystemInterruption() {
+        if transportMoveHoldSegmentID != nil {
+            cancelTransportSegmentMoveHold()
+            return
+        }
         if let segmentID = activeSegmentLongPressSelectionAction?
             .anchorSegmentID {
             cancelSegmentLongPressMerge(segmentID: segmentID)
@@ -325,6 +343,8 @@ extension SubtitleFrameTrackGestureManager {
         segmentMoveInitialContentOffsetX = nil
         segmentMoveLatestFingerContentOffsetX = nil
         segmentMoveUsesFingerAnchoredGeometry = false
+        segmentMovePinsMidpointToPlayhead = false
+        segmentMovePinnedOriginalPlayheadFrame = nil
     }
 
     private func updateSegmentMoveDragScreenX(translationX: CGFloat) {

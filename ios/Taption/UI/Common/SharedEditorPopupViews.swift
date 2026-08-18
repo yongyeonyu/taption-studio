@@ -145,13 +145,8 @@ struct SubtitleImportRepairPopupView: View {
                 Spacer(minLength: 0)
                 Button(uiText(AppUIStrings.subtitleImportRepairOKTitle), action: onConfirm)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 24)
+                    .taptionButtonFamilyBox(.popupPrimary)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .clipShape(
                         RoundedRectangle(
@@ -232,13 +227,8 @@ struct SubtitleDamageRepairPopupView: View {
 
                 Button(uiText(AppUIStrings.subtitleDamageRepairLaterTitle), action: onLater)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 20)
+                    .taptionButtonFamilyBox(.popupSecondary)
                     .taptionSoftControlChrome(
                         border: editorInterfaceSettings.palette.chromeOutline(0.22)
                     )
@@ -246,13 +236,8 @@ struct SubtitleDamageRepairPopupView: View {
 
                 Button(uiText(AppUIStrings.subtitleDamageRepairConfirmTitle), action: onRepair)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 24)
+                    .taptionButtonFamilyBox(.popupPrimary)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .clipShape(
                         RoundedRectangle(
@@ -360,13 +345,8 @@ struct SubtitleSpeakerSavePopupView: View {
             HStack(spacing: 10) {
                 Button(uiText(AppUIStrings.subtitleSpeakerSavePromptCancelTitle), action: onCancel)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 20)
+                    .taptionButtonFamilyBox(.popupSecondary)
                     .taptionSoftControlChrome(
                         border: editorInterfaceSettings.palette.chromeOutline(0.22)
                     )
@@ -519,13 +499,8 @@ struct AV1TranscodingPromptPopupView: View {
 
                 Button(appUILocalization.text("Cancel"), action: onCancel)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 20)
+                    .taptionButtonFamilyBox(.popupSecondary)
                     .taptionSoftControlChrome(
                         border: editorInterfaceSettings.palette.chromeOutline(0.22)
                     )
@@ -533,13 +508,8 @@ struct AV1TranscodingPromptPopupView: View {
 
                 Button(appUILocalization.text("Transcode"), action: onConfirm)
                     .buttonStyle(.plain)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.buttonFontSize,
-                        weight: .semibold
-                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .padding(.horizontal, 24)
+                    .taptionButtonFamilyBox(.popupPrimary)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     .clipShape(
                         RoundedRectangle(

@@ -149,7 +149,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         ) == 200)
     }
 
-    @Test func bothBoundaryJumpButtonsOwnRepositionAndPlayDoesNot() throws {
+    @Test func bothBoundaryJumpButtonsOwnSubtitleMoveHoldAndPlayDoesNot() throws {
         let source = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
@@ -159,7 +159,8 @@ struct TrackpadShuttleAndFrameDetentTests {
             range: previousStart.upperBound..<source.endIndex
         ))
         let previousButton = source[previousStart.lowerBound..<previousEnd.lowerBound]
-        #expect(previousButton.contains("repositionLongPressAction:"))
+        #expect(previousButton.contains("subtitleMoveHoldActions:"))
+        #expect(!previousButton.contains("repositionLongPressAction:"))
 
         let playStart = try #require(source.range(of: #"accessibilityID: "button.video.playPause""#))
         let playEnd = try #require(source.range(
@@ -177,12 +178,13 @@ struct TrackpadShuttleAndFrameDetentTests {
             range: nextStart.upperBound..<source.endIndex
         ))
         let nextButton = source[nextStart.lowerBound..<nextEnd.lowerBound]
-        #expect(nextButton.contains("repositionLongPressAction:"))
+        #expect(nextButton.contains("subtitleMoveHoldActions:"))
+        #expect(!nextButton.contains("repositionLongPressAction:"))
     }
 
     @Test func repositionAndShuttleCannotShareOneGesture() {
-        // Reposition is a 1s HOLD on either boundary-jump button; slow search is a
-        // stationary long press on the pad face. They are disjoint hit surfaces.
+        // The retained reposition timing stays disjoint from slow search even
+        // though boundary-jump holds now own subtitle movement.
         #expect(
             TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
                 < WidgetRepositionGesturePolicy.activationHoldSeconds

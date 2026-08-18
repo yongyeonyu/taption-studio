@@ -360,6 +360,14 @@ A net-new feature is not ready to merge until:
   created. An unsupported configuration is a localized blocking result; there
   is no software-capable encoder, AVAssetWriter codec fallback or
   AVAssetExportSession fallback.
+- `TaptionEncoderHardwarePipelinePolicy` and
+  `BurnedSubtitleVideoDirectEncoder` own the bounded asynchronous compression
+  handoff shared by burned and transparent-alpha output. Its scheduling values
+  are adopted from the owner's first-party Taption Encoder repository at the
+  recorded revision in the encoding-optimization audit. Studio continues to
+  own quality selection, layer composition, HDR/color/alpha, audio, thermal
+  response and positive hardware confirmation; no Taption Encoder UI, ads,
+  software codec or third-party binary enters this boundary.
 - Focused proof starts with overlay ordering/activation and canvas tests,
   adaptive mixed-source policy tests, required-hardware failure tests and
   subtitle preview/export parity, followed by physical H.264, HEVC and
@@ -398,6 +406,14 @@ A net-new feature is not ready to merge until:
   affected real or silence row is published in the retained live delta on each
   input sample, and the document bridge commits that result once on release or
   restores it on cancellation.
+- `TimelineInteractionStateStore` owns the one shared
+  `SubtitleFrameTrackGestureManager` used by the timeline lane and Special
+  transport controls. A body hold pins the moving subtitle midpoint to the
+  playhead; a Special `<<` or `>>` hold asks that same manager for one canonical
+  neighbor move every `0.5 s`. `VideoTransportButton` owns only press/repeat and
+  cancellation lifecycle. The manager publishes each preview immediately and
+  routes one existing subtitle-move commit on release; no transport-hold state
+  is persisted independently.
 - `AISSProjectTimelineFrameSidecarStore` owns native-project persistence of
   silence UUID, order and frame range. Canonical SRT/FCPXML remains real-cue
   truth and therefore omits silence rows while retaining the moved cue timing.
@@ -511,7 +527,19 @@ requires the same owner. Each extraction remains its own reviewed change.
 - `TaptionThemeKit` owns the theme catalog, persisted RGB values, low-blue
   contract and numeric color math, including quantization, hue, chroma,
   luminance, compositing and contrast decisions.
+- `TaptionThemeKit/TaptionDesignTokenCatalog.swift` and the bundled
+  `taption-design-tokens.json` also own the non-color design system as three
+  strict levels: private primitive values, typed semantic roles and concrete
+  button/toggle/popup component tokens. Semantic tokens may reference only
+  primitives; component tokens may reference only semantics.
 - App adapters convert package RGB values into SwiftUI `Color` values and map
-  semantic roles to screens. They must not keep a second numeric theme policy.
+  semantic/component roles to screens. `TaptionControlMetrics.swift` and
+  `TaptionButtonFamilyMetrics.swift` are compatibility bridges for existing
+  call sites, not second numeric owners. New or modified shared UI consumes
+  semantic or component tokens and never primitive values or repeated literals.
 - The existing settings owner persists only the selected theme identifier; the
   package remains UI-free and has no independent lifecycle or storage.
+- Compact and regular responsive tokens may adapt non-editor layout gaps and
+  card padding. Exact timeline, subtitle-frame, video-canvas and gesture hit
+  geometry remains with its existing feature owner and cannot be changed by a
+  visual-token update.

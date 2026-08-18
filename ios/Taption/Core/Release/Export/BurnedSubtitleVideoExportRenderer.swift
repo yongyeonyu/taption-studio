@@ -95,6 +95,7 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let renderWidth: Int
     let renderHeight: Int
     let canvasSettings: VideoCanvasDisplaySettings
+    let presentationReferenceWidth: CGFloat?
     let fps: Double
     let duration: TimeInterval
     let outputFilename: String
@@ -155,6 +156,26 @@ private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked 
     }
 }
 
+/// First-party scheduling values adopted from Taption Encoder
+/// `main@1fab2e446ce2d0f6a19774bc8c4568fe9226925a`. The imported boundary is
+/// intentionally limited to pipeline depth, source-count signalling and the
+/// cooperative writer wait. Studio remains the owner of codec/profile, HDR,
+/// alpha, audio, layered composition and hardware confirmation.
+nonisolated enum TaptionEncoderHardwarePipelinePolicy {
+    static let sourceRepository = "yongyeonyu/taption-encoder"
+    static let sourceRevision = "1fab2e446ce2d0f6a19774bc8c4568fe9226925a"
+    static let maximumQueuedFrameCount = 6
+    static let writerBackpressureNanoseconds: UInt64 = 100_000
+    static let maximumWriterStallNanoseconds: UInt64 = 60_000_000_000
+
+    static func maximumWriterIdleSpins(
+        waitNanoseconds: UInt64 = writerBackpressureNanoseconds
+    ) -> Int {
+        guard waitNanoseconds > 0 else { return 1 }
+        return max(1, Int(maximumWriterStallNanoseconds / waitNanoseconds))
+    }
+}
+
 /// Owns the callback bridge for one required-hardware VideoToolbox session.
 /// AVAssetWriter receives compressed samples in passthrough mode and owns only
 /// container muxing and audio.
@@ -166,11 +187,16 @@ nonisolated final class BurnedSubtitleVideoEncoderCallbackBox: @unchecked Sendab
 /// encoder and `configureSession` positively reads the effective hardware flag;
 /// callers never receive an encoder that could silently route to software.
 nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
+    private struct CallbackResult {
+        let status: OSStatus
+        let sampleBuffer: CMSampleBuffer?
+    }
+
     private var session: VTCompressionSession!
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
-    private var pendingSamples: [CMSampleBuffer] = []
-    private var callbackError: OSStatus?
+    private var callbackResults: [CallbackResult] = []
+    private var queuedFrameCount = 0
     private let callbackBox: BurnedSubtitleVideoEncoderCallbackBox
     private let codec: CMVideoCodecType
     private let width: Int
@@ -182,6 +208,8 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
     private let sourceImageBufferAttributes: CFDictionary
     private let pixelFormat: OSType
     private let preservesAlpha: Bool
+    private let sourceFrameCount: Int?
+    private let maximumQueuedFrameCount: Int
 
     private(set) var encoderID: String?
     private(set) var usingHardware = false
@@ -197,7 +225,9 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         colorSpace: HEVCEncodeParameters.ColorSpace,
         sourceImageBufferAttributes: CFDictionary,
         pixelFormat: OSType = kCVPixelFormatType_32BGRA,
-        preservesAlpha: Bool = false
+        preservesAlpha: Bool = false,
+        sourceFrameCount: Int? = nil,
+        maximumQueuedFrameCount: Int = TaptionEncoderHardwarePipelinePolicy.maximumQueuedFrameCount
     ) throws {
         self.codec = codec
         self.width = width
@@ -209,6 +239,8 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         self.sourceImageBufferAttributes = sourceImageBufferAttributes
         self.pixelFormat = pixelFormat
         self.preservesAlpha = preservesAlpha
+        self.sourceFrameCount = sourceFrameCount.flatMap { $0 > 0 ? $0 : nil }
+        self.maximumQueuedFrameCount = max(1, maximumQueuedFrameCount)
         self.callbackBox = BurnedSubtitleVideoEncoderCallbackBox()
         var createdSession: VTCompressionSession?
         let status = VTCompressionSessionCreate(
@@ -245,9 +277,30 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         presentationTime: CMTime,
         duration: CMTime
     ) throws -> CMSampleBuffer {
+        try submit(
+            pixelBuffer: pixelBuffer,
+            presentationTime: presentationTime,
+            duration: duration
+        )
+        return try waitForNextEncodedSample()
+    }
+
+    /// Queues a frame without waiting for the compression callback. The burned
+    /// renderer uses this to overlap Core Image work with VideoToolbox while the
+    /// bounded queue prevents unbounded 4K pixel-buffer retention.
+    func submit(
+        pixelBuffer: CVPixelBuffer,
+        presentationTime: CMTime,
+        duration: CMTime
+    ) throws {
         lock.lock()
-        pendingSamples.removeAll(keepingCapacity: true)
-        callbackError = nil
+        guard queuedFrameCount < maximumQueuedFrameCount else {
+            lock.unlock()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "\(encoderModeLabel) pipeline is full"
+            )
+        }
+        queuedFrameCount += 1
         lock.unlock()
 
         let status = VTCompressionSessionEncodeFrame(
@@ -260,14 +313,35 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
             infoFlagsOut: nil
         )
         guard status == noErr else {
+            lock.lock()
+            queuedFrameCount = max(0, queuedFrameCount - 1)
+            lock.unlock()
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
                 "\(encoderModeLabel) rejected frame (\(status))"
             )
         }
-        // VideoToolbox delivers the callback asynchronously. Flushing the whole
-        // session here serialized every frame and discarded the hardware
-        // encoder's internal pipeline; wait only for this callback and flush once
-        // at end-of-stream via `completeFrames()`.
+    }
+
+    var canAcceptFrame: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return queuedFrameCount < maximumQueuedFrameCount
+    }
+
+    var hasQueuedFrames: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return queuedFrameCount > 0
+    }
+
+    func takeNextEncodedSampleIfAvailable() throws -> CMSampleBuffer? {
+        guard semaphore.wait(timeout: .now()) == .success else { return nil }
+        return try consumeNextCallbackResult()
+    }
+
+    private func waitForNextEncodedSample() throws -> CMSampleBuffer {
+        // VideoToolbox delivers callbacks asynchronously. Do not flush the whole
+        // session here: the shared session is completed once at end-of-stream.
         let callbackDeadline = DispatchTime.now().uptimeNanoseconds + 10_000_000_000
         while semaphore.wait(timeout: .now() + .milliseconds(50)) == .timedOut {
             if Task.isCancelled {
@@ -279,23 +353,35 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
                 )
             }
         }
-
-        lock.lock()
-        defer { lock.unlock() }
-        if let callbackError {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) callback failed (\(callbackError))"
-            )
-        }
-        guard let sample = pendingSamples.first else {
+        guard let sample = try consumeNextCallbackResult() else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
                 "\(encoderModeLabel) produced an empty sample"
             )
         }
+        return sample
+    }
+
+    private func consumeNextCallbackResult() throws -> CMSampleBuffer? {
+        lock.lock()
+        guard !callbackResults.isEmpty else {
+            lock.unlock()
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "\(encoderModeLabel) callback queue was empty"
+            )
+        }
+        let result = callbackResults.removeFirst()
+        queuedFrameCount = max(0, queuedFrameCount - 1)
+        lock.unlock()
+
+        guard result.status == noErr else {
+            throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                "\(encoderModeLabel) callback failed (\(result.status))"
+            )
+        }
+        guard let sample = result.sampleBuffer else { return nil }
         if formatDescription == nil {
             formatDescription = CMSampleBufferGetFormatDescription(sample)
         }
-        pendingSamples.removeFirst()
         return sample
     }
 
@@ -366,6 +452,23 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber, name: "frame-rate")
         try setRequiredProperty(kVTCompressionPropertyKey_ProfileLevel, value: profileLevel as CFString, name: "profile")
+        // Taption Encoder's performance engine supplies the total frame count and
+        // disables the power-efficiency preference so VideoToolbox can schedule
+        // its fastest hardware path. Neither property changes Studio's quality,
+        // codec, profile or bitrate request; unsupported optional hints are
+        // ignored while the required-hardware confirmation below stays strict.
+        #if !targetEnvironment(simulator)
+            if let sourceFrameCount {
+                _ = setOptionalProperty(
+                    kVTCompressionPropertyKey_SourceFrameCount,
+                    value: sourceFrameCount as CFNumber
+                )
+            }
+            _ = setOptionalProperty(
+                kVTCompressionPropertyKey_MaximizePowerEfficiency,
+                value: kCFBooleanFalse
+            )
+        #endif
         if preservesAlpha {
             try setRequiredProperty(
                 kVTCompressionPropertyKey_PreserveAlphaChannel,
@@ -429,6 +532,10 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
         }
     }
 
+    private func setOptionalProperty(_ key: CFString, value: CFTypeRef) -> Bool {
+        VTSessionSetProperty(session, key: key, value: value) == noErr
+    }
+
     private var encoderSpecification: CFDictionary? {
         return [
             kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
@@ -441,11 +548,7 @@ nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
 
     private func receive(status: OSStatus, sampleBuffer: CMSampleBuffer?) {
         lock.lock()
-        if status != noErr {
-            callbackError = status
-        } else if let sampleBuffer {
-            pendingSamples.append(sampleBuffer)
-        }
+        callbackResults.append(CallbackResult(status: status, sampleBuffer: sampleBuffer))
         lock.unlock()
         semaphore.signal()
     }
@@ -523,6 +626,7 @@ enum BurnedSubtitleVideoExportRenderer {
         fallbackBaseName: String,
         fps: Double,
         canvasSettings: VideoCanvasDisplaySettings = .default,
+        presentationReferenceWidth: CGFloat? = nil,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
@@ -547,7 +651,8 @@ enum BurnedSubtitleVideoExportRenderer {
             fps: fps,
             sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
-            canvasSettings: canvasSettings
+            canvasSettings: canvasSettings,
+            presentationReferenceWidth: presentationReferenceWidth
         )
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
         guard !cues.isEmpty else {
@@ -649,6 +754,7 @@ enum BurnedSubtitleVideoExportRenderer {
         sourceProfiles: [BurnedSubtitleVideoSourceProfile],
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
         canvasSettings: VideoCanvasDisplaySettings,
+        presentationReferenceWidth: CGFloat? = nil,
         outputFilenameSuffix: String = "자막입힘"
     ) async throws -> BurnedSubtitleVideoExportPlan {
         let tracks = try? await asset.load(.tracks)
@@ -698,6 +804,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderWidth: even(Int(renderSize.width.rounded())),
             renderHeight: even(Int(renderSize.height.rounded())),
             canvasSettings: canvasSettings,
+            presentationReferenceWidth: presentationReferenceWidth,
             fps: normalizedFPS,
             duration: duration,
             outputFilename: "\(baseName)_\(outputFilenameSuffix).\(outputFormat.rawValue)",
@@ -817,7 +924,11 @@ enum BurnedSubtitleVideoExportRenderer {
                 sourceImageBufferAttributes: sourcePixelBufferAttributes as CFDictionary,
                 pixelFormat: plan.outputBitDepth > 8
                     ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-                    : kCVPixelFormatType_32BGRA
+                    : kCVPixelFormatType_32BGRA,
+                sourceFrameCount: max(
+                    1,
+                    Int((plan.duration * max(plan.fps, 1)).rounded(.up))
+                )
             )
             try candidate.prepareFormatHint(
                 width: width,
@@ -1014,9 +1125,11 @@ enum BurnedSubtitleVideoExportRenderer {
             // permanently not-ready (~a few dozen frames in) waiting for the audio
             // track to advance, which never starts. Feeding whichever input is ready
             // each turn keeps both tracks moving together.
+            var videoSourceFinished = false
             var videoFinished = false
             var audioFinished = (audioInput == nil || audioOutput == nil)
             var idleSpins = 0
+            let maximumIdleSpins = TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins()
 
             while !(videoFinished && audioFinished) {
                 if Task.isCancelled { try cancelAndThrowCancelled() }
@@ -1030,8 +1143,22 @@ enum BurnedSubtitleVideoExportRenderer {
 
                 var didWork = false
 
-                let decodeStartedAt = ProcessInfo.processInfo.systemUptime
-                if !videoFinished, videoInput.isReadyForMoreMediaData {
+                // Drain any completed hardware output before submitting more
+                // source frames. VideoToolbox keeps up to six frames in flight,
+                // so Core Image and hardware compression overlap without letting
+                // 4K pixel buffers accumulate without a bound.
+                if !videoFinished, videoInput.isReadyForMoreMediaData,
+                   let compressedSample = try directEncoder.takeNextEncodedSampleIfAvailable() {
+                    let muxStartedAt = ProcessInfo.processInfo.systemUptime
+                    guard videoInput.append(compressedSample) else {
+                        throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
+                    }
+                    stageAccumulator.add("encode_mux", startedAt: muxStartedAt)
+                    didWork = true
+                }
+
+                if !videoSourceFinished, directEncoder.canAcceptFrame {
+                    let decodeStartedAt = ProcessInfo.processInfo.systemUptime
                     if let sampleBuffer = videoOutput.copyNextSampleBuffer() {
                         stageAccumulator.add("decode", startedAt: decodeStartedAt)
                         processedVideoFrames += 1
@@ -1075,7 +1202,7 @@ enum BurnedSubtitleVideoExportRenderer {
                             colorSpace: outputCGColorSpace(for: plan.outputColorSpace)
                         )
                         stageAccumulator.add("pixel_buffer_conversion", startedAt: pixelBufferConversionStartedAt)
-                        let encodeStartedAt = ProcessInfo.processInfo.systemUptime
+                        let encodeSubmitStartedAt = ProcessInfo.processInfo.systemUptime
                         let sourceDuration = CMSampleBufferGetDuration(sampleBuffer)
                         let frameDuration = sourceDuration.isValid && sourceDuration.value > 0
                             ? sourceDuration
@@ -1083,15 +1210,12 @@ enum BurnedSubtitleVideoExportRenderer {
                                 seconds: 1.0 / max(plan.fps, 1),
                                 preferredTimescale: 60_000
                             )
-                        let compressedSample = try directEncoder.encode(
+                        try directEncoder.submit(
                             pixelBuffer: destinationPixelBuffer,
                             presentationTime: presentationTime,
                             duration: frameDuration
                         )
-                        guard videoInput.append(compressedSample) else {
-                            throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
-                        }
-                        stageAccumulator.add("encode_mux", startedAt: encodeStartedAt)
+                        stageAccumulator.add("encode_submit", startedAt: encodeSubmitStartedAt)
                         didWork = true
 
                         // Per-frame thermal throttle (the hook this rewrite unlocks for
@@ -1120,10 +1244,15 @@ enum BurnedSubtitleVideoExportRenderer {
                         await reportProgress(progress)
                     } else {
                         try directEncoder.completeFrames()
-                        videoInput.markAsFinished()
-                        videoFinished = true
+                        videoSourceFinished = true
                         didWork = true
                     }
+                }
+
+                if videoSourceFinished, !directEncoder.hasQueuedFrames, !videoFinished {
+                    videoInput.markAsFinished()
+                    videoFinished = true
+                    didWork = true
                 }
 
                 if !audioFinished, let audioInput, let audioOutput, audioInput.isReadyForMoreMediaData {
@@ -1144,11 +1273,11 @@ enum BurnedSubtitleVideoExportRenderer {
                 if didWork {
                     idleSpins = 0
                 } else {
-                    // Both inputs are applying backpressure this turn — wait briefly.
-                    // Bounded (~60s of 2ms waits) so a genuine stall throws with a
-                    // diagnostic instead of hanging indefinitely.
+                    // Taption Encoder's cooperative 0.1ms wait replaces the old
+                    // 2ms polling gap. Keep the same sixty-second hard ceiling so
+                    // a failed writer/encoder still cannot hang indefinitely.
                     idleSpins += 1
-                    if idleSpins > 30_000 {
+                    if idleSpins > maximumIdleSpins {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(
                             "writer stalled: no input drained ["
                                 + "writerStatus=\(writer.status.rawValue) "
@@ -1157,7 +1286,17 @@ enum BurnedSubtitleVideoExportRenderer {
                                 + "framesDrained=\(processedVideoFrames)]"
                         )
                     }
-                    try await Task.sleep(nanoseconds: 2_000_000)
+                    let backpressureStartedAt =
+                        ProcessInfo.processInfo.systemUptime
+                    try await Task.sleep(
+                        nanoseconds: TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds
+                    )
+                    stageAccumulator.add(
+                        videoInput.isReadyForMoreMediaData
+                            ? "encoder_backpressure"
+                            : "writer_backpressure",
+                        startedAt: backpressureStartedAt
+                    )
                 }
             }
         } catch let error as BurnedSubtitleVideoExportRenderError {
@@ -1200,6 +1339,9 @@ enum BurnedSubtitleVideoExportRenderer {
         // The writer append is the encode/mux handoff. Keep the key present even
         // when a tiny fixture is encoded synchronously and measures as 0 ms.
         stageTimings["encode_mux", default: 0] += 0
+        stageTimings["encode_submit", default: 0] += 0
+        stageTimings["encoder_backpressure", default: 0] += 0
+        stageTimings["writer_backpressure", default: 0] += 0
         return (
             outputURL,
             BurnedSubtitleVideoExportDiagnostics(
@@ -1620,24 +1762,12 @@ enum BurnedSubtitleVideoExportRenderer {
                 if layer == nil, let legacyPlacement {
                     return source.transformed(by: legacyPlacement)
                 }
-                let extent = source.extent
-                let scaleX = extent.width > 0 ? layerFrame.width / extent.width : 1
-                let scaleY = extent.height > 0 ? layerFrame.height / extent.height : 1
-                let verticalFlip = CGAffineTransform(
-                    a: 1,
-                    b: 0,
-                    c: 0,
-                    d: -1,
-                    tx: 0,
-                    ty: extent.maxY + extent.minY
-                )
-                var output = source
-                    .transformed(by: verticalFlip)
-                    .transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-                    .transformed(by: CGAffineTransform(
-                        translationX: layerFrame.minX,
-                        y: renderSize.height - layerFrame.maxY
-                    ))
+                var output = BurnedSubtitleVideoExportRenderer
+                    .positionedOverlayImage(
+                        source,
+                        layerFrame: layerFrame,
+                        renderSize: renderSize
+                    )
                 if opacity < 1 {
                     let scalar = CGFloat(opacity)
                     output = output.applyingFilter(
@@ -1750,14 +1880,16 @@ enum BurnedSubtitleVideoExportRenderer {
         let overlayFrame = subtitleOverlayFrame(
             renderWidth: plan.renderWidth,
             renderHeight: plan.renderHeight,
-            settings: settings
+            settings: settings,
+            presentationReferenceWidth: plan.presentationReferenceWidth
         )
         let overlayImageHeight = Int(overlayFrame.height.rounded())
         let overlayRenderer = SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer(
             width: plan.renderWidth,
             height: overlayImageHeight,
             settings: settings,
-            referenceHeight: CGFloat(plan.renderHeight)
+            referenceHeight: CGFloat(plan.renderHeight),
+            presentationReferenceWidth: plan.presentationReferenceWidth
         )
         let compositionPlan = ExportOverlayCompositionPlan(
             canvasWidth: plan.renderWidth,
@@ -1897,22 +2029,48 @@ enum BurnedSubtitleVideoExportRenderer {
         )
     }
 
+    nonisolated static func positionedOverlayImage(
+        _ source: CIImage,
+        layerFrame: CGRect,
+        renderSize: CGSize
+    ) -> CIImage {
+        let extent = source.extent
+        let normalized = source.transformed(
+            by: CGAffineTransform(
+                translationX: -extent.minX,
+                y: -extent.minY
+            )
+        )
+        let scaleX = extent.width > 0 ? layerFrame.width / extent.width : 1
+        let scaleY = extent.height > 0 ? layerFrame.height / extent.height : 1
+        return normalized
+            .transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+            .transformed(by: CGAffineTransform(
+                translationX: layerFrame.minX,
+                y: renderSize.height - layerFrame.maxY
+            ))
+    }
+
     nonisolated static func subtitleOverlayFrame(
         renderWidth: Int,
         renderHeight: Int,
-        settings: SubtitleStyleSettings
+        settings: SubtitleStyleSettings,
+        presentationReferenceWidth: CGFloat? = nil
     ) -> CGRect {
         let safeRenderHeight = max(1, CGFloat(renderHeight))
         let desiredOverlayHeight = CGFloat(
             SubtitleVideoExportRenderer.overlayRenderHeight(
                 settings: settings,
                 width: renderWidth,
-                height: renderHeight
+                height: renderHeight,
+                presentationReferenceWidth: presentationReferenceWidth
             )
         )
         let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
             containerWidth: CGFloat(renderWidth),
-            containerHeight: CGFloat(renderHeight)
+            containerHeight: CGFloat(renderHeight),
+            referenceWidth: presentationReferenceWidth
+                ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
         )
         let effectiveBottomInset = min(
             bottomInset,

@@ -31,6 +31,57 @@ nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
     }
 }
 
+/// Owns the direction history for one held-subtitle edge-scroll session.
+/// Edge entry starts scrolling, but the original touch remains the neutral
+/// pivot: returning toward it slows continuously, and only crossing it changes
+/// direction.
+nonisolated final class SubtitleSegmentMoveEdgeAutoScrollProgress {
+    private var hasEnteredEdge = false
+    private var peakDistanceFromPivot: CGFloat = 0
+
+    func reset() {
+        hasEnteredEdge = false
+        peakDistanceFromPivot = 0
+    }
+
+    func contentOffsetVelocity(
+        dragScreenX: CGFloat,
+        originalTouchX: CGFloat,
+        viewportWidth: CGFloat,
+        edgeThreshold: CGFloat,
+        maximumVelocity: CGFloat
+    ) -> CGFloat {
+        guard dragScreenX.isFinite,
+              originalTouchX.isFinite,
+              viewportWidth.isFinite,
+              viewportWidth > 0,
+              maximumVelocity.isFinite,
+              maximumVelocity > 0 else {
+            return 0
+        }
+        let threshold = max(0, min(edgeThreshold, viewportWidth / 2))
+        guard threshold > 0 else { return 0 }
+        if !hasEnteredEdge {
+            guard dragScreenX <= threshold
+                    || dragScreenX >= viewportWidth - threshold else {
+                return 0
+            }
+            hasEnteredEdge = true
+        }
+
+        let displacement = dragScreenX - originalTouchX
+        let distance = abs(displacement)
+        peakDistanceFromPivot = max(peakDistanceFromPivot, distance)
+        guard distance > 0, peakDistanceFromPivot > 0 else { return 0 }
+        let progress = min(1, distance / peakDistanceFromPivot)
+        // Content offset has the opposite sign to the finger's timeline
+        // direction: dragging right reveals later content and vice versa.
+        return displacement > 0
+            ? -maximumVelocity * progress
+            : maximumVelocity * progress
+    }
+}
+
 /// Commercial-NLE-style edge auto-scroll: while a boundary/segment drag's
 /// target frame sits near the visible viewport edge, nudge the viewport
 /// toward it so the user doesn't have to release and re-grab. Clean-room

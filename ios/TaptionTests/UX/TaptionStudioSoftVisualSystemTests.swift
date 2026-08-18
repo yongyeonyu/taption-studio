@@ -1,10 +1,12 @@
 import Foundation
+import TaptionThemeKit
 import Testing
 @testable import Taption
 
 @Suite("Taption Studio Soft visual system")
 struct TaptionStudioSoftVisualSystemTests {
     @Test func sharedHierarchyKeepsTheApprovedTypeAndSurfaceScale() {
+        #expect(TaptionDesignTokens.catalog.schemaVersion == 1)
         #expect(TaptionTypographyMetrics.screenTitleFontSize == 18)
         #expect(TaptionTypographyMetrics.panelTitleFontSize == 14)
         #expect(TaptionTypographyMetrics.bodyFontSize == 14)
@@ -21,6 +23,14 @@ struct TaptionStudioSoftVisualSystemTests {
             TaptionControlMetrics.popupTitleFontSize
                 == TaptionTypographyMetrics.screenTitleFontSize
         )
+        #expect(
+            TaptionTypographyMetrics.screenTitleFontSize
+                == CGFloat(TaptionDesignTokens.semantic.typography.screenTitleFontSize)
+        )
+        #expect(
+            TaptionDesignMetrics.cardCornerRadius
+                == CGFloat(TaptionDesignTokens.components.popup.cardCornerRadius)
+        )
     }
 
     @Test func everyShippingBooleanControlUsesTheSettingsToggleStandard() throws {
@@ -36,7 +46,7 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(metricsSource.contains("struct TaptionStandardToggleStyle: ToggleStyle"))
         #expect(metricsSource.contains("palette.accentPrimaryStrongFill"))
         #expect(metricsSource.contains("palette.subtleControlFill"))
-        #expect(metricsSource.contains("palette.accentOnPrimary.opacity(0.94)"))
+        #expect(metricsSource.contains("TaptionToggleMetrics.selectedThumbOpacity"))
         #expect(metricsSource.contains("palette.primaryText"))
 
         let contentView = try source("Taption/ContentView.swift")
@@ -76,7 +86,9 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(metricsSource.contains("func taptionMainScreenPopupChrome"))
         #expect(metricsSource.contains("background(palette.cardBackground)"))
         #expect(metricsSource.contains("TaptionDesignMetrics.cardCornerRadius"))
-        #expect(metricsSource.contains(".stroke(palette.cardBorder, lineWidth: 1)"))
+        #expect(metricsSource.contains(
+            "lineWidth: TaptionDesignMetrics.popupBorderWidth"
+        ))
         #expect(metricsSource.contains("TaptionDesignMetrics.cardShadowRadius"))
         #expect(!metricsSource.contains("static let popupShadowRadius"))
 
@@ -140,11 +152,11 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(popup.contains("editorInterfaceSettings.palette.chromeOutline(0.22)"))
         #expect(popup.contains("editorInterfaceSettings.palette.accentPrimaryStrongFill"))
         #expect(popup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
-        // Shared type scale and touch target, no per-view literals.
+        // Shared type scale plus component-token button boxes, no per-view literals.
         #expect(popup.contains("TaptionTypographyMetrics.screenTitleFontSize"))
         #expect(popup.contains("TaptionTypographyMetrics.metadataFontSize"))
-        #expect(popup.contains("TaptionTypographyMetrics.buttonFontSize"))
-        #expect(popup.contains("TaptionControlMetrics.minimumTouchTargetHeight"))
+        #expect(popup.contains(".taptionButtonFamilyBox(.popupPrimary)"))
+        #expect(popup.contains(".taptionButtonFamilyBox(.popupSecondary)"))
         #expect(popup.contains("TaptionDesignMetrics.controlCornerRadius"))
         // No raw color literal may re-enter: that is exactly how the black
         // scrollbar survived six light themes.
@@ -277,7 +289,7 @@ struct TaptionStudioSoftVisualSystemTests {
         )
 
         #expect(metricsSource.contains(
-            "static let markerPopupScrimOpacity: Double = 0.50"
+            "static let markerPopupScrimOpacity = semantic.opacity.markerPopupScrim"
         ))
         for popupSource in [memoSource, actionSource] {
             #expect(popupSource.contains(

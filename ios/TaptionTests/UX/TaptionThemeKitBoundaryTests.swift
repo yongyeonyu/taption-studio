@@ -33,6 +33,28 @@ struct TaptionThemeKitBoundaryTests {
         #expect(project.contains("productName = TaptionThemeKit;"))
         #expect(!project.contains("editor-theme-palettes.json in Resources"))
         #expect(!project.contains("design-assets/Themes/editor-theme-palettes.json"))
+        #expect(!project.contains("taption-design-tokens.json in Resources"))
+    }
+
+    @Test func nonColorDesignTokensStayUIFreeAndAppMetricsAreAdapters() throws {
+        let packageSource = try Self.source(
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/TaptionDesignTokenCatalog.swift"
+        )
+        let metricsSource = try Self.source(
+            "Taption/UI/Common/TaptionControlMetrics.swift"
+        )
+        let buttonSource = try Self.source(
+            "Taption/UI/Common/TaptionButtonFamilyMetrics.swift"
+        )
+
+        #expect(packageSource.contains("public struct TaptionDesignTokenCatalog"))
+        #expect(packageSource.contains("Bundle.module"))
+        #expect(!packageSource.contains("import SwiftUI"))
+        #expect(!packageSource.contains("import UIKit"))
+        #expect(!packageSource.contains("import AppKit"))
+        #expect(metricsSource.contains("TaptionDesignTokenCatalog.bundled"))
+        #expect(metricsSource.contains("TaptionDesignTokens.semantic"))
+        #expect(buttonSource.contains("TaptionDesignTokens.components.button(packagedRole)"))
     }
 
     @Test func themeJSONHasOneCanonicalPackageLocation() {
@@ -42,8 +64,12 @@ struct TaptionThemeKitBoundaryTests {
         let formerAppResource = Self.iosRoot.appendingPathComponent(
             "design-assets/Themes/editor-theme-palettes.json"
         )
+        let designTokens = Self.iosRoot.appendingPathComponent(
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/taption-design-tokens.json"
+        )
 
         #expect(FileManager.default.fileExists(atPath: packaged.path))
+        #expect(FileManager.default.fileExists(atPath: designTokens.path))
         #expect(!FileManager.default.fileExists(atPath: formerAppResource.path))
     }
 

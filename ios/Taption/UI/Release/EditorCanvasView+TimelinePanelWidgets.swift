@@ -163,6 +163,7 @@ extension EditorCanvasView {
         return SubtitleSegmentsPanelView(
             context: timelineContext,
             callbacks: timelineInteractionCallbacks(route: .embeddedWidget),
+            gestureManager: timelineInteraction.subtitleGestureManager,
             canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
         .zIndex(timelineContext.keepsTouchWidgetVisibleDuringEditing ? 2 : 0)

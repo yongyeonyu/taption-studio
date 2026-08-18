@@ -142,6 +142,7 @@ nonisolated enum NLEClipEdgeAutoScrollProbePolicy {
 struct SubtitleSegmentsPanelView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
+    let gestureManager: SubtitleFrameTrackGestureManager
     /// Detailed subtitle projection must use the same viewport width as the
     /// ruler/waveform lane. The global canvas keeps its overview scale but
     /// shares this panel's physical leading/trailing bounds.
@@ -159,10 +160,12 @@ struct SubtitleSegmentsPanelView: View {
     init(
         context: TimelinePresentationContext,
         callbacks: TimelineInteractionCallbacks,
+        gestureManager: SubtitleFrameTrackGestureManager,
         canonicalLaneViewportWidth: CGFloat? = nil
     ) {
         self.context = context
         self.callbacks = callbacks
+        self.gestureManager = gestureManager
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
     }
 
@@ -384,6 +387,7 @@ struct SubtitleSegmentsPanelView: View {
         SubtitleFrameTrackView(
             context: context,
             callbacks: callbacks,
+            gestureManager: gestureManager,
             trackHeight: metrics.trackHeight,
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
             accentTheme: editorInterfaceSettings.accentTheme

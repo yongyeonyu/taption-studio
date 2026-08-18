@@ -20,6 +20,28 @@ struct SubtitleVideoExportRendererTests {
         #endif
     }
 
+    @Test func taptionEncoderHardwarePipelineKeepsRecordedFirstPartyProvenance() {
+        #expect(TaptionEncoderHardwarePipelinePolicy.sourceRepository == "yongyeonyu/taption-encoder")
+        #expect(
+            TaptionEncoderHardwarePipelinePolicy.sourceRevision
+                == "1fab2e446ce2d0f6a19774bc8c4568fe9226925a"
+        )
+    }
+
+    @Test func taptionEncoderHardwarePipelineBoundsConcurrentFrames() {
+        #expect(TaptionEncoderHardwarePipelinePolicy.maximumQueuedFrameCount == 6)
+        #expect(TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds == 100_000)
+    }
+
+    @Test func taptionEncoderHardwarePipelinePreservesSixtySecondStallCeiling() {
+        #expect(TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins() == 600_000)
+        #expect(
+            TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins(
+                waitNanoseconds: 2_000_000
+            ) == 30_000
+        )
+    }
+
     private func expectSubtitleHardwareOnlyRejection(
         _ operation: () async throws -> Void
     ) async {
@@ -123,6 +145,7 @@ struct SubtitleVideoExportRendererTests {
             loadedVideoWidth: 3840,
             loadedVideoHeight: 2160,
             canvasSettings: canvas,
+            presentationReferenceWidth: 1280,
             sourceDisplayName: "Interview.MP4",
             fallbackBaseName: "fallback",
             fps: 30
@@ -132,6 +155,7 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.renderWidth == 1080)
         #expect(plan.renderHeight == 1920)
         #expect(plan.referenceVideoHeight == 1920)
+        #expect(plan.presentationReferenceWidth == 1280)
         #expect(plan.canvasSettings == canvas)
     }
 
@@ -1387,6 +1411,9 @@ struct SubtitleVideoExportRendererTests {
             "compositing",
             "pixel_buffer_conversion",
             "audio_copy",
+            "encode_submit",
+            "encoder_backpressure",
+            "writer_backpressure",
             "encode_mux"
         ] {
             #expect(plan.stageTimingsMilliseconds[stage] != nil)

@@ -187,6 +187,9 @@ struct VideoPlayerFullscreenPlaybackView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var currentFrame = 0
     @State private var fullscreenIsPlaying = false
+    @State private var seekFrame = 0.0
+    @State private var isSeeking = false
+    @State private var resumesAfterSeek = false
 
     private var activeSubtitleSegment: SubtitleSegment? {
         guard let projection = subtitleFrameIndex?.activeSegmentProjection(
@@ -245,25 +248,66 @@ struct VideoPlayerFullscreenPlaybackView: View {
                 )
                 .allowsHitTesting(false)
 
-                Button(action: toggleFullscreenPlayback) {
-                    Image(systemName: fullscreenIsPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    VideoTransportButton(
+                        title: fullscreenIsPlaying ? "||" : "▶",
+                        symbolName: fullscreenIsPlaying
+                            ? "pause.fill"
+                            : "play.fill",
+                        accessibilityID:
+                            "button.video_panel.fullscreen_play_pause",
+                        isEnabled: videoState.totalFrames > 0,
+                        accentColor:
+                            editorInterfaceSettings.palette.accentPrimary,
+                        filledAccentInkColor:
+                            editorInterfaceSettings.palette.playbackPlayInk,
+                        showsAccent: true,
+                        fillsAccentBackground: true,
+                        size: TaptionControlMetrics.minimumTouchTargetHeight,
+                        iconFontSize: 18,
+                        iconScale: 0.70,
+                        action: toggleFullscreenPlayback
+                    )
+                    .accessibilityLabel(
+                        appUILocalization.text(
+                            key: fullscreenIsPlaying
+                                ? "pauseTitle"
+                                : "playTitle",
+                            source: fullscreenIsPlaying ? "Pause" : "Play"
                         )
-                        .background(Color.black.opacity(0.55))
-                        .clipShape(Circle())
+                    )
+
+                    Slider(
+                        value: $seekFrame,
+                        in: 0...Double(max(1, videoState.totalFrames - 1)),
+                        step: 1,
+                        onEditingChanged: handleSeekEditingChanged
+                    )
+                    .tint(editorInterfaceSettings.palette.accentPrimary)
+                    .accessibilityIdentifier(
+                        "slider.video_panel.fullscreen_seek"
+                    )
+                    .onChange(of: seekFrame) { _, frame in
+                        guard isSeeking else { return }
+                        seekFullscreen(to: Int(frame.rounded()))
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    appUILocalization.text(
-                        key: fullscreenIsPlaying ? "pauseTitle" : "playTitle",
-                        source: fullscreenIsPlaying ? "Pause" : "Play"
+                .padding(
+                    .horizontal,
+                    TaptionControlMetrics.textButtonHorizontalPadding
+                )
+                .padding(.vertical, TaptionDesignMetrics.compactSpacing)
+                .background(
+                    editorInterfaceSettings.palette.panelBackground.opacity(0.92)
+                )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
                     )
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.horizontal, max(64, proxy.safeAreaInsets.leading + 52))
                 .padding(.bottom, max(16, proxy.safeAreaInsets.bottom + 8))
 
                 Button(action: onDismiss) {
@@ -291,6 +335,7 @@ struct VideoPlayerFullscreenPlaybackView: View {
         .ignoresSafeArea()
         .onAppear {
             currentFrame = videoState.currentFrame
+            seekFrame = Double(currentFrame)
             fullscreenIsPlaying = startsPlaying
             if startsPlaying {
                 player.play()
@@ -302,6 +347,7 @@ struct VideoPlayerFullscreenPlaybackView: View {
         .onReceive(
             Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
         ) { _ in
+            guard !isSeeking else { return }
             let observedFrame = FrameClockSync.clampedFrame(
                 FrameClockSync.frame(
                     for: player.currentTime(),
@@ -311,6 +357,7 @@ struct VideoPlayerFullscreenPlaybackView: View {
             )
             if observedFrame != currentFrame {
                 currentFrame = observedFrame
+                seekFrame = Double(observedFrame)
                 publishFullscreenPosition()
             }
             let observedPlaying = player.timeControlStatus == .playing
@@ -320,10 +367,7 @@ struct VideoPlayerFullscreenPlaybackView: View {
         }
         .onDisappear {
             let finalFrame = FrameClockSync.clampedFrame(
-                FrameClockSync.frame(
-                    for: player.currentTime(),
-                    fps: videoState.normalizedFPS
-                ),
+                currentFrame,
                 totalFrames: max(1, videoState.totalFrames)
             )
             let resumesPlayback = fullscreenIsPlaying
@@ -355,6 +399,44 @@ struct VideoPlayerFullscreenPlaybackView: View {
             ),
             currentFrame: currentFrame
         ))
+    }
+
+    private func handleSeekEditingChanged(_ editing: Bool) {
+        if editing {
+            resumesAfterSeek = fullscreenIsPlaying
+            isSeeking = true
+            player.pause()
+            fullscreenIsPlaying = false
+            return
+        }
+        seekFullscreen(to: Int(seekFrame.rounded()))
+        isSeeking = false
+        if resumesAfterSeek {
+            player.play()
+            fullscreenIsPlaying = true
+        }
+        resumesAfterSeek = false
+    }
+
+    private func seekFullscreen(to requestedFrame: Int) {
+        let frame = FrameClockSync.clampedFrame(
+            requestedFrame,
+            totalFrames: max(1, videoState.totalFrames)
+        )
+        currentFrame = frame
+        seekFrame = Double(frame)
+        player.seek(
+            to: CMTime(
+                seconds: FrameClockSync.time(
+                    for: frame,
+                    fps: videoState.normalizedFPS
+                ),
+                preferredTimescale: 60_000
+            ),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+        publishFullscreenPosition()
     }
 }
 

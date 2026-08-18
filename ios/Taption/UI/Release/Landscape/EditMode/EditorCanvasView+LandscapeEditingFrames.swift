@@ -530,6 +530,7 @@ extension EditorCanvasView {
                 SubtitleSegmentsPanelView(
                     context: context,
                     callbacks: callbacks,
+                    gestureManager: timelineInteraction.subtitleGestureManager,
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth
                 )
                 // The zoom/special rail now begins below this entire strip, so
@@ -654,6 +655,7 @@ extension EditorCanvasView {
                         action: onJumpForward
                     )
                 },
+                subtitleMoveHoldActions: subtitleTransportMoveHoldActions,
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 isSliceMergeAction: playheadExactClipMergeFrame != nil,

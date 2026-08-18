@@ -136,6 +136,72 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect(outputBytes == sourceBytes)
     }
 
+    @Test func burnedOverlayPlacementDoesNotAddASecondVerticalReflection() throws {
+        let width = 2
+        let height = 2
+        let bytesPerRow = width * 4
+        let sourceBytes: [UInt8] = [
+            255, 0, 0, 255, 0, 255, 0, 255,
+            0, 0, 255, 255, 255, 255, 0, 255
+        ]
+        let provider = try #require(
+            CGDataProvider(data: Data(sourceBytes) as CFData)
+        )
+        let source = try #require(
+            CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.union(
+                    CGBitmapInfo(
+                        rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+                    )
+                ),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent
+            )
+        )
+        let sourceCI = CIImage(cgImage: source)
+        let positioned = BurnedSubtitleVideoExportRenderer
+            .positionedOverlayImage(
+                sourceCI,
+                layerFrame: CGRect(x: 0, y: 0, width: width, height: height),
+                renderSize: CGSize(width: width, height: height)
+            )
+        let ciContext = CIContext(options: [.cacheIntermediates: false])
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        var canonicalBytes = [UInt8](repeating: 0, count: sourceBytes.count)
+        canonicalBytes.withUnsafeMutableBytes { rawBuffer in
+            ciContext.render(
+                sourceCI,
+                toBitmap: rawBuffer.baseAddress!,
+                rowBytes: bytesPerRow,
+                bounds: bounds,
+                format: .RGBA8,
+                colorSpace: colorSpace
+            )
+        }
+        var positionedBytes = [UInt8](repeating: 0, count: sourceBytes.count)
+        positionedBytes.withUnsafeMutableBytes { rawBuffer in
+            ciContext.render(
+                positioned,
+                toBitmap: rawBuffer.baseAddress!,
+                rowBytes: bytesPerRow,
+                bounds: bounds,
+                format: .RGBA8,
+                colorSpace: colorSpace
+            )
+        }
+
+        #expect(positionedBytes == canonicalBytes)
+    }
+
     @MainActor
     @Test func configuredPlayerViewIsNeverBlankWhileRasterLoads() throws {
         let contentRect = CGRect(x: 0, y: 0, width: 640, height: 360)

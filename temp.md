@@ -1,4 +1,27 @@
+# Build 148 video-export thermal regression
+
+- [ ] `EN18HOT148` The matching iCloud log proves build `148`, version
+  `00.01.47`, SHA `deb68b6ee505`, and a `2,423,990 ms` 3840x2160 HEVC export
+  using `com.apple.videotoolbox.videoencoder.hevc` with hardware enabled.
+  Named stages total only about `780,847 ms`; roughly `1,643,143 ms` was
+  unclassified writer-readiness waiting while pixel conversion alone consumed
+  `121,941 ms`. The current renderer now records `writer_backpressure` around
+  that wait. Repeat the same fixture/settings on physical iPad and classify
+  elapsed time, peak memory and thermal behavior; simulator timing cannot close
+  the reported heat regression.
+
 # Encoded-video optimization physical gate
+
+- [ ] `TE18ENGIN1` The Studio export path now adopts the first-party Taption
+  Encoder performance boundary from private repository
+  `yongyeonyu/taption-encoder` at
+  `1fab2e446ce2d0f6a19774bc8c4568fe9226925a`: bounded asynchronous frame
+  submission, source-frame-count scheduling and cooperative writer
+  backpressure. Studio retains strict hardware confirmation, cancellation,
+  color/HDR/alpha, audio, layered composition and project/frame ownership. The
+  repository has no root license file, so provenance is recorded as same-owner
+  first-party reuse. Require same-fixture physical-iPad parity, elapsed time,
+  peak-memory and thermal evidence before accepting the migration.
 
 - [ ] `GH18ENCOPT` The current GitHub revision/license audit and the narrow
   first-party VideoToolbox change are recorded under

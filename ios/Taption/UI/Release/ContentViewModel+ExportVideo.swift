@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import AVFoundation
+import UIKit
 
 // MARK: - Export Video Helper Types
 actor SubtitleVideoExportProgressRelay {
@@ -17,6 +18,34 @@ actor SubtitleVideoExportProgressRelay {
 
 // MARK: - Export Video Extension
 extension ContentViewModel {
+    private var subtitleExportPresentationReferenceWidth: CGFloat? {
+        let activeScene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard let window = activeScene?.windows.first(where: \.isKeyWindow)
+                ?? activeScene?.windows.first,
+              window.bounds.width > 0,
+              window.bounds.height > 0 else {
+            return nil
+        }
+        let fallbackSize = CGSize(
+            width: max(subtitleVideoExportLoadedVideoWidth ?? 0, 1),
+            height: max(subtitleVideoExportLoadedVideoHeight ?? 0, 1)
+        )
+        let sourceSize = videoState.resolution.width > 0
+                && videoState.resolution.height > 0
+            ? videoState.resolution
+            : fallbackSize
+        let videoRect = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: window.bounds,
+            settings: videoCanvasDisplaySettings
+        )
+        return videoRect.width.isFinite && videoRect.width > 0
+            ? videoRect.width
+            : nil
+    }
+
     private static func jsonString(from timings: [String: Double]) -> String {
         let entries = timings.keys.sorted().compactMap { key -> String? in
             guard let value = timings[key] else { return nil }
@@ -97,6 +126,8 @@ extension ContentViewModel {
                 loadedVideoHeight: subtitleVideoExportLoadedVideoHeight,
                 loadedVideoDuration: videoState.duration > 0 ? videoState.duration : nil,
                 canvasSettings: videoCanvasDisplaySettings,
+                presentationReferenceWidth:
+                    subtitleExportPresentationReferenceWidth,
                 sourceDisplayName: subtitleVideoExportSourceDisplayName,
                 fallbackBaseName: subtitleVideoExportBaseName,
                 fps: normalizedFPS
@@ -329,6 +360,8 @@ extension ContentViewModel {
         let outputFormat = editorInterfaceSettings.videoExportFormat
         let fallbackBaseName = subtitleVideoExportBaseName
         let canvasSettings = videoCanvasDisplaySettings
+        let presentationReferenceWidth =
+            subtitleExportPresentationReferenceWidth
 
         clearPreparedSubtitleVideoExport(removeFile: true)
         let sessionID = beginSubtitleVideoExportSession()
@@ -370,6 +403,8 @@ extension ContentViewModel {
                     fallbackBaseName: fallbackBaseName,
                     fps: normalizedFPS,
                     canvasSettings: canvasSettings,
+                    presentationReferenceWidth:
+                        presentationReferenceWidth,
                     reportProgress: { progress in
                         await progressRelay.report(progress)
                     },

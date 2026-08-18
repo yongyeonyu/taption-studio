@@ -183,6 +183,62 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
+    @Test func subtitleMoveUsesOriginalTouchAsSlowdownAndReversalPivot() {
+        let progress = SubtitleSegmentMoveEdgeAutoScrollProgress()
+        let arguments = (
+            originalTouchX: CGFloat(50),
+            viewportWidth: CGFloat(100),
+            edgeThreshold: CGFloat(20),
+            maximumVelocity: CGFloat(360)
+        )
+
+        #expect(
+            progress.contentOffsetVelocity(
+                dragScreenX: 70,
+                originalTouchX: arguments.originalTouchX,
+                viewportWidth: arguments.viewportWidth,
+                edgeThreshold: arguments.edgeThreshold,
+                maximumVelocity: arguments.maximumVelocity
+            ) == 0
+        )
+        #expect(
+            progress.contentOffsetVelocity(
+                dragScreenX: 100,
+                originalTouchX: arguments.originalTouchX,
+                viewportWidth: arguments.viewportWidth,
+                edgeThreshold: arguments.edgeThreshold,
+                maximumVelocity: arguments.maximumVelocity
+            ) == -360
+        )
+        #expect(
+            progress.contentOffsetVelocity(
+                dragScreenX: 75,
+                originalTouchX: arguments.originalTouchX,
+                viewportWidth: arguments.viewportWidth,
+                edgeThreshold: arguments.edgeThreshold,
+                maximumVelocity: arguments.maximumVelocity
+            ) == -180
+        )
+        #expect(
+            progress.contentOffsetVelocity(
+                dragScreenX: 50,
+                originalTouchX: arguments.originalTouchX,
+                viewportWidth: arguments.viewportWidth,
+                edgeThreshold: arguments.edgeThreshold,
+                maximumVelocity: arguments.maximumVelocity
+            ) == 0
+        )
+        #expect(
+            progress.contentOffsetVelocity(
+                dragScreenX: 25,
+                originalTouchX: arguments.originalTouchX,
+                viewportWidth: arguments.viewportWidth,
+                edgeThreshold: arguments.edgeThreshold,
+                maximumVelocity: arguments.maximumVelocity
+            ) == 180
+        )
+    }
+
     @Test func clampsThresholdForTinyViewports() {
         let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
             dragScreenX: 1,

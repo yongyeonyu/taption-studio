@@ -1,5 +1,6 @@
 import CoreGraphics
 import SwiftUI
+import TaptionThemeKit
 
 /// Owner (build 38): "버튼 부분 확인해서 유아이가 이상한건 수정하고 높이랑
 /// 글자크기 같은거 비슷한 것 끼리는 스타일 통일."
@@ -11,9 +12,9 @@ import SwiftUI
 /// popup list, and before this table each of those had invented its own
 /// 30/32/34/36/44pt height for the identical role.
 ///
-/// This EXTENDS the Studio Soft system rather than forking it — every value
-/// below is expressed in `TaptionControlMetrics`, `TaptionTypographyMetrics`
-/// or `TaptionDesignMetrics` tokens.
+/// This extends the Studio Soft system rather than forking it: every value
+/// resolves from the matching `TaptionThemeKit` component token, while the
+/// existing app metrics remain compatibility adapters for current call sites.
 ///
 /// Deliberately NOT part of this table:
 ///
@@ -53,55 +54,36 @@ nonisolated enum TaptionButtonFamily: String, CaseIterable, Sendable {
     case compactStep
 
     var metrics: TaptionButtonFamilyMetrics {
+        let tokens = TaptionDesignTokens.components.button(packagedRole)
+        return TaptionButtonFamilyMetrics(
+            visibleHeight: CGFloat(tokens.visibleHeight),
+            fontSize: CGFloat(tokens.fontSize),
+            fontWeight: tokens.fontWeight.swiftUIWeight,
+            horizontalPadding: CGFloat(tokens.horizontalPadding),
+            cornerRadius: CGFloat(tokens.cornerRadius),
+            minimumHitHeight: CGFloat(tokens.minimumHitHeight)
+        )
+    }
+
+    private var packagedRole: TaptionButtonComponentRole {
         switch self {
-        case .popupPrimary:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: TaptionControlMetrics.minimumTouchTargetHeight,
-                fontSize: TaptionTypographyMetrics.buttonFontSize,
-                fontWeight: .semibold,
-                horizontalPadding: 24,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
-        case .popupSecondary:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: TaptionControlMetrics.minimumTouchTargetHeight,
-                fontSize: TaptionTypographyMetrics.buttonFontSize,
-                fontWeight: .semibold,
-                horizontalPadding: 20,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
-        case .touchWidgetAction:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: TaptionControlMetrics.textButtonVisibleHeight,
-                fontSize: TaptionControlMetrics.textButtonFontSize,
-                fontWeight: .semibold,
-                horizontalPadding: TaptionControlMetrics.textButtonHorizontalPadding,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
-        case .listRowAction:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: TaptionControlMetrics.minimumTouchTargetHeight,
-                fontSize: TaptionTypographyMetrics.buttonFontSize,
-                fontWeight: .semibold,
-                horizontalPadding: TaptionDesignMetrics.standardSpacing,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
-        case .menuBarItem:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: 34,
-                fontSize: 16,
-                fontWeight: .semibold,
-                horizontalPadding: TaptionDesignMetrics.compactSpacing,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
-        case .compactStep:
-            return TaptionButtonFamilyMetrics(
-                visibleHeight: TaptionControlMetrics.textButtonVisibleHeight,
-                fontSize: TaptionTypographyMetrics.buttonFontSize,
-                fontWeight: .semibold,
-                horizontalPadding: TaptionDesignMetrics.compactSpacing,
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius
-            )
+        case .popupPrimary: .popupPrimary
+        case .popupSecondary: .popupSecondary
+        case .touchWidgetAction: .touchWidgetAction
+        case .listRowAction: .listRowAction
+        case .menuBarItem: .menuBarItem
+        case .compactStep: .compactStep
+        }
+    }
+}
+
+private extension TaptionDesignFontWeight {
+    var swiftUIWeight: Font.Weight {
+        switch self {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
         }
     }
 }
@@ -113,12 +95,29 @@ nonisolated struct TaptionButtonFamilyMetrics: Equatable, Sendable {
     let fontWeight: Font.Weight
     let horizontalPadding: CGFloat
     let cornerRadius: CGFloat
+    private let resolvedMinimumHitHeight: CGFloat
+
+    init(
+        visibleHeight: CGFloat,
+        fontSize: CGFloat,
+        fontWeight: Font.Weight,
+        horizontalPadding: CGFloat,
+        cornerRadius: CGFloat,
+        minimumHitHeight: CGFloat
+    ) {
+        self.visibleHeight = visibleHeight
+        self.fontSize = fontSize
+        self.fontWeight = fontWeight
+        self.horizontalPadding = horizontalPadding
+        self.cornerRadius = cornerRadius
+        resolvedMinimumHitHeight = minimumHitHeight
+    }
 
     /// Every family clears the 44pt finger target. A family whose VISIBLE box
     /// is smaller buys the difference outside its chrome, so a compact popup
     /// stays compact while still being reliably tappable.
     var minimumHitHeight: CGFloat {
-        TaptionControlMetrics.minimumTouchTargetHeight
+        resolvedMinimumHitHeight
     }
 
     /// Symmetric outer padding that lifts `visibleHeight` to `minimumHitHeight`.
@@ -130,7 +129,7 @@ nonisolated struct TaptionButtonFamilyMetrics: Equatable, Sendable {
     /// Minimum width for an icon-only member of the family, so a chevron and a
     /// short label never present different finger targets.
     var minimumHitWidth: CGFloat {
-        TaptionControlMetrics.minimumTouchTargetHeight
+        resolvedMinimumHitHeight
     }
 
     func font() -> Font {

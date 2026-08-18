@@ -111,6 +111,15 @@ struct TaptionButtonFamilyMetricsTests {
         )
     }
 
+    @Test func everyFamilyResolvesFromTheThemeKitComponentCatalog() throws {
+        let source = try source("Taption/UI/Common/TaptionButtonFamilyMetrics.swift")
+        #expect(source.contains("TaptionDesignTokens.components.button(packagedRole)"))
+        #expect(source.contains("TaptionButtonComponentRole"))
+        #expect(!source.contains("visibleHeight: 34"))
+        #expect(!source.contains("horizontalPadding: 24"))
+        #expect(!source.contains("horizontalPadding: 20"))
+    }
+
     /// Deliberate emphasis is preserved: primary and secondary share one box and
     /// one type size and differ ONLY in horizontal padding, which is what makes
     /// the confirming action read as heavier without a second type scale.
@@ -247,13 +256,12 @@ struct TaptionButtonFamilyMetricsTests {
         let primary = TaptionButtonFamily.popupPrimary.metrics
         let secondary = TaptionButtonFamily.popupSecondary.metrics
 
-        #expect(popupSource.contains(
-            ".frame(height: TaptionControlMetrics.minimumTouchTargetHeight)"
-        ))
         #expect(primary.visibleHeight == TaptionControlMetrics.minimumTouchTargetHeight)
-        #expect(popupSource.contains(".padding(.horizontal, \(Int(primary.horizontalPadding)))"))
-        #expect(popupSource.contains(".padding(.horizontal, \(Int(secondary.horizontalPadding)))"))
-        #expect(popupSource.contains("size: TaptionTypographyMetrics.buttonFontSize"))
+        #expect(secondary.visibleHeight == TaptionControlMetrics.minimumTouchTargetHeight)
+        #expect(popupSource.contains(".taptionButtonFamilyBox(.popupPrimary)"))
+        #expect(popupSource.contains(".taptionButtonFamilyBox(.popupSecondary)"))
+        #expect(!popupSource.contains(".padding(.horizontal, 24)"))
+        #expect(!popupSource.contains(".padding(.horizontal, 20)"))
     }
 
     private static let iosRoot = URL(fileURLWithPath: #filePath)

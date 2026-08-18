@@ -1,14 +1,31 @@
 import CoreGraphics
 import SwiftUI
+import TaptionThemeKit
+
+/// App bridge for the UI-free design-token package.
+///
+/// Shipping views consume semantic or component values through this bridge;
+/// primitive JSON values never become a second app-side policy.
+nonisolated enum TaptionDesignTokens {
+    static let catalog = TaptionDesignTokenCatalog.bundled
+    static let semantic = catalog.semantic
+    static let components = catalog.components
+}
 
 /// Shared visible sizing for textual app actions. The visible control stays
 /// compact while callers keep a 44-point outer hit region where space allows.
 enum TaptionControlMetrics {
     static let popupTitleFontSize: CGFloat = TaptionTypographyMetrics.screenTitleFontSize
-    static let textButtonFontSize: CGFloat = 14
-    static let textButtonVisibleHeight: CGFloat = 36
-    static let minimumTouchTargetHeight: CGFloat = 44
-    static let textButtonHorizontalPadding: CGFloat = 16
+    static let textButtonFontSize = CGFloat(TaptionDesignTokens.semantic.typography.buttonFontSize)
+    static let textButtonVisibleHeight = CGFloat(
+        TaptionDesignTokens.semantic.size.textButtonVisibleHeight
+    )
+    static let minimumTouchTargetHeight = CGFloat(
+        TaptionDesignTokens.semantic.size.minimumTouchTarget
+    )
+    static let textButtonHorizontalPadding = CGFloat(
+        TaptionDesignTokens.semantic.spacing.contentPadding
+    )
 }
 
 /// One visual contract for every boolean switch in the app.
@@ -17,12 +34,15 @@ enum TaptionControlMetrics {
 /// values independent from row layout so a popup can retain its existing
 /// spacing while every switch keeps the same track and thumb geometry.
 nonisolated enum TaptionToggleMetrics {
-    static let trackWidth: CGFloat = 44
-    static let trackHeight: CGFloat = 24
-    static let thumbDiameter: CGFloat = 18
-    static let thumbTravel: CGFloat = 9
-    static let disabledOpacity: Double = 0.40
-    static let animationDuration: Double = 0.16
+    private static let tokens = TaptionDesignTokens.components.toggle
+
+    static let trackWidth = CGFloat(tokens.trackWidth)
+    static let trackHeight = CGFloat(tokens.trackHeight)
+    static let thumbDiameter = CGFloat(tokens.thumbDiameter)
+    static let thumbTravel = CGFloat(tokens.thumbTravel)
+    static let disabledOpacity = tokens.disabledOpacity
+    static let animationDuration = tokens.animationDuration
+    static let selectedThumbOpacity = tokens.selectedThumbOpacity
 
     static func thumbOffset(isOn: Bool) -> CGFloat {
         isOn ? thumbTravel : -thumbTravel
@@ -53,7 +73,9 @@ struct TaptionStandardToggleSwitch: View {
             Circle()
                 .fill(
                     isOn
-                        ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                        ? editorInterfaceSettings.palette.accentOnPrimary.opacity(
+                            TaptionToggleMetrics.selectedThumbOpacity
+                        )
                         : editorInterfaceSettings.palette.primaryText
                 )
                 .frame(
@@ -140,19 +162,21 @@ struct PrimaryEditorPopupScrim: View {
 /// These are visual tokens only; they do not alter hit targets or layout
 /// ownership.
 nonisolated enum TaptionTypographyMetrics {
-    static let screenTitleFontSize: CGFloat = 18
-    static let panelTitleFontSize: CGFloat = 14
-    static let bodyFontSize: CGFloat = 14
-    static let buttonFontSize: CGFloat = 14
-    static let metadataFontSize: CGFloat = 11
-    static let timecodeFontSize: CGFloat = 12
-    static let standardIconSize: CGFloat = 18
+    private static let tokens = TaptionDesignTokens.semantic.typography
+
+    static let screenTitleFontSize = CGFloat(tokens.screenTitleFontSize)
+    static let panelTitleFontSize = CGFloat(tokens.panelTitleFontSize)
+    static let bodyFontSize = CGFloat(tokens.bodyFontSize)
+    static let buttonFontSize = CGFloat(tokens.buttonFontSize)
+    static let metadataFontSize = CGFloat(tokens.metadataFontSize)
+    static let timecodeFontSize = CGFloat(tokens.timecodeFontSize)
+    static let standardIconSize = CGFloat(TaptionDesignTokens.semantic.size.standardIcon)
 
     /// Compact marker/warning preview family (owner 07-29 1-E: the playhead
     /// subtitle-preview widget's visual language). Shared by the subtitle
     /// editor marker preview popup and the playhead-knob move-marker cards so
     /// the compact preview line size cannot drift per view.
-    static let compactPreviewFontSize: CGFloat = 10
+    static let compactPreviewFontSize = CGFloat(tokens.compactPreviewFontSize)
 
     /// One monospaced-digit face for timecode, frame and duration readouts
     /// (owner batch 2026-08-04 #9c). Chrome call sites route through this
@@ -166,26 +190,32 @@ nonisolated enum TaptionTypographyMetrics {
 /// Taption Studio Soft surface geometry, adapted from the Taption Plan visual
 /// hierarchy while preserving the editor's exact timeline geometry.
 nonisolated enum TaptionDesignMetrics {
-    static let microCornerRadius: CGFloat = 6
-    static let controlCornerRadius: CGFloat = 10
-    static let cardCornerRadius: CGFloat = 14
-    static let sheetCornerRadius: CGFloat = 22
+    private static let semantic = TaptionDesignTokens.semantic
+    private static let popup = TaptionDesignTokens.components.popup
 
-    static let compactSpacing: CGFloat = 8
-    static let standardSpacing: CGFloat = 12
-    static let standardPadding: CGFloat = 16
+    static let microCornerRadius = CGFloat(semantic.radius.micro)
+    static let controlCornerRadius = CGFloat(semantic.radius.control)
+    static let cardCornerRadius = CGFloat(popup.cardCornerRadius)
+    static let popupSectionCornerRadius = CGFloat(popup.sectionCornerRadius)
+    static let sheetCornerRadius = CGFloat(semantic.radius.sheet)
 
-    static let cardShadowRadius: CGFloat = 4
-    static let cardShadowOffsetY: CGFloat = 1
+    static let compactSpacing = CGFloat(semantic.spacing.compact)
+    static let standardSpacing = CGFloat(semantic.spacing.standard)
+    static let standardPadding = CGFloat(semantic.spacing.contentPadding)
+
+    static let cardShadowRadius = CGFloat(popup.shadowRadius)
+    static let cardShadowOffsetY = CGFloat(popup.shadowOffsetY)
+    static let standardBorderWidth = CGFloat(semantic.border.standardWidth)
+    static let popupBorderWidth = CGFloat(popup.borderWidth)
 
     /// True modal work is separated from the editor by a restrained scrim.
     /// Contextual controls such as subtitle split deliberately render without
     /// this layer so the surrounding editor stays interactive.
-    static let modalScrimOpacity: Double = 0.26
+    static let modalScrimOpacity = semantic.opacity.modalScrim
 
     /// Marker creation/editing is deliberately more modal than lightweight
     /// contextual controls so its focused card remains legible over video.
-    static let markerPopupScrimOpacity: Double = 0.50
+    static let markerPopupScrimOpacity = semantic.opacity.markerPopupScrim
 }
 
 extension View {
@@ -201,7 +231,7 @@ extension View {
                 cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                 style: .continuous
             )
-            .stroke(border, lineWidth: 1)
+            .stroke(border, lineWidth: TaptionDesignMetrics.standardBorderWidth)
         )
     }
 
@@ -217,7 +247,7 @@ extension View {
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
-            .stroke(border, lineWidth: 1)
+            .stroke(border, lineWidth: TaptionDesignMetrics.standardBorderWidth)
         )
     }
 
@@ -241,7 +271,10 @@ extension View {
                     cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                     style: .continuous
                 )
-                .stroke(palette.cardBorder, lineWidth: 1)
+                .stroke(
+                    palette.cardBorder,
+                    lineWidth: TaptionDesignMetrics.popupBorderWidth
+                )
             )
             .shadow(
                 color: palette.floatingCardShadow,
@@ -257,16 +290,19 @@ extension View {
         background(palette.surfaceRecessed)
             .clipShape(
                 RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    cornerRadius: TaptionDesignMetrics.popupSectionCornerRadius,
                     style: .continuous
                 )
             )
             .overlay(
                 RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    cornerRadius: TaptionDesignMetrics.popupSectionCornerRadius,
                     style: .continuous
                 )
-                .stroke(palette.decorativeDivider, lineWidth: 1)
+                .stroke(
+                    palette.decorativeDivider,
+                    lineWidth: TaptionDesignMetrics.popupBorderWidth
+                )
             )
     }
 }

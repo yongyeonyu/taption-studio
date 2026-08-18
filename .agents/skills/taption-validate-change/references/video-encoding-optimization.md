@@ -16,6 +16,17 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
   encoder ID, and fails before creating an output workspace unless the exact
   codec/profile/pixel-format/alpha session is confirmed. This is a narrow
   first-party implementation; no source from the projects below is copied.
+- The owner's private `yongyeonyu/taption-encoder` repository was reconciled at
+  current `main` revision `1fab2e446ce2d0f6a19774bc8c4568fe9226925a`.
+  Studio adopts only the first-party six-frame performance pipeline,
+  source-frame-count hint and 0.1ms cooperative video backpressure from
+  `TaptionVideoEncodingPlan.swift` and
+  `HW_AppleHEVCCodecAlgorithm.swift`. The repository has no root license file,
+  so this same-owner reuse is recorded as first-party source rather than a
+  redistributable dependency. Its FFmpeg/libVLC bridges, ads, UI and software
+  fallback are not imported. Studio also does not adopt the optional
+  `PrioritizeEncodingSpeedOverQuality` hint because the highest-fidelity source
+  quality contract remains authoritative.
 
 ## Current MIT candidates reviewed
 
@@ -39,9 +50,11 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
 ## Acceptance gate
 
 The code records `decode`, `subtitle_raster`, `compositing`,
-`pixel_buffer_conversion`, `audio_copy`, and `encode_mux` stage times plus the
-effective encoder ID/hardware flag. Accept an optimization only when repeated
-runs of the same H.264, HEVC, HDR/10-bit and alpha fixtures improve total time
-or the named target stage without increasing peak memory, thermal severity or
-output mismatch. The build-143 4K HEVC baseline is 551,936 ms. Simulator builds
-cannot satisfy this gate because they do not expose the iPad hardware encoder.
+`pixel_buffer_conversion`, `audio_copy`, `encode_submit`,
+`encoder_backpressure`, `writer_backpressure`, and `encode_mux` stage times
+plus the effective encoder ID/hardware flag. Accept an optimization only when
+repeated runs of the same H.264, HEVC, HDR/10-bit and alpha fixtures improve
+total time or the named target stage without increasing peak memory, thermal
+severity or output mismatch. The build-143 4K HEVC baseline is 551,936 ms.
+Simulator builds cannot satisfy this gate because they do not expose the iPad
+hardware encoder.

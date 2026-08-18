@@ -164,6 +164,7 @@ extension EditorCanvasView {
                     action: onJumpForward
                 )
             },
+            subtitleMoveHoldActions: subtitleTransportMoveHoldActions,
             onSlice: performPlayheadSlice,
             isSliceEnabled: playheadSliceEnabled,
             isSliceMergeAction: playheadExactClipMergeFrame != nil,
@@ -273,6 +274,46 @@ extension EditorCanvasView {
             }
         )
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+    }
+
+    var subtitleTransportMoveHoldActions: VideoTransportSubtitleMoveHoldPair {
+        VideoTransportSubtitleMoveHoldPair(
+            previous: subtitleTransportMoveHoldActions(direction: .previous),
+            next: subtitleTransportMoveHoldActions(direction: .next)
+        )
+    }
+
+    private func subtitleTransportMoveHoldActions(
+        direction: SubtitleTransportMoveDirection
+    ) -> VideoTransportSubtitleMoveHoldActions {
+        let manager = timelineInteraction.subtitleGestureManager
+        return VideoTransportSubtitleMoveHoldActions(
+            onBegan: {
+                manager.beginTransportSegmentMoveHold(
+                    direction: direction,
+                    subtitles: timelineSubtitles,
+                    videoState: videoState,
+                    selectedSegmentID: selectedSubtitleID,
+                    activeSegmentID: activeSubtitleID
+                )
+            },
+            onRepeat: {
+                manager.advanceTransportSegmentMoveHold(
+                    direction: direction,
+                    subtitles: timelineSubtitles,
+                    videoState: videoState
+                )
+            },
+            onEnded: {
+                manager.finishTransportSegmentMoveHold(
+                    subtitles: timelineSubtitles,
+                    videoState: videoState
+                )
+            },
+            onCancelled: {
+                manager.cancelTransportSegmentMoveHold()
+            }
+        )
     }
 
     func persistCurrentTimelineWorkspace() {
