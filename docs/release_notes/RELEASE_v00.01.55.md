@@ -48,5 +48,8 @@
   `503e6005bde7567867acf892cf0e309a37cc75ddfa769cf57b1743dd9330c293`.
 - App Store Connect accepted and validated the internal TestFlight build with
   delivery UUID `41cec059-8116-4568-aabc-483fe5f94a79` (`BUILD-STATUS: VALID`,
-  `IMPORT-STATUS: VALID`, `PROCESSINGSTATE: VALID`). Physical iPad interaction
-  and separate tester-visibility confirmation remain pending release gates.
+  `IMPORT-STATUS: VALID`, `PROCESSINGSTATE: VALID`). The same archive app was
+  installed on the paired iPad and independently read back as `00.01.55 (156)`;
+  launch was denied only because the device was locked. Physical interaction
+  after unlock and separate tester-visibility confirmation remain pending
+  release gates.
