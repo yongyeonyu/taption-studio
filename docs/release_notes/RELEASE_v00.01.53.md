@@ -35,5 +35,9 @@
   high-zoom p95 is `1.888 ms` and density-LOD p95 is `0.727 ms`, both within
   the `4.167 ms` 240 Hz frame budget
   (`ios/Reports/MV19K2Q7R4-240hz-release-r32.xcresult`, `1/1` passed).
+- The internal-only TestFlight delivery for source
+  `4c0aeb50bb0c1e0a082f0e42c5e2cf5a9d3353cc` completed with build and import
+  status `VALID` and is present on App Store Connect. Delivery UUID:
+  `a94de2c2-9ad7-4edd-b929-eee4d7478ec8`.
 - Signed iPad installation, bundle/provenance readback and direct physical
   gesture observation remain separate gates.
