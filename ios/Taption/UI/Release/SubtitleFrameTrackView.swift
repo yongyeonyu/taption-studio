@@ -4792,7 +4792,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                     onTouchSelectSubtitleSegment: callbacks.onTouchSelectSubtitleSegment,
                     onCancelSubtitleSelectionAction: callbacks.onCancelSubtitleSelectionAction,
                     onUserNavigationStarted: callbacks.onUserNavigationStarted,
-                    onScrubToFrame: callbacks.onScrubToFrame
+                    onScrubToFrame: callbacks.onScrubToFrame,
+                    onCommitSubtitleMoveToFrame:
+                        callbacks.onCommitSubtitleMoveToFrame
                 )
                 gestureManager.configureCallbacks(callbacks)
                 gestureManager.configureLivePresentationCoordinator(

@@ -1,6 +1,9 @@
 import Foundation
+import TaptionCoreEngine
 
-/// A half-open subtitle interval: `startFrame <= frame < endFrameExclusive`.
+/// App-owned value boundary for the package schedule. Keeping the package
+/// result behind this adapter prevents release and UI files from importing the
+/// engine module directly.
 struct SubtitleCueFrameInterval: Equatable, Sendable {
     nonisolated let startFrame: Int
     nonisolated let endFrameExclusive: Int
@@ -14,37 +17,22 @@ struct SubtitleCueFrameInterval: Equatable, Sendable {
     }
 }
 
-/// Converts subtitle time to deterministic frame ownership.
-///
-/// Start boundaries round down, end boundaries round up, and every non-empty
-/// subtitle owns at least one frame. Adjacent frame-aligned subtitles therefore
-/// change on exactly one frame without a gap, fade or dropped one-frame cue.
 enum SubtitleCueFrameSchedule {
     nonisolated static func interval(
         startSeconds: TimeInterval,
         endSeconds: TimeInterval,
         fps: Double
     ) -> SubtitleCueFrameInterval? {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        guard normalizedFPS.isFinite, normalizedFPS > 0 else {
+        guard let interval = TaptionCoreEngine.SubtitleCueFrameSchedule.interval(
+            startSeconds: startSeconds,
+            endSeconds: endSeconds,
+            fps: fps
+        ) else {
             return nil
         }
-        guard endSeconds.isFinite, endSeconds > 0 else {
-            return nil
-        }
-        let safeStart = startSeconds.isFinite ? max(0, startSeconds) : 0
-        let safeEnd = max(safeStart, endSeconds)
-        let startFrame = max(
-            0,
-            FrameClockSync.frame(for: safeStart, fps: normalizedFPS, mode: .floor)
-        )
-        let endFrameExclusive = max(
-            startFrame + 1,
-            FrameClockSync.frame(for: safeEnd, fps: normalizedFPS, mode: .ceil)
-        )
         return SubtitleCueFrameInterval(
-            startFrame: startFrame,
-            endFrameExclusive: endFrameExclusive
+            startFrame: interval.startFrame,
+            endFrameExclusive: interval.endFrameExclusive
         )
     }
 }

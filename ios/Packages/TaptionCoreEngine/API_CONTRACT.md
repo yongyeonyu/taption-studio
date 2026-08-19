@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.20.00`. Its tag and frozen XCFramework are
+The current source contract is `01.21.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -36,6 +36,9 @@ performance improvements do not require a version bump.
 - `FrameRoundingMode`, `FrameTimeRate`, `FrameTimeQuantizer`: exact rational
   frame-rate and Foundation-time conversion. CoreMedia conversion remains in
   the app adapter.
+- `SubtitleCueFrameInterval`, `SubtitleCueFrameSchedule`: deterministic
+  half-open cue ownership with floor-start, ceil-end and one-frame minimum
+  behavior shared by preview and export.
 - `PackagedTimelineFrameXTransform`: the shared linear frame ↔ content-space mapping, explicitly named to avoid colliding with the app compatibility adapter.
 - `TimelineIntervalIndex`: immutable frame-domain overlap and point queries,
   including allocation-free candidate windows and sorted interval access for
@@ -64,6 +67,10 @@ performance improvements do not require a version bump.
   direction, edge and failure values: fail-closed immutable trim, split, move
   and delete operations for one video track. The app adapter reattaches media
   metadata and owns undo, save, player, waveform and visible publication.
+- `NLEClipReorderModeSnapshot`, `NLEClipReorderModePolicy` and failure values:
+  stable-ID reorder sessions with an immutable convenience API plus a uniquely
+  owned in-place permutation path for high-frequency input. Document preview,
+  mutation, Undo and persistence remain in the app coordinator.
 - `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
   budget calculations.
 - `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,

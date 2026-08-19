@@ -5,20 +5,6 @@ current request and current-session evidence; candidate-specific gates belong in
 the active release note; proof methods belong in repository skills. Remove an
 item when its outcome is complete. Git retains completed history.
 
-## Architecture
-
-### ARCH-001 — Extract clip-transition session ownership
-
-- `ClipTransitionEditor.swift` owns the popup presentation/session value types
-  and view, but the transient session, preview and resize lifecycle is currently
-  stored and coordinated by `ContentViewModel`. Extract that lifecycle into a
-  feature-owned coordinator so `ContentViewModel` returns to composition and
-  final result application only.
-- Preserve paused frame-exact preview, synchronous draft publication, cancellation,
-  release-only resize commit and one Apply document/Undo/save transaction. Do
-  not move transition math or persistence out of their existing engine and
-  project owners while making this boundary change.
-
 ## Release blocker
 
 ### RB-001 — Close timeline and waveform synchronization

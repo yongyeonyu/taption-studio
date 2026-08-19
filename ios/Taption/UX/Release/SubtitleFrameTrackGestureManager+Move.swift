@@ -695,19 +695,23 @@ extension SubtitleFrameTrackGestureManager {
               let boundaryIndex = segmentMoveBoundaryIndex,
               let firstRealSegmentID = boundaryIndex.firstRealSegmentID,
               let firstRealStartFrame = boundaryIndex.firstRealStartFrame,
+              let firstRealMidpointFrame =
+                boundaryIndex.firstRealMidpointFrame,
               let lastRealSegmentID = boundaryIndex.lastRealSegmentID,
-              let lastRealEndFrame = boundaryIndex.lastRealEndFrame else {
+              let lastRealEndFrame = boundaryIndex.lastRealEndFrame,
+              let lastRealMidpointFrame =
+                boundaryIndex.lastRealMidpointFrame else {
             return nil
         }
         switch direction {
-        case .left where rawCursorFrame <= firstRealStartFrame:
+        case .left where rawCursorFrame <= firstRealMidpointFrame:
             return (
                 cursorFrame: firstRealStartFrame,
                 commitFrame: firstRealSegmentID == movingSegmentID
                     ? movingRange.startFrame
                     : firstRealStartFrame
             )
-        case .right where rawCursorFrame >= lastRealEndFrame:
+        case .right where rawCursorFrame >= lastRealMidpointFrame:
             return (
                 cursorFrame: lastRealEndFrame,
                 commitFrame: lastRealSegmentID == movingSegmentID
@@ -1084,7 +1088,7 @@ extension SubtitleFrameTrackGestureManager {
     private func publishPinnedSegmentStart(committedStartFrame: Int?) {
         guard segmentMovePinsMidpointToPlayhead else { return }
         if let committedStartFrame {
-            callbacks?.onScrubToFrame(committedStartFrame, true)
+            callbacks?.onCommitSubtitleMoveToFrame(committedStartFrame)
         } else if let segmentMovePinnedOriginalPlayheadFrame {
             callbacks?.onScrubToFrame(
                 segmentMovePinnedOriginalPlayheadFrame,
@@ -1679,29 +1683,6 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func segmentMoveInsertionCursorRange(
-        segmentID: UUID,
-        source: [SubtitleSegment],
-        snapFeedback: SubtitleBoundarySnapFeedback,
-        totalFrames: Int,
-        videoState: VideoPresentationState
-    ) -> SubtitleBoundaryFrameRange? {
-        guard snapFeedback.segmentID == segmentID,
-              let segment = source.first(where: { $0.id == segmentID }) else {
-            return nil
-        }
-        let originalRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
-        let durationFrames = max(1, originalRange.upperBound - originalRange.lowerBound)
-        let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =
-            snapFeedback.edge == .end ? .right : .left
-        return segmentMoveInsertionCursorRange(
-            direction: direction,
-            targetCursorFrame: snapFeedback.snapFrame,
-            durationFrames: durationFrames,
-            totalFrames: totalFrames
-        )
-    }
-
-    func segmentMoveInsertionCursorRange(
         selection: SubtitleSegmentSelectionActionState,
         targetStartFrame: Int,
         totalFrames: Int,
@@ -1953,8 +1934,10 @@ struct SubtitleSegmentMoveBoundaryIndex {
     let realEntries: [Entry]
     let firstRealSegmentID: UUID?
     let firstRealStartFrame: Int?
+    let firstRealMidpointFrame: Int?
     let lastRealSegmentID: UUID?
     let lastRealEndFrame: Int?
+    let lastRealMidpointFrame: Int?
     let boundaries: [Boundary]
     let subtitleBoundaries: [Boundary]
 
@@ -1990,8 +1973,14 @@ struct SubtitleSegmentMoveBoundaryIndex {
         let allRealEntries = allEntries.filter { !$0.isGap }
         firstRealSegmentID = allRealEntries.first?.id
         firstRealStartFrame = allRealEntries.first?.range.startFrame
+        firstRealMidpointFrame = allRealEntries.first.map {
+            ($0.range.startFrame + $0.range.endFrame) / 2
+        }
         lastRealSegmentID = allRealEntries.last?.id
         lastRealEndFrame = allRealEntries.last?.range.endFrame
+        lastRealMidpointFrame = allRealEntries.last.map {
+            ($0.range.startFrame + $0.range.endFrame) / 2
+        }
         let entries = allEntries.filter { $0.id != segmentID }
         self.entries = entries
         realEntries = entries.filter { !$0.isGap }

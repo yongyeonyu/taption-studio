@@ -973,19 +973,6 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         ).draw(in: glyphFrame)
     }
 
-    private func stroke(
-        _ frame: CGRect,
-        color: UIColor,
-        lineWidth: CGFloat
-    ) {
-        color.setStroke()
-        // Centered on the path, matching SwiftUI's `Shape.stroke`. Insetting
-        // by half the line width kept the stroke fully inside the frame and
-        // left the shipping row's border one point further out.
-        let path = UIBezierPath(rect: frame)
-        path.lineWidth = lineWidth
-        path.stroke()
-    }
 }
 
 @MainActor
@@ -1216,10 +1203,6 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var collectionSelectionCountForTesting: Int {
         collectionView.indexPathsForSelectedItems?.count ?? 0
-    }
-
-    func renderedIndexForTesting(id: UUID) -> Int? {
-        indexByID[id]
     }
 
     override init(frame: CGRect) {

@@ -231,6 +231,8 @@ extension EditorCanvasView {
                 )
             },
             onScrubToFrame: scrubGlobalCanvasTimelineNavigation,
+            onCommitSubtitleMoveToFrame:
+                commitSubtitleMoveTimelineNavigation,
             onTogglePlaybackNormal: { togglePlaybackFromNormalTimeline() },
             onTogglePlaybackEditing: togglePlaybackFromSubtitleEditingTimeline,
             onToggleSelectedSubtitleLoopPlayback: onToggleSelectedSubtitleLoopPlayback,

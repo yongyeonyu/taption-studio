@@ -1,14 +1,6 @@
 import Foundation
 
 extension ContentViewModel {
-    func saveProjectSpeakerAvatarPacks(projectURL: URL) throws {
-        try SpeakerAvatarProjectAssetStore.save(
-            configuration: subtitleStyleSettings
-                .speakerAvatarProjectConfiguration,
-            projectURL: projectURL
-        )
-    }
-
     func restoreProjectSpeakerAvatarPacks(projectURL: URL?) -> Int {
         do {
             try SpeakerAvatarCatalog.sharedStore

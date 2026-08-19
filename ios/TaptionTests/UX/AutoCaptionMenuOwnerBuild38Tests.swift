@@ -252,7 +252,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
-            to: "private var configuredRunStages"
+            to: "private func requestAuthorizedCombinedRunStart()"
         )
         let startIndex = try #require(
             runBar.range(of: "button.auto_caption_menu.start")?.lowerBound
@@ -330,7 +330,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         let runBar = try sourceSlice(
             menu,
             from: "private var runControlBar: some View {",
-            to: "private var configuredRunStages"
+            to: "private func requestAuthorizedCombinedRunStart()"
         )
         let saveIndex = try #require(
             runBar.range(of: "button.auto_caption_menu.save")?.lowerBound
@@ -457,17 +457,6 @@ struct AutoCaptionMenuOwnerBuild38Tests {
     }
 
     // MARK: - Helpers
-
-    private func countOccurrences(of needle: String, in haystack: String) -> Int {
-        guard !needle.isEmpty else { return 0 }
-        var count = 0
-        var searchRange = haystack.startIndex..<haystack.endIndex
-        while let found = haystack.range(of: needle, range: searchRange) {
-            count += 1
-            searchRange = found.upperBound..<haystack.endIndex
-        }
-        return count
-    }
 
     private func sourceSlice(
         _ source: String,

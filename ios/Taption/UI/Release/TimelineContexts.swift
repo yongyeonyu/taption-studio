@@ -410,6 +410,7 @@ struct TimelineInteractionCallbacks {
     let onCancelSubtitleSegmentMove: (UUID) -> Void
     let onJumpToTimelineMarker: (TimelineMarker) -> Void
     let onScrubToFrame: (Int, Bool) -> Void
+    let onCommitSubtitleMoveToFrame: (Int) -> Void
     let onTogglePlaybackNormal: () -> Void
     let onTogglePlaybackEditing: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
@@ -474,7 +475,9 @@ struct TimelineInteractionCallbacks {
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
     var onEditSelectedNLEClipTransition: () -> Void = {}
     var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
-    var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
+    var onMoveNLEClipReorderThumbnail: (String, Int) -> Bool = { _, _ in
+        false
+    }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}

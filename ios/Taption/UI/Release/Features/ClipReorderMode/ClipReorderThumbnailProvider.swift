@@ -486,7 +486,7 @@ nonisolated enum ClipReorderTargetIndexResolver {
 
 struct ClipReorderTouchpadView: View {
     let onSelect: (String) -> Void
-    let onMove: (String, Int) -> Void
+    let onMove: (String, Int) -> Bool
     let onDragEnded: () -> Void
     let onCancel: () -> Void
     let onConfirm: () -> Void
@@ -1047,14 +1047,11 @@ struct ClipReorderTouchpadView: View {
         // local array is only a gesture cache; updating it before the callback
         // could leave the filmstrip one permutation ahead when a stale or
         // invalid move is rejected.
-        onMove(clipID, targetIndex)
-        let publishedIDs = clipReorderModeCoordinator.presentation
-            .orderedThumbnails.map(\.id)
-        guard publishedIDs.count == orderedClipIDs.count,
-              publishedIDs.firstIndex(of: clipID) == targetIndex else {
+        guard onMove(clipID, targetIndex) else {
             return false
         }
-        orderedClipIDs = publishedIDs
+        let movedClipID = orderedClipIDs.remove(at: sourceIndex)
+        orderedClipIDs.insert(movedClipID, at: targetIndex)
         // A single drag can cross several slots before SwiftUI delivers the
         // `onChange` for the coordinator presentation. Rebase the pure target
         // centers now so the next pointer sample resolves against the order we

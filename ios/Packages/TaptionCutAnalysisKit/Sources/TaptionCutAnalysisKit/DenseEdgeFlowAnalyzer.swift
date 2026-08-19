@@ -52,12 +52,6 @@ struct DenseFlowTileGrid: Equatable, Sendable {
         )
     }
 
-    var supportedTileCount: Int {
-        (0 ..< Self.tileCount).reduce(into: 0) { count, index in
-            if vector(at: index) != nil { count += 1 }
-        }
-    }
-
     func robustAffineSummary() -> DenseFlowAffineSummary {
         let supported = (0 ..< Self.tileCount).filter { vector(at: $0) != nil }
         guard supported.count >= 8,

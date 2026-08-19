@@ -34,6 +34,40 @@ struct NLEClipReorderModePolicyTests {
         #expect(moved.hasChanges)
     }
 
+    @Test func uniquelyOwnedSessionMutatesItsIndexedPermutationInPlace() throws {
+        var snapshot = try NLEClipReorderModePolicy.begin(
+            clipIDs: ["a", "b", "c", "d"]
+        ).get()
+        let firstMove = try NLEClipReorderModePolicy.move(
+            clipID: "b",
+            to: 3,
+            expectedRevision: snapshot.revision,
+            in: &snapshot
+        ).get()
+        #expect(firstMove)
+        #expect(snapshot.orderedClipIDs == ["a", "c", "d", "b"])
+        #expect(snapshot.revision == 1)
+
+        let identity = try NLEClipReorderModePolicy.move(
+            clipID: "b",
+            to: 3,
+            expectedRevision: snapshot.revision,
+            in: &snapshot
+        ).get()
+        #expect(!identity)
+        #expect(snapshot.revision == 1)
+
+        let reverse = try NLEClipReorderModePolicy.move(
+            clipID: "b",
+            to: 0,
+            expectedRevision: snapshot.revision,
+            in: &snapshot
+        ).get()
+        #expect(reverse)
+        #expect(snapshot.orderedClipIDs == ["b", "a", "c", "d"])
+        #expect(snapshot.revision == 2)
+    }
+
     @Test func sameIndexIsAnIdentityAndDoesNotAdvanceRevision() throws {
         let source = try NLEClipReorderModePolicy.begin(clipIDs: ["a", "b"]).get()
         let unchanged = try NLEClipReorderModePolicy.moving(
@@ -74,7 +108,7 @@ struct NLEClipReorderModePolicyTests {
     }
 
     @Test func malformedStableIDPermutationFailsClosed() {
-        let malformed = NLEClipReorderModeSnapshot(
+        var malformed = NLEClipReorderModeSnapshot(
             sourceClipIDs: ["a", "b", "c"],
             orderedClipIDs: ["a", "b", "b"],
             revision: 0
@@ -85,6 +119,14 @@ struct NLEClipReorderModePolicyTests {
                 to: 0,
                 expectedRevision: 0,
                 in: malformed
+            ) == .failure(.invalidPermutation)
+        )
+        #expect(
+            NLEClipReorderModePolicy.move(
+                clipID: "b",
+                to: 0,
+                expectedRevision: 0,
+                in: &malformed
             ) == .failure(.invalidPermutation)
         )
     }
@@ -101,5 +143,18 @@ struct NLEClipReorderModePolicyTests {
         #expect(cancelled.orderedClipIDs == source.sourceClipIDs)
         #expect(!cancelled.hasChanges)
         #expect(cancelled.revision == 2)
+    }
+
+    @Test func cancelWrapsAChangedMaximumRevisionWithoutOverflow() {
+        let snapshot = NLEClipReorderModeSnapshot(
+            sourceClipIDs: ["a", "b"],
+            orderedClipIDs: ["b", "a"],
+            revision: Int.max
+        )
+
+        let cancelled = NLEClipReorderModePolicy.cancel(snapshot)
+
+        #expect(cancelled.orderedClipIDs == ["a", "b"])
+        #expect(cancelled.revision == 1)
     }
 }

@@ -135,6 +135,29 @@ extension EditorCanvasView {
     // 비디오 프리뷰를 같은 interaction update 안에서 함께 이동/포커싱한다.
     // release-only 동기화, 두 개의 선택 하이라이트, 텍스트 없는 세그먼트는 실패다.
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        scrubGlobalCanvasTimelineNavigation(
+            toFrame: frame,
+            finished: finished,
+            forcesExactFrame: false
+        )
+    }
+
+    /// A subtitle reorder commit owns an exact document frame. Keep the same
+    /// synchronous global-canvas publication path, but make exactness explicit
+    /// instead of relying on the current drag-skimming policy configuration.
+    func commitSubtitleMoveTimelineNavigation(toFrame frame: Int) {
+        scrubGlobalCanvasTimelineNavigation(
+            toFrame: frame,
+            finished: true,
+            forcesExactFrame: true
+        )
+    }
+
+    private func scrubGlobalCanvasTimelineNavigation(
+        toFrame frame: Int,
+        finished: Bool,
+        forcesExactFrame: Bool
+    ) {
         let _ = logKeyboardLifecycleFunction()
         // Owner (07-18 final): timeline navigation never exits an active
         // software-keyboard editing session. Retention bridges transient row
@@ -183,7 +206,10 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             false,
-            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag),
+            forcesExactFrame
+                || !NLEDragSkimmingPolicy.allowsVADSnapping(
+                    for: .globalCanvasDrag
+                ),
             usesOverviewSeekThrottle
         )
         if editorMode.isEditing,

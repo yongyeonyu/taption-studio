@@ -16,8 +16,10 @@ public enum NLEClipReorderModeFailure: Error, Equatable, Sendable {
 /// confirmed order in one document transaction.
 public struct NLEClipReorderModeSnapshot: Equatable, Sendable {
     public let sourceClipIDs: [String]
-    public let orderedClipIDs: [String]
-    public let revision: Int
+    public fileprivate(set) var orderedClipIDs: [String]
+    public fileprivate(set) var revision: Int
+    fileprivate var orderedIndexByClipID: [String: Int]
+    fileprivate let isValidPermutation: Bool
 
     public var canReorder: Bool { orderedClipIDs.count > 1 }
     public var hasChanges: Bool { orderedClipIDs != sourceClipIDs }
@@ -30,6 +32,16 @@ public struct NLEClipReorderModeSnapshot: Equatable, Sendable {
         self.sourceClipIDs = sourceClipIDs
         self.orderedClipIDs = orderedClipIDs
         self.revision = revision
+        orderedIndexByClipID = Dictionary(
+            orderedClipIDs.enumerated().map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let sourceIDSet = Set(sourceClipIDs)
+        isValidPermutation = !sourceClipIDs.isEmpty
+            && sourceIDSet.count == sourceClipIDs.count
+            && orderedClipIDs.count == sourceClipIDs.count
+            && orderedIndexByClipID.count == orderedClipIDs.count
+            && Set(orderedClipIDs) == sourceIDSet
     }
 }
 
@@ -54,49 +66,74 @@ public enum NLEClipReorderModePolicy {
         expectedRevision: Int,
         in snapshot: NLEClipReorderModeSnapshot
     ) -> Result<NLEClipReorderModeSnapshot, NLEClipReorderModeFailure> {
+        var updated = snapshot
+        switch move(
+            clipID: clipID,
+            to: targetIndex,
+            expectedRevision: expectedRevision,
+            in: &updated
+        ) {
+        case .success:
+            return .success(updated)
+        case .failure(let failure):
+            return .failure(failure)
+        }
+    }
+
+    /// Mutates one uniquely owned reorder session in place.
+    ///
+    /// The app's 240 Hz input path owns a single snapshot for the lifetime of
+    /// the gesture. Keeping its stable-ID index and permutation buffer inside
+    /// that value removes full-set validation, linear ID lookup and a fresh
+    /// array allocation from every pointer sample. The immutable `moving` API
+    /// remains available for value-oriented clients.
+    public static func move(
+        clipID: String,
+        to targetIndex: Int,
+        expectedRevision: Int,
+        in snapshot: inout NLEClipReorderModeSnapshot
+    ) -> Result<Bool, NLEClipReorderModeFailure> {
         guard expectedRevision == snapshot.revision else {
             return .failure(.staleRevision)
         }
-        guard isValidPermutation(snapshot) else {
+        guard snapshot.isValidPermutation else {
             return .failure(.invalidPermutation)
         }
-        guard let sourceIndex = snapshot.orderedClipIDs.firstIndex(of: clipID) else {
+        guard let sourceIndex = snapshot.orderedIndexByClipID[clipID] else {
             return .failure(.missingClipIdentifier)
         }
         guard snapshot.orderedClipIDs.indices.contains(targetIndex) else {
             return .failure(.targetIndexOutOfRange)
         }
-        guard sourceIndex != targetIndex else { return .success(snapshot) }
+        guard sourceIndex != targetIndex else { return .success(false) }
 
-        var reordered = snapshot.orderedClipIDs
-        let movedID = reordered.remove(at: sourceIndex)
-        reordered.insert(movedID, at: targetIndex)
-        return .success(NLEClipReorderModeSnapshot(
-            sourceClipIDs: snapshot.sourceClipIDs,
-            orderedClipIDs: reordered,
-            revision: snapshot.revision + 1
-        ))
+        let movedID = snapshot.orderedClipIDs.remove(at: sourceIndex)
+        snapshot.orderedClipIDs.insert(movedID, at: targetIndex)
+        for index in min(sourceIndex, targetIndex)...max(sourceIndex, targetIndex) {
+            snapshot.orderedIndexByClipID[snapshot.orderedClipIDs[index]] = index
+        }
+        snapshot.revision = snapshot.revision == Int.max
+            ? 1
+            : snapshot.revision + 1
+        return .success(true)
     }
 
     public static func cancel(
         _ snapshot: NLEClipReorderModeSnapshot
     ) -> NLEClipReorderModeSnapshot {
-        NLEClipReorderModeSnapshot(
+        let cancelledRevision: Int
+        if snapshot.hasChanges {
+            cancelledRevision = snapshot.revision == Int.max
+                ? 1
+                : snapshot.revision + 1
+        } else {
+            cancelledRevision = snapshot.revision
+        }
+        return NLEClipReorderModeSnapshot(
             sourceClipIDs: snapshot.sourceClipIDs,
             orderedClipIDs: snapshot.sourceClipIDs,
-            revision: snapshot.revision + (snapshot.hasChanges ? 1 : 0)
+            revision: cancelledRevision
         )
     }
 
-    private static func isValidPermutation(
-        _ snapshot: NLEClipReorderModeSnapshot
-    ) -> Bool {
-        guard !snapshot.sourceClipIDs.isEmpty,
-              Set(snapshot.sourceClipIDs).count == snapshot.sourceClipIDs.count,
-              snapshot.orderedClipIDs.count == snapshot.sourceClipIDs.count,
-              Set(snapshot.orderedClipIDs) == Set(snapshot.sourceClipIDs) else {
-            return false
-        }
-        return true
-    }
 }

@@ -1358,18 +1358,21 @@ struct ContentView: View {
                 _ = clipReorderModeCoordinator.select(clipID: clipID)
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
-                guard let orderedClipIDs = clipReorderModeCoordinator.move(
+                guard clipReorderModeCoordinator.moveForLivePreview(
                     clipID: clipID,
                     to: targetIndex
                 ) else {
-                    return
+                    return false
                 }
-                clipReorderModeCoordinator.scheduleDocumentPreview {
+                clipReorderModeCoordinator.scheduleCurrentDocumentPreview {
+                    orderedClipIDs,
+                    activeClipID in
                     applyScheduledNLEClipReorderPreview(
                         orderedClipIDs: orderedClipIDs,
-                        activeClipID: clipID
+                        activeClipID: activeClipID
                     )
                 }
+                return true
             },
             onEndNLEClipReorderThumbnailDrag: {
                 clipReorderModeCoordinator.flushScheduledDocumentPreview()

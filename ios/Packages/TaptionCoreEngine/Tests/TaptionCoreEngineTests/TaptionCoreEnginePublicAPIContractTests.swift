@@ -186,6 +186,27 @@ struct TaptionCoreEnginePublicAPIContractTests {
         #expect(intervals.interval(atSortedIndex: range.upperBound)?.id == "short")
     }
 
+    @Test func cueScheduleAndIndexedClipReorderArePublic() throws {
+        let cue = try #require(SubtitleCueFrameSchedule.interval(
+            startSeconds: -0.5,
+            endSeconds: 0.5,
+            fps: 30
+        ))
+        #expect(cue == .init(startFrame: 0, endFrameExclusive: 15))
+
+        var reorder = try NLEClipReorderModePolicy.begin(
+            clipIDs: ["left", "middle", "right"]
+        ).get()
+        let changed = try NLEClipReorderModePolicy.move(
+            clipID: "middle",
+            to: 2,
+            expectedRevision: reorder.revision,
+            in: &reorder
+        ).get()
+        #expect(changed)
+        #expect(reorder.orderedClipIDs == ["left", "right", "middle"])
+    }
+
     @Test func waveformResultAndPoliciesAreAvailableToClients() {
         let result = WaveformPeaks.downsample(
             [-1, 0.5, 0.25, -0.75],

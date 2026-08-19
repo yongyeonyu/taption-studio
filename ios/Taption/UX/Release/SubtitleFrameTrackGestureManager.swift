@@ -24,6 +24,7 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onCancelSubtitleSelectionAction: () -> Void
     let onUserNavigationStarted: () -> Void
     let onScrubToFrame: (Int, Bool) -> Void
+    let onCommitSubtitleMoveToFrame: (Int) -> Void
 }
 
 struct SubtitleBoundaryDragAdjustmentSummary {

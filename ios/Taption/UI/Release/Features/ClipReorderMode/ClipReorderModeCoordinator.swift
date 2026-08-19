@@ -210,18 +210,16 @@ final class ClipReorderModeCoordinator: ObservableObject {
 
     @discardableResult
     func move(clipID: String, to targetIndex: Int) -> [String]? {
-        guard let snapshot = policySnapshot else { return nil }
-        guard let updated = NLEClipReorderModeEngineAdapter.moving(
-            clipID: clipID,
-            to: targetIndex,
-            expectedRevision: snapshot.revision,
-            in: snapshot
-        ) else {
-            return nil
-        }
-        policySnapshot = updated
-        publish(snapshot: updated, activeClipID: clipID, draggedClipID: clipID)
-        return updated.orderedClipIDs
+        guard applyMove(clipID: clipID, to: targetIndex) else { return nil }
+        return policySnapshot?.orderedClipIDs
+    }
+
+    /// Allocation-minimized entry point for the live pointer path. The current
+    /// permutation is read only on the coalesced display tick instead of being
+    /// returned and retained by every input callback.
+    @discardableResult
+    func moveForLivePreview(clipID: String, to targetIndex: Int) -> Bool {
+        applyMove(clipID: clipID, to: targetIndex)
     }
 
     @discardableResult
@@ -312,6 +310,21 @@ final class ClipReorderModeCoordinator: ObservableObject {
         documentPreviewScheduler.schedule(apply)
     }
 
+    func scheduleCurrentDocumentPreview(
+        _ apply: @escaping (_ orderedClipIDs: [String], _ activeClipID: String) -> Void
+    ) {
+        guard presentation.isActive else { return }
+        documentPreviewScheduler.schedule { [weak self] in
+            guard let self,
+                  let snapshot = self.policySnapshot,
+                  self.presentation.isActive,
+                  let activeClipID = self.presentation.activeClipID else {
+                return
+            }
+            apply(snapshot.orderedClipIDs, activeClipID)
+        }
+    }
+
     @discardableResult
     func flushScheduledDocumentPreview() -> Bool {
         documentPreviewScheduler.flush()
@@ -344,5 +357,19 @@ final class ClipReorderModeCoordinator: ObservableObject {
             hasChanges: snapshot.hasChanges,
             revision: snapshot.revision
         )
+    }
+
+    private func applyMove(clipID: String, to targetIndex: Int) -> Bool {
+        guard let expectedRevision = policySnapshot?.revision,
+              policySnapshot?.move(
+                clipID: clipID,
+                to: targetIndex,
+                expectedRevision: expectedRevision
+              ) == true,
+              let updated = policySnapshot else {
+            return false
+        }
+        publish(snapshot: updated, activeClipID: clipID, draggedClipID: clipID)
+        return true
     }
 }

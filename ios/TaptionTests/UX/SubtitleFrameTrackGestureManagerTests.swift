@@ -86,6 +86,96 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(committedTarget(targetFrame: 300, translationX: 240) == 180)
     }
 
+    @Test func longPressMoveEntersUnevenTerminalSlotsAtCueMidpoints() {
+        let first = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 5,
+            text: "Long first"
+        )
+        let moving = SubtitleSegment(
+            index: 2,
+            start: 6,
+            end: 7,
+            text: "Short moving"
+        )
+        let last = SubtitleSegment(
+            index: 3,
+            start: 8,
+            end: 14,
+            text: "Long last"
+        )
+        let rows = [
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 0,
+                endFrame: 30,
+                fps: 30,
+                index: 1
+            ),
+            first,
+            moving,
+            last,
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 420,
+                endFrame: 600,
+                fps: 30,
+                index: 5
+            ),
+        ]
+        let videoState = VideoPresentationState(
+            currentTime: 6.5,
+            duration: 20,
+            currentFrame: 195,
+            totalFrames: 600,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "uneven-terminal-slots.mp4"
+        )
+
+        func committedTarget(
+            targetFrame: Int,
+            translationX: CGFloat
+        ) -> Int? {
+            let manager = SubtitleFrameTrackGestureManager()
+            var committedFrame: Int?
+            manager.configureCallbacks(Self.callbacks(
+                onFinishSubtitleSegmentMove: { _, frame in
+                    committedFrame = frame
+                }
+            ))
+            manager.beginSegmentLongPressMerge(
+                segmentID: moving.id,
+                subtitles: rows,
+                videoState: videoState
+            )
+            _ = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 600,
+                enableMagnetSnapping: false
+            )
+            manager.finishSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 600,
+                enableMagnetSnapping: false
+            )
+            return committedFrame
+        }
+
+        // Moving-start crosses the first cue's midpoint (90) without needing
+        // to reach its start (30); moving-end crosses the last cue's midpoint
+        // (330) without needing to reach its end (420).
+        #expect(committedTarget(targetFrame: 89, translationX: -120) == 30)
+        #expect(committedTarget(targetFrame: 301, translationX: 120) == 420)
+    }
+
     @Test func pinnedWholeMoveReleaseUsesCanonicalCommittedSubtitleStart() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
@@ -113,6 +203,9 @@ struct SubtitleFrameTrackGestureManagerTests {
             },
             onScrubToFrame: { frame, isFinal in
                 scrubRequests.append((frame, isFinal))
+            },
+            onCommitSubtitleMoveToFrame: { frame in
+                scrubRequests.append((frame, true))
             }
         ))
 
@@ -140,6 +233,65 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(proposedStart == 30)
         #expect(scrubRequests.last?.frame == canonicalCommittedStart)
         #expect(scrubRequests.last?.isFinal == true)
+    }
+
+    @Test func pinnedWholeMoveReleaseUsesDedicatedExactCommitRoute() {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "Moving"
+        )
+        let trailing = SubtitleSegment(
+            index: 2,
+            start: 3,
+            end: 4,
+            text: "Trailing"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 6,
+            currentFrame: 45,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "exact-commit-route.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var previewRequests: [(Int, Bool)] = []
+        var exactCommitFrames: [Int] = []
+        manager.configureCallbacks(Self.callbacks(
+            committedSubtitleStartFrame: { _, _ in 90 },
+            onScrubToFrame: { previewRequests.append(($0, $1)) },
+            onCommitSubtitleMoveToFrame: {
+                exactCommitFrames.append($0)
+            }
+        ))
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving, trailing],
+            videoState: videoState
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 91,
+            subtitles: [moving, trailing],
+            videoState: videoState,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+        manager.finishSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 91,
+            subtitles: [moving, trailing],
+            videoState: videoState,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        #expect(exactCommitFrames == [90])
+        #expect(previewRequests.last?.1 == false)
     }
 
     @Test func pinnedWholeMoveFailedCommitRestoresOriginalPlayhead() {
@@ -3757,7 +3909,8 @@ struct SubtitleFrameTrackGestureManagerTests {
         onCancelSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {},
-        onScrubToFrame: @escaping (Int, Bool) -> Void = { _, _ in }
+        onScrubToFrame: @escaping (Int, Bool) -> Void = { _, _ in },
+        onCommitSubtitleMoveToFrame: ((Int) -> Void)? = nil
     ) -> SubtitleFrameTrackGestureCallbacks {
         SubtitleFrameTrackGestureCallbacks(
             onCancelSubtitleSelectionMove: {},
@@ -3780,7 +3933,10 @@ struct SubtitleFrameTrackGestureManagerTests {
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},
             onUserNavigationStarted: onUserNavigationStarted,
-            onScrubToFrame: onScrubToFrame
+            onScrubToFrame: onScrubToFrame,
+            onCommitSubtitleMoveToFrame:
+                onCommitSubtitleMoveToFrame
+                ?? { frame in onScrubToFrame(frame, true) }
         )
     }
 }

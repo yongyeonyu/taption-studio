@@ -221,7 +221,9 @@ struct EditorCanvasView: View {
     var onDeleteNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
     var onSelectNLEClipReorderThumbnail: (String) -> Void = { _ in }
-    var onMoveNLEClipReorderThumbnail: (String, Int) -> Void = { _, _ in }
+    var onMoveNLEClipReorderThumbnail: (String, Int) -> Bool = { _, _ in
+        false
+    }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}

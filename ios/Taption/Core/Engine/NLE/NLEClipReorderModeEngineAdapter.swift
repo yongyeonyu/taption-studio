@@ -3,12 +3,30 @@ import TaptionCoreEngine
 /// App-facing seam for the package-owned clip reorder session policy.
 nonisolated enum NLEClipReorderModeEngineAdapter {
     nonisolated struct Snapshot: Equatable, Sendable {
-        fileprivate let packaged: NLEClipReorderModeSnapshot
+        fileprivate var packaged: NLEClipReorderModeSnapshot
 
         var orderedClipIDs: [String] { packaged.orderedClipIDs }
         var canReorder: Bool { packaged.canReorder }
         var hasChanges: Bool { packaged.hasChanges }
         var revision: Int { packaged.revision }
+
+        mutating func move(
+            clipID: String,
+            to targetIndex: Int,
+            expectedRevision: Int
+        ) -> Bool? {
+            switch NLEClipReorderModePolicy.move(
+                clipID: clipID,
+                to: targetIndex,
+                expectedRevision: expectedRevision,
+                in: &packaged
+            ) {
+            case .success(let changed):
+                return changed
+            case .failure:
+                return nil
+            }
+        }
     }
 
     static func begin(clipIDs: [String]) -> Snapshot? {

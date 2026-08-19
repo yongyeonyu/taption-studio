@@ -211,7 +211,6 @@ public enum NLESingleVideoTrackEngine {
         case .addCut(let id, let frame, let minimum):
             guard minimum < Int.max else { return .failure(.operationUnavailable) }
             outcome = cut(
-                clipID: id,
                 timelineFrame: frame,
                 minimumSideFrames: minimum,
                 context: context,
@@ -230,14 +229,13 @@ public enum NLESingleVideoTrackEngine {
                 }
             }
             outcome = targetIndex.flatMap {
-                move(clipID: id, targetIndex: $0, context: context, timelineFPS: timelineFPS)
+                move(clipID: id, targetIndex: $0, context: context)
             }.map(NLESingleVideoTrackOutcome.moved)
         case .moveToIndex(let id, let targetIndex):
             outcome = move(
                 clipID: id,
                 targetIndex: targetIndex,
-                context: context,
-                timelineFPS: timelineFPS
+                context: context
             ).map(NLESingleVideoTrackOutcome.moved)
         case .delete(let id):
             outcome = delete(clipID: id, context: context)
@@ -376,7 +374,6 @@ public enum NLESingleVideoTrackEngine {
     }
 
     private static func cut(
-        clipID: String,
         timelineFrame: Int,
         minimumSideFrames: Int,
         context: TrackContext,
@@ -457,8 +454,7 @@ public enum NLESingleVideoTrackEngine {
     private static func move(
         clipID: String,
         targetIndex: Int,
-        context: TrackContext,
-        timelineFPS: Double
+        context: TrackContext
     ) -> NLEMoveResult? {
         guard let sourceIndex = context.targetIndex,
               context.orderedVideo.indices.contains(targetIndex),

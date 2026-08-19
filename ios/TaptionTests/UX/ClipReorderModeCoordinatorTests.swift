@@ -250,6 +250,46 @@ struct ClipReorderModeCoordinatorTests {
         coordinator.finish()
     }
 
+    @MainActor
+    @Test func currentDocumentPreviewConsumesOnlyTheLatestPermutation() {
+        let clips = (0..<4).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let refreshCoordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "clip-reorder-current-preview-test")
+        )
+        let coordinator = ClipReorderModeCoordinator(
+            documentPreviewScheduler: ClipReorderDocumentPreviewScheduler(
+                refreshCoordinator: refreshCoordinator
+            )
+        )
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_1"
+        ))
+        #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 2))
+        coordinator.scheduleCurrentDocumentPreview { _, _ in
+            Issue.record("Superseded preview must not run")
+        }
+        #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 3))
+        var consumedOrder: [String] = []
+        var consumedActiveID: String?
+        coordinator.scheduleCurrentDocumentPreview { orderedIDs, activeID in
+            consumedOrder = orderedIDs
+            consumedActiveID = activeID
+        }
+
+        refreshCoordinator.displayLinkTickForTesting()
+        #expect(consumedOrder == ["clip_0", "clip_2", "clip_3", "clip_1"])
+        #expect(consumedActiveID == "clip_1")
+        coordinator.finish()
+    }
+
     @Test func targetResolverUsesBinarySlotsAndAdjacentHysteresis() {
         let centers: [CGFloat] = [50, 150, 300, 520]
         #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
@@ -584,8 +624,8 @@ struct ClipReorderModeCoordinatorTests {
             preferredClipID: "clip_150"
         ))
         let coldStartedAt = ProcessInfo.processInfo.systemUptime
-        _ = try #require(coordinator.move(clipID: "clip_150", to: 0))
-        coordinator.scheduleDocumentPreview {}
+        #expect(coordinator.moveForLivePreview(clipID: "clip_150", to: 0))
+        coordinator.scheduleCurrentDocumentPreview { _, _ in }
         let coldMilliseconds = (
             ProcessInfo.processInfo.systemUptime - coldStartedAt
         ) * 1_000
@@ -598,12 +638,15 @@ struct ClipReorderModeCoordinatorTests {
         for index in 0..<240 {
             let target = index.isMultiple(of: 2) ? 299 : 0
             let startedAt = ProcessInfo.processInfo.systemUptime
-            let order = coordinator.move(clipID: "clip_150", to: target)
-            coordinator.scheduleDocumentPreview {}
+            let moved = coordinator.moveForLivePreview(
+                clipID: "clip_150",
+                to: target
+            )
+            coordinator.scheduleCurrentDocumentPreview { _, _ in }
             samples.append(
                 (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
             )
-            _ = try #require(order)
+            #expect(moved)
         }
         coordinator.cancelScheduledDocumentPreview()
         let sorted = samples.sorted()

@@ -1140,11 +1140,6 @@ extension ContentViewModel {
             automationLogger(event, fields)
         }
 
-        func logAutomation(_ event: String, fields buildFields: () -> [String: AutomationLogValue]) {
-            guard shouldEmitAutomationLog else { return }
-            automationLogger(event, buildFields())
-        }
-
         static var previewWaveformPeaks: [Float] {
             WaveformPeaks.normalize([0.18, 0.72, 0.28, 0.58, 0.34, 0.82, 0.25, 0.66, 0.31, 0.92, 0.42])
         }

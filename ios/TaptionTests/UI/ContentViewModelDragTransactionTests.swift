@@ -83,6 +83,9 @@ struct ContentViewModelDragTransactionTests {
                 onUserNavigationStarted: {},
                 onScrubToFrame: { frame, _ in
                     scrubbedFrames.append(frame)
+                },
+                onCommitSubtitleMoveToFrame: { frame in
+                    scrubbedFrames.append(frame)
                 }
             ))
             manager.beginSegmentLongPressMerge(
