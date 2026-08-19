@@ -31,8 +31,11 @@
   zero-execution gate confirmed all `182` tests ran.
 - Localization, documentation, dependency-catalog, version and diff checks are
   passing for the build-155 candidate.
-- TestFlight archive, export and upload acceptance are pending for this
-  candidate.
+- The signed archive and exported IPA identify source commit
+  `f43f1568c1a1c8eb2f8204c727793e28c5d99591`; the IPA SHA-256 is
+  `7b4fb96cf0ed5ebb6da92b1b846342970ae5e755f6d098c13ac79c1e0a639ffd`.
+- App Store Connect accepted TestFlight build `155` as `VALID` for internal
+  testing under delivery UUID `a52f3589-8c27-4d34-88a8-5c0f0c1170a3`.
 - Signed iPad installation, provenance readback and direct gesture observation
   remain separate physical-device gates because the registered iPad is
   currently unavailable.
