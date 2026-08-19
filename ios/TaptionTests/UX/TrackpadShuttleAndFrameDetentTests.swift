@@ -52,7 +52,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("subtitleMoveModeCoordinator.pressEnded(direction, pressID: pressID)"))
         #expect(source.contains("fireDeferredActionAndEndPress()"))
         #expect(source.contains("UIApplication.willResignActiveNotification"))
-        #expect(source.contains("editorInterfaceSettings.palette.accentPrimaryStrongFill"))
+        #expect(source.contains("editorInterfaceSettings.palette.subtitleMoveModeControlFill"))
     }
 
     @Test func longPressRepositionContractIsUnchanged() {

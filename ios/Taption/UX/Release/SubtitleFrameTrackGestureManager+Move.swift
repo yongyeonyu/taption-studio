@@ -28,9 +28,15 @@ extension SubtitleFrameTrackGestureManager {
             return false
         }
         subtitleMoveModeSegmentID = segmentID
-        subtitleMoveModeRealSegmentIDs = realIDs
+        // Keep only stationary neighbors here. `subtitleMoveModeIndex` is the
+        // moving cue's insertion position among them, so multi-step reversals
+        // never mistake the moving cue's original ID for the current neighbor.
+        subtitleMoveModeRealSegmentIDs = realIDs.filter { $0 != segmentID }
+        subtitleMoveModeOriginalIndex = index
         subtitleMoveModeIndex = index
         subtitleMoveModeLatestTargetStartFrame = ranges[segmentID]?.startFrame
+        subtitleMoveModeCommitBoundaryFrame = ranges[segmentID]?.startFrame
+        subtitleMoveModePreviewDirection = nil
         subtitleMoveModeDidPreview = false
         callbacks?.onTouchSelectSubtitleSegment(segmentID)
         beginSegmentLongPressMerge(
@@ -55,6 +61,7 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState
     ) {
         guard let segmentID = subtitleMoveModeSegmentID,
+              let originalIndex = subtitleMoveModeOriginalIndex,
               let currentIndex = subtitleMoveModeIndex,
               dragSegmentID(from: activeSegmentMoveDragKey) == segmentID else {
             return
@@ -62,27 +69,55 @@ extension SubtitleFrameTrackGestureManager {
         let nextIndex = direction == .previous
             ? currentIndex - 1
             : currentIndex + 1
-        guard subtitleMoveModeRealSegmentIDs.indices.contains(nextIndex),
-              let sourceRange = segmentMoveContext?.ranges[segmentID],
-              let neighborRange = segmentMoveContext?.ranges[
-                subtitleMoveModeRealSegmentIDs[nextIndex]
-              ] else {
+        guard nextIndex >= 0,
+              nextIndex <= subtitleMoveModeRealSegmentIDs.count else {
             return
         }
-        let duration = max(1, sourceRange.endFrame - sourceRange.startFrame)
-        let neighborMidpoint =
-            (neighborRange.startFrame + neighborRange.endFrame) / 2
-        let targetStartFrame = neighborMidpoint - duration / 2
+        guard let movingRange = segmentMoveContext?.ranges[segmentID] else {
+            return
+        }
+        let commitBoundaryFrame: Int
+        if nextIndex == originalIndex {
+            // Returning through the source slot must resolve as an exact
+            // no-op even after one or more button steps in either direction.
+            commitBoundaryFrame = movingRange.startFrame
+        } else if nextIndex < originalIndex {
+            guard subtitleMoveModeRealSegmentIDs.indices.contains(nextIndex),
+                  let followingRange = segmentMoveContext?.ranges[
+                    subtitleMoveModeRealSegmentIDs[nextIndex]
+                  ] else {
+                return
+            }
+            commitBoundaryFrame = followingRange.startFrame
+        } else {
+            let precedingIndex = nextIndex - 1
+            guard subtitleMoveModeRealSegmentIDs.indices.contains(precedingIndex),
+                  let precedingRange = segmentMoveContext?.ranges[
+                    subtitleMoveModeRealSegmentIDs[precedingIndex]
+                  ] else {
+                return
+            }
+            commitBoundaryFrame = precedingRange.endFrame
+        }
+        // A button step owns the ordered slot and direction independently of
+        // the moving cue's width. This is required when a long cue reverses
+        // through its original slot: geometry alone can otherwise infer the
+        // opposite direction from the insertion boundary.
+        subtitleMoveModeLatestTargetStartFrame = commitBoundaryFrame
+        subtitleMoveModeCommitBoundaryFrame = commitBoundaryFrame
+        subtitleMoveModePreviewDirection = direction == .previous
+            ? .left
+            : .right
+        subtitleMoveModeDidPreview = true
         _ = updateSegmentMove(
             segmentID: segmentID,
-            targetStartFrame: targetStartFrame,
+            targetStartFrame: commitBoundaryFrame,
             subtitles: subtitles,
             videoState: videoState,
-            totalFrames: videoState.totalFrames
+            totalFrames: videoState.totalFrames,
+            enableMagnetSnapping: false
         )
         subtitleMoveModeIndex = nextIndex
-        subtitleMoveModeLatestTargetStartFrame = targetStartFrame
-        subtitleMoveModeDidPreview = true
     }
 
     func finishSubtitleMoveMode(
@@ -97,7 +132,8 @@ extension SubtitleFrameTrackGestureManager {
                 targetStartFrame: targetStartFrame,
                 subtitles: subtitles,
                 videoState: videoState,
-                totalFrames: videoState.totalFrames
+                totalFrames: videoState.totalFrames,
+                enableMagnetSnapping: false
             )
             clearSegmentLongPressMerge()
         } else {
@@ -116,8 +152,11 @@ extension SubtitleFrameTrackGestureManager {
     func clearSubtitleMoveMode() {
         subtitleMoveModeSegmentID = nil
         subtitleMoveModeRealSegmentIDs = []
+        subtitleMoveModeOriginalIndex = nil
         subtitleMoveModeIndex = nil
         subtitleMoveModeLatestTargetStartFrame = nil
+        subtitleMoveModeCommitBoundaryFrame = nil
+        subtitleMoveModePreviewDirection = nil
         subtitleMoveModeDidPreview = false
     }
 
@@ -413,10 +452,12 @@ extension SubtitleFrameTrackGestureManager {
         fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
         fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
         AutomationLogger.shared.log("subtitle_segment_move_release_resolved", fields: fields)
-        callbacks?.onFinishSubtitleSegmentMove(segmentID, resolution.commitTargetStartFrame)
+        let committedStartFrame = callbacks?.onFinishSubtitleSegmentMove(
+            segmentID,
+            resolution.commitTargetStartFrame
+        )
         publishPinnedSegmentStart(
-            segmentID: segmentID,
-            ranges: resolution.movedFrameRanges
+            committedStartFrame: committedStartFrame
         )
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -450,7 +491,7 @@ extension SubtitleFrameTrackGestureManager {
         _ = livePresentationCoordinator?.publishLive(
             phase: .cancelled,
             frameRanges: [:],
-            selectedSegmentID: segmentID
+            selectedSegmentID: committedStartFrame == nil ? nil : segmentID
         )
         segmentMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
@@ -500,10 +541,14 @@ extension SubtitleFrameTrackGestureManager {
 
         let originalRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let durationFrames = max(1, originalRange.upperBound - originalRange.lowerBound)
-        let direction = segmentMoveDirection(
-            originalStartFrame: originalRange.lowerBound,
-            targetStartFrame: targetStartFrame
-        )
+        let isDiscreteMoveModePreview = subtitleMoveModeSegmentID == segmentID
+            && subtitleMoveModeDidPreview
+        let direction = isDiscreteMoveModePreview
+            ? (subtitleMoveModePreviewDirection ?? .none)
+            : segmentMoveDirection(
+                originalStartFrame: originalRange.lowerBound,
+                targetStartFrame: targetStartFrame
+            )
         if direction == .none {
             let unchangedRange = SubtitleBoundaryFrameRange(
                 startFrame: originalRange.lowerBound,
@@ -521,12 +566,22 @@ extension SubtitleFrameTrackGestureManager {
                 suppressesGapCandidateAttachment: false
             )
         }
-        let rawCursorFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorFrame(
-            originalStartFrame: originalRange.lowerBound,
-            durationFrames: durationFrames,
-            targetStartFrame: targetStartFrame,
-            totalFrames: totalFrames
-        )
+        let rawCursorFrame: Int
+        if isDiscreteMoveModePreview,
+           let commitBoundaryFrame = subtitleMoveModeCommitBoundaryFrame {
+            rawCursorFrame = FrameClockSync.clampedFrame(
+                commitBoundaryFrame,
+                totalFrames: totalFrames
+            )
+        } else {
+            rawCursorFrame = SubtitleSegmentDragPreviewPolicy
+                .wholeSegmentMoveInsertionCursorFrame(
+                    originalStartFrame: originalRange.lowerBound,
+                    durationFrames: durationFrames,
+                    targetStartFrame: targetStartFrame,
+                    totalFrames: totalFrames
+                )
+        }
         let suppressesGapCandidateAttachment = SubtitleBoundaryAdjustment.shouldSuppressGapCandidateSnap(
             from: sourceRows,
             ranges: sourceFrameRanges,
@@ -534,7 +589,14 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: targetStartFrame
         )
         let rawSuppressesGapCandidateAttachment = suppressesGapCandidateAttachment
-        let cursorFrame = enableMagnetSnapping
+        let terminalSlot = terminalSubtitleMoveSlot(
+            direction: direction,
+            rawCursorFrame: rawCursorFrame,
+            movingSegmentID: segmentID,
+            movingRange: sourceFrameRanges[segmentID]
+        )
+        let cursorFrame = terminalSlot?.cursorFrame
+            ?? (enableMagnetSnapping
             ? constrainedSegmentMoveCursorFrame(
                 rawCursorFrame: rawCursorFrame,
                 direction: direction,
@@ -545,14 +607,27 @@ extension SubtitleFrameTrackGestureManager {
                 excluding: segmentID,
                 suppressGapCandidateAttachment: rawSuppressesGapCandidateAttachment
             )
-            : rawCursorFrame
-        let cursorRange = segmentMoveInsertionCursorRange(
-            direction: direction,
-            targetCursorFrame: cursorFrame,
-            durationFrames: durationFrames,
-            totalFrames: totalFrames
-        )
-        let commitTargetStartFrame = cursorRange.startFrame
+            : rawCursorFrame)
+        let cursorRange = isDiscreteMoveModePreview
+                && subtitleMoveModeCommitBoundaryFrame
+                    == originalRange.lowerBound
+            ? SubtitleBoundaryFrameRange(
+                startFrame: originalRange.lowerBound,
+                endFrame: originalRange.upperBound
+            )
+            : segmentMoveInsertionCursorRange(
+                direction: direction,
+                targetCursorFrame: cursorFrame,
+                durationFrames: durationFrames,
+                totalFrames: totalFrames
+            )
+        let discreteMoveModeCommitFrame = subtitleMoveModeSegmentID == segmentID
+                && subtitleMoveModeDidPreview
+            ? subtitleMoveModeCommitBoundaryFrame
+            : nil
+        let commitTargetStartFrame = terminalSlot?.commitFrame
+            ?? discreteMoveModeCommitFrame
+            ?? cursorRange.startFrame
         let finishedMove = SubtitleBoundaryAdjustment.resolvedFinishedWholeSegmentMove(
             from: source,
             segmentID: segmentID,
@@ -603,6 +678,45 @@ extension SubtitleFrameTrackGestureManager {
             snapFeedback: snapFeedback,
             suppressesGapCandidateAttachment: suppressesGapCandidateAttachment
         )
+    }
+
+    /// Long-press and special-button moves target ordered subtitle slots, not
+    /// the timeline's outer silence. At either extreme keep the lifted body on
+    /// the first/last real subtitle geometry while the commit marker names the
+    /// insertion boundary that puts it before the first or after the last cue.
+    func terminalSubtitleMoveSlot(
+        direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
+        rawCursorFrame: Int,
+        movingSegmentID: UUID,
+        movingRange: SubtitleBoundaryFrameRange?
+    ) -> (cursorFrame: Int, commitFrame: Int)? {
+        guard segmentMovePinsMidpointToPlayhead,
+              let movingRange,
+              let boundaryIndex = segmentMoveBoundaryIndex,
+              let firstRealSegmentID = boundaryIndex.firstRealSegmentID,
+              let firstRealStartFrame = boundaryIndex.firstRealStartFrame,
+              let lastRealSegmentID = boundaryIndex.lastRealSegmentID,
+              let lastRealEndFrame = boundaryIndex.lastRealEndFrame else {
+            return nil
+        }
+        switch direction {
+        case .left where rawCursorFrame <= firstRealStartFrame:
+            return (
+                cursorFrame: firstRealStartFrame,
+                commitFrame: firstRealSegmentID == movingSegmentID
+                    ? movingRange.startFrame
+                    : firstRealStartFrame
+            )
+        case .right where rawCursorFrame >= lastRealEndFrame:
+            return (
+                cursorFrame: lastRealEndFrame,
+                commitFrame: lastRealSegmentID == movingSegmentID
+                    ? movingRange.startFrame
+                    : lastRealEndFrame
+            )
+        default:
+            return nil
+        }
     }
 
     func constrainedSegmentMoveCursorFrame(
@@ -709,7 +823,14 @@ extension SubtitleFrameTrackGestureManager {
               movedRange.endFrame > movedRange.startFrame,
               movedRange.endFrame <= normalizedTotalFrames,
               resolution.previewStartFrame == movedRange.startFrame,
-              resolution.commitTargetStartFrame == resolution.cursorRange.startFrame else {
+              resolution.commitTargetStartFrame >= 0,
+              resolution.commitTargetStartFrame <= normalizedTotalFrames,
+              (
+                  resolution.commitTargetStartFrame
+                      == resolution.cursorRange.startFrame
+                  || resolution.commitTargetStartFrame
+                      == resolution.cursorRange.endFrame
+              ) else {
             return false
         }
         if resolution.direction == .none {
@@ -958,13 +1079,18 @@ extension SubtitleFrameTrackGestureManager {
     /// Preview keeps the moved body centered under the fixed playhead. Once the
     /// document commit returns synchronously, release transfers the playhead to
     /// the moved subtitle's exact start frame as the final navigation truth.
-    private func publishPinnedSegmentStart(
-        segmentID: UUID,
-        ranges: [UUID: SubtitleBoundaryFrameRange]
-    ) {
-        guard segmentMovePinsMidpointToPlayhead,
-              let range = ranges[segmentID] else { return }
-        callbacks?.onScrubToFrame(range.startFrame, true)
+    /// A failed commit restores the pre-gesture playhead immediately instead
+    /// of leaving it stranded at the last transient preview midpoint.
+    private func publishPinnedSegmentStart(committedStartFrame: Int?) {
+        guard segmentMovePinsMidpointToPlayhead else { return }
+        if let committedStartFrame {
+            callbacks?.onScrubToFrame(committedStartFrame, true)
+        } else if let segmentMovePinnedOriginalPlayheadFrame {
+            callbacks?.onScrubToFrame(
+                segmentMovePinnedOriginalPlayheadFrame,
+                false
+            )
+        }
     }
 
     func beginSelectionMove(
@@ -1812,6 +1938,7 @@ struct SubtitleSegmentMoveResolution {
 /// from every 240-Hz input sample.
 struct SubtitleSegmentMoveBoundaryIndex {
     struct Entry {
+        let id: UUID
         let range: SubtitleBoundaryFrameRange
         let isGap: Bool
     }
@@ -1824,6 +1951,10 @@ struct SubtitleSegmentMoveBoundaryIndex {
     let totalFrames: Int
     let entries: [Entry]
     let realEntries: [Entry]
+    let firstRealSegmentID: UUID?
+    let firstRealStartFrame: Int?
+    let lastRealSegmentID: UUID?
+    let lastRealEndFrame: Int?
     let boundaries: [Boundary]
     let subtitleBoundaries: [Boundary]
 
@@ -1847,16 +1978,21 @@ struct SubtitleSegmentMoveBoundaryIndex {
     ) {
         let resolvedTotalFrames = max(1, totalFrames)
         self.totalFrames = resolvedTotalFrames
-        let entries: [Entry] = rows.compactMap { row in
-            guard row.id != segmentID,
-                  let range = frameRanges[row.id] else { return nil }
-            return Entry(range: range, isGap: row.isGap)
+        let allEntries: [Entry] = rows.compactMap { row in
+            guard let range = frameRanges[row.id] else { return nil }
+            return Entry(id: row.id, range: range, isGap: row.isGap)
         }.sorted { lhs, rhs in
             if lhs.range.startFrame == rhs.range.startFrame {
                 return lhs.range.endFrame < rhs.range.endFrame
             }
             return lhs.range.startFrame < rhs.range.startFrame
         }
+        let allRealEntries = allEntries.filter { !$0.isGap }
+        firstRealSegmentID = allRealEntries.first?.id
+        firstRealStartFrame = allRealEntries.first?.range.startFrame
+        lastRealSegmentID = allRealEntries.last?.id
+        lastRealEndFrame = allRealEntries.last?.range.endFrame
+        let entries = allEntries.filter { $0.id != segmentID }
         self.entries = entries
         realEntries = entries.filter { !$0.isGap }
 

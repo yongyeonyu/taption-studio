@@ -722,7 +722,7 @@ struct EditorCanvasView: View {
         editorCanvasActions.onBeginSubtitleSegmentMove
     }
 
-    var onFinishSubtitleSegmentMove: (UUID, Int) -> Void {
+    var onFinishSubtitleSegmentMove: (UUID, Int) -> Int? {
         editorCanvasActions.onFinishSubtitleSegmentMove
     }
 

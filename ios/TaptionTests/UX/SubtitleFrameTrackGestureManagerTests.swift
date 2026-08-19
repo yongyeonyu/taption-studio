@@ -4,32 +4,89 @@ import Testing
 
 @MainActor
 struct SubtitleFrameTrackGestureManagerTests {
-    @Test func subtitleOnlyMoveBoundaryClampsToFirstAndLastOrderedSlots() {
+    @Test func longPressMoveReachesFirstAndLastSubtitleSlotsPastOuterSilence() {
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
         let moving = SubtitleSegment(index: 2, start: 3, end: 4, text: "Moving")
         let last = SubtitleSegment(index: 3, start: 5, end: 6, text: "Last")
-        let rows = [first, moving, last]
-        let ranges = SubtitleBoundaryAdjustment.frameRanges(from: rows, fps: 30)
-        let index = SubtitleSegmentMoveBoundaryIndex(
-            rows: rows,
-            frameRanges: ranges,
+        let rows = [
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 0,
+                endFrame: 30,
+                fps: 30,
+                index: 1
+            ),
+            first,
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 60,
+                endFrame: 90,
+                fps: 30,
+                index: 3
+            ),
+            moving,
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 120,
+                endFrame: 150,
+                fps: 30,
+                index: 5
+            ),
+            last,
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 180,
+                endFrame: 300,
+                fps: 30,
+                index: 7
+            ),
+        ]
+        let videoState = VideoPresentationState(
+            currentTime: 3.5,
+            duration: 10,
+            currentFrame: 105,
             totalFrames: 300,
-            excluding: moving.id
+            fps: 30,
+            resolution: .zero,
+            sourceName: "outer-silence-slots.mp4"
         )
 
-        #expect(index.nearestBoundary(
-            to: 0,
-            direction: .left,
-            subtitlesOnly: true
-        ) == 30)
-        #expect(index.nearestBoundary(
-            to: 300,
-            direction: .right,
-            subtitlesOnly: true
-        ) == 180)
+        func committedTarget(
+            targetFrame: Int,
+            translationX: CGFloat
+        ) -> Int? {
+            let manager = SubtitleFrameTrackGestureManager()
+            var committedTarget: Int?
+            manager.configureCallbacks(Self.callbacks(
+                onFinishSubtitleSegmentMove: { _, frame in
+                    committedTarget = frame
+                }
+            ))
+            manager.beginSegmentLongPressMerge(
+                segmentID: moving.id,
+                subtitles: rows,
+                videoState: videoState
+            )
+            _ = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 300
+            )
+            manager.finishSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 300
+            )
+            return committedTarget
+        }
+
+        #expect(committedTarget(targetFrame: 0, translationX: -240) == 30)
+        #expect(committedTarget(targetFrame: 300, translationX: 240) == 180)
     }
 
-    @Test func pinnedWholeMoveReleasePublishesCommittedSubtitleStartLast() {
+    @Test func pinnedWholeMoveReleaseUsesCanonicalCommittedSubtitleStart() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
         let next = SubtitleSegment(index: 2, start: 1, end: 2, text: "Next")
@@ -44,10 +101,16 @@ struct SubtitleFrameTrackGestureManagerTests {
             resolution: .zero,
             sourceName: "move-release.mp4"
         )
-        var committedStart: Int?
+        let canonicalCommittedStart = 18
+        var proposedStart: Int?
         var scrubRequests: [(frame: Int, isFinal: Bool)] = []
         manager.configureCallbacks(Self.callbacks(
-            onFinishSubtitleSegmentMove: { _, frame in committedStart = frame },
+            onFinishSubtitleSegmentMove: { _, frame in
+                proposedStart = frame
+            },
+            committedSubtitleStartFrame: { _, _ in
+                canonicalCommittedStart
+            },
             onScrubToFrame: { frame, isFinal in
                 scrubRequests.append((frame, isFinal))
             }
@@ -74,9 +137,65 @@ struct SubtitleFrameTrackGestureManagerTests {
             totalFrames: 150
         )
 
-        #expect(committedStart == 30)
-        #expect(scrubRequests.last?.frame == committedStart)
+        #expect(proposedStart == 30)
+        #expect(scrubRequests.last?.frame == canonicalCommittedStart)
         #expect(scrubRequests.last?.isFinal == true)
+    }
+
+    @Test func pinnedWholeMoveFailedCommitRestoresOriginalPlayhead() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 1, end: 2, text: "Next")
+        let subtitles = [moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 2.0 / 3.0,
+            duration: 5,
+            currentFrame: 20,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "move-release-failure.mp4"
+        )
+        var scrubRequests: [(frame: Int, isFinal: Bool)] = []
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let probe = LivePresentationProbe()
+        coordinator.register(probe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.configureCallbacks(Self.callbacks(
+            committedSubtitleStartFrame: { _, _ in nil },
+            onScrubToFrame: { frame, isFinal in
+                scrubRequests.append((frame, isFinal))
+            }
+        ))
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState,
+            pinsMidpointToPlayhead: true
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 60,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 150,
+            enableMagnetSnapping: false
+        )
+        manager.finishSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 60,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 150,
+            enableMagnetSnapping: false
+        )
+
+        #expect(scrubRequests.last?.frame == 20)
+        #expect(scrubRequests.last?.isFinal == false)
+        #expect(manager.activeSegmentMoveDragKey == nil)
+        #expect(probe.livePackets.last?.phase == .cancelled)
+        #expect(probe.livePackets.last?.selectedSegmentID == nil)
     }
 
     private final class LivePresentationProbe:
@@ -176,6 +295,7 @@ struct SubtitleFrameTrackGestureManagerTests {
                 #expect(id == moving.id)
                 committedTargets.append(target)
             },
+            committedSubtitleStartFrame: { _, _ in 60 },
             onScrubToFrame: { frame, _ in scrubbedFrames.append(frame) }
         )
 
@@ -197,9 +317,232 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(committedTargets.count == 1)
+        #expect(committedTargets.last == 90)
         #expect(scrubbedFrames.last == 60)
         #expect(manager.subtitleMoveModeSegmentID == nil)
         #expect(manager.activeSegmentMoveDragKey == nil)
+    }
+
+    @Test func subtitleMoveModeReachesUnequalFirstAndLastSlotsExactly() {
+        func committedRealOrder(
+            rows: [SubtitleSegment],
+            currentFrame: Int,
+            direction: SubtitleTransportMoveDirection
+        ) -> [UUID] {
+            let moving = rows[1]
+            let videoState = VideoPresentationState(
+                currentTime: Double(currentFrame) / 30,
+                duration: 8,
+                currentFrame: currentFrame,
+                totalFrames: 240,
+                fps: 30,
+                resolution: .zero,
+                sourceName: "unequal-subtitle-slots.mp4"
+            )
+            let manager = SubtitleFrameTrackGestureManager()
+            var committedRows = rows
+            manager.callbacks = Self.callbacks(
+                onFinishSubtitleSegmentMove: { segmentID, commitFrame in
+                    committedRows = SubtitleBoundaryAdjustment
+                        .finishedWholeSegmentMoveRows(
+                            from: rows,
+                            segmentID: segmentID,
+                            targetStartFrame: commitFrame,
+                            fps: 30,
+                            totalFrames: 240,
+                            enableMagnetSnapping: false
+                        )
+                },
+                committedSubtitleStartFrame: { segmentID, _ in
+                    committedRows.first(where: { $0.id == segmentID }).map {
+                        FrameClockSync.segmentFrameRange(
+                            for: $0,
+                            fps: 30
+                        ).lowerBound
+                    }
+                }
+            )
+
+            #expect(manager.beginSubtitleMoveMode(
+                subtitles: rows,
+                videoState: videoState
+            ))
+            manager.advanceSubtitleMoveMode(
+                direction: direction,
+                subtitles: rows,
+                videoState: videoState
+            )
+            manager.finishSubtitleMoveMode(
+                subtitles: rows,
+                videoState: videoState
+            )
+            #expect(committedRows.contains { $0.id == moving.id })
+            return committedRows.filter { !$0.isGap }.map(\.id)
+        }
+
+        let longFirst = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 5,
+            text: "Long first"
+        )
+        let movingLeft = SubtitleSegment(
+            index: 2,
+            start: 5,
+            end: 6,
+            text: "Moving left"
+        )
+        let leftTail = SubtitleSegment(
+            index: 3,
+            start: 6,
+            end: 7,
+            text: "Tail"
+        )
+        #expect(committedRealOrder(
+            rows: [longFirst, movingLeft, leftTail],
+            currentFrame: 165,
+            direction: .previous
+        ) == [movingLeft.id, longFirst.id, leftTail.id])
+
+        let rightFirst = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "First"
+        )
+        let movingRight = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "Moving right"
+        )
+        let longLast = SubtitleSegment(
+            index: 3,
+            start: 2,
+            end: 7,
+            text: "Long last"
+        )
+        #expect(committedRealOrder(
+            rows: [rightFirst, movingRight, longLast],
+            currentFrame: 45,
+            direction: .next
+        ) == [rightFirst.id, longLast.id, movingRight.id])
+        #expect(committedRealOrder(
+            rows: [rightFirst, movingRight, longLast],
+            currentFrame: 15,
+            direction: .previous
+        ) == [rightFirst.id, movingRight.id, longLast.id])
+        #expect(committedRealOrder(
+            rows: [rightFirst, movingRight, longLast],
+            currentFrame: 90,
+            direction: .next
+        ) == [rightFirst.id, movingRight.id, longLast.id])
+
+        let longMoving = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 5,
+            text: "Long moving"
+        )
+        let shortNeighbor = SubtitleSegment(
+            index: 3,
+            start: 5,
+            end: 6,
+            text: "Short neighbor"
+        )
+        let intermediateTail = SubtitleSegment(
+            index: 4,
+            start: 6,
+            end: 7,
+            text: "Tail"
+        )
+        #expect(committedRealOrder(
+            rows: [rightFirst, longMoving, shortNeighbor, intermediateTail],
+            currentFrame: 90,
+            direction: .next
+        ) == [rightFirst.id, shortNeighbor.id, longMoving.id, intermediateTail.id])
+    }
+
+    @Test func subtitleMoveModeReversesThroughOriginalSlotWithoutDrift() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let previous = SubtitleSegment(index: 2, start: 1, end: 2, text: "Previous")
+        let moving = SubtitleSegment(index: 3, start: 2, end: 5, text: "Moving")
+        let next = SubtitleSegment(index: 4, start: 5, end: 6, text: "Next")
+        let last = SubtitleSegment(index: 5, start: 6, end: 8, text: "Last")
+        let source = [first, previous, moving, next, last]
+        let videoState = VideoPresentationState(
+            currentTime: 3,
+            duration: 9,
+            currentFrame: 90,
+            totalFrames: 270,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "reverse-subtitle-slot.mp4"
+        )
+
+        func committedRows(
+            directions: [SubtitleTransportMoveDirection],
+            expectedIndex: Int
+        ) -> [UUID] {
+            let manager = SubtitleFrameTrackGestureManager()
+            var result = source
+            manager.callbacks = Self.callbacks(
+                onFinishSubtitleSegmentMove: { segmentID, commitFrame in
+                    result = SubtitleBoundaryAdjustment
+                        .finishedWholeSegmentMoveRows(
+                            from: source,
+                            segmentID: segmentID,
+                            targetStartFrame: commitFrame,
+                            fps: 30,
+                            totalFrames: 270,
+                            enableMagnetSnapping: false
+                        )
+                },
+                committedSubtitleStartFrame: { segmentID, _ in
+                    result.first(where: { $0.id == segmentID }).map {
+                        FrameClockSync.segmentFrameRange(
+                            for: $0,
+                            fps: 30
+                        ).lowerBound
+                    }
+                }
+            )
+            #expect(manager.beginSubtitleMoveMode(
+                subtitles: source,
+                videoState: videoState
+            ))
+            for direction in directions {
+                manager.advanceSubtitleMoveMode(
+                    direction: direction,
+                    subtitles: source,
+                    videoState: videoState
+                )
+            }
+            #expect(manager.subtitleMoveModeIndex == expectedIndex)
+            manager.finishSubtitleMoveMode(
+                subtitles: source,
+                videoState: videoState
+            )
+            return result.filter { !$0.isGap }.map(\.id)
+        }
+
+        let originalOrder = source.map(\.id)
+        #expect(committedRows(
+            directions: [.next, .previous],
+            expectedIndex: 2
+        ) == originalOrder)
+        #expect(committedRows(
+            directions: [.previous, .next],
+            expectedIndex: 2
+        ) == originalOrder)
+        #expect(committedRows(
+            directions: [.next, .next, .previous],
+            expectedIndex: 3
+        ) == [first.id, previous.id, next.id, moving.id, last.id])
+        #expect(committedRows(
+            directions: [.previous, .previous, .next],
+            expectedIndex: 1
+        ) == [first.id, moving.id, previous.id, next.id, last.id])
     }
 
     @Test func cancelledSubtitleMoveModeRestoresCanonicalPlayheadWithoutCommit() {
@@ -3408,6 +3751,9 @@ struct SubtitleFrameTrackGestureManagerTests {
         onApplySubtitleSegmentUXCommitPlan: @escaping (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void = { _, _ in },
         onBeginSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
+        committedSubtitleStartFrame: @escaping (UUID, Int) -> Int? = { _, targetStartFrame in
+            targetStartFrame
+        },
         onCancelSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {},
@@ -3423,7 +3769,13 @@ struct SubtitleFrameTrackGestureManagerTests {
             onBeginSubtitleSelectionMove: { _ in },
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
-            onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
+            onFinishSubtitleSegmentMove: { segmentID, targetStartFrame in
+                onFinishSubtitleSegmentMove(segmentID, targetStartFrame)
+                return committedSubtitleStartFrame(
+                    segmentID,
+                    targetStartFrame
+                )
+            },
             onCancelSubtitleSegmentMove: onCancelSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},

@@ -519,7 +519,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
         let probe = CanonicalTransactionProbe(model: model)
 
         model.beginSubtitleSegmentMove(segmentID: entry.id)
-        model.finishSubtitleSegmentMove(
+        let committedStartFrame = model.finishSubtitleSegmentMove(
             segmentID: entry.id,
             targetStartFrame: 40
         )
@@ -536,6 +536,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 of: try #require(model.subtitles.first { $0.id == entry.id })
             ) == 40..<70
         )
+        #expect(committedStartFrame == 40)
         #expect(!model.unsavedSubtitleChanges.isEmpty)
     }
 
@@ -685,7 +686,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
         let probe = CanonicalTransactionProbe(model: model)
 
         model.beginSubtitleSegmentMove(segmentID: entry.id)
-        model.finishSubtitleSegmentMove(
+        let committedStartFrame = model.finishSubtitleSegmentMove(
             segmentID: entry.id,
             targetStartFrame: 0
         )
@@ -698,6 +699,52 @@ struct ContentViewModelSourceSubtitleStructureTests {
             saveRequests: 0
         )
         #expect(model.subtitles == before)
+        #expect(committedStartFrame == 0)
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+    }
+
+    @Test
+    func sourceProjectionFailureRejectsSegmentMoveAndReturnsNoCommittedStart() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let moving = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "이동 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<90, source: 0..<90)],
+            entries: [first, moving]
+        )
+        let before = model.subtitles
+        let overlaysBefore = model.normalizedSourceSubtitleOverlays
+
+        // Preserve the activated source projection while making the current
+        // clip topology unprovable, matching a fail-closed projection commit.
+        model.nleTimelineClips = []
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.beginSubtitleSegmentMove(segmentID: moving.id)
+        let committedStartFrame = model.finishSubtitleSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 0
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 0,
+            undoEntries: 0,
+            saveRequests: 0
+        )
+        #expect(committedStartFrame == nil)
+        #expect(model.subtitles == before)
+        #expect(model.normalizedSourceSubtitleOverlays == overlaysBefore)
         #expect(model.unsavedSubtitleChanges.isEmpty)
     }
 

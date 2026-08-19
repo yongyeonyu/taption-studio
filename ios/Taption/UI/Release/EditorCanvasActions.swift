@@ -49,7 +49,10 @@ protocol TimelineSubtitleEditActionRouting: AnyObject {
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int)
     func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
     func beginSubtitleSegmentMove(segmentID: UUID)
-    func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int)
+    func finishSubtitleSegmentMove(
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> Int?
     func cancelSubtitleSegmentMove(segmentID: UUID)
 }
 
@@ -93,7 +96,7 @@ struct EditorCanvasActions {
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onDeleteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
-    let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let onFinishSubtitleSegmentMove: (UUID, Int) -> Int?
     let onCancelSubtitleSegmentMove: (UUID) -> Void
 
     @MainActor

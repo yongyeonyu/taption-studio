@@ -18,7 +18,7 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
-    let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
+    let onFinishSubtitleSegmentMove: (UUID, Int) -> Int?
     let onCancelSubtitleSegmentMove: (UUID) -> Void
     let onTouchSelectSubtitleSegment: (UUID) -> Void
     let onCancelSubtitleSelectionAction: () -> Void
@@ -367,8 +367,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMovePinnedOriginalPlayheadFrame: Int?
     var subtitleMoveModeSegmentID: UUID?
     var subtitleMoveModeRealSegmentIDs: [UUID] = []
+    var subtitleMoveModeOriginalIndex: Int?
     var subtitleMoveModeIndex: Int?
     var subtitleMoveModeLatestTargetStartFrame: Int?
+    var subtitleMoveModeCommitBoundaryFrame: Int?
+    var subtitleMoveModePreviewDirection:
+        SubtitleSegmentDragPreviewPolicy.MoveCursorDirection?
     var subtitleMoveModeDidPreview = false
     /// Body-origin whole-subtitle movement uses the dedicated reorder visual.
     var activeSegmentMoveVisualKind:

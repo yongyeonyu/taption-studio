@@ -163,8 +163,12 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
         beganSegmentMoveID = segmentID
     }
 
-    func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
+    func finishSubtitleSegmentMove(
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> Int? {
         finishedSegmentMove = (segmentID, targetStartFrame)
+        return targetStartFrame
     }
 
     func cancelSubtitleSegmentMove(segmentID: UUID) {
@@ -308,7 +312,10 @@ struct EditorCanvasActionsTests {
         actions.onFinishSubtitleSelectionMove(selection, 88)
         actions.onDeleteSubtitleSelection(selection)
         actions.onBeginSubtitleSegmentMove(segmentID)
-        actions.onFinishSubtitleSegmentMove(segmentID, 99)
+        let committedStartFrame = actions.onFinishSubtitleSegmentMove(
+            segmentID,
+            99
+        )
         actions.onCancelSubtitleSegmentMove(segmentID)
 
         #expect(router.mergedSelection?.anchorSegmentID == selection.anchorSegmentID)
@@ -321,6 +328,7 @@ struct EditorCanvasActionsTests {
         #expect(router.beganSegmentMoveID == segmentID)
         #expect(router.finishedSegmentMove?.0 == segmentID)
         #expect(router.finishedSegmentMove?.1 == 99)
+        #expect(committedStartFrame == 99)
         #expect(router.cancelledSegmentMoveID == segmentID)
     }
 }

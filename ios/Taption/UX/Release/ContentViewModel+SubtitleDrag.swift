@@ -120,7 +120,11 @@ extension ContentViewModel {
         )
     }
 
-    func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
+    @discardableResult
+    func finishSubtitleSegmentMove(
+        segmentID: UUID,
+        targetStartFrame: Int
+    ) -> Int? {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         let source = subtitleSegmentMoveSource(segmentID: segmentID)
         let canonicalBefore = timelineDragSession?.segmentMove?.canonicalSubtitles
@@ -130,12 +134,15 @@ extension ContentViewModel {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
         )
+        let preservesRealSubtitleSelection = source.first {
+            $0.id == segmentID
+        }?.isGap == false
         timelineDragSession = nil
         // Selection is part of the synchronous committed-presentation packet.
         // Publish the moved stable ID before assigning `subtitles`, otherwise
         // the retained lane and editor can commit the new geometry with no
         // selected/highlighted owner until an unrelated later input.
-        selectedSubtitleID = segmentID
+        selectedSubtitleID = preservesRealSubtitleSelection ? segmentID : nil
         guard rows != source else {
             logAutomation(
                 "subtitle_segment_move_unchanged",
@@ -148,20 +155,26 @@ extension ContentViewModel {
             )
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
-            return
+            return subtitles.first(where: { $0.id == segmentID }).map {
+                FrameClockSync.segmentFrameRange(
+                    for: $0,
+                    fps: videoState.normalizedFPS
+                ).lowerBound
+            }
         }
         guard commitSubtitleDragRows(
             rows,
             before: canonicalBefore,
             rebasesClipTransitionSubtitleAdjustments: true
         ) else {
+            selectedSubtitleID = nil
             flushPendingWhisperProgressiveSnapshotAfterDrag(
                 reason: "segment_move_source_projection_failed"
             )
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(
                 reason: "segment_move_source_projection_failed"
             )
-            return
+            return nil
         }
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         let moved = subtitles.first(where: { $0.id == segmentID })
@@ -187,6 +200,12 @@ extension ContentViewModel {
             reason: "segment_move_finished",
             preservingSegmentIDs: Self.changedSubtitleIDs(before: canonicalBefore, after: rows)
         )
+        return moved.map {
+            FrameClockSync.segmentFrameRange(
+                for: $0,
+                fps: videoState.normalizedFPS
+            ).lowerBound
+        }
     }
 
     func cancelSubtitleSegmentMove(segmentID: UUID) {

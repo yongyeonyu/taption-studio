@@ -3,6 +3,155 @@ import Testing
 
 @MainActor
 struct ContentViewModelDragTransactionTests {
+    @Test func longPressMoveCommitsFirstAndLastRealSlotsAndReturnsCanonicalStart() throws {
+        func makeFixture() -> (
+            model: ContentViewModel,
+            first: SubtitleSegment,
+            moving: SubtitleSegment,
+            last: SubtitleSegment
+        ) {
+            let model = ContentViewModel(previewMode: false)
+            let first = SubtitleSegment(
+                index: 1,
+                start: 1,
+                end: 2,
+                text: "First"
+            )
+            let moving = SubtitleSegment(
+                index: 2,
+                start: 3,
+                end: 4,
+                text: "Moving"
+            )
+            let last = SubtitleSegment(
+                index: 3,
+                start: 5,
+                end: 6,
+                text: "Last"
+            )
+            model.videoState = VideoPresentationState(
+                currentTime: 3.5,
+                duration: 10,
+                currentFrame: 105,
+                totalFrames: 300,
+                fps: 30,
+                resolution: .zero,
+                sourceName: "committed-outer-slots.mp4"
+            )
+            model.subtitles = [first, moving, last]
+            return (model, first, moving, last)
+        }
+
+        func move(
+            _ fixture: (
+                model: ContentViewModel,
+                first: SubtitleSegment,
+                moving: SubtitleSegment,
+                last: SubtitleSegment
+            ),
+            targetFrame: Int,
+            translationX: CGFloat
+        ) -> [Int] {
+            let rows = fixture.model.timelineSubtitles
+            let manager = SubtitleFrameTrackGestureManager()
+            var scrubbedFrames: [Int] = []
+            manager.configureCallbacks(SubtitleFrameTrackGestureCallbacks(
+                onCancelSubtitleSelectionMove: {},
+                onBeginSubtitleBoundaryDrag: { _, _, _ in },
+                onFinishSubtitleBoundaryDrag: { _, _, _, _ in },
+                onCancelSubtitleBoundaryDrag: {},
+                onRequestSubtitleMergeProposal: { _ in },
+                onApplySubtitleSegmentUXCommitPlan: { _, _ in },
+                onBeginSubtitleSelectionMove: { _ in },
+                onFinishSubtitleSelectionMove: { _, _ in },
+                onBeginSubtitleSegmentMove: { segmentID in
+                    fixture.model.beginSubtitleSegmentMove(segmentID: segmentID)
+                },
+                onFinishSubtitleSegmentMove: { segmentID, commitFrame in
+                    fixture.model.finishSubtitleSegmentMove(
+                        segmentID: segmentID,
+                        targetStartFrame: commitFrame
+                    )
+                },
+                onCancelSubtitleSegmentMove: { segmentID in
+                    fixture.model.cancelSubtitleSegmentMove(
+                        segmentID: segmentID
+                    )
+                },
+                onTouchSelectSubtitleSegment: { _ in },
+                onCancelSubtitleSelectionAction: {},
+                onUserNavigationStarted: {},
+                onScrubToFrame: { frame, _ in
+                    scrubbedFrames.append(frame)
+                }
+            ))
+            manager.beginSegmentLongPressMerge(
+                segmentID: fixture.moving.id,
+                subtitles: rows,
+                videoState: fixture.model.videoState
+            )
+            _ = manager.updateSegmentLongPressMerge(
+                segmentID: fixture.moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: fixture.model.videoState,
+                totalFrames: 300
+            )
+            manager.finishSegmentLongPressMerge(
+                segmentID: fixture.moving.id,
+                translationX: translationX,
+                targetFrame: targetFrame,
+                subtitles: rows,
+                videoState: fixture.model.videoState,
+                totalFrames: 300
+            )
+            return scrubbedFrames
+        }
+
+        let firstFixture = makeFixture()
+        let firstScrubs = move(
+            firstFixture,
+            targetFrame: 0,
+            translationX: -240
+        )
+        #expect(firstFixture.model.subtitles.filter { !$0.isGap }.map(\.id) == [
+            firstFixture.moving.id,
+            firstFixture.first.id,
+            firstFixture.last.id,
+        ])
+        let firstCommitted = try #require(
+            firstFixture.model.subtitles.first {
+                $0.id == firstFixture.moving.id
+            }
+        )
+        #expect(firstScrubs.last == FrameClockSync.segmentFrameRange(
+            for: firstCommitted,
+            fps: 30
+        ).lowerBound)
+
+        let lastFixture = makeFixture()
+        let lastScrubs = move(
+            lastFixture,
+            targetFrame: 300,
+            translationX: 240
+        )
+        #expect(lastFixture.model.subtitles.filter { !$0.isGap }.map(\.id) == [
+            lastFixture.first.id,
+            lastFixture.last.id,
+            lastFixture.moving.id,
+        ])
+        let lastCommitted = try #require(
+            lastFixture.model.subtitles.first {
+                $0.id == lastFixture.moving.id
+            }
+        )
+        #expect(lastScrubs.last == FrameClockSync.segmentFrameRange(
+            for: lastCommitted,
+            fps: 30
+        ).lowerBound)
+    }
+
     @Test func boundaryDragKeepsDocumentStableUntilReleaseAndCommitsOneUndoStep() {
         let model = ContentViewModel(previewMode: false)
         let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
@@ -65,7 +214,7 @@ struct ContentViewModelDragTransactionTests {
         #expect(FrameClockSync.segmentFrameRange(for: moved, fps: 30).lowerBound == 30)
         #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
         #expect(model.canUndoSubtitleEdit == true)
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == current.id)
 
         model.undoSubtitleEdit()
         #expect(model.subtitles == [previous, current, next])
