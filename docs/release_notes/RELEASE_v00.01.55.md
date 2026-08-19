@@ -42,5 +42,11 @@
   failures. A clean baseline at the pre-change main SHA executed `6,793` tests
   with `36` failures; identifier-set comparison found no changed-tree-only
   failure. These remain separate from the changed-owner passing gates above.
-- Signed archive, App Store Connect upload/processing and physical iPad
-  interaction remain pending release gates.
+- Source commit `913f8142f7c1a9b61d4bab5600969f5712501c08` was pushed to
+  `upstream/main` before release packaging. The signed archive and App Store
+  distribution IPA both report `00.01.55 (156)`; the IPA SHA-256 is
+  `503e6005bde7567867acf892cf0e309a37cc75ddfa769cf57b1743dd9330c293`.
+- App Store Connect accepted and validated the internal TestFlight build with
+  delivery UUID `41cec059-8116-4568-aabc-483fe5f94a79` (`BUILD-STATUS: VALID`,
+  `IMPORT-STATUS: VALID`, `PROCESSINGSTATE: VALID`). Physical iPad interaction
+  and separate tester-visibility confirmation remain pending release gates.
