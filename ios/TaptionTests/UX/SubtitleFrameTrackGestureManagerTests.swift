@@ -4,6 +4,81 @@ import Testing
 
 @MainActor
 struct SubtitleFrameTrackGestureManagerTests {
+    @Test func subtitleOnlyMoveBoundaryClampsToFirstAndLastOrderedSlots() {
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let moving = SubtitleSegment(index: 2, start: 3, end: 4, text: "Moving")
+        let last = SubtitleSegment(index: 3, start: 5, end: 6, text: "Last")
+        let rows = [first, moving, last]
+        let ranges = SubtitleBoundaryAdjustment.frameRanges(from: rows, fps: 30)
+        let index = SubtitleSegmentMoveBoundaryIndex(
+            rows: rows,
+            frameRanges: ranges,
+            totalFrames: 300,
+            excluding: moving.id
+        )
+
+        #expect(index.nearestBoundary(
+            to: 0,
+            direction: .left,
+            subtitlesOnly: true
+        ) == 30)
+        #expect(index.nearestBoundary(
+            to: 300,
+            direction: .right,
+            subtitlesOnly: true
+        ) == 180)
+    }
+
+    @Test func pinnedWholeMoveReleasePublishesCommittedSubtitleStartLast() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let moving = SubtitleSegment(index: 1, start: 0, end: 1, text: "Moving")
+        let next = SubtitleSegment(index: 2, start: 1, end: 2, text: "Next")
+        let tail = SubtitleSegment(index: 3, start: 2, end: 3, text: "Tail")
+        let subtitles = [moving, next, tail]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 15,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "move-release.mp4"
+        )
+        var committedStart: Int?
+        var scrubRequests: [(frame: Int, isFinal: Bool)] = []
+        manager.configureCallbacks(Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, frame in committedStart = frame },
+            onScrubToFrame: { frame, isFinal in
+                scrubRequests.append((frame, isFinal))
+            }
+        ))
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState,
+            pinsMidpointToPlayhead: true
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 31,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 150
+        )
+        manager.finishSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 31,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 150
+        )
+
+        #expect(committedStart == 30)
+        #expect(scrubRequests.last?.frame == committedStart)
+        #expect(scrubRequests.last?.isFinal == true)
+    }
+
     private final class LivePresentationProbe:
         SubtitleTimelineCommittedPresentationConsumer {
         private(set) var phases: [SubtitleTimelineLivePresentationPacket.Phase]
@@ -122,7 +197,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(committedTargets.count == 1)
-        #expect(scrubbedFrames.last == 75)
+        #expect(scrubbedFrames.last == 60)
         #expect(manager.subtitleMoveModeSegmentID == nil)
         #expect(manager.activeSegmentMoveDragKey == nil)
     }

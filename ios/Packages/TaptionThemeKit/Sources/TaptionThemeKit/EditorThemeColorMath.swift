@@ -329,6 +329,38 @@ public enum EditorThemeSemanticColors {
         globalCanvasSubtitleAccent(usesLightAppearance: usesLightAppearance)
     }
 
+    /// A deliberately dark navy state shared by both special transport keys.
+    /// It stays blue in every theme instead of inheriting an arbitrary accent.
+    public static func subtitleMoveModeControlFill(
+        usesLightAppearance: Bool
+    ) -> EditorThemeColorMath.QuantizedColor {
+        usesLightAppearance
+            ? color(11, 47, 91)
+            : color(8, 34, 66)
+    }
+
+    public static func subtitleMoveModeControlInk(
+        usesLightAppearance _: Bool
+    ) -> EditorThemeColorMath.QuantizedColor {
+        color(255, 255, 255)
+    }
+
+    public static func subtitleMoveModeEditorBackground(
+        usesLightAppearance: Bool
+    ) -> EditorThemeColorMath.QuantizedColor {
+        usesLightAppearance
+            ? color(226, 237, 250)
+            : color(13, 27, 42)
+    }
+
+    public static func subtitleMoveModeEditorRowFill(
+        usesLightAppearance: Bool
+    ) -> EditorThemeColorMath.QuantizedColor {
+        usesLightAppearance
+            ? color(36, 91, 154, alpha: 180)
+            : color(61, 133, 204, alpha: 240)
+    }
+
     public static func selectedGapFill(
         usesLightAppearance: Bool
     ) -> EditorThemeColorMath.QuantizedColor {

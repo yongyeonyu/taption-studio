@@ -86,8 +86,8 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     let id: UUID
     let rowHeight: CGFloat
     let drawsSelectionChrome: Bool
-    let panelBackgroundColor: UIColor
-    let rowOverlayColor: UIColor?
+    var panelBackgroundColor: UIColor
+    var rowOverlayColor: UIColor?
     let selectionAppearance: SubtitleEditorScrubTranscriptSelectionAppearance
     let unselectedOverlapStrokeColor: UIColor?
     let startTimeText: String?
@@ -136,6 +136,10 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     let subtitles: [SubtitleSegment]
     let layoutKey: SubtitleEditorScrubTranscriptLayoutKey
     let panelBackground: UIColor
+    let moveModePanelBackground: UIColor
+    let moveModeRowFill: UIColor
+    let committedPresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator
     let promotionState: SubtitleEditorScrubTranscriptPromotionState
     /// Mirror source: the shipping list's scroll driver. Promoted surfaces
     /// register on it so at-rest scrolling moves both surfaces in one turn.
@@ -158,6 +162,11 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
             panelBackground: panelBackground,
             rowPresentation: rowPresentation
         )
+        view.configureMoveModeColors(
+            panelBackground: moveModePanelBackground,
+            rowFill: moveModeRowFill
+        )
+        view.setSubtitlePresentationCoordinator(committedPresentationCoordinator)
         view.configurePromotion(promotionState, scrollDriver: scrollDriver)
         return view
     }
@@ -181,8 +190,20 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
                 panelBackground: panelBackground,
                 rowPresentation: rowPresentation
             )
+            view.configureMoveModeColors(
+                panelBackground: moveModePanelBackground,
+                rowFill: moveModeRowFill
+            )
+            view.setSubtitlePresentationCoordinator(committedPresentationCoordinator)
             view.configurePromotion(promotionState, scrollDriver: scrollDriver)
         }
+    }
+
+    static func dismantleUIView(
+        _ view: SubtitleEditorScrubTranscriptHostView,
+        coordinator _: ()
+    ) {
+        view.setSubtitlePresentationCoordinator(nil)
     }
 }
 
@@ -1050,7 +1071,8 @@ private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
 final class SubtitleEditorScrubTranscriptHostView:
     UIView,
     UICollectionViewDataSource,
-    UICollectionViewDelegateFlowLayout {
+    UICollectionViewDelegateFlowLayout,
+    SubtitleTimelineCommittedPresentationConsumer {
     private static let reuseIdentifier = "SubtitleEditorScrubTranscriptCell"
 
     private let flowLayout: UICollectionViewFlowLayout
@@ -1059,6 +1081,17 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var sourceName = ""
     private var presentations:
         [SubtitleEditorScrubTranscriptRowPresentation] = []
+    private var canonicalSubtitles: [SubtitleSegment] = []
+    private var canonicalPresentations:
+        [SubtitleEditorScrubTranscriptRowPresentation] = []
+    private var canonicalPanelBackground: UIColor = .clear
+    private var moveModePanelBackground: UIColor = .clear
+    private var moveModeRowFill: UIColor = .clear
+    private weak var subtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator?
+    private var subtitlePresentationIsActive = true
+    private var lastLivePresentationGeneration: UInt64 = 0
+    private var isWholeSegmentMovePresentationActive = false
     private var rowHeights: [CGFloat] = []
     private var rowMidpointOffsets: [CGFloat] = []
     private var rowHeightSum: CGFloat = 0
@@ -1134,6 +1167,20 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var renderedSubtitleIDsForTesting: [UUID] {
         presentations.map(\.id)
+    }
+
+    var backgroundColorForTesting: UIColor? {
+        backgroundColor
+    }
+
+    func startTimeTextForTesting(id: UUID) -> String? {
+        guard let index = indexByID[id] else { return nil }
+        return presentations[index].startTimeText
+    }
+
+    func rowOverlayColorForTesting(id: UUID) -> UIColor? {
+        guard let index = indexByID[id] else { return nil }
+        return presentations[index].rowOverlayColor
     }
 
     var isPlaybackDriveActiveForTesting: Bool {
@@ -1256,8 +1303,11 @@ final class SubtitleEditorScrubTranscriptHostView:
         let layoutChanged = self.layoutKey != layoutKey
         self.sourceName = sourceName
         rowPresentationProvider = rowPresentation
-        backgroundColor = panelBackground
-        collectionView.backgroundColor = panelBackground
+        canonicalPanelBackground = panelBackground
+        if !isWholeSegmentMovePresentationActive {
+            backgroundColor = panelBackground
+            collectionView.backgroundColor = panelBackground
+        }
 
         if sourceChanged || layoutChanged {
             pendingHandoffHide?.cancel()
@@ -1278,21 +1328,54 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
     }
 
+    func configureMoveModeColors(
+        panelBackground: UIColor,
+        rowFill: UIColor
+    ) {
+        moveModePanelBackground = panelBackground
+        moveModeRowFill = rowFill
+    }
+
+    func setSubtitlePresentationCoordinator(
+        _ coordinator: SubtitleTimelineCommittedPresentationCoordinator?
+    ) {
+        guard subtitlePresentationCoordinator !== coordinator else { return }
+        subtitlePresentationCoordinator?.unregister(self)
+        subtitlePresentationCoordinator = coordinator
+        coordinator?.register(self)
+    }
+
     private func installFullPresentations(
         subtitles: [SubtitleSegment],
         recordsStaticRebuild: Bool
     ) {
         guard let rowPresentationProvider else { return }
-        let preservedOffset = collectionView.contentOffset.y
         if recordsStaticRebuild {
             packetRebuildCount += 1
             Self.staticSurfaceLedger.recordRebuild(role: "subtitle_editor")
         }
-        presentations = subtitles.map { subtitle in
+        let builtPresentations = subtitles.map { subtitle in
             var presentation = rowPresentationProvider(subtitle)
             presentation.isGap = subtitle.isGap
             return presentation
         }
+        canonicalSubtitles = subtitles
+        canonicalPresentations = builtPresentations
+        isWholeSegmentMovePresentationActive = false
+        installPresentationRows(
+            builtPresentations,
+            panelBackground: canonicalPanelBackground,
+            focusedID: nil
+        )
+    }
+
+    private func installPresentationRows(
+        _ nextPresentations: [SubtitleEditorScrubTranscriptRowPresentation],
+        panelBackground: UIColor,
+        focusedID: UUID?
+    ) {
+        let preservedOffset = collectionView.contentOffset.y
+        presentations = nextPresentations
         rowHeights = presentations.map { max(1, $0.rowHeight) }
         var accumulatedHeight: CGFloat = 0
         rowMidpointOffsets = rowHeights.map { rowHeight in
@@ -1306,7 +1389,9 @@ final class SubtitleEditorScrubTranscriptHostView:
                 ($0.element.id, $0.offset)
             }
         )
-        activeSubtitleID = nil
+        activeSubtitleID = focusedID
+        backgroundColor = panelBackground
+        collectionView.backgroundColor = panelBackground
         UIView.performWithoutAnimation {
             collectionView.reloadData()
             flowLayout.invalidateLayout()
@@ -1320,7 +1405,168 @@ final class SubtitleEditorScrubTranscriptHostView:
                 animated: false
             )
         }
+        updateVisibleFocusChrome(previousIndex: nil, nextIndex: focusedID.flatMap { indexByID[$0] })
+        updateExposureMask()
         setNeedsLayout()
+    }
+
+    var subtitlePresentationConsumerDiagnosticRole: String {
+        "subtitle_editor_transcript_host"
+    }
+
+    func setSubtitlePresentationActive(_ isActive: Bool) {
+        subtitlePresentationIsActive = isActive
+    }
+
+    func applyCommittedSubtitlePresentation(
+        _ packet: SubtitleTimelineCommittedPresentationPacket
+    ) -> SubtitleTimelineCommittedPresentationReceipt {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        guard subtitlePresentationIsActive,
+              let rowPresentationProvider else {
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: false,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: collectionView.visibleCells.count
+            )
+        }
+        let snapshotByID = Dictionary(
+            uniqueKeysWithValues: packet.snapshot.segments.map { ($0.id, $0) }
+        )
+        let orderByID = Dictionary(
+            uniqueKeysWithValues: packet.snapshot.segments.enumerated().map {
+                ($0.element.id, $0.offset)
+            }
+        )
+        let fps = FrameClockSync.normalizeFPS(packet.snapshot.fps)
+        let nextSubtitles = canonicalSubtitles.compactMap { segment -> SubtitleSegment? in
+            guard let snapshot = snapshotByID[segment.id] else { return nil }
+            return segment.relocatingForClipReorder(
+                id: segment.id,
+                index: segment.index,
+                start: SubtitleTimeEditing.signedTime(for: snapshot.startFrame, fps: fps),
+                end: SubtitleTimeEditing.signedTime(for: snapshot.endFrame, fps: fps)
+            )
+        }.sorted { lhs, rhs in
+            (orderByID[lhs.id] ?? Int.max) < (orderByID[rhs.id] ?? Int.max)
+        }
+        let nextPresentations = nextSubtitles.map { subtitle in
+            var presentation = rowPresentationProvider(subtitle)
+            presentation.isGap = subtitle.isGap
+            presentation.panelBackgroundColor = canonicalPanelBackground
+            return presentation
+        }
+        canonicalSubtitles = nextSubtitles
+        canonicalPresentations = nextPresentations
+        lastLivePresentationGeneration = 0
+        isWholeSegmentMovePresentationActive = false
+        installPresentationRows(
+            nextPresentations,
+            panelBackground: canonicalPanelBackground,
+            focusedID: packet.selectedSegmentID
+        )
+        return SubtitleTimelineCommittedPresentationReceipt(
+            applied: true,
+            revision: packet.revision,
+            elapsedMilliseconds: max(
+                0,
+                ProcessInfo.processInfo.systemUptime - startedAt
+            ) * 1_000,
+            visibleNodeCount: collectionView.visibleCells.count
+        )
+    }
+
+    func applyLiveSubtitlePresentation(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) -> SubtitleTimelineLivePresentationReceipt {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        guard subtitlePresentationIsActive,
+              packet.generation >= lastLivePresentationGeneration else {
+            return SubtitleTimelineLivePresentationReceipt(
+                applied: false,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: collectionView.visibleCells.count
+            )
+        }
+        lastLivePresentationGeneration = packet.generation
+        if packet.phase == .cancelled {
+            isWholeSegmentMovePresentationActive = false
+            installPresentationRows(
+                canonicalPresentations,
+                panelBackground: canonicalPanelBackground,
+                focusedID: packet.selectedSegmentID
+            )
+        } else if packet.visualKind.isWholeSegmentMove {
+            isWholeSegmentMovePresentationActive = true
+            applyWholeSegmentMovePresentation(packet)
+        }
+        return SubtitleTimelineLivePresentationReceipt(
+            applied: true,
+            generation: packet.generation,
+            elapsedMilliseconds: max(
+                0,
+                ProcessInfo.processInfo.systemUptime - startedAt
+            ) * 1_000,
+            visibleNodeCount: collectionView.visibleCells.count
+        )
+    }
+
+    private func applyWholeSegmentMovePresentation(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) {
+        guard let rowPresentationProvider else { return }
+        let fps = FrameClockSync.normalizeFPS(
+            layoutKey?.visualState.timelineMarkersFPS ?? FrameClockSync.defaultFPS
+        )
+        let movedSubtitles = canonicalSubtitles.map { segment in
+            guard let range = packet.frameRanges[segment.id] else { return segment }
+            return segment.relocatingForClipReorder(
+                id: segment.id,
+                index: segment.index,
+                start: SubtitleTimeEditing.signedTime(for: range.startFrame, fps: fps),
+                end: SubtitleTimeEditing.signedTime(for: range.endFrame, fps: fps)
+            )
+        }.sorted { lhs, rhs in
+            let lhsRange = FrameClockSync.segmentFrameRange(for: lhs, fps: fps)
+            let rhsRange = FrameClockSync.segmentFrameRange(for: rhs, fps: fps)
+            if lhsRange.lowerBound != rhsRange.lowerBound {
+                return lhsRange.lowerBound < rhsRange.lowerBound
+            }
+            if lhsRange.upperBound != rhsRange.upperBound {
+                return lhsRange.upperBound < rhsRange.upperBound
+            }
+            return lhs.index < rhs.index
+        }
+        let canonicalByID = Dictionary(
+            uniqueKeysWithValues: canonicalPresentations.map { ($0.id, $0) }
+        )
+        let highlightedIDs = packet.wholeSegmentMoveReplacementSegmentIDs
+            .union(packet.frameRanges.keys)
+            .union(packet.selectedSegmentID.map { [$0] } ?? [])
+        let livePresentations = movedSubtitles.compactMap { subtitle ->
+            SubtitleEditorScrubTranscriptRowPresentation? in
+            var presentation: SubtitleEditorScrubTranscriptRowPresentation
+            if packet.frameRanges[subtitle.id] != nil {
+                presentation = rowPresentationProvider(subtitle)
+                presentation.isGap = subtitle.isGap
+            } else if let canonical = canonicalByID[subtitle.id] {
+                presentation = canonical
+            } else {
+                return nil
+            }
+            presentation.panelBackgroundColor = moveModePanelBackground
+            presentation.rowOverlayColor = highlightedIDs.contains(subtitle.id)
+                ? moveModeRowFill
+                : nil
+            return presentation
+        }
+        installPresentationRows(
+            livePresentations,
+            panelBackground: moveModePanelBackground,
+            focusedID: packet.selectedSegmentID
+        )
     }
 
     /// Equality-guarded promotion update: at rest this is comparisons only.

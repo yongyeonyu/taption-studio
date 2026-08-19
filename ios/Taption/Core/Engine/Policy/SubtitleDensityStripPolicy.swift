@@ -90,11 +90,16 @@ nonisolated enum SubtitleDensityStripPolicy {
 
     /// Everything the strip texture is a function of. Zoom (content width), pan
     /// (content offset) and the project frame are deliberately absent: they move
-    /// the strip, they never redraw it. This is the same rebuild-vs-placement
+    /// the strip, they never redraw it. A transient generation participates only
+    /// while clip reorder supplies different frame occupancy without changing
+    /// the canonical document version. This is the same rebuild-vs-placement
     /// split `SegmentTimelineStaticSurfaceRebuildPolicy` applies to the subtitle
     /// track, expressed as a key the ledger can count.
     nonisolated struct TextureKey: Hashable, Sendable {
         let documentVersion: UInt64
+        /// Zero for canonical document pixels; otherwise the applied transient
+        /// presentation generation whose frame runs produced this texture.
+        let presentationGeneration: UInt64
         let bandFrameSpan: Int
         let totalFrames: Int
         let shadeCount: Int
@@ -102,12 +107,14 @@ nonisolated enum SubtitleDensityStripPolicy {
 
         init(
             documentVersion: UInt64,
+            presentationGeneration: UInt64 = 0,
             bandFrameSpan: Int,
             totalFrames: Int,
             shadeCount: Int = SubtitleDensityStripPolicy.densityShadeCount,
             colorIdentity: String
         ) {
             self.documentVersion = documentVersion
+            self.presentationGeneration = presentationGeneration
             self.bandFrameSpan = bandFrameSpan
             self.totalFrames = totalFrames
             self.shadeCount = shadeCount

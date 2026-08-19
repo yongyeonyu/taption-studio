@@ -414,6 +414,10 @@ extension SubtitleFrameTrackGestureManager {
         fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
         AutomationLogger.shared.log("subtitle_segment_move_release_resolved", fields: fields)
         callbacks?.onFinishSubtitleSegmentMove(segmentID, resolution.commitTargetStartFrame)
+        publishPinnedSegmentStart(
+            segmentID: segmentID,
+            ranges: resolution.movedFrameRanges
+        )
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -643,7 +647,8 @@ extension SubtitleFrameTrackGestureManager {
         return boundaryIndex.nearestBoundary(
             to: rawCursorFrame,
             direction: direction,
-            subtitlesOnly: true
+            subtitlesOnly: true,
+            clampOutsideCandidates: false
         )
     }
 
@@ -948,6 +953,18 @@ extension SubtitleFrameTrackGestureManager {
             (range.startFrame + range.endFrame) / 2,
             false
         )
+    }
+
+    /// Preview keeps the moved body centered under the fixed playhead. Once the
+    /// document commit returns synchronously, release transfers the playhead to
+    /// the moved subtitle's exact start frame as the final navigation truth.
+    private func publishPinnedSegmentStart(
+        segmentID: UUID,
+        ranges: [UUID: SubtitleBoundaryFrameRange]
+    ) {
+        guard segmentMovePinsMidpointToPlayhead,
+              let range = ranges[segmentID] else { return }
+        callbacks?.onScrubToFrame(range.startFrame, true)
     }
 
     func beginSelectionMove(
@@ -1869,7 +1886,8 @@ struct SubtitleSegmentMoveBoundaryIndex {
     func nearestBoundary(
         to rawFrame: Int,
         direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection,
-        subtitlesOnly: Bool
+        subtitlesOnly: Bool,
+        clampOutsideCandidates: Bool = true
     ) -> Int {
         let candidates = subtitlesOnly ? subtitleBoundaries : boundaries
         let frame = FrameClockSync.clampedFrame(
@@ -1884,10 +1902,16 @@ struct SubtitleSegmentMoveBoundaryIndex {
         }
         switch direction {
         case .left:
-            guard insertion > 0 else { return frame }
+            guard insertion > 0 else {
+                return clampOutsideCandidates ? candidates[0].frame : frame
+            }
             return candidates[min(insertion - 1, candidates.count - 1)].frame
         case .right:
-            guard insertion < candidates.count else { return frame }
+            guard insertion < candidates.count else {
+                return clampOutsideCandidates
+                    ? candidates[candidates.count - 1].frame
+                    : frame
+            }
             return candidates[insertion].frame
         case .none:
             let rightIndex = min(insertion, candidates.count - 1)

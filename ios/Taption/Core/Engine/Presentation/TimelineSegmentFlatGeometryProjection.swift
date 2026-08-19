@@ -199,6 +199,105 @@ nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
         }
     }
 
+    /// Binary-searches live temporal order without permuting the canonical POD
+    /// columns. `rowOffsets` must be a validated permutation of `0..<count`
+    /// whose referenced frame starts are nondecreasing.
+    func visiblePresentationPositionRange(
+        rowOffsets: [Int],
+        prefixMaximumEndFrames: [Int],
+        frameRange: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        guard !rowOffsets.isEmpty,
+              rowOffsets.count == count,
+              prefixMaximumEndFrames.count == count else {
+            return nil
+        }
+        let lowerFrame = min(frameRange.lowerBound, frameRange.upperBound)
+        let upperFrame = max(frameRange.lowerBound, frameRange.upperBound)
+
+        @inline(__always)
+        func normalizedStartFrame(at position: Int) -> Int? {
+            guard rowOffsets.indices.contains(position) else { return nil }
+            let rowOffset = rowOffsets[position]
+            guard startFrames.indices.contains(rowOffset),
+                  endFrames.indices.contains(rowOffset) else {
+                return nil
+            }
+            return min(Int(startFrames[rowOffset]), Int(endFrames[rowOffset]))
+        }
+
+        // First position whose prefix contains any interval ending at or after
+        // the lower frame. Unlike a backward neighbor walk, this cannot miss a
+        // long interval separated from the viewport by shorter expired rows.
+        var low = 0
+        var high = prefixMaximumEndFrames.count
+        while low < high {
+            let middle = (low + high) / 2
+            if prefixMaximumEndFrames[middle] >= lowerFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        let startPosition = low
+        guard startPosition < rowOffsets.count else { return nil }
+
+        low = startPosition
+        high = rowOffsets.count
+        while low < high {
+            let middle = (low + high) / 2
+            guard let startFrame = normalizedStartFrame(at: middle) else {
+                return nil
+            }
+            if startFrame > upperFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        let endPosition = min(rowOffsets.count - 1, low - 1)
+        guard endPosition >= startPosition else { return nil }
+        return startPosition...endPosition
+    }
+
+    /// Projects a live-order position window into the canonical backing
+    /// columns. This remains O(visible) and allocates no reordered geometry.
+    mutating func project(
+        rowOffsets: [Int],
+        positions requestedPositions: ClosedRange<Int>?,
+        using projection: TimelineSegmentVectorSurfacePlan.Projection
+    ) {
+        let count = startFrames.count
+        guard count > 0,
+              rowOffsets.count == count,
+              let requestedPositions else {
+            return
+        }
+        if minX.count != count { minX = [CGFloat](repeating: 0, count: count) }
+        if maxX.count != count { maxX = [CGFloat](repeating: 0, count: count) }
+        let lowerBound = max(0, requestedPositions.lowerBound)
+        let upperBound = min(rowOffsets.count - 1, requestedPositions.upperBound)
+        guard lowerBound <= upperBound else { return }
+        startFrames.withUnsafeBufferPointer { starts in
+            endFrames.withUnsafeBufferPointer { ends in
+                minX.withUnsafeMutableBufferPointer { lefts in
+                    maxX.withUnsafeMutableBufferPointer { rights in
+                        for position in lowerBound...upperBound {
+                            let index = rowOffsets[position]
+                            guard index >= 0, index < count else { continue }
+                            let edges = projection.edgeX(
+                                startFrame: Int(starts[index]),
+                                endFrame: Int(ends[index])
+                            )
+                            lefts[index] = edges.minimumX
+                            rights[index] = edges.maximumX
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Geometry of one already-projected segment, in the exact shape the
     /// retained node applies.
     func geometry(

@@ -1263,7 +1263,10 @@ extension ContentViewModelTests {
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
-        #expect(model.subtitles.map(\.text) == ["second source", "first source"])
+        #expect(model.subtitles.map(\.text) == ["first source", "second source"])
+        #expect(model.nleClipReorderPendingSubtitles?.map(\.text) == [
+            "second source", "first source"
+        ])
         #expect(model.latestSourceSubtitleProjection == projectionBeforePreview)
 
         #expect(model.confirmNLEClipReorder(from: snapshot))

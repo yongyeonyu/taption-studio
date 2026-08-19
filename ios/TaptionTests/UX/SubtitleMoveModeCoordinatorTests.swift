@@ -3,6 +3,34 @@ import Testing
 
 @MainActor
 struct SubtitleMoveModeCoordinatorTests {
+    @Test func trackpadFinishCommitsWhileModeIsStillActiveAndConsumesOnlyOnce() {
+        let coordinator = SubtitleMoveModeCoordinator()
+        var activeDuringFinish = false
+        var finishCount = 0
+        coordinator.update(actions: SubtitleMoveModeActionSet(
+            begin: { true },
+            advance: { _ in },
+            finish: {
+                activeDuringFinish = coordinator.isActive
+                finishCount += 1
+            },
+            cancel: {}
+        ))
+        let previous = SubtitleMoveModePressID()
+        let next = SubtitleMoveModePressID()
+        coordinator.pressBegan(.previous, pressID: previous)
+        coordinator.pressBegan(.next, pressID: next)
+        _ = coordinator.pressEnded(.previous, pressID: previous)
+        _ = coordinator.pressEnded(.next, pressID: next)
+
+        #expect(coordinator.finishIfActive())
+        #expect(activeDuringFinish)
+        #expect(finishCount == 1)
+        #expect(!coordinator.isActive)
+        #expect(!coordinator.finishIfActive())
+        #expect(finishCount == 1)
+    }
+
     @Test func repeatScheduleAcceleratesAfterOneSecond() {
         #expect(SubtitleMoveModeRepeatSchedule.firstDelayNanoseconds == 500_000_000)
         #expect(

@@ -236,6 +236,7 @@ struct TrackpadSpecialTouchAreaView: View {
     let isEnabled: Bool
     let isEditingText: Bool
     var subtitleMoveModeActions: SubtitleMoveModeActionSet? = nil
+    @ObservedObject var subtitleMoveModeCoordinator: SubtitleMoveModeCoordinator
     let onTogglePlayback: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onTabTiming: () -> Void
@@ -267,7 +268,6 @@ struct TrackpadSpecialTouchAreaView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
-    @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
 
     private var accentColor: Color {
         editorInterfaceSettings.palette.controlAccentB
@@ -693,7 +693,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 subtitleMoveModeIsActive
-                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                    ? editorInterfaceSettings.palette.subtitleMoveModeControlFill
                     : backgroundFill
             )
             .overlay(
@@ -756,7 +756,9 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             return editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.42)
         }
         if subtitleMoveModeIsActive || isPressActive {
-            return accentColor
+            return subtitleMoveModeIsActive
+                ? editorInterfaceSettings.palette.subtitleMoveModeControlInk
+                : accentColor
         }
         return iconColorOverride ?? editorInterfaceSettings.palette.controlIslandPrimaryText
     }

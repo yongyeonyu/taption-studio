@@ -105,17 +105,31 @@
   waveform sample after the real source-audio end must remain explicit zero in
   the generated black tail at every zoom level.
 
-# Center-locked subtitle move interactions
+# Build 154 editor interaction physical gate
 
-- [ ] `SY8K3M7Q2R` Current source orders the pinned midpoint scrub as an
-  unfinished preview before the move commit and clears selection before the
-  committed presentation packet is built. This can leave moved geometry,
-  playhead-active ID and retained highlight on different revisions. Correlate
-  one physical interaction ID across preview, terminal release, document commit
-  and retained publication to confirm the first divergent revision.
-- [ ] `DI8S4N2Q7M` Current source lets a dissolve edit restore stored
-  pre-move `originalSubtitleTimings` because subtitle-move commit neither rebases
-  nor invalidates `nleClipTransitionSubtitleAdjustmentByPair`. Reproduce
-  `move -> dissolve -> I` on the physical candidate and compare canonical,
-  projected, topology, playhead, target-edge and committed frames to confirm
-  whether that stale range is restored or projected twice.
+- [ ] `CR8M4Q2K7N`, `MV19K2Q7R4` Source and simulator work is complete. On the
+  physical iPad, keep clip-move mode active and verify `middle -> last` and
+  `last -> middle -> last`; then confirm/cancel and inspect clip order, caption
+  remap, waveform, Undo/save, container logs and sustained trackpad smoothness
+  against the 4.167 ms frame budget. Include a long density-LOD drag on the
+  largest representative subtitle document and record frame time, peak memory
+  and thermal state so simulator-only array/texture allocation evidence is not
+  promoted to a physical-device guarantee.
+- [ ] `CA9R2M7K4Q` With real media, drag both visible clip boundary arrows and
+  verify frame-exact live trim plus one release commit. Confirm the square
+  transition handle remains a separate dissolve-properties action and that
+  video, waveform and captions stay synchronized.
+- [ ] `SE8M3Q7K2R` Open the subtitle-style footer export popup and verify exactly
+  SRT, transparent subtitle-only MOV and subtitle-plus-video outputs. Confirm
+  outside-tap dismissal, current-style save/apply before export, localized copy,
+  progress/cancel/error behavior and the three resulting files.
+- [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
+  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M` Verify long-press and `<<` / `>>`
+  chord enter the same subtitle reorder session; first/last ordered slots are
+  reachable; special buttons use dark blue and the subtitle editor uses its
+  themed move background; every button step is visible in the editor; release,
+  one trackpad tap, and a repeated chord each commit once and exit; the tap does
+  not seek; the final playhead/highlight is the moved subtitle start; and
+  `move -> dissolve -> I` preserves the exact rebased subtitle timing. Correlate
+  preview, terminal, document and retained-presentation revisions in the device
+  log.

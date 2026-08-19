@@ -65,6 +65,8 @@ struct SubtitleEditorPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
+    let committedPresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator
     let sourceName: String
     let subtitleSourceFilename: String
     let isPlaying: Bool
@@ -544,6 +546,16 @@ struct SubtitleEditorPanelView: View {
                                                             .palette.panelBackground
                                                     )
                                                 ),
+                                                moveModePanelBackground: UIColor(
+                                                    editorInterfaceSettings.palette
+                                                        .subtitleMoveModeEditorBackground
+                                                ),
+                                                moveModeRowFill: UIColor(
+                                                    editorInterfaceSettings.palette
+                                                        .subtitleMoveModeEditorRowFill
+                                                ),
+                                                committedPresentationCoordinator:
+                                                    committedPresentationCoordinator,
                                                 promotionState:
                                                     scrubTranscriptPromotionState,
                                                 scrollDriver: scrollDriver,

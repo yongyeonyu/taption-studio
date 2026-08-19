@@ -347,12 +347,16 @@ extension ContentViewModel {
     /// transient timeline array before source write-back.
     func registerSubtitleEditAfterSourceWriteBack(
         before: [SubtitleSegment],
-        overlayCommit: SourceSubtitleOverlayCommit?
+        overlayCommit: SourceSubtitleOverlayCommit?,
+        beforeNLE: NLETimelineEditSnapshot? = nil,
+        afterNLE: NLETimelineEditSnapshot? = nil
     ) {
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(
             before: before,
             after: subtitles,
+            beforeNLE: beforeNLE,
+            afterNLE: afterNLE,
             beforeSourceOverlays: overlayCommit?.beforeOverlays,
             afterSourceOverlays: overlayCommit?.afterOverlays
         )

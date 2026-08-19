@@ -6390,6 +6390,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             containerLayer.isHidden = true
         }
 
+        func invalidateTexture() {
+            textureKey = nil
+        }
+
         /// One-texel-per-band alpha ramp. Premultiplied RGBA, one pixel tall.
         private static func texture(
             bands: [SubtitleDensityStripPolicy.DensityBand],
@@ -6484,6 +6488,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var visibilityOrderedSegmentIDs: [UUID] = []
     private var segmentIndexByID: [UUID: Int] = [:]
     private var livePreviewSegmentIndices: Set<Int> = []
+    /// Clip reorder publishes every row on each display sample. Once the first
+    /// packet has captured the affected indices, later packets can overwrite
+    /// those frame columns directly and restore canonical geometry only on the
+    /// terminal cancel packet.
+    private var livePreviewReplacesAllFrameRanges = false
+    private var livePreviewOrderedFrameRangeTopologyID: UUID?
+    /// Stable canonical-row offsets arranged in the transient timeline order.
+    /// This is a compact permutation of POD columns, not a copied subtitle
+    /// document, so visibility remains exact after a clip moves across pages.
+    private var livePreviewPresentationOrderRowOffsets: [Int] = []
+    private var livePreviewPresentationPrefixMaximumEndFrames: [Int] = []
+    private var livePreviewSubtitleFrameRuns: [ClosedRange<Int>] = []
+    private var livePreviewDensityContentGeneration: UInt64 = 0
+    private var livePreviewOrderValidationMarks: [UInt64] = []
+    private var livePreviewOrderValidationGeneration: UInt64 = 0
+    private var validatedLivePreviewPresentationTopologyID: UUID?
+    #if DEBUG
+    private(set) var canonicalLivePreviewRestoreWriteCountForTesting = 0
+    #endif
     private var livePreviewVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
     private var liveSelectedSegmentID: UUID?
@@ -6627,6 +6650,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         densityStripHiddenRangeBuildCount
     }
 
+    var densityStripIsPresentedForTesting: Bool {
+        densityStripNode?.isPresented == true
+    }
+
+    var densityStripBandsForTesting: [
+        SubtitleDensityStripPolicy.DensityBand
+    ] {
+        densityStripBands
+    }
+
     var firstVisibleNodeWidthForTesting: CGFloat {
         visibleNodes.first?.visibleWidthForTesting ?? 0
     }
@@ -6726,6 +6759,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         visibleNodes
             .map(\.geometryDigestForTesting)
             .joined(separator: ";")
+    }
+
+    var visibleSegmentIDsForTesting: [UUID] {
+        visibleNodes.compactMap(\.presentedSegmentID)
     }
 
     /// Nodes still allocated and prepared for this document. The resident scene
@@ -7438,6 +7475,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         let preservesLiveWholeSegmentMove =
             livePreviewVisualKind.isWholeSegmentMove
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewReplacesAllFrameRanges = false
+        livePreviewOrderedFrameRangeTopologyID = nil
+        livePreviewPresentationOrderRowOffsets = []
+        livePreviewPresentationPrefixMaximumEndFrames = []
+        livePreviewSubtitleFrameRuns = []
+        livePreviewDensityContentGeneration = 0
+        livePreviewOrderValidationMarks = Array(
+            repeating: 0,
+            count: visibilityOrderedSegments.count
+        )
+        validatedLivePreviewPresentationTopologyID = nil
+        densityStripNode?.invalidateTexture()
         if !preservesLiveWholeSegmentMove {
             livePreviewVisualKind = .none
             liveSharpSegmentIDs = []
@@ -8089,16 +8138,114 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         wholeMoveRejectedPacketCount = 0
 
-        restoreCanonicalLivePreviewRanges()
-        livePreviewSegmentIndices.reserveCapacity(packet.frameRanges.count)
-        for (segmentID, range) in packet.frameRanges {
-            guard let index = segmentIndexByID[segmentID] else { continue }
-            flatGeometry.updateFrameRange(
-                at: index,
-                startFrame: range.startFrame,
-                endFrame: range.endFrame
-            )
-            livePreviewSegmentIndices.insert(index)
+        let carriesOrderedFrameRanges = packet.orderedFrameRangeTopologyID != nil
+            || !packet.orderedFrameRangeSegmentIDs.isEmpty
+            || !packet.orderedFrameRanges.isEmpty
+        if carriesOrderedFrameRanges {
+            guard let topologyID = packet.orderedFrameRangeTopologyID,
+                  packet.orderedFrameRangeSegmentIDs.count
+                    == packet.orderedFrameRanges.count,
+                  packet.orderedFrameRanges.count
+                    == visibilityOrderedSegmentIDs.count,
+                  topologyID == livePreviewOrderedFrameRangeTopologyID
+                    || packet.orderedFrameRangeSegmentIDs
+                        == visibilityOrderedSegmentIDs else {
+                return SubtitleTimelineLivePresentationReceipt(
+                    applied: false,
+                    generation: packet.generation,
+                    elapsedMilliseconds: max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime - startedAt
+                    ) * 1_000,
+                    visibleNodeCount: visibleNodeCount
+                )
+            }
+            guard !packet.replacesAllFrameRanges
+                    || (
+                        packet.presentationOrderRowOffsets.count
+                            == visibilityOrderedSegmentIDs.count
+                        && packet.presentationPrefixMaximumEndFrames.count
+                            == visibilityOrderedSegmentIDs.count
+                    ) else {
+                return SubtitleTimelineLivePresentationReceipt(
+                    applied: false,
+                    generation: packet.generation,
+                    elapsedMilliseconds: max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime - startedAt
+                    ) * 1_000,
+                    visibleNodeCount: visibleNodeCount
+                )
+            }
+            let needsPresentationTopologyValidation =
+                packet.replacesAllFrameRanges
+                && topologyID != validatedLivePreviewPresentationTopologyID
+            guard !needsPresentationTopologyValidation
+                    || validatesCompleteFrameReplacement(packet) else {
+                return SubtitleTimelineLivePresentationReceipt(
+                    applied: false,
+                    generation: packet.generation,
+                    elapsedMilliseconds: max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime - startedAt
+                    ) * 1_000,
+                    visibleNodeCount: visibleNodeCount
+                )
+            }
+            if needsPresentationTopologyValidation {
+                validatedLivePreviewPresentationTopologyID = topologyID
+            }
+        }
+        let continuesCompleteFrameReplacement = packet.phase == .changed
+            && packet.replacesAllFrameRanges
+            && livePreviewReplacesAllFrameRanges
+            && packet.orderedFrameRangeTopologyID
+                == livePreviewOrderedFrameRangeTopologyID
+        if !continuesCompleteFrameReplacement {
+            restoreCanonicalLivePreviewRanges()
+        }
+        if carriesOrderedFrameRanges {
+            for (index, range) in packet.orderedFrameRanges.enumerated() {
+                flatGeometry.updateFrameRange(
+                    at: index,
+                    startFrame: range.startFrame,
+                    endFrame: range.endFrame
+                )
+            }
+        } else {
+            livePreviewSegmentIndices.reserveCapacity(packet.frameRanges.count)
+            for (segmentID, range) in packet.frameRanges {
+                guard let index = segmentIndexByID[segmentID] else { continue }
+                flatGeometry.updateFrameRange(
+                    at: index,
+                    startFrame: range.startFrame,
+                    endFrame: range.endFrame
+                )
+                if !continuesCompleteFrameReplacement {
+                    livePreviewSegmentIndices.insert(index)
+                }
+            }
+        }
+        livePreviewReplacesAllFrameRanges = packet.phase == .changed
+            && packet.replacesAllFrameRanges
+        livePreviewOrderedFrameRangeTopologyID =
+            livePreviewReplacesAllFrameRanges
+                ? packet.orderedFrameRangeTopologyID
+                : nil
+        if livePreviewReplacesAllFrameRanges {
+            livePreviewPresentationOrderRowOffsets =
+                packet.presentationOrderRowOffsets
+            livePreviewPresentationPrefixMaximumEndFrames =
+                packet.presentationPrefixMaximumEndFrames
+            if livePreviewSubtitleFrameRuns
+                != packet.presentationSubtitleFrameRuns {
+                livePreviewSubtitleFrameRuns =
+                    packet.presentationSubtitleFrameRuns
+                livePreviewDensityContentGeneration = packet.generation
+                densityStripBandFrameSpan = 0
+                densityStripBands = []
+                densityStripNode?.invalidateTexture()
+            }
         }
         livePreviewVisualKind = packet.visualKind
         // Whole-subtitle movement replaces the old canonical body completely.
@@ -8190,17 +8337,101 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
     }
 
-    private func restoreCanonicalLivePreviewRanges() {
-        for index in livePreviewSegmentIndices
-        where visibilityOrderedSegments.indices.contains(index) {
-            let segment = visibilityOrderedSegments[index]
-            flatGeometry.updateFrameRange(
-                at: index,
-                startFrame: segment.startFrame,
-                endFrame: segment.endFrame
+    private func validatesCompleteFrameReplacement(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) -> Bool {
+        let count = visibilityOrderedSegmentIDs.count
+        guard packet.presentationOrderRowOffsets.count == count else {
+            return false
+        }
+        guard packet.presentationPrefixMaximumEndFrames.count == count else {
+            return false
+        }
+        if livePreviewOrderValidationMarks.count != count {
+            livePreviewOrderValidationMarks = Array(repeating: 0, count: count)
+            livePreviewOrderValidationGeneration = 0
+        }
+        livePreviewOrderValidationGeneration &+= 1
+        if livePreviewOrderValidationGeneration == 0 {
+            livePreviewOrderValidationMarks = Array(repeating: 0, count: count)
+            livePreviewOrderValidationGeneration = 1
+        }
+        let validationGeneration = livePreviewOrderValidationGeneration
+        var previousStartFrame: Int?
+        var prefixMaximumEndFrame = Int.min
+        for (position, rowOffset) in
+            packet.presentationOrderRowOffsets.enumerated() {
+            guard rowOffset >= 0,
+                  rowOffset < count,
+                  livePreviewOrderValidationMarks[rowOffset]
+                    != validationGeneration else {
+                return false
+            }
+            livePreviewOrderValidationMarks[rowOffset] = validationGeneration
+            let range = packet.orderedFrameRanges[rowOffset]
+            let startFrame = min(range.startFrame, range.endFrame)
+            if let previousStartFrame,
+               startFrame < previousStartFrame {
+                return false
+            }
+            previousStartFrame = startFrame
+            prefixMaximumEndFrame = max(
+                prefixMaximumEndFrame,
+                max(range.startFrame, range.endFrame)
             )
+            guard packet.presentationPrefixMaximumEndFrames[position]
+                    == prefixMaximumEndFrame else {
+                return false
+            }
+        }
+        var previousRun: ClosedRange<Int>?
+        for run in packet.presentationSubtitleFrameRuns {
+            if let previousRun,
+               run.lowerBound <= previousRun.upperBound {
+                return false
+            }
+            previousRun = run
+        }
+        return true
+    }
+
+    private func restoreCanonicalLivePreviewRanges() {
+        if livePreviewReplacesAllFrameRanges {
+            for (index, segment) in visibilityOrderedSegments.enumerated() {
+                flatGeometry.updateFrameRange(
+                    at: index,
+                    startFrame: segment.startFrame,
+                    endFrame: segment.endFrame
+                )
+                #if DEBUG
+                canonicalLivePreviewRestoreWriteCountForTesting += 1
+                #endif
+            }
+        } else {
+            for index in livePreviewSegmentIndices
+            where visibilityOrderedSegments.indices.contains(index) {
+                let segment = visibilityOrderedSegments[index]
+                flatGeometry.updateFrameRange(
+                    at: index,
+                    startFrame: segment.startFrame,
+                    endFrame: segment.endFrame
+                )
+                #if DEBUG
+                canonicalLivePreviewRestoreWriteCountForTesting += 1
+                #endif
+            }
         }
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewReplacesAllFrameRanges = false
+        livePreviewOrderedFrameRangeTopologyID = nil
+        livePreviewPresentationOrderRowOffsets = []
+        livePreviewPresentationPrefixMaximumEndFrames = []
+        livePreviewSubtitleFrameRuns = []
+        livePreviewDensityContentGeneration = 0
+        validatedLivePreviewPresentationTopologyID = nil
+        densityStripBandFrameSpan = 0
+        densityStripBands = []
+        densityStripNode?.invalidateTexture()
         livePreviewVisualKind = .none
         liveSourceGhostFrameRanges = [:]
         liveOverwriteBoundaryFrames = []
@@ -8497,6 +8728,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // handoff; adopting the new snapshot below either rebuilds the exact
         // canonical columns or confirms the same terminal geometry in place.
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewReplacesAllFrameRanges = false
+        livePreviewOrderedFrameRangeTopologyID = nil
+        livePreviewPresentationOrderRowOffsets = []
+        livePreviewPresentationPrefixMaximumEndFrames = []
+        livePreviewSubtitleFrameRuns = []
+        livePreviewDensityContentGeneration = 0
+        validatedLivePreviewPresentationTopologyID = nil
+        densityStripBandFrameSpan = 0
+        densityStripBands = []
+        densityStripNode?.invalidateTexture()
         livePreviewVisualKind = .none
         liveSourceGhostFrameRanges = [:]
         liveOverwriteBoundaryFrames = []
@@ -8835,8 +9076,31 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
-        var candidateRange =
-            TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+        // Fail-closed: the columns are consumed by index, so a buffer that does
+        // not describe the current ordering is REBUILT here rather than trusted.
+        // After this line `flatGeometry` and `visibilityOrderedSegments` share
+        // one index space by construction, so the loop below can never present
+        // a mismatched or missing subtitle.
+        if !flatGeometry.describes(
+            segmentCount: visibilityOrderedSegments.count,
+            documentVersion: snapshot.documentVersion
+        ) || visibilityOrderedSegmentIDs.count
+            != visibilityOrderedSegments.count {
+            rebuildDocumentGeometryColumns(snapshot: snapshot)
+        }
+        let usesLivePresentationOrder = livePreviewReplacesAllFrameRanges
+            && livePreviewPresentationOrderRowOffsets.count
+                == visibilityOrderedSegments.count
+        // Under a clip permutation this range is expressed in transient
+        // presentation positions. At rest it remains canonical row indices.
+        var candidateRange = usesLivePresentationOrder
+            ? flatGeometry.visiblePresentationPositionRange(
+                rowOffsets: livePreviewPresentationOrderRowOffsets,
+                prefixMaximumEndFrames:
+                    livePreviewPresentationPrefixMaximumEndFrames,
+                frameRange: projection.visibleFrameRange
+            )
+            : TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
                 segments: visibilityOrderedSegments,
                 frameRange: projection.visibleFrameRange
             )
@@ -8844,7 +9108,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // view. The visibility binary search is intentionally canonical, so
         // widen its index span by the O(changed) preview indices instead of
         // rebuilding/sorting the document on every input.
-        if let liveMinimum = livePreviewSegmentIndices.min(),
+        if !usesLivePresentationOrder,
+           let liveMinimum = livePreviewSegmentIndices.min(),
            let liveMaximum = livePreviewSegmentIndices.max() {
             if let existingRange = candidateRange {
                 candidateRange = (
@@ -8854,18 +9119,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             } else {
                 candidateRange = liveMinimum...liveMaximum
             }
-        }
-        // Fail-closed: the columns are consumed by index, so a buffer that does
-        // not describe the current ordering is REBUILT here rather than trusted.
-        // After this line `flatGeometry` and `visibilityOrderedSegments` share
-        // one index space by construction, so the loop below needs no second
-        // path and can never present a mismatched or missing subtitle.
-        if !flatGeometry.describes(
-            segmentCount: visibilityOrderedSegments.count,
-            documentVersion: snapshot.documentVersion
-        ) || visibilityOrderedSegmentIDs.count
-            != visibilityOrderedSegments.count {
-            rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         let legibleBlockWidth = SubtitleSegmentArrowVisibilityPolicy
             .minimumSegmentWidthForArrows(
@@ -8893,13 +9146,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         if usesDensityStrip,
            livePreviewSegmentIndices.isEmpty,
            liveWholeSegmentMoveReplacementSegmentIDs.isEmpty {
-            candidateRange = TimelineSegmentVectorSurfacePlan
-                .visibleSegmentIndexRange(
+            candidateRange = usesLivePresentationOrder
+                ? flatGeometry.visiblePresentationPositionRange(
+                    rowOffsets: livePreviewPresentationOrderRowOffsets,
+                    prefixMaximumEndFrames:
+                        livePreviewPresentationPrefixMaximumEndFrames,
+                    frameRange: projectFrame...projectFrame
+                )
+                : TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
                     segments: visibilityOrderedSegments,
                     frameRange: projectFrame...projectFrame
                 )
         }
-        flatGeometry.project(indices: candidateRange, using: projection)
+        if usesLivePresentationOrder {
+            flatGeometry.project(
+                rowOffsets: livePreviewPresentationOrderRowOffsets,
+                positions: candidateRange,
+                using: projection
+            )
+        } else {
+            flatGeometry.project(indices: candidateRange, using: projection)
+        }
         applyDensityStrip(
             isActive: usesDensityStrip,
             snapshot: snapshot,
@@ -8932,7 +9199,31 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             selectedSegmentID: effectiveSelectedSegmentID
         )
         if let candidateRange {
-            for index in candidateRange {
+            for candidatePosition in candidateRange {
+                let index = usesLivePresentationOrder
+                    ? livePreviewPresentationOrderRowOffsets[candidatePosition]
+                    : candidatePosition
+                let previousIndex: Int? = if usesLivePresentationOrder {
+                    candidatePosition > 0
+                        ? livePreviewPresentationOrderRowOffsets[
+                            candidatePosition - 1
+                        ]
+                        : nil
+                } else {
+                    index > 0 ? index - 1 : nil
+                }
+                let nextIndex: Int? = if usesLivePresentationOrder {
+                    candidatePosition + 1
+                        < livePreviewPresentationOrderRowOffsets.count
+                        ? livePreviewPresentationOrderRowOffsets[
+                            candidatePosition + 1
+                        ]
+                        : nil
+                } else {
+                    index + 1 < visibilityOrderedSegments.count
+                        ? index + 1
+                        : nil
+                }
                 // IMPORTANT!! The scan reads the POD columns only. Loading
                 // `visibilityOrderedSegments[index]` here would retain/release a
                 // `UUID` and a `String` for every candidate — 640 of them at the
@@ -9050,32 +9341,40 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         segment.id != effectiveSelectedSegmentID
                         && showsAttachedStartDiamond(
                             at: index,
+                            previousIndex: previousIndex,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     showsEndDiamond:
                         segment.id != effectiveSelectedSegmentID
                         && showsAttachedEndDiamond(
                             at: index,
+                            nextIndex: nextIndex,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     ownsStartSeam:
                         flatGeometry.isGap(at: index)
-                        || !isAttachedStartSeam(at: index)
+                        || !isAttachedStartSeam(
+                            at: index,
+                            previousIndex: previousIndex
+                        )
                         || SubtitleSharedSeamOwnershipPolicy.ownsStartSeam(
                             segmentID: segment.id,
-                            previousSegmentID: index > 0
-                                ? visibilityOrderedSegments[index - 1].id
-                                : nil,
+                            previousSegmentID: previousIndex.map {
+                                visibilityOrderedSegments[$0].id
+                            },
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     ownsEndSeam:
                         flatGeometry.isGap(at: index)
-                        || !isAttachedEndSeam(at: index)
+                        || !isAttachedEndSeam(
+                            at: index,
+                            nextIndex: nextIndex
+                        )
                         || SubtitleSharedSeamOwnershipPolicy.ownsEndSeam(
                             segmentID: segment.id,
-                            nextSegmentID: index + 1 < visibilityOrderedSegments.count
-                                ? visibilityOrderedSegments[index + 1].id
-                                : nil,
+                            nextSegmentID: nextIndex.map {
+                                visibilityOrderedSegments[$0].id
+                            },
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     diamondIsSelected:
@@ -9159,52 +9458,68 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
     }
 
-    private func isAttachedStartSeam(at index: Int) -> Bool {
-        guard index > 0,
+    private func isAttachedStartSeam(
+        at index: Int,
+        previousIndex: Int?
+    ) -> Bool {
+        guard let previousIndex,
+              previousIndex >= 0,
               index < visibilityOrderedSegments.count,
               !flatGeometry.isGap(at: index),
-              !flatGeometry.isGap(at: index - 1) else {
+              !flatGeometry.isGap(at: previousIndex) else {
             return false
         }
         return abs(
-            flatGeometry.endFrame(at: index - 1)
+            flatGeometry.endFrame(at: previousIndex)
                 - flatGeometry.startFrame(at: index)
         ) <= 1
     }
 
-    private func isAttachedEndSeam(at index: Int) -> Bool {
-        guard index >= 0,
-              index + 1 < visibilityOrderedSegments.count,
+    private func isAttachedEndSeam(
+        at index: Int,
+        nextIndex: Int?
+    ) -> Bool {
+        guard let nextIndex,
+              index >= 0,
+              nextIndex < visibilityOrderedSegments.count,
               !flatGeometry.isGap(at: index),
-              !flatGeometry.isGap(at: index + 1) else {
+              !flatGeometry.isGap(at: nextIndex) else {
             return false
         }
         return abs(
-            flatGeometry.startFrame(at: index + 1)
+            flatGeometry.startFrame(at: nextIndex)
                 - flatGeometry.endFrame(at: index)
         ) <= 1
     }
 
     private func showsAttachedStartDiamond(
         at index: Int,
+        previousIndex: Int?,
         selectedSegmentID: UUID?
     ) -> Bool {
-        guard isAttachedStartSeam(at: index) else { return false }
+        guard isAttachedStartSeam(
+            at: index,
+            previousIndex: previousIndex
+        ), let previousIndex else { return false }
         return SubtitleSharedSeamOwnershipPolicy.ownsStartSeam(
             segmentID: visibilityOrderedSegments[index].id,
-            previousSegmentID: visibilityOrderedSegments[index - 1].id,
+            previousSegmentID: visibilityOrderedSegments[previousIndex].id,
             selectedSegmentID: selectedSegmentID
         )
     }
 
     private func showsAttachedEndDiamond(
         at index: Int,
+        nextIndex: Int?,
         selectedSegmentID: UUID?
     ) -> Bool {
-        guard isAttachedEndSeam(at: index) else { return false }
+        guard isAttachedEndSeam(
+            at: index,
+            nextIndex: nextIndex
+        ), let nextIndex else { return false }
         return SubtitleSharedSeamOwnershipPolicy.ownsEndSeam(
             segmentID: visibilityOrderedSegments[index].id,
-            nextSegmentID: visibilityOrderedSegments[index + 1].id,
+            nextSegmentID: visibilityOrderedSegments[nextIndex].id,
             selectedSegmentID: selectedSegmentID
         )
     }
@@ -9593,7 +9908,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             densityStripNode?.hide()
             return
         }
-        guard !documentSubtitleFrameRuns.isEmpty else {
+        let effectiveSubtitleFrameRuns = livePreviewReplacesAllFrameRanges
+            ? livePreviewSubtitleFrameRuns
+            : documentSubtitleFrameRuns
+        guard !effectiveSubtitleFrameRuns.isEmpty else {
             densityStripNode?.hide()
             return
         }
@@ -9612,7 +9930,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         if span != densityStripBandFrameSpan || densityStripBands.isEmpty {
             densityStripBandFrameSpan = span
             densityStripBands = SubtitleDensityStripPolicy.densityBands(
-                mergedRanges: documentSubtitleFrameRuns,
+                mergedRanges: effectiveSubtitleFrameRuns,
                 totalFrames: snapshot.totalFrames,
                 bandFrameSpan: span
             )
@@ -9627,6 +9945,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
         let textureKey = SubtitleDensityStripPolicy.TextureKey(
             documentVersion: snapshot.documentVersion,
+            presentationGeneration: livePreviewReplacesAllFrameRanges
+                ? livePreviewDensityContentGeneration
+                : 0,
             bandFrameSpan: span,
             totalFrames: snapshot.totalFrames,
             colorIdentity: String(

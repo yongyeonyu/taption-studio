@@ -60,9 +60,7 @@ final class SubtitleMoveModeCoordinator: ObservableObject {
         if isActive {
             if heldDirections.count > 1 {
                 consumedPressIDs.formUnion(heldPresses.keys)
-                cancelRepeats()
-                actions.finish()
-                isActive = false
+                _ = finishIfActive()
                 return
             }
             consumedPressIDs.insert(pressID)
@@ -82,6 +80,18 @@ final class SubtitleMoveModeCoordinator: ObservableObject {
         // The entry chord itself is consumed and never acts directionally.
         didAdvancePressIDs.formUnion(heldPresses.keys)
         isActive = true
+    }
+
+    /// Commits the current preview before releasing input/UI ownership. The
+    /// return value lets the trackpad consume a single tap without seeking.
+    @discardableResult
+    func finishIfActive() -> Bool {
+        guard isActive, let actions else { return false }
+        consumedPressIDs.formUnion(heldPresses.keys)
+        cancelRepeats()
+        actions.finish()
+        isActive = false
+        return true
     }
 
     func pressEnded(

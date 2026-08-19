@@ -309,6 +309,7 @@ struct EditorCanvasView: View {
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
+    let onExportSubtitleSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).

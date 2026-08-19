@@ -2430,6 +2430,230 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    @Test func completeFrameReplacementRestoresCanonicalGeometryOnlyOnCancel() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(id: firstID, startFrame: 100, endFrame: 200, isGap: false),
+                .init(id: secondID, startFrame: 300, endFrame: 400, isGap: false)
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        defer { host.bindCommittedSubtitlePresentationCoordinator(nil) }
+        let topologyID = UUID()
+        let orderedIDs = [firstID, secondID]
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topologyID,
+            orderedFrameRangeSegmentIDs: orderedIDs,
+            orderedFrameRanges: [
+                .init(startFrame: 300, endFrame: 400),
+                .init(startFrame: 100, endFrame: 200)
+            ],
+            presentationOrderRowOffsets: [1, 0],
+            presentationPrefixMaximumEndFrames: [200, 400],
+            presentationSubtitleFrameRuns: [100...200, 300...400],
+            frameRanges: [:]
+        )
+        _ = coordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topologyID,
+            orderedFrameRangeSegmentIDs: orderedIDs,
+            orderedFrameRanges: [
+                .init(startFrame: 350, endFrame: 450),
+                .init(startFrame: 50, endFrame: 150)
+            ],
+            presentationOrderRowOffsets: [1, 0],
+            presentationPrefixMaximumEndFrames: [150, 450],
+            presentationSubtitleFrameRuns: [50...150, 350...450],
+            frameRanges: [:]
+        )
+
+        #if DEBUG
+        #expect(host.canonicalLivePreviewRestoreWriteCountForTesting == 0)
+        #endif
+        #expect(host.frameRangeForTesting(segmentID: firstID)?.startFrame == 350)
+        #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 50)
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+
+        #if DEBUG
+        #expect(host.canonicalLivePreviewRestoreWriteCountForTesting == 2)
+        #endif
+        #expect(host.frameRangeForTesting(segmentID: firstID)?.startFrame == 100)
+        #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 300)
+    }
+
+    @Test func completeFrameReplacementUsesLiveOrderForViewportVisibility() {
+        let canonicalNearID = UUID()
+        let canonicalFarID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: canonicalNearID,
+                    startFrame: 100,
+                    endFrame: 140,
+                    isGap: false
+                ),
+                .init(
+                    id: canonicalFarID,
+                    startFrame: 800,
+                    endFrame: 840,
+                    isGap: false
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 200, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 200,
+                isPlaying: false
+            )
+        )
+        #expect(host.visibleSegmentIDsForTesting.contains(canonicalNearID))
+        #expect(!host.visibleSegmentIDsForTesting.contains(canonicalFarID))
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        defer { host.bindCommittedSubtitlePresentationCoordinator(nil) }
+        let topologyID = UUID()
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topologyID,
+            orderedFrameRangeSegmentIDs: [canonicalNearID, canonicalFarID],
+            orderedFrameRanges: [
+                .init(startFrame: 800, endFrame: 840),
+                .init(startFrame: 100, endFrame: 140)
+            ],
+            presentationOrderRowOffsets: [1, 0],
+            presentationPrefixMaximumEndFrames: [140, 840],
+            presentationSubtitleFrameRuns: [100...140, 800...840],
+            frameRanges: [:]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(!host.visibleSegmentIDsForTesting.contains(canonicalNearID))
+        #expect(host.visibleSegmentIDsForTesting.contains(canonicalFarID))
+
+        let rejected = coordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: UUID(),
+            orderedFrameRangeSegmentIDs: [canonicalNearID, canonicalFarID],
+            orderedFrameRanges: [
+                .init(startFrame: 100, endFrame: 140),
+                .init(startFrame: 800, endFrame: 840)
+            ],
+            presentationOrderRowOffsets: [0, 0],
+            presentationPrefixMaximumEndFrames: [140, 140],
+            presentationSubtitleFrameRuns: [100...140, 800...840],
+            frameRanges: [:]
+        )
+        #expect(!rejected.allMountedConsumersApplied)
+        #expect(host.visibleSegmentIDsForTesting.contains(canonicalFarID))
+    }
+
+    @Test func completeFrameReplacementRefreshesDensityStripFromLiveRuns() {
+        let segmentCount = 700
+        let ids = (0..<segmentCount).map { _ in UUID() }
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 10_000,
+            fps: 30,
+            segments: ids.map {
+                .init(
+                    id: $0,
+                    startFrame: 100,
+                    endFrame: 200,
+                    isGap: false
+                )
+            },
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 400,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.densityStripIsPresentedForTesting)
+        let canonicalFirstBand = host.densityStripBandsForTesting.first?.startFrame
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        defer { host.bindCommittedSubtitlePresentationCoordinator(nil) }
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: UUID(),
+            orderedFrameRangeSegmentIDs: ids,
+            orderedFrameRanges: Array(
+                repeating: .init(startFrame: 8_000, endFrame: 8_100),
+                count: segmentCount
+            ),
+            presentationOrderRowOffsets: Array(0..<segmentCount),
+            presentationPrefixMaximumEndFrames: Array(
+                repeating: 8_100,
+                count: segmentCount
+            ),
+            presentationSubtitleFrameRuns: [8_000...8_100],
+            frameRanges: [:]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.densityStripIsPresentedForTesting)
+        let liveFirstBand = host.densityStripBandsForTesting.first?.startFrame
+        #expect(canonicalFirstBand != nil)
+        #expect(liveFirstBand != nil)
+        #expect(liveFirstBand! > canonicalFirstBand!)
+    }
+
     /// A whole-segment move has one visible replacement style. Crossed
     /// subtitles must not retain a blue body, gray text, or old source ghost,
     /// even after a later drag sample no longer overrides their geometry.

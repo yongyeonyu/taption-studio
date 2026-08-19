@@ -447,6 +447,56 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.builtPacketCount == 5)
     }
 
+    @MainActor
+    @Test func wholeMoveUpdatesEditorRowsAndThemeThenCancelRestoresCanonicalState() {
+        let fixture = HostFixture(subtitleCount: 6)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false)
+        let moveBackground = UIColor(red: 0.03, green: 0.10, blue: 0.25, alpha: 1)
+        let moveRowFill = UIColor(red: 0.08, green: 0.24, blue: 0.52, alpha: 1)
+        fixture.host.configureMoveModeColors(
+            panelBackground: moveBackground,
+            rowFill: moveRowFill
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        fixture.host.setSubtitlePresentationCoordinator(coordinator)
+        defer { fixture.host.setSubtitlePresentationCoordinator(nil) }
+
+        let movedID = fixture.segments[1].id
+        let live = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                movedID: SubtitleBoundaryFrameRange(
+                    startFrame: 180,
+                    endFrame: 210
+                )
+            ],
+            selectedSegmentID: movedID,
+            wholeSegmentMoveReplacementSegmentIDs: [movedID]
+        )
+
+        #expect(live.consumerCount == 1)
+        #expect(live.allMountedConsumersApplied)
+        #expect(fixture.host.renderedSubtitleIDsForTesting.last == movedID)
+        #expect(fixture.host.startTimeTextForTesting(id: movedID) == "6.00")
+        #expect(fixture.host.backgroundColorForTesting?.isEqual(moveBackground) == true)
+        #expect(fixture.host.rowOverlayColorForTesting(id: movedID)?.isEqual(moveRowFill) == true)
+
+        let cancelled = coordinator.publishLive(
+            phase: .cancelled,
+            visualKind: .segmentMove,
+            frameRanges: [:],
+            selectedSegmentID: movedID
+        )
+        #expect(cancelled.allMountedConsumersApplied)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == fixture.segments.map(\.id))
+        #expect(fixture.host.startTimeTextForTesting(id: movedID) == "1.00")
+        #expect(fixture.host.backgroundColorForTesting?.isEqual(UIColor.black) == true)
+        #expect(fixture.host.rowOverlayColorForTesting(id: movedID) == nil)
+    }
+
     /// Regression: the retained transcript is opaque and rests above the
     /// shipping list. All -> S1 used to leave every unfiltered packet visible
     /// even though the SwiftUI list and dropdown count correctly reported one.
@@ -781,7 +831,7 @@ private final class HostFixture {
                 usesLeadingAccent: true
             ),
             unselectedOverlapStrokeColor: nil,
-            startTimeText: "00:00",
+            startTimeText: String(format: "%.2f", segment.start),
             endTimeText: nil,
             showsTimeDivider: false,
             timeColumnWidth: 60,

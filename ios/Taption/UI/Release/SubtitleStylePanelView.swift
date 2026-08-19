@@ -35,6 +35,11 @@ struct SubtitleStylePopupView: View {
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
     let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
+    let onSaveAndExport: (
+        SubtitleStyleFooterExportDestination,
+        SubtitleStyleSettings,
+        EditorInterfaceSettings.SubtitleSaveFormat
+    ) -> Void
     let onChange: (SubtitleStyleSettings) -> Void
     let onApply: (SubtitleStyleSettings) -> Void
     let onLoadUserDefault: () -> SubtitleStyleSettings
@@ -79,6 +84,7 @@ struct SubtitleStylePopupView: View {
     @State var isCustomFontImporterPresented = false
     @State var customFontImportMessage: String?
     @State var isSaveConfirmationPresented = false
+    @State var isFooterExportMenuPresented = false
     @State var presetLibrary = SubtitleStylePresetLibrary.empty
     @State var isPresetOverlayPresented = false
     @State var presetNameDraft = ""
@@ -102,6 +108,11 @@ struct SubtitleStylePopupView: View {
         onRequestPremiumFeature: @escaping (PremiumFeature) -> Void = { _ in },
         onExportSubtitleVideo: @escaping (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void = { _, _, _ in },
         onExportVideoWithSubtitles: @escaping (SubtitleStyleSettings) -> Void = { _ in },
+        onSaveAndExport: @escaping (
+            SubtitleStyleFooterExportDestination,
+            SubtitleStyleSettings,
+            EditorInterfaceSettings.SubtitleSaveFormat
+        ) -> Void = { _, _, _ in },
         onChange: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onApply: @escaping (SubtitleStyleSettings) -> Void,
         onLoadUserDefault: @escaping () -> SubtitleStyleSettings = { .desktopDefault },
@@ -127,6 +138,7 @@ struct SubtitleStylePopupView: View {
         self.onRequestPremiumFeature = onRequestPremiumFeature
         self.onExportSubtitleVideo = onExportSubtitleVideo
         self.onExportVideoWithSubtitles = onExportVideoWithSubtitles
+        self.onSaveAndExport = onSaveAndExport
         self.onChange = onChange
         self.onApply = onApply
         self.onLoadUserDefault = onLoadUserDefault
@@ -315,6 +327,12 @@ struct SubtitleStylePopupView: View {
             if isPresetOverlayPresented {
                 presetLibraryOverlay
                     .zIndex(90)
+                    .offset(y: -placement.sanitizedKeyboardHeight / 2)
+            }
+
+            if isFooterExportMenuPresented {
+                footerExportMenuOverlay
+                    .zIndex(95)
                     .offset(y: -placement.sanitizedKeyboardHeight / 2)
             }
 
@@ -1022,6 +1040,29 @@ struct SubtitleStylePopupView: View {
             )
             .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityIdentifier("button.subtitle_style.save")
+
+            Button {
+                isFooterExportMenuPresented = true
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+                    .frame(
+                        width: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight,
+                        height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight
+                    )
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                    )
+            }
+            .buttonStyle(.plain)
+            .taptionButtonFamilyHitTarget(.touchWidgetAction)
+            .accessibilityLabel(uiText(AppUIStrings.subtitleStyleFooterExportAccessibilityTitle))
+            .accessibilityIdentifier("button.subtitle_style.footer_export")
         }
     }
 

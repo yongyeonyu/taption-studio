@@ -37,7 +37,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 applied: true,
                 generation: packet.generation,
                 elapsedMilliseconds: 0,
-                visibleNodeCount: packet.frameRanges.count
+                visibleNodeCount: packet.effectiveFrameRangeCount
             )
         }
     }

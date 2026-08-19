@@ -131,7 +131,11 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame
         )
         timelineDragSession = nil
-        selectedSubtitleID = nil
+        // Selection is part of the synchronous committed-presentation packet.
+        // Publish the moved stable ID before assigning `subtitles`, otherwise
+        // the retained lane and editor can commit the new geometry with no
+        // selected/highlighted owner until an unrelated later input.
+        selectedSubtitleID = segmentID
         guard rows != source else {
             logAutomation(
                 "subtitle_segment_move_unchanged",
@@ -146,7 +150,11 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
-        guard commitSubtitleDragRows(rows, before: canonicalBefore) else {
+        guard commitSubtitleDragRows(
+            rows,
+            before: canonicalBefore,
+            rebasesClipTransitionSubtitleAdjustments: true
+        ) else {
             flushPendingWhisperProgressiveSnapshotAfterDrag(
                 reason: "segment_move_source_projection_failed"
             )
@@ -212,7 +220,8 @@ extension ContentViewModel {
     func commitSubtitleDragRows(
         _ rows: [SubtitleSegment],
         before: [SubtitleSegment],
-        rowsAlreadyPreservePersistentIndices: Bool = false
+        rowsAlreadyPreservePersistentIndices: Bool = false,
+        rebasesClipTransitionSubtitleAdjustments: Bool = false
     ) -> Bool {
         // A direct boundary release changes timing only and has already proved
         // both source order and persistent indices. Do not scan/rewrite every
@@ -220,6 +229,10 @@ extension ContentViewModel {
         let stagedRows = rowsAlreadyPreservePersistentIndices
             ? rows
             : preservingSubtitlePersistentIndices(rows, basedOn: before)
+        let beforeNLE = rebasesClipTransitionSubtitleAdjustments
+                && !nleClipTransitionSubtitleAdjustmentByPair.isEmpty
+            ? currentNLETimelineEditSnapshot()
+            : nil
         let revisionBefore = subtitleSourceRevision
         guard stagedRows != before else {
             logAutomation(
@@ -263,13 +276,32 @@ extension ContentViewModel {
                 )
                 return false
             }
+            if rebasesClipTransitionSubtitleAdjustments {
+                rebaseNLEClipTransitionSubtitleAdjustments(
+                    before: before,
+                    after: subtitles
+                )
+            }
             registerSubtitleEditAfterSourceWriteBack(
                 before: before,
-                overlayCommit: writeBack.overlayCommit
+                overlayCommit: writeBack.overlayCommit,
+                beforeNLE: beforeNLE,
+                afterNLE: beforeNLE == nil ? nil : currentNLETimelineEditSnapshot()
             )
         } else {
             subtitles = stagedRows
-            registerSubtitleEdit(before: before)
+            if rebasesClipTransitionSubtitleAdjustments {
+                rebaseNLEClipTransitionSubtitleAdjustments(
+                    before: before,
+                    after: subtitles
+                )
+            }
+            registerSubtitleEditAfterSourceWriteBack(
+                before: before,
+                overlayCommit: nil,
+                beforeNLE: beforeNLE,
+                afterNLE: beforeNLE == nil ? nil : currentNLETimelineEditSnapshot()
+            )
         }
         logAutomation(
             "subtitle_drag_canonical_transaction",
@@ -288,6 +320,32 @@ extension ContentViewModel {
             ]
         )
         return subtitleSourceRevision - revisionBefore == 1
+    }
+
+    private func rebaseNLEClipTransitionSubtitleAdjustments(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) {
+        let adjustments = Array(nleClipTransitionSubtitleAdjustmentByPair.values)
+        guard !adjustments.isEmpty else { return }
+        let result = NLEClipTransitionSubtitleProjector.rebasedAdjustments(
+            sourceBefore: before,
+            sourceAfter: after,
+            transitions: nleClipTransitions,
+            adjustments: adjustments,
+            clips: nleTimelineClips,
+            fps: nleTimelinePrimaryFPS
+        )
+        nleClipTransitionSubtitleAdjustmentByPair = result.adjustmentByPair
+        logAutomation(
+            "nle_clip_transition_subtitle_adjustments_rebased",
+            fields: [
+                "adjustment_count": .int(result.adjustmentByPair.count),
+                "iteration_count": .int(result.iterationCount),
+                "converged": .bool(result.converged),
+                "status": .string(result.converged ? "ok" : "residual_mismatch")
+            ]
+        )
     }
 
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {

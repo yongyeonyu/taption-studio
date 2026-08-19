@@ -521,10 +521,12 @@ final class ContentViewModel: ObservableObject {
             nleSyncedClipIndex = nil
             nleLastPlaybackClipDiagnosticID = nil
             playbackBoundaryNavigationCache = nil
-            invalidateTimelineCache(
-                defersPlaybackSnapshotDuringActivePlayback: true,
-                reason: .clipTimelineChanged
-            )
+            if !isApplyingNLEClipReorderTransientPreview {
+                invalidateTimelineCache(
+                    defersPlaybackSnapshotDuringActivePlayback: true,
+                    reason: .clipTimelineChanged
+                )
+            }
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
@@ -1592,6 +1594,22 @@ final class ContentViewModel: ObservableObject {
     /// confirm/cancel transaction. Durable writers and unrelated autosave work
     /// must stay suspended until that transient session ends.
     var isNLEClipReorderPreviewSessionActive = false
+    /// Display-cadence clip reorder keeps its recomputed captions pending.
+    /// The canonical subtitle array, retained transcript and frame indexes are
+    /// updated once when the drag settles or the mode is confirmed. The
+    /// retained timeline lane receives frame-only overrides while dragging so
+    /// its visible captions never desynchronize from the clip preview.
+    var nleClipReorderPendingSubtitles: [SubtitleSegment]?
+    var nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
+    var nleClipReorderPendingSubtitleSourceRevision: Int?
+    var nleClipReorderCanonicalTimelineRowIDs: [UUID] = []
+    var nleClipReorderCanonicalTimelineRowIndexByID: [UUID: Int] = [:]
+    var nleClipReorderCanonicalTimelineGapIDs: [UUID] = []
+    var nleClipReorderTimelineFrameRangeTopologyID: UUID?
+    var nleClipReorderTimelinePreviewFrameRate: FrameTimeRate?
+    var nleClipReorderTimelinePreviewTotalFrames = 0
+    var nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
+    var isApplyingNLEClipReorderTransientPreview = false
     var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?
     var nleClipReorderSubtitlePreviewPlan: NLESubtitleTrimSync.ClipReorderPlan?
     var nleClipReorderSpeechPreviewPlan: NLEClipReorderSpeechPreviewPlan?

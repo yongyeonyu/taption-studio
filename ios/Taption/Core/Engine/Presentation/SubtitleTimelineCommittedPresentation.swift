@@ -77,6 +77,29 @@ struct SubtitleTimelineLivePresentationPacket {
     let generation: UInt64
     let phase: Phase
     let visualKind: VisualKind
+    /// The packet contains an override for every retained timeline row. A
+    /// continuing clip-reorder preview can therefore replace the prior frame
+    /// columns in place instead of restoring the same canonical columns first.
+    let replacesAllFrameRanges: Bool
+    /// Dense full-document geometry whose offsets match the accompanying
+    /// stable row IDs. Clip reorder reuses one topology for its whole session,
+    /// allowing retained consumers to validate identity once and then update
+    /// flat frame columns without a UUID hash lookup per row.
+    let orderedFrameRangeTopologyID: UUID?
+    let orderedFrameRangeSegmentIDs: [UUID]
+    let orderedFrameRanges: [SubtitleBoundaryFrameRange]
+    /// Positions in live timeline order, expressed as offsets into the stable
+    /// canonical row columns above. Clip reorder can change temporal order
+    /// without copying row text or rebuilding the committed snapshot.
+    let presentationOrderRowOffsets: [Int]
+    /// Prefix maximum of normalized end frames in presentation order. This
+    /// makes the live visibility lower bound exact even when a long subtitle
+    /// overlaps several shorter, non-chain-overlapping rows.
+    let presentationPrefixMaximumEndFrames: [Int]
+    /// Sorted, merged non-gap runs for the live geometry. The retained density
+    /// strip consumes these instead of showing stale canonical occupancy while
+    /// a clip permutation is still transient.
+    let presentationSubtitleFrameRuns: [ClosedRange<Int>]
     let frameRanges: [UUID: SubtitleBoundaryFrameRange]
     let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange]
     let overwriteBoundaryFrames: [Int]
@@ -93,6 +116,21 @@ struct SubtitleTimelineLivePresentationPacket {
     /// is crossed, its canonical pixels stay suppressed until release/cancel.
     let wholeSegmentMoveReplacementSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
+
+    var effectiveFrameRangeCount: Int {
+        orderedFrameRangeTopologyID == nil
+            ? frameRanges.count
+            : orderedFrameRanges.count
+    }
+
+    func frameRange(for segmentID: UUID) -> SubtitleBoundaryFrameRange? {
+        if let direct = frameRanges[segmentID] { return direct }
+        guard let offset = orderedFrameRangeSegmentIDs.firstIndex(of: segmentID),
+              orderedFrameRanges.indices.contains(offset) else {
+            return nil
+        }
+        return orderedFrameRanges[offset]
+    }
 }
 
 struct SubtitleTimelineLivePresentationReceipt {
@@ -344,6 +382,13 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     func publishLive(
         phase: SubtitleTimelineLivePresentationPacket.Phase,
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .none,
+        replacesAllFrameRanges: Bool = false,
+        orderedFrameRangeTopologyID: UUID? = nil,
+        orderedFrameRangeSegmentIDs: [UUID] = [],
+        orderedFrameRanges: [SubtitleBoundaryFrameRange] = [],
+        presentationOrderRowOffsets: [Int] = [],
+        presentationPrefixMaximumEndFrames: [Int] = [],
+        presentationSubtitleFrameRuns: [ClosedRange<Int>] = [],
         frameRanges: [UUID: SubtitleBoundaryFrameRange],
         sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:],
         overwriteBoundaryFrames: [Int] = [],
@@ -361,6 +406,14 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             generation: liveGeneration,
             phase: phase,
             visualKind: visualKind,
+            replacesAllFrameRanges: replacesAllFrameRanges,
+            orderedFrameRangeTopologyID: orderedFrameRangeTopologyID,
+            orderedFrameRangeSegmentIDs: orderedFrameRangeSegmentIDs,
+            orderedFrameRanges: orderedFrameRanges,
+            presentationOrderRowOffsets: presentationOrderRowOffsets,
+            presentationPrefixMaximumEndFrames:
+                presentationPrefixMaximumEndFrames,
+            presentationSubtitleFrameRuns: presentationSubtitleFrameRuns,
             frameRanges: frameRanges,
             sourceGhostFrameRanges: sourceGhostFrameRanges,
             overwriteBoundaryFrames: overwriteBoundaryFrames,

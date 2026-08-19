@@ -5,6 +5,13 @@ import TaptionCoreEngine
 /// strings and metadata are retained; document/Undo/save effects stay with the
 /// caller.
 nonisolated enum NLEClipTransitionSubtitleProjector {
+    nonisolated struct AdjustmentRebaseResult {
+        let adjustmentByPair:
+            [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment]
+        let converged: Bool
+        let iterationCount: Int
+    }
+
     nonisolated static func mutation(
         source: [SubtitleSegment],
         pair: NLEClipTransitionPair,
@@ -59,6 +66,76 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
             adjustmentFrames: operation == "remove"
                 ? rightStartDelta(pair: pair, before: before, after: after)
                 : editPointDelta(pair: pair, before: before, after: after)
+        )
+    }
+
+    /// Rebases transition-owned canonical timings after an independent subtitle
+    /// edit. Without this step a later dissolve mutation restores the timing
+    /// snapshots captured before the move and silently teleports the subtitle.
+    ///
+    /// A transition adjustment owns the pre-transition timing snapshots used by
+    /// a later update or removal. Rebase those snapshots by the exact frame
+    /// delta already published by the independent edit. Shift-only legacy
+    /// adjustments need no rewrite because restoration subtracts their shift
+    /// from the current timing directly.
+    nonisolated static func rebasedAdjustments(
+        sourceBefore: [SubtitleSegment],
+        sourceAfter: [SubtitleSegment],
+        transitions _: [NLEClipTransition],
+        adjustments: [NLEClipTransitionSubtitleAdjustment],
+        clips _: [AISSProjectMappedClip],
+        fps: Double
+    ) -> AdjustmentRebaseResult {
+        guard !adjustments.isEmpty else {
+            return AdjustmentRebaseResult(
+                adjustmentByPair: [:],
+                converged: true,
+                iterationCount: 0
+            )
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let beforeByID = Dictionary(
+            uniqueKeysWithValues: sourceBefore.map { ($0.id, $0) }
+        )
+        let afterByID = Dictionary(
+            uniqueKeysWithValues: sourceAfter.map { ($0.id, $0) }
+        )
+        let rebased = adjustments.map { adjustment in
+            let timings = adjustment.originalSubtitleTimings.map { timing in
+                guard let before = beforeByID[timing.segmentID],
+                      let after = afterByID[timing.segmentID] else {
+                    return timing
+                }
+                let beforeRange = FrameClockSync.segmentFrameRange(
+                    for: before,
+                    fps: normalizedFPS
+                )
+                let afterRange = FrameClockSync.segmentFrameRange(
+                    for: after,
+                    fps: normalizedFPS
+                )
+                return NLEClipTransitionSubtitleTimingSnapshot(
+                    segmentID: timing.segmentID,
+                    startFrame: timing.startFrame
+                        + afterRange.lowerBound - beforeRange.lowerBound,
+                    endFrame: timing.endFrame
+                        + afterRange.upperBound - beforeRange.upperBound
+                )
+            }
+            return NLEClipTransitionSubtitleAdjustment(
+                pair: adjustment.pair,
+                appliedShiftFrames: adjustment.appliedShiftFrames,
+                affectedSubtitleIDs: adjustment.affectedSubtitleIDs,
+                originalSubtitleTimings: timings
+            )
+        }
+        return AdjustmentRebaseResult(
+            adjustmentByPair: Dictionary(
+                rebased.map { ($0.pair, $0) },
+                uniquingKeysWith: { _, latest in latest }
+            ),
+            converged: true,
+            iterationCount: 1
         )
     }
 

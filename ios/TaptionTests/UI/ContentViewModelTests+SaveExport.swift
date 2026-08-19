@@ -10,6 +10,21 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test func subtitleStyleSRTExportStaysSubtitleOnlyWithVideoLoaded() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/subtitle-style-video.mov")
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Subtitle only")
+        ]
+
+        model.requestSubtitleSRTExport()
+
+        #expect(model.pendingSRTSaveAction == .saveAs)
+        #expect(model.isSRTExportPresented)
+        #expect(model.srtExportFilename.hasSuffix(".srt"))
+        #expect(model.loadedAISSProjectURL == nil)
+    }
+
     @Test func importedAISSProjectSaveBacksUpOnlyFinalTrackEvenWithVideoLoaded() throws {
         let recorder = AutomationEventRecorder()
         let directory = FileManager.default.temporaryDirectory

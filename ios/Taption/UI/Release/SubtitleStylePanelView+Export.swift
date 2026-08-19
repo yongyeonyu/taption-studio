@@ -1,7 +1,81 @@
 import SwiftUI
 
+nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sendable {
+    case srt
+    case transparentMOV
+    case videoWithSubtitles
+}
+
 // MARK: - Export Tab Controls
 extension SubtitleStylePopupView {
+    var footerExportMenuOverlay: some View {
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isFooterExportMenuPresented = false
+                }
+
+            VStack(spacing: 0) {
+                footerExportMenuButton(
+                    title: AppUIStrings.subtitleStyleExportSRTTitle,
+                    systemName: "doc.plaintext",
+                    destination: .srt
+                )
+                footerExportMenuDivider
+                footerExportMenuButton(
+                    title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
+                    systemName: "captions.bubble",
+                    destination: .transparentMOV
+                )
+                footerExportMenuDivider
+                footerExportMenuButton(
+                    title: AppUIStrings.subtitleStyleExportVideoTitle,
+                    systemName: "film",
+                    destination: .videoWithSubtitles
+                )
+            }
+            .frame(width: 320)
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("menu.subtitle_style.footer_export")
+        }
+    }
+
+    private var footerExportMenuDivider: some View {
+        Divider()
+            .overlay(editorInterfaceSettings.palette.chromeOutline(0.16))
+    }
+
+    private func footerExportMenuButton(
+        title: String,
+        systemName: String,
+        destination: SubtitleStyleFooterExportDestination
+    ) -> some View {
+        Button {
+            let snapshot = draft.normalized
+            let saveFormat = draftSubtitleSaveFormat
+            isFooterExportMenuPresented = false
+            onSaveAndExport(destination, snapshot, saveFormat)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 24)
+                Text(uiText(title))
+                    .font(TaptionButtonFamily.listRowAction.metrics.font())
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
+            .padding(.horizontal, 16)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.subtitle_style.footer_export.\(destination.rawValue)")
+    }
+
     /// Owner (07-30, build 668 sweep): the export tab dropped two blocks.
     /// 1. The "Current Video" name/resolution info row — "필요 없어".
     /// 2. The "Render Width" picker (Auto / HD / FHD / UHD) — the render width

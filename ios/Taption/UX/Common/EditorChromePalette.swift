@@ -918,6 +918,30 @@ struct EditorChromePalette {
         ).swiftUIColor
     }
 
+    var subtitleMoveModeControlFill: Color {
+        EditorThemeSemanticColors.subtitleMoveModeControlFill(
+            usesLightAppearance: usesLightControlAppearance
+        ).swiftUIColor
+    }
+
+    var subtitleMoveModeControlInk: Color {
+        EditorThemeSemanticColors.subtitleMoveModeControlInk(
+            usesLightAppearance: usesLightControlAppearance
+        ).swiftUIColor
+    }
+
+    var subtitleMoveModeEditorBackground: Color {
+        EditorThemeSemanticColors.subtitleMoveModeEditorBackground(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
+    }
+
+    var subtitleMoveModeEditorRowFill: Color {
+        EditorThemeSemanticColors.subtitleMoveModeEditorRowFill(
+            usesLightAppearance: isWhiteModeEnabled
+        ).swiftUIColor
+    }
+
     var selectedGapFill: Color {
         EditorThemeSemanticColors.selectedGapFill(
             usesLightAppearance: isWhiteModeEnabled

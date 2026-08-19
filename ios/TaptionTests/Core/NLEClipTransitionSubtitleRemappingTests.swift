@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import TaptionCoreEngine
 import Testing
 @testable import Taption
@@ -177,6 +178,85 @@ struct NLEClipTransitionSubtitleRemappingTests {
         #expect(frame(result[0].start)..<frame(result[0].end) == 0..<30)
     }
 
+    @Test func subtitleMoveRebasesTransitionHistoryBeforeLaterRemoval() throws {
+        let pair = NLEClipTransitionPair(leftClipID: "left", rightClipID: "right")
+        let clips = [
+            mappedClip("left", order: 0, start: 0),
+            mappedClip("right", order: 1, start: 30)
+        ]
+        let transition = NLEClipTransition(
+            leftClipID: pair.leftClipID,
+            rightClipID: pair.rightClipID,
+            durationFrames: 10
+        )
+        let withoutTransition = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: []
+        )
+        let withTransition = NLEClipTransitionEngineAdapter.projection(
+            clips: clips,
+            transitions: [transition]
+        )
+        let canonical = [
+            SubtitleSegment(index: 1, start: time(10), end: time(30), text: "left"),
+            SubtitleSegment(index: 2, start: time(30), end: time(45), text: "right")
+        ]
+        let applied = NLEClipTransitionSubtitleProjector.mutation(
+            source: canonical,
+            pair: pair,
+            beforeTransitions: [],
+            beforeAdjustments: [],
+            before: withoutTransition,
+            after: withTransition,
+            clips: clips,
+            fps: 30
+        )
+        let adjustment = try #require(applied.adjustmentByPair[pair])
+        let movedID = canonical[1].id
+        let projectedAfterMove = applied.subtitles.map { segment in
+            guard segment.id == movedID else { return segment }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+            return segment.relocatingForClipReorder(
+                id: segment.id,
+                index: segment.index,
+                start: time(range.lowerBound + 12),
+                end: time(range.upperBound + 12)
+            )
+        }
+        let canonicalAfterMove = canonical.map { segment in
+            guard segment.id == movedID else { return segment }
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: 30)
+            return segment.relocatingForClipReorder(
+                id: segment.id,
+                index: segment.index,
+                start: time(range.lowerBound + 12),
+                end: time(range.upperBound + 12)
+            )
+        }
+
+        let rebased = NLEClipTransitionSubtitleProjector.rebasedAdjustments(
+            sourceBefore: applied.subtitles,
+            sourceAfter: projectedAfterMove,
+            transitions: [transition],
+            adjustments: [adjustment],
+            clips: clips,
+            fps: 30
+        )
+        #expect(rebased.converged)
+
+        let removed = NLEClipTransitionSubtitleProjector.mutation(
+            source: projectedAfterMove,
+            pair: pair,
+            beforeTransitions: [transition],
+            beforeAdjustments: Array(rebased.adjustmentByPair.values),
+            before: withTransition,
+            after: withoutTransition,
+            clips: clips,
+            fps: 30
+        )
+        #expect(removed.subtitles == canonicalAfterMove)
+    }
+
     private func clip(_ id: String, order: Int, start: Int) -> NLETimelineClip {
         NLETimelineClip(
             id: id,
@@ -192,6 +272,33 @@ struct NLEClipTransitionSubtitleRemappingTests {
             sourceFPS: 30,
             sourceInstanceID: id,
             isVideo: true
+        )
+    }
+
+    private func mappedClip(
+        _ id: String,
+        order: Int,
+        start: Int
+    ) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: id,
+            order: order,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+            displayName: "\(id).mov",
+            timelineStartFrame: start,
+            timelineEndFrame: start + 30,
+            timelineStart: time(start),
+            timelineEnd: time(start + 30),
+            sourceFrameCount: 30,
+            sourceDuration: time(30),
+            sourceStartFrame: 0,
+            sourceEndFrame: 30,
+            sourceMediaFrameCount: 30,
+            sourceMediaDuration: time(30),
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080),
+            sourceInstanceID: id
         )
     }
 

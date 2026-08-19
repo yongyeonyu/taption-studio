@@ -472,7 +472,30 @@ extension ContentViewModel {
     func beginNLEClipReorderPreviewSession(
         from snapshot: ClipReorderDocumentSnapshot? = nil
     ) {
+        let canonicalTimeline = timelineDerivedState()
         isNLEClipReorderPreviewSessionActive = true
+        nleClipReorderPendingSubtitles = nil
+        nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
+        nleClipReorderPendingSubtitleSourceRevision = nil
+        nleClipReorderCanonicalTimelineRowIDs =
+            canonicalTimeline.timelineSubtitles.map(\.id)
+        nleClipReorderCanonicalTimelineRowIndexByID = Dictionary(
+            nleClipReorderCanonicalTimelineRowIDs
+                .enumerated()
+                .map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        nleClipReorderCanonicalTimelineGapIDs = canonicalTimeline
+            .timelineSubtitles
+            .filter(\.isGap)
+            .map(\.id)
+        nleClipReorderTimelinePreviewTotalFrames =
+            canonicalTimeline.timelineTotalFrames
+        nleClipReorderTimelineFrameRangeTopologyID = UUID()
+        nleClipReorderTimelinePreviewFrameRate = FrameTimeQuantizer.rate(
+            for: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        )
+        nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
         nleClipReorderSpeechRegionRequestID = UUID()
         nleClipReorderPreviewLayoutPlan = snapshot.flatMap {
             NLEClipReorderPreviewLayoutPlan(
@@ -514,10 +537,21 @@ extension ContentViewModel {
 
     func endNLEClipReorderPreviewSession() {
         guard isNLEClipReorderPreviewSessionActive else { return }
+        // Normal callers have already confirmed or cancelled. If a fail-safe
+        // exit reaches this seam with a pending preview, install one coherent
+        // cache instead of leaving the visible array paired with stale indexes.
+        materializeNLEClipReorderSubtitlePreview()
         isNLEClipReorderPreviewSessionActive = false
         nleClipReorderPreviewLayoutPlan = nil
         nleClipReorderSubtitlePreviewPlan = nil
         nleClipReorderSpeechPreviewPlan = nil
+        nleClipReorderCanonicalTimelineRowIDs = []
+        nleClipReorderCanonicalTimelineRowIndexByID = [:]
+        nleClipReorderCanonicalTimelineGapIDs = []
+        nleClipReorderTimelineFrameRangeTopologyID = nil
+        nleClipReorderTimelinePreviewFrameRate = nil
+        nleClipReorderTimelinePreviewTotalFrames = 0
+        nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
         nleClipReorderSpeechRegionRequestID = nil
         scheduleAutosaveBackupIfNeeded()
     }
@@ -561,19 +595,21 @@ extension ContentViewModel {
             usesValidatedLayoutPlan = false
         }
         let reorderedSubtitles: [SubtitleSegment]
+        let reorderedSubtitleFrameRanges: [ClosedRange<Int>]?
         let reorderedSubtitlesArePreparedInTimelineOrder: Bool
         switch snapshot.subtitleAuthority {
         case .sourceStructure:
             if let previewPlan = nleClipReorderSubtitlePreviewPlan {
-                let plannedSubtitles = usesValidatedLayoutPlan
-                    ? previewPlan.recomputedSubtitlesForValidatedClipReorder(
+                let plannedPreview = usesValidatedLayoutPlan
+                    ? previewPlan.recomputedPreviewForValidatedClipReorder(
                         updatedClips: reordered
                     )
-                    : previewPlan.recomputedSubtitles(updatedClips: reordered)
-                guard let plannedSubtitles else {
+                    : previewPlan.recomputedPreview(updatedClips: reordered)
+                guard let plannedPreview else {
                     return false
                 }
-                reorderedSubtitles = plannedSubtitles
+                reorderedSubtitles = plannedPreview.subtitles
+                reorderedSubtitleFrameRanges = plannedPreview.frameRanges
                 reorderedSubtitlesArePreparedInTimelineOrder = true
             } else {
                 guard let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
@@ -584,6 +620,7 @@ extension ContentViewModel {
                     return false
                 }
                 reorderedSubtitles = projectedSubtitles
+                reorderedSubtitleFrameRanges = nil
                 reorderedSubtitlesArePreparedInTimelineOrder = false
             }
         case .visibleTimeline:
@@ -598,15 +635,16 @@ extension ContentViewModel {
                 return false
             }
             if let previewPlan = nleClipReorderSubtitlePreviewPlan {
-                let plannedSubtitles = usesValidatedLayoutPlan
-                    ? previewPlan.recomputedSubtitlesForValidatedClipReorder(
+                let plannedPreview = usesValidatedLayoutPlan
+                    ? previewPlan.recomputedPreviewForValidatedClipReorder(
                         updatedClips: reordered
                     )
-                    : previewPlan.recomputedSubtitles(updatedClips: reordered)
-                guard let plannedSubtitles else {
+                    : previewPlan.recomputedPreview(updatedClips: reordered)
+                guard let plannedPreview else {
                     return false
                 }
-                reorderedSubtitles = plannedSubtitles
+                reorderedSubtitles = plannedPreview.subtitles
+                reorderedSubtitleFrameRanges = plannedPreview.frameRanges
                 reorderedSubtitlesArePreparedInTimelineOrder = true
             } else {
                 reorderedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
@@ -615,6 +653,7 @@ extension ContentViewModel {
                     subtitles: snapshot.subtitles,
                     fps: snapshot.timeline.nleTimelinePrimaryFPS
                 )
+                reorderedSubtitleFrameRanges = nil
                 reorderedSubtitlesArePreparedInTimelineOrder = false
             }
         }
@@ -635,7 +674,10 @@ extension ContentViewModel {
             ).ranges
         }
         if nleTimelineClips != reordered {
+            isApplyingNLEClipReorderTransientPreview =
+                isNLEClipReorderPreviewSessionActive
             nleTimelineClips = reordered
+            isApplyingNLEClipReorderTransientPreview = false
         }
         if waveformSpeechRanges != reorderedSpeechRanges {
             waveformSpeechRanges = reorderedSpeechRanges
@@ -655,7 +697,18 @@ extension ContentViewModel {
         if waveformSpeechRegionLoadState != nextSpeechLoadState {
             waveformSpeechRegionLoadState = nextSpeechLoadState
         }
-        if subtitles != reorderedSubtitles {
+        if isNLEClipReorderPreviewSessionActive {
+            nleClipReorderPendingSubtitles = reorderedSubtitles
+            nleClipReorderPendingSubtitlesArePreparedInTimelineOrder =
+                reorderedSubtitlesArePreparedInTimelineOrder
+            nleClipReorderPendingSubtitleSourceRevision = subtitleSourceRevision
+            publishNLEClipReorderSubtitleLivePreview(
+                reorderedSubtitles,
+                precomputedFrameRanges: reorderedSubtitleFrameRanges,
+                sourceIsSortedByStartTime:
+                    reorderedSubtitlesArePreparedInTimelineOrder
+            )
+        } else if subtitles != reorderedSubtitles {
             pendingSubtitleTimelineEditScript = .unsupported
             pendingTimelineCacheSourceOrderHint =
                 reorderedSubtitlesArePreparedInTimelineOrder ? true : nil
@@ -706,7 +759,11 @@ extension ContentViewModel {
     }
 
     func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {
-        guard nleTimelineClips != snapshot.timeline.nleTimelineClips else { return }
+        guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
+            discardNLEClipReorderSubtitlePreview()
+            return
+        }
+        materializeNLEClipReorderSubtitlePreview()
         logAutomation(
             "nle_clip_reorder_preview_settled",
             fields: [
@@ -722,6 +779,7 @@ extension ContentViewModel {
     }
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
+        discardNLEClipReorderSubtitlePreview()
         let previousClips = nleTimelineClips
         nleTimelinePrimaryFPS = snapshot.timeline.nleTimelinePrimaryFPS
         reconcileNLERuntimeAssets(
@@ -740,7 +798,9 @@ extension ContentViewModel {
                 rangeCount: waveformSpeechRanges.count,
                 detectorLabel: "Reused VAD"
             )
-        subtitles = snapshot.subtitles
+        if subtitles != snapshot.subtitles {
+            subtitles = snapshot.subtitles
+        }
         selectedSubtitleID = snapshot.selectedSubtitleID
         reconcileNLEClipReorderSourceProjectionAfterCancel(
             fallbackSubtitles: snapshot.subtitles,
@@ -759,6 +819,12 @@ extension ContentViewModel {
     func cancelNLEClipReorderPreservingConcurrentChanges(
         from snapshot: ClipReorderDocumentSnapshot
     ) -> Bool {
+        // Display-cadence previews keep captions in the pending buffer. In
+        // that mode the canonical array is still expressed in the entry clip
+        // order, so it must not be inverse-projected through the preview order
+        // when a newer edit forces cancellation.
+        let hadDeferredSubtitlePreview = nleClipReorderPendingSubtitles != nil
+        discardNLEClipReorderSubtitlePreview()
         if snapshot.subtitleAuthority == .visibleTimeline,
            !nleClipReorderVisibleTimelineAuthorityIsStillValid(
                for: snapshot.timeline.nleTimelineClips
@@ -797,7 +863,9 @@ extension ContentViewModel {
         }
 
         let restoredSubtitles: [SubtitleSegment]
-        if usesSourceSubtitleStructure {
+        if hadDeferredSubtitlePreview {
+            restoredSubtitles = currentSubtitles
+        } else if usesSourceSubtitleStructure {
             if let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
                 clips: restoredClips,
                 timelineFPS: nleTimelinePrimaryFPS,
@@ -866,8 +934,10 @@ extension ContentViewModel {
     @discardableResult
     func confirmNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
+            discardNLEClipReorderSubtitlePreview()
             return true
         }
+        materializeNLEClipReorderSubtitlePreview()
         switch snapshot.subtitleAuthority {
         case .sourceStructure:
             guard sourceStructuredSubtitlesForNLEClipReorder(
@@ -1173,6 +1243,270 @@ extension ContentViewModel {
             return
         }
         _ = reprojectSourceSubtitles(reason: reason)
+    }
+
+    /// Commits the newest display preview once. This is called at drag release
+    /// and again defensively by Confirm, so button moves that are confirmed
+    /// without a drag release still persist the exact visible order.
+    private func materializeNLEClipReorderSubtitlePreview() {
+        guard let pendingSubtitles = nleClipReorderPendingSubtitles else { return }
+        guard nleClipReorderPendingSubtitleSourceRevision == subtitleSourceRevision else {
+            discardNLEClipReorderSubtitlePreview()
+            return
+        }
+        let preparedInTimelineOrder =
+            nleClipReorderPendingSubtitlesArePreparedInTimelineOrder
+        nleClipReorderPendingSubtitles = nil
+        nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
+        nleClipReorderPendingSubtitleSourceRevision = nil
+        pendingSubtitleTimelineEditScript = .unsupported
+        pendingTimelineCacheSourceOrderHint =
+            preparedInTimelineOrder ? true : nil
+        // Assign even when no caption moved. Clip previews deliberately skip
+        // the shared timeline-cache invalidation on every display sample; this
+        // one canonical setter materializes the final clip topology as well as
+        // the pending caption order.
+        subtitles = pendingSubtitles
+    }
+
+    /// Keeps only the mounted timeline lane in sync with the clip permutation.
+    /// Canonical subtitles and transcript rows stay untouched until settle;
+    /// this packet is frame geometry only and therefore avoids a document-size
+    /// cache rebuild or collection reload on the 240 Hz path.
+    private func publishNLEClipReorderSubtitleLivePreview(
+        _ previewSubtitles: [SubtitleSegment],
+        precomputedFrameRanges: [ClosedRange<Int>]?,
+        sourceIsSortedByStartTime: Bool
+    ) {
+        guard let rate = nleClipReorderTimelinePreviewFrameRate,
+              let topologyID = nleClipReorderTimelineFrameRangeTopologyID,
+              nleClipReorderCanonicalTimelineRowIndexByID.count
+                == nleClipReorderCanonicalTimelineRowIDs.count else {
+            logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                previewRowCount: 0,
+                previewGapCount: 0
+            )
+            return
+        }
+        var orderedFrameRanges = Array(
+            repeating: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 1),
+            count: nleClipReorderCanonicalTimelineRowIDs.count
+        )
+        var presentationOrderRowOffsets: [Int] = []
+        presentationOrderRowOffsets.reserveCapacity(orderedFrameRanges.count)
+        var presentationPrefixMaximumEndFrames: [Int] = []
+        presentationPrefixMaximumEndFrames.reserveCapacity(
+            orderedFrameRanges.count
+        )
+        var presentationSubtitleFrameRuns: [ClosedRange<Int>] = []
+        presentationSubtitleFrameRuns.reserveCapacity(previewSubtitles.count)
+        let inputIsSorted = sourceIsSortedByStartTime
+            || SubtitleTimelineRows.areSortedByStartTime(previewSubtitles)
+        let orderedOffsets: [Int]? = inputIsSorted
+            ? nil
+            : previewSubtitles.indices.sorted { lhs, rhs in
+                let left = previewSubtitles[lhs]
+                let right = previewSubtitles[rhs]
+                if left.start != right.start { return left.start < right.start }
+                if left.end != right.end { return left.end < right.end }
+                return left.index < right.index
+            }
+        var gapOffset = 0
+        var cursorFrame = 0
+        var assignedRowCount = 0
+        let resolvedPrecomputedFrameRanges =
+            precomputedFrameRanges?.count == previewSubtitles.count
+                ? precomputedFrameRanges
+                : nil
+
+        for position in previewSubtitles.indices {
+            let sourceOffset = orderedOffsets?[position] ?? position
+            let subtitle = previewSubtitles[sourceOffset]
+            let sourceFrameRange = resolvedPrecomputedFrameRanges?[sourceOffset]
+                ?? FrameClockSync.segmentFrameRange(for: subtitle, rate: rate)
+            if sourceFrameRange.lowerBound > cursorFrame {
+                guard gapOffset < nleClipReorderCanonicalTimelineGapIDs.count else {
+                    logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                        previewRowCount: assignedRowCount,
+                        previewGapCount: gapOffset + 1
+                    )
+                    return
+                }
+                let gapID = nleClipReorderCanonicalTimelineGapIDs[gapOffset]
+                guard let rowOffset =
+                        nleClipReorderCanonicalTimelineRowIndexByID[gapID] else {
+                    logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                        previewRowCount: assignedRowCount,
+                        previewGapCount: gapOffset + 1
+                    )
+                    return
+                }
+                orderedFrameRanges[rowOffset] = SubtitleBoundaryFrameRange(
+                    startFrame: cursorFrame,
+                    endFrame: sourceFrameRange.lowerBound
+                )
+                presentationOrderRowOffsets.append(rowOffset)
+                presentationPrefixMaximumEndFrames.append(
+                    max(
+                        presentationPrefixMaximumEndFrames.last ?? 0,
+                        sourceFrameRange.lowerBound
+                    )
+                )
+                assignedRowCount += 1
+                gapOffset += 1
+            }
+            let rowOffset: Int
+            if subtitle.isGap {
+                guard gapOffset < nleClipReorderCanonicalTimelineGapIDs.count else {
+                    logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                        previewRowCount: assignedRowCount,
+                        previewGapCount: gapOffset + 1
+                    )
+                    return
+                }
+                let gapID = nleClipReorderCanonicalTimelineGapIDs[gapOffset]
+                guard let resolvedOffset =
+                        nleClipReorderCanonicalTimelineRowIndexByID[gapID] else {
+                    logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                        previewRowCount: assignedRowCount,
+                        previewGapCount: gapOffset + 1
+                    )
+                    return
+                }
+                rowOffset = resolvedOffset
+                gapOffset += 1
+            } else {
+                guard let resolvedOffset =
+                        nleClipReorderCanonicalTimelineRowIndexByID[subtitle.id] else {
+                    logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                        previewRowCount: assignedRowCount,
+                        previewGapCount: gapOffset
+                    )
+                    return
+                }
+                rowOffset = resolvedOffset
+            }
+            orderedFrameRanges[rowOffset] = SubtitleBoundaryFrameRange(
+                startFrame: sourceFrameRange.lowerBound,
+                endFrame: sourceFrameRange.upperBound
+            )
+            presentationOrderRowOffsets.append(rowOffset)
+            presentationPrefixMaximumEndFrames.append(
+                max(
+                    presentationPrefixMaximumEndFrames.last ?? 0,
+                    sourceFrameRange.upperBound
+                )
+            )
+            if !subtitle.isGap {
+                let nextRun = sourceFrameRange
+                if let previous = presentationSubtitleFrameRuns.last,
+                   nextRun.lowerBound <= previous.upperBound {
+                    presentationSubtitleFrameRuns[
+                        presentationSubtitleFrameRuns.count - 1
+                    ] = previous.lowerBound...max(
+                        previous.upperBound,
+                        nextRun.upperBound
+                    )
+                } else {
+                    presentationSubtitleFrameRuns.append(nextRun)
+                }
+            }
+            assignedRowCount += 1
+            cursorFrame = max(cursorFrame, sourceFrameRange.upperBound)
+        }
+
+        let previewTotalFrames = max(
+            1,
+            nleClipReorderTimelinePreviewTotalFrames,
+            cursorFrame
+        )
+        if cursorFrame < previewTotalFrames {
+            guard gapOffset < nleClipReorderCanonicalTimelineGapIDs.count else {
+                logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                    previewRowCount: assignedRowCount,
+                    previewGapCount: gapOffset + 1
+                )
+                return
+            }
+            let gapID = nleClipReorderCanonicalTimelineGapIDs[gapOffset]
+            guard let rowOffset =
+                    nleClipReorderCanonicalTimelineRowIndexByID[gapID] else {
+                logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                    previewRowCount: assignedRowCount,
+                    previewGapCount: gapOffset + 1
+                )
+                return
+            }
+            orderedFrameRanges[rowOffset] = SubtitleBoundaryFrameRange(
+                startFrame: cursorFrame,
+                endFrame: previewTotalFrames
+            )
+            presentationOrderRowOffsets.append(rowOffset)
+            presentationPrefixMaximumEndFrames.append(
+                max(
+                    presentationPrefixMaximumEndFrames.last ?? 0,
+                    previewTotalFrames
+                )
+            )
+            assignedRowCount += 1
+            gapOffset += 1
+        }
+        guard gapOffset == nleClipReorderCanonicalTimelineGapIDs.count,
+              assignedRowCount == nleClipReorderCanonicalTimelineRowIDs.count else {
+            logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+                previewRowCount: assignedRowCount,
+                previewGapCount: gapOffset
+            )
+            return
+        }
+        _ = committedSubtitlePresentationCoordinator.publishLive(
+            phase: .changed,
+            replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topologyID,
+            orderedFrameRangeSegmentIDs:
+                nleClipReorderCanonicalTimelineRowIDs,
+            orderedFrameRanges: orderedFrameRanges,
+            presentationOrderRowOffsets: presentationOrderRowOffsets,
+            presentationPrefixMaximumEndFrames:
+                presentationPrefixMaximumEndFrames,
+            presentationSubtitleFrameRuns: presentationSubtitleFrameRuns,
+            frameRanges: [:]
+        )
+    }
+
+    private func logNLEClipReorderSubtitleLivePreviewTopologyMismatch(
+        previewRowCount: Int,
+        previewGapCount: Int
+    ) {
+        guard !nleClipReorderSubtitleLivePreviewTopologyMismatchLogged else {
+            return
+        }
+        nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = true
+        logAutomation(
+            "nle_clip_reorder_subtitle_live_preview_skipped",
+            fields: [
+                "canonical_row_count": .int(
+                    nleClipReorderCanonicalTimelineRowIDs.count
+                ),
+                "canonical_gap_count": .int(
+                    nleClipReorderCanonicalTimelineGapIDs.count
+                ),
+                "preview_row_count": .int(previewRowCount),
+                "preview_gap_count": .int(previewGapCount),
+                "status": .string("topology_mismatch")
+            ]
+        )
+    }
+
+    private func discardNLEClipReorderSubtitlePreview() {
+        guard nleClipReorderPendingSubtitles != nil else { return }
+        nleClipReorderPendingSubtitles = nil
+        nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
+        nleClipReorderPendingSubtitleSourceRevision = nil
+        _ = committedSubtitlePresentationCoordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
     }
 
     private func publishNLEClipReorderPresentation(

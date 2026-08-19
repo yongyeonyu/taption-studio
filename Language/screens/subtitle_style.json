@@ -447,6 +447,58 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleStyleFooterExportAccessibilityTitle",
+      "source": "Export subtitle style",
+      "eng": "Export subtitle style",
+      "kor": "자막 스타일 내보내기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleStyleExportSRTTitle",
+      "source": "Subtitle Output (SRT)",
+      "eng": "Subtitle Output (SRT)",
+      "kor": "자막 출력 (SRT)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleStyleExportTransparentMOVTitle",
+      "source": "Subtitle Output (MOV)",
+      "eng": "Subtitle Output (MOV)",
+      "kor": "자막 출력 (MOV)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleStyleExportVideoTitle",
+      "source": "Subtitle + Video Output",
+      "eng": "Subtitle + Video Output",
+      "kor": "자막 + 영상 출력",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleStyleFontAddTitle",
       "source": "Add",
       "eng": "Add",

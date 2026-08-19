@@ -18,6 +18,8 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(footer.contains("onSaveUserDefault(draft.normalized)"))
         #expect(footer.contains("AppUIStrings.subtitleStyleSaveTitle"))
         #expect(footer.contains("onApply(draft.normalized)"))
+        #expect(footer.contains("Image(systemName: \"square.and.arrow.up\")"))
+        #expect(footer.contains("isFooterExportMenuPresented = true"))
     }
 
     @Test func obsoletePresetAndMoveRightFooterWiringIsGone() throws {
@@ -44,6 +46,47 @@ struct SubtitleStyleFooterButtonContractTests {
         )
         #expect(defaultsIndex < spacerIndex)
         #expect(spacerIndex < saveIndex)
+        let exportIndex = try #require(
+            footer.range(of: "Image(systemName: \"square.and.arrow.up\")")?.lowerBound
+        )
+        #expect(saveIndex < exportIndex)
+    }
+
+    @Test func footerExportMenuHasExactlyTheThreeApprovedDestinations() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
+        )
+        #expect(SubtitleStyleFooterExportDestination.allCases == [
+            .srt,
+            .transparentMOV,
+            .videoWithSubtitles
+        ])
+        #expect(source.contains("AppUIStrings.subtitleStyleExportSRTTitle"))
+        #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
+        #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
+        #expect(source.contains("onSaveAndExport(destination, snapshot, saveFormat)"))
+    }
+
+    @Test func footerExportAppliesCurrentDraftBeforeRoutingDirectSRT() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        let start = try #require(source.range(of: "onSaveAndExport: { destination"))
+        let tail = source[start.lowerBound...]
+        let end = try #require(tail.range(of: "\n                    onChange:"))
+        let closure = String(tail[..<end.lowerBound])
+        let formatIndex = try #require(
+            closure.range(of: "onApplyEditorInterfaceSettings(")?.lowerBound
+        )
+        let styleIndex = try #require(
+            closure.range(of: "onApplySubtitleStyle(settings)")?.lowerBound
+        )
+        let exportIndex = try #require(
+            closure.range(of: "onExportSubtitleSRT()")?.lowerBound
+        )
+        #expect(formatIndex < styleIndex)
+        #expect(styleIndex < exportIndex)
+        #expect(!closure.contains("onSaveSRT()"))
     }
 
     @Test func koreanCatalogCarriesTheRepairedFooterLabels() throws {

@@ -1377,6 +1377,9 @@ struct ContentView: View {
                 clipReorderModeCoordinator.endDrag()
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                     model.settleNLEClipReorderPreview(from: snapshot)
+                    clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+                        model.subtitleSourceRevision
+                    )
                 }
             },
             onCancelNLEClipReorderMode: {
@@ -1549,6 +1552,7 @@ struct ContentView: View {
                 )
             },
             onSaveSRT: { model.requestProjectSave() },
+            onExportSubtitleSRT: { model.requestSubtitleSRTExport() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
             isChapterNavigationListPresented: model.isChapterNavigationListPresented,

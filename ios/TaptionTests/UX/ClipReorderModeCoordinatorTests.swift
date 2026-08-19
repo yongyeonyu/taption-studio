@@ -2,9 +2,79 @@ import CoreGraphics
 import Combine
 import Foundation
 import Testing
+import UIKit
 @testable import Taption
 
 struct ClipReorderModeCoordinatorTests {
+    @MainActor
+    private final class SubtitlePreviewProbe:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var committedPackets: [
+            SubtitleTimelineCommittedPresentationPacket
+        ] = []
+        private(set) var livePackets: [
+            SubtitleTimelineLivePresentationPacket
+        ] = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            committedPackets.append(packet)
+            return .init(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            livePackets.append(packet)
+            return .init(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.effectiveFrameRangeCount
+            )
+        }
+    }
+
+    @MainActor
+    private final class SubtitlePreviewCountingProbe:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var livePacketCount = 0
+        private(set) var allLivePacketsChanged = true
+        private(set) var lastFrameRangeCount = 0
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            .init(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            livePacketCount += 1
+            allLivePacketsChanged = allLivePacketsChanged
+                && packet.phase == .changed
+            lastFrameRangeCount = packet.effectiveFrameRangeCount
+            return .init(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.effectiveFrameRangeCount
+            )
+        }
+    }
+
     @MainActor
     @Test func fiveClipsPublishFiveAspectRatioThumbnailsAndStableMoves() {
         let clips = (0..<5).map { index in
@@ -94,6 +164,32 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func oneDragCanMoveMiddleThenContinueToFinalSlot() {
+        let clips = (0..<4).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_1"
+        ))
+
+        #expect(coordinator.move(clipID: "clip_1", to: 2) == [
+            "clip_0", "clip_2", "clip_1", "clip_3"
+        ])
+        #expect(coordinator.move(clipID: "clip_1", to: 3) == [
+            "clip_0", "clip_2", "clip_3", "clip_1"
+        ])
+        #expect(coordinator.presentation.orderedThumbnails.map(\.id).last == "clip_1")
+        #expect(coordinator.presentation.draggedClipID == "clip_1")
+    }
+
+    @MainActor
     @Test func selectingAlreadyActiveClipDoesNotRepublishPresentation() {
         let clips = (0..<2).map {
             Self.clip(
@@ -162,7 +258,7 @@ struct ClipReorderModeCoordinatorTests {
                 "a": CGRect(x: 200, y: 0, width: 100, height: 50),
                 "b": CGRect(x: 20, y: 0, width: 100, height: 50)
             ]
-        ) == [70, 250])
+        ) == [70, 180])
         #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
             clipIDs: ["a", "b"],
             framesByClipID: [
@@ -554,9 +650,46 @@ struct ClipReorderModeCoordinatorTests {
         model.waveformSpeechRanges = subtitles.map {
             WaveformSpeechRange(start: $0.start, end: $0.end)
         }
+        let canonicalTimeline = model.timelineDerivedState()
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let probe = SubtitlePreviewCountingProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        let retainedHost = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        retainedHost.configure(Self.performanceRetainedSurfaceConfig())
+        let retainedSnapshot = TimelineSnapshot(
+            documentVersion: UInt64(max(1, model.subtitleSourceRevision)),
+            totalFrames: canonicalTimeline.timelineTotalFrames,
+            fps: 30,
+            segments: canonicalTimeline.timelinePresentationSegments,
+            clips: []
+        )
+        retainedHost.applyFrame(
+            snapshot: retainedSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: CGFloat(max(1, canonicalTimeline.timelineTotalFrames)),
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        if !_isDebugAssertConfiguration() {
+            retainedHost.bindCommittedSubtitlePresentationCoordinator(
+                model.committedSubtitlePresentationCoordinator
+            )
+        }
         model.beginNLEClipReorderPreviewSession(from: snapshot)
-        defer { model.endNLEClipReorderPreviewSession() }
+        defer {
+            model.betaDeviceTimelineBuildProfileRecorder = nil
+            model.endNLEClipReorderPreviewSession()
+            if !_isDebugAssertConfiguration() {
+                retainedHost.bindCommittedSubtitlePresentationCoordinator(nil)
+            }
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
         let refreshCoordinator = SceneDisplayRefreshCoordinator(
             sceneID: .init(rawValue: "clip-reorder-display-test")
         )
@@ -577,16 +710,13 @@ struct ClipReorderModeCoordinatorTests {
             }
             refreshCoordinator.displayLinkTickForTesting()
         }
+        let entrySubtitleRevision = model.subtitleSourceRevision
+        var timelineCacheBuildCount = 0
+        model.betaDeviceTimelineBuildProfileRecorder = { _ in
+            timelineCacheBuildCount += 1
+        }
         var samples: [Double] = []
-        var didSetSamples: [Double] = []
-        var timelineSpliceSamples: [Double] = []
-        var presentationPublishSamples: [Double] = []
-        var followUpSamples: [Double] = []
         samples.reserveCapacity(60)
-        didSetSamples.reserveCapacity(60)
-        timelineSpliceSamples.reserveCapacity(60)
-        presentationPublishSamples.reserveCapacity(60)
-        followUpSamples.reserveCapacity(60)
         for index in 0..<60 {
             let startedAt = ProcessInfo.processInfo.systemUptime
             var didPreview = false
@@ -601,45 +731,274 @@ struct ClipReorderModeCoordinatorTests {
             samples.append(
                 (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
             )
-            if let profile = model.latestSubtitleTimingCommitProfile {
-                didSetSamples.append(profile.didSetMilliseconds)
-                timelineSpliceSamples.append(profile.timelineSpliceMilliseconds)
-                presentationPublishSamples.append(
-                    profile.presentationPublishMilliseconds
+            #expect(didPreview)
+        }
+        retainedHost.applyFrame(
+            snapshot: retainedSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 400,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        var densitySamples: [Double] = []
+        densitySamples.reserveCapacity(60)
+        for index in 0..<60 {
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            var didPreview = false
+            scheduler.schedule {
+                didPreview = model.previewNLEClipReorder(
+                    from: snapshot,
+                    orderedClipIDs: orders[index % orders.count],
+                    activeClipID: "clip_150"
                 )
-                followUpSamples.append(profile.followUpMilliseconds)
             }
+            refreshCoordinator.displayLinkTickForTesting()
+            densitySamples.append(
+                (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+            )
             #expect(didPreview)
         }
         let sorted = samples.sorted()
+        let sortedDensitySamples = densitySamples.sorted()
         let p95Index = min(
             sorted.count - 1,
             max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
+        )
+        let densityP95Index = min(
+            sortedDensitySamples.count - 1,
+            max(
+                0,
+                Int(ceil(Double(sortedDensitySamples.count) * 0.95)) - 1
+            )
         )
         print(
             "clip_reorder_document_work_240hz"
                 + " p50_ms=\(sorted[sorted.count / 2])"
                 + " p95_ms=\(sorted[p95Index])"
                 + " max_ms=\(sorted.last ?? 0)"
+                + " density_p50_ms="
+                + "\(sortedDensitySamples[sortedDensitySamples.count / 2])"
+                + " density_p95_ms=\(sortedDensitySamples[densityP95Index])"
+                + " density_max_ms=\(sortedDensitySamples.last ?? 0)"
+                + " retained_consumer=\(_isDebugAssertConfiguration() ? 0 : 1)"
         )
-        if !didSetSamples.isEmpty {
-            func percentile95(_ values: [Double]) -> Double {
-                let sortedValues = values.sorted()
-                let index = min(
-                    sortedValues.count - 1,
-                    max(0, Int(ceil(Double(sortedValues.count) * 0.95)) - 1)
-                )
-                return sortedValues[index]
-            }
-            print(
-                "clip_reorder_display_preview_stages"
-                    + " did_set_p95_ms=\(percentile95(didSetSamples))"
-                    + " splice_p95_ms=\(percentile95(timelineSpliceSamples))"
-                    + " publish_p95_ms=\(percentile95(presentationPublishSamples))"
-                    + " follow_up_p95_ms=\(percentile95(followUpSamples))"
+        #expect(timelineCacheBuildCount == 0)
+        #expect(model.subtitleSourceRevision == entrySubtitleRevision)
+        #expect(model.nleClipReorderPendingSubtitles != nil)
+        #expect(probe.livePacketCount == 124)
+        #expect(probe.allLivePacketsChanged)
+        #expect(probe.lastFrameRangeCount >= subtitles.count)
+        #expect(sorted[p95Index] <= 4.167)
+        #expect(sortedDensitySamples[densityP95Index] <= 4.167)
+    }
+
+    @MainActor
+    @Test func documentPreviewDefersSubtitlesThenCommitsOnceOnSettle() throws {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
             )
         }
-        #expect(sorted[p95Index] <= 4.167)
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "first"),
+            SubtitleSegment(index: 2, start: 1.1, end: 1.2, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let entryRevision = model.subtitleSourceRevision
+        let probe = SubtitlePreviewProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer {
+            model.endNLEClipReorderPreviewSession()
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1", "clip_0"],
+            activeClipID: "clip_1"
+        ))
+        #expect(model.subtitles.map(\.text) == ["first", "second"])
+        #expect(model.subtitleSourceRevision == entryRevision)
+        let pending = try #require(model.nleClipReorderPendingSubtitles)
+        #expect(pending.map(\.text) == ["second", "first"])
+        #expect(probe.livePackets.count == 1)
+        let livePacket = try #require(probe.livePackets.last)
+        #expect(livePacket.phase == .changed)
+        #expect(livePacket.visualKind == .none)
+        #expect(livePacket.replacesAllFrameRanges)
+        #expect(livePacket.effectiveFrameRangeCount > pending.count)
+        #expect(
+            livePacket.presentationOrderRowOffsets.count
+                == livePacket.effectiveFrameRangeCount
+        )
+        #expect(
+            livePacket.presentationPrefixMaximumEndFrames.count
+                == livePacket.effectiveFrameRangeCount
+        )
+        #expect(
+            Set(livePacket.presentationOrderRowOffsets).count
+                == livePacket.effectiveFrameRangeCount
+        )
+        #expect(livePacket.frameRange(for: pending[0].id)?.startFrame == 3)
+        #expect(livePacket.frameRange(for: pending[1].id)?.startFrame == 33)
+
+        model.settleNLEClipReorderPreview(from: snapshot)
+
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(model.subtitles.map(\.text) == ["second", "first"])
+        #expect(model.subtitleSourceRevision == entryRevision + 1)
+        #expect(probe.committedPackets.count == 1)
+        #expect(probe.committedPackets.last?.revision == model.subtitleSourceRevision)
+    }
+
+    @MainActor
+    @Test func documentPreviewPreservesExplicitGapRowTopology() throws {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let explicitGapID = UUID()
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "first"),
+            SubtitleSegment(
+                id: explicitGapID,
+                index: 2,
+                start: 0.4,
+                end: 0.6,
+                text: "",
+                isGap: true,
+                source: SubtitleTimelineRows.silenceSource
+            ),
+            SubtitleSegment(index: 3, start: 1.1, end: 1.2, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let probe = SubtitlePreviewProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer {
+            model.cancelNLEClipReorder(from: snapshot)
+            model.endNLEClipReorderPreviewSession()
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1", "clip_0"],
+            activeClipID: "clip_1"
+        ))
+        let pending = try #require(model.nleClipReorderPendingSubtitles)
+        let livePacket = try #require(probe.livePackets.last)
+        let movedSecond = try #require(
+            pending.first(where: { $0.text == "second" })
+        )
+        let movedFirst = try #require(
+            pending.first(where: { $0.text == "first" })
+        )
+        #expect(livePacket.replacesAllFrameRanges)
+        #expect(livePacket.effectiveFrameRangeCount == 6)
+        #expect(livePacket.presentationOrderRowOffsets.count == 6)
+        #expect(livePacket.presentationPrefixMaximumEndFrames.count == 6)
+        #expect(Set(livePacket.presentationOrderRowOffsets).count == 6)
+        #expect(!livePacket.presentationSubtitleFrameRuns.isEmpty)
+        #expect(livePacket.frameRange(for: explicitGapID)?.startFrame == 12)
+        #expect(livePacket.frameRange(for: explicitGapID)?.endFrame == 18)
+        #expect(livePacket.frameRange(for: movedSecond.id)?.startFrame == 3)
+        #expect(livePacket.frameRange(for: movedFirst.id)?.startFrame == 33)
+    }
+
+    @MainActor
+    @Test func documentPreviewCancelKeepsCanonicalSubtitleRevision() {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "first"),
+            SubtitleSegment(index: 2, start: 1.1, end: 1.2, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let entryRevision = model.subtitleSourceRevision
+        let probe = SubtitlePreviewProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        defer {
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1", "clip_0"],
+            activeClipID: "clip_1"
+        ))
+        model.cancelNLEClipReorder(from: snapshot)
+        model.endNLEClipReorderPreviewSession()
+
+        #expect(model.subtitles.map(\.text) == ["first", "second"])
+        #expect(model.subtitleSourceRevision == entryRevision)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(probe.livePackets.map(\.phase) == [.changed, .cancelled])
+    }
+
+    @MainActor
+    @Test func previewSessionFailSafeMaterializesPendingSubtitlesOnce() {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "first"),
+            SubtitleSegment(index: 2, start: 1.1, end: 1.2, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        let entryRevision = model.subtitleSourceRevision
+        let probe = SubtitlePreviewProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        defer {
+            model.committedSubtitlePresentationCoordinator.unregister(probe)
+        }
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1", "clip_0"],
+            activeClipID: "clip_1"
+        ))
+        model.endNLEClipReorderPreviewSession()
+
+        #expect(model.subtitles.map(\.text) == ["second", "first"])
+        #expect(model.subtitleSourceRevision == entryRevision + 1)
+        #expect(probe.livePackets.count == 1)
+        #expect(probe.livePackets.last?.phase == .changed)
+        #expect(probe.committedPackets.count == 1)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
     }
 
     @MainActor
@@ -861,6 +1220,37 @@ struct ClipReorderModeCoordinatorTests {
         #expect(
             coordinator.presentation.orderedThumbnails.first?.sourceURL
                 == URL(fileURLWithPath: "/tmp/a-relinked.mov")
+        )
+    }
+
+    private static func performanceRetainedSurfaceConfig()
+        -> TimelineSegmentSurfaceLayerConfig {
+        TimelineSegmentSurfaceLayerConfig(
+            topY: 10,
+            height: 44,
+            gapFillColor: .darkGray,
+            subtitleFillColor: .systemBlue,
+            selectedFillColor: .systemBlue,
+            selectedGapFillColor: .systemPurple,
+            inactiveStrokeColor: .gray,
+            gapInactiveStrokeColor: .black,
+            selectedStrokeColor: .cyan,
+            textColor: .lightGray,
+            gapTextColor: .systemRed,
+            gapInactiveTextColor: .darkGray,
+            warningTextColor: .systemYellow,
+            recognizedVoiceTextColor: .systemGreen,
+            arrowFillColor: .systemYellow,
+            arrowIdleFillColor: .lightGray,
+            arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
+            fontSize: 15,
+            arrowWidth: 36,
+            arrowHeight: 24,
+            arrowInset: 6,
+            displayScale: 2,
+            sourceName: "clip-reorder-performance",
+            selectedSegmentID: nil,
+            editorModeTransitionGenerationDiagnostic: 1
         )
     }
 

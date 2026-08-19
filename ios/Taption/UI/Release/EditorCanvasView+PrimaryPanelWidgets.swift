@@ -36,6 +36,8 @@ extension EditorCanvasView {
         return SubtitleEditorPanelView(
             subtitles: editorPanelSubtitles,
             subtitlesRevision: subtitleSourceRevision,
+            committedPresentationCoordinator:
+                committedSubtitlePresentationCoordinator,
             sourceName: videoState.sourceName,
             subtitleSourceFilename: subtitleSourceFilename,
             isPlaying: isPlaying,

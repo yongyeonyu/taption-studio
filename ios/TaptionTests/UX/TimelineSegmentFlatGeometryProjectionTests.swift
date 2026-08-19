@@ -251,6 +251,30 @@ struct TimelineSegmentFlatGeometryProjectionTests {
         }
     }
 
+    @Test func liveOrderPrefixMaximumKeepsSeparatedLongOverlapVisible() throws {
+        let canonicalRows = [
+            Self.segment(startFrame: 80, endFrame: 100),
+            Self.segment(startFrame: 160, endFrame: 200),
+            Self.segment(startFrame: 0, endFrame: 220),
+            Self.segment(startFrame: 120, endFrame: 140)
+        ]
+        let presentationOrder = [2, 0, 3, 1]
+        let prefixMaximumEndFrames = [220, 220, 220, 220]
+        var buffer = TimelineSegmentFlatGeometryBuffer()
+        buffer.rebuild(segments: canonicalRows, documentVersion: 1)
+
+        let visibleRange = try #require(
+            buffer.visiblePresentationPositionRange(
+                rowOffsets: presentationOrder,
+                prefixMaximumEndFrames: prefixMaximumEndFrames,
+                frameRange: 150...180
+            )
+        )
+
+        #expect(visibleRange.lowerBound == 0)
+        #expect(visibleRange.upperBound == 3)
+    }
+
     // MARK: - 3. Fail-closed alignment
 
     @Test func staleColumnsAreRejectedRatherThanConsumed() {

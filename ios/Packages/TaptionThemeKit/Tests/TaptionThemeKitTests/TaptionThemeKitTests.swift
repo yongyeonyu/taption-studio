@@ -278,6 +278,18 @@ struct TaptionThemeKitTests {
             .selectedGapStroke(usesLightAppearance: false).alpha == 980)
         #expect(EditorThemeSemanticColors
             .globalCanvasViewportAccent(usesLightAppearance: true).alpha == 920)
+        let lightMoveFill = EditorThemeSemanticColors
+            .subtitleMoveModeControlFill(usesLightAppearance: true)
+        let darkMoveFill = EditorThemeSemanticColors
+            .subtitleMoveModeControlFill(usesLightAppearance: false)
+        #expect(lightMoveFill.blue > lightMoveFill.red)
+        #expect(darkMoveFill.blue > darkMoveFill.red)
+        #expect(EditorThemeColorMath.contrastRatio(
+            of: EditorThemeSemanticColors.subtitleMoveModeControlInk(
+                usesLightAppearance: true
+            ),
+            on: lightMoveFill
+        ) >= 4.5)
     }
 
     private static func mutableResourceRoot() throws -> NSMutableDictionary {

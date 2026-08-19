@@ -317,6 +317,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
 struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
+    @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
 
     var body: some View {
         TrackpadSpecialTouchAreaView(
@@ -327,6 +328,7 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             showsRecordPremiumBadge: false,
             isEnabled: true,
             isEditingText: true,
+            subtitleMoveModeCoordinator: subtitleMoveModeCoordinator,
             onTogglePlayback: {
                 callbacks.togglePlayback(for: context.interactionMode)
             },

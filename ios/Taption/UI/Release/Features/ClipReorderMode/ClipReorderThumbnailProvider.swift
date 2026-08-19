@@ -411,21 +411,26 @@ nonisolated enum ClipReorderDragGeometryPolicy {
 nonisolated enum ClipReorderTargetIndexResolver {
     static func completeOrderedCenters(
         clipIDs: [String],
-        framesByClipID: [String: CGRect]
+        framesByClipID: [String: CGRect],
+        spacing: CGFloat = 10
     ) -> [CGFloat]? {
-        let centers = clipIDs.compactMap { clipID -> CGFloat? in
+        let frames = clipIDs.compactMap { clipID -> CGRect? in
             guard let frame = framesByClipID[clipID],
-                  frame.width > 0,
-                  frame.midX.isFinite else {
+                  ClipReorderDragGeometryPolicy.isUsable(frame: frame) else {
                 return nil
             }
-            return frame.midX
+            return frame
         }
-        guard centers.count == clipIDs.count else { return nil }
-        let isOrdered = centers.indices.dropFirst().allSatisfy { index in
-            centers[index - 1] <= centers[index]
+        guard frames.count == clipIDs.count,
+              let leadingX = framesByClipID.values.map(\.minX).min(),
+              leadingX.isFinite else { return nil }
+        let resolvedSpacing = spacing.isFinite ? max(0, spacing) : 0
+        var cursor = leadingX
+        return frames.map { frame in
+            let center = cursor + frame.width / 2
+            cursor += frame.width + resolvedSpacing
+            return center
         }
-        return isOrdered ? centers : centers.sorted()
     }
 
     static func targetIndex(
@@ -589,6 +594,7 @@ struct ClipReorderTouchpadView: View {
         .onChange(of: presentation.orderedThumbnails.map(\.id)) { _, clipIDs in
             guard orderedClipIDs != clipIDs else { return }
             orderedClipIDs = clipIDs
+            refreshOrderedTargetCenters()
             if let draggedClipID {
                 draggedClipIndex = clipIDs.firstIndex(of: draggedClipID)
             }
@@ -637,11 +643,13 @@ struct ClipReorderTouchpadView: View {
                         }
                         .padding(.horizontal, 10)
                         .animation(
-                            .interactiveSpring(
-                                response: 0.22,
-                                dampingFraction: 0.88,
-                                blendDuration: 0.08
-                            ),
+                            draggedClipID == nil
+                                ? .interactiveSpring(
+                                    response: 0.22,
+                                    dampingFraction: 0.88,
+                                    blendDuration: 0.08
+                                )
+                                : nil,
                             value: presentation.orderedThumbnails.map(\.id)
                         )
                     }
@@ -952,6 +960,7 @@ struct ClipReorderTouchpadView: View {
         let sourceIndex = orderedClipIDs.firstIndex(of: clipID)
         draggedClipIndex = sourceIndex
         insertionTargetIndex = sourceIndex
+        refreshOrderedTargetCenters()
         edgeAutoScrollAccumulator = 0
         edgeAutoScrollClock.configure { dt in
             consumeEdgeAutoScrollTick(dt)
@@ -1046,6 +1055,11 @@ struct ClipReorderTouchpadView: View {
             return false
         }
         orderedClipIDs = publishedIDs
+        // A single drag can cross several slots before SwiftUI delivers the
+        // `onChange` for the coordinator presentation. Rebase the pure target
+        // centers now so the next pointer sample resolves against the order we
+        // just published, including a middle -> other -> final-slot sweep.
+        refreshOrderedTargetCenters()
         if draggedClipID == clipID {
             draggedClipIndex = targetIndex
         }
@@ -1057,7 +1071,7 @@ struct ClipReorderTouchpadView: View {
         onDragEnded()
         if selectAfterDrop {
             onSelect(droppedClipID)
-            requestScroll(to: droppedClipID, anchor: .center)
+            requestScroll(to: droppedClipID, anchor: .center, animated: false)
         }
     }
 
@@ -1109,10 +1123,7 @@ struct ClipReorderTouchpadView: View {
             return
         }
         thumbnailFrames = frames
-        orderedTargetCenters = ClipReorderTargetIndexResolver.completeOrderedCenters(
-            clipIDs: orderedClipIDs,
-            framesByClipID: frames
-        ) ?? []
+        refreshOrderedTargetCenters()
         let widths = frames.values.map(\.width).sorted()
         cachedMedianThumbnailWidth = widths.isEmpty
             ? 120
@@ -1120,6 +1131,13 @@ struct ClipReorderTouchpadView: View {
         if let draggedClipID {
             updateDragTranslation(clipID: draggedClipID)
         }
+    }
+
+    private func refreshOrderedTargetCenters() {
+        orderedTargetCenters = ClipReorderTargetIndexResolver.completeOrderedCenters(
+            clipIDs: orderedClipIDs,
+            framesByClipID: thumbnailFrames
+        ) ?? []
     }
 
     private func updateDragTranslation(clipID: String) {

@@ -80,6 +80,27 @@ extension ContentViewModel {
         requestProjectSave()
     }
 
+    /// Subtitle Style's explicit SRT export is not the project Save action.
+    /// Always present a new subtitle-only destination even when a video/NLE
+    /// project is loaded; this intentionally bypasses the FCPXML package path.
+    func requestSubtitleSRTExport() {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
+        pendingSRTSavePurpose = .regular
+        srtExportStatusBeforeRequest = statusMessage
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = nil
+        subtitleSpeakerSavePrompt = nil
+        logAutomation(
+            "srt_export_requested",
+            fields: [
+                "subtitle_count": .int(subtitles.count),
+                "request_source": .string("subtitle_style"),
+                "status": .string("ready")
+            ]
+        )
+        routeConfirmedSRTSave(.saveAs)
+    }
+
 
 
     func routeConfirmedSRTSave(_ action: SRTSaveAction) {

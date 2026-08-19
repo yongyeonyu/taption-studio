@@ -152,6 +152,7 @@ struct SubtitleSegmentsPanelView: View {
     @Environment(\.displayScale) private var displayScale
     /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
+    @StateObject private var subtitleMoveModeCoordinator = SubtitleMoveModeCoordinator()
 
     private var isControlColumnRepositionActive: Bool {
         repositionController.isActive(.controlColumn)
@@ -730,6 +731,9 @@ struct SubtitleSegmentsPanelView: View {
                 onHomeRecentHighlightChanged: callbacks.onHomeRecentHighlightScrub,
                 onHomeRecentOpenHighlighted: callbacks.onHomeRecentOpenHighlighted,
                 onTrackpadSingleTap: {
+                    if subtitleMoveModeCoordinator.finishIfActive() {
+                        return
+                    }
                     callbacks.onTrackpadSingleTap()
                 },
                 onTrackpadDoubleTap: { frame in
@@ -879,6 +883,7 @@ struct SubtitleSegmentsPanelView: View {
                     subtitleMoveModeActions: routesSpecialNavigationToTextEditing
                         ? nil
                         : subtitleMoveModeActions,
+                    subtitleMoveModeCoordinator: subtitleMoveModeCoordinator,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
                     onTabTiming: {
@@ -1152,6 +1157,7 @@ struct SubtitleSegmentsPanelView: View {
             subtitleMoveModeActions: routesSpecialNavigationToTextEditing
                 ? nil
                 : subtitleMoveModeActions,
+            subtitleMoveModeCoordinator: subtitleMoveModeCoordinator,
             onTogglePlayback: togglePlaybackFromSpecialArea,
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
             onTabTiming: {

@@ -105,6 +105,25 @@ nonisolated struct NLEClipTrimHandlePlacement: Equatable, Sendable {
     let arrowVisualOffsetX: CGFloat
 }
 
+nonisolated struct NLEClipTrimInteractionSurfaceLayout: Equatable, Sendable {
+    let width: CGFloat
+    let leadingBoundaryX: CGFloat
+    let trailingBoundaryX: CGFloat
+
+    static func resolve(
+        visualWidth: CGFloat,
+        touchTargetSize: CGFloat
+    ) -> Self {
+        let resolvedVisualWidth = max(1, visualWidth)
+        let inset = max(0, touchTargetSize)
+        return Self(
+            width: resolvedVisualWidth + inset * 2,
+            leadingBoundaryX: inset,
+            trailingBoundaryX: inset + resolvedVisualWidth
+        )
+    }
+}
+
 /// Places the selected clip's trim controls outside the clip on both edges.
 /// The complete 52pt touch surface grows away from the clip, while the fixed
 /// arrow glyph keeps the same 3pt boundary gap used by subtitle arrows.
@@ -767,6 +786,13 @@ struct NLEClipStripView: View {
             isSelected: block.isSelected,
             isPlaying: isPlaying
         )
+        let trimInteractionLayout = NLEClipTrimInteractionSurfaceLayout.resolve(
+            visualWidth: visualWidth,
+            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize
+        )
+        let rootInteractionWidth = showsTrimHandles
+            ? trimInteractionLayout.width
+            : hitWidth
         let filenameInset = showsTrimHandles
             ? NLEClipStripVisualStyle.selectedFilenameTrimInset
             : NLEClipStripVisualStyle.filenameHorizontalPadding
@@ -818,7 +844,9 @@ struct NLEClipStripView: View {
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
-                    visualWidth: visualWidth,
+                    surfaceWidth: rootInteractionWidth,
+                    leadingBoundaryX: trimInteractionLayout.leadingBoundaryX,
+                    trailingBoundaryX: trimInteractionLayout.trailingBoundaryX,
                     leadingTouchesProjectBoundary:
                         NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
                             edge: .leading,
@@ -839,15 +867,16 @@ struct NLEClipStripView: View {
                         protectedTrailingClipIDs.contains(block.id)
                 )
                 .frame(
-                    width: visualWidth,
+                    width: rootInteractionWidth,
                     height: trimHandleSurfaceHeight,
                     alignment: .center
                 )
                 .zIndex(3)
             }
         }
-        .frame(width: hitWidth, height: trimHandleSurfaceHeight, alignment: .top)
+        .frame(width: rootInteractionWidth, height: trimHandleSurfaceHeight, alignment: .top)
         .position(x: geometry.centerX, y: trimHandleSurfaceHeight / 2)
+        .zIndex(block.isSelected ? 3 : 0)
     }
 
     private func clipBodyGesture(
@@ -893,7 +922,9 @@ struct NLEClipStripView: View {
     private func clipTrimDragHandles(
         blockID: String,
         totalFrames: Int,
-        visualWidth: CGFloat,
+        surfaceWidth: CGFloat,
+        leadingBoundaryX: CGFloat,
+        trailingBoundaryX: CGFloat,
         leadingTouchesProjectBoundary: Bool,
         trailingTouchesProjectBoundary: Bool,
         protectsLeadingSharedTransitionBoundary: Bool,
@@ -901,7 +932,7 @@ struct NLEClipStripView: View {
     ) -> some View {
         let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
-            boundaryX: 0,
+            boundaryX: leadingBoundaryX,
             touchesProjectBoundary: leadingTouchesProjectBoundary,
             touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
             arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
@@ -910,7 +941,7 @@ struct NLEClipStripView: View {
         )
         let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .trailing,
-            boundaryX: visualWidth,
+            boundaryX: trailingBoundaryX,
             touchesProjectBoundary: trailingTouchesProjectBoundary,
             touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
             arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
@@ -943,7 +974,7 @@ struct NLEClipStripView: View {
                 y: trimHandleSurfaceHeight / 2
             )
         }
-        .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
+        .frame(width: surfaceWidth, height: trimHandleSurfaceHeight, alignment: .center)
     }
 
     private func clipTrimDragHandle(

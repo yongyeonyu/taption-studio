@@ -1490,6 +1490,22 @@ extension EditorCanvasView {
                         liveSubtitleStyleSettings = nil
                         onExportVideoWithSubtitles(settings)
                     },
+                    onSaveAndExport: { destination, settings, saveFormat in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
+                        )
+                        liveSubtitleStyleSettings = nil
+                        onApplySubtitleStyle(settings)
+                        isSubtitleStylePopupPresented = false
+                        switch destination {
+                        case .srt:
+                            onExportSubtitleSRT()
+                        case .transparentMOV:
+                            onExportSubtitleVideo(settings, .matchLoadedVideo, nil)
+                        case .videoWithSubtitles:
+                            onExportVideoWithSubtitles(settings)
+                        }
+                    },
                     onChange: { settings in
                         liveSubtitleStyleSettings = settings
                     },

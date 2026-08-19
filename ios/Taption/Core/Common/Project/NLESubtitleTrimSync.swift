@@ -21,6 +21,11 @@ nonisolated enum NLESubtitleTrimSync {
     /// linear gap merge, instead of rebuilding interval indexes, recovering
     /// source slices and sorting all rows on every display refresh.
     nonisolated struct ClipReorderPlan: Sendable {
+        struct PreviewResult: Sendable {
+            let subtitles: [SubtitleSegment]
+            let frameRanges: [ClosedRange<Int>]
+        }
+
         private struct SourcePiece: Sendable {
             let id: UUID
             let ownerClipID: String
@@ -38,6 +43,8 @@ nonisolated enum NLESubtitleTrimSync {
             let subtitle: SubtitleSegment
             let start: TimeInterval
             let end: TimeInterval
+            let startFrame: Int
+            let endFrame: Int
             let sourceOrder: Int
         }
 
@@ -52,6 +59,7 @@ nonisolated enum NLESubtitleTrimSync {
         private let previousClipsByID: [String: AISSProjectMappedClip]
         private let previousClipCount: Int
         private let sourceRows: [SubtitleSegment]
+        private let sourceFrameRanges: [ClosedRange<Int>]
         private let preparedRows: [PreparedRow]
         private let ownedTemplatesByClipID: [String: [OwnedPlacementTemplate]]
         private let passthroughPlacements: [PreparedPlacement]
@@ -97,11 +105,14 @@ nonisolated enum NLESubtitleTrimSync {
             var containsSourceOwnedRow = false
             var ownedTemplates: [String: [OwnedPlacementTemplate]] = [:]
             var passthrough: [PreparedPlacement] = []
+            var preparedSourceFrameRanges: [ClosedRange<Int>] = []
+            preparedSourceFrameRanges.reserveCapacity(subtitles.count)
             var sourceOrder = 0
 
             for subtitle in subtitles {
                 let startFrame = frame(for: subtitle.start)
                 let endFrame = max(startFrame + 1, frame(for: subtitle.end))
+                preparedSourceFrameRanges.append(startFrame...endFrame)
                 let overlaps: ArraySlice<AISSProjectMappedClip>
                 if usesMonotonicOverlapCursor,
                    startFrame >= previousSubtitleStartFrame {
@@ -129,6 +140,8 @@ nonisolated enum NLESubtitleTrimSync {
                         subtitle: subtitle,
                         start: subtitle.start,
                         end: subtitle.end,
+                        startFrame: startFrame,
+                        endFrame: endFrame,
                         sourceOrder: sourceOrder
                     ))
                     sourceOrder += 1
@@ -177,6 +190,7 @@ nonisolated enum NLESubtitleTrimSync {
                 }
             }
             preparedRows = rows
+            sourceFrameRanges = preparedSourceFrameRanges
             for clipID in Array(ownedTemplates.keys) {
                 ownedTemplates[clipID]?.sort { lhs, rhs in
                     if lhs.sourceStartFrame != rhs.sourceStartFrame {
@@ -210,7 +224,16 @@ nonisolated enum NLESubtitleTrimSync {
         func recomputedSubtitles(
             updatedClips: [AISSProjectMappedClip]
         ) -> [SubtitleSegment]? {
-            recomputedSubtitles(
+            recomputedPreview(
+                updatedClips: updatedClips,
+                validatesSourceIdentity: true
+            )?.subtitles
+        }
+
+        func recomputedPreview(
+            updatedClips: [AISSProjectMappedClip]
+        ) -> PreviewResult? {
+            recomputedPreview(
                 updatedClips: updatedClips,
                 validatesSourceIdentity: true
             )
@@ -223,16 +246,25 @@ nonisolated enum NLESubtitleTrimSync {
         func recomputedSubtitlesForValidatedClipReorder(
             updatedClips: [AISSProjectMappedClip]
         ) -> [SubtitleSegment]? {
-            recomputedSubtitles(
+            recomputedPreview(
+                updatedClips: updatedClips,
+                validatesSourceIdentity: false
+            )?.subtitles
+        }
+
+        func recomputedPreviewForValidatedClipReorder(
+            updatedClips: [AISSProjectMappedClip]
+        ) -> PreviewResult? {
+            recomputedPreview(
                 updatedClips: updatedClips,
                 validatesSourceIdentity: false
             )
         }
 
-        private func recomputedSubtitles(
+        private func recomputedPreview(
             updatedClips: [AISSProjectMappedClip],
             validatesSourceIdentity: Bool
-        ) -> [SubtitleSegment]? {
+        ) -> PreviewResult? {
             guard updatedClips.count == previousClipCount else { return nil }
             let updatedByID: [String: AISSProjectMappedClip]
             if validatesSourceIdentity || !supportsOrderedBucketPlacement {
@@ -253,12 +285,26 @@ nonisolated enum NLESubtitleTrimSync {
             } else {
                 updatedByID = [:]
             }
-            guard hasSourceOwnedRows else { return sourceRows }
+            guard hasSourceOwnedRows else {
+                return PreviewResult(
+                    subtitles: sourceRows,
+                    frameRanges: sourceFrameRanges
+                )
+            }
 
             @inline(__always)
             func time(for frame: Int) -> TimeInterval {
                 guard frame > 0 else { return 0 }
                 return Double(frame) * frameRateDenominator / frameRateNumerator
+            }
+
+            @inline(__always)
+            func frame(for time: TimeInterval) -> Int {
+                guard time.isFinite, time > 0 else { return 0 }
+                return Int(
+                    (time * frameRateNumerator / frameRateDenominator)
+                        .rounded(.toNearestOrAwayFromZero)
+                )
             }
 
             let orderedUpdatedClips: [AISSProjectMappedClip]? = {
@@ -304,14 +350,15 @@ nonisolated enum NLESubtitleTrimSync {
                     for template in templates {
                         let timelineStartFrame = updatedClip.timelineStartFrame
                             + (template.sourceStartFrame - updatedClip.sourceStartFrame)
+                        let timelineEndFrame = timelineStartFrame
+                            + (template.sourceEndFrame - template.sourceStartFrame)
                         ownedPlacements.append(PreparedPlacement(
                             id: template.id,
                             subtitle: template.subtitle,
                             start: time(for: timelineStartFrame),
-                            end: time(
-                                for: timelineStartFrame
-                                    + (template.sourceEndFrame - template.sourceStartFrame)
-                            ),
+                            end: time(for: timelineEndFrame),
+                            startFrame: timelineStartFrame,
+                            endFrame: timelineEndFrame,
                             sourceOrder: template.sourceOrder
                         ))
                     }
@@ -349,11 +396,18 @@ nonisolated enum NLESubtitleTrimSync {
                 for row in preparedRows {
                     switch row {
                     case .passthrough(let subtitle):
+                        let startFrame = frame(for: subtitle.start)
+                        let endFrame = max(
+                            startFrame + 1,
+                            frame(for: subtitle.end)
+                        )
                         placements.append(PreparedPlacement(
                             id: subtitle.id,
                             subtitle: subtitle,
                             start: subtitle.start,
                             end: subtitle.end,
+                            startFrame: startFrame,
+                            endFrame: endFrame,
                             sourceOrder: sourceOrder
                         ))
                         sourceOrder += 1
@@ -373,13 +427,15 @@ nonisolated enum NLESubtitleTrimSync {
                             guard visibleStart < visibleEnd else { continue }
                             let timelineStartFrame = updatedClip.timelineStartFrame
                                 + (visibleStart - updatedClip.sourceStartFrame)
+                            let timelineEndFrame = timelineStartFrame
+                                + (visibleEnd - visibleStart)
                             placements.append(PreparedPlacement(
                                 id: piece.id,
                                 subtitle: subtitle,
                                 start: time(for: timelineStartFrame),
-                                end: time(
-                                    for: timelineStartFrame + (visibleEnd - visibleStart)
-                                ),
+                                end: time(for: timelineEndFrame),
+                                startFrame: timelineStartFrame,
+                                endFrame: timelineEndFrame,
                                 sourceOrder: sourceOrder
                             ))
                             sourceOrder += 1
@@ -399,9 +455,17 @@ nonisolated enum NLESubtitleTrimSync {
             }
             var result: [SubtitleSegment] = []
             result.reserveCapacity(placements.count)
+            var resultFrameRanges: [ClosedRange<Int>] = []
+            resultFrameRanges.reserveCapacity(placements.count)
             for (offset, placement) in placements.enumerated() {
                 let index = offset + 1
                 let subtitle = placement.subtitle
+                resultFrameRanges.append(
+                    placement.startFrame...max(
+                        placement.startFrame + 1,
+                        placement.endFrame
+                    )
+                )
                 if placement.id == subtitle.id,
                    index == subtitle.index,
                    placement.start == subtitle.start,
@@ -416,7 +480,10 @@ nonisolated enum NLESubtitleTrimSync {
                     end: placement.end
                 ))
             }
-            return result
+            return PreviewResult(
+                subtitles: result,
+                frameRanges: resultFrameRanges
+            )
         }
     }
 

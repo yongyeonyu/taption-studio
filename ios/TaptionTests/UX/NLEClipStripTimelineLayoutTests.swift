@@ -8,6 +8,32 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
+    @Test func selectedTrimInteractionSurfaceContainsBothExteriorHandleTargets() {
+        let targetSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let layout = NLEClipTrimInteractionSurfaceLayout.resolve(
+            visualWidth: 120,
+            touchTargetSize: targetSize
+        )
+        let leading = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .leading,
+            boundaryX: layout.leadingBoundaryX,
+            touchesProjectBoundary: false,
+            touchTargetSize: targetSize,
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+        let trailing = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .trailing,
+            boundaryX: layout.trailingBoundaryX,
+            touchesProjectBoundary: false,
+            touchTargetSize: targetSize,
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+        #expect(leading.touchTargetCenterX - targetSize / 2 >= 0)
+        #expect(trailing.touchTargetCenterX + targetSize / 2 <= layout.width)
+        #expect(layout.leadingBoundaryX == targetSize)
+        #expect(layout.trailingBoundaryX == targetSize + 120)
+    }
+
     @Test func subtitleSplitPopupUsesCanonicalTextAndIsolatesTrackpadRouting() throws {
         let sliceSource = try sourceText("Taption/UI/Release/SubtitleTextSliceControlView.swift")
         let navigationSource = try sourceText(
