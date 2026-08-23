@@ -34,8 +34,13 @@
 
 ## Evidence status
 
-- Static validation and focused simulator/package tests are complete for the
-  source candidate; signed iPad installation and readback remain separate gates.
-- Hand-driven cut, caption, save, timeline and repeated 4K export checks remain
-  physical-device gates and are not inferred from build or installation proof.
+- Application source candidate `720f5dded522c67671ce9f00b77c48b154ffda63`
+  passed static validation and the focused simulator/package lane with `377`
+  executed, `377` passed, `0` failed and `0` skipped.
+- The signed Release build reports `00.01.58 (159)`, Team `4FWG8XXYM7` and the
+  exact clean candidate provenance. Upgrade installation and bundle readback on
+  the connected iPad Pro 12.9-inch (6th generation) passed.
+- Automatic launch and the hand-driven cut, caption, save, timeline and repeated
+  4K export checks remain physical-device gates because the iPad was locked.
+  Build, installation and readback are not runtime-interaction evidence.
 - No TestFlight or App Store upload is authorized by this candidate cut.
