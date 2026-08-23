@@ -362,6 +362,11 @@ extension ContentViewModel {
         let canvasSettings = videoCanvasDisplaySettings
         let presentationReferenceWidth =
             subtitleExportPresentationReferenceWidth
+        #if DEBUG
+        let runtimeOptions = betaDeviceTestBurnedExportRuntimeOptions ?? .standard
+        #else
+        let runtimeOptions = BurnedSubtitleVideoExportRuntimeOptions.standard
+        #endif
 
         clearPreparedSubtitleVideoExport(removeFile: true)
         let sessionID = beginSubtitleVideoExportSession()
@@ -405,6 +410,7 @@ extension ContentViewModel {
                     canvasSettings: canvasSettings,
                     presentationReferenceWidth:
                         presentationReferenceWidth,
+                    runtimeOptions: runtimeOptions,
                     reportProgress: { progress in
                         await progressRelay.report(progress)
                     },
@@ -514,6 +520,8 @@ extension ContentViewModel {
                     switch error {
                     case .cancelled:
                         self.statusMessage = AppUIStrings.subtitleVideoExportCancelledMessage
+                    case .hardwareEncoderUnavailable:
+                        self.statusMessage = AppUIStrings.videoHardwareEncoderUnavailableMessage
                     default:
                         self.statusMessage = AppUIStrings.videoWithSubtitlesExportFailed(
                             error.localizedDescription

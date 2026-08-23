@@ -136,6 +136,32 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "viewport_orientation": viewport_orientation,
         }
 
+    def test_encoded_video_matrix_fields_are_preserved_in_summary(self) -> None:
+        result = self.run_analyzer([
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+                "workflow": "burned_subtitle_export",
+                "export_mode": "burned",
+                "audio_mode": "edited_aac",
+                "expected_codec": "hevc",
+                "output_codec_fourcc": "hvc1",
+                "output_audio_codec_fourcc": "aac ",
+                "alpha_channel_preserved": True,
+                "cancellation_clean": True,
+            }
+        ])
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["encoded_video_export_mode"], "burned")
+        self.assertEqual(summary["encoded_video_audio_mode"], "edited_aac")
+        self.assertEqual(summary["encoded_video_expected_codec"], "hevc")
+        self.assertEqual(summary["encoded_video_output_codec_fourcc"], "hvc1")
+        self.assertEqual(summary["encoded_video_output_audio_codec_fourcc"], "aac ")
+        self.assertTrue(summary["encoded_video_alpha_channel_preserved"])
+        self.assertTrue(summary["encoded_video_cancellation_clean"])
+
     def test_background_cut_detection_sample_count_failure_is_separated(self) -> None:
         result = self.run_analyzer([
             {

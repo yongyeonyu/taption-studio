@@ -1520,6 +1520,7 @@ final class ContentViewModel: ObservableObject {
     var didForceSubtitleOnlyExport = false
     #if DEBUG
     var betaDeviceTestForcedExportCopyURL: URL?
+    var betaDeviceTestBurnedExportRuntimeOptions: BurnedSubtitleVideoExportRuntimeOptions?
     #endif
     var didForceFCPXMLExport = false
     var didForceSeekToFirstSubtitle = false

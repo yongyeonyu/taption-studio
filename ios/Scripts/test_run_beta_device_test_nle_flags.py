@@ -149,6 +149,39 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "0",
         )
 
+    def test_encoded_video_matrix_defaults_and_explicit_modes_are_forwarded(self) -> None:
+        defaults = resolve_flags()
+        self.assertEqual(defaults["EXPORT_MODE"], "burned")
+        self.assertEqual(defaults["EXPORT_AUDIO_MODE"], "passthrough")
+        self.assertEqual(defaults["FORCE_HARDWARE_UNAVAILABLE"], "0")
+
+        configured = resolve_flags(
+            EXPECTED_CODEC="hevc",
+            EXPORT_MODE="burned",
+            EXPORT_AUDIO_MODE="edited_aac",
+            FORCE_HARDWARE_UNAVAILABLE="1",
+        )
+        self.assertEqual(configured["EXPECTED_CODEC"], "hevc")
+        self.assertEqual(configured["EXPORT_MODE"], "burned")
+        self.assertEqual(configured["EXPORT_AUDIO_MODE"], "edited_aac")
+        self.assertEqual(configured["FORCE_HARDWARE_UNAVAILABLE"], "1")
+
+    def test_encoded_video_matrix_rejects_impossible_alpha_combinations(self) -> None:
+        for environment, message in (
+            ({"EXPORT_MODE": "alpha", "EXPECTED_CODEC": "h264"}, "requires EXPECTED_CODEC=hevc"),
+            ({"EXPORT_MODE": "alpha", "EXPORT_AUDIO_MODE": "edited_aac"}, "does not contain audio"),
+            ({"EXPORT_MODE": "alpha", "FORCE_HARDWARE_UNAVAILABLE": "1"}, "requires EXPORT_MODE=burned"),
+        ):
+            completed = subprocess.run(
+                ["bash", str(SCRIPT)],
+                check=False,
+                text=True,
+                capture_output=True,
+                env={"PATH": "/usr/bin:/bin", "PRINT_RESOLVED_NLE_FLAGS": "1", **environment},
+            )
+            self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+            self.assertIn(message, completed.stderr)
+
     def test_speaker_ab_engine_and_ground_truth_gate_are_forwarded(self) -> None:
         flags = resolve_flags(
             SUBTITLE_PATH="/tmp/paired.srt",

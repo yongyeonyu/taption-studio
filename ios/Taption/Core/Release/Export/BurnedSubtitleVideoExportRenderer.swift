@@ -137,6 +137,18 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var stageTimingsMilliseconds: [String: Double] = [:]
 }
 
+struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
+    var outputCodec: BurnedSubtitleVideoOutputCodec?
+    var reencodesAudioAsAAC: Bool
+    var simulatesHardwareEncoderUnavailable: Bool
+
+    static let standard = BurnedSubtitleVideoExportRuntimeOptions(
+        outputCodec: nil,
+        reencodesAudioAsAAC: false,
+        simulatesHardwareEncoderUnavailable: false
+    )
+}
+
 /// Runtime evidence for one burned-video export. Capability catalogs are not
 /// enough here: the encoder is marked hardware-backed only after a required
 /// VideoToolbox session is created and its read-only hardware property is
@@ -711,6 +723,7 @@ enum BurnedSubtitleVideoExportRenderer {
         fps: Double,
         canvasSettings: VideoCanvasDisplaySettings = .default,
         presentationReferenceWidth: CGFloat? = nil,
+        runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions = .standard,
         reportProgress: @escaping @Sendable (Double) async -> Void = { _ in },
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportPlan) {
@@ -736,7 +749,8 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceProfiles: sourceProfiles,
             deviceProfile: deviceProfile,
             canvasSettings: canvasSettings,
-            requiresAudioMix: source.runtimeAudioMix != nil,
+            requiresAudioMix: source.runtimeAudioMix != nil || runtimeOptions.reencodesAudioAsAAC,
+            outputCodecOverride: runtimeOptions.outputCodec,
             presentationReferenceWidth: presentationReferenceWidth
         )
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps, duration: plan.duration)
@@ -750,6 +764,7 @@ enum BurnedSubtitleVideoExportRenderer {
             plan: plan,
             cues: cues,
             settings: settings.normalized,
+            runtimeOptions: runtimeOptions,
             reportProgress: reportProgress,
             reportEncodingNotice: reportEncodingNotice
         )
@@ -853,6 +868,7 @@ enum BurnedSubtitleVideoExportRenderer {
         deviceProfile: BurnedSubtitleVideoDeviceProfile,
         canvasSettings: VideoCanvasDisplaySettings,
         requiresAudioMix: Bool,
+        outputCodecOverride: BurnedSubtitleVideoOutputCodec? = nil,
         presentationReferenceWidth: CGFloat? = nil,
         outputFilenameSuffix: String = "자막입힘"
     ) async throws -> BurnedSubtitleVideoExportPlan {
@@ -884,7 +900,8 @@ enum BurnedSubtitleVideoExportRenderer {
             outputFormat: outputFormat,
             renderWidth: even(Int(renderSize.width.rounded())),
             renderHeight: even(Int(renderSize.height.rounded())),
-            fps: normalizedFPS
+            fps: normalizedFPS,
+            outputCodecOverride: outputCodecOverride
         )
         let sourceProfile = sourceProfiles.indices.contains(outputQuality.highestFidelitySourceIndex)
             ? sourceProfiles[outputQuality.highestFidelitySourceIndex]
@@ -895,7 +912,7 @@ enum BurnedSubtitleVideoExportRenderer {
             outputFormat: outputFormat,
             renderWidth: even(Int(renderSize.width.rounded())),
             renderHeight: even(Int(renderSize.height.rounded())),
-            requireHEVCOutput: true
+            requireHEVCOutput: outputQuality.codec == .hevc
         )
 
         return BurnedSubtitleVideoExportPlan(
@@ -953,6 +970,7 @@ enum BurnedSubtitleVideoExportRenderer {
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings,
+        runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions = .standard,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportEncodingNotice: @escaping @Sendable (String) async -> Void = { _ in }
     ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
@@ -964,6 +982,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 plan: plan,
                 cues: cues,
                 settings: settings,
+                runtimeOptions: runtimeOptions,
                 reportProgress: reportProgress,
                 reportEncodingNotice: reportEncodingNotice
             )
@@ -988,6 +1007,7 @@ enum BurnedSubtitleVideoExportRenderer {
         plan: BurnedSubtitleVideoExportPlan,
         cues: [Cue],
         settings: SubtitleStyleSettings,
+        runtimeOptions: BurnedSubtitleVideoExportRuntimeOptions,
         reportProgress: @escaping @Sendable (Double) async -> Void,
         reportEncodingNotice: @escaping @Sendable (String) async -> Void
     ) async throws -> (URL, BurnedSubtitleVideoExportDiagnostics) {
@@ -1014,6 +1034,11 @@ enum BurnedSubtitleVideoExportRenderer {
 
         let directEncoder: BurnedSubtitleVideoDirectEncoder
         do {
+            if runtimeOptions.simulatesHardwareEncoderUnavailable {
+                throw BurnedSubtitleVideoExportRenderError.exportFailed(
+                    "beta_device_test_forced_hardware_encoder_unavailable"
+                )
+            }
             let candidate = try BurnedSubtitleVideoDirectEncoder(
                 codec: codec,
                 width: width,
@@ -1081,7 +1106,7 @@ enum BurnedSubtitleVideoExportRenderer {
         writer.add(videoInput)
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
-        if let sourceAudioMix, !audioTracks.isEmpty {
+        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC), !audioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: [
@@ -1103,7 +1128,17 @@ enum BurnedSubtitleVideoExportRenderer {
                 audioTracks: audioTracks,
                 audioSettings: nil
             )
-            candidateAudioOutput.audioMix = sourceAudioMix
+            if let sourceAudioMix {
+                candidateAudioOutput.audioMix = sourceAudioMix
+            } else {
+                let audioMix = AVMutableAudioMix()
+                audioMix.inputParameters = audioTracks.map { track in
+                    let parameters = AVMutableAudioMixInputParameters(track: track)
+                    parameters.setVolume(1, at: .zero)
+                    return parameters
+                }
+                candidateAudioOutput.audioMix = audioMix
+            }
             candidateAudioOutput.alwaysCopiesSampleData = false
             audioOutput = candidateAudioOutput
         } else if let audioTrack {

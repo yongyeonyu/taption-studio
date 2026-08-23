@@ -144,7 +144,8 @@ enum BurnedSubtitleVideoEncodingPolicy {
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
         renderWidth: Int,
         renderHeight: Int,
-        fps: Double
+        fps: Double,
+        outputCodecOverride: BurnedSubtitleVideoOutputCodec? = nil
     ) -> BurnedSubtitleVideoOutputQuality {
         let profiles = sourceProfiles.isEmpty
             ? [BurnedSubtitleVideoSourceProfile(
@@ -171,11 +172,12 @@ enum BurnedSubtitleVideoEncodingPolicy {
             profiles.compactMap(\.bitDepth).max() ?? (isHDR ? 10 : 8),
             isHDR ? 10 : 8
         )
-        let codec: BurnedSubtitleVideoOutputCodec = (
+        let derivedCodec: BurnedSubtitleVideoOutputCodec = (
             profiles.contains(where: \.prefersHEVCPipeline) || bitDepth > 8
         )
             ? .hevc
             : .h264
+        let codec = outputCodecOverride ?? derivedCodec
         let base = HEVCExportBitratePolicy.parameters(
             width: renderWidth,
             height: renderHeight,

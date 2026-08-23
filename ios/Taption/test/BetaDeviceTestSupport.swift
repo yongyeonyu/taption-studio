@@ -85,6 +85,16 @@ nonisolated enum BetaDeviceTestRequiredInterfaceOrientation: String {
     }
 }
 
+nonisolated enum BetaDeviceTestEncodedVideoMode: String {
+    case burned
+    case alpha
+}
+
+nonisolated enum BetaDeviceTestEncodedVideoAudioMode: String {
+    case passthrough
+    case editedAAC = "edited_aac"
+}
+
 nonisolated struct BetaDeviceTestConfiguration {
     let plan: BetaDeviceTestPlan
     let testDirectory: URL
@@ -105,6 +115,10 @@ nonisolated struct BetaDeviceTestConfiguration {
     let sttPlaybackDuringRecognition: Bool
     let stt2ExecutionMode: WhisperRecognitionSTT2ExecutionMode?
     let expectedCodec: MediaCodecVideoCodec?
+    let encodedVideoMode: BetaDeviceTestEncodedVideoMode
+    let encodedVideoAudioMode: BetaDeviceTestEncodedVideoAudioMode
+    let simulatesHardwareEncoderUnavailable: Bool
+    let encodedVideoConfigurationValid: Bool
     let speakerDiarizationEngine: SpeakerDiarizationEngineID?
     let requiresSpeakerDiarizationGroundTruth: Bool
 
@@ -230,6 +244,25 @@ nonisolated struct BetaDeviceTestConfiguration {
         )
         let expectedCodec = expectedCodecLabel.map { MediaCodecVideoCodec.from(label: $0) }
             .flatMap { $0 == .unknown ? nil : $0 }
+        let encodedVideoMode = Self.optionalString(
+            "TAPTION_BETA_DEVICE_TEST_EXPORT_MODE",
+            in: environment
+        ).flatMap(BetaDeviceTestEncodedVideoMode.init(rawValue:)) ?? .burned
+        let encodedVideoAudioMode = Self.optionalString(
+            "TAPTION_BETA_DEVICE_TEST_EXPORT_AUDIO_MODE",
+            in: environment
+        ).flatMap(BetaDeviceTestEncodedVideoAudioMode.init(rawValue:)) ?? .passthrough
+        let simulatesHardwareEncoderUnavailable = Self.flag(
+            "TAPTION_BETA_DEVICE_TEST_FORCE_HARDWARE_UNAVAILABLE",
+            in: environment,
+            defaultValue: false
+        )
+        let encodedVideoConfigurationValid = !(
+            encodedVideoMode == .alpha
+                && (expectedCodec == .h264
+                    || encodedVideoAudioMode != .passthrough
+                    || simulatesHardwareEncoderUnavailable)
+        )
         let speakerDiarizationEngine = SpeakerDiarizationEngineID.normalized(
             Self.optionalString(
                 "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE",
@@ -280,6 +313,10 @@ nonisolated struct BetaDeviceTestConfiguration {
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec,
+            encodedVideoMode: encodedVideoMode,
+            encodedVideoAudioMode: encodedVideoAudioMode,
+            simulatesHardwareEncoderUnavailable: simulatesHardwareEncoderUnavailable,
+            encodedVideoConfigurationValid: encodedVideoConfigurationValid,
             speakerDiarizationEngine: speakerDiarizationEngine,
             requiresSpeakerDiarizationGroundTruth: requiresSpeakerDiarizationGroundTruth
         )
@@ -306,6 +343,10 @@ nonisolated struct BetaDeviceTestConfiguration {
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec,
+            encodedVideoMode: encodedVideoMode,
+            encodedVideoAudioMode: encodedVideoAudioMode,
+            simulatesHardwareEncoderUnavailable: simulatesHardwareEncoderUnavailable,
+            encodedVideoConfigurationValid: encodedVideoConfigurationValid,
             speakerDiarizationEngine: speakerDiarizationEngine,
             requiresSpeakerDiarizationGroundTruth: requiresSpeakerDiarizationGroundTruth
         )

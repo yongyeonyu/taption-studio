@@ -117,6 +117,36 @@ struct BetaDeviceTestPlanRequestChannelTests {
         )
     }
 
+    @Test func encodedVideoMatrixConfigurationIsExplicitAndFailsBackToSafeDefaults() {
+        let configured = BetaDeviceTestConfiguration.make(
+            environment: [
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "burned_subtitle_export",
+                "TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC": "h264",
+                "TAPTION_BETA_DEVICE_TEST_EXPORT_MODE": "alpha",
+                "TAPTION_BETA_DEVICE_TEST_EXPORT_AUDIO_MODE": "edited_aac",
+                "TAPTION_BETA_DEVICE_TEST_FORCE_HARDWARE_UNAVAILABLE": "1"
+            ]
+        )
+
+        #expect(configured.expectedCodec == .h264)
+        #expect(configured.encodedVideoMode == .alpha)
+        #expect(configured.encodedVideoAudioMode == .editedAAC)
+        #expect(configured.simulatesHardwareEncoderUnavailable)
+        #expect(!configured.encodedVideoConfigurationValid)
+
+        let fallback = BetaDeviceTestConfiguration.make(
+            environment: [
+                "TAPTION_BETA_DEVICE_TEST_EXPORT_MODE": "unknown",
+                "TAPTION_BETA_DEVICE_TEST_EXPORT_AUDIO_MODE": "unknown",
+                "TAPTION_BETA_DEVICE_TEST_FORCE_HARDWARE_UNAVAILABLE": "unknown"
+            ]
+        )
+        #expect(fallback.encodedVideoMode == .burned)
+        #expect(fallback.encodedVideoAudioMode == .passthrough)
+        #expect(!fallback.simulatesHardwareEncoderUnavailable)
+        #expect(fallback.encodedVideoConfigurationValid)
+    }
+
     @Test func unknownPlanNameDelegatesToExistingParserFallback() {
         let decision = decide(#"{"schema_version": 1, "plan": "does_not_exist"}"#)
 

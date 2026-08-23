@@ -20,10 +20,12 @@ extension ContentViewModel {
             pairedSubtitleURL: configuration.pairedSubtitleURL
         )
         let realSubtitles = subtitles.filter { !$0.isGap && !$0.text.isEmpty }
+        let isAlphaExport = configuration.encodedVideoMode == .alpha
+        let outputExtension = isAlphaExport ? "mov" : "mp4"
         let outputURL = configuration.testDirectory
-            .appendingPathComponent("beta-device-test-burned-subtitle-output.mp4")
+            .appendingPathComponent("beta-device-test-encoded-video-output.\(outputExtension)")
         let cancelledOutputURL = configuration.testDirectory
-            .appendingPathComponent("beta-device-test-burned-subtitle-cancelled.mp4")
+            .appendingPathComponent("beta-device-test-encoded-video-cancelled.\(outputExtension)")
         try? FileManager.default.removeItem(at: outputURL)
         try? FileManager.default.removeItem(at: cancelledOutputURL)
 
@@ -34,9 +36,37 @@ extension ContentViewModel {
         startedFields["source_audio_track_count"] = .int(sourceAudioTrackCount)
         startedFields["subtitle_source"] = .string(prepared.subtitleSource)
         startedFields["subtitle_count"] = .int(realSubtitles.count)
+        startedFields["export_mode"] = .string(configuration.encodedVideoMode.rawValue)
+        startedFields["audio_mode"] = .string(configuration.encodedVideoAudioMode.rawValue)
+        startedFields["expected_codec"] = .string(configuration.expectedCodec?.rawValue ?? "derived")
+        startedFields["simulates_hardware_unavailable"] = .bool(
+            configuration.simulatesHardwareEncoderUnavailable
+        )
         startedFields["thermal_state_start"] = .string(betaDeviceTestThermalState())
         logAutomation("beta_device_test_burned_subtitle_export_started", fields: startedFields)
         proofLogger.log("beta_device_test_burned_subtitle_export_started", fields: startedFields)
+
+        guard configuration.encodedVideoConfigurationValid else {
+            logBetaDeviceTestAssertion(
+                "encoded_export_configuration_valid",
+                passed: false,
+                fields: [
+                    "export_mode": .string(configuration.encodedVideoMode.rawValue),
+                    "audio_mode": .string(configuration.encodedVideoAudioMode.rawValue),
+                    "expected_codec": .string(configuration.expectedCodec?.rawValue ?? "derived"),
+                    "simulates_hardware_unavailable": .bool(
+                        configuration.simulatesHardwareEncoderUnavailable
+                    )
+                ],
+                proofLogger: proofLogger
+            )
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("burned_subtitle_export")
+            completedFields["status"] = .string("failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
 
         let pairedSubtitleReady = prepared.usedPairedSubtitle && realSubtitles.count >= 3
         logBetaDeviceTestAssertion(
@@ -53,9 +83,57 @@ extension ContentViewModel {
 
         let memoryRecorder = BetaDeviceTestMemoryPeakRecorder()
         memoryRecorder.record()
-        editorInterfaceSettings.videoExportFormat = .mp4
+        editorInterfaceSettings.videoExportFormat = isAlphaExport ? .mov : .mp4
+        betaDeviceTestBurnedExportRuntimeOptions = BurnedSubtitleVideoExportRuntimeOptions(
+            outputCodec: configuration.expectedCodec == .h264
+                ? .h264
+                : (configuration.expectedCodec == .hevc ? .hevc : nil),
+            reencodesAudioAsAAC: configuration.encodedVideoAudioMode == .editedAAC,
+            simulatesHardwareEncoderUnavailable: configuration.simulatesHardwareEncoderUnavailable
+        )
         betaDeviceTestForcedExportCopyURL = outputURL
-        requestVideoWithSubtitlesExport(styleSettings: subtitleStyleSettings)
+        if isAlphaExport {
+            requestSubtitleVideoExport(
+                styleSettings: subtitleStyleSettings,
+                widthMode: .matchLoadedVideo,
+                customWidth: nil
+            )
+        } else {
+            requestVideoWithSubtitlesExport(styleSettings: subtitleStyleSettings)
+        }
+
+        if configuration.simulatesHardwareEncoderUnavailable {
+            let failedWithoutOutput = await waitForBetaDeviceTestForcedHardwareFailure(
+                outputURL: outputURL,
+                timeout: 30
+            )
+            let localizedNoticeVisible = statusMessage == AppUIStrings.videoHardwareEncoderUnavailableMessage
+            logBetaDeviceTestAssertion(
+                "encoded_export_hardware_unavailable_fails_closed",
+                passed: failedWithoutOutput && localizedNoticeVisible,
+                fields: [
+                    "localized_notice_visible": .bool(localizedNoticeVisible),
+                    "output_exists": .bool(FileManager.default.fileExists(atPath: outputURL.path)),
+                    "status_message": .string(statusMessage)
+                ],
+                proofLogger: proofLogger
+            )
+            betaDeviceTestForcedExportCopyURL = nil
+            betaDeviceTestBurnedExportRuntimeOptions = nil
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("burned_subtitle_export")
+            completedFields["export_mode"] = .string(configuration.encodedVideoMode.rawValue)
+            completedFields["audio_mode"] = .string(configuration.encodedVideoAudioMode.rawValue)
+            completedFields["expected_codec"] = .string(
+                configuration.expectedCodec?.rawValue ?? "derived"
+            )
+            completedFields["status"] = .string(
+                failedWithoutOutput && localizedNoticeVisible ? "ok" : "failed"
+            )
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
         let rendered = await waitForBetaDeviceTestBurnedExport(
             outputURL: outputURL,
             timeout: max(90, min(600, sourceDuration * 2)),
@@ -66,18 +144,43 @@ extension ContentViewModel {
         let outputAsset = AVURLAsset(url: outputURL)
         let outputTracks = (try? await outputAsset.load(.tracks)) ?? []
         let outputVideoTrack = outputTracks.first { $0.mediaType == .video }
+        let outputAudioTrack = outputTracks.first { $0.mediaType == .audio }
         let outputAudioTrackCount = outputTracks.filter { $0.mediaType == .audio }.count
         let outputCodec = await betaDeviceTestFirstVideoCodecFourCC(outputURL) ?? ""
         let outputDuration = await betaDeviceTestVideoDuration(outputURL) ?? 0
         let outputFPS = Double((try? await outputVideoTrack?.load(.nominalFrameRate)) ?? 0)
         let outputDimensions = await betaDeviceTestRenderedDimensions(outputVideoTrack)
+        let outputAudioCodec = await betaDeviceTestCodecFourCC(outputAudioTrack) ?? ""
+        let alphaChannelPreserved = isAlphaExport
+            ? await betaDeviceTestHasTransparentAndVisiblePixels(
+                outputURL,
+                at: (realSubtitles.first?.start ?? 0) + 0.5 / max(outputFPS, 30)
+            )
+            : true
         let expectedDurationTolerance = 1.0 / max(outputFPS, 1) + 0.001
         let durationMatches = sourceDuration > 0
             && abs(outputDuration - sourceDuration) <= expectedDurationTolerance
-        let audioPreserved = sourceAudioTrackCount == 0
+        let passthroughFormatMatches = await betaDeviceTestAudioFormatMatches(
+            sourceURL: configuration.mediaURL,
+            outputURL: outputURL
+        )
+        let audioTrackContract = isAlphaExport
             ? outputAudioTrackCount == 0
-            : outputAudioTrackCount >= 1
+            : (sourceAudioTrackCount == 0
+                ? outputAudioTrackCount == 0
+                : outputAudioTrackCount >= 1)
+        let audioPreserved = audioTrackContract
+            && (configuration.encodedVideoAudioMode == .editedAAC
+                ? sourceAudioTrackCount > 0
+                    && ["aac ", "aach", "aacl", "aacp"].contains(outputAudioCodec)
+                : (isAlphaExport || sourceAudioTrackCount == 0 || passthroughFormatMatches))
         let outputIsHEVC = ["hvc1", "hev1"].contains(outputCodec)
+        let outputIsH264 = ["avc1", "avc3"].contains(outputCodec)
+        let codecMatches = isAlphaExport
+            ? outputIsHEVC
+            : (configuration.expectedCodec == .h264
+                ? outputIsH264
+                : (configuration.expectedCodec == .hevc ? outputIsHEVC : (outputIsH264 || outputIsHEVC)))
 
         logBetaDeviceTestAssertion(
             "burned_export_rendered_artifact",
@@ -89,10 +192,12 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         logBetaDeviceTestAssertion(
-            "burned_export_codec_hevc",
-            passed: outputIsHEVC,
+            "encoded_export_codec_contract",
+            passed: codecMatches,
             fields: [
                 "output_codec_fourcc": .string(outputCodec),
+                "expected_codec": .string(configuration.expectedCodec?.rawValue ?? "derived"),
+                "export_mode": .string(configuration.encodedVideoMode.rawValue),
                 "output_format": .string(editorInterfaceSettings.videoExportFormat.rawValue)
             ],
             proofLogger: proofLogger
@@ -121,11 +226,24 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         logBetaDeviceTestAssertion(
-            "burned_export_audio_preserved",
+            "encoded_export_audio_contract",
             passed: audioPreserved,
             fields: [
                 "source_audio_track_count": .int(sourceAudioTrackCount),
-                "output_audio_track_count": .int(outputAudioTrackCount)
+                "output_audio_track_count": .int(outputAudioTrackCount),
+                "output_audio_codec_fourcc": .string(outputAudioCodec),
+                "passthrough_format_matches": .bool(passthroughFormatMatches),
+                "audio_mode": .string(configuration.encodedVideoAudioMode.rawValue),
+                "export_mode": .string(configuration.encodedVideoMode.rawValue)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "encoded_export_alpha_contract",
+            passed: alphaChannelPreserved,
+            fields: [
+                "export_mode": .string(configuration.encodedVideoMode.rawValue),
+                "transparent_and_visible_pixels": .bool(alphaChannelPreserved)
             ],
             proofLogger: proofLogger
         )
@@ -153,7 +271,15 @@ extension ContentViewModel {
 
         clearPreparedSubtitleVideoExport(removeFile: true)
         betaDeviceTestForcedExportCopyURL = cancelledOutputURL
-        requestVideoWithSubtitlesExport(styleSettings: subtitleStyleSettings)
+        if isAlphaExport {
+            requestSubtitleVideoExport(
+                styleSettings: subtitleStyleSettings,
+                widthMode: .matchLoadedVideo,
+                customWidth: nil
+            )
+        } else {
+            requestVideoWithSubtitlesExport(styleSettings: subtitleStyleSettings)
+        }
         let cancellationStarted = isSubtitleVideoExportInProgress && subtitleVideoExportTask != nil
         await Task.yield()
         cancelActiveSubtitleVideoExport()
@@ -180,6 +306,7 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         betaDeviceTestForcedExportCopyURL = nil
+        betaDeviceTestBurnedExportRuntimeOptions = nil
 
         await captureBetaDeviceTestVisualSnapshot(
             label: "burned_subtitle_export_completed",
@@ -189,12 +316,13 @@ extension ContentViewModel {
 
         let passed = pairedSubtitleReady
             && rendered
-            && outputIsHEVC
+            && codecMatches
             && durationMatches
             && outputFPS > 0
             && outputDimensions.width > 0
             && outputDimensions.height > 0
             && audioPreserved
+            && alphaChannelPreserved
             && cancellationClean
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("burned_subtitle_export")
@@ -204,6 +332,12 @@ extension ContentViewModel {
         completedFields["output_duration_sec"] = .double(outputDuration)
         completedFields["output_fps"] = .double(outputFPS)
         completedFields["output_audio_track_count"] = .int(outputAudioTrackCount)
+        completedFields["output_audio_codec_fourcc"] = .string(outputAudioCodec)
+        completedFields["alpha_channel_preserved"] = .bool(alphaChannelPreserved)
+        completedFields["cancellation_clean"] = .bool(cancellationClean)
+        completedFields["export_mode"] = .string(configuration.encodedVideoMode.rawValue)
+        completedFields["audio_mode"] = .string(configuration.encodedVideoAudioMode.rawValue)
+        completedFields["expected_codec"] = .string(configuration.expectedCodec?.rawValue ?? "derived")
         completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
         completedFields.merge(memoryRecorder.fields()) { _, latest in latest }
         completedFields["status"] = .string(passed ? "ok" : "failed")
@@ -228,6 +362,20 @@ extension ContentViewModel {
         return FileManager.default.fileExists(atPath: outputURL.path)
     }
 
+    private func waitForBetaDeviceTestForcedHardwareFailure(
+        outputURL: URL,
+        timeout: TimeInterval
+    ) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if !isSubtitleVideoExportInProgress, subtitleVideoExportTask == nil {
+                return !FileManager.default.fileExists(atPath: outputURL.path)
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return false
+    }
+
     private func betaDeviceTestRenderedDimensions(
         _ track: AVAssetTrack?
     ) async -> CGSize {
@@ -238,6 +386,74 @@ extension ContentViewModel {
             .applying(preferredTransform)
             .standardized
         return CGSize(width: abs(transformed.width), height: abs(transformed.height))
+    }
+
+    private func betaDeviceTestCodecFourCC(_ track: AVAssetTrack?) async -> String? {
+        guard let track,
+              let descriptions = try? await track.load(.formatDescriptions),
+              let description = descriptions.first else { return nil }
+        return Self.betaDeviceTestFourCharacterCode(CMFormatDescriptionGetMediaSubType(description))
+    }
+
+    private func betaDeviceTestAudioFormatMatches(
+        sourceURL: URL,
+        outputURL: URL
+    ) async -> Bool {
+        let sourceAsset = AVURLAsset(url: sourceURL)
+        let outputAsset = AVURLAsset(url: outputURL)
+        guard let sourceTrack = try? await sourceAsset.loadTracks(withMediaType: .audio).first,
+              let outputTrack = try? await outputAsset.loadTracks(withMediaType: .audio).first,
+              let sourceDescription = try? await sourceTrack.load(.formatDescriptions).first,
+              let outputDescription = try? await outputTrack.load(.formatDescriptions).first else {
+            return false
+        }
+        return CMFormatDescriptionEqual(sourceDescription, otherFormatDescription: outputDescription)
+    }
+
+    private func betaDeviceTestHasTransparentAndVisiblePixels(
+        _ url: URL,
+        at seconds: TimeInterval
+    ) async -> Bool {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .video),
+              let track = tracks.first,
+              let reader = try? AVAssetReader(asset: asset) else { return false }
+        let output = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
+            ]
+        )
+        guard reader.canAdd(output) else { return false }
+        reader.add(output)
+        reader.timeRange = CMTimeRange(
+            start: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
+            duration: CMTime(seconds: 1, preferredTimescale: 600)
+        )
+        guard reader.startReading(),
+              let sample = output.copyNextSampleBuffer(),
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else { return false }
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer {
+            CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+            reader.cancelReading()
+        }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return false }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
+        var hasTransparentPixel = false
+        var hasVisiblePixel = false
+        for row in stride(from: 0, to: height, by: 4) {
+            for column in stride(from: 0, to: width, by: 4) {
+                let alpha = bytes[row * bytesPerRow + column * 4 + 3]
+                hasTransparentPixel = hasTransparentPixel || alpha == 0
+                hasVisiblePixel = hasVisiblePixel || alpha > 0
+                if hasTransparentPixel && hasVisiblePixel { return true }
+            }
+        }
+        return false
     }
 }
 #endif

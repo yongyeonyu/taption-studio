@@ -186,6 +186,46 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         #expect(quality.colorSpace == .bt709)
     }
 
+    @Test func debugMatrixCanSelectEitherSDRHardwareCodecWithoutChangingDefault() {
+        let source = BurnedSubtitleVideoSourceProfile(
+            codec: "H.264",
+            bitrate: 20_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: nil,
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 1920,
+            resolutionHeight: 1080,
+            fps: 30
+        )
+
+        let derived = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [source],
+            outputFormat: .mp4,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30
+        )
+        let forcedHEVC = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [source],
+            outputFormat: .mp4,
+            renderWidth: 1920,
+            renderHeight: 1080,
+            fps: 30,
+            outputCodecOverride: .hevc
+        )
+
+        #expect(derived.codec == .h264)
+        #expect(forcedHEVC.codec == .hevc)
+        #expect(forcedHEVC.bitDepth == 8)
+        #expect(forcedHEVC.colorSpace == .bt709)
+        #expect(BurnedSubtitleVideoExportRuntimeOptions.standard.outputCodec == nil)
+        #expect(!BurnedSubtitleVideoExportRuntimeOptions.standard.reencodesAudioAsAAC)
+        #expect(!BurnedSubtitleVideoExportRuntimeOptions.standard.simulatesHardwareEncoderUnavailable)
+    }
+
     @Test func explicitSDRSummaryDoesNotPromoteH264SourceToHDR() {
         let source = BurnedSubtitleVideoSourceProfile(
             codec: "H.264",
