@@ -209,7 +209,8 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         totalFrames: Int,
         searchRadiusFrames: Int = 2,
         speechRanges: [WaveformSpeechRange] = [],
-        audioConfirmRadiusFrames: Int? = nil
+        audioConfirmRadiusFrames: Int? = nil,
+        recoverySeedFrame: Int? = nil
     ) -> VideoCutBoundaryVerificationResult {
         let clampedFrame = min(max(1, provisionalFrame), max(1, totalFrames - 1))
         let fps = FrameTimeQuantizer.normalizeFPS(sourceFPS)
@@ -319,6 +320,15 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
             return baseResult(.rejected, .sameSceneVeto)
         }
         if isConfirmedHardCut(transition) {
+            return baseResult(.confirmed, nil)
+        }
+        if let recoverySeedFrame,
+           abs(resolvedFrame - recoverySeedFrame) <= max(1, searchRadiusFrames),
+           transitionScore(transition) >= 0.08 {
+            // A sealed-runtime hard peak may be color-discriminative while the
+            // legacy luma verifier lands just below its hard-cut rails. Only a
+            // prequalified recovery seed can use this path, and fade, motion and
+            // same-scene vetoes above remain final.
             return baseResult(.confirmed, nil)
         }
         return baseResult(.rejected, .insufficientVisualDelta)
@@ -490,6 +500,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         coarseSampleInterval: TimeInterval = 0.35,
         maximumCoarseSampleCount: Int = 4000,
         precisionStep: Int = 0,
+        recoverySeedFrames: [Int] = [],
         speechRanges: [WaveformSpeechRange] = [],
         taskPriority: TaskPriority? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil,
@@ -511,6 +522,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         // the owner device run consequently promoted 726 boundaries from a
         // 326.6 s clip. Keep the tuned acceptance floor at high precision.
         let sensitivityScale = detectionSensitivityScale(precisionStep: precisionStep)
+        let recoverySeedSet = Set(recoverySeedFrames.filter {
+            $0 > 0 && $0 < totalFrames
+        })
         // Speed contract (owner): -10 must be the FASTEST mode. Negative steps
         // widen the coarse interval steeply (at -10 ≈ 4.5x → ~1.6s spacing on the
         // seek path), while non-negative steps keep the fine spacing; >= +5 switches
@@ -543,13 +557,15 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 minimumDistanceFrames: minimumDistance,
                 sensitivityScale: sensitivityScale
             )
-            let verificationResults = frames.map { frame in
+            let verificationCandidates = Array(Set(frames).union(recoverySeedSet)).sorted()
+            let verificationResults = verificationCandidates.map { frame in
                 VideoCutBoundaryVerificationPolicy.verify(
                     provisionalFrame: frame,
                     samples: sequentialSamples.filter { abs($0.frame - frame) <= 2 },
                     sourceFPS: normalizedFPS,
                     totalFrames: totalFrames,
-                    speechRanges: speechRanges
+                    speechRanges: speechRanges,
+                    recoverySeedFrame: recoverySeedSet.contains(frame) ? frame : nil
                 )
             }
             let confirmedFrames = verificationResults.compactMap { result in
@@ -603,7 +619,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             minimumDistanceFrames: minimumDistance,
             sensitivityScale: sensitivityScale
         )
-        guard !provisionalFrames.isEmpty else {
+        let refinementCandidates = Array(Set(provisionalFrames).union(recoverySeedSet)).sorted()
+        guard !refinementCandidates.isEmpty else {
             onProgress?(1)
             return VideoCutBoundaryDetectionResult(
                 frames: [], sampleCount: coarseSamples.count, verificationSampleCount: 0,
@@ -634,18 +651,20 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         var confirmedFrames: [Int] = []
         var verificationResults: [VideoCutBoundaryVerificationResult] = []
         var fineSamplesByFrame: [Int: VideoCutBoundaryDetectionSample] = [:]
-        let candidateCount = max(1, provisionalFrames.count)
-        for (candidateIndex, provisional) in provisionalFrames.enumerated() {
+        let candidateCount = max(1, refinementCandidates.count)
+        for (candidateIndex, provisional) in refinementCandidates.enumerated() {
             let center = min(max(1, provisional), clampedMaxFrame)
+            let windowStartFrame = max(0, center - fineRadiusFrames)
+            let windowEndFrame = min(clampedMaxFrame, center + fineRadiusFrames)
             let windowFrames = stride(
-                from: center - fineRadiusFrames,
-                through: center + fineRadiusFrames,
+                from: windowStartFrame,
+                through: windowEndFrame,
                 by: 2
-            ).map { min(max(0, $0), clampedMaxFrame) }
+            ).map { $0 }
             let windowTimes = Array(Set(windowFrames)).sorted().map { frame in
                 NSValue(time: FrameTimeQuantizer.cmTime(for: frame, fps: normalizedFPS))
             }
-            let window = await imageSamples(
+            var window = await imageSamples(
                 from: asset,
                 times: windowTimes,
                 fps: normalizedFPS,
@@ -658,6 +677,16 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     }
                 }
             )
+            if window.count < 2,
+               let decodedWindow = await sequentialFrameSamples(
+                from: asset,
+                fps: normalizedFPS,
+                duration: duration,
+                frameRange: windowStartFrame...windowEndFrame,
+                taskPriority: taskPriority
+               ) {
+                window = decodedWindow
+            }
             for sample in window {
                 fineSamplesByFrame[sample.frame] = sample
             }
@@ -668,7 +697,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 samples: window.filter { abs($0.frame - clamped) <= 2 },
                 sourceFPS: normalizedFPS,
                 totalFrames: totalFrames,
-                speechRanges: speechRanges
+                speechRanges: speechRanges,
+                recoverySeedFrame: recoverySeedSet.contains(provisional) ? provisional : nil
             )
             verificationResults.append(verification)
             guard verification.status == .confirmed
@@ -768,6 +798,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         from asset: AVAsset,
         fps: Double,
         duration: TimeInterval,
+        frameRange: ClosedRange<Int>? = nil,
         taskPriority: TaskPriority? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample]? {
@@ -792,16 +823,34 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             output.alwaysCopiesSampleData = false
             guard reader.canAdd(output) else { return nil }
             reader.add(output)
+            let progressStartSeconds: Double
+            let progressDurationSeconds: Double
+            if let frameRange {
+                let startFrame = max(0, frameRange.lowerBound)
+                let endFrame = max(startFrame, frameRange.upperBound)
+                let startTime = FrameTimeQuantizer.cmTime(for: startFrame, fps: fps)
+                let endTime = FrameTimeQuantizer.cmTime(for: endFrame + 1, fps: fps)
+                reader.timeRange = CMTimeRange(start: startTime, end: endTime)
+                progressStartSeconds = FrameTimeQuantizer.seconds(from: startTime)
+                progressDurationSeconds = max(
+                    0,
+                    FrameTimeQuantizer.seconds(from: endTime) - progressStartSeconds
+                )
+            } else {
+                progressStartSeconds = 0
+                progressDurationSeconds = duration
+            }
             guard reader.startReading() else { return nil }
 
             var samples: [VideoCutBoundaryDetectionSample] = []
-            samples.reserveCapacity(
-                FrameTimeQuantizer.frameCount(
+            let estimatedSampleCount = frameRange.map {
+                max(2, $0.upperBound - $0.lowerBound + 1)
+            } ?? FrameTimeQuantizer.frameCount(
                     duration: duration,
                     fps: fps,
                     mode: .ceil
                 ) + 16
-            )
+            samples.reserveCapacity(estimatedSampleCount)
             var lastReportedProgressPercent = -1
             while !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
                 guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
@@ -821,11 +870,12 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                         spatialSignature: features.spatial
                     )
                 )
-                if duration > 0, let onProgress {
-                    let percent = Int((seconds / duration) * 100)
+                if progressDurationSeconds > 0, let onProgress {
+                    let fraction = (seconds - progressStartSeconds) / progressDurationSeconds
+                    let percent = Int(fraction * 100)
                     if percent > lastReportedProgressPercent {
                         lastReportedProgressPercent = percent
-                        onProgress(min(1, max(0, seconds / duration)))
+                        onProgress(min(1, max(0, fraction)))
                     }
                 }
                 if BackgroundAnalysisInteractionGate.shared.isInteractionActive

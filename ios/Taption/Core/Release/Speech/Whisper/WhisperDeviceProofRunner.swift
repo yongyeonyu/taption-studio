@@ -30,6 +30,18 @@ nonisolated enum WhisperDeviceProofPolicyFields {
             "auto_caption_policy_requested_language": .string(
                 resolution.requestedLanguageTag
             ),
+            "auto_caption_policy_language_hint": .string(
+                resolution.hintLanguageTag
+            ),
+            "auto_caption_policy_detected_language": .string(
+                resolution.detectedLanguageTag ?? ""
+            ),
+            "auto_caption_policy_effective_language": .string(
+                resolution.effectiveLanguageTag
+            ),
+            "auto_caption_policy_language_source": .string(
+                resolution.languageResolutionSource
+            ),
             "auto_caption_policy_resolved_language": .string(resolution.resolvedLanguage),
             "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
             "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),

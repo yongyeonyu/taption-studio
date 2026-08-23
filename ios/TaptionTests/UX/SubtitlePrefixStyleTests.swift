@@ -443,33 +443,33 @@ struct SubtitlePrefixStyleTests {
     @Test func expandedSpeakerTabReservesTheMeasuredPanelFurniture() {
         // Regular width, inline footer: 28 padding + 22 header + 50 tabs
         // + 126 preview + 44 speaker tabs + 44 speaker toggle + 44 footer
-        // + 7 gaps of 12.
+        // + 7 shared gaps of 8.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
                 isCompact: false,
                 showsFixedSpeakerSlots: true
-            ) == 442
+            ) == 414
         )
         // Compact width, inline footer: 28 padding + 22 + 50 + 92 preview
-        // + 44 speaker tabs + 44 speaker toggle + 44 footer + 7 gaps of 12.
+        // + 44 speaker tabs + 44 speaker toggle + 44 footer + 7 shared gaps of 8.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: false,
                 isCompact: true,
                 showsFixedSpeakerSlots: true
-            ) == 408
+            ) == 380
         )
         // Viewport-constrained: the footer is an overlay, so it is reserved by
         // the content inset instead and must not be counted twice here.
         // 16 padding + 22 + 50 + 52 preview + 44 speaker tabs
-        // + 44 speaker toggle + 6 gaps of 6.
+        // + 44 speaker toggle + 6 shared constrained gaps of 4.
         #expect(
             SubtitleStylePopupView.tabContentReservedHeight(
                 isViewportConstrained: true,
                 isCompact: true,
                 showsFixedSpeakerSlots: true
-            ) == 264
+            ) == 252
         )
     }
 
@@ -493,7 +493,7 @@ struct SubtitlePrefixStyleTests {
 
         #expect(source.contains("SubtitlePrefixStylePresentation.resolve("))
         #expect(source.contains("prefixSpan("))
-        #expect(source.contains("HStack(alignment: .center, spacing: compact ? 6 : 8)"))
+        #expect(source.contains("HStack(alignment: .center, spacing: resolvedInlineSpacing())"))
         #expect(!source.contains(".alignmentGuide(.firstTextBaseline)"))
         #expect(source.contains("SubtitleLongestLineAlignmentPolicy.pinsLineToLeadingEdge("))
         // The body span uses the resolved per-line color so enabled SRT speaker
@@ -546,7 +546,7 @@ struct SubtitlePrefixStyleTests {
         #expect(panel.contains("showsFixedSpeakerSlots: showsFixedSpeakerSlots"))
         // The stack reads the same padding/spacing/preview numbers the budget
         // subtracts, so the two cannot drift apart.
-        #expect(panel.contains("spacing: Self.stackSpacing(isViewportConstrained: isViewportConstrained)"))
+        #expect(panel.contains("spacing: layout.stackSpacing"))
         #expect(panel.contains("Self.panelPadding("))
         #expect(panel.contains("height: Self.previewHeight("))
     }

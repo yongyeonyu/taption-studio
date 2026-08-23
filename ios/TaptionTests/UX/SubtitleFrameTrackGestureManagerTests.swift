@@ -1051,6 +1051,123 @@ struct SubtitleFrameTrackGestureManagerTests {
         manager.cancelSegmentLongPressMerge(segmentID: moving.id)
     }
 
+    @Test func bodyDragRouteUsesOneFingerAnchoredMoveSession() {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Body drag"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 10,
+            currentFrame: 20,
+            totalFrames: 100,
+            fps: 10,
+            resolution: .zero,
+            sourceName: "body-drag.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var beginCount = 0
+        var finishCount = 0
+        manager.configureCallbacks(Self.callbacks(
+            onBeginSubtitleSegmentMove: { _ in beginCount += 1 },
+            onFinishSubtitleSegmentMove: { _, _ in finishCount += 1 }
+        ))
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving],
+            videoState: videoState,
+            inputRoute: "body_drag",
+            dragScreenX: 250,
+            contentWidth: 1_000,
+            totalFrames: 100,
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
+        )
+        #expect(beginCount == 1)
+
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 100,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        ) == 30)
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: -100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 100,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        ) == 10)
+
+        manager.finishSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: -100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 100,
+            enableMagnetSnapping: false,
+            contentOffsetX: 0
+        )
+        #expect(finishCount == 1)
+        #expect(manager.activeSegmentMoveDragKey == nil)
+    }
+
+    @Test func wholeMovePreview240SamplesStayInsideInputBudget() {
+        let moving = SubtitleSegment(index: 2, start: 2, end: 3, text: "Move")
+        let previous = SubtitleSegment(index: 1, start: 0, end: 1, text: "Previous")
+        let next = SubtitleSegment(index: 3, start: 4, end: 5, text: "Next")
+        let subtitles = [previous, moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 8,
+            currentFrame: 60,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "whole-move-240hz.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.beginSegmentMove(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState,
+            visualKind: .segmentReorder
+        )
+
+        var samples: [Double] = []
+        samples.reserveCapacity(240)
+        for sample in 0..<240 {
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            _ = manager.updateSegmentMove(
+                segmentID: moving.id,
+                targetStartFrame: 30 + sample % 150,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 240,
+                enableMagnetSnapping: false
+            )
+            samples.append(
+                (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+            )
+        }
+        let sorted = samples.sorted()
+        let p95 = sorted[Int((Double(sorted.count - 1) * 0.95).rounded())]
+        print("subtitle_whole_move_240hz samples=\(samples.count) p95_ms=\(p95)")
+        #expect(p95 <= 4.167)
+        manager.cancelSegmentMove()
+    }
+
     @Test func fixedCenterEdgeScrollSurvivesStaleFingerSamplesAndRelease() {
         let moving = SubtitleSegment(
             index: 1,

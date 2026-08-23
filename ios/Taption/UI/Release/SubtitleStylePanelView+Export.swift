@@ -5,14 +5,18 @@ nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sen
     case videoWithSubtitles
 }
 
-extension SubtitleStylePopupView {
-    var footerExportMenuOverlay: some View {
+struct SubtitleStyleFooterExportPopupView: View {
+    let onExport: (SubtitleStyleFooterExportDestination) -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
         ZStack(alignment: .bottomLeading) {
             editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
-                .onTapGesture {
-                    isFooterExportMenuPresented = false
-                }
+                .onTapGesture(perform: onDismiss)
 
             VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                 HStack(spacing: TaptionDesignMetrics.standardSpacing) {
@@ -23,7 +27,9 @@ extension SubtitleStylePopupView {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
 
-                    Text(uiText(AppUIStrings.subtitleStyleFooterExportAccessibilityTitle))
+                    Text(appUILocalization.text(
+                        AppUIStrings.subtitleStyleFooterExportAccessibilityTitle
+                    ))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
                             weight: .semibold
@@ -33,7 +39,7 @@ extension SubtitleStylePopupView {
                     Spacer(minLength: 4)
 
                     Button {
-                        isFooterExportMenuPresented = false
+                        onDismiss()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .bold))
@@ -45,7 +51,9 @@ extension SubtitleStylePopupView {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(uiText(AppUIStrings.subtitleStyleCancelTitle))
+                    .accessibilityLabel(appUILocalization.text(
+                        AppUIStrings.subtitleStyleCancelTitle
+                    ))
                 }
 
                 Divider()
@@ -55,7 +63,7 @@ extension SubtitleStylePopupView {
                     title: AppUIStrings.subtitleStyleExportTransparentMOVTitle,
                     systemImage: "captions.bubble"
                 ) {
-                    requestFooterExport(.transparentMOV)
+                    onExport(.transparentMOV)
                 }
                 .accessibilityIdentifier(
                     "button.subtitle_style.footer_export.transparentMOV"
@@ -65,7 +73,7 @@ extension SubtitleStylePopupView {
                     title: AppUIStrings.subtitleStyleExportVideoTitle,
                     systemImage: "film"
                 ) {
-                    requestFooterExport(.videoWithSubtitles)
+                    onExport(.videoWithSubtitles)
                 }
                 .accessibilityIdentifier(
                     "button.subtitle_style.footer_export.videoWithSubtitles"
@@ -83,11 +91,16 @@ extension SubtitleStylePopupView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func requestFooterExport(_ destination: SubtitleStyleFooterExportDestination) {
-        let snapshot = draft.normalized
-        let saveFormat = draftSubtitleSaveFormat
-        isFooterExportMenuPresented = false
-        onSaveAndExport(destination, snapshot, saveFormat)
+    #if DEBUG
+    static func forcesPresentation(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        channelEligible: Bool = HelpScreenshotForceState.isChannelEligible
+    ) -> Bool {
+        HelpScreenshotForceState.isEnabled(
+            "AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT",
+            environment: environment,
+            channelEligible: channelEligible
+        )
     }
-
+    #endif
 }

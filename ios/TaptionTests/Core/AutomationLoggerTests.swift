@@ -296,6 +296,24 @@ struct AutomationLoggerTests {
         #expect(restored == original)
     }
 
+    @Test func gzipRejectsChecksumCorruptionAndPublishesAtomically() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let destination = base.appendingPathComponent("payload.json.gz")
+        let original = Data(repeating: 0x7f, count: 4_096)
+        try TaptionGzip.writeCompressedAtomically(
+            original,
+            to: destination,
+            maximumInputByteCount: 1_000_000
+        )
+        var corrupted = try Data(contentsOf: destination)
+        corrupted[corrupted.index(before: corrupted.endIndex)] ^= 0x01
+        #expect(TaptionGzip.decompressed(corrupted) == nil)
+        #expect(TaptionGzip.decompressed(try Data(contentsOf: destination)) == original)
+    }
+
     @Test func diagnosticsLogICloudExportRequestsUbiquitousTransferIntoTaptionLogsFolder() throws {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -1,7 +1,39 @@
+import AVFoundation
+import CryptoKit
 import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    func testBundledRedGreenBlueFixturePreciseFallbackFindsBothExactCuts() async throws {
+        let url = try XCTUnwrap(
+            Bundle(for: Self.self).url(
+                forResource: "taption_test_sample_subtitled",
+                withExtension: "mp4"
+            )
+        )
+        let digest = SHA256.hash(data: try Data(contentsOf: url))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        XCTAssertEqual(
+            digest,
+            "996eca8bce8a764902502d25d31aa336698f584c0df902b02f6193fc87df75d2"
+        )
+        let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+            in: AVURLAsset(url: url),
+            fps: 30,
+            totalFrames: 236,
+            duration: 236.0 / 30.0,
+            precisionStep: 0,
+            recoverySeedFrames: [90, 180]
+        )
+
+        XCTAssertGreaterThanOrEqual(result.verificationSampleCount, 4)
+        XCTAssertEqual(result.frames, [90, 180])
+        XCTAssertEqual(result.verificationResults.map(\.frame), [90, 180])
+        XCTAssertEqual(result.verificationResults.map(\.rejectionReason), [nil, nil])
+        XCTAssertEqual(result.verificationResults.map(\.status), [.confirmed, .confirmed])
+    }
+
     func testPolicyDetectsAbruptLumaHistogramAndEdgeCut() {
         let samples = [
             sample(frame: 0, luma: 0.12, edge: 0.08, bucket: 1),
@@ -186,7 +218,8 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             provisionalFrame: 120,
             samples: samples,
             sourceFPS: 30,
-            totalFrames: 300
+            totalFrames: 300,
+            recoverySeedFrame: 120
         )
 
         XCTAssertEqual(result.status, .rejected)
@@ -211,7 +244,8 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             provisionalFrame: 120,
             samples: samples,
             sourceFPS: 30,
-            totalFrames: 300
+            totalFrames: 300,
+            recoverySeedFrame: 120
         )
 
         XCTAssertEqual(result.status, .confirmed)
@@ -234,7 +268,8 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             provisionalFrame: 120,
             samples: samples,
             sourceFPS: 30,
-            totalFrames: 300
+            totalFrames: 300,
+            recoverySeedFrame: 120
         )
 
         XCTAssertEqual(result.status, .rejected)
@@ -254,7 +289,8 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             provisionalFrame: 120,
             samples: samples,
             sourceFPS: 30,
-            totalFrames: 300
+            totalFrames: 300,
+            recoverySeedFrame: 120
         )
 
         XCTAssertEqual(result.status, .rejected)
@@ -271,7 +307,8 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             provisionalFrame: 120,
             samples: samples,
             sourceFPS: 30,
-            totalFrames: 300
+            totalFrames: 300,
+            recoverySeedFrame: 120
         )
 
         XCTAssertEqual(result.status, .rejected)

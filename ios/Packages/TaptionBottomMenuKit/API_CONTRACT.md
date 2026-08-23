@@ -7,7 +7,8 @@ execution.
 
 ## Public API
 
-- Stable iPad/iPhone item identities, order, accessibility IDs and item mapping.
+- Stable iPad/iPhone item identities, order, accessibility IDs and item mapping,
+  including the iPad Home footer's paired Save and subtitle-video Export actions.
 - Selection priority, popup/action preparation and progress presentation.
 - `BottomMenuStatusMessagePolicy` and `BottomMenuStatusSeverity` for admission,
   severity, dwell and progress coalescing.

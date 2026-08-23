@@ -357,6 +357,7 @@ actor WhisperKitRecognitionRuntime {
         duration: TimeInterval,
         windowDuration: TimeInterval,
         localeIdentifier: String,
+        decoderLanguageCode: String?,
         vocabularyPrompt: String? = nil,
         modelID: WhisperRecognitionModelID = .smallMultilingual,
         sourceLabel _: String = "WhisperKit Small Progressive",
@@ -402,58 +403,13 @@ actor WhisperKitRecognitionRuntime {
                     var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
                     var progressController = WhisperRecognitionProgressController()
                     let extractor = WhisperRecognitionMediaAudioExtractor()
-                    let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-                    let packagingProfile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
-                        forLanguageTag: localeIdentifier,
-                        usesLoRA: usesLanguagePackagingPolicy
-                    )
                     let timingPolicy = usesWordVADRefinement
                         ? SubtitleTimingPolicyGate.production
                         : .disabled
-                    let dlTimingProfile = usesLearnedDLTiming
-                        ? SubtitleDLTimingProfile.forLanguageTag(localeIdentifier)
-                        : nil
                     let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
                     let usesWordTimestamps = Self.wordTimestampsEnabled(
                         policy: timingPolicy,
                         decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
-                    )
-                    let wordBoundaryProvenance = WhisperRecognitionModelCatalog
-                        .descriptor(for: modelID)
-                        .map { descriptor in
-                            SpeechAnalysisKnownArtifacts.whisperWordBoundaries(
-                                descriptor: descriptor,
-                                installInfo: Self.reusableInstallInfo(
-                                    descriptor: descriptor,
-                                    modelFolder: modelFolder
-                                ),
-                                languageTag: localeIdentifier,
-                                sourceFPS: timelineFramesPerSecond,
-                                wordTimestampsEnabled: usesWordTimestamps,
-                                alignmentHeadsAvailable: decoderSupportsWordTimestamps
-                            )
-                        }
-                    let baseTimingContext = SubtitleTimingRefinementContext(
-                        policy: timingPolicy,
-                        languageTag: localeIdentifier,
-                        // Learned DL values are reserved for the single final
-                        // document pass. This pre-publish context only carries
-                        // Whisper word timestamps and VAD speech edges.
-                        dlTimingProfile: nil,
-                        speechEdges: SubtitleSpeechEdgeTable(speechRanges: vadSpeechRanges),
-                        framesPerSecond: timelineFramesPerSecond,
-                        jobID: jobID,
-                        wordTimestampsSupported: decoderSupportsWordTimestamps,
-                        wordBoundaryProvenance: usesWordTimestamps
-                            ? wordBoundaryProvenance
-                            : nil
-                    )
-                    let baseSpeechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
-                        [
-                            usesWordTimestamps ? wordBoundaryProvenance : nil,
-                            vadAnalysisProvenance,
-                            subtitlePolicyProvenance
-                        ].compactMap { $0 }
                     )
                     let clipAudioResult: WhisperRecognitionAudioExtractionResult
                     let clipAudioCacheElapsed: TimeInterval
@@ -484,6 +440,66 @@ actor WhisperKitRecognitionRuntime {
                         }
                     }
 
+                    let detectedLanguageCode: String?
+                    if decoderLanguageCode == nil {
+                        let detection = try? await whisperKit.detectLanguage(
+                            audioPath: recognitionAudioURL.path
+                        )
+                        detectedLanguageCode = detection?.language
+                    } else {
+                        detectedLanguageCode = nil
+                    }
+                    let detectedLocaleIdentifier = WhisperRecognitionLanguageResolver
+                        .detectedLanguageIdentifier(for: detectedLanguageCode)
+                    let runtimeLocaleIdentifier = detectedLocaleIdentifier ?? localeIdentifier
+                    let languageCode = decoderLanguageCode ?? detectedLanguageCode
+                    let learnedLanguageIsResolved = decoderLanguageCode != nil
+                        || detectedLocaleIdentifier != nil
+                    let packagingProfile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                        forLanguageTag: runtimeLocaleIdentifier,
+                        usesLoRA: usesLanguagePackagingPolicy && learnedLanguageIsResolved
+                    )
+                    let dlTimingProfile = usesLearnedDLTiming && learnedLanguageIsResolved
+                        ? SubtitleDLTimingProfile.forLanguageTag(runtimeLocaleIdentifier)
+                        : nil
+                    let wordBoundaryProvenance = WhisperRecognitionModelCatalog
+                        .descriptor(for: modelID)
+                        .map { descriptor in
+                            SpeechAnalysisKnownArtifacts.whisperWordBoundaries(
+                                descriptor: descriptor,
+                                installInfo: Self.reusableInstallInfo(
+                                    descriptor: descriptor,
+                                    modelFolder: modelFolder
+                                ),
+                                languageTag: runtimeLocaleIdentifier,
+                                sourceFPS: timelineFramesPerSecond,
+                                wordTimestampsEnabled: usesWordTimestamps,
+                                alignmentHeadsAvailable: decoderSupportsWordTimestamps
+                            )
+                        }
+                    let baseTimingContext = SubtitleTimingRefinementContext(
+                        policy: timingPolicy,
+                        languageTag: runtimeLocaleIdentifier,
+                        // Learned DL values are reserved for the single final
+                        // document pass. This pre-publish context only carries
+                        // Whisper word timestamps and VAD speech edges.
+                        dlTimingProfile: nil,
+                        speechEdges: SubtitleSpeechEdgeTable(speechRanges: vadSpeechRanges),
+                        framesPerSecond: timelineFramesPerSecond,
+                        jobID: jobID,
+                        wordTimestampsSupported: decoderSupportsWordTimestamps,
+                        wordBoundaryProvenance: usesWordTimestamps
+                            ? wordBoundaryProvenance
+                            : nil
+                    )
+                    let baseSpeechAnalysisProvenances = SpeechAnalysisProvenance.normalized(
+                        [
+                            usesWordTimestamps ? wordBoundaryProvenance : nil,
+                            vadAnalysisProvenance,
+                            subtitlePolicyProvenance
+                        ].compactMap { $0 }
+                    )
+
                     if plan.usesAggregatedDecodeContext {
                         try await self.streamAggregatedDecodeWindows(
                             plan: plan,
@@ -494,7 +510,8 @@ actor WhisperKitRecognitionRuntime {
                             duration: duration,
                             jobID: jobID,
                             languageCode: languageCode,
-                            localeIdentifier: localeIdentifier,
+                            localeIdentifier: runtimeLocaleIdentifier,
+                            detectedLocaleIdentifier: detectedLocaleIdentifier,
                             packagingProfile: packagingProfile,
                             baseTimingContext: baseTimingContext,
                             finalDLTimingProfile: dlTimingProfile,
@@ -654,7 +671,8 @@ actor WhisperKitRecognitionRuntime {
                                     vadWindowPolicy: plan.vadWindowPolicy,
                                     plannedWindowCount: plan.windows.count,
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
-                                    resolvedLocaleIdentifier: localeIdentifier,
+                                    resolvedLocaleIdentifier: runtimeLocaleIdentifier,
+                                    detectedLocaleIdentifier: detectedLocaleIdentifier,
                                     dlTimingProfile: dlTimingProfile,
                                     vadSpeechRanges: vadSpeechRanges,
                                     vadAnalysisStatus: vadAnalysisStatus,
@@ -808,7 +826,8 @@ actor WhisperKitRecognitionRuntime {
                             vadWindowPolicy: plan.vadWindowPolicy,
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
-                            resolvedLocaleIdentifier: localeIdentifier,
+                            resolvedLocaleIdentifier: runtimeLocaleIdentifier,
+                            detectedLocaleIdentifier: detectedLocaleIdentifier,
                             dlTimingProfile: dlTimingProfile,
                             vadSpeechRanges: vadSpeechRanges,
                             vadAnalysisStatus: vadAnalysisStatus,
@@ -898,6 +917,7 @@ actor WhisperKitRecognitionRuntime {
         jobID: UUID,
         languageCode: String?,
         localeIdentifier: String,
+        detectedLocaleIdentifier: String?,
         packagingProfile: WhisperSubtitlePackagingProfile,
         baseTimingContext: SubtitleTimingRefinementContext,
         finalDLTimingProfile: SubtitleDLTimingProfile?,
@@ -924,6 +944,7 @@ actor WhisperKitRecognitionRuntime {
             vadAnalysisStatus: vadAnalysisStatus,
             speechAnalysisProvenances: speechAnalysisProvenances,
             localeIdentifier: localeIdentifier,
+            detectedLocaleIdentifier: detectedLocaleIdentifier,
             mediaDuration: duration,
             clipAudioCacheElapsed: clipAudioCacheElapsed,
             vadElapsed: vadElapsed,
@@ -1333,6 +1354,7 @@ actor WhisperKitRecognitionRuntime {
             task: .transcribe,
             language: languageCode,
             usePrefillPrompt: true,
+            detectLanguage: languageCode == nil,
             skipSpecialTokens: true,
             withoutTimestamps: false,
             wordTimestamps: wordTimestamps,
@@ -1775,6 +1797,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
     private let vadAnalysisStatus: String
     private let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     private let localeIdentifier: String
+    private let detectedLocaleIdentifier: String?
     private let mediaDuration: TimeInterval
     private let clipAudioCacheElapsed: TimeInterval
     private let vadElapsed: TimeInterval
@@ -1798,6 +1821,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         vadAnalysisStatus: String = "unknown",
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         localeIdentifier: String,
+        detectedLocaleIdentifier: String? = nil,
         mediaDuration: TimeInterval,
         clipAudioCacheElapsed: TimeInterval,
         vadElapsed: TimeInterval,
@@ -1815,6 +1839,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
             speechAnalysisProvenances
         )
         self.localeIdentifier = localeIdentifier
+        self.detectedLocaleIdentifier = detectedLocaleIdentifier
         self.mediaDuration = mediaDuration
         self.clipAudioCacheElapsed = clipAudioCacheElapsed
         self.vadElapsed = vadElapsed
@@ -2144,6 +2169,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
                     plannedWindowCount: plan.windows.count,
                     effectiveWindowDuration: plan.effectiveWindowDuration,
                     resolvedLocaleIdentifier: localeIdentifier,
+                    detectedLocaleIdentifier: detectedLocaleIdentifier,
                     dlTimingProfile: finalDLTimingProfile,
                     vadSpeechRanges: vadSpeechRanges,
                     vadAnalysisStatus: vadAnalysisStatus,

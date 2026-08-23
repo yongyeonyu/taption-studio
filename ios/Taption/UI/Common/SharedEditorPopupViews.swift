@@ -106,6 +106,59 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     }
 }
 
+/// Shared primary action used by the Auto Caption, VAD and Cut Analysis
+/// footers. Callers own only the action and availability; the rendered theme,
+/// hit target and disabled treatment stay identical across tabs.
+struct PrimaryEditorFooterActionButton: View {
+    let title: String
+    var systemImage: String? = nil
+    var isProminent = true
+    var isEnabled = true
+    let action: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                }
+                Text(title)
+            }
+            .font(TaptionButtonFamily.listRowAction.metrics.font())
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
+            .foregroundStyle(
+                isEnabled
+                    ? (isProminent
+                        ? editorInterfaceSettings.palette.accentOnPrimary
+                        : editorInterfaceSettings.palette.chromeInk(0.8))
+                    : editorInterfaceSettings.palette.mutedText
+            )
+            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
+            .padding(
+                .horizontal,
+                TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+            )
+            .background(
+                isProminent
+                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                    : editorInterfaceSettings.palette.subtleControlFill
+            )
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(
+                    isProminent ? 0.16 : 0.14
+                )
+            )
+        }
+        .buttonStyle(.plain)
+        .taptionButtonFamilyHitTarget(.touchWidgetAction)
+        .disabled(!isEnabled)
+        .accessibilityLabel(title)
+    }
+}
+
 
 struct SubtitleImportRepairPopupView: View {
     let prompt: SubtitleImportRepairPromptState

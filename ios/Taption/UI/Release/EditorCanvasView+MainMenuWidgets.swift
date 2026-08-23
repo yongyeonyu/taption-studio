@@ -6,6 +6,7 @@ import UIKit
 private enum EditorMainMenuPopup: Equatable {
     case settings
     case projectMenu
+    case subtitleStyleExport
     case subtitleStyle
     /// The merged 자동 자막 menu (Auto Caption + VAD + 컷 분석 + 화자 인식).
     case whisperRecognition
@@ -217,6 +218,11 @@ extension EditorCanvasView {
                 persistCurrentTimelineWorkspace()
                 onSaveSRT()
             },
+            onSubtitleStyleExport: {
+                prepareNonTextPopupPresentation("subtitle_style_export")
+                prepareBottomMenuAction(.subtitleExport)
+                isSubtitleStyleExportPopupPresented = true
+            },
             onExportFCPXML: { mode in
                 prepareBottomMenuAction(.fcpxml)
                 guard isPremiumActive else {
@@ -336,6 +342,7 @@ extension EditorCanvasView {
         switch popupID {
         case .settings: return .settings
         case .projectMenu: return .projectMenu
+        case .subtitleExport: return .subtitleStyleExport
         case .subtitleStyle: return .subtitleStyle
         case .autoCaption: return .whisperRecognition
         case .chapterList: return .chapterList
@@ -382,6 +389,9 @@ extension EditorCanvasView {
         }
         if popup != .projectMenu {
             isProjectMenuPopupPresented = false
+        }
+        if popup != .subtitleStyleExport {
+            isSubtitleStyleExportPopupPresented = false
         }
         if popup != .subtitleStyle {
             isSubtitleStylePopupPresented = false

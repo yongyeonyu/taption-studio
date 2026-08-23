@@ -4,6 +4,7 @@ public struct BottomMenuSelectionState: Equatable, Sendable {
     public var hasUnsavedChanges: Bool
     public var isSettingsPresented: Bool
     public var isProjectMenuPresented: Bool
+    public var isSubtitleExportPresented: Bool
     public var isSubtitleStylePresented: Bool
     public var isAutoCaptionPresented: Bool
     public var isChapterListPresented: Bool
@@ -13,6 +14,7 @@ public struct BottomMenuSelectionState: Equatable, Sendable {
         hasUnsavedChanges: Bool,
         isSettingsPresented: Bool,
         isProjectMenuPresented: Bool,
+        isSubtitleExportPresented: Bool = false,
         isSubtitleStylePresented: Bool,
         isAutoCaptionPresented: Bool,
         isChapterListPresented: Bool,
@@ -21,6 +23,7 @@ public struct BottomMenuSelectionState: Equatable, Sendable {
         self.hasUnsavedChanges = hasUnsavedChanges
         self.isSettingsPresented = isSettingsPresented
         self.isProjectMenuPresented = isProjectMenuPresented
+        self.isSubtitleExportPresented = isSubtitleExportPresented
         self.isSubtitleStylePresented = isSubtitleStylePresented
         self.isAutoCaptionPresented = isAutoCaptionPresented
         self.isChapterListPresented = isChapterListPresented
@@ -32,6 +35,7 @@ public enum BottomMenuSelectionPolicy {
     public static func selectedItemID(
         for state: BottomMenuSelectionState
     ) -> BottomMenuItemID? {
+        if state.isSubtitleExportPresented { return .subtitleExport }
         if state.hasUnsavedChanges { return .save }
         if state.isSettingsPresented { return .settings }
         if state.isProjectMenuPresented { return .openProject }
@@ -48,6 +52,7 @@ public enum BottomMenuSelectionPolicy {
 public enum BottomMenuPopupID: String, Equatable, Sendable {
     case settings
     case projectMenu
+    case subtitleExport
     case subtitleStyle
     case autoCaption
     case chapterList
@@ -72,6 +77,8 @@ public enum BottomMenuActionPreparationPolicy {
         switch itemID {
         case .openFiles, .openVideo, .save, .fcpxml, .luma:
             return .navigation
+        case .subtitleExport:
+            return .popup(.subtitleExport, clearsActiveSubtitleSelectionMove: true)
         case .openProject:
             return .popup(.projectMenu, clearsActiveSubtitleSelectionMove: true)
         case .stt:

@@ -338,8 +338,6 @@ struct EditorCanvasView: View {
     ) -> Void
     let onLoadSubtitleStyleUserSettings: () -> SubtitleStyleSettings
     let onSaveSubtitleStyleUserSettings: (SubtitleStyleSettings) -> Void
-    let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
-    let onExportVideoWithSubtitles: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
     /// Call-time read of the model's settings — stale-snapshot immunity for
     /// write paths that must rebase on the latest value (popup save/dismiss).
@@ -463,6 +461,7 @@ struct EditorCanvasView: View {
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
     @State var isProjectMenuPopupPresented = false
+    @State var isSubtitleStyleExportPopupPresented = false
     /// Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab bar.
     @State var isPhoneMoreMenuPopupPresented = false
     @State var isSubtitleLearningPresented = false
@@ -814,6 +813,7 @@ struct EditorCanvasView: View {
                 hasUnsavedChanges: hasUnsavedPersistenceMetadataChanges,
                 isSettingsPresented: isEditorSettingsPopupPresented,
                 isProjectMenuPresented: isProjectMenuPopupPresented,
+                isSubtitleExportPresented: isSubtitleStyleExportPopupPresented,
                 isSubtitleStylePresented: isSubtitleStylePopupPresented,
                 isAutoCaptionPresented: isWhisperRecognitionPopupPresented,
                 isChapterListPresented: isChapterNavigationListPresented,

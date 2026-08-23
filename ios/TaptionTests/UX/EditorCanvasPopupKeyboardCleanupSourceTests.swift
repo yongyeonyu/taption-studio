@@ -250,8 +250,9 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "struct FooterVideoTransportControlsView",
             to: "struct VideoTransportButton"
         )
-        let yellowToken = "accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke"
+        let yellowToken = "accentColor: editorInterfaceSettings.palette.playbackJumpInk"
         #expect(footerBody.components(separatedBy: yellowToken).count - 1 == 2)
+        #expect(!footerBody.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(!footerBody.contains("accentColor: isClipEditTargetActive"))
 
         let landscapeSource = try sourceFile(
@@ -504,7 +505,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains("let usesOverviewSeekThrottle = true"))
         #expect(body.contains(#""uses_overview_seek_throttle": .bool(usesOverviewSeekThrottle)"#))
         try expect(
-            "!NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)",
+            "|| !NLEDragSkimmingPolicy.allowsVADSnapping(",
             before: "usesOverviewSeekThrottle\n        )",
             in: body
         )
@@ -658,6 +659,10 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
                 == .popup(.subtitleStyle, clearsActiveSubtitleSelectionMove: false)
         )
         #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .subtitleExport)
+                == .popup(.subtitleExport, clearsActiveSubtitleSelectionMove: true)
+        )
+        #expect(
             BottomMenuActionPreparationPolicy.preparation(for: .stt)
                 == .popup(.autoCaption, clearsActiveSubtitleSelectionMove: true)
         )
@@ -671,6 +676,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
         for popup in [
             "settings",
+            "subtitleStyleExport",
             "subtitleStyle",
             "whisperRecognition",
             "chapterList",
@@ -680,6 +686,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         }
         for mapping in [
             "case .settings: return .settings",
+            "case .subtitleExport: return .subtitleStyleExport",
             "case .subtitleStyle: return .subtitleStyle",
             "case .autoCaption: return .whisperRecognition",
             "case .chapterList: return .chapterList",

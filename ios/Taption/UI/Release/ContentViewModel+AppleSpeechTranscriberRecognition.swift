@@ -312,6 +312,25 @@ extension ContentViewModel {
             )
             try checkWhisperRecognitionRequest(requestID)
 
+            // Automatic uses the device language only as a decoder hint. Once
+            // the engine has produced text, resolve the speech language before
+            // applying either learned artifact. An explicit project language
+            // remains a hard pin.
+            let detectedLanguage = WhisperRecognitionLanguageResolver.detectSpeechLanguage(
+                in: output.chunks.map(\.text).joined(separator: " ")
+            )
+            let requestedLanguage = editorInterfaceSettings.voiceInputLocaleIdentifier
+            let effectiveLearnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+                requestedLanguageTag: requestedLanguage,
+                deviceLanguageHint: localeIdentifier,
+                detectedLanguageTag: detectedLanguage,
+                languageIsPinned: requestedLanguage?.isEmpty == false,
+                requestedLoRA: learnedPolicy.requestedLoRA,
+                requestedDL: learnedPolicy.requestedDL
+            )
+            let effectiveUsesLoRA = effectiveLearnedPolicy.effectiveLoRA
+            let effectiveUsesDL = effectiveLearnedPolicy.effectiveDL
+
             let segments = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
                 from: output.chunks,
                 minimumDuration: max(
@@ -321,8 +340,8 @@ extension ContentViewModel {
                 // A-1: no 30fps substitution — an unknown rate skips quantization.
                 framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
                 jobID: probeJobID,
-                usesLanguagePackagingPolicy: usesLoRA,
-                usesLearnedDLTiming: usesDL,
+                usesLanguagePackagingPolicy: effectiveUsesLoRA,
+                usesLearnedDLTiming: effectiveUsesDL,
                 usesWordVADRefinement: true,
                 packagesWhenTimingPolicyDisabled: true
             )
@@ -341,12 +360,12 @@ extension ContentViewModel {
                 timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
                     ? nleTimelinePrimaryFPS
                     : nil,
-                usesDL: usesDL,
+                usesDL: effectiveUsesDL,
                 vadSpeechRanges: vadPlan.speechRanges,
                 vadAnalysisStatus: vadPlan.runtimeStatus,
                 vadProvenance: vadPlan.provenance,
                 subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
-                    learnedPolicy,
+                    effectiveLearnedPolicy,
                     usesWordVADRefinement: true
                 )
             )
@@ -419,18 +438,22 @@ extension ContentViewModel {
                 ),
                 "cut_boundary_magnet_armed": .bool(cutBoundaryMagnetWasArmed),
                 "cut_gap_alignment_applied_after_publish": .bool(false),
-                "auto_caption_uses_lora": .bool(usesLoRA),
-                "auto_caption_uses_dl": .bool(usesDL),
-                "auto_caption_lora_requested": .bool(learnedPolicy.requestedLoRA),
-                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
-                "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
-                "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
-                "auto_caption_dl_requested": .bool(learnedPolicy.requestedDL),
-                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
-                "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
-                "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
-                "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
-                "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+                "auto_caption_uses_lora": .bool(effectiveUsesLoRA),
+                "auto_caption_uses_dl": .bool(effectiveUsesDL),
+                "auto_caption_lora_requested": .bool(effectiveLearnedPolicy.requestedLoRA),
+                "auto_caption_lora_effective": .bool(effectiveLearnedPolicy.effectiveLoRA),
+                "auto_caption_lora_status": .string(effectiveLearnedPolicy.loraStatus),
+                "auto_caption_lora_profile_id": .string(effectiveLearnedPolicy.loraProfileID ?? ""),
+                "auto_caption_dl_requested": .bool(effectiveLearnedPolicy.requestedDL),
+                "auto_caption_dl_effective": .bool(effectiveLearnedPolicy.effectiveDL),
+                "auto_caption_dl_status": .string(effectiveLearnedPolicy.dlStatus),
+                "auto_caption_dl_profile_id": .string(effectiveLearnedPolicy.dlProfileID ?? ""),
+                "auto_caption_policy_requested_language": .string(effectiveLearnedPolicy.requestedLanguageTag),
+                "auto_caption_policy_language_hint": .string(effectiveLearnedPolicy.hintLanguageTag),
+                "auto_caption_policy_detected_language": .string(effectiveLearnedPolicy.detectedLanguageTag ?? ""),
+                "auto_caption_policy_effective_language": .string(effectiveLearnedPolicy.effectiveLanguageTag),
+                "auto_caption_policy_language_source": .string(effectiveLearnedPolicy.languageResolutionSource),
+                "auto_caption_policy_resolved_language": .string(effectiveLearnedPolicy.resolvedLanguage),
                 "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
                 "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
                 "auto_caption_word_vad_refinement": .bool(true),

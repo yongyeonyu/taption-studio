@@ -980,6 +980,40 @@ private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equa
     let drawsEndEdge: Bool
 }
 
+private struct SubtitleFrameTrackDissolveOverlayLayer: View {
+    let overlaps: [NLEClipTransitionOverlap]
+    let layout: TimelineViewportLayout
+    let totalFrames: Int
+    let segmentBlockHeight: CGFloat
+    let segmentCenterY: CGFloat
+
+    var body: some View {
+        ForEach(overlaps, id: \.transition.pair) { overlap in
+            let startX = layout.contentX(
+                frame: overlap.timelineStartFrame,
+                totalFrames: totalFrames
+            )
+            let endX = layout.contentX(
+                frame: overlap.timelineEndFrame,
+                totalFrames: totalFrames
+            )
+            NLEClipTransitionTimelineMaskShape(kind: overlap.transition.kind)
+                .fill(Color.green.opacity(0.50))
+                .frame(
+                    width: max(1, endX - startX),
+                    height: segmentBlockHeight
+                )
+                .position(
+                    x: (startX + endX) / 2,
+                    y: segmentCenterY
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .zIndex(Double(SubtitleSegmentVisualContract.normalSegmentZ + 1))
+        }
+    }
+}
+
 nonisolated enum SubtitleFrameTrackDynamicChromePolicy {
     static func drawsChrome(allowsTimelineEditing: Bool) -> Bool {
         !allowsTimelineEditing
@@ -1562,6 +1596,29 @@ struct SubtitleFrameTrackView: View, Equatable {
             && lhs.context == rhs.context
     }
 
+    private static func sliceDeleteIsActive(
+        selectedSubtitleID: UUID?,
+        segmentID: UUID,
+        playheadFrame: Int,
+        segmentStart: TimeInterval,
+        segmentEnd: TimeInterval,
+        framesPerSecond: Double,
+        visualOffsetY: CGFloat
+    ) -> Bool {
+        guard selectedSubtitleID == segmentID, visualOffsetY <= -6 else {
+            return false
+        }
+        let startFrame = FrameClockSync.frame(
+            for: segmentStart,
+            fps: framesPerSecond
+        )
+        let endFrame = FrameClockSync.frame(
+            for: segmentEnd,
+            fps: framesPerSecond
+        )
+        return playheadFrame >= startFrame && playheadFrame <= endFrame
+    }
+
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     
@@ -1683,6 +1740,291 @@ struct SubtitleFrameTrackView: View, Equatable {
             || context.subtitleMergeProposal != nil
             || context.subtitleSelectionActionState != nil
         return isTouchWidgetPopupPresented ? .popupPresented : .idle
+    }
+
+    private func beginBodySubtitleDrag(
+        segmentID: UUID,
+        contentX: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) {
+        gestureManager.beginSegmentLongPressMerge(
+            segmentID: segmentID,
+            subtitles: context.subtitles,
+            videoState: context.videoState,
+            inputRoute: "body_drag",
+            dragScreenX: contentX,
+            contentWidth: layout.contentWidth,
+            totalFrames: totalFrames,
+            contentOffsetX: layout.contentOffsetX,
+            pinsMidpointToPlayhead: false
+        )
+    }
+
+    private func updateBodySubtitleDrag(
+        contentX: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) -> Bool {
+        guard let selection = gestureManager.activeSegmentLongPressSelectionAction,
+              let segmentID = gestureManager.dragSegmentID(
+                  from: gestureManager.activeSegmentMoveDragKey
+              ),
+              segmentID == selection.anchorSegmentID,
+              let initialScreenX = gestureManager.segmentMoveInitialDragScreenX
+        else {
+            return false
+        }
+        let translationX = contentX + layout.contentOffsetX - initialScreenX
+        let targetFrame = SubtitleSegmentDragPreviewPolicy
+            .wholeSegmentMoveTargetStartFrame(
+                originalStartFrame: selection.startFrame,
+                translationX: translationX,
+                totalFrames: totalFrames,
+                contentWidth: layout.contentWidth
+            )
+        _ = gestureManager.updateSegmentLongPressMerge(
+            segmentID: segmentID,
+            translationX: translationX,
+            targetFrame: targetFrame,
+            subtitles: context.subtitles,
+            videoState: context.videoState,
+            totalFrames: totalFrames,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            contentOffsetX: layout.contentOffsetX
+        )
+        return true
+    }
+
+    private func finishBodySubtitleDrag(
+        contentX: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) -> Bool {
+        guard let selection = gestureManager.activeSegmentLongPressSelectionAction,
+              let segmentID = gestureManager.dragSegmentID(
+                  from: gestureManager.activeSegmentMoveDragKey
+              ),
+              segmentID == selection.anchorSegmentID,
+              let initialScreenX = gestureManager.segmentMoveInitialDragScreenX
+        else {
+            return false
+        }
+        let translationX = contentX + layout.contentOffsetX - initialScreenX
+        let targetFrame = SubtitleSegmentDragPreviewPolicy
+            .wholeSegmentMoveTargetStartFrame(
+                originalStartFrame: selection.startFrame,
+                translationX: translationX,
+                totalFrames: totalFrames,
+                contentWidth: layout.contentWidth
+            )
+        gestureManager.finishSegmentLongPressMerge(
+            segmentID: segmentID,
+            translationX: translationX,
+            targetFrame: targetFrame,
+            subtitles: context.subtitles,
+            videoState: context.videoState,
+            totalFrames: totalFrames,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            contentOffsetX: layout.contentOffsetX
+        )
+        return true
+    }
+
+    private func interactiveBlockView(
+        blockLayout: VisibleBlockLayout,
+        renderedActiveSubtitleID: UUID?,
+        renderedSelectedSubtitleID: UUID?,
+        renderedLongPressSelectionIDs: Set<UUID>,
+        renderedOverlapSegmentIDs: Set<UUID>,
+        renderedBoundaryDragAdjustedSegmentIDs: Set<UUID>,
+        renderedMovePreviewSegmentIDs: Set<UUID>,
+        staticDisplayLines: [String]?,
+        usesRetainedStaticTextLayer: Bool,
+        suppressesTextForFocusLOD: Bool,
+        suppressesCanonicalPixels: Bool,
+        suppressesGapTouchForLaneOverlay: Bool,
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        arrowSize: CGSize,
+        segmentCenterY: CGFloat,
+        segmentBlockHeight: CGFloat,
+        allowsSubtitleSegmentMovement: Bool
+    ) -> some View {
+        let block = blockLayout.block
+        let segmentID = block.segment.id
+        let isSelectionMoveParticipant = context.subtitleSelectionMoveState?
+            .selectedSegmentIDs.contains(segmentID) == true
+        let isLongPressSelectionMoveParticipant = gestureManager
+            .activeSegmentLongPressSelectionAction?
+            .selectedSegmentIDs.contains(segmentID) == true
+        let displayWidth = block.segment.isGap
+            ? blockLayout.width
+            : blockLayout.visualWidth
+        let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
+            segmentWidth: displayWidth,
+            arrowInset: blockLayout.arrowInset,
+            arrowWidth: arrowSize.width
+        )
+        let contentStartX = block.segment.isGap
+            ? blockLayout.startX
+            : blockLayout.visualX
+        let isSliceDeleteActive = Self.sliceDeleteIsActive(
+            selectedSubtitleID: renderedSelectedSubtitleID,
+            segmentID: segmentID,
+            playheadFrame: context.videoState.currentFrame,
+            segmentStart: block.segment.start,
+            segmentEnd: block.segment.end,
+            framesPerSecond: context.videoState.normalizedFPS,
+            visualOffsetY: context.trackpadSliceVisualOffsetY
+        )
+        let handleSelectSegment: (UUID, Int?) -> Void = {
+            selectedSegmentID, preferredFrame in
+            if !isSelectionMoveParticipant
+                && !isLongPressSelectionMoveParticipant {
+                callbacks.onCancelSubtitleSelectionMove()
+            }
+            callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
+        }
+        let isTextEditingBlock = KeyboardNavigationOverlayPolicy
+            .shouldRenderTimelineTextInput(
+                editingSubtitleID: context.editingSubtitleID,
+                segmentID: segmentID,
+                keyboardNavigationMode: context.keyboardNavigationMode,
+                hostsEditModeSubtitleOverlayEditor:
+                    context.hostsEditModeSubtitleOverlayEditor
+            )
+        let isMovePreviewBlock = renderedMovePreviewSegmentIDs.contains(segmentID)
+            || gestureManager.isSegmentMovingAsWhole(segmentID)
+
+        return SegmentTimelineBlockView(
+            block: block,
+            accentTheme: accentTheme,
+            isActive: segmentID == renderedActiveSubtitleID
+                || segmentID == renderedSelectedSubtitleID,
+            isSelected: segmentID == renderedSelectedSubtitleID,
+            isTextEditing: isTextEditingBlock,
+            isSliceDeleteActive: isSliceDeleteActive,
+            hasUnsavedTextChange: context.unsavedSubtitleChanges
+                .hasTextChange(for: segmentID),
+            isLongPressSelected: renderedLongPressSelectionIDs.contains(segmentID),
+            isOverlappingSegment: renderedOverlapSegmentIDs.contains(segmentID),
+            isBoundaryDragAdjustedSegment:
+                renderedBoundaryDragAdjustedSegmentIDs.contains(segmentID),
+            staticDisplayLines: staticDisplayLines,
+            usesRetainedStaticTextLayer: usesRetainedStaticTextLayer,
+            suppressesTextForFocusLOD: suppressesTextForFocusLOD,
+            suppressesCanonicalPixels: suppressesCanonicalPixels,
+            isSelectionMoveParticipant: isSelectionMoveParticipant,
+            isLongPressSelectionMoveParticipant:
+                isLongPressSelectionMoveParticipant,
+            onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
+            onSelectSegment: handleSelectSegment,
+            onAddSubtitleFromSilenceSegment:
+                callbacks.onAddSubtitleFromSilenceSegment,
+            activeEditingSegmentID: context.editingSubtitleID,
+            focusedEditingSegmentID: context.focusedEditingSubtitleID,
+            keyboardNavigationController: context.keyboardNavigationController,
+            suppressesTextFocusAcquisition:
+                context.suppressesInlineTextFocusAcquisition,
+            onDismissEditingTouch: callbacks.onDismissEditingTouch,
+            onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
+            onEditText: callbacks.onEditSubtitleText,
+            onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
+            onKeyboardEscapePressed: callbacks.onKeyboardEscapePressed,
+            onKeyboardReturnCommit: callbacks.onKeyboardReturnCommit,
+            displayWidth: displayWidth,
+            textEdgeInset: textEdgeInset,
+            contentWidth: layout.contentWidth,
+            contentStartX: contentStartX,
+            contentTopY: segmentCenterY - segmentBlockHeight / 2,
+            interactionViewportOffsetX: layout.contentOffsetX,
+            totalFrames: totalFrames,
+            drawsCanvasChrome: false,
+            isInteractionLocked:
+                !subtitleTrackInteractionState.allowsSubtitleTrackGestures,
+            allowsBodyDrag: allowsSubtitleSegmentMovement && !block.segment.isGap,
+            allowsSurfacePan: true,
+            usesLiveMovePreview: true,
+            allowsLongPressMerge:
+                allowsSubtitleSegmentMovement && !block.segment.isGap,
+            suppressesGapTouchForLaneOverlay: suppressesGapTouchForLaneOverlay,
+            onBeginLongPressMerge: { dragScreenX in
+                gestureManager.beginSegmentLongPressMerge(
+                    segmentID: segmentID,
+                    subtitles: context.subtitles,
+                    videoState: context.videoState,
+                    inputRoute: "per_block_overlay",
+                    dragScreenX: dragScreenX,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames,
+                    contentOffsetX: layout.contentOffsetX,
+                    pinsMidpointToPlayhead: false
+                )
+            },
+            onUpdateLongPressMerge: { translationX, targetFrame in
+                gestureManager.updateSegmentLongPressMerge(
+                    segmentID: segmentID,
+                    translationX: translationX,
+                    targetFrame: targetFrame,
+                    subtitles: context.subtitles,
+                    videoState: context.videoState,
+                    totalFrames: totalFrames,
+                    enableMagnetSnapping:
+                        editorInterfaceSettings.enableMagnetSnapping,
+                    magnetSnappingStrengthStep:
+                        editorInterfaceSettings.magnetSnappingStrengthStep,
+                    contentOffsetX: layout.contentOffsetX
+                )
+            },
+            onFinishLongPressMerge: { translationX, targetFrame in
+                gestureManager.finishSegmentLongPressMerge(
+                    segmentID: segmentID,
+                    translationX: translationX,
+                    targetFrame: targetFrame,
+                    subtitles: context.subtitles,
+                    videoState: context.videoState,
+                    totalFrames: totalFrames,
+                    enableMagnetSnapping:
+                        editorInterfaceSettings.enableMagnetSnapping,
+                    magnetSnappingStrengthStep:
+                        editorInterfaceSettings.magnetSnappingStrengthStep,
+                    contentOffsetX: layout.contentOffsetX
+                )
+            },
+            onCancelLongPressMerge: {
+                gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
+            },
+            onBeginSurfacePan: { location in
+                beginSubtitleEditModeSegmentPan(
+                    at: location,
+                    totalFrames: totalFrames
+                )
+            },
+            onUpdateSurfacePan: { location, finished in
+                updateSubtitleEditModeSegmentPan(
+                    at: location,
+                    finished: finished,
+                    layout: layout,
+                    totalFrames: totalFrames
+                )
+            }
+        )
+        .equatable()
+        .frame(width: displayWidth, height: segmentBlockHeight)
+        .position(
+            x: block.segment.isGap
+                ? blockLayout.startX + blockLayout.width / 2
+                : blockLayout.visualX + blockLayout.visualWidth / 2,
+            y: segmentCenterY
+        )
+        .zIndex(
+            isMovePreviewBlock
+                ? Double(SubtitleSegmentVisualContract.movingSegmentZ)
+                : Double(SubtitleSegmentVisualContract.normalSegmentZ)
+        )
     }
 
     var body: some View {
@@ -3448,210 +3790,43 @@ struct SubtitleFrameTrackView: View, Equatable {
                     .clipped()
                     .offset(x: viewportLayerOriginX)
                 }
-                ForEach(dissolveOverlaps, id: \.transition.pair) { overlap in
-                    let startX = layout.contentX(
-                        frame: overlap.timelineStartFrame,
-                        totalFrames: totalFrames
-                    )
-                    let endX = layout.contentX(
-                        frame: overlap.timelineEndFrame,
-                        totalFrames: totalFrames
-                    )
-                    NLEClipTransitionTimelineMaskShape(
-                        kind: overlap.transition.kind
-                    )
-                        .fill(Color.green.opacity(0.50))
-                        .frame(
-                            width: max(1, endX - startX),
-                            height: segmentBlockHeight
-                        )
-                        .position(
-                            x: (startX + endX) / 2,
-                            y: segmentCenterY
-                        )
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                        .zIndex(Double(SubtitleSegmentVisualContract.normalSegmentZ + 1))
-                }
+                SubtitleFrameTrackDissolveOverlayLayer(
+                    overlaps: dissolveOverlaps,
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    segmentBlockHeight: segmentBlockHeight,
+                    segmentCenterY: segmentCenterY
+                )
                 ForEach(c114InteractiveBlockLayouts) { blockLayout in
-                    let block = blockLayout.block
-                    let segmentID = block.segment.id
-                    let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
-                    let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
-                        block.segment.id
-                    ) == true
-                    // A short body drag always navigates the fixed-center
-                    // timeline. Whole-segment movement begins only after the
-                    // existing long-press arbitration succeeds, so normal and
-                    // keyboard edit modes share one touch contract.
-                    let allowsSurfacePan = true
-                    let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
-                    let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
-                        segmentWidth: displayWidth,
-                        arrowInset: blockLayout.arrowInset,
-                        arrowWidth: arrowSize.width
-                    )
-                    let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
-                    let isSliceDeleteActive = {
-                        guard let selectedSubtitleID = renderedSelectedSubtitleID, selectedSubtitleID == segmentID else { return false }
-                        let playheadFrame = context.videoState.currentFrame
-                        let fps = context.videoState.normalizedFPS
-                        let startFrame = FrameClockSync.frame(for: block.segment.start, fps: fps)
-                        let endFrame = FrameClockSync.frame(for: block.segment.end, fps: fps)
-                        let playheadInsideSegment = playheadFrame >= startFrame && playheadFrame <= endFrame
-                        return context.trackpadSliceVisualOffsetY <= -6 && playheadInsideSegment
-                    }()
-                    let handleSelectSegment: (UUID, Int?) -> Void = { selectedSegmentID, preferredFrame in
-                        if !isSelectionMoveParticipant && !isLongPressSelectionMoveParticipant {
-                            callbacks.onCancelSubtitleSelectionMove()
-                        }
-                        callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
-                    }
-
-                    let isActiveBlock = segmentID == renderedActiveSubtitleID || segmentID == renderedSelectedSubtitleID
-                    let isSelectedBlock = segmentID == renderedSelectedSubtitleID
-                    let isTextEditingBlock =
-                        KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
-                            editingSubtitleID: context.editingSubtitleID,
-                            segmentID: segmentID,
-                            keyboardNavigationMode: context.keyboardNavigationMode,
-                            hostsEditModeSubtitleOverlayEditor:
-                                context.hostsEditModeSubtitleOverlayEditor
-                        )
-                    let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
-                    let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
-                    let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
-                    let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
-                    let isMovePreviewBlock = renderedMovePreviewSegmentIDs.contains(segmentID)
-                        || gestureManager.isSegmentMovingAsWhole(segmentID)
-                    let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
-
-                    SegmentTimelineBlockView(
-                        block: block,
-                        accentTheme: accentTheme,
-                        isActive: isActiveBlock,
-                        isSelected: isSelectedBlock,
-                        isTextEditing: isTextEditingBlock,
-                        isSliceDeleteActive: isSliceDeleteActive,
-                        hasUnsavedTextChange: hasUnsavedTextChangeBlock,
-                        isLongPressSelected: isLongPressSelectedBlock,
-                        isOverlappingSegment: isOverlappingSegmentBlock,
-                        isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
-                        staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
-                        // The persistent vector base owns shipping static text.
-                        // With the A/B flag off, only segments backed by a c116
-                        // tile defer their per-block SwiftUI text.
+                    let segmentID = blockLayout.block.segment.id
+                    interactiveBlockView(
+                        blockLayout: blockLayout,
+                        renderedActiveSubtitleID: renderedActiveSubtitleID,
+                        renderedSelectedSubtitleID: renderedSelectedSubtitleID,
+                        renderedLongPressSelectionIDs: renderedLongPressSelectionIDs,
+                        renderedOverlapSegmentIDs: renderedOverlapSegmentIDs,
+                        renderedBoundaryDragAdjustedSegmentIDs:
+                            renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                        renderedMovePreviewSegmentIDs: renderedMovePreviewSegmentIDs,
+                        staticDisplayLines:
+                            resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
                         usesRetainedStaticTextLayer:
                             retainedVectorGeometryIsReady
-                            || c116StaticTextLayerSegmentIDs
-                                .contains(segmentID),
-                        suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
+                                || c116StaticTextLayerSegmentIDs.contains(segmentID),
+                        suppressesTextForFocusLOD:
+                            textFocusRenderingIDs.map { !$0.contains(segmentID) }
+                                ?? false,
                         suppressesCanonicalPixels:
                             wholeSegmentMoveCanonicalHiddenSegmentIDs.contains(segmentID),
-                        isSelectionMoveParticipant: isSelectionMoveParticipant,
-                        isLongPressSelectionMoveParticipant: isLongPressSelectionMoveParticipant,
-                        onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
-                        onSelectSegment: handleSelectSegment,
-                        onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
-                        activeEditingSegmentID: context.editingSubtitleID,
-                        focusedEditingSegmentID: context.focusedEditingSubtitleID,
-                        keyboardNavigationController: context.keyboardNavigationController,
-                        suppressesTextFocusAcquisition: context.suppressesInlineTextFocusAcquisition,
-                        onDismissEditingTouch: callbacks.onDismissEditingTouch,
-                        onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
-                        onEditText: callbacks.onEditSubtitleText,
-                        onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
-                        onKeyboardEscapePressed: callbacks.onKeyboardEscapePressed,
-                        onKeyboardReturnCommit: callbacks.onKeyboardReturnCommit,
-                        displayWidth: displayWidth,
-                        textEdgeInset: textEdgeInset,
-                        contentWidth: layout.contentWidth,
-                        contentStartX: contentStartX,
-                        contentTopY: segmentCenterY - segmentBlockHeight / 2,
-                        interactionViewportOffsetX: layout.contentOffsetX,
-                        totalFrames: totalFrames,
-                        drawsCanvasChrome: false,
-                        isInteractionLocked: isInteractionLockedBlock,
-                        allowsSurfacePan: allowsSurfacePan,
-                        usesLiveMovePreview: true,
-                        allowsLongPressMerge:
-                            allowsSubtitleSegmentMovement && !block.segment.isGap,
-                        // One owner per gap: while the lane overlay answers this
-                        // gap, the tile keeps its pixels and stands down from
-                        // tap/pan/body arbitration entirely.
                         suppressesGapTouchForLaneOverlay:
                             laneOverlayOwnedGapIDs.contains(segmentID),
-                        onBeginLongPressMerge: { dragScreenX in
-                            gestureManager.beginSegmentLongPressMerge(
-                                segmentID: segmentID,
-                                subtitles: context.subtitles,
-                                videoState: context.videoState,
-                                inputRoute: "per_block_overlay",
-                                dragScreenX: dragScreenX,
-                                contentWidth: layout.contentWidth,
-                                totalFrames: totalFrames,
-                                contentOffsetX: layout.contentOffsetX
-                            )
-                        },
-                        onUpdateLongPressMerge: { translationX, targetFrame in
-                            gestureManager.updateSegmentLongPressMerge(
-                                segmentID: segmentID,
-                                translationX: translationX,
-                                targetFrame: targetFrame,
-                                subtitles: context.subtitles,
-                                videoState: context.videoState,
-                                totalFrames: totalFrames,
-                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
-                                contentOffsetX: layout.contentOffsetX
-                            )
-                        },
-                        onFinishLongPressMerge: { translationX, targetFrame in
-                            gestureManager.finishSegmentLongPressMerge(
-                                segmentID: segmentID,
-                                translationX: translationX,
-                                targetFrame: targetFrame,
-                                subtitles: context.subtitles,
-                                videoState: context.videoState,
-                                totalFrames: totalFrames,
-                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
-                                contentOffsetX: layout.contentOffsetX
-                            )
-                        },
-                        onCancelLongPressMerge: {
-                            gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
-                        },
-                        onBeginSurfacePan: { location in
-                            beginSubtitleEditModeSegmentPan(
-                                at: location,
-                                totalFrames: totalFrames
-                            )
-                        },
-                        onUpdateSurfacePan: { location, finished in
-                            updateSubtitleEditModeSegmentPan(
-                                at: location,
-                                finished: finished,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        }
-                    )
-                    .equatable()
-                    .frame(
-                        width: displayWidth,
-                        height: segmentBlockHeight
-                    )
-                    .position(
-                        x: blockLayout.block.segment.isGap
-                            ? blockLayout.startX + blockLayout.width / 2
-                            : blockLayout.visualX + blockLayout.visualWidth / 2,
-                        y: segmentCenterY
-                    )
-                    .zIndex(
-                        isMovePreviewBlock
-                            ? Double(SubtitleSegmentVisualContract.movingSegmentZ)
-                            : Double(SubtitleSegmentVisualContract.normalSegmentZ)
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        arrowSize: arrowSize,
+                        segmentCenterY: segmentCenterY,
+                        segmentBlockHeight: segmentBlockHeight,
+                        allowsSubtitleSegmentMovement:
+                            allowsSubtitleSegmentMovement
                     )
                 }
                 if usesC137TrackHitTestOverlay {
@@ -3769,7 +3944,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 dragScreenX: startX,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
-                                contentOffsetX: layout.contentOffsetX
+                                contentOffsetX: layout.contentOffsetX,
+                                pinsMidpointToPlayhead: false
                             )
                         },
                         onLongPressChanged: { startX, currentX in
@@ -3833,26 +4009,51 @@ struct SubtitleFrameTrackView: View, Equatable {
                             gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
                         },
                         onPanBegan: { contentX in
-                            beginSubtitleEditModeSegmentPan(
-                                at: CGPoint(x: contentX, y: segmentCenterY),
+                            guard allowsSubtitleSegmentMovement,
+                                  let hit = hitTestLayout(contentX),
+                                  !hit.layout.block.segment.isGap else {
+                                beginSubtitleEditModeSegmentPan(
+                                    at: CGPoint(x: contentX, y: segmentCenterY),
+                                    totalFrames: totalFrames
+                                )
+                                return
+                            }
+                            beginBodySubtitleDrag(
+                                segmentID: hit.layout.block.segment.id,
+                                contentX: contentX,
+                                layout: layout,
                                 totalFrames: totalFrames
                             )
                         },
                         onPanChanged: { contentX in
-                            updateSubtitleEditModeSegmentPan(
-                                at: CGPoint(x: contentX, y: segmentCenterY),
-                                finished: false,
+                            guard updateBodySubtitleDrag(
+                                contentX: contentX,
                                 layout: layout,
                                 totalFrames: totalFrames
-                            )
+                            ) else {
+                                updateSubtitleEditModeSegmentPan(
+                                    at: CGPoint(x: contentX, y: segmentCenterY),
+                                    finished: false,
+                                    layout: layout,
+                                    totalFrames: totalFrames
+                                )
+                                return
+                            }
                         },
                         onPanEnded: { contentX in
-                            updateSubtitleEditModeSegmentPan(
-                                at: CGPoint(x: contentX, y: segmentCenterY),
-                                finished: true,
+                            guard finishBodySubtitleDrag(
+                                contentX: contentX,
                                 layout: layout,
                                 totalFrames: totalFrames
-                            )
+                            ) else {
+                                updateSubtitleEditModeSegmentPan(
+                                    at: CGPoint(x: contentX, y: segmentCenterY),
+                                    finished: true,
+                                    layout: layout,
+                                    totalFrames: totalFrames
+                                )
+                                return
+                            }
                         }
                     )
                     .frame(width: layout.contentWidth, height: segmentBlockHeight)
@@ -4664,7 +4865,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 dragScreenX: location.x,
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
-                                contentOffsetX: layout.contentOffsetX
+                                contentOffsetX: layout.contentOffsetX,
+                                pinsMidpointToPlayhead: false
                             )
                         },
                         onMoveChanged: { target, translationX, _ in

@@ -55,7 +55,7 @@ nonisolated enum VideoPreviewProxyPolicy {
 }
 
 nonisolated enum VideoPreviewProxyCache {
-    static let schemaVersion = 1
+    static let schemaVersion = 2
     static let defaultMaximumEntryCount = 3
     static let defaultMaximumByteCount =
         TaptionManagedCacheBudgetPolicy.previewProxyMaximumByteCount
@@ -258,6 +258,10 @@ nonisolated enum VideoPreviewProxyCache {
                 preserving: entry,
                 maximumEntryCount: maximumEntryCount,
                 maximumByteCount: maximumByteCount,
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )

@@ -893,6 +893,7 @@ struct WhisperRecognitionSkeletonTests {
             duration: 180,
             windowDuration: 180,
             localeIdentifier: "ko-KR",
+            decoderLanguageCode: "ko",
             performanceProfile: .balancedFirstProof,
             windowStrategy: .adaptiveWindow
         )

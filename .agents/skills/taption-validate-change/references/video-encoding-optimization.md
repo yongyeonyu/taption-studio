@@ -1,6 +1,6 @@
 # Video encoding optimization audit
 
-Snapshot: 2026-08-19. This is a provenance and validation record, not a
+Snapshot: 2026-08-23. This is a provenance and validation record, not a
 dependency allowlist. Recheck upstream revisions and licenses before reuse.
 
 ## First-party behavior used by Taption
@@ -16,8 +16,11 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
   encoder ID, and fails before creating an output workspace unless the exact
   codec/profile/pixel-format/alpha session is confirmed. This is a narrow
   first-party implementation; no source from the projects below is copied.
-- The owner's private `yongyeonyu/taption-encoder` repository was reconciled at
-  current `main` revision `1fab2e446ce2d0f6a19774bc8c4568fe9226925a`.
+- The owner's private `yongyeonyu/taption-encoder` repository was last
+  reconciled at `main` revision
+  `1fab2e446ce2d0f6a19774bc8c4568fe9226925a`. The 2026-08-23 refresh could
+  not authenticate to the private remote from this Mac, so that revision stays
+  the fail-closed reuse boundary until owner credentials permit a live refresh.
   Studio adopts only the first-party six-frame performance pipeline,
   source-frame-count hint and 0.1ms cooperative video backpressure from
   `TaptionVideoEncodingPlan.swift` and
@@ -45,11 +48,11 @@ dependency allowlist. Recheck upstream revisions and licenses before reuse.
 
 ## Excluded copyleft routes
 
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg), reviewed at
-  `21bbd98e7b05`: LGPL/GPL configuration-sensitive distribution obligations;
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg), refreshed at
+  `b79d4c4c0a16`: LGPL/GPL configuration-sensitive distribution obligations;
   not approved for this paid closed-source app.
 - [OBS Studio](https://github.com/obsproject/obs-studio), reviewed at
-  `1bf1379faa8b`: GPL-2.0; excluded.
+  `6d0083dd6116`: GPL-2.0; excluded.
 - AGPL and unapproved LGPL implementations remain excluded even when their
   benchmark numbers look favorable.
 

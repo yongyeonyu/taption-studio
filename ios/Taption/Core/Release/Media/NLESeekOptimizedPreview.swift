@@ -344,6 +344,10 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 maximumByteCount: maximumByteCount,
                 fileManager: fileManager
             )
+            _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
             return outputURL
         }
         guard let publishedURL else { throw CancellationError() }

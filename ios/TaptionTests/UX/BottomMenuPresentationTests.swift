@@ -12,6 +12,7 @@ struct BottomMenuPresentationTests {
             (.openVideo, .system("photo")),
             (.openProject, .system("rectangle.stack.badge.play")),
             (.save, .system("externaldrive")),
+            (.subtitleExport, .system("square.and.arrow.up")),
             (.voice, .system("person.wave.2")),
             (.youTubeChapters, .system("flag")),
             (.style, .system("textformat")),
@@ -19,7 +20,7 @@ struct BottomMenuPresentationTests {
             (.settings, .system("gearshape")),
             (.help, .system("questionmark.circle"))
         ]
-        #expect(expected.count == 11)
+        #expect(expected.count == 12)
         #expect(
             PadBottomMenuCatalog.visibleItemIDs(showsVoiceMenu: true)
                 == expected.map { $0.0 }
@@ -86,7 +87,7 @@ struct BottomMenuPresentationTests {
             from: "struct BottomMenuTextLabel: View {",
             to: "struct BottomMenuTextButton: View {"
         )
-        #expect(textLabel.contains("var iconSize: CGFloat = 25"))
+        #expect(textLabel.contains("var iconSize: CGFloat = 22.5"))
         #expect(textLabel.contains("var minWidth: CGFloat = 44"))
         #expect(textLabel.contains("var minHeight: CGFloat = 34"))
         #expect(textLabel.contains(".taptionButtonFamilyLayoutNeutralHitTarget("))

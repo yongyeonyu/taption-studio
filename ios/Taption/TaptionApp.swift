@@ -39,6 +39,30 @@ struct TaptionApp: App {
         Task.detached(priority: .utility) {
             _ = try? SpeakerAvatarImageSheetStore.shared.synchronizeUserPacks()
         }
+        Task.detached(priority: .background) {
+            let before = TaptionManagedCacheWorkspace.inventory()
+            let resetCompleted = await TaptionManagedCacheWorkspace.reconcileIfIdle {
+                true
+            }
+            let evicted = TaptionManagedCacheWorkspace.enforceAggregateBudget()
+            let after = TaptionManagedCacheWorkspace.inventory()
+            let beforeBytes = before.reduce(Int64(0)) { $0 + $1.logicalByteCount }
+            let afterBytes = after.reduce(Int64(0)) { $0 + $1.logicalByteCount }
+            AutomationLogger.shared.log(
+                "temporary_storage_idle_reconciliation_completed",
+                fields: [
+                    "schema_reset_completed": .bool(resetCompleted),
+                    "before_logical_byte_count": .int(Int(beforeBytes)),
+                    "after_logical_byte_count": .int(Int(afterBytes)),
+                    "evicted_logical_byte_count": .int(Int(evicted.byteCount)),
+                    "evicted_file_count": .int(evicted.fileCount),
+                    "aggregate_budget_byte_count": .int(
+                        Int(TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount)
+                    ),
+                    "status": .string(resetCompleted ? "ok" : "deferred")
+                ]
+            )
+        }
         let resourceProfile = DeviceResourceManager.currentProfile()
 
         // Measure every main-run-loop input/state pass against the 240 Hz

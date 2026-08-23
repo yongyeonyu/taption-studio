@@ -2,10 +2,8 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// The project save transaction and app-level defaults are separate actions.
-/// Reset/Load only replace the draft, Save as My Default only updates the app
-/// default, and the trailing Save is the only footer action that applies the
-/// project.
+/// Style defaults remain inside the style panel. Video export is owned by the
+/// Home footer beside Save and always routes through a completed project save.
 struct SubtitleStyleFooterButtonContractTests {
     @Test func footerButtonLabelsMatchTheirCallbacks() throws {
         let footer = try footerSource()
@@ -18,8 +16,8 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(footer.contains("onSaveUserDefault(draft.normalized)"))
         #expect(footer.contains("AppUIStrings.subtitleStyleSaveTitle"))
         #expect(footer.contains("onApply(draft.normalized)"))
-        #expect(footer.contains("Image(systemName: \"square.and.arrow.up\")"))
-        #expect(footer.contains("isFooterExportMenuPresented = true"))
+        #expect(!footer.contains("square.and.arrow.up"))
+        #expect(!footer.contains("isFooterExportMenuPresented"))
     }
 
     @Test func obsoletePresetAndMoveRightFooterWiringIsGone() throws {
@@ -37,7 +35,7 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(AppUIStrings.subtitleStyleSaveTitle == "Save")
     }
 
-    @Test func saveButtonSitsAfterTheSpacerOnTheTrailingEdge() throws {
+    @Test func styleSaveButtonSitsAfterTheSpacerOnTheTrailingEdge() throws {
         let footer = try footerSource()
         let defaultsIndex = try #require(footer.range(of: "Menu {")?.lowerBound)
         let spacerIndex = try #require(footer.range(of: "Spacer()")?.lowerBound)
@@ -46,13 +44,30 @@ struct SubtitleStyleFooterButtonContractTests {
         )
         #expect(defaultsIndex < spacerIndex)
         #expect(spacerIndex < saveIndex)
-        let exportIndex = try #require(
-            footer.range(of: "Image(systemName: \"square.and.arrow.up\")")?.lowerBound
-        )
-        #expect(saveIndex < exportIndex)
     }
 
-    @Test func footerExportMenuHasExactlyTheTwoApprovedDestinations() throws {
+    @Test func homeFooterOwnsExportImmediatelyAfterSave() throws {
+        let packageSource = try sourceFile(
+            "Packages/TaptionBottomMenuKit/Sources/TaptionBottomMenuKit/BottomMenuCatalog.swift"
+        )
+        let leftItems = try sourceSlice(
+            packageSource,
+            from: "public static let leftItemIDs",
+            to: "public static let rightItemIDs"
+        )
+        let saveIndex = try #require(leftItems.range(of: ".save")?.lowerBound)
+        let exportIndex = try #require(leftItems.range(of: ".subtitleExport")?.lowerBound)
+        #expect(saveIndex < exportIndex)
+
+        let padSource = try sourceFile(
+            "Taption/UI/Release/Pad/PadBottomMenuBarView.swift"
+        )
+        #expect(padSource.contains("case .subtitleExport:"))
+        #expect(padSource.contains("action: onSubtitleStyleExport"))
+        #expect(padSource.contains("AppUIStrings.subtitleStyleFooterExportAccessibilityTitle"))
+    }
+
+    @Test func homeFooterExportMenuHasExactlyTheTwoApprovedDestinations() throws {
         let source = try sourceFile(
             "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
         )
@@ -60,13 +75,20 @@ struct SubtitleStyleFooterButtonContractTests {
             .transparentMOV,
             .videoWithSubtitles
         ])
+        #expect(source.contains("struct SubtitleStyleFooterExportPopupView: View"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
-        #expect(source.contains("onSaveAndExport(destination, snapshot, saveFormat)"))
+        #expect(source.contains("onExport(.transparentMOV)"))
+        #expect(source.contains("onExport(.videoWithSubtitles)"))
         #expect(source.contains("ProjectMenuPopupPlacement.cardWidth"))
         #expect(source.contains("ProjectMenuPopupPlacement.leadingInset"))
         #expect(source.contains("ProjectMenuPopupPlacement.bottomInset"))
         #expect(source.contains("STTPopupCommandButton("))
+
+        let popups = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        #expect(popups.contains("if isSubtitleStyleExportPopupPresented"))
+        #expect(popups.contains("SubtitleStyleFooterExportPopupView("))
+        #expect(popups.contains("onSaveAndExportSubtitleStyle("))
     }
 
     @Test func footerExportRoutesThroughTheSaveCompletionTransaction() throws {

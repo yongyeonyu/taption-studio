@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
     let byteCount: Int64
@@ -19,6 +22,46 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
             fileCount: fileCount + other.fileCount
         )
     }
+}
+
+nonisolated enum TaptionTemporaryStorageOwner: String, CaseIterable, Sendable {
+    case workspace = "workspace"
+    case autosave = "autosave"
+    case waveform = "waveform"
+    case encodedMedia = "encoded_media"
+    case previewProxy = "preview_proxy"
+    case nativeModelCache = "native_model_cache"
+}
+
+nonisolated struct TaptionTemporaryStorageInventory: Equatable, Sendable {
+    let owner: TaptionTemporaryStorageOwner
+    let path: String
+    let logicalByteCount: Int64
+    let allocatedByteCount: Int64
+    let fileCount: Int
+    let skippedActiveFileCount: Int
+}
+
+nonisolated enum TaptionTemporaryArtifactCompressionPolicy: String, Sendable {
+    case gzip
+    case alreadyCompressed
+    case none
+
+    static func forURL(_ url: URL) -> Self {
+        switch url.pathExtension.lowercased() {
+        case "gz", "mp4", "mov", "m4v", "hevc", "av1", "webm", "caf", "wav", "whisper", "mlmodelc":
+            return .alreadyCompressed
+        case "json", "jsonl", "srt", "txt", "csv", "bin", "dat":
+            return .gzip
+        default:
+            return .none
+        }
+    }
+}
+
+private nonisolated struct TaptionTemporaryStorageSchemaMarker: Codable {
+    let generation: Int
+    var completedOwners: Set<String>
 }
 
 private nonisolated final class TaptionManagedCacheActivePathRegistry:
@@ -62,6 +105,8 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
     private static let encodedMediaStagingEntries =
         TaptionManagedCacheActivePathRegistry()
     private static let previewProxyStagingEntries =
+        TaptionManagedCacheActivePathRegistry()
+    private static let activeStorageEntries =
         TaptionManagedCacheActivePathRegistry()
     private static var encodedMediaGenerationByRoot: [String: UInt64] = [:]
     private static var previewProxyGenerationByRoot: [String: UInt64] = [:]
@@ -128,6 +173,20 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
 
     static func isPreviewProxyStagingActive(_ url: URL) -> Bool {
         previewProxyStagingEntries.contains(url)
+    }
+
+    static func beginActiveStorage(_ url: URL) {
+        activeStorageEntries.begin(url)
+    }
+
+    static func endActiveStorage(_ url: URL) {
+        activeStorageEntries.end(url)
+    }
+
+    static func isActiveStorage(_ url: URL) -> Bool {
+        activeStorageEntries.contains(url)
+            || encodedMediaStagingEntries.contains(url)
+            || previewProxyStagingEntries.contains(url)
     }
 
     @discardableResult
@@ -229,21 +288,18 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
     }
 }
 
-/// Bounded defaults keep all app-owned, reproducible media caches below 6 GiB
-/// instead of the former additive 9 GiB. The AV1 lane retains enough room for
-/// one large compatibility encode, while the shared preview root reserves 1
-/// GiB for direct proxies and 2 GiB for multi-source seek proxies.
+/// Bounded defaults keep all app-owned, reproducible media caches below 2 GiB
+/// while quiescent. Active staging is allowed to exceed this target and is
+/// removed after publication or cancellation.
 nonisolated enum TaptionManagedCacheBudgetPolicy {
     static let encodedMediaMaximumByteCount: Int64 =
-        3 * 1_024 * 1_024 * 1_024
-    static let previewProxyMaximumByteCount: Int64 =
         1 * 1_024 * 1_024 * 1_024
+    static let previewProxyMaximumByteCount: Int64 =
+        512 * 1_024 * 1_024
     static let nleSeekPreviewMaximumByteCount: Int64 =
-        2 * 1_024 * 1_024 * 1_024
+        512 * 1_024 * 1_024
     static let aggregateMaximumByteCount: Int64 =
-        encodedMediaMaximumByteCount
-        + previewProxyMaximumByteCount
-        + nleSeekPreviewMaximumByteCount
+        2 * 1_024 * 1_024 * 1_024
 }
 
 enum TaptionManagedCacheWorkspace {
@@ -327,6 +383,16 @@ enum TaptionManagedCacheWorkspace {
     ) -> URL {
         resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
             .appendingPathComponent(previewProxyStagingFolderName, isDirectory: true)
+    }
+
+    nonisolated static func autosaveBackupDirectory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(
+            fileManager: fileManager,
+            override: cachesDirectoryURL
+        ).appendingPathComponent("TaptionAutosaveBackups", isDirectory: true)
     }
 
     nonisolated static func automationDocumentDirectories(
@@ -420,6 +486,14 @@ enum TaptionManagedCacheWorkspace {
             )
         ).adding(
             directoryUsage(
+                autosaveBackupDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                fileManager: fileManager
+            )
+        ).adding(
+            directoryUsage(
                 encodedMediaStagingDirectory(
                     fileManager: fileManager,
                     cachesDirectoryURL: cachesDirectoryURL
@@ -463,6 +537,222 @@ enum TaptionManagedCacheWorkspace {
         return total
     }
 
+    /// Enumerates only app-owned temporary/cache roots. Canonical projects,
+    /// source media and user exports are intentionally not roots in this list.
+    nonisolated static func inventory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        documentsDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil
+    ) -> [TaptionTemporaryStorageInventory] {
+        var roots: [(TaptionTemporaryStorageOwner, URL)] = [
+            (.encodedMedia, encodedMediaCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.previewProxy, previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.nativeModelCache, e5rtCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.autosave, autosaveBackupDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.workspace, TaptionTemporaryWorkspace.rootDirectory(
+                fileManager: fileManager,
+                baseDirectoryURL: temporaryDirectoryURL
+            ))
+        ]
+        roots.append(contentsOf: recreatableCacheDirectories(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ).map { (.waveform, $0) })
+        if let documentsDirectoryURL {
+            roots.append(contentsOf: automationDocumentDirectories(
+                fileManager: fileManager,
+                documentsDirectoryURL: documentsDirectoryURL
+            ).map { (.workspace, $0) })
+        }
+        return roots.map { owner, root in
+            inventoryEntry(owner: owner, root: root, fileManager: fileManager)
+        }
+    }
+
+    /// Evicts oldest managed cache entries until the shared quiescent target is
+    /// met. Active files and staging generations are left untouched.
+    @discardableResult
+    nonisolated static func enforceAggregateBudget(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        maximumByteCount: Int64 = TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount
+    ) -> TaptionTemporaryWorkspaceUsage {
+        struct Candidate {
+            let url: URL
+            let modifiedAt: Date
+            let usage: TaptionTemporaryWorkspaceUsage
+        }
+        let roots = [
+            encodedMediaCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        ]
+        var candidates: [Candidate] = []
+        for root in roots {
+            guard let entries = try? fileManager.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: []
+            ) else { continue }
+            for entry in entries {
+                guard !entry.lastPathComponent.hasPrefix(".staging-"),
+                      !entry.lastPathComponent.hasPrefix(".gzip-") else { continue }
+                let entryUsage = inventoryEntry(
+                    owner: .previewProxy,
+                    root: entry,
+                    fileManager: fileManager
+                )
+                guard entryUsage.skippedActiveFileCount == 0,
+                      entryUsage.fileCount > 0 else { continue }
+                candidates.append(Candidate(
+                    url: entry,
+                    modifiedAt: (try? entry.resourceValues(
+                        forKeys: [.contentModificationDateKey]
+                    ).contentModificationDate) ?? .distantPast,
+                    usage: TaptionTemporaryWorkspaceUsage(
+                        byteCount: entryUsage.logicalByteCount,
+                        fileCount: entryUsage.fileCount
+                    )
+                ))
+            }
+        }
+        var total = candidates.reduce(Int64(0)) { $0 + $1.usage.byteCount }
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for candidate in candidates.sorted(by: { $0.modifiedAt < $1.modifiedAt }) {
+            guard total > maximumByteCount else {
+                break
+            }
+            guard (try? fileManager.removeItem(at: candidate.url)) != nil else { continue }
+            total -= candidate.usage.byteCount
+            removed = removed.adding(candidate.usage)
+        }
+        return removed
+    }
+
+    /// Performs the one-time destructive reset of legacy rebuildable owners.
+    /// The marker is written only after every owner is complete; an active file
+    /// therefore causes a safe retry at the next idle/background opportunity.
+    @discardableResult
+    nonisolated static func resetLegacyStorageIfNeeded(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil,
+        generation: Int = 2
+    ) throws -> Bool {
+        let caches = resolvedCachesDirectory(
+            fileManager: fileManager,
+            override: cachesDirectoryURL
+        )
+        let markerURL = caches.appendingPathComponent(
+            ".taption-storage-schema.json"
+        )
+        var marker = (try? Data(contentsOf: markerURL))
+            .flatMap { try? JSONDecoder().decode(
+                TaptionTemporaryStorageSchemaMarker.self,
+                from: $0
+            ) }
+            ?? TaptionTemporaryStorageSchemaMarker(
+                generation: generation,
+                completedOwners: []
+            )
+        if marker.generation != generation {
+            marker = TaptionTemporaryStorageSchemaMarker(
+                generation: generation,
+                completedOwners: []
+            )
+        }
+        let owners: [(String, URL)] = [
+            (TaptionTemporaryStorageOwner.autosave.rawValue,
+             caches.appendingPathComponent("TaptionAutosaveBackups", isDirectory: true)),
+            (TaptionTemporaryStorageOwner.waveform.rawValue,
+             caches),
+            (TaptionTemporaryStorageOwner.encodedMedia.rawValue,
+             encodedMediaCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+             )),
+            (TaptionTemporaryStorageOwner.previewProxy.rawValue,
+             previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+             )),
+            (TaptionTemporaryStorageOwner.workspace.rawValue,
+             temporaryDirectoryURL ?? fileManager.temporaryDirectory)
+        ]
+        var blocked = false
+        for (owner, root) in owners where !marker.completedOwners.contains(owner) {
+            let targets: [URL]
+            if owner == TaptionTemporaryStorageOwner.waveform.rawValue {
+                targets = recreatableCacheDirectories(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                )
+            } else if owner == TaptionTemporaryStorageOwner.workspace.rawValue {
+                targets = temporaryArtifactDirectories(
+                    fileManager: fileManager,
+                    temporaryDirectoryURL: temporaryDirectoryURL
+                ) + [TaptionTemporaryWorkspace.rootDirectory(
+                    fileManager: fileManager,
+                    baseDirectoryURL: temporaryDirectoryURL
+                )]
+            } else {
+                targets = [root]
+            }
+            var ownerBlocked = false
+            for target in targets where fileManager.fileExists(atPath: target.path) {
+                ownerBlocked = removeContentsPreservingActive(
+                    of: target,
+                    fileManager: fileManager
+                ) || ownerBlocked
+            }
+            if ownerBlocked {
+                blocked = true
+            } else {
+                marker.completedOwners.insert(owner)
+            }
+        }
+        guard !blocked else { return false }
+        try fileManager.createDirectory(at: caches, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(marker).write(to: markerURL, options: .atomic)
+        return true
+    }
+
+    /// The reconciliation lane must be called from a background/idle task;
+    /// it intentionally refuses main-actor and active-work invocations.
+    nonisolated static func reconcileIfIdle(
+        isIdle: @Sendable () -> Bool,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil
+    ) async -> Bool {
+        guard !isExecutingOnMainThread(), isIdle() else { return false }
+        return (try? resetLegacyStorageIfNeeded(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        )) == true
+    }
+
     @discardableResult
     nonisolated static func clear(
         includesE5RT: Bool,
@@ -476,6 +766,10 @@ enum TaptionManagedCacheWorkspace {
     ) throws -> TaptionTemporaryWorkspaceUsage {
         let directories = [
             betaDeviceTestDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            autosaveBackupDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
@@ -788,6 +1082,107 @@ enum TaptionManagedCacheWorkspace {
             removed = removed.adding(candidateUsage)
         }
         return removed
+    }
+
+    private nonisolated static func inventoryEntry(
+        owner: TaptionTemporaryStorageOwner,
+        root: URL,
+        fileManager: FileManager
+    ) -> TaptionTemporaryStorageInventory {
+        guard fileManager.fileExists(atPath: root.path) else {
+            return TaptionTemporaryStorageInventory(
+                owner: owner,
+                path: root.standardizedFileURL.path,
+                logicalByteCount: 0,
+                allocatedByteCount: 0,
+                fileCount: 0,
+                skippedActiveFileCount: 0
+            )
+        }
+        let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .isSymbolicLinkKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ],
+            options: [.skipsHiddenFiles]
+        )
+        var logicalByteCount: Int64 = 0
+        var allocatedByteCount: Int64 = 0
+        var fileCount = 0
+        var skippedActiveFileCount = 0
+        while let fileURL = enumerator?.nextObject() as? URL {
+            guard let values = try? fileURL.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .isSymbolicLinkKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ]), values.isRegularFile == true, values.isSymbolicLink != true else {
+                continue
+            }
+            if TaptionManagedCacheTransactionCoordinator.isActiveStorage(fileURL) {
+                skippedActiveFileCount += 1
+                continue
+            }
+            fileCount += 1
+            logicalByteCount += Int64(values.fileSize ?? 0)
+            allocatedByteCount += Int64(
+                values.totalFileAllocatedSize ?? values.fileSize ?? 0
+            )
+        }
+        return TaptionTemporaryStorageInventory(
+            owner: owner,
+            path: root.standardizedFileURL.path,
+            logicalByteCount: logicalByteCount,
+            allocatedByteCount: allocatedByteCount,
+            fileCount: fileCount,
+            skippedActiveFileCount: skippedActiveFileCount
+        )
+    }
+
+    private nonisolated static func isExecutingOnMainThread() -> Bool {
+        #if canImport(Darwin)
+        pthread_main_np() != 0
+        #else
+        Thread.isMainThread
+        #endif
+    }
+
+    private nonisolated static func removeContentsPreservingActive(
+        of url: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        if TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
+            return true
+        }
+        guard let values = try? url.resourceValues(forKeys: [
+            .isDirectoryKey,
+            .isSymbolicLinkKey
+        ]), values.isSymbolicLink != true else {
+            return false
+        }
+        guard values.isDirectory == true else {
+            try? fileManager.removeItem(at: url)
+            return false
+        }
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: []
+        ) else { return true }
+        var blocked = false
+        for entry in entries {
+            blocked = removeContentsPreservingActive(
+                of: entry,
+                fileManager: fileManager
+            ) || blocked
+        }
+        if !blocked {
+            try? fileManager.removeItem(at: url)
+        }
+        return blocked
     }
 
     private nonisolated static func resolvedCachesDirectory(

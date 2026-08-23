@@ -94,7 +94,7 @@ struct SubtitleAutosaveBackupStoreTests {
         #expect(try store.backup(for: context) == nil)
     }
 
-    @Test func legacyMixedGenerationDropsTheStaleEnvironment() throws {
+    @Test func legacyGenerationIsIgnoredUntilACompressedRecoveryIsRecreated() throws {
         let directoryURL = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directoryURL)
@@ -124,11 +124,21 @@ struct SubtitleAutosaveBackupStoreTests {
             )
         }
 
-        let restored = try store.backup(for: context)
-        let snapshot = try #require(restored)
-        #expect(snapshot.srtContent == "new subtitle")
-        #expect(snapshot.metadata.trigger == "interrupted-new-generation")
-        #expect(snapshot.env == nil)
+        #expect(try store.backup(for: context) == nil)
+        let recreated = try store.writeBackup(
+            for: context,
+            metadata: metadata(
+                savedAt: indistinguishableDate.addingTimeInterval(1),
+                trigger: "recreated"
+            ),
+            srtContent: "recreated subtitle",
+            env: environment(playheadFrame: 20)
+        )
+        #expect(recreated.srtURL.pathExtension == "gz")
+        let backup = try store.backup(for: context)
+        let restored = try #require(backup)
+        #expect(restored.srtContent == "recreated subtitle")
+        #expect(restored.env?.playheadFrame == 20)
     }
 
     @Test func concurrentWritersPublishOneInternallyConsistentGeneration() async throws {

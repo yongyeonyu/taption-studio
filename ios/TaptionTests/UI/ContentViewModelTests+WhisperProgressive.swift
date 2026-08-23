@@ -2280,6 +2280,21 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func automaticEnglishFinalPacketClearsTheKoreanHintDLProfile() throws {
+        let korean = try #require(SubtitleDLTimingProfile.forLanguageTag("ko-KR"))
+
+        #expect(ContentViewModel.resolvedWhisperDLTimingProfile(
+            original: korean,
+            override: nil,
+            appliesOverride: true
+        ) == nil)
+        #expect(ContentViewModel.resolvedWhisperDLTimingProfile(
+            original: korean,
+            override: nil,
+            appliesOverride: false
+        ) == korean)
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

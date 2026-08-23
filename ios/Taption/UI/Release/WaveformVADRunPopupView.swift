@@ -1573,40 +1573,13 @@ struct WaveformVADRunPopupView: View {
         isEnabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                }
-                Text(title)
-            }
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(
-                    isEnabled
-                        ? (isProminent
-                            ? editorInterfaceSettings.palette.accentOnPrimary
-                            : editorInterfaceSettings.palette.chromeInk(0.8))
-                        : editorInterfaceSettings.palette.mutedText
-                )
-                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
-                .padding(
-                    .horizontal,
-                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
-                )
-                .background(
-                    isProminent
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : editorInterfaceSettings.palette.subtleControlFill
-                )
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(
-                        isProminent ? 0.16 : 0.14
-                    )
-                )
-        }
-        .buttonStyle(.plain)
-        .taptionButtonFamilyHitTarget(.touchWidgetAction)
-        .disabled(!isEnabled)
+        PrimaryEditorFooterActionButton(
+            title: title,
+            systemImage: systemImage,
+            isProminent: isProminent,
+            isEnabled: isEnabled,
+            action: action
+        )
         .accessibilityIdentifier(accessibilityID)
     }
 

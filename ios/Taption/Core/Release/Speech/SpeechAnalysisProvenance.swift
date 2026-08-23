@@ -196,6 +196,22 @@ nonisolated enum SpeechAnalysisKnownArtifacts {
                     value: resolution.requestedLanguageTag
                 ),
                 SpeechAnalysisParameter(
+                    key: "language_hint",
+                    value: resolution.hintLanguageTag
+                ),
+                SpeechAnalysisParameter(
+                    key: "detected_language",
+                    value: resolution.detectedLanguageTag ?? ""
+                ),
+                SpeechAnalysisParameter(
+                    key: "effective_language",
+                    value: resolution.effectiveLanguageTag
+                ),
+                SpeechAnalysisParameter(
+                    key: "language_resolution_source",
+                    value: resolution.languageResolutionSource
+                ),
+                SpeechAnalysisParameter(
                     key: "resolved_language",
                     value: resolution.resolvedLanguage
                 ),

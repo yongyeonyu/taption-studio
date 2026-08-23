@@ -6,6 +6,19 @@ nonisolated struct WhisperRecognitionLanguageResolution: Equatable, Sendable {
     let source: String
 }
 
+/// Automatic recognition may use the device language as a decoder hint, but it
+/// must not turn that hint into the learned-policy language. A detected speech
+/// language wins before LoRA/DL eligibility is evaluated; an explicit project
+/// language remains a hard pin.
+nonisolated struct WhisperRecognitionEffectiveLanguageResolution: Equatable, Sendable {
+    let requestedLocaleIdentifier: String?
+    let hintLocaleIdentifier: String
+    let detectedLocaleIdentifier: String?
+    let effectiveLocaleIdentifier: String
+    let source: String
+    let isPinned: Bool
+}
+
 nonisolated enum WhisperRecognitionLanguageResolver {
     private static let majorLanguageRepresentatives = [
         "ko": "ko-KR",
@@ -37,6 +50,81 @@ nonisolated enum WhisperRecognitionLanguageResolver {
             resolvedLocaleIdentifier: "en-US",
             source: "fallback"
         )
+    }
+
+    static func effectiveLanguage(
+        requestedLocaleIdentifier: String?,
+        hintLocaleIdentifier: String,
+        detectedLocaleIdentifier: String?,
+        isPinned: Bool
+    ) -> WhisperRecognitionEffectiveLanguageResolution {
+        let hint = normalizedRepresentative(for: hintLocaleIdentifier) ?? "en-US"
+        let requested = normalizedRepresentative(for: requestedLocaleIdentifier)
+        let detected = detectedLanguageIdentifier(for: detectedLocaleIdentifier)
+        let effective: String
+        let source: String
+        if isPinned, let requested {
+            effective = requested
+            source = "requested"
+        } else if let detected {
+            effective = detected
+            source = "detected"
+        } else {
+            effective = hint
+            source = "system_hint"
+        }
+        return WhisperRecognitionEffectiveLanguageResolution(
+            requestedLocaleIdentifier: requestedLocaleIdentifier,
+            hintLocaleIdentifier: hint,
+            detectedLocaleIdentifier: detected,
+            effectiveLocaleIdentifier: effective,
+            source: source,
+            isPinned: isPinned
+        )
+    }
+
+    /// Small, deterministic fallback for engines that return text but no
+    /// language metadata. It intentionally only promotes a script when the
+    /// evidence is unambiguous; callers retain their device hint otherwise.
+    static func detectSpeechLanguage(in text: String) -> String? {
+        let scalars = text.unicodeScalars
+        if scalars.contains(where: { (0xAC00...0xD7AF).contains($0.value) }) {
+            return "ko-KR"
+        }
+        if scalars.contains(where: {
+            (0x3040...0x30FF).contains($0.value)
+        }) {
+            return "ja-JP"
+        }
+        if scalars.contains(where: {
+            (0x3400...0x4DBF).contains($0.value)
+                || (0x4E00...0x9FFF).contains($0.value)
+        }) {
+            return "zh-CN"
+        }
+        let hasLatinLetter = text.unicodeScalars.contains {
+            ($0.value >= 0x41 && $0.value <= 0x5A)
+                || ($0.value >= 0x61 && $0.value <= 0x7A)
+        }
+        return hasLatinLetter ? "en-US" : nil
+    }
+
+    /// Converts Whisper's ISO language code to a stable policy tag while
+    /// retaining unsupported languages as their primary subtag. That keeps an
+    /// unknown detected language distinct from a missing detection, so learned
+    /// Korean artifacts cannot be enabled through the device-language hint.
+    static func detectedLanguageIdentifier(for identifier: String?) -> String? {
+        guard let identifier else { return nil }
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let representative = normalizedRepresentative(for: trimmed) {
+            return representative
+        }
+        return trimmed
+            .replacingOccurrences(of: "_", with: "-")
+            .split(separator: "-")
+            .first
+            .map { String($0).lowercased() }
     }
 
     private static func normalizedRepresentative(for localeIdentifier: String?) -> String? {

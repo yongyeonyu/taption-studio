@@ -4,14 +4,14 @@ import Testing
 
 struct TaptionBottomMenuKitTests {
     @Test func packageContractVersionIsStable() {
-        #expect(TaptionBottomMenuKitVersion.current == "01.00.00")
+        #expect(TaptionBottomMenuKitVersion.current == "01.01.00")
     }
 
     @Test func padCatalogPinsHomeThroughHelpAndVoiceVisibility() {
         #expect(PadBottomMenuCatalog.homeItemID == .exit)
         #expect(
             PadBottomMenuCatalog.leftItemIDs
-                == [.exit, .openFiles, .openVideo, .openProject, .save]
+                == [.exit, .openFiles, .openVideo, .openProject, .save, .subtitleExport]
         )
         #expect(
             PadBottomMenuCatalog.rightItemIDs
@@ -59,6 +59,7 @@ struct TaptionBottomMenuKitTests {
             hasUnsavedChanges: true,
             isSettingsPresented: true,
             isProjectMenuPresented: true,
+            isSubtitleExportPresented: false,
             isSubtitleStylePresented: true,
             isAutoCaptionPresented: true,
             isChapterListPresented: true,
@@ -81,11 +82,18 @@ struct TaptionBottomMenuKitTests {
         #expect(BottomMenuSelectionPolicy.selectedItemID(for: state) == .voice)
         state.isVoiceActive = false
         #expect(BottomMenuSelectionPolicy.selectedItemID(for: state) == nil)
+
+        state.isSubtitleExportPresented = true
+        #expect(BottomMenuSelectionPolicy.selectedItemID(for: state) == .subtitleExport)
     }
 
     @Test func actionPreparationSeparatesNavigationPopupsDirectAndAuxiliary() {
         #expect(BottomMenuActionPreparationPolicy.preparation(for: .openFiles) == .navigation)
         #expect(BottomMenuActionPreparationPolicy.preparation(for: .save) == .navigation)
+        #expect(
+            BottomMenuActionPreparationPolicy.preparation(for: .subtitleExport)
+                == .popup(.subtitleExport, clearsActiveSubtitleSelectionMove: true)
+        )
         #expect(
             BottomMenuActionPreparationPolicy.preparation(for: .openProject)
                 == .popup(.projectMenu, clearsActiveSubtitleSelectionMove: true)

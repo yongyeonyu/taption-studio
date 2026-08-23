@@ -69,6 +69,33 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
             decodedFrameCount: 225,
             totalFrames: 236
         ))
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 1,
+            decodedFrameCount: 236,
+            totalFrames: 236,
+            unexplainedTransitionPeakCount: 1
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 1,
+            decodedFrameCount: 236,
+            totalFrames: 236,
+            unexplainedTransitionPeakCount: 0
+        ))
+    }
+
+    @Test func preciseRecoveryAdmitsTheAttachedRedGreenHardPeakWithoutRelaxingDetection() {
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.qualifiesForPreciseRecovery(
+            hardScore: 0.411_794_247_693_906_16,
+            strongestOtherScore: 0.077_663_390_972_497_5
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.qualifiesForPreciseRecovery(
+            hardScore: 0.349,
+            strongestOtherScore: 0.549
+        ))
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.qualifiesForPreciseRecovery(
+            hardScore: 0.1,
+            strongestOtherScore: 0.55
+        ))
     }
 
     @Test func immutableV1_0DistributionRemainsPresentBesideV1_1() {

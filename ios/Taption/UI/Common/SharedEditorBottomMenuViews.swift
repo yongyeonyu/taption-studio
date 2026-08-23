@@ -203,6 +203,7 @@ struct BottomMenuBarView: View {
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
+    let onSubtitleStyleExport: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
@@ -271,6 +272,7 @@ struct BottomMenuBarView: View {
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onEraserTargetChanged: onEraserTargetChanged,
                     onSaveSRT: onSaveSRT,
+                    onSubtitleStyleExport: onSubtitleStyleExport,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
@@ -917,22 +919,12 @@ struct STTRecognitionPopupView: View {
     /// border — so every tab of the merged menu introduces itself the same way.
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(appUILocalization.text(AppUIStrings.autoCaptionSectionDetail))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("text.auto_caption_menu.description.auto_caption")
-            }
+            Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer(minLength: 8)
             AutoCaptionFeatureToggle(
                 title: appUILocalization.text(
@@ -991,10 +983,9 @@ struct STTRecognitionPopupView: View {
     private var recognitionControls: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            STTPopupCommandButton(
-                title: AppUIStrings.autoCaptionStartButtonTitle,
+            PrimaryEditorFooterActionButton(
+                title: appUILocalization.text(AppUIStrings.autoCaptionStartButtonTitle),
                 isEnabled: canStartRecognition,
-                showsDisabledAppearance: !canStartRecognition,
                 action: {
                     switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
                     case .startRecognition:
@@ -2922,6 +2913,8 @@ enum BottomMenuIconCatalog {
             return .system("rectangle.stack.badge.play")
         case .save:
             return .system("externaldrive")
+        case .subtitleExport:
+            return .system("square.and.arrow.up")
         case .voice:
             return .system("person.wave.2")
         case .youTubeChapters:

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "e9d73cde5045fa297c9aaf8e",
+  "signature": "6d70e2eb05a630b3700505e7",
   "languageFields": [
     "eng",
     "kor",
@@ -22259,7 +22259,7 @@
       "variable": "cutAnalysisStartButtonTitle",
       "source": "Start Cut Analysis",
       "eng": "Start Cut Analysis",
-      "kor": "컷분석 시작",
+      "kor": "컷 분석 시작",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

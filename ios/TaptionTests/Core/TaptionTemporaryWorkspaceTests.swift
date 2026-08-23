@@ -3,14 +3,14 @@ import Testing
 @testable import Taption
 
 struct TaptionTemporaryWorkspaceTests {
-    @Test func managedCacheBudgetDropsAggregateDefaultFromNineToSixGiB() {
+    @Test func managedCacheBudgetKeepsAggregateAtTwoGiB() {
         let gibibyte: Int64 = 1_024 * 1_024 * 1_024
-        #expect(AV1EncodedMediaCache.defaultMaximumByteCount == 3 * gibibyte)
-        #expect(VideoPreviewProxyCache.defaultMaximumByteCount == gibibyte)
-        #expect(NLESeekOptimizedPreviewCache.maximumByteCount == 2 * gibibyte)
+        #expect(AV1EncodedMediaCache.defaultMaximumByteCount == gibibyte)
+        #expect(VideoPreviewProxyCache.defaultMaximumByteCount == gibibyte / 2)
+        #expect(NLESeekOptimizedPreviewCache.maximumByteCount == gibibyte / 2)
         #expect(
             TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount
-                == 6 * gibibyte
+                == 2 * gibibyte
         )
     }
 
@@ -430,5 +430,117 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!ContentViewModel.automaticCacheCleanupAllowed(
             environment: ["TAPTION_TEST_CONSOLE_AUTORUN": "all"]
         ))
+    }
+
+    @Test func compressionPolicyDoesNotNestNativeContainersOrGzipLogs() {
+        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
+            URL(fileURLWithPath: "/tmp/payload.json")
+        ) == .gzip)
+        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
+            URL(fileURLWithPath: "/tmp/video.mp4")
+        ) == .alreadyCompressed)
+        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
+            URL(fileURLWithPath: "/tmp/diagnostics.jsonl.gz")
+        ) == .alreadyCompressed)
+    }
+
+    @Test func inventoryReportsLogicalAndAllocatedBytesAndSkipsActiveFile() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let active = root.appendingPathComponent("active.bin")
+        let idle = root.appendingPathComponent("idle.bin")
+        try Data(repeating: 1, count: 17).write(to: active)
+        try Data(repeating: 2, count: 23).write(to: idle)
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        defer { TaptionManagedCacheTransactionCoordinator.endActiveStorage(active) }
+
+        let entry = try #require(TaptionManagedCacheWorkspace.inventory(
+            cachesDirectoryURL: caches
+        ).first { $0.owner == .encodedMedia })
+        #expect(entry.logicalByteCount == 23)
+        #expect(entry.allocatedByteCount >= entry.logicalByteCount)
+        #expect(entry.fileCount == 1)
+        #expect(entry.skippedActiveFileCount == 1)
+    }
+
+    @Test func legacyResetIsOneTimeAndPreservesCanonicalFiles() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let canonical = caches.appendingPathComponent("canonical.taptionproj")
+        try FileManager.default.createDirectory(at: encoded, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 9).write(to: encoded.appendingPathComponent("old.bin"))
+        try Data(repeating: 2, count: 11).write(to: canonical)
+
+        #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
+            cachesDirectoryURL: caches
+        ))
+        #expect(!FileManager.default.fileExists(atPath: encoded.path))
+        #expect(FileManager.default.fileExists(atPath: canonical.path))
+        #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
+            cachesDirectoryURL: caches
+        ))
+    }
+
+    @Test func activeLegacyResetDefersMarkerUntilTheNextIdlePass() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let active = encoded.appendingPathComponent("active.bin")
+        try FileManager.default.createDirectory(at: encoded, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 3).write(to: active)
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        #expect(!(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
+            cachesDirectoryURL: caches
+        )))
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+        #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
+            cachesDirectoryURL: caches
+        ))
+        #expect(!FileManager.default.fileExists(atPath: active.path))
+    }
+
+    @Test func aggregateLruEvictsOldestManagedEntryWithoutTouchingOtherRoots() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let oldest = root.appendingPathComponent("oldest", isDirectory: true)
+        let newest = root.appendingPathComponent("newest", isDirectory: true)
+        try FileManager.default.createDirectory(at: oldest, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: newest, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 13).write(to: oldest.appendingPathComponent("a.bin"))
+        try Data(repeating: 2, count: 13).write(to: newest.appendingPathComponent("b.bin"))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1)],
+            ofItemAtPath: oldest.path
+        )
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 2)],
+            ofItemAtPath: newest.path
+        )
+
+        let removed = TaptionManagedCacheWorkspace.enforceAggregateBudget(
+            cachesDirectoryURL: caches,
+            maximumByteCount: 13
+        )
+        #expect(removed.byteCount == 13)
+        #expect(!FileManager.default.fileExists(atPath: oldest.path))
+        #expect(FileManager.default.fileExists(atPath: newest.path))
     }
 }

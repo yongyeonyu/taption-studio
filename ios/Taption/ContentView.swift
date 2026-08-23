@@ -1653,16 +1653,6 @@ struct ContentView: View {
             onSaveSubtitleStyleUserSettings: { settings in
                 model.saveSubtitleStyleUserSettings(settings)
             },
-            onExportSubtitleVideo: { settings, widthMode, customWidth in
-                model.requestSubtitleVideoExport(
-                    styleSettings: settings,
-                    widthMode: widthMode,
-                    customWidth: customWidth
-                )
-            },
-            onExportVideoWithSubtitles: { settings in
-                model.requestVideoWithSubtitlesExport(styleSettings: settings)
-            },
             onApplyEditorInterfaceSettings: { settings in
                 model.applyEditorInterfaceSettings(settings)
             },

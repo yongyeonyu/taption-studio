@@ -389,15 +389,16 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         #expect(menu.contains("text.auto_caption_menu.description.cut"))
         #expect(menu.contains("text.auto_caption_menu.description.speaker"))
 
-        // 자동 자막 lives in the shared panel and carries the same style.
+        // 자동 자막 keeps its title/toggle row but intentionally omits the
+        // explanatory line below the title.
         let panel = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
         let header = try sourceSlice(
             panel,
             from: "private var header: some View {",
             to: "private var modelRows: some View {"
         )
-        #expect(header.contains("AppUIStrings.autoCaptionSectionDetail"))
-        #expect(header.contains("text.auto_caption_menu.description.auto_caption"))
+        #expect(!header.contains("AppUIStrings.autoCaptionSectionDetail"))
+        #expect(!header.contains("text.auto_caption_menu.description.auto_caption"))
         #expect(!header.contains(".stroke("))
         #expect(!header.contains("RoundedRectangle("))
 

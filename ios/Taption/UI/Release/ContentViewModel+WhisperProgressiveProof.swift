@@ -543,6 +543,10 @@ extension ContentViewModel {
                 duration: duration,
                 windowDuration: windowDuration,
                 localeIdentifier: localeIdentifier,
+                decoderLanguageCode: localeIdentifier
+                    .split(separator: "-")
+                    .first
+                    .map(String.init),
                 modelID: modelID,
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
@@ -1287,6 +1291,10 @@ extension ContentViewModel {
                 duration: duration,
                 windowDuration: windowDuration,
                 localeIdentifier: localeIdentifier,
+                decoderLanguageCode: localeIdentifier
+                    .split(separator: "-")
+                    .first
+                    .map(String.init),
                 modelID: candidate.runtimeModelID,
                 sourceLabel: "WhisperKit STT2 Candidate Proof",
                 performanceProfile: stt2Profile,

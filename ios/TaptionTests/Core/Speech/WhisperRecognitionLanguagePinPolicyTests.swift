@@ -14,6 +14,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
         )
 
         #expect(resolution.localeIdentifier == "en-US")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 
@@ -28,6 +29,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
         )
 
         #expect(resolution.localeIdentifier == "ja-JP")
+        #expect(resolution.decoderLanguageCode == "ja")
         #expect(resolution.isPinned)
     }
 
@@ -42,6 +44,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
         )
 
         #expect(resolution.localeIdentifier == "en-US")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 
@@ -51,6 +54,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
             systemLocaleIdentifier: "en-US"
         )
         #expect(resolution.localeIdentifier == "ja-JP")
+        #expect(resolution.decoderLanguageCode == "ja")
         #expect(resolution.isPinned)
     }
 
@@ -60,6 +64,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
             systemLocaleIdentifier: "ko-KR"
         )
         #expect(resolution.localeIdentifier == "en-US")
+        #expect(resolution.decoderLanguageCode == "en")
         #expect(resolution.isPinned)
     }
 
@@ -70,6 +75,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
         )
         // A non-Korean device on "Automatic" no longer forces Korean.
         #expect(resolution.localeIdentifier == "en-US")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 
@@ -79,6 +85,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
             systemLocaleIdentifier: "ja-JP"
         )
         #expect(resolution.localeIdentifier == "ja-JP")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 
@@ -88,6 +95,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
             systemLocaleIdentifier: "sw-KE" // Swahili — not in the recognition catalog
         )
         #expect(resolution.localeIdentifier == "ko-KR")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 
@@ -98,6 +106,7 @@ struct WhisperRecognitionLanguagePinPolicyTests {
             fallbackLocaleIdentifier: "en-US"
         )
         #expect(resolution.localeIdentifier == "en-US")
+        #expect(resolution.decoderLanguageCode == nil)
         #expect(!resolution.isPinned)
     }
 }

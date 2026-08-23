@@ -5,6 +5,33 @@ baseline. It prevents feature state, async lifecycle, persistence and UI
 coordination from accumulating in the app-wide `ContentViewModel` extension
 set.
 
+## Temporary/cache storage routing boundary
+
+- State and policy live in `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift`:
+  owner/path inventory reports logical and allocated bytes, active files are
+  excluded, legacy roots are reset once per schema generation, and the shared
+  quiescent aggregate target is 2 GiB. The idle/background entry point refuses
+  main-actor or active-work calls.
+- `TaptionManagedCacheTransactionCoordinator` is the coordinator for active
+  staging and generation publication. It owns no project or export state.
+- `Core/Common/Diagnostics/TaptionGzip.swift` owns bounded streaming,
+  cancellation, CRC/ISIZE verification and atomic gzip publication. Native
+  MP4/MOV/model containers and existing `.gz` logs are classified as already
+  compressed and are not nested.
+- `SubtitleAutosaveBackupStore.swift` owns compressed recovery generations and
+  publishes a complete pointer only after all three payloads verify. It does
+  not read pre-generation legacy files; the reset lane may discard those files
+  and recovery is recreated on the next autosave.
+- `WaveformDiskCacheStorage.swift`, `AV1EncodedMediaCache.swift`,
+  `VideoPreviewProxyCache.swift` and `NLESeekOptimizedPreview.swift` own their
+  cache payloads and LRU metadata while routing aggregate eviction and active
+  generation safety through the shared coordinator. CoreML/E5RT and native
+  Whisper/model caches remain native-owned and rebuildable.
+- Canonical `.taptionproj` packages, source media and user exports are outside
+  every reset/eviction root. Focused proof starts with storage-scope,
+  generation-race, gzip integrity/cancellation/concurrency, inventory and
+  aggregate-LRU tests, followed by existing owner cache/autosave suites.
+
 ## Define the boundary before source edits
 
 Before implementation, add the feature's exact primary owner and focused tests

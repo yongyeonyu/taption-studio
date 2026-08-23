@@ -17,9 +17,11 @@ struct SubtitleVideoExportFixedRenderWidthTests {
     /// width.
     @Test func footerTransparentMOVAlwaysRequestsTheLoadedVideoWidth() throws {
         let source = try sourceFile(
-            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+            "Taption/UI/Release/ContentViewModel+ExportVideo.swift"
         )
-        #expect(source.contains("onExportSubtitleVideo(settings, .matchLoadedVideo, nil)"))
+        #expect(source.contains("self.requestSubtitleVideoExport("))
+        #expect(source.contains("widthMode: .matchLoadedVideo"))
+        #expect(source.contains("customWidth: nil"))
     }
 
     /// End of the width path: a `.matchLoadedVideo` plan renders exactly at the

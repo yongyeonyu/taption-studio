@@ -788,6 +788,13 @@ extension EditorCanvasView {
         prepareNonTextPopupPresentation("subtitle_style")
         isEditorSettingsPopupPresented = false
         isWhisperRecognitionPopupPresented = false
+        #if DEBUG
+        if SubtitleStyleFooterExportPopupView.forcesPresentation() {
+            isSubtitleStylePopupPresented = false
+            isSubtitleStyleExportPopupPresented = true
+            return
+        }
+        #endif
         isSubtitleStylePopupPresented = true
     }
 
@@ -1339,6 +1346,26 @@ extension EditorCanvasView {
                     }
                 )
             }
+            if isSubtitleStyleExportPopupPresented {
+                SubtitleStyleFooterExportPopupView(
+                    onExport: { destination in
+                        isSubtitleStyleExportPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionCommitPendingSubtitleTextEdits,
+                            object: nil
+                        )
+                        persistCurrentTimelineWorkspace()
+                        onSaveAndExportSubtitleStyle(
+                            destination,
+                            subtitleStyleSettings.normalized,
+                            editorInterfaceSettings.subtitleSaveFormat
+                        )
+                    },
+                    onDismiss: {
+                        isSubtitleStyleExportPopupPresented = false
+                    }
+                )
+            }
             // Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab
             // bar. Each row reuses the exact action closure (preparation,
             // premium gating, workspace persistence) its pre-restructure menu
@@ -1469,32 +1496,14 @@ extension EditorCanvasView {
                     settings: subtitleStyleSettings,
                     isPremiumActive: isPremiumActive || featureAccessSnapshot.speakerSettings.isUnlocked,
                     showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
-                    showsVideoWithSubtitlesExport: featureAccessSnapshot.videoWithSubtitlesExport.isVisible,
                     showsCustomFontImport: featureAccessSnapshot.customFontImport.isVisible,
                     showsIconAlignment: featureAccessSnapshot.iconAlignment.isVisible,
-                    isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
-                    subtitleVideoExportOperation: subtitleVideoExportOperation,
                     showsUHD: true,
                     onCancel: {
                         liveSubtitleStyleSettings = nil
                         isSubtitleStylePopupPresented = false
                     },
                     onRequestPremiumFeature: { _ in },
-                    onExportSubtitleVideo: { settings, widthMode, customWidth in
-                        liveSubtitleStyleSettings = nil
-                        isSubtitleStylePopupPresented = false
-                        onExportSubtitleVideo(settings, widthMode, customWidth)
-                    },
-                    onExportVideoWithSubtitles: { settings in
-                        isSubtitleStylePopupPresented = false
-                        liveSubtitleStyleSettings = nil
-                        onExportVideoWithSubtitles(settings)
-                    },
-                    onSaveAndExport: { destination, settings, saveFormat in
-                        liveSubtitleStyleSettings = nil
-                        isSubtitleStylePopupPresented = false
-                        onSaveAndExportSubtitleStyle(destination, settings, saveFormat)
-                    },
                     onChange: { settings in
                         liveSubtitleStyleSettings = settings
                     },

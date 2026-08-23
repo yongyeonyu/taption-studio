@@ -282,6 +282,83 @@ struct SubtitleTimingPolicyTests {
         }
     }
 
+    @Test func automaticDetectedLanguageOverridesDeviceHintBeforeLearnedGates() {
+        let resolution = LearnedSubtitlePolicyResolution.resolve(
+            requestedLanguageTag: nil,
+            deviceLanguageHint: "ko-KR",
+            detectedLanguageTag: "en-US",
+            languageIsPinned: false,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+
+        #expect(resolution.hintLanguageTag == "ko-KR")
+        #expect(resolution.detectedLanguageTag == "en-US")
+        #expect(resolution.effectiveLanguageTag == "en-US")
+        #expect(resolution.languageResolutionSource == "detected")
+        #expect(resolution.resolvedLanguage == "generic")
+        #expect(!resolution.effectiveLoRA)
+        #expect(!resolution.effectiveDL)
+        #expect(resolution.loraProfileID == nil)
+        #expect(resolution.dlProfileID == nil)
+    }
+
+    @Test func automaticWithoutDetectionKeepsLearnedArtifactsFailClosed() {
+        let resolution = LearnedSubtitlePolicyResolution.resolve(
+            requestedLanguageTag: nil,
+            deviceLanguageHint: "ko-KR",
+            detectedLanguageTag: nil,
+            languageIsPinned: false,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+
+        #expect(resolution.effectiveLanguageTag == "und")
+        #expect(resolution.languageResolutionSource == "detection_pending")
+        #expect(!resolution.effectiveLoRA)
+        #expect(!resolution.effectiveDL)
+        #expect(resolution.loraStatus == "pending_language_detection")
+        #expect(resolution.dlStatus == "pending_language_detection")
+    }
+
+    @Test func automaticUnsupportedDetectedLanguageDoesNotFallBackToKoreanArtifacts() {
+        let resolution = LearnedSubtitlePolicyResolution.resolve(
+            requestedLanguageTag: nil,
+            deviceLanguageHint: "ko-KR",
+            detectedLanguageTag: "sv",
+            languageIsPinned: false,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+
+        #expect(resolution.detectedLanguageTag == "sv")
+        #expect(resolution.effectiveLanguageTag == "sv")
+        #expect(resolution.languageResolutionSource == "detected")
+        #expect(!resolution.effectiveLoRA)
+        #expect(!resolution.effectiveDL)
+        #expect(resolution.loraProfileID == nil)
+        #expect(resolution.dlProfileID == nil)
+    }
+
+    @Test func explicitLanguagePinRemainsEffectiveBeforeLearnedGates() {
+        let resolution = LearnedSubtitlePolicyResolution.resolve(
+            requestedLanguageTag: "ko-KR",
+            deviceLanguageHint: "en-US",
+            detectedLanguageTag: "en-US",
+            languageIsPinned: true,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+
+        #expect(resolution.effectiveLanguageTag == "ko-KR")
+        #expect(resolution.languageResolutionSource == "requested")
+        #expect(resolution.resolvedLanguage == "kor")
+        #expect(resolution.effectiveLoRA)
+        #expect(resolution.effectiveDL)
+        #expect(resolution.loraProfileID == "kor_lora")
+        #expect(resolution.dlProfileID == "kor_dl")
+    }
+
     @Test func directEnglishTranscriptionOutputSkipsLearnedReadabilityAndDL() {
         let output = WhisperRecognitionTranscriptionOutput(
             sourceLabel: "Whisper Device Proof",

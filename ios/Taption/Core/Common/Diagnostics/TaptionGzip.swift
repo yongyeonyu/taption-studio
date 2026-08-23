@@ -64,7 +64,54 @@ nonisolated enum TaptionGzip {
         if expectedSize == 0 {
             return Data()
         }
-        return rawInflate(Data(data[bodyStart..<bodyEnd]), expectedSize: expectedSize)
+        guard let inflated = rawInflate(
+            Data(data[bodyStart..<bodyEnd]),
+            expectedSize: expectedSize
+        ),
+        inflated.count == expectedSize,
+        crc32(inflated) == littleEndianUInt32(in: data, at: data.endIndex - 8) else {
+            return nil
+        }
+        return inflated
+    }
+
+    /// Writes a gzip stream through the bounded file path and publishes it in
+    /// one rename. Temporary/cache payloads therefore never expose a partial
+    /// archive to a concurrent reader.
+    @discardableResult
+    static func writeCompressedAtomically(
+        _ data: Data,
+        to destinationURL: URL,
+        maximumInputByteCount: Int64
+    ) throws -> Int64 {
+        let fileManager = FileManager.default
+        let parent = destinationURL.deletingLastPathComponent()
+        try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+        let token = UUID().uuidString
+        let sourceURL = parent.appendingPathComponent(".gzip-source-\(token)")
+        let stagedURL = parent.appendingPathComponent(".gzip-staged-\(token)")
+        defer {
+            try? fileManager.removeItem(at: sourceURL)
+            try? fileManager.removeItem(at: stagedURL)
+        }
+        try data.write(to: sourceURL, options: .atomic)
+        _ = try compressFile(
+            at: sourceURL,
+            to: stagedURL,
+            maximumInputByteCount: maximumInputByteCount
+        )
+        if fileManager.fileExists(atPath: destinationURL.path) {
+            _ = try fileManager.replaceItemAt(
+                destinationURL,
+                withItemAt: stagedURL,
+                backupItemName: nil,
+                options: .usingNewMetadataOnly
+            )
+        } else {
+            try fileManager.moveItem(at: stagedURL, to: destinationURL)
+        }
+        try? setTemporaryFileAttributes(destinationURL)
+        return Int64(data.count)
     }
 
     /// Compresses a file without materializing either the source or destination
@@ -478,5 +525,16 @@ nonisolated enum TaptionGzip {
         var accumulator = CRC32Accumulator()
         accumulator.update(data)
         return accumulator.checksum
+    }
+
+    private static func setTemporaryFileAttributes(_ url: URL) throws {
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: url.path
+        )
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutableURL = url
+        try mutableURL.setResourceValues(values)
     }
 }

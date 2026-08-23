@@ -12,6 +12,7 @@ public enum BottomMenuItemID: String, CaseIterable, Equatable, Hashable, Sendabl
     case style
     case settings
     case save
+    case subtitleExport
     case fcpxml
     case luma
     case youTubeChapters
@@ -30,7 +31,8 @@ public enum PadBottomMenuCatalog {
         .openFiles,
         .openVideo,
         .openProject,
-        .save
+        .save,
+        .subtitleExport
     ]
 
     public static let rightItemIDs: [BottomMenuItemID] = [

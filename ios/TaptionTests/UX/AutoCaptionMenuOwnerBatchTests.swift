@@ -285,7 +285,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
     }
 
-    @Test func individualStartHasNoIconWhileStartAllKeepsTheWaveformIcon() throws {
+    @Test func individualStartUsesTheSharedFooterButtonWhileStartAllKeepsTheWaveformIcon() throws {
         let popup = try popupBody()
         let individualStart = try sourceSlice(
             popup,
@@ -293,6 +293,7 @@ struct AutoCaptionMenuOwnerBatchTests {
             to: "private var subtitleTimingControls: some View"
         )
         #expect(individualStart.contains("AppUIStrings.autoCaptionStartButtonTitle"))
+        #expect(individualStart.contains("PrimaryEditorFooterActionButton("))
         #expect(!individualStart.contains("systemImage:"))
 
         let combinedMenu = try sourceFile(
@@ -305,6 +306,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         )
         #expect(footer.contains("AppUIStrings.autoCaptionStartAllButtonTitle"))
         #expect(footer.contains("systemImage: \"waveform.badge.mic\""))
+        #expect(combinedMenu.contains("PrimaryEditorFooterActionButton("))
     }
 
     @Test func bottomMenuIconsAreTenPercentSmallerThanThePriorSizes() throws {
@@ -327,7 +329,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         try sourceSlice(
             sourceFile(Self.panelPath),
             from: "struct STTManagedModelRow: View {",
-            to: "private struct STTPopupCommandButton"
+            to: "struct STTPopupCommandButton"
         )
     }
 

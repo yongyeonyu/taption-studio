@@ -12,6 +12,10 @@ extension SubtitleFrameTrackGestureManager {
         contentOffsetX: CGFloat = 0,
         pinsMidpointToPlayhead: Bool = true
     ) {
+        guard activeSegmentMoveDragKey == nil,
+              activeSegmentLongPressSelectionAction == nil else {
+            return
+        }
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
         }

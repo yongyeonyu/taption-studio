@@ -1,21 +1,23 @@
 import Foundation
 
 nonisolated struct WhisperRecognitionLanguagePinResolution: Equatable, Sendable {
-    /// The locale identifier to hand WhisperKit (a canonical catalog id).
+    /// Canonical device hint or explicit project locale used for UI/provenance.
     let localeIdentifier: String
+    /// Non-nil only for an explicit project-language selection. Automatic must
+    /// let Whisper inspect the spoken audio instead of pinning the iPad locale.
+    let decoderLanguageCode: String?
     /// True when the user explicitly chose the language; false when it was
     /// derived from the device locale or the historical default.
     let isPinned: Bool
 }
 
-/// R4 — language fixing hint. WhisperKit auto-detection can misfire (a Korean
-/// clip transcribed as Japanese, etc.). The recognition path always passes an
-/// explicit `language`, so the real job is choosing *which* one:
+/// R4 — language selection. An explicit project choice remains a hard decoder
+/// pin. Automatic keeps the iPad language only as a UI/provenance hint and lets
+/// Whisper detect the language spoken in the audio:
 ///   1. an explicit project language setting pins the language (no auto-detect);
-///   2. otherwise ("Automatic") prefer the device language, so a non-Korean user
-///      who never touched the setting isn't silently forced to Korean;
+///   2. otherwise ("Automatic") no decoder language is supplied;
 ///   3. only if neither is a recognized language, fall back to the historical
-///      default.
+///      UI hint. The fallback is never a decoder pin.
 ///
 /// Pure and deterministic. The resolved id is inherited by any downstream queue
 /// (e.g. Batch Studio) so every queued item pins the same language.
@@ -42,13 +44,22 @@ nonisolated enum WhisperRecognitionLanguagePinPolicy {
         fallbackLocaleIdentifier: String = fallbackLocaleIdentifier
     ) -> WhisperRecognitionLanguagePinResolution {
         if let pinned = VoiceInputLocaleCatalog.canonicalIdentifier(for: projectLocaleIdentifier) {
-            return WhisperRecognitionLanguagePinResolution(localeIdentifier: pinned, isPinned: true)
+            return WhisperRecognitionLanguagePinResolution(
+                localeIdentifier: pinned,
+                decoderLanguageCode: pinned.split(separator: "-").first.map(String.init),
+                isPinned: true
+            )
         }
         if let system = VoiceInputLocaleCatalog.canonicalIdentifier(for: systemLocaleIdentifier) {
-            return WhisperRecognitionLanguagePinResolution(localeIdentifier: system, isPinned: false)
+            return WhisperRecognitionLanguagePinResolution(
+                localeIdentifier: system,
+                decoderLanguageCode: nil,
+                isPinned: false
+            )
         }
         return WhisperRecognitionLanguagePinResolution(
             localeIdentifier: fallbackLocaleIdentifier,
+            decoderLanguageCode: nil,
             isPinned: false
         )
     }

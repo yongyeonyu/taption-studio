@@ -1172,6 +1172,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let plannedWindowCount: Int
     let effectiveWindowDuration: TimeInterval
     let resolvedLocaleIdentifier: String
+    /// Whisper audio-language evidence. Nil for an explicit language pin or
+    /// when detection could not produce a usable language identifier.
+    let detectedLocaleIdentifier: String?
     /// Captured at recognition start so a settings change while a long job is
     /// running cannot change which learned timing values finalize its output.
     let dlTimingProfile: SubtitleDLTimingProfile?
@@ -1205,6 +1208,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         plannedWindowCount: Int = 0,
         effectiveWindowDuration: TimeInterval = 0,
         resolvedLocaleIdentifier: String = "ko-KR",
+        detectedLocaleIdentifier: String? = nil,
         dlTimingProfile: SubtitleDLTimingProfile? = nil,
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadAnalysisStatus: String = "unknown",
@@ -1225,6 +1229,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.plannedWindowCount = plannedWindowCount
         self.effectiveWindowDuration = effectiveWindowDuration
         self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
+        self.detectedLocaleIdentifier = detectedLocaleIdentifier
         self.dlTimingProfile = dlTimingProfile
         self.vadSpeechRanges = vadSpeechRanges
         self.vadAnalysisStatus = vadAnalysisStatus
@@ -2613,6 +2618,10 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
 
 nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
     let requestedLanguageTag: String
+    let hintLanguageTag: String
+    let detectedLanguageTag: String?
+    let effectiveLanguageTag: String
+    let languageResolutionSource: String
     let resolvedLanguage: String
     let requestedLoRA: Bool
     let requestedDL: Bool
@@ -2632,6 +2641,10 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
         guard let policy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag) else {
             return LearnedSubtitlePolicyResolution(
                 requestedLanguageTag: requestedLanguageTag,
+                hintLanguageTag: requestedLanguageTag,
+                detectedLanguageTag: nil,
+                effectiveLanguageTag: requestedLanguageTag,
+                languageResolutionSource: "legacy",
                 resolvedLanguage: "generic",
                 requestedLoRA: requestedLoRA,
                 requestedDL: requestedDL,
@@ -2654,6 +2667,10 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
         let effectiveDL = requestedDL && dlProfile != nil
         return LearnedSubtitlePolicyResolution(
             requestedLanguageTag: requestedLanguageTag,
+            hintLanguageTag: requestedLanguageTag,
+            detectedLanguageTag: nil,
+            effectiveLanguageTag: requestedLanguageTag,
+            languageResolutionSource: "legacy",
             resolvedLanguage: policy.resolvedLanguage,
             requestedLoRA: requestedLoRA,
             requestedDL: requestedDL,
@@ -2676,15 +2693,73 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
         )
     }
 
+    /// Resolves language evidence before evaluating each learned artifact. The
+    /// device language is only a decoder hint in Automatic mode; detected speech
+    /// wins, while an explicit project language remains a hard pin.
+    static func resolve(
+        requestedLanguageTag: String?,
+        deviceLanguageHint: String,
+        detectedLanguageTag: String?,
+        languageIsPinned: Bool,
+        requestedLoRA: Bool,
+        requestedDL: Bool
+    ) -> LearnedSubtitlePolicyResolution {
+        if !languageIsPinned, detectedLanguageTag == nil {
+            return LearnedSubtitlePolicyResolution(
+                requestedLanguageTag: requestedLanguageTag ?? "",
+                hintLanguageTag: deviceLanguageHint,
+                detectedLanguageTag: nil,
+                effectiveLanguageTag: "und",
+                languageResolutionSource: "detection_pending",
+                resolvedLanguage: "generic",
+                requestedLoRA: requestedLoRA,
+                requestedDL: requestedDL,
+                effectiveLoRA: false,
+                effectiveDL: false,
+                loraStatus: requestedLoRA ? "pending_language_detection" : "not_requested",
+                dlStatus: requestedDL ? "pending_language_detection" : "not_requested",
+                loraProfileID: nil,
+                dlProfileID: nil
+            )
+        }
+        let language = WhisperRecognitionLanguageResolver.effectiveLanguage(
+            requestedLocaleIdentifier: requestedLanguageTag,
+            hintLocaleIdentifier: deviceLanguageHint,
+            detectedLocaleIdentifier: detectedLanguageTag,
+            isPinned: languageIsPinned
+        )
+        let base = resolve(
+            languageTag: language.effectiveLocaleIdentifier,
+            requestedLoRA: requestedLoRA,
+            requestedDL: requestedDL
+        )
+        return LearnedSubtitlePolicyResolution(
+            requestedLanguageTag: requestedLanguageTag ?? "",
+            hintLanguageTag: language.hintLocaleIdentifier,
+            detectedLanguageTag: language.detectedLocaleIdentifier,
+            effectiveLanguageTag: language.effectiveLocaleIdentifier,
+            languageResolutionSource: language.source,
+            resolvedLanguage: base.resolvedLanguage,
+            requestedLoRA: base.requestedLoRA,
+            requestedDL: base.requestedDL,
+            effectiveLoRA: base.effectiveLoRA,
+            effectiveDL: base.effectiveDL,
+            loraStatus: base.loraStatus,
+            dlStatus: base.dlStatus,
+            loraProfileID: base.loraProfileID,
+            dlProfileID: base.dlProfileID
+        )
+    }
+
     var packagingProfile: WhisperSubtitlePackagingProfile {
         WhisperSubtitlePackagingProfile.autoCaptionProfile(
-            forLanguageTag: requestedLanguageTag,
+            forLanguageTag: effectiveLanguageTag,
             usesLoRA: effectiveLoRA
         )
     }
 
     var dlTimingProfile: SubtitleDLTimingProfile? {
-        effectiveDL ? SubtitleDLTimingProfile.forLanguageTag(requestedLanguageTag) : nil
+        effectiveDL ? SubtitleDLTimingProfile.forLanguageTag(effectiveLanguageTag) : nil
     }
 
     private static func status(

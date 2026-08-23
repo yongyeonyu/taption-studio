@@ -7,7 +7,7 @@ import Foundation
 /// source's size, modification time, and duration before reuse. It is derived
 /// data: Clear Cache may remove it at any time and a miss simply retranscodes.
 nonisolated enum AV1EncodedMediaCache {
-    static let schemaVersion = 1
+    static let schemaVersion = 2
     static let defaultMaximumEntryCount = 3
     static let defaultMaximumByteCount =
         TaptionManagedCacheBudgetPolicy.encodedMediaMaximumByteCount
@@ -209,6 +209,10 @@ nonisolated enum AV1EncodedMediaCache {
                     preserving: entryDirectory,
                     maximumEntryCount: maximumEntryCount,
                     maximumByteCount: maximumByteCount,
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                )
+                _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
                     fileManager: fileManager,
                     cachesDirectoryURL: cachesDirectoryURL
                 )

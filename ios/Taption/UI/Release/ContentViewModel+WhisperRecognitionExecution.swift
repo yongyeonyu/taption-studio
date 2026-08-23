@@ -319,7 +319,10 @@ extension ContentViewModel {
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         let recognitionLanguage = whisperRecognitionLanguageResolution()
         let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
-            languageTag: recognitionLanguage.localeIdentifier,
+            requestedLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
+            deviceLanguageHint: recognitionLanguage.localeIdentifier,
+            detectedLanguageTag: nil,
+            languageIsPinned: recognitionLanguage.isPinned,
             requestedLoRA: requestedUsesLoRA,
             requestedDL: requestedUsesDL
         )
@@ -399,6 +402,10 @@ extension ContentViewModel {
             "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
             "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
             "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
+            "auto_caption_policy_language_hint": .string(learnedPolicy.hintLanguageTag),
+            "auto_caption_policy_detected_language": .string(learnedPolicy.detectedLanguageTag ?? ""),
+            "auto_caption_policy_effective_language": .string(learnedPolicy.effectiveLanguageTag),
+            "auto_caption_policy_language_source": .string(learnedPolicy.languageResolutionSource),
             "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
             "auto_caption_word_vad_refinement": .bool(true),
             "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
@@ -411,7 +418,7 @@ extension ContentViewModel {
             ),
             "recognition_resolved_locale": .string(recognitionLanguage.localeIdentifier),
             "recognition_language_source": .string(
-                recognitionLanguage.isPinned ? "explicit_setting" : "ipad_primary_language"
+                recognitionLanguage.isPinned ? "explicit_setting" : "automatic_audio_detection"
             ),
             "status": .string("started")
         ]
@@ -458,8 +465,11 @@ extension ContentViewModel {
                 modelID: modelID,
                 duration: duration,
                 performanceProfile: performanceProfile,
-                usesLoRA: usesLoRA,
-                usesDL: usesDL,
+                // Automatic is detection-pending here. Pass the user's
+                // requests to the runtime; it evaluates them only after audio
+                // language detection. The start log remains fail-closed.
+                usesLoRA: recognitionLanguage.isPinned ? usesLoRA : requestedUsesLoRA,
+                usesDL: recognitionLanguage.isPinned ? usesDL : requestedUsesDL,
                 learnedPolicy: learnedPolicy,
                 fallbackDepth: 0,
                 requestID: requestID
@@ -989,12 +999,31 @@ extension ContentViewModel {
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
                 learnedPolicy: learnedPolicy,
-                defersFinalPublication: stt2CandidateEnabled,
+                // Keep the final STT1 packet private until the detected speech
+                // language has resolved the Automatic learned-policy gates.
+                // Interim windows remain visible; the final packet is published
+                // once below with the effective policy and cut evidence.
+                defersFinalPublication: true,
                 requestID: requestID
             )
             let snapshotCount = stt1Result.snapshotCount
             let lastAudioPreprocessingMetrics = stt1Result.lastAudioPreprocessingMetrics
             let lastPacket = stt1Result.lastPacket
+            let requestedLanguage = editorInterfaceSettings.voiceInputLocaleIdentifier
+            let detectedLanguage = lastPacket?.detectedLocaleIdentifier
+                ?? WhisperRecognitionLanguageResolver.detectSpeechLanguage(
+                    in: lastPacket?.snapshot.rows.map(\.text).joined(separator: " ") ?? ""
+                )
+            let effectiveLearnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+                requestedLanguageTag: requestedLanguage,
+                deviceLanguageHint: whisperRecognitionResolvedLocaleIdentifier(),
+                detectedLanguageTag: detectedLanguage,
+                languageIsPinned: requestedLanguage?.isEmpty == false,
+                requestedLoRA: learnedPolicy.requestedLoRA,
+                requestedDL: learnedPolicy.requestedDL
+            )
+            let effectiveUsesLoRA = effectiveLearnedPolicy.effectiveLoRA
+            let effectiveUsesDL = effectiveLearnedPolicy.effectiveDL
             let stt2Postpass = try await performWhisperMenuSTT2Postpass(
                 primaryModelID: modelID,
                 primaryModelURL: modelURL,
@@ -1004,9 +1033,9 @@ extension ContentViewModel {
                 sharedClipAudioCache: sharedClipAudioCache,
                 vadPlan: vadPlan,
                 stt1FinalPacket: lastPacket,
-                usesLoRA: usesLoRA,
-                usesDL: usesDL,
-                learnedPolicy: learnedPolicy,
+                usesLoRA: effectiveUsesLoRA,
+                usesDL: effectiveUsesDL,
+                learnedPolicy: effectiveLearnedPolicy,
                 requestID: requestID
             )
             var rawSnapshotFields: [String: AutomationLogValue] = [
@@ -1047,11 +1076,26 @@ extension ContentViewModel {
                     ]
                 }
             }
-            if stt2CandidateEnabled,
-               let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
+            if let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
                 try checkWhisperRecognitionRequest(requestID)
-                await applyWhisperProgressiveSnapshotPreparingOffMain(
+                let effectivePacket = Self.whisperPacket(
                     finalPacket,
+                    replacingRows: finalPacket.snapshot.rows,
+                    resolvedLocaleIdentifier: effectiveLearnedPolicy.effectiveLanguageTag,
+                    detectedLocaleIdentifier: effectiveLearnedPolicy.detectedLanguageTag,
+                    dlTimingProfile: effectiveLearnedPolicy.dlTimingProfile,
+                    overridesDLTimingProfile: true,
+                    speechAnalysisProvenances: SpeechAnalysisProvenance.normalized(
+                        finalPacket.speechAnalysisProvenances + [
+                            SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                                effectiveLearnedPolicy,
+                                usesWordVADRefinement: true
+                            )
+                        ]
+                    )
+                )
+                await applyWhisperProgressiveSnapshotPreparingOffMain(
+                    effectivePacket,
                     bypassPlaybackCoalescing: true,
                     recognitionRequestID: requestID
                 )
@@ -1097,18 +1141,22 @@ extension ContentViewModel {
                 "model_install_checksum_source": .string(checksumRefresh.source),
                 "cut_boundary_magnet_armed": .bool(cutBoundaryMagnetWasArmed),
                 "cut_gap_alignment_applied_after_publish": .bool(false),
-                "auto_caption_uses_lora": .bool(usesLoRA),
-                "auto_caption_uses_dl": .bool(usesDL),
-                "auto_caption_lora_requested": .bool(learnedPolicy.requestedLoRA),
-                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
-                "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
-                "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
-                "auto_caption_dl_requested": .bool(learnedPolicy.requestedDL),
-                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
-                "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
-                "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
-                "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
-                "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+                "auto_caption_uses_lora": .bool(effectiveUsesLoRA),
+                "auto_caption_uses_dl": .bool(effectiveUsesDL),
+                "auto_caption_lora_requested": .bool(effectiveLearnedPolicy.requestedLoRA),
+                "auto_caption_lora_effective": .bool(effectiveLearnedPolicy.effectiveLoRA),
+                "auto_caption_lora_status": .string(effectiveLearnedPolicy.loraStatus),
+                "auto_caption_lora_profile_id": .string(effectiveLearnedPolicy.loraProfileID ?? ""),
+                "auto_caption_dl_requested": .bool(effectiveLearnedPolicy.requestedDL),
+                "auto_caption_dl_effective": .bool(effectiveLearnedPolicy.effectiveDL),
+                "auto_caption_dl_status": .string(effectiveLearnedPolicy.dlStatus),
+                "auto_caption_dl_profile_id": .string(effectiveLearnedPolicy.dlProfileID ?? ""),
+                "auto_caption_policy_requested_language": .string(effectiveLearnedPolicy.requestedLanguageTag),
+                "auto_caption_policy_language_hint": .string(effectiveLearnedPolicy.hintLanguageTag),
+                "auto_caption_policy_detected_language": .string(effectiveLearnedPolicy.detectedLanguageTag ?? ""),
+                "auto_caption_policy_effective_language": .string(effectiveLearnedPolicy.effectiveLanguageTag),
+                "auto_caption_policy_language_source": .string(effectiveLearnedPolicy.languageResolutionSource),
+                "auto_caption_policy_resolved_language": .string(effectiveLearnedPolicy.resolvedLanguage),
                 "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
                 "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
                 "auto_caption_word_vad_refinement": .bool(true),
@@ -1387,9 +1435,9 @@ extension ContentViewModel {
         }
     }
 
-    /// R4 — the locale WhisperKit recognition is pinned to. An explicit project
-    /// language wins; "Automatic" follows the iPad's primary language rather
-    /// than its region locale. Any downstream queue (Batch Studio) inherits it.
+    /// An explicit project language pins Whisper. Automatic retains the iPad's
+    /// primary language only as a display/provenance hint; the runtime detects
+    /// the language spoken in the prepared audio before decoding.
     func whisperRecognitionLanguageResolution() -> WhisperRecognitionLanguagePinResolution {
         let deviceLocaleIdentifier = WhisperRecognitionLanguagePinPolicy.deviceLocaleIdentifier(
             preferredLanguageIdentifiers: Locale.preferredLanguages,
@@ -1421,13 +1469,15 @@ extension ContentViewModel {
         requestID: UUID
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
         try checkWhisperRecognitionRequest(requestID)
+        let languageResolution = whisperRecognitionLanguageResolution()
         let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
             mediaURL: mediaURL,
             modelFolder: modelURL,
             scratchDirectory: scratchURL,
             duration: duration,
             windowDuration: performanceProfile.firstStableWindowDuration,
-            localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
+            localeIdentifier: languageResolution.localeIdentifier,
+            decoderLanguageCode: languageResolution.decoderLanguageCode,
             vocabularyPrompt: whisperRecognitionVocabularyPrompt(),
             modelID: modelID,
             sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
@@ -1448,10 +1498,12 @@ extension ContentViewModel {
             usesLanguagePackagingPolicy: usesLoRA,
             usesLearnedDLTiming: usesDL,
             usesWordVADRefinement: true,
-            subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
-                learnedPolicy,
-                usesWordVADRefinement: true
-            ),
+            subtitlePolicyProvenance: languageResolution.isPinned
+                ? SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                    learnedPolicy,
+                    usesWordVADRefinement: true
+                )
+                : nil,
             // A-1: no 30fps substitution — an unknown rate skips quantization.
             timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             resourceGovernorStateProvider: { [weak self] in
@@ -1539,10 +1591,23 @@ extension ContentViewModel {
     /// Rebuilds a progressive snapshot packet with a replacement row set,
     /// preserving all other packet/snapshot metadata. Used to expose a final
     /// decoder packet as an interim progressive publication.
+    nonisolated static func resolvedWhisperDLTimingProfile(
+        original: SubtitleDLTimingProfile?,
+        override: SubtitleDLTimingProfile?,
+        appliesOverride: Bool
+    ) -> SubtitleDLTimingProfile? {
+        appliesOverride ? override : original
+    }
+
     private nonisolated static func whisperPacket(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         replacingRows rows: [WhisperRecognitionDraftRow],
-        isFinal: Bool? = nil
+        isFinal: Bool? = nil,
+        resolvedLocaleIdentifier: String? = nil,
+        detectedLocaleIdentifier: String? = nil,
+        dlTimingProfile: SubtitleDLTimingProfile? = nil,
+        overridesDLTimingProfile: Bool = false,
+        speechAnalysisProvenances: [SpeechAnalysisProvenance]? = nil
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         WhisperRecognitionProgressiveSnapshotPacket(
             jobID: packet.jobID,
@@ -1561,12 +1626,20 @@ extension ContentViewModel {
             vadWindowPolicy: packet.vadWindowPolicy,
             plannedWindowCount: packet.plannedWindowCount,
             effectiveWindowDuration: packet.effectiveWindowDuration,
-            resolvedLocaleIdentifier: packet.resolvedLocaleIdentifier,
-            dlTimingProfile: packet.dlTimingProfile,
+            resolvedLocaleIdentifier: resolvedLocaleIdentifier
+                ?? packet.resolvedLocaleIdentifier,
+            detectedLocaleIdentifier: detectedLocaleIdentifier
+                ?? packet.detectedLocaleIdentifier,
+            dlTimingProfile: resolvedWhisperDLTimingProfile(
+                original: packet.dlTimingProfile,
+                override: dlTimingProfile,
+                appliesOverride: overridesDLTimingProfile
+            ),
             vadSpeechRanges: packet.vadSpeechRanges,
             vadAnalysisStatus: packet.vadAnalysisStatus,
             boundaryDLDecisions: packet.boundaryDLDecisions,
-            speechAnalysisProvenances: packet.speechAnalysisProvenances,
+            speechAnalysisProvenances: speechAnalysisProvenances
+                ?? packet.speechAnalysisProvenances,
             audioPreprocessingMetrics: packet.audioPreprocessingMetrics,
             runtimeMetrics: packet.runtimeMetrics
         )
@@ -1843,7 +1916,11 @@ extension ContentViewModel {
                     scratchDirectory: scratchDirectory,
                     duration: duration,
                     windowDuration: performanceProfile.firstStableWindowDuration,
-                    localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
+                    localeIdentifier: learnedPolicy.effectiveLanguageTag,
+                    decoderLanguageCode: learnedPolicy.effectiveLanguageTag
+                        .split(separator: "-")
+                        .first
+                        .map(String.init),
                     modelID: stt2ModelID,
                     sourceLabel: "STT2 \(stt2Descriptor?.displayName ?? stt2ModelID.rawValue) Full Comparison",
                     performanceProfile: performanceProfile,
@@ -1907,7 +1984,7 @@ extension ContentViewModel {
                     modelFolder: stt2ModelURL,
                     scratchDirectory: scratchDirectory,
                     ranges: recheckPlan.ranges,
-                    localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
+                    localeIdentifier: learnedPolicy.effectiveLanguageTag,
                     performanceProfile: performanceProfile,
                     modelID: stt2ModelID,
                     timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
@@ -1965,10 +2042,11 @@ extension ContentViewModel {
                     vadWindowPolicy: stt1FinalPacket.vadWindowPolicy,
                     plannedWindowCount: stt1FinalPacket.plannedWindowCount,
                     effectiveWindowDuration: stt1FinalPacket.effectiveWindowDuration,
-                    resolvedLocaleIdentifier: stt1FinalPacket.resolvedLocaleIdentifier,
+                    resolvedLocaleIdentifier: learnedPolicy.effectiveLanguageTag,
+                    detectedLocaleIdentifier: learnedPolicy.detectedLanguageTag,
                     dlTimingProfile: usesDL
                         ? SubtitleDLTimingProfile.forLanguageTag(
-                            stt1FinalPacket.resolvedLocaleIdentifier
+                            learnedPolicy.effectiveLanguageTag
                         )
                         : nil,
                     vadSpeechRanges: stt1FinalPacket.vadSpeechRanges,

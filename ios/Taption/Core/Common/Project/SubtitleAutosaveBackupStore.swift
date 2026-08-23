@@ -150,7 +150,7 @@ struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
 }
 
 private struct SubtitleAutosaveBackupGenerationPointer: Codable, Equatable, Sendable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
 
     let schemaVersion: Int
     let generationID: String
@@ -209,13 +209,28 @@ struct SubtitleAutosaveBackupStore: Sendable {
                 let encoder = Self.makeEncoder()
                 let metadataData = try encoder.encode(metadata)
                 let envData = try encoder.encode(env)
-                try srtContent.write(to: fileSet.srtURL, atomically: true, encoding: .utf8)
-                try metadataData.write(to: fileSet.metadataURL, options: .atomic)
-                try envData.write(to: fileSet.envURL, options: .atomic)
+                try TaptionGzip.writeCompressedAtomically(
+                    Data(srtContent.utf8),
+                    to: fileSet.srtURL,
+                    maximumInputByteCount: 16 * 1_024 * 1_024
+                )
+                try TaptionGzip.writeCompressedAtomically(
+                    metadataData,
+                    to: fileSet.metadataURL,
+                    maximumInputByteCount: 16 * 1_024 * 1_024
+                )
+                try TaptionGzip.writeCompressedAtomically(
+                    envData,
+                    to: fileSet.envURL,
+                    maximumInputByteCount: 32 * 1_024 * 1_024
+                )
 
-                guard try String(contentsOf: fileSet.srtURL, encoding: .utf8) == srtContent,
-                      try Data(contentsOf: fileSet.metadataURL) == metadataData,
-                      try Data(contentsOf: fileSet.envURL) == envData else {
+                guard try Self.readCompressed(fileSet.srtURL, maximumByteCount: 16 * 1_024 * 1_024)
+                        == Data(srtContent.utf8),
+                      try Self.readCompressed(fileSet.metadataURL, maximumByteCount: 16 * 1_024 * 1_024)
+                        == metadataData,
+                      try Self.readCompressed(fileSet.envURL, maximumByteCount: 32 * 1_024 * 1_024)
+                        == envData else {
                     throw CocoaError(.fileWriteUnknown)
                 }
 
@@ -223,7 +238,11 @@ struct SubtitleAutosaveBackupStore: Sendable {
                     generationID: generationID
                 )
                 let pointerData = try encoder.encode(pointer)
-                try pointerData.write(to: pointerURL(for: context), options: .atomic)
+                try TaptionGzip.writeCompressedAtomically(
+                    pointerData,
+                    to: pointerURL(for: context),
+                    maximumInputByteCount: 1 * 1_024 * 1_024
+                )
             } catch {
                 try? fileManager.removeItem(at: generationDirectoryURL)
                 throw error
@@ -252,6 +271,13 @@ struct SubtitleAutosaveBackupStore: Sendable {
                 try fileManager.removeItem(at: pointerURL)
                 removed = true
             }
+            let legacyPointerURL = baseDirectoryURL.appendingPathComponent(
+                "\(backupPrefix(for: context)).current.json"
+            )
+            if fileManager.fileExists(atPath: legacyPointerURL.path) {
+                try fileManager.removeItem(at: legacyPointerURL)
+                removed = true
+            }
             let generationsDirectoryURL = generationsDirectoryURL(for: context)
             if fileManager.fileExists(atPath: generationsDirectoryURL.path) {
                 try fileManager.removeItem(at: generationsDirectoryURL)
@@ -265,9 +291,8 @@ struct SubtitleAutosaveBackupStore: Sendable {
     func backupMetadata(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupMetadata? {
         try withExclusiveAccess {
             let pointerExists = FileManager.default.fileExists(atPath: pointerURL(for: context).path)
-            guard let fileSet = pointerExists
-                ? publishedFileSet(for: context)
-                : legacyFileSet(for: context) else {
+            guard pointerExists,
+                  let fileSet = publishedFileSet(for: context) else {
                 return nil
             }
             guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
@@ -276,7 +301,10 @@ struct SubtitleAutosaveBackupStore: Sendable {
                 return nil
             }
             let decoder = Self.makeDecoder()
-            let data = try Data(contentsOf: fileSet.metadataURL)
+            let data = try Self.readCompressed(
+                fileSet.metadataURL,
+                maximumByteCount: 16 * 1_024 * 1_024
+            )
             return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
         }
     }
@@ -284,9 +312,8 @@ struct SubtitleAutosaveBackupStore: Sendable {
     func backup(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupSnapshot? {
         try withExclusiveAccess {
             let pointerExists = FileManager.default.fileExists(atPath: pointerURL(for: context).path)
-            guard let fileSet = pointerExists
-                ? publishedFileSet(for: context)
-                : legacyFileSet(for: context) else {
+            guard pointerExists,
+                  let fileSet = publishedFileSet(for: context) else {
                 return nil
             }
             guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
@@ -297,7 +324,6 @@ struct SubtitleAutosaveBackupStore: Sendable {
             return try latestSnapshotIfReadable(
                 context: context,
                 fileSet: fileSet,
-                acceptsLegacyEnvironment: !pointerExists,
                 decoder: Self.makeDecoder()
             )
         }
@@ -345,7 +371,6 @@ struct SubtitleAutosaveBackupStore: Sendable {
     private func latestSnapshotIfReadable(
         context: SubtitleAutosaveBackupContext,
         fileSet: SubtitleAutosaveBackupFileSet,
-        acceptsLegacyEnvironment: Bool,
         decoder: JSONDecoder
     ) throws -> SubtitleAutosaveBackupSnapshot? {
         guard FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
@@ -353,18 +378,24 @@ struct SubtitleAutosaveBackupStore: Sendable {
         }
 
         do {
-            let metadataData = try Data(contentsOf: fileSet.metadataURL)
+            let metadataData = try Self.readCompressed(
+                fileSet.metadataURL,
+                maximumByteCount: 16 * 1_024 * 1_024
+            )
             let metadata = try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: metadataData)
-            let srtContent = try String(contentsOf: fileSet.srtURL, encoding: .utf8)
+            let srtContent = try String(
+                decoding: Self.readCompressed(
+                    fileSet.srtURL,
+                    maximumByteCount: 16 * 1_024 * 1_024
+                ),
+                as: UTF8.self
+            )
 
-            let env: SubtitleAutosaveBackupEnvironment?
-            if FileManager.default.fileExists(atPath: fileSet.envURL.path),
-               !acceptsLegacyEnvironment {
-                let envData = try Data(contentsOf: fileSet.envURL)
-                env = try decoder.decode(SubtitleAutosaveBackupEnvironment.self, from: envData)
-            } else {
-                env = nil
-            }
+            let envData = try Self.readCompressed(
+                fileSet.envURL,
+                maximumByteCount: 32 * 1_024 * 1_024
+            )
+            let env = try decoder.decode(SubtitleAutosaveBackupEnvironment.self, from: envData)
 
             return SubtitleAutosaveBackupSnapshot(
                 context: context,
@@ -383,7 +414,7 @@ struct SubtitleAutosaveBackupStore: Sendable {
     }
 
     private func pointerURL(for context: SubtitleAutosaveBackupContext) -> URL {
-        baseDirectoryURL.appendingPathComponent("\(backupPrefix(for: context)).current.json")
+        baseDirectoryURL.appendingPathComponent("\(backupPrefix(for: context)).current.json.gz")
     }
 
     private func generationsDirectoryURL(for context: SubtitleAutosaveBackupContext) -> URL {
@@ -395,9 +426,9 @@ struct SubtitleAutosaveBackupStore: Sendable {
 
     private func generationFileSet(at directoryURL: URL) -> SubtitleAutosaveBackupFileSet {
         SubtitleAutosaveBackupFileSet(
-            srtURL: directoryURL.appendingPathComponent("backup.srt"),
-            metadataURL: directoryURL.appendingPathComponent("metadata.json"),
-            envURL: directoryURL.appendingPathComponent("environment.json")
+            srtURL: directoryURL.appendingPathComponent("backup.srt.gz"),
+            metadataURL: directoryURL.appendingPathComponent("metadata.json.gz"),
+            envURL: directoryURL.appendingPathComponent("environment.json.gz")
         )
     }
 
@@ -405,7 +436,10 @@ struct SubtitleAutosaveBackupStore: Sendable {
         for context: SubtitleAutosaveBackupContext
     ) -> SubtitleAutosaveBackupFileSet? {
         let pointerURL = pointerURL(for: context)
-        guard let pointerData = try? Data(contentsOf: pointerURL),
+        guard let pointerData = try? Self.readCompressed(
+                pointerURL,
+                maximumByteCount: 1 * 1_024 * 1_024
+              ),
               let pointer = try? Self.makeDecoder().decode(
                 SubtitleAutosaveBackupGenerationPointer.self,
                 from: pointerData
@@ -417,6 +451,22 @@ struct SubtitleAutosaveBackupStore: Sendable {
         let generationDirectoryURL = generationsDirectoryURL(for: context)
             .appendingPathComponent(pointer.generationID, isDirectory: true)
         return generationFileSet(at: generationDirectoryURL)
+    }
+
+    private static func readCompressed(
+        _ url: URL,
+        maximumByteCount: Int64
+    ) throws -> Data {
+        let outputURL = url.deletingLastPathComponent()
+            .appendingPathComponent(".autosave-read-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        _ = try TaptionGzip.decompressFile(
+            at: url,
+            to: outputURL,
+            maximumCompressedByteCount: maximumByteCount,
+            maximumOutputByteCount: maximumByteCount
+        )
+        return try Data(contentsOf: outputURL)
     }
 
     private func removeLegacyFilesIfPresent(for context: SubtitleAutosaveBackupContext) {

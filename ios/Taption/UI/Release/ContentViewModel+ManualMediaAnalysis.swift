@@ -26,11 +26,73 @@ nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
     static func shouldRun(
         candidateCount: Int,
         decodedFrameCount: Int,
-        totalFrames: Int
+        totalFrames: Int,
+        unexplainedTransitionPeakCount: Int = 0
     ) -> Bool {
-        candidateCount == 0
-            && totalFrames > 1
-            && decodedFrameCount >= Int((Double(totalFrames) * 0.95).rounded(.up))
+        guard totalFrames > 1,
+              decodedFrameCount >= Int((Double(totalFrames) * 0.95).rounded(.up)) else {
+            return false
+        }
+        return candidateCount == 0 || unexplainedTransitionPeakCount > 0
+    }
+
+    /// A partial sealed result can still leave a transition peak unexplained.
+    /// This is an evidence gate for the existing precise detector, not a second
+    /// acceptance threshold: continuous motion remains subject to the detector's
+    /// normal verification and rejection rules.
+    static func unexplainedTransitionPeakFrames(
+        detectedFrames: [Int],
+        diagnostics: [CutAnalysisTransitionDiagnostic],
+        totalFrames: Int,
+        exclusionRadius: Int = 2
+    ) -> [Int] {
+        guard totalFrames > 1 else { return [] }
+        let accepted = detectedFrames.filter { $0 > 0 && $0 < totalFrames }
+        let ordered = diagnostics.sorted { $0.frame < $1.frame }
+        guard ordered.count >= 3 else { return [] }
+
+        func score(_ diagnostic: CutAnalysisTransitionDiagnostic) -> Double {
+            max(
+                diagnostic.hard,
+                diagnostic.structural,
+                diagnostic.localChange,
+                diagnostic.persistentChange,
+                diagnostic.edgeFlowImpulseScore,
+                diagnostic.edgeFlowRegionalImpulseScore
+            )
+        }
+
+        var peaks: [Int] = []
+        for index in ordered.indices.dropFirst().dropLast() {
+            let diagnostic = ordered[index]
+            let value = score(diagnostic)
+            guard qualifiesForPreciseRecovery(
+                    hardScore: diagnostic.hard,
+                    strongestOtherScore: max(
+                        diagnostic.structural,
+                        diagnostic.localChange,
+                        diagnostic.persistentChange,
+                        diagnostic.edgeFlowImpulseScore,
+                        diagnostic.edgeFlowRegionalImpulseScore
+                    )
+                  ),
+                  value >= score(ordered[index - 1]),
+                  value >= score(ordered[index + 1]),
+                  !accepted.contains(where: {
+                      abs($0 - diagnostic.frame) <= max(0, exclusionRadius)
+                  }) else {
+                continue
+            }
+            peaks.append(min(max(1, diagnostic.frame), totalFrames - 1))
+        }
+        return Array(Set(peaks)).sorted()
+    }
+
+    static func qualifiesForPreciseRecovery(
+        hardScore: Double,
+        strongestOtherScore: Double
+    ) -> Bool {
+        hardScore >= 0.35 || strongestOtherScore >= 0.55
     }
 }
 
@@ -819,7 +881,7 @@ extension ContentViewModel {
                             )
                         }
                     }
-                    let (result, zeroCandidateDiagnostics) = try await withTaskCancellationHandler {
+                    let (result, zeroCandidateDiagnostics, diagnostics) = try await withTaskCancellationHandler {
                         let cache = try await analyzer.prepare(
                             source: source,
                             progress: publishProgress,
@@ -919,15 +981,14 @@ extension ContentViewModel {
                                 )
                             }
                         }
-                        let diagnostics = result.candidateCount == 0
-                            ? try analyzer.transitionDiagnostics(
-                                prepared: cache,
-                                cancellationToken: cancellationToken
-                            )
-                            : []
+                        let diagnostics = try analyzer.transitionDiagnostics(
+                            prepared: cache,
+                            cancellationToken: cancellationToken
+                        )
                         return (
                             result,
-                            VideoClipAnalysisZeroCandidateDiagnostics(diagnostics)
+                            VideoClipAnalysisZeroCandidateDiagnostics(diagnostics),
+                            diagnostics
                         )
                     } onCancel: {
                         cancellationToken.cancel()
@@ -987,11 +1048,18 @@ extension ContentViewModel {
                             )
                         }
                     }
+                    let unexplainedTransitionPeakFrames =
+                        VideoClipAnalysisZeroCandidateRecoveryPolicy.unexplainedTransitionPeakFrames(
+                            detectedFrames: result.detectedFrames,
+                            diagnostics: diagnostics,
+                            totalFrames: totalFrames
+                        )
                     let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
                     if VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
                         candidateCount: result.candidateCount,
                         decodedFrameCount: result.decodedFrameCount,
-                        totalFrames: result.totalFrames
+                        totalFrames: result.totalFrames,
+                        unexplainedTransitionPeakCount: unexplainedTransitionPeakFrames.count
                     ), !Task.isCancelled {
                         zeroCandidateRecovery = await VideoCutBoundaryBackgroundDetector
                             .detectPreciseClipCuts(
@@ -1000,6 +1068,7 @@ extension ContentViewModel {
                                 totalFrames: totalFrames,
                                 duration: duration,
                                 precisionStep: precisionStep,
+                                recoverySeedFrames: unexplainedTransitionPeakFrames,
                                 speechRanges: speechRanges,
                                 taskPriority: analysisPriority,
                                 onProgress: { fraction in
@@ -1102,12 +1171,16 @@ extension ContentViewModel {
                             return
                         }
                         let recoveredFrames = zeroCandidateRecovery?.frames ?? []
-                        let confirmedFrames = result.detectedFrames.isEmpty
-                            ? recoveredFrames
-                            : result.detectedFrames
+                        let confirmedFrames = Array(
+                            Set(result.detectedFrames + recoveredFrames)
+                        ).filter {
+                            $0 > 0 && $0 < totalFrames
+                        }.sorted()
                         let recoveryRoute = zeroCandidateRecovery == nil
                             ? "not_needed"
-                            : "zero_nomination_recovery"
+                            : result.detectedFrames.isEmpty
+                                ? "zero_nomination_recovery"
+                                : "unexplained_transition_peak_recovery"
                         let verifiedCandidates = confirmedFrames.map {
                             TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
                         }
@@ -1162,7 +1235,7 @@ extension ContentViewModel {
                                     "effective_route": .string(effectiveRoute),
                                     "source_revision": .string(sourceRevision),
                                     "analysis_engine": .string(
-                                        "zero_nomination_recovery"
+                                        "precise_transition_peak_recovery"
                                     ),
                                     "run_intent": .string(intent.rawValue),
                                     "source_fps": .double(fps),
@@ -1215,6 +1288,9 @@ extension ContentViewModel {
                                     zeroCandidateRecovery?.verificationResults.count ?? 0
                                 ),
                                 "candidate_recovery_route": .string(recoveryRoute),
+                                "unexplained_transition_peak_count": .int(
+                                    unexplainedTransitionPeakFrames.count
+                                ),
                                 "transition_metrics_count": .int(
                                     zeroCandidateDiagnostics.transitionMetricCount
                                 ),

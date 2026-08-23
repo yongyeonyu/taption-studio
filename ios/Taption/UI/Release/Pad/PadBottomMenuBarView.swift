@@ -55,6 +55,7 @@ struct PadBottomMenuBarView: View {
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
+    let onSubtitleStyleExport: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -440,6 +441,12 @@ struct PadBottomMenuBarView: View {
                     ? BottomMenuSavePresentation.dirtyColor()
                     : nil,
                 action: onSaveSRT
+            )
+        case .subtitleExport:
+            footerButton(
+                .subtitleExport,
+                AppUIStrings.subtitleStyleFooterExportAccessibilityTitle,
+                action: onSubtitleStyleExport
             )
         case .voice:
             footerButton(

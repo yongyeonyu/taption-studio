@@ -120,13 +120,13 @@ struct HelpScreenshotForceStateTests {
     @Test func footerExportForceStateIsInternalOnly() {
         let environment = ["AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT": "1"]
         #expect(
-            SubtitleStylePopupView.forcesFooterExportMenu(
+            SubtitleStyleFooterExportPopupView.forcesPresentation(
                 environment: environment,
                 channelEligible: true
             )
         )
         #expect(
-            !SubtitleStylePopupView.forcesFooterExportMenu(
+            !SubtitleStyleFooterExportPopupView.forcesPresentation(
                 environment: environment,
                 channelEligible: false
             )

@@ -2732,8 +2732,8 @@
 "Independently of speech VAD, finds scene changes with 1-frame precision and splits clips." = "음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.";
 "cutAnalysisSectionTitle" = "영상 컷 분석 (클립 분리)";
 "Video Cut Analysis (Clip Split)" = "영상 컷 분석 (클립 분리)";
-"cutAnalysisStartButtonTitle" = "컷분석 시작";
-"Start Cut Analysis" = "컷분석 시작";
+"cutAnalysisStartButtonTitle" = "컷 분석 시작";
+"Start Cut Analysis" = "컷 분석 시작";
 "cutAnalysisSubtitleAutoSnapOffDetail" = "컷 경계에서 자막 타이밍을 변경하지 않습니다.";
 "Subtitle timing is left untouched at cut boundaries." = "컷 경계에서 자막 타이밍을 변경하지 않습니다.";
 "cutAnalysisSubtitleAutoSnapOnDetail" = "컷 경계 근처의 자막이 자동으로 경계에 맞춰 정렬됩니다.";
