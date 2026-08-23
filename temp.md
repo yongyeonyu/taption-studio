@@ -1,3 +1,137 @@
+# Compressed temporary-storage migration
+
+- [ ] `TC9M4Q2K7P` Inventory every app-owned temporary-storage class on the
+  current simulator and physical iPad before changing formats: workspace and
+  export staging, decoded/render intermediates, audio/CAF and speech artifacts,
+  waveform caches, thumbnails, analysis/model download fragments, logs and
+  recoverable autosave generations. Attribute logical/allocated bytes, file
+  count, lifetime, access pattern and orphan retention to the exact owner so the
+  large-footprint cause is measured rather than assumed. Make every newly stored
+  temporary artifact compressed at rest: treat already compressed media/model
+  containers as compressed instead of wastefully nesting them, and use a
+  versioned lossless streaming codec for compressible raw/structured artifacts.
+  Preserve exact video frames, FPS, color/alpha, audio samples/timestamps,
+  subtitle frames, project recovery data, file protection and backup-exclusion
+  semantics. Centralize shared codec/header/checksum and atomic replacement
+  behavior in the closest existing temporary-storage owner instead of adding
+  per-feature wrappers. Compression/decompression, checksum and migration work
+  must stay off the main actor, gesture, playback and export submission hot
+  paths; keep bounded hot windows for random-access consumers and measure that
+  240Hz editing and export throughput do not regress. Migrate every existing
+  eligible file with a journaled, resumable, power/space-aware transaction:
+  write a sibling compressed candidate, fsync and checksum/decode-verify it,
+  atomically publish it, and only then remove the old file. Preserve originals
+  on cancellation, crash, corruption, insufficient space or unsupported format,
+  skip files currently in use, and support backward-compatible lazy reads plus
+  retry/cleanup on the next safe launch. Add per-storage-class round-trip,
+  legacy migration, interruption/resume, corruption rollback, low-space,
+  cancellation, concurrent reader, memory/thermal and measured before/after disk
+  regressions; report savings by owner and repeat the full inventory after
+  migration before deleting any legacy format support.
+
+# Attached fixture subtitle-sync and cut-boundary regression
+
+- [ ] `VC9M4Q2K7P` Use the exact fixture
+  `/Users/u_mo_c/Downloads/taption_test_sample_자막입힘.MP4` (current size
+  `214,359` bytes) to reproduce two regressions on the currently connected
+  physical iPad before changing source: Auto Caption cues do not match the
+  spoken audio or the burned-in reference subtitles, and the red-to-green scene
+  transition is not emitted as a cut boundary. Record the fixture checksum and
+  decoded canonical frame/FPS truth, installed app version/build/SHA, exact UI
+  actions, requested/effective speech language and learned-policy eligibility,
+  then pull the matching app-container JSONL and console logs. For subtitle
+  timing, correlate Whisper word/segment timestamps, VAD speech intervals,
+  prepublish/final cue frames, 50:50 silence splitting and exact-cut priority;
+  do not compensate with a global offset or re-enable unsupported-language
+  LoRA/DL. For the cut miss, trace decoded red/green frame features, candidate
+  scores, thresholds, candidate suppression/deduplication and final publication;
+  do not globally relax detection thresholds. Establish competing hypotheses
+  from the device evidence, fix only the proven speech/cut owners, and add this
+  exact fixture as focused frame-gold regressions before repeating both flows on
+  the same iPad. Deduplicate execution with `EN8V5Q2K7P` and `CA8M4Q2K7P` while
+  retaining this fixture-specific acceptance evidence.
+
+# Physical iPad cut-analysis launch regression
+
+- [ ] `CA8M4Q2K7P` On the freshly installed physical-iPad candidate
+  `00.01.56 (157)` at `55e7a2d7f8c9`, reproduce Cut Analysis starting from the
+  current project. The reported symptom is that the full screen changes color
+  but analysis never starts or completes. Capture the exact tap sequence,
+  current app-container and console logs, job/progress state, resource and power
+  gates, model availability, media preflight, overlay ownership and cancellation
+  state. Distinguish a blocked precondition, invisible running job, stuck modal
+  overlay and runtime failure; fix only the proven owner, then run focused
+  simulator tests and repeat the same physical-device flow with visible progress
+  and generated cut results.
+
+# Language-gated Whisper and VAD timing
+
+- [ ] `EN8V5Q2K7P` English subtitle total duration is now bounded correctly but
+  individual cue timing is substantially misaligned. Keep learned LoRA and DL
+  independently fail-closed: apply each only when a valid, release-eligible
+  artifact exists for the resolved language, and skip it completely otherwise.
+  For unsupported languages such as English, derive cue timing from Whisper
+  word/segment timestamps plus VAD speech boundaries without learned duration or
+  DL timing mutation. Preserve exact-cut final priority and the existing 50:50
+  midpoint split between adjacent subtitle boundaries when the shared silence
+  interval is eligible. Add English real-fixture timing parity and language
+  matrix regressions for Korean learned artifacts, unsupported languages,
+  Whisper/VAD boundary selection, 50:50 midpoint, exact-cut priority, save/reopen
+  and SRT/FCPXML frame parity.
+
+# Auto Caption stop clears global progress
+
+- [ ] `AC8P4Q2K7M` After Auto Caption starts, pressing Stop must synchronously
+  cancel the active caption job and remove its global progress bar, progress
+  value and status presentation before the stop callback returns. Do not hide
+  progress owned by another active operation, and prevent late worker or
+  cancellation callbacks from restoring the stopped Auto Caption progress.
+  Preserve cancellation cleanup and any already committed subtitle result, then
+  add focused start-stop, late-callback, repeated-stop and cross-operation
+  progress-ownership regressions.
+
+# Unified Auto Caption, VAD and Cut Analysis start buttons
+
+- [ ] `AB9M4Q2K7P` In Auto Caption > Auto Caption, make the lower-trailing
+  `자동 자막 시작` action use the same rendered and interaction contract as
+  `VAD 시작` and `컷 분석 시작`. First compare the three current call sites and
+  identify the exact drift in component ownership, semantic fill/foreground,
+  border/corner treatment, height, padding, hit target, disabled/loading state
+  and trailing placement; then route all three through the proven shared button
+  owner without changing their actions, progress or availability gates. The
+  current Korean catalog incorrectly renders `컷분석 시작`; correct its authored
+  source in `Language/screens/video_analysis.json` to `컷 분석 시작` and
+  regenerate the localization outputs instead of editing generated strings or
+  hard-coding Swift. Add iPad, compact, Dynamic Type, enabled/disabled/loading,
+  localization and three-button visual-contract regressions.
+
+# Unified subtitle-style, Auto Caption and Settings menu layout
+
+- [ ] `UI8S4Q2K7M` + `SG9M4Q2K7P` Make the title baseline, title-to-tab vertical
+  gap and first tab-row position identical across Subtitle Style, Auto Caption
+  and Settings. The latest observed defect is that Subtitle Style's `자막 스타일`
+  title has a different gap above its tab menu than the other two screens, so
+  first capture and compare the rendered frames and trace the exact divergent
+  owner among the outer stack spacing, title padding, tab-strip padding and any
+  conditional description placeholder. Use one existing semantic layout value
+  or shared owner for the proven gap; do not hide the mismatch with per-screen
+  negative offsets. Remove the explanatory text below `자동 자막` as previously
+  requested, preserve existing menu actions and theme behavior, and add iPad,
+  compact, Dynamic Type and title-to-first-tab geometry regressions.
+
+# Save failure blocks Home navigation
+
+- [ ] `PS8L4Q2K7M` Read the newest local physical-iPad app-container and iCloud
+  logs for candidate `00.01.56 (157)` and reproduce the reported flow where a
+  project save fails and the editor does not return Home. Correlate the save
+  request/result, error presentation, dirty-project decision, navigation intent,
+  modal/overlay ownership and callback ordering. Preserve the failed project and
+  expose the save error, but ensure the explicit Home action reaches its defined
+  failure policy instead of remaining stuck in the editor. Add focused save
+  failure, retry, discard/cancel if applicable, repeated Home, callback-visibility
+  and project-data preservation regressions, then repeat the physical flow and
+  read back the resulting logs.
+
 # Build 148 video-export thermal regression
 
 - [ ] `EN18HOT148` The matching iCloud log proves build `148`, version
@@ -105,6 +239,38 @@
   waveform sample after the real source-audio end must remain explicit zero in
   the generated black tail at every zoom level.
 
+# Finger-follow subtitle drag-and-drop
+
+- [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
+  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P` Use the exact
+  recording `/Users/u_mo_c/Downloads/ScreenRecording_08-23-2026
+  15-43-02_1.MP4` (current size `16,632,454` bytes) and the newest matching
+  iCloud Taption log to reproduce the abnormal subtitle-segment move on the
+  connected iPad. Record the fixture checksum, recording timestamps, installed
+  version/build/SHA, exact entry route and gesture, then correlate input samples,
+  coordinate spaces, grab offset, visible-slot cache generation, preview/order
+  revisions, edge auto-scroll and terminal commit. Distinguish the current
+  fixed-center legacy behavior, stale geometry/cache, gesture translation drift
+  and delayed retained-presentation publication before editing the proven owner.
+  Long-press and `<<` / `>>` chord must continue to enter one shared subtitle
+  move session, but direct dragging must adopt the clip-segment move UX: the
+  picked subtitle stays under the owner's fingertip with its original grab
+  offset, crosses visible insertion slots continuously, auto-scrolls at the
+  first/second and penultimate/last subtitle bands, reaches the first/last
+  ordered slot, and commits document/Undo/save exactly once on drop. Every input
+  frame must publish the same live order in the timeline and subtitle editor;
+  special buttons remain dark blue, the editor retains its themed move
+  background, a trackpad tap confirms without seeking, and the final playhead is
+  the moved subtitle start. Reuse the clip move session's valid gesture,
+  insertion and cached-visible-layout owners instead of duplicating them, while
+  preserving subtitle frame timing and `move -> dissolve -> I` rebasing. Keep
+  per-input work free of whole-document sorting, persistence, waveform rebuilds
+  and synchronous media seeks; prove synchronous p95 `<=4.167 ms` and physical
+  presentation p95 `<=8.333 ms` on the representative dense project. Add
+  finger-anchor, direction reversal, first/last drop, edge-scroll, cache-refresh,
+  single-release commit, no-op/cancel and clip/subtitle UX-parity regressions,
+  then repeat the owner-finger flow and read back the same-session iPad logs.
+
 # Build 154 editor interaction physical gate
 
 - [ ] `CR8M4Q2K7N`, `MV19K2Q7R4` Source and simulator work is complete. On the
@@ -120,16 +286,6 @@
   transition handle remains a separate dissolve-properties action and that
   video, waveform and captions stay synchronized.
 - [ ] `SE8M3Q7K2R` Open the subtitle-style footer export popup and verify exactly
-  SRT, transparent subtitle-only MOV and subtitle-plus-video outputs. Confirm
+  transparent subtitle-only MOV and subtitle-plus-video outputs. Confirm
   outside-tap dismissal, current-style save/apply before export, localized copy,
-  progress/cancel/error behavior and the three resulting files.
-- [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
-  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M` Verify long-press and `<<` / `>>`
-  chord enter the same subtitle reorder session; first/last ordered slots are
-  reachable; special buttons use dark blue and the subtitle editor uses its
-  themed move background; every button step is visible in the editor; release,
-  one trackpad tap, and a repeated chord each commit once and exit; the tap does
-  not seek; the final playhead/highlight is the moved subtitle start; and
-  `move -> dissolve -> I` preserves the exact rebased subtitle timing. Correlate
-  preview, terminal, document and retained-presentation revisions in the device
-  log.
+  progress/cancel/error behavior and both resulting files.
