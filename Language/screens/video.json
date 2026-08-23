@@ -3,19 +3,6 @@
   "screen": "video",
   "entries": [
     {
-      "variable": "autoCaptionMenuPopupSubtitle",
-      "source": "Run captions, speech, cut, and speaker analysis in one place.",
-      "eng": "Run captions, speech, cut, and speaker analysis in one place.",
-      "kor": "자막, 음성, 컷, 화자 분석을 한곳에서 실행합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "closeVideoButtonTitle",
       "source": "Close Video",
       "eng": "Close Video",

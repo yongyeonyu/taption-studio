@@ -311,7 +311,6 @@ struct EditorCanvasView: View {
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
-    let onExportSubtitleSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).
@@ -332,6 +331,11 @@ struct EditorCanvasView: View {
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
+    let onSaveAndExportSubtitleStyle: (
+        SubtitleStyleFooterExportDestination,
+        SubtitleStyleSettings,
+        EditorInterfaceSettings.SubtitleSaveFormat
+    ) -> Void
     let onLoadSubtitleStyleUserSettings: () -> SubtitleStyleSettings
     let onSaveSubtitleStyleUserSettings: (SubtitleStyleSettings) -> Void
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void

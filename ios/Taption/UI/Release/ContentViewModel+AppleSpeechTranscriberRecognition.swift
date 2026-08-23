@@ -55,9 +55,9 @@ extension ContentViewModel {
             ? "combined_explicit_stage"
             : (cutAnalysisRequested ? "automatic_concurrent" : "not_requested")
         let sourceRevision = metadataRequestID.uuidString
-        ContinuedAnalysisTaskCoordinator.shared.begin(
-            components: shouldRunConcurrentCutAnalysis
-                ? [.autoCaption, .vad, .videoCutAnalysis]
+        beginAutoCaptionContinuedAnalysis(
+            components: combinedMenuOwnsSequence
+                ? [.autoCaption]
                 : [.autoCaption, .vad]
         )
         let concurrentCutAnalysisActive = shouldRunConcurrentCutAnalysis
@@ -67,12 +67,6 @@ extension ContentViewModel {
                 precisionStepOverride: powerAuthorization.effectiveCutPrecisionStep,
                 powerRoute: powerAuthorization.route
             )
-        if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
-            ContinuedAnalysisTaskCoordinator.shared.finish(
-                .videoCutAnalysis,
-                success: false
-            )
-        }
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
         if combinedMenuOwnsSequence {
@@ -121,7 +115,7 @@ extension ContentViewModel {
             requestedDL: requestedUsesDL
         )
         let usesLoRA = learnedPolicy.effectiveLoRA
-        let usesDL = requestedUsesDL
+        let usesDL = learnedPolicy.effectiveDL
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -168,8 +162,8 @@ extension ContentViewModel {
             "cut_analysis_lifecycle": .string(cutAnalysisLifecycle),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
-            "auto_caption_uses_lora": .bool(requestedUsesLoRA),
-            "auto_caption_uses_dl": .bool(requestedUsesDL),
+            "auto_caption_uses_lora": .bool(usesLoRA),
+            "auto_caption_uses_dl": .bool(usesDL),
             "auto_caption_lora_requested": .bool(requestedUsesLoRA),
             "auto_caption_lora_effective": .bool(usesLoRA),
             "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
@@ -178,7 +172,9 @@ extension ContentViewModel {
             "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
             "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
             "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+            "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
             "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+            "auto_caption_word_vad_refinement": .bool(true),
             "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
             "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
             "status": .string("started")
@@ -238,7 +234,6 @@ extension ContentViewModel {
         // leave retained window state behind.
         let probeJobID = UUID()
         defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
-        var vadLaneFinished = false
 
         do {
             guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
@@ -263,7 +258,7 @@ extension ContentViewModel {
                     vad: .running
                 )
             )
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: 0.12
             )
@@ -303,7 +298,7 @@ extension ContentViewModel {
                 progressFraction: 0.2,
                 detailText: "Apple Speech transcribing"
             )
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: 0.2
             )
@@ -327,17 +322,17 @@ extension ContentViewModel {
                 framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
                 jobID: probeJobID,
                 usesLanguagePackagingPolicy: usesLoRA,
-                usesTimingRefinement: usesDL,
+                usesLearnedDLTiming: usesDL,
+                usesWordVADRefinement: true,
                 packagesWhenTimingPolicyDisabled: true
             )
             let vadPlan = await vadTask.value
             try checkWhisperRecognitionRequest(requestID)
-            ContinuedAnalysisTaskCoordinator.shared.finish(
+            finishAutoCaptionContinuedAnalysisComponent(
                 .vad,
                 success: vadPlan.runtimeStatus == "complete"
                     || vadPlan.runtimeStatus == "empty"
             )
-            vadLaneFinished = true
             let packet = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,
                 duration: duration,
@@ -349,7 +344,11 @@ extension ContentViewModel {
                 usesDL: usesDL,
                 vadSpeechRanges: vadPlan.speechRanges,
                 vadAnalysisStatus: vadPlan.runtimeStatus,
-                vadProvenance: vadPlan.provenance
+                vadProvenance: vadPlan.provenance,
+                subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                    learnedPolicy,
+                    usesWordVADRefinement: true
+                )
             )
             await applyWhisperProgressiveSnapshotPreparingOffMain(
                 packet,
@@ -430,6 +429,11 @@ extension ContentViewModel {
                 "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
                 "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
                 "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+                "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
+                "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+                "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
+                "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
+                "auto_caption_word_vad_refinement": .bool(true),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
@@ -445,18 +449,17 @@ extension ContentViewModel {
                 "apple_speechtranscriber_recognition_completed",
                 fields: fields
             )
-            ContinuedAnalysisTaskCoordinator.shared.finish(
+            finishAutoCaptionContinuedAnalysisComponent(
                 .autoCaption,
                 success: true
             )
+            autoCaptionContinuedAnalysisLease = nil
             promoteAutoCaptionResultToSourceSubtitleDomainIfPossible(
                 reason: "apple_speechtranscriber_auto_caption_completed"
             )
         } catch is CancellationError {
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
-            if !vadLaneFinished {
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
-            }
+            finishAutoCaptionContinuedAnalysis(success: false)
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_cancelled"
             )
@@ -477,15 +480,9 @@ extension ContentViewModel {
                     "status": .string("cancelled")
                 ]
             )
-            ContinuedAnalysisTaskCoordinator.shared.finish(
-                .autoCaption,
-                success: false
-            )
         } catch {
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
-            if !vadLaneFinished {
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
-            }
+            finishAutoCaptionContinuedAnalysis(success: false)
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
                 reason: "apple_speechtranscriber_failed"
             )
@@ -511,10 +508,6 @@ extension ContentViewModel {
                     "status": .string("failed")
                 ]
             )
-            ContinuedAnalysisTaskCoordinator.shared.finish(
-                .autoCaption,
-                success: false
-            )
         }
     }
 
@@ -527,7 +520,8 @@ extension ContentViewModel {
         usesDL: Bool = true,
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadAnalysisStatus: String = "unknown",
-        vadProvenance: SpeechAnalysisProvenance? = nil
+        vadProvenance: SpeechAnalysisProvenance? = nil,
+        subtitlePolicyProvenance: SpeechAnalysisProvenance? = nil
     ) -> WhisperRecognitionProgressiveSnapshotPacket {
         let jobID = UUID()
         let windowID = UUID()
@@ -590,7 +584,8 @@ extension ContentViewModel {
                     languageTag: resolvedLocaleIdentifier,
                     sourceFPS: timelineFramesPerSecond
                 ),
-                vadProvenance
+                vadProvenance,
+                subtitlePolicyProvenance
             ].compactMap { $0 },
             audioPreprocessingMetrics: audioPreprocessingMetrics
         )

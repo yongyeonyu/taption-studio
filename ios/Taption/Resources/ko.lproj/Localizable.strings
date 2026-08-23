@@ -394,8 +394,8 @@
 "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow." = "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를, 효과 탭에서 테두리와 그림자를 설정합니다.";
 "help-style-export-slide-3.description" = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다.";
-"help-style-export-slide-4.description" = "현재 자막 스타일을 저장·적용한 뒤 하단 내보내기 버튼에서 자막 출력(SRT), 투명 배경 자막 출력(MOV), 자막 + 영상 출력을 선택합니다. 영상 출력은 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다.";
-"After saving and applying the current subtitle style, use the footer export button to choose Subtitle Output (SRT), transparent Subtitle Output (MOV), or Subtitle + Video Output. Video exports stop without creating a file when hardware encoding is unavailable." = "현재 자막 스타일을 저장·적용한 뒤 하단 내보내기 버튼에서 자막 출력(SRT), 투명 배경 자막 출력(MOV), 자막 + 영상 출력을 선택합니다. 영상 출력은 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다.";
+"help-style-export-slide-4.description" = "현재 자막 스타일을 저장·적용한 뒤 하단 저장 버튼과 한 쌍인 내보내기 버튼에서 투명 MOV인 자막영상 출력 또는 자막을 입힌 전체 영상인 모든영상 출력을 선택합니다. 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다.";
+"After saving and applying the current subtitle style, use the paired footer export button to choose Subtitle Video Export for a transparent MOV or All Video Export for the full video with subtitles. Video exports stop without creating a file when hardware encoding is unavailable." = "현재 자막 스타일을 저장·적용한 뒤 하단 저장 버튼과 한 쌍인 내보내기 버튼에서 투명 MOV인 자막영상 출력 또는 자막을 입힌 전체 영상인 모든영상 출력을 선택합니다. 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다.";
 "help-style-export-slide-5.description" = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다.";
 "help-style-export.summary" = "자막과 화자 아바타를 꾸민 뒤 결과물을 내보냅니다. 파일 › Taption Studio › Avatars에는 Templates와 BuiltIn 시트가 있습니다. 유효한 1800 × 1800 Talking PNG를 넣으면 파일명으로 아바타가 등록되고, 같은 파일명의 Expression PNG를 넣으면 표정이 추가됩니다. Expression을 삭제해도 표정 없이 등록이 유지되며, Talking을 삭제하면 등록이 해제됩니다.";
@@ -859,6 +859,15 @@
 "Final Cut Pro export is unavailable in the current product surface." = "현재 버전에서는 Final Cut Pro 내보내기를 사용할 수 없습니다.";
 "localProjectSaveFailed" = "프로젝트 저장에 실패했습니다: {value1}";
 "Project save failed: {value1}" = "프로젝트 저장에 실패했습니다: {value1}";
+"editorExitSaveFailureTitle" = "프로젝트 저장 실패";
+"Project Save Failed" = "프로젝트 저장 실패";
+"editorExitSaveFailureMessageTemplate" = "프로젝트를 저장하지 못했습니다. {reason}";
+"The project could not be saved. {reason}" = "프로젝트를 저장하지 못했습니다. {reason}";
+"editorExitSaveFailureRetryTitle" = "다시 시도";
+"Try Again" = "다시 시도";
+"editorExitSaveFailureHomeWithoutSaveTitle" = "저장하지 않고 홈";
+"Home Without Saving" = "저장하지 않고 홈";
+"editorExitSaveFailureCancelTitle" = "취소";
 "localProjectSavedMessage" = "프로젝트를 저장했습니다: {value1}";
 "Project saved: {value1}" = "프로젝트를 저장했습니다: {value1}";
 "localProjectSavingMessage" = "프로젝트 저장 중...";
@@ -1520,15 +1529,11 @@
 "subtitleStyleCancelTitle" = "취소";
 "subtitleStyleEffectTabTitle" = "효과";
 "Effect" = "효과";
-"subtitleStyleExportTabTitle" = "출력";
-"subtitleStyleFooterExportAccessibilityTitle" = "자막 스타일 내보내기";
-"Export subtitle style" = "자막 스타일 내보내기";
-"subtitleStyleExportSRTTitle" = "자막 출력 (SRT)";
-"Subtitle Output (SRT)" = "자막 출력 (SRT)";
-"subtitleStyleExportTransparentMOVTitle" = "자막 출력 (MOV)";
-"Subtitle Output (MOV)" = "자막 출력 (MOV)";
-"subtitleStyleExportVideoTitle" = "자막 + 영상 출력";
-"Subtitle + Video Output" = "자막 + 영상 출력";
+"subtitleStyleFooterExportAccessibilityTitle" = "영상 출력";
+"Video Export" = "영상 출력";
+"subtitleStyleExportTransparentMOVTitle" = "자막영상 출력";
+"subtitleStyleExportVideoTitle" = "모든영상 출력";
+"All Video Export" = "모든영상 출력";
 "subtitleStyleFontAddTitle" = "추가";
 "Add" = "추가";
 "subtitleStyleFontImportFailedTemplate" = "글꼴 가져오기 실패: {reason}";
@@ -2378,8 +2383,6 @@
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 
 /* Screen: video */
-"autoCaptionMenuPopupSubtitle" = "자막, 음성, 컷, 화자 분석을 한곳에서 실행합니다.";
-"Run captions, speech, cut, and speaker analysis in one place." = "자막, 음성, 컷, 화자 분석을 한곳에서 실행합니다.";
 "closeVideoButtonTitle" = "영상 닫기";
 "Close Video" = "영상 닫기";
 "defaultVideoName" = "Sample Video.mp4";
@@ -2628,6 +2631,12 @@
 "Video loaded." = "영상을 불러왔습니다.";
 
 /* Screen: video_analysis */
+"clipAnalysisNoCutsFoundMessage" = "컷 분석에서 컷을 찾지 못했습니다.";
+"Clip Analysis found no cuts." = "컷 분석에서 컷을 찾지 못했습니다.";
+"clipAnalysisCutsFoundTemplate" = "컷 분석에서 컷 {count}개를 찾았습니다.";
+"Clip Analysis found {count} cuts." = "컷 분석에서 컷 {count}개를 찾았습니다.";
+"clipAnalysisFailedTemplate" = "컷 분석에 실패했습니다: {reason}";
+"Clip Analysis failed: {reason}" = "컷 분석에 실패했습니다: {reason}";
 "appleSpeechAssetsInstallationIncompleteError" = "Apple Speech 리소스 설치가 완료되지 않았습니다({value1}).";
 "Apple Speech asset installation did not complete ({value1})." = "Apple Speech 리소스 설치가 완료되지 않았습니다({value1}).";
 "appleSpeechAssetsPreparationError" = "Apple Speech 리소스를 준비할 수 없습니다.";

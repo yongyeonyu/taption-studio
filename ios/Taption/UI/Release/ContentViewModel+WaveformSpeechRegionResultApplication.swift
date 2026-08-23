@@ -17,12 +17,13 @@ extension ContentViewModel {
             let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
                 || waveformSpeechRegionSession.deferredStartTask != nil
                 || waveformSpeechRegionCombinedLoadTask != nil
+                || waveformSpeechRegionSession.continuedAnalysisLease != nil
             waveformSpeechRegionCombinedLoadTask?.cancel()
             waveformSpeechRegionCombinedLoadTask = nil
             waveformSpeechRegionSession.cancel(resetRequestID: true)
             resetWaveformSpeechRegionDisplayProgress()
             if hadSpeechRegionWork {
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                finishWaveformVADContinuedAnalysis(success: false)
             }
             cancelWhisperRecognitionForProjectTransition(
                 reason: reason,
@@ -59,7 +60,7 @@ extension ContentViewModel {
                         "status": .string("cancelled")
                     ]
                 )
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                finishWaveformVADContinuedAnalysis(success: false)
                 return
             }
             if let failureCategory = result.extraction.failureDescription {
@@ -81,7 +82,7 @@ extension ContentViewModel {
                         "status": .string("failed")
                     ]
                 )
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                finishWaveformVADContinuedAnalysis(success: false)
                 return
             }
 
@@ -130,7 +131,7 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("waveform_speech_region_loaded", fields: fields)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
+            finishWaveformVADContinuedAnalysis(success: true)
         }
 
         func applyCombinedWaveformSpeechRegionLoadResult(

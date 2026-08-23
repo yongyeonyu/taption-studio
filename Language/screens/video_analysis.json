@@ -3,6 +3,45 @@
   "screen": "video_analysis",
   "entries": [
     {
+      "variable": "clipAnalysisNoCutsFoundMessage",
+      "source": "Clip Analysis found no cuts.",
+      "eng": "Clip Analysis found no cuts.",
+      "kor": "컷 분석에서 컷을 찾지 못했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipAnalysisCutsFoundTemplate",
+      "source": "Clip Analysis found {count} cuts.",
+      "eng": "Clip Analysis found {count} cuts.",
+      "kor": "컷 분석에서 컷 {count}개를 찾았습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipAnalysisFailedTemplate",
+      "source": "Clip Analysis failed: {reason}",
+      "eng": "Clip Analysis failed: {reason}",
+      "kor": "컷 분석에 실패했습니다: {reason}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "appleSpeechAssetsInstallationIncompleteError",
       "source": "Apple Speech asset installation did not complete ({value1}).",
       "eng": "Apple Speech asset installation did not complete ({value1}).",

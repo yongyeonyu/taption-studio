@@ -52,41 +52,57 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(saveIndex < exportIndex)
     }
 
-    @Test func footerExportMenuHasExactlyTheThreeApprovedDestinations() throws {
+    @Test func footerExportMenuHasExactlyTheTwoApprovedDestinations() throws {
         let source = try sourceFile(
             "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
         )
         #expect(SubtitleStyleFooterExportDestination.allCases == [
-            .srt,
             .transparentMOV,
             .videoWithSubtitles
         ])
-        #expect(source.contains("AppUIStrings.subtitleStyleExportSRTTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
         #expect(source.contains("onSaveAndExport(destination, snapshot, saveFormat)"))
+        #expect(source.contains("ProjectMenuPopupPlacement.cardWidth"))
+        #expect(source.contains("ProjectMenuPopupPlacement.leadingInset"))
+        #expect(source.contains("ProjectMenuPopupPlacement.bottomInset"))
+        #expect(source.contains("STTPopupCommandButton("))
     }
 
-    @Test func footerExportAppliesCurrentDraftBeforeRoutingDirectSRT() throws {
-        let source = try sourceFile(
-            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+    @Test func footerExportRoutesThroughTheSaveCompletionTransaction() throws {
+        let contentView = try sourceFile("Taption/ContentView.swift")
+        let exportClosure = try sourceSlice(
+            contentView,
+            from: "onSaveAndExportSubtitleStyle: { destination",
+            to: "onLoadSubtitleStyleUserSettings:"
         )
-        let start = try #require(source.range(of: "onSaveAndExport: { destination"))
-        let tail = source[start.lowerBound...]
-        let end = try #require(tail.range(of: "\n                    onChange:"))
-        let closure = String(tail[..<end.lowerBound])
         let formatIndex = try #require(
-            closure.range(of: "onApplyEditorInterfaceSettings(")?.lowerBound
+            exportClosure.range(of: "model.applyEditorInterfaceSettings(")?.lowerBound
         )
-        let styleIndex = try #require(
-            closure.range(of: "onApplySubtitleStyle(settings)")?.lowerBound
+        let transactionIndex = try #require(
+            exportClosure.range(of: "model.requestSubtitleStyleFooterExport(")?.lowerBound
         )
-        let exportIndex = try #require(
-            closure.range(of: "onExportSubtitleSRT()")?.lowerBound
+        #expect(formatIndex < transactionIndex)
+
+        let modelSource = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+ExportVideo.swift"
         )
-        #expect(formatIndex < styleIndex)
-        #expect(styleIndex < exportIndex)
-        #expect(!closure.contains("onSaveSRT()"))
+        let transaction = try sourceSlice(
+            modelSource,
+            from: "func requestSubtitleStyleFooterExport(",
+            to: "func requestVideoWithSubtitlesExport("
+        )
+        let saveIndex = try #require(
+            transaction.range(of: "await self.saveCurrentProjectAsFCPXMLForSaveAction(")?.lowerBound
+        )
+        let transparentIndex = try #require(
+            transaction.range(of: "self.requestSubtitleVideoExport(")?.lowerBound
+        )
+        let burnedIndex = try #require(
+            transaction.range(of: "self.requestVideoWithSubtitlesExport(")?.lowerBound
+        )
+        #expect(saveIndex < transparentIndex)
+        #expect(saveIndex < burnedIndex)
     }
 
     @Test func koreanCatalogCarriesTheRepairedFooterLabels() throws {
@@ -123,6 +139,16 @@ struct SubtitleStyleFooterButtonContractTests {
             contentsOf: repositoryIOSRoot().appendingPathComponent(relativePath),
             encoding: .utf8
         )
+    }
+
+    private func sourceSlice(
+        _ source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
     }
 
     private func repoFile(_ relativePath: String) throws -> String {

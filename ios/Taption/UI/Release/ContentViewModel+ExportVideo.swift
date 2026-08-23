@@ -304,6 +304,86 @@ extension ContentViewModel {
         }
     }
 
+    func requestSubtitleStyleFooterExport(
+        destination: SubtitleStyleFooterExportDestination,
+        styleSettings: SubtitleStyleSettings
+    ) {
+        guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
+        guard isVideoLoaded else {
+            statusMessage = destination == .videoWithSubtitles
+                ? AppUIStrings.videoWithSubtitlesExportNoVideoMessage
+                : AppUIStrings.subtitleVideoExportUnavailableMessage
+            return
+        }
+        let normalizedSettings = styleSettings.normalized
+        applySubtitleStyleSettings(normalizedSettings)
+        if let activeSaveTask = explicitProjectSaveTask {
+            subtitleStyleFooterExportWaitTask?.cancel()
+            logAutomation(
+                "subtitle_style_footer_export_requested",
+                fields: [
+                    "destination": .string(destination.rawValue),
+                    "reason": .string("project_save_already_in_progress"),
+                    "status": .string("queued")
+                ]
+            )
+            subtitleStyleFooterExportWaitTask = Task { @MainActor [weak self] in
+                await activeSaveTask.value
+                guard let self, !Task.isCancelled else { return }
+                self.subtitleStyleFooterExportWaitTask = nil
+                self.requestSubtitleStyleFooterExport(
+                    destination: destination,
+                    styleSettings: normalizedSettings
+                )
+            }
+            return
+        }
+
+        statusMessage = AppUIStrings.localProjectSavingMessage
+        refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
+        logAutomation(
+            "subtitle_style_footer_export_requested",
+            fields: [
+                "destination": .string(destination.rawValue),
+                "status": .string("waiting_for_project_save")
+            ]
+        )
+        explicitProjectSaveTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let saved = await self.saveCurrentProjectAsFCPXMLForSaveAction(
+                reason: "subtitle_style_footer_export"
+            )
+            self.explicitProjectSaveTask = nil
+            guard !Task.isCancelled, saved else {
+                self.logAutomation(
+                    "subtitle_style_footer_export_save_completed",
+                    fields: [
+                        "destination": .string(destination.rawValue),
+                        "status": .string(Task.isCancelled ? "cancelled" : "failed")
+                    ]
+                )
+                return
+            }
+            self.logAutomation(
+                "subtitle_style_footer_export_save_completed",
+                fields: [
+                    "destination": .string(destination.rawValue),
+                    "status": .string("ok")
+                ]
+            )
+            switch destination {
+            case .transparentMOV:
+                self.requestSubtitleVideoExport(
+                    styleSettings: normalizedSettings,
+                    widthMode: .matchLoadedVideo,
+                    customWidth: nil
+                )
+            case .videoWithSubtitles:
+                self.requestVideoWithSubtitlesExport(styleSettings: normalizedSettings)
+            }
+        }
+    }
+
     func requestVideoWithSubtitlesExport(styleSettings: SubtitleStyleSettings) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         guard featureAccessSnapshot.videoWithSubtitlesExport.isVisible else {

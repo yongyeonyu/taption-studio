@@ -15,8 +15,8 @@ public struct LanguagePolicyManifest: Decodable, Equatable, Sendable {
 }
 
 public struct LanguagePolicyProfilePair: Decodable, Equatable, Sendable {
-    public let loraPolicyID: String
-    public let dlPolicyID: String
+    public let loraPolicyID: String?
+    public let dlPolicyID: String?
 
     enum CodingKeys: String, CodingKey {
         case loraPolicyID = "lora_policy_id"
@@ -351,8 +351,10 @@ public struct ResolvedLanguageSubtitlePolicy: Equatable, Sendable {
     public let dlPolicyID: String?
     public let languageSpecificLoRAEnabled: Bool
     public let languageSpecificDLEnabled: Bool
-    public let learningBatchReady: Bool
-    public let releaseEligible: Bool
+    public let loraLearningBatchReady: Bool
+    public let dlLearningBatchReady: Bool
+    public let loraReleaseEligible: Bool
+    public let dlReleaseEligible: Bool
     public let packaging: LanguagePackagingPolicy
     /// Present only when the resolved language has a shipped DL timing
     /// payload. Generic fallback remains explicit instead of masquerading as
@@ -367,6 +369,14 @@ public struct ResolvedLanguageSubtitlePolicy: Equatable, Sendable {
     public let timingPriority: LanguageTimingPriorityPolicy
     public let boundaryLexicon: LanguageBoundaryLexicon?
     public let symbolPolicy: SubtitleSymbolPolicy
+
+    public var learningBatchReady: Bool {
+        loraLearningBatchReady && dlLearningBatchReady
+    }
+
+    public var releaseEligible: Bool {
+        loraReleaseEligible && dlReleaseEligible
+    }
 }
 
 public enum LanguagePolicyBundleError: Error, Equatable, Sendable {
@@ -468,18 +478,37 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
         var loraProfiles: [String: LanguageLoRAPolicy] = [:]
         var dlProfiles: [String: LanguageDLPolicy] = [:]
         for (language, pair) in registry.languageProfiles {
-            let lora = try decoder.decode(LanguageLoRAPolicy.self, from: profileData(pair.loraPolicyID))
-            let dl = try decoder.decode(LanguageDLPolicy.self, from: profileData(pair.dlPolicyID))
-            guard lora.profileID == pair.loraPolicyID, dl.profileID == pair.dlPolicyID else {
-                throw LanguagePolicyBundleError.profileIDMismatch(language)
+            guard pair.loraPolicyID != nil || pair.dlPolicyID != nil else {
+                throw LanguagePolicyBundleError.invalidContract("empty_profile_pair_\(language)")
             }
-            guard lora.language == language, dl.language == language,
-                  lora.policyVersion == manifest.policyVersion,
-                  dl.policyVersion == manifest.policyVersion else {
-                throw LanguagePolicyBundleError.versionMismatch(language)
+            if let loraPolicyID = pair.loraPolicyID {
+                let lora = try decoder.decode(
+                    LanguageLoRAPolicy.self,
+                    from: profileData(loraPolicyID)
+                )
+                guard lora.profileID == loraPolicyID else {
+                    throw LanguagePolicyBundleError.profileIDMismatch(language)
+                }
+                guard lora.language == language,
+                      lora.policyVersion == manifest.policyVersion else {
+                    throw LanguagePolicyBundleError.versionMismatch(language)
+                }
+                loraProfiles[loraPolicyID] = lora
             }
-            loraProfiles[pair.loraPolicyID] = lora
-            dlProfiles[pair.dlPolicyID] = dl
+            if let dlPolicyID = pair.dlPolicyID {
+                let dl = try decoder.decode(
+                    LanguageDLPolicy.self,
+                    from: profileData(dlPolicyID)
+                )
+                guard dl.profileID == dlPolicyID else {
+                    throw LanguagePolicyBundleError.profileIDMismatch(language)
+                }
+                guard dl.language == language,
+                      dl.policyVersion == manifest.policyVersion else {
+                    throw LanguagePolicyBundleError.versionMismatch(language)
+                }
+                dlProfiles[dlPolicyID] = dl
+            }
         }
 
         let bundle = LanguagePolicyBundle(
@@ -509,29 +538,34 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
     public func resolve(languageTag: String?) -> ResolvedLanguageSubtitlePolicy {
         let requested = languageTag ?? ""
         if let language = normalizedLanguageKey(languageTag),
-           let pair = registry.languageProfiles[language],
-           let lora = loraProfiles[pair.loraPolicyID],
-           let dl = dlProfiles[pair.dlPolicyID] {
+           let pair = registry.languageProfiles[language] {
+            let lora = pair.loraPolicyID.flatMap { loraProfiles[$0] }
+            let dl = pair.dlPolicyID.flatMap { dlProfiles[$0] }
+            let profileIDs = [lora?.profileID, dl?.profileID].compactMap { $0 }
             return ResolvedLanguageSubtitlePolicy(
                 requestedLanguage: requested,
                 resolvedLanguage: language,
-                profileID: "\(lora.profileID)+\(dl.profileID)",
-                loraPolicyID: lora.profileID,
-                dlPolicyID: dl.profileID,
-                languageSpecificLoRAEnabled: true,
-                languageSpecificDLEnabled: true,
-                learningBatchReady: lora.learningBatchReady && dl.learningBatchReady,
-                releaseEligible: lora.releaseEligible && dl.releaseEligible,
-                packaging: lora.packaging,
-                dlTiming: dl.timing,
-                dlAllowedAdjustments: dl.allowedAdjustments,
-                selection: dl.selection,
-                lineBreak: lora.lineBreak,
-                split: lora.split,
-                merge: lora.merge,
-                gapBridge: dl.gapBridge,
-                timingPriority: dl.timingPriority,
-                boundaryLexicon: lora.boundaryLexicon,
+                profileID: profileIDs.isEmpty
+                    ? generic.profileID
+                    : profileIDs.joined(separator: "+"),
+                loraPolicyID: lora?.profileID,
+                dlPolicyID: dl?.profileID,
+                languageSpecificLoRAEnabled: lora != nil,
+                languageSpecificDLEnabled: dl != nil,
+                loraLearningBatchReady: lora?.learningBatchReady ?? false,
+                dlLearningBatchReady: dl?.learningBatchReady ?? false,
+                loraReleaseEligible: lora?.releaseEligible ?? false,
+                dlReleaseEligible: dl?.releaseEligible ?? false,
+                packaging: lora?.packaging ?? generic.packaging,
+                dlTiming: dl?.timing,
+                dlAllowedAdjustments: dl?.allowedAdjustments ?? [],
+                selection: dl?.selection ?? generic.selection,
+                lineBreak: lora?.lineBreak ?? generic.lineBreak,
+                split: lora?.split ?? generic.split,
+                merge: lora?.merge ?? generic.merge,
+                gapBridge: dl?.gapBridge ?? generic.gapBridge,
+                timingPriority: dl?.timingPriority ?? generic.timingPriority,
+                boundaryLexicon: lora?.boundaryLexicon,
                 symbolPolicy: symbol
             )
         }
@@ -543,8 +577,10 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
             dlPolicyID: nil,
             languageSpecificLoRAEnabled: false,
             languageSpecificDLEnabled: false,
-            learningBatchReady: true,
-            releaseEligible: true,
+            loraLearningBatchReady: false,
+            dlLearningBatchReady: false,
+            loraReleaseEligible: false,
+            dlReleaseEligible: false,
             packaging: generic.packaging,
             dlTiming: nil,
             dlAllowedAdjustments: [],

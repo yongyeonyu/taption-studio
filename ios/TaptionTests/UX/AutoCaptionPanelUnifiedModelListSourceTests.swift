@@ -83,6 +83,28 @@ struct AutoCaptionPanelUnifiedModelListSourceTests {
         #expect(!execution.contains("modelRepository:"))
     }
 
+    @Test func autoCaptionAndSettingsFollowSubtitleStyleTitleThenTabsHierarchy() throws {
+        let autoCaption = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
+        let settings = try sourceFile(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        )
+        let subtitleStyle = try sourceFile("Taption/UI/Release/SubtitleStylePanelView.swift")
+
+        let autoTitle = try #require(autoCaption.range(of: "header\n                    tabBar"))
+        let autoScroll = try #require(autoCaption.range(of: "ScrollView(.vertical"))
+        #expect(autoTitle.lowerBound < autoScroll.lowerBound)
+        #expect(!autoCaption.contains("autoCaptionMenuDescription"))
+
+        let settingsTitle = try #require(settings.range(of: "header\n\n                    CompactPopupSegmentedControl"))
+        let settingsScroll = try #require(settings.range(of: "ScrollView {"))
+        #expect(settingsTitle.lowerBound < settingsScroll.lowerBound)
+        #expect(!settings.contains(".frame(height: Metrics.headerHeight"))
+
+        let styleTitle = try #require(subtitleStyle.range(of: "header\n                styleTabs"))
+        let styleContent = try #require(subtitleStyle.range(of: "tabContentContainer("))
+        #expect(styleTitle.lowerBound < styleContent.lowerBound)
+    }
+
     // MARK: - Helpers
 
     /// Code only. Comments naming a removed string must not satisfy — or

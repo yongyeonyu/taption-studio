@@ -2526,7 +2526,7 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
         guard usesLoRA,
               let policy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
               policy.languageSpecificLoRAEnabled,
-              policy.releaseEligible,
+              policy.loraReleaseEligible,
               policy.loraPolicyID != nil else {
             return .genericInitial
         }
@@ -2582,7 +2582,7 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
     static func forLanguageTag(_ languageTag: String?) -> SubtitleDLTimingProfile? {
         guard let resolved = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
               resolved.languageSpecificDLEnabled,
-              resolved.releaseEligible,
+              resolved.dlReleaseEligible,
               let profileID = resolved.dlPolicyID,
               let timing = resolved.dlTiming,
               let gapBridgeDirection = SubtitleDLGapBridgeDirection(
@@ -2645,9 +2645,9 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
         }
 
         let loraAvailable = policy.languageSpecificLoRAEnabled
-            && policy.releaseEligible
+            && policy.loraReleaseEligible
             && policy.loraPolicyID != nil
-        let dlProfile = policy.languageSpecificDLEnabled && policy.releaseEligible
+        let dlProfile = policy.languageSpecificDLEnabled && policy.dlReleaseEligible
             ? SubtitleDLTimingProfile.forLanguageTag(languageTag)
             : nil
         let effectiveLoRA = requestedLoRA && loraAvailable
@@ -2661,16 +2661,18 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
             effectiveDL: effectiveDL,
             loraStatus: Self.status(
                 requested: requestedLoRA,
+                configured: policy.loraPolicyID != nil,
                 available: loraAvailable,
-                releaseEligible: policy.releaseEligible
+                releaseEligible: policy.loraReleaseEligible
             ),
             dlStatus: Self.status(
                 requested: requestedDL,
+                configured: policy.dlPolicyID != nil,
                 available: dlProfile != nil,
-                releaseEligible: policy.releaseEligible
+                releaseEligible: policy.dlReleaseEligible
             ),
-            loraProfileID: effectiveLoRA ? policy.loraPolicyID : nil,
-            dlProfileID: effectiveDL ? dlProfile?.profileID : nil
+            loraProfileID: policy.loraPolicyID,
+            dlProfileID: policy.dlPolicyID
         )
     }
 
@@ -2687,10 +2689,12 @@ nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
 
     private static func status(
         requested: Bool,
+        configured: Bool,
         available: Bool,
         releaseEligible: Bool
     ) -> String {
         guard requested else { return "not_requested" }
+        guard configured else { return "no_learned_profile" }
         guard releaseEligible else { return "not_release_eligible" }
         return available ? "applied" : "no_learned_profile"
     }

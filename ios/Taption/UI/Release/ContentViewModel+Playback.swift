@@ -1,4 +1,15 @@
 import Foundation
+
+nonisolated struct EditorExitSaveFailurePrompt: Equatable, Sendable {
+    let source: String
+    let failureDetail: String
+}
+
+nonisolated enum EditorExitSaveFailureAction: Equatable, Sendable {
+    case retry
+    case homeWithoutSave
+    case cancel
+}
 import Combine
 import AVFoundation
 import Photos
@@ -255,6 +266,10 @@ extension ContentViewModel {
                         "status": .string("blocked")
                     ]
                 )
+                self.editorExitSaveFailurePrompt = EditorExitSaveFailurePrompt(
+                    source: source,
+                    failureDetail: self.statusMessage
+                )
                 self.pendingExitRequestSource = nil
                 return
             }
@@ -270,6 +285,38 @@ extension ContentViewModel {
             }
             self.pendingExitRequestSource = source
             self.exitEditorSession()
+        }
+    }
+
+    func resolveEditorExitSaveFailure(_ action: EditorExitSaveFailureAction) {
+        guard let prompt = editorExitSaveFailurePrompt else { return }
+        editorExitSaveFailurePrompt = nil
+        switch action {
+        case .retry:
+            pendingExitRequestSource = prompt.source
+            logAutomation(
+                "editor_session_exit_save_retry_requested",
+                fields: ["source": .string(prompt.source), "status": .string("requested")]
+            )
+            savePendingProjectAndExitEditorSession()
+        case .homeWithoutSave:
+            pendingExitRequestSource = prompt.source
+            logAutomation(
+                "editor_session_exit_without_save",
+                fields: [
+                    "source": .string(prompt.source),
+                    "recovery_copy_preserved": .bool(true),
+                    "existing_project_preserved": .bool(true),
+                    "status": .string("confirmed")
+                ]
+            )
+            exitEditorSession()
+        case .cancel:
+            pendingExitRequestSource = nil
+            logAutomation(
+                "editor_session_exit_save_failure_cancelled",
+                fields: ["source": .string(prompt.source), "status": .string("cancelled")]
+            )
         }
     }
 
@@ -293,6 +340,7 @@ extension ContentViewModel {
     }
 
     func exitEditorSession() {
+        editorExitSaveFailurePrompt = nil
         editorSessionExitSaveTask?.cancel()
         editorSessionExitSaveTask = nil
         // Owner (build 670): "그냥 나오면 안바뀜" — a clean exit (no content
@@ -325,6 +373,8 @@ extension ContentViewModel {
         mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
+        subtitleStyleFooterExportWaitTask?.cancel()
+        subtitleStyleFooterExportWaitTask = nil
         taptionProjectExportTask?.cancel()
         taptionProjectExportTask = nil
         lumaProjectPreparationTask?.cancel()

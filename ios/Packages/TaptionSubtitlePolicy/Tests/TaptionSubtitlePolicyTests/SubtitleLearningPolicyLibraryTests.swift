@@ -55,6 +55,10 @@ import Testing
             #expect(policy.profileID == "kor_lora+kor_dl")
             #expect(policy.languageSpecificLoRAEnabled)
             #expect(policy.languageSpecificDLEnabled)
+            #expect(policy.loraLearningBatchReady)
+            #expect(policy.dlLearningBatchReady)
+            #expect(policy.loraReleaseEligible)
+            #expect(policy.dlReleaseEligible)
             let timing = try #require(policy.dlTiming)
             #expect(timing.hardMaxDurationMinSec == 2.8)
             #expect(timing.hardMaxDurationSec == 3.2)
@@ -83,6 +87,10 @@ import Testing
             #expect(policy.boundaryLexicon == nil)
             #expect(policy.languageSpecificLoRAEnabled == false)
             #expect(policy.languageSpecificDLEnabled == false)
+            #expect(policy.loraLearningBatchReady == false)
+            #expect(policy.dlLearningBatchReady == false)
+            #expect(policy.loraReleaseEligible == false)
+            #expect(policy.dlReleaseEligible == false)
             #expect(policy.dlTiming == nil)
             #expect(policy.dlAllowedAdjustments.isEmpty)
             #expect(policy.packaging.targetCompactCharsMin == 24)
@@ -91,6 +99,60 @@ import Testing
             #expect(policy.lineBreak.naturalBreakMinCompactChars == 14)
             #expect(policy.packaging.orphanLineMaxChars == 6)
         }
+    }
+
+    @Test func loraAndDLArtifactsResolveAndFailClosedIndependently() throws {
+        let bundled = try LanguagePolicyBundle.bundled()
+
+        let loraOnly = bundle(
+            basedOn: bundled,
+            pair: LanguagePolicyProfilePair(loraPolicyID: "kor_lora", dlPolicyID: nil)
+        ).resolve(languageTag: "ko-KR")
+        #expect(loraOnly.loraPolicyID == "kor_lora")
+        #expect(loraOnly.dlPolicyID == nil)
+        #expect(loraOnly.loraReleaseEligible)
+        #expect(!loraOnly.dlReleaseEligible)
+        #expect(loraOnly.boundaryLexicon != nil)
+        #expect(loraOnly.dlTiming == nil)
+
+        let dlOnly = bundle(
+            basedOn: bundled,
+            pair: LanguagePolicyProfilePair(loraPolicyID: nil, dlPolicyID: "kor_dl")
+        ).resolve(languageTag: "ko-KR")
+        #expect(dlOnly.loraPolicyID == nil)
+        #expect(dlOnly.dlPolicyID == "kor_dl")
+        #expect(!dlOnly.loraReleaseEligible)
+        #expect(dlOnly.dlReleaseEligible)
+        #expect(dlOnly.boundaryLexicon == nil)
+        #expect(dlOnly.dlTiming != nil)
+
+        let eligibleLoRA = try #require(bundled.loraProfiles["kor_lora"])
+        let ineligibleLoRA = LanguageLoRAPolicy(
+            schema: eligibleLoRA.schema,
+            policyVersion: eligibleLoRA.policyVersion,
+            profileID: eligibleLoRA.profileID,
+            language: eligibleLoRA.language,
+            learningBatchReady: eligibleLoRA.learningBatchReady,
+            releaseEligible: false,
+            packaging: eligibleLoRA.packaging,
+            lineBreak: eligibleLoRA.lineBreak,
+            split: eligibleLoRA.split,
+            merge: eligibleLoRA.merge,
+            boundaryLexicon: eligibleLoRA.boundaryLexicon,
+            benchmark: eligibleLoRA.benchmark
+        )
+        var loraProfiles = bundled.loraProfiles
+        loraProfiles["kor_lora"] = ineligibleLoRA
+        let mixed = bundle(
+            basedOn: bundled,
+            pair: LanguagePolicyProfilePair(
+                loraPolicyID: "kor_lora",
+                dlPolicyID: "kor_dl"
+            ),
+            loraProfiles: loraProfiles
+        ).resolve(languageTag: "ko-KR")
+        #expect(!mixed.loraReleaseEligible)
+        #expect(mixed.dlReleaseEligible)
     }
 
     @Test func koreanBoundaryLexiconRetainsEvidenceMetrics() throws {
@@ -115,5 +177,29 @@ import Testing
         let input = "버전 1.2.3에서 3.14입니다.\nmail@example.com.\n말줄임...\n전각。\n끝.  "
         #expect(LanguageSubtitleSymbolPolicy.stripSentenceFinalASCIIPeriods(input) ==
             "버전 1.2.3에서 3.14입니다\nmail@example.com\n말줄임...\n전각。\n끝  ")
+    }
+
+    private func bundle(
+        basedOn base: LanguagePolicyBundle,
+        pair: LanguagePolicyProfilePair,
+        loraProfiles: [String: LanguageLoRAPolicy]? = nil
+    ) -> LanguagePolicyBundle {
+        let registry = LanguagePolicyRegistry(
+            schema: base.registry.schema,
+            policyVersion: base.registry.policyVersion,
+            defaultPolicyID: base.registry.defaultPolicyID,
+            symbolPolicyID: base.registry.symbolPolicyID,
+            languageAliases: base.registry.languageAliases,
+            languageProfiles: ["kor": pair],
+            profileFiles: base.registry.profileFiles
+        )
+        return LanguagePolicyBundle(
+            manifest: base.manifest,
+            registry: registry,
+            generic: base.generic,
+            symbol: base.symbol,
+            loraProfiles: loraProfiles ?? base.loraProfiles,
+            dlProfiles: base.dlProfiles
+        )
     }
 }

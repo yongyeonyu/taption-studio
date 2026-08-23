@@ -3,6 +3,33 @@ import Foundation
 import TaptionCoreEngine
 
 extension ContentViewModel {
+    private func beginSpeakerDiarizationContinuedAnalysis() {
+        finishSpeakerDiarizationContinuedAnalysis(success: false)
+        speakerDiarizationContinuedAnalysisLease =
+            ContinuedAnalysisTaskCoordinator.shared.begin(
+                components: [.speakerDiarization]
+            )
+    }
+
+    private func updateSpeakerDiarizationContinuedAnalysis(progress: Double) {
+        guard let lease = speakerDiarizationContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.update(
+            .speakerDiarization,
+            progress: progress,
+            lease: lease
+        )
+    }
+
+    private func finishSpeakerDiarizationContinuedAnalysis(success: Bool) {
+        guard let lease = speakerDiarizationContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.finish(
+            .speakerDiarization,
+            success: success,
+            lease: lease
+        )
+        speakerDiarizationContinuedAnalysisLease = nil
+    }
+
     /// The owner's Settings gate. Every diarization entry point funnels through
     /// `startSpeakerDiarization()`, so checking it first is what makes the off
     /// state cost exactly zero: no audio decode, no detached task, no
@@ -199,7 +226,7 @@ extension ContentViewModel {
         speakerDiarizationRequestID = requestID
         speakerDiarizationProgress = 0
         statusMessage = AppUIStrings.speakerRecognitionStartedMessage
-        ContinuedAnalysisTaskCoordinator.shared.begin(components: [.speakerDiarization])
+        beginSpeakerDiarizationContinuedAnalysis()
         logAutomation(
             "speaker_diarization_started",
             fields: [
@@ -282,8 +309,7 @@ extension ContentViewModel {
                             let progress = min(0.35, max(0, fraction) * 0.35)
                             model.speakerDiarizationProgress = progress
                             model.reportSpeakerDiarizationProgress(progress)
-                            ContinuedAnalysisTaskCoordinator.shared.update(
-                                .speakerDiarization,
+                            model.updateSpeakerDiarizationContinuedAnalysis(
                                 progress: progress
                             )
                         }
@@ -296,8 +322,7 @@ extension ContentViewModel {
                         let progress = 0.35 + min(1, max(0, fraction)) * 0.65
                         model.speakerDiarizationProgress = progress
                         model.reportSpeakerDiarizationProgress(progress)
-                        ContinuedAnalysisTaskCoordinator.shared.update(
-                            .speakerDiarization,
+                        model.updateSpeakerDiarizationContinuedAnalysis(
                             progress: progress
                         )
                     }
@@ -378,10 +403,7 @@ extension ContentViewModel {
                             ]
                         )
                     }
-                    ContinuedAnalysisTaskCoordinator.shared.finish(
-                        .speakerDiarization,
-                        success: false
-                    )
+                    model.finishSpeakerDiarizationContinuedAnalysis(success: false)
                 }
             }
         }
@@ -406,7 +428,7 @@ extension ContentViewModel {
                 "status": .string("cancelled")
             ]
         )
-        ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: false)
+        finishSpeakerDiarizationContinuedAnalysis(success: false)
     }
 
     private func resolvedSpeakerDiarizationAsset() -> (asset: AVAsset, sourceName: String)? {
@@ -517,7 +539,7 @@ extension ContentViewModel {
                 fields["cluster_score_k\(clusterCount)"] = .double(score)
             }
             logAutomation("speaker_diarization_indeterminate", fields: fields)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
+            finishSpeakerDiarizationContinuedAnalysis(success: true)
             return
         }
         let assembly = SpeakerDiarizationSubtitleAssembler.apply(
@@ -535,7 +557,7 @@ extension ContentViewModel {
             speakerDiarizationLastRunSucceeded = true
             speakerDiarizationLastRunFailureDetail = nil
             persistSpeakerRecognitionSidecar(result: result)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
+            finishSpeakerDiarizationContinuedAnalysis(success: true)
             return
         }
 
@@ -617,7 +639,7 @@ extension ContentViewModel {
         }
         logAutomation("speaker_diarization_completed", fields: fields)
         persistSpeakerRecognitionSidecar(result: result)
-        ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: true)
+        finishSpeakerDiarizationContinuedAnalysis(success: true)
     }
 
     // MARK: - Project persistence (화자인식 결과 사이드카)
@@ -786,7 +808,7 @@ extension ContentViewModel {
                 "status": .string("discarded")
             ]
         )
-        ContinuedAnalysisTaskCoordinator.shared.finish(.speakerDiarization, success: false)
+        finishSpeakerDiarizationContinuedAnalysis(success: false)
     }
 }
 

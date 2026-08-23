@@ -990,7 +990,7 @@ extension ContentViewModel {
             try checkWhisperRecognitionRequest(requestID)
         }
         let modelPath = modelURL.standardizedFileURL.path
-        ContinuedAnalysisTaskCoordinator.shared.update(
+        updateAutoCaptionContinuedAnalysis(
             .autoCaption,
             progress: WhisperMenuContinuedPreparationStage.modelPreparationStarted.autoCaptionProgress
         )
@@ -1057,7 +1057,7 @@ extension ContentViewModel {
                         "status": .string("ok")
                     ]
                     whisperMenuLastRecognitionPrepareProofFields = prepareFields
-                    ContinuedAnalysisTaskCoordinator.shared.update(
+                    updateAutoCaptionContinuedAnalysis(
                         .autoCaption,
                         progress: WhisperMenuContinuedPreparationStage.modelPrepared.autoCaptionProgress
                     )
@@ -1128,7 +1128,7 @@ extension ContentViewModel {
             "status": .string("ok")
         ]
         whisperMenuLastRecognitionPrepareProofFields = prepareFields
-        ContinuedAnalysisTaskCoordinator.shared.update(
+        updateAutoCaptionContinuedAnalysis(
             .autoCaption,
             progress: WhisperMenuContinuedPreparationStage.modelPrepared.autoCaptionProgress
         )

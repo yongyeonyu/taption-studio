@@ -146,8 +146,15 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                 "audio_mode": "edited_aac",
                 "expected_codec": "hevc",
                 "output_codec_fourcc": "hvc1",
+                "source_audio_track_count": 1,
+                "output_audio_track_count": 1,
+                "source_audio_codec_fourcc": "lpcm",
                 "output_audio_codec_fourcc": "aac ",
+                "audio_contract_preserved": True,
+                "audio_passthrough_format_matches": False,
                 "alpha_channel_preserved": True,
+                "alpha_frame_probe_count": 3,
+                "alpha_frame_pass_count": 3,
                 "cancellation_clean": True,
             }
         ])
@@ -158,9 +165,81 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(summary["encoded_video_audio_mode"], "edited_aac")
         self.assertEqual(summary["encoded_video_expected_codec"], "hevc")
         self.assertEqual(summary["encoded_video_output_codec_fourcc"], "hvc1")
+        self.assertEqual(summary["encoded_video_source_audio_codec_fourcc"], "lpcm")
         self.assertEqual(summary["encoded_video_output_audio_codec_fourcc"], "aac ")
         self.assertTrue(summary["encoded_video_alpha_channel_preserved"])
+        self.assertEqual(summary["encoded_video_alpha_frame_probe_count"], 3)
+        self.assertEqual(summary["encoded_video_alpha_frame_pass_count"], 3)
         self.assertTrue(summary["encoded_video_cancellation_clean"])
+
+    def test_encoded_video_codec_mismatch_fails_even_when_completed_claims_ok(self) -> None:
+        result = self.run_analyzer([{
+            "event": "beta_device_test_completed",
+            "status": "ok",
+            "workflow": "burned_subtitle_export",
+            "export_mode": "burned",
+            "audio_mode": "passthrough",
+            "expected_codec": "h264",
+            "output_codec_fourcc": "hvc1",
+            "source_audio_track_count": 1,
+            "output_audio_track_count": 1,
+            "source_audio_codec_fourcc": "aac ",
+            "output_audio_codec_fourcc": "aac ",
+            "audio_contract_preserved": True,
+            "audio_passthrough_format_matches": True,
+            "cancellation_clean": True,
+        }])
+
+        self.assertNotEqual(result.returncode, 0)
+        summary = json.loads(result.stdout)
+        self.assertIn(
+            "encoded_video_codec_mismatch:h264:hvc1",
+            summary["failures"],
+        )
+
+    def test_alpha_requires_three_passing_frames(self) -> None:
+        result = self.run_analyzer([{
+            "event": "beta_device_test_completed",
+            "status": "ok",
+            "workflow": "burned_subtitle_export",
+            "export_mode": "alpha",
+            "audio_mode": "passthrough",
+            "expected_codec": "hevc",
+            "output_codec_fourcc": "hvc1",
+            "source_audio_track_count": 1,
+            "output_audio_track_count": 0,
+            "source_audio_codec_fourcc": "aac ",
+            "output_audio_codec_fourcc": "",
+            "audio_contract_preserved": True,
+            "alpha_channel_preserved": True,
+            "alpha_frame_probe_count": 2,
+            "alpha_frame_pass_count": 2,
+            "cancellation_clean": True,
+        }])
+
+        self.assertNotEqual(result.returncode, 0)
+        summary = json.loads(result.stdout)
+        self.assertIn(
+            "encoded_video_alpha_multiframe_contract_failed",
+            summary["failures"],
+        )
+
+    def test_forced_hardware_unavailable_requires_failure_and_notice(self) -> None:
+        result = self.run_analyzer([{
+            "event": "beta_device_test_completed",
+            "status": "ok",
+            "workflow": "burned_subtitle_export",
+            "hardware_unavailable_expected": True,
+            "hardware_unavailable_failed_closed": False,
+            "hardware_unavailable_notice_visible": True,
+        }])
+
+        self.assertNotEqual(result.returncode, 0)
+        summary = json.loads(result.stdout)
+        self.assertIn(
+            "encoded_video_hardware_unavailable_not_failed_closed",
+            summary["failures"],
+        )
 
     def test_background_cut_detection_sample_count_failure_is_separated(self) -> None:
         result = self.run_analyzer([

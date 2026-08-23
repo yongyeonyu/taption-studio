@@ -1338,6 +1338,79 @@ def main() -> int:
     elif field(completed[-1], "status") not in ("ok", "skipped") and not is_expected_medium_manifest_completion_failure(completed[-1]):
         failures.append(f"completed_status_{field(completed[-1], 'status', 'missing')}")
 
+    if completed and field(completed[-1], "workflow") == "burned_subtitle_export":
+        encoded_export = completed[-1]
+        hardware_unavailable_expected = bool(
+            field(encoded_export, "hardware_unavailable_expected", False)
+        )
+        if hardware_unavailable_expected:
+            if not field(encoded_export, "hardware_unavailable_failed_closed", False):
+                failures.append("encoded_video_hardware_unavailable_not_failed_closed")
+            if not field(encoded_export, "hardware_unavailable_notice_visible", False):
+                failures.append("encoded_video_hardware_unavailable_notice_missing")
+        else:
+            export_mode = str(field(encoded_export, "export_mode", ""))
+            expected_codec = str(field(encoded_export, "expected_codec", ""))
+            output_codec = str(field(encoded_export, "output_codec_fourcc", ""))
+            if export_mode == "alpha":
+                codec_matches = output_codec in {"hvc1", "hev1"}
+            elif expected_codec == "h264":
+                codec_matches = output_codec in {"avc1", "avc3"}
+            elif expected_codec == "hevc":
+                codec_matches = output_codec in {"hvc1", "hev1"}
+            else:
+                codec_matches = output_codec in {"avc1", "avc3", "hvc1", "hev1"}
+            if not codec_matches:
+                failures.append(
+                    f"encoded_video_codec_mismatch:{expected_codec}:{output_codec}"
+                )
+
+            source_audio_count = int(
+                field(encoded_export, "source_audio_track_count", 0) or 0
+            )
+            source_audio_codec = str(
+                field(encoded_export, "source_audio_codec_fourcc", "")
+            )
+            output_audio_count = int(
+                field(encoded_export, "output_audio_track_count", 0) or 0
+            )
+            output_audio_codec = str(
+                field(encoded_export, "output_audio_codec_fourcc", "")
+            )
+            audio_mode = str(field(encoded_export, "audio_mode", ""))
+            if source_audio_count <= 0 or not source_audio_codec:
+                failures.append("encoded_video_source_audio_missing")
+            if not field(encoded_export, "audio_contract_preserved", False):
+                failures.append("encoded_video_audio_contract_failed")
+            if export_mode == "alpha":
+                if output_audio_count != 0:
+                    failures.append("encoded_video_alpha_audio_track_present")
+            elif audio_mode == "edited_aac":
+                if output_audio_count <= 0 or output_audio_codec not in {
+                    "aac ", "aach", "aacl", "aacp"
+                }:
+                    failures.append("encoded_video_aac_contract_failed")
+            elif audio_mode == "passthrough" and not field(
+                encoded_export, "audio_passthrough_format_matches", False
+            ):
+                failures.append("encoded_video_passthrough_format_mismatch")
+
+            if export_mode == "alpha":
+                alpha_probe_count = int(
+                    field(encoded_export, "alpha_frame_probe_count", 0) or 0
+                )
+                alpha_pass_count = int(
+                    field(encoded_export, "alpha_frame_pass_count", 0) or 0
+                )
+                if (
+                    not field(encoded_export, "alpha_channel_preserved", False)
+                    or alpha_probe_count < 3
+                    or alpha_pass_count != alpha_probe_count
+                ):
+                    failures.append("encoded_video_alpha_multiframe_contract_failed")
+            if not field(encoded_export, "cancellation_clean", False):
+                failures.append("encoded_video_cancellation_cleanup_failed")
+
     if failed and not is_intentional_skip:
         failures.append(f"failed_event_count_{len(failed)}")
 
@@ -1818,8 +1891,11 @@ def main() -> int:
         "encoded_video_audio_mode": field(completed[-1], "audio_mode", "") if completed else "",
         "encoded_video_expected_codec": field(completed[-1], "expected_codec", "") if completed else "",
         "encoded_video_output_codec_fourcc": field(completed[-1], "output_codec_fourcc", "") if completed else "",
+        "encoded_video_source_audio_codec_fourcc": field(completed[-1], "source_audio_codec_fourcc", "") if completed else "",
         "encoded_video_output_audio_codec_fourcc": field(completed[-1], "output_audio_codec_fourcc", "") if completed else "",
         "encoded_video_alpha_channel_preserved": field(completed[-1], "alpha_channel_preserved") if completed else None,
+        "encoded_video_alpha_frame_probe_count": field(completed[-1], "alpha_frame_probe_count") if completed else None,
+        "encoded_video_alpha_frame_pass_count": field(completed[-1], "alpha_frame_pass_count") if completed else None,
         "encoded_video_cancellation_clean": field(completed[-1], "cancellation_clean") if completed else None,
         "workflow_completed_count": len(workflow_completed),
         "workflow_failure_count": len(workflow_failures),

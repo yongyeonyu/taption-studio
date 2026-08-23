@@ -1,6 +1,6 @@
 import Foundation
 import AVFoundation
-import TaptionCutAnalysisKit
+@_spi(Tuning) import TaptionCutAnalysisKit
 import TaptionSpeechPolicy
 
 nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
@@ -19,6 +19,64 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
 
     var usesSealedV1_1Runtime: Bool {
         self != .automaticConcurrent
+    }
+}
+
+nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
+    static func shouldRun(
+        candidateCount: Int,
+        decodedFrameCount: Int,
+        totalFrames: Int
+    ) -> Bool {
+        candidateCount == 0
+            && totalFrames > 1
+            && decodedFrameCount >= Int((Double(totalFrames) * 0.95).rounded(.up))
+    }
+}
+
+private nonisolated struct VideoClipAnalysisZeroCandidateDiagnostics: Sendable {
+    let transitionMetricCount: Int
+    let evaluatedFlowCount: Int
+    let topologyEvidenceCount: Int
+    let trajectoryEvidenceCount: Int
+    let lowTextureEvidenceCount: Int
+    let maximumHardScore: Double
+    let maximumStructuralScore: Double
+    let maximumFlowImpulseScore: Double
+    let maximumTopologyScore: Double
+    let maximumTrajectoryScore: Double
+
+    init(_ diagnostics: [CutAnalysisTransitionDiagnostic]) {
+        transitionMetricCount = diagnostics.count
+        evaluatedFlowCount = diagnostics.filter {
+            $0.edgeFlowSupport > 0
+                || $0.edgeFlowRegionalSupport > 0
+                || $0.edgeFlowSpatialTileCoverage > 0
+        }.count
+        topologyEvidenceCount = diagnostics.filter {
+            $0.edgeFlowRegionalTopologySupport > 0
+                || $0.edgeFlowRegionalTopologyTurnover > 0
+        }.count
+        trajectoryEvidenceCount = diagnostics.filter {
+            $0.edgeFlowEffectiveTrajectoryImpulseScore > 0
+                || $0.edgeFlowTrajectoryConsensusScore > 0
+        }.count
+        lowTextureEvidenceCount = diagnostics.filter {
+            $0.lowTexturePersistentAppearance > 0
+                || $0.lowTexturePersistentArea > 0
+        }.count
+        maximumHardScore = diagnostics.lazy.map(\.hard).max() ?? 0
+        maximumStructuralScore = diagnostics.lazy.map(\.structural).max() ?? 0
+        maximumFlowImpulseScore = diagnostics.lazy.map(\.edgeFlowImpulseScore).max() ?? 0
+        maximumTopologyScore = diagnostics.lazy.map {
+            max(
+                $0.edgeFlowRegionalTopologySupport,
+                $0.edgeFlowRegionalTopologyTurnover
+            )
+        }.max() ?? 0
+        maximumTrajectoryScore = diagnostics.lazy.map(
+            \.edgeFlowEffectiveTrajectoryImpulseScore
+        ).max() ?? 0
     }
 }
 
@@ -104,14 +162,18 @@ nonisolated enum VideoClipAnalysisProgressEstimator {
         precisionStep: Int,
         totalFrames: Int,
         elapsedSeconds: TimeInterval,
-        minimumOverallFraction: Double
+        minimumOverallFraction: Double,
+        maximumOverallFraction: Double = 1
     ) -> VideoClipAnalysisProgressDetail {
         makeDetail(
             stage: displayStage(for: progress.stage),
             precisionStep: precisionStep,
-            overallFraction: max(
-                minimumOverallFraction,
-                VideoClipAnalysisProgressMapper.overallFraction(for: progress)
+            overallFraction: min(
+                maximumOverallFraction,
+                max(
+                    minimumOverallFraction,
+                    VideoClipAnalysisProgressMapper.overallFraction(for: progress)
+                )
             ),
             completedUnits: progress.completedUnits,
             totalUnits: progress.totalUnits,
@@ -213,6 +275,63 @@ nonisolated enum VideoClipAnalysisProgressEstimator {
 }
 
 extension ContentViewModel {
+        func beginVideoCutContinuedAnalysis() {
+            finishVideoCutContinuedAnalysis(success: false)
+            videoCutAnalysisContinuedAnalysisLease =
+                ContinuedAnalysisTaskCoordinator.shared.begin(
+                    components: [.videoCutAnalysis]
+                )
+        }
+
+        func updateVideoCutContinuedAnalysis(progress: Double) {
+            guard let lease = videoCutAnalysisContinuedAnalysisLease else { return }
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .videoCutAnalysis,
+                progress: progress,
+                lease: lease
+            )
+        }
+
+        func finishVideoCutContinuedAnalysis(success: Bool) {
+            guard let lease = videoCutAnalysisContinuedAnalysisLease else { return }
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .videoCutAnalysis,
+                success: success,
+                lease: lease
+            )
+            videoCutAnalysisContinuedAnalysisLease = nil
+        }
+
+        func beginWaveformVADContinuedAnalysis() {
+            finishWaveformVADContinuedAnalysis(success: false)
+            waveformSpeechRegionSession.replaceContinuedAnalysisLease(
+                ContinuedAnalysisTaskCoordinator.shared.begin(components: [.vad])
+            )
+        }
+
+        func updateWaveformVADContinuedAnalysis(progress: Double) {
+            guard let lease = waveformSpeechRegionSession.continuedAnalysisLease else {
+                return
+            }
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .vad,
+                progress: progress,
+                lease: lease
+            )
+        }
+
+        func finishWaveformVADContinuedAnalysis(success: Bool) {
+            guard let lease = waveformSpeechRegionSession.continuedAnalysisLease else {
+                return
+            }
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .vad,
+                success: success,
+                lease: lease
+            )
+            waveformSpeechRegionSession.replaceContinuedAnalysisLease(nil)
+        }
+
         func handleContinuedAnalysisExpiration() {
             clearCombinedAutoCaptionMenuRunSummary(reason: "continued_processing_expired")
             if whisperUserRecognitionTask != nil {
@@ -232,6 +351,7 @@ extension ContentViewModel {
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
             waveformSpeechRanges = []
             waveformSpeechRegionSession.cancel(resetRequestID: true)
+            finishWaveformVADContinuedAnalysis(success: false)
             waveformSpeechRegionLoadState = .idle
             resetWaveformSpeechRegionDisplayProgress()
             logAutomation(
@@ -259,14 +379,13 @@ extension ContentViewModel {
             waveformSpeechRanges = []
             guard editorInterfaceSettings.waveformVADEnabled else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
+                finishWaveformVADContinuedAnalysis(success: false)
                 waveformSpeechRegionLoadState = .idle
                 resetWaveformSpeechRegionDisplayProgress()
                 return
             }
 
-            ContinuedAnalysisTaskCoordinator.shared.begin(
-                components: [.vad]
-            )
+            beginWaveformVADContinuedAnalysis()
 
             if let runtimeOverrides = loadedMediaRuntimeOverrides,
                runtimeOverrides.prefersPlayerAssetWaveformReload,
@@ -297,7 +416,7 @@ extension ContentViewModel {
 
             guard let asset = player?.currentItem?.asset else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                finishWaveformVADContinuedAnalysis(success: false)
                 return
             }
 
@@ -470,7 +589,7 @@ extension ContentViewModel {
                 ]
             )
             let analysisStartedAt = ProcessInfo.processInfo.systemUptime
-            ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
+            beginVideoCutContinuedAnalysis()
             clipAnalysisProgress = 0
             clipAnalysisProgressDetail = VideoClipAnalysisProgressEstimator.initial(
                 precisionStep: precisionStep,
@@ -480,9 +599,9 @@ extension ContentViewModel {
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             let initialClipCount = nleTimelineClips.count
+            let speechRanges = waveformSpeechRanges
             let owner = WeakCutAnalysisOwner(self)
             if !intent.usesSealedV1_1Runtime {
-                let speechRanges = waveformSpeechRanges
                 cutBoundaryDetectionTask = Task(priority: analysisPriority) {
                     guard !Task.isCancelled else { return }
                     let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
@@ -508,10 +627,7 @@ extension ContentViewModel {
                                         elapsedSeconds: ProcessInfo.processInfo.systemUptime
                                             - analysisStartedAt
                                     )
-                                ContinuedAnalysisTaskCoordinator.shared.update(
-                                    .videoCutAnalysis,
-                                    progress: fraction
-                                )
+                                self.updateVideoCutContinuedAnalysis(progress: fraction)
                             }
                         },
                         onResolvedBoundary: { frame, boundaryIndex in
@@ -575,10 +691,7 @@ extension ContentViewModel {
                             self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                             self.cutBoundaryDetectionRequestID = nil
                             self.cutBoundaryDetectionTask = nil
-                            ContinuedAnalysisTaskCoordinator.shared.finish(
-                                .videoCutAnalysis,
-                                success: false
-                            )
+                            self.finishVideoCutContinuedAnalysis(success: false)
                             return
                         }
                         let confirmedFrames = result.frames
@@ -620,6 +733,13 @@ extension ContentViewModel {
                         let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
                         self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                        let completionMessage = confirmedFrames.isEmpty
+                            ? AppUIStrings.clipAnalysisNoCutsFoundMessage
+                            : AppUIStrings.clipAnalysisCutsFoundMessage(
+                                confirmedFrames.count
+                            )
+                        self.statusMessage = completionMessage
+                        EditorStatusEventCenter.post(completionMessage)
                         self.logAutomation(
                             "clip_analysis_scan_completed",
                             fields: [
@@ -650,10 +770,7 @@ extension ContentViewModel {
                         )
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
-                        ContinuedAnalysisTaskCoordinator.shared.finish(
-                            .videoCutAnalysis,
-                            success: true
-                        )
+                        self.finishVideoCutContinuedAnalysis(success: true)
                     }
                 }
                 return true
@@ -674,38 +791,44 @@ extension ContentViewModel {
                         )
                     )
                     let analyzer = try TaptionCutAnalyzer()
-                    let result = try await withTaskCancellationHandler {
-                        try await analyzer.analyze(
-                            source: source,
-                            level: level,
-                            progress: { progress in
-                                let fraction = VideoClipAnalysisProgressMapper.overallFraction(
-                                    for: progress
+                    let publishProgress: CutAnalysisProgressHandler = { progress in
+                        let fraction = VideoClipAnalysisProgressMapper.overallFraction(
+                            for: progress
+                        ) * 0.9
+                        Task { @MainActor in
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            let monotonicFraction = max(
+                                self.clipAnalysisProgress ?? 0,
+                                min(0.9, max(0, fraction))
+                            )
+                            self.clipAnalysisProgress = monotonicFraction
+                            self.clipAnalysisProgressDetail =
+                                VideoClipAnalysisProgressEstimator.detail(
+                                    for: progress,
+                                    precisionStep: precisionStep,
+                                    totalFrames: totalFrames,
+                                    elapsedSeconds: ProcessInfo.processInfo.systemUptime
+                                        - analysisStartedAt,
+                                    minimumOverallFraction: monotonicFraction,
+                                    maximumOverallFraction: 0.9
                                 )
-                                Task { @MainActor in
-                                    guard let self = owner.value,
-                                          self.cutBoundaryDetectionRequestID == detectionRequestID,
-                                          self.metadataRequestID == mediaRequestID else { return }
-                                    let monotonicFraction = max(
-                                        self.clipAnalysisProgress ?? 0,
-                                        min(1, max(0, fraction))
-                                    )
-                                    self.clipAnalysisProgress = monotonicFraction
-                                    self.clipAnalysisProgressDetail =
-                                        VideoClipAnalysisProgressEstimator.detail(
-                                            for: progress,
-                                            precisionStep: precisionStep,
-                                            totalFrames: totalFrames,
-                                            elapsedSeconds: ProcessInfo.processInfo.systemUptime
-                                                - analysisStartedAt,
-                                            minimumOverallFraction: monotonicFraction
-                                        )
-                                    ContinuedAnalysisTaskCoordinator.shared.update(
-                                        .videoCutAnalysis,
-                                        progress: monotonicFraction
-                                    )
-                                }
-                            },
+                            self.updateVideoCutContinuedAnalysis(
+                                progress: monotonicFraction
+                            )
+                        }
+                    }
+                    let (result, zeroCandidateDiagnostics) = try await withTaskCancellationHandler {
+                        let cache = try await analyzer.prepare(
+                            source: source,
+                            progress: publishProgress,
+                            cancellationToken: cancellationToken
+                        )
+                        let result = try await analyzer.analyze(
+                            prepared: cache,
+                            level: level,
+                            progress: publishProgress,
                             boundaryResolved: { boundary, boundaryIndex in
                                 await MainActor.run {
                                     guard let self = owner.value,
@@ -769,6 +892,43 @@ extension ContentViewModel {
                             },
                             cancellationToken: cancellationToken
                         )
+                        if result.candidateCount == 0 {
+                            await MainActor.run {
+                                guard let self = owner.value,
+                                      self.cutBoundaryDetectionRequestID
+                                        == detectionRequestID,
+                                      self.metadataRequestID == mediaRequestID else {
+                                    return
+                                }
+                                let diagnosticFraction = max(
+                                    self.clipAnalysisProgress ?? 0,
+                                    0.9
+                                )
+                                self.clipAnalysisProgress = diagnosticFraction
+                                self.clipAnalysisProgressDetail =
+                                    VideoClipAnalysisProgressEstimator.legacyDetail(
+                                        overallFraction: diagnosticFraction,
+                                        precisionStep: precisionStep,
+                                        totalFrames: totalFrames,
+                                        elapsedSeconds:
+                                            ProcessInfo.processInfo.systemUptime
+                                                - analysisStartedAt
+                                    )
+                                self.updateVideoCutContinuedAnalysis(
+                                    progress: diagnosticFraction
+                                )
+                            }
+                        }
+                        let diagnostics = result.candidateCount == 0
+                            ? try analyzer.transitionDiagnostics(
+                                prepared: cache,
+                                cancellationToken: cancellationToken
+                            )
+                            : []
+                        return (
+                            result,
+                            VideoClipAnalysisZeroCandidateDiagnostics(diagnostics)
+                        )
                     } onCancel: {
                         cancellationToken.cancel()
                     }
@@ -777,6 +937,154 @@ extension ContentViewModel {
                         requestedFPS: fps,
                         requestedTotalFrames: totalFrames
                     )
+                    if result.candidateCount == 0 {
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID else {
+                                return
+                            }
+                            self.logAutomation(
+                                "clip_analysis_zero_candidate_diagnosed",
+                                fields: [
+                                    "source": .string(detectionSource),
+                                    "source_name": .string(sourceName),
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "precision_step": .int(precisionStep),
+                                    "decoded_frame_count": .int(result.decodedFrameCount),
+                                    "total_frames": .int(result.totalFrames),
+                                    "transition_metrics_count": .int(
+                                        zeroCandidateDiagnostics.transitionMetricCount
+                                    ),
+                                    "evaluated_flow_count": .int(
+                                        zeroCandidateDiagnostics.evaluatedFlowCount
+                                    ),
+                                    "topology_evidence_count": .int(
+                                        zeroCandidateDiagnostics.topologyEvidenceCount
+                                    ),
+                                    "trajectory_evidence_count": .int(
+                                        zeroCandidateDiagnostics.trajectoryEvidenceCount
+                                    ),
+                                    "low_texture_evidence_count": .int(
+                                        zeroCandidateDiagnostics.lowTextureEvidenceCount
+                                    ),
+                                    "hard_score_max": .double(
+                                        zeroCandidateDiagnostics.maximumHardScore
+                                    ),
+                                    "structural_score_max": .double(
+                                        zeroCandidateDiagnostics.maximumStructuralScore
+                                    ),
+                                    "flow_impulse_score_max": .double(
+                                        zeroCandidateDiagnostics.maximumFlowImpulseScore
+                                    ),
+                                    "topology_score_max": .double(
+                                        zeroCandidateDiagnostics.maximumTopologyScore
+                                    ),
+                                    "trajectory_score_max": .double(
+                                        zeroCandidateDiagnostics.maximumTrajectoryScore
+                                    ),
+                                    "status": .string("zero_nomination")
+                                ]
+                            )
+                        }
+                    }
+                    let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
+                    if VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+                        candidateCount: result.candidateCount,
+                        decodedFrameCount: result.decodedFrameCount,
+                        totalFrames: result.totalFrames
+                    ), !Task.isCancelled {
+                        zeroCandidateRecovery = await VideoCutBoundaryBackgroundDetector
+                            .detectPreciseClipCuts(
+                                in: asset,
+                                fps: fps,
+                                totalFrames: totalFrames,
+                                duration: duration,
+                                precisionStep: precisionStep,
+                                speechRanges: speechRanges,
+                                taskPriority: analysisPriority,
+                                onProgress: { fraction in
+                                    Task { @MainActor in
+                                        guard let self = owner.value,
+                                              self.cutBoundaryDetectionRequestID
+                                                == detectionRequestID,
+                                              self.metadataRequestID == mediaRequestID else {
+                                            return
+                                        }
+                                        let overallFraction = 0.9
+                                            + (0.1 * min(1, max(0, fraction)))
+                                        let monotonicFraction = max(
+                                            self.clipAnalysisProgress ?? 0,
+                                            overallFraction
+                                        )
+                                        self.clipAnalysisProgress = monotonicFraction
+                                        self.clipAnalysisProgressDetail =
+                                            VideoClipAnalysisProgressEstimator.legacyDetail(
+                                                overallFraction: monotonicFraction,
+                                                precisionStep: precisionStep,
+                                                totalFrames: totalFrames,
+                                                elapsedSeconds:
+                                                    ProcessInfo.processInfo.systemUptime
+                                                        - analysisStartedAt
+                                            )
+                                        self.updateVideoCutContinuedAnalysis(
+                                            progress: monotonicFraction
+                                        )
+                                    }
+                                },
+                                onResolvedBoundary: { frame, boundaryIndex in
+                                    await MainActor.run {
+                                        guard let self = owner.value,
+                                              !Task.isCancelled,
+                                              self.cutBoundaryDetectionRequestID
+                                                == detectionRequestID,
+                                              self.metadataRequestID == mediaRequestID,
+                                              self.videoState.totalFrames == totalFrames else {
+                                            return
+                                        }
+                                        self.timelineCutBoundaryCandidates =
+                                            self.timelineCutBoundaryCandidates.merging(
+                                                [
+                                                    TimelineCutBoundaryCandidate(
+                                                        frame: frame,
+                                                        kind: .exact
+                                                    )
+                                                ],
+                                                totalFrames: totalFrames
+                                            )
+                                        self.refreshCutBoundaryUnsavedChanges(
+                                            scheduleAutosave: false
+                                        )
+                                        let application =
+                                            self.applyProgressiveClipAnalysisBoundary(frame)
+                                        self.logAutomation(
+                                            "clip_analysis_boundary_applied_progressively",
+                                            fields: [
+                                                "source": .string(detectionSource),
+                                                "source_name": .string(sourceName),
+                                                "analysis_engine": .string(
+                                                    "zero_nomination_recovery"
+                                                ),
+                                                "run_intent": .string(intent.rawValue),
+                                                "boundary_index": .int(boundaryIndex),
+                                                "timeline_frame": .int(frame),
+                                                "timeline_sec": .double(
+                                                    FrameTimeQuantizer.time(
+                                                        for: frame,
+                                                        fps: fps
+                                                    )
+                                                ),
+                                                "split_applied": .bool(
+                                                    application.splitCount > 0
+                                                ),
+                                                "status": .string("displayed")
+                                            ]
+                                        )
+                                    }
+                                }
+                            )
+                    } else {
+                        zeroCandidateRecovery = nil
+                    }
                     let runtimeIdentity = VideoClipAnalysisRuntimeIdentity.current
                     await MainActor.run {
                         guard let self = owner.value,
@@ -790,13 +1098,16 @@ extension ContentViewModel {
                             self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                             self.cutBoundaryDetectionRequestID = nil
                             self.cutBoundaryDetectionTask = nil
-                            ContinuedAnalysisTaskCoordinator.shared.finish(
-                                .videoCutAnalysis,
-                                success: false
-                            )
+                            self.finishVideoCutContinuedAnalysis(success: false)
                             return
                         }
-                        let confirmedFrames = result.detectedFrames
+                        let recoveredFrames = zeroCandidateRecovery?.frames ?? []
+                        let confirmedFrames = result.detectedFrames.isEmpty
+                            ? recoveredFrames
+                            : result.detectedFrames
+                        let recoveryRoute = zeroCandidateRecovery == nil
+                            ? "not_needed"
+                            : "zero_nomination_recovery"
                         let verifiedCandidates = confirmedFrames.map {
                             TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
                         }
@@ -840,15 +1151,52 @@ extension ContentViewModel {
                                 ]
                             )
                         }
+                        for (index, frame) in recoveredFrames.enumerated() {
+                            self.logAutomation(
+                                "clip_analysis_boundary_detected",
+                                fields: [
+                                    "source": .string(detectionSource),
+                                    "source_name": .string(sourceName),
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "requested_route": .string(requestedRoute),
+                                    "effective_route": .string(effectiveRoute),
+                                    "source_revision": .string(sourceRevision),
+                                    "analysis_engine": .string(
+                                        "zero_nomination_recovery"
+                                    ),
+                                    "run_intent": .string(intent.rawValue),
+                                    "source_fps": .double(fps),
+                                    "precision_step": .int(precisionStep),
+                                    "boundary_index": .int(index),
+                                    "timeline_frame": .int(frame),
+                                    "timeline_sec": .double(
+                                        FrameTimeQuantizer.time(for: frame, fps: fps)
+                                    ),
+                                    "status": .string("confirmed")
+                                ]
+                            )
+                        }
                         let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
                         self.cutBoundaryDetectionLastSampleCount = result.decodedFrameCount
+                            + (zeroCandidateRecovery?.sampleCount ?? 0)
+                        let completionMessage = confirmedFrames.isEmpty
+                            ? AppUIStrings.clipAnalysisNoCutsFoundMessage
+                            : AppUIStrings.clipAnalysisCutsFoundMessage(
+                                confirmedFrames.count
+                            )
+                        self.statusMessage = completionMessage
+                        EditorStatusEventCenter.post(completionMessage)
                         self.logAutomation(
                             "clip_analysis_scan_completed",
                             fields: [
                                 "source": .string(detectionSource),
                                 "source_name": .string(sourceName),
-                                "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                                "analysis_engine": .string(
+                                    zeroCandidateRecovery == nil
+                                        ? "taption_cut_analysis_kit_v1_1"
+                                        : "taption_cut_analysis_kit_v1_1+zero_nomination_recovery"
+                                ),
                                 "run_intent": .string(intent.rawValue),
                                 "runtime_version": .string(runtimeIdentity.version),
                                 "runtime_contract_tag": .string(runtimeIdentity.contractTag),
@@ -858,29 +1206,71 @@ extension ContentViewModel {
                                 "precision_step": .int(result.level.rawValue),
                                 "source_fps": .double(result.sourceFPS),
                                 "total_frames": .int(result.totalFrames),
-                                "candidate_frame_count": .int(result.candidateCount),
-                                "confirmed_frame_count": .int(result.verifiedCount),
+                                "candidate_frame_count": .int(
+                                    result.candidateCount
+                                        + (zeroCandidateRecovery?.verificationResults.count ?? 0)
+                                ),
+                                "sealed_candidate_frame_count": .int(result.candidateCount),
+                                "recovery_candidate_frame_count": .int(
+                                    zeroCandidateRecovery?.verificationResults.count ?? 0
+                                ),
+                                "candidate_recovery_route": .string(recoveryRoute),
+                                "transition_metrics_count": .int(
+                                    zeroCandidateDiagnostics.transitionMetricCount
+                                ),
+                                "evaluated_flow_count": .int(
+                                    zeroCandidateDiagnostics.evaluatedFlowCount
+                                ),
+                                "topology_evidence_count": .int(
+                                    zeroCandidateDiagnostics.topologyEvidenceCount
+                                ),
+                                "trajectory_evidence_count": .int(
+                                    zeroCandidateDiagnostics.trajectoryEvidenceCount
+                                ),
+                                "low_texture_evidence_count": .int(
+                                    zeroCandidateDiagnostics.lowTextureEvidenceCount
+                                ),
+                                "hard_score_max": .double(
+                                    zeroCandidateDiagnostics.maximumHardScore
+                                ),
+                                "structural_score_max": .double(
+                                    zeroCandidateDiagnostics.maximumStructuralScore
+                                ),
+                                "flow_impulse_score_max": .double(
+                                    zeroCandidateDiagnostics.maximumFlowImpulseScore
+                                ),
+                                "topology_score_max": .double(
+                                    zeroCandidateDiagnostics.maximumTopologyScore
+                                ),
+                                "trajectory_score_max": .double(
+                                    zeroCandidateDiagnostics.maximumTrajectoryScore
+                                ),
+                                "confirmed_frame_count": .int(confirmedFrames.count),
                                 "rejected_frame_count": .int(result.rejectedCount),
                                 "refine_pending_frame_count": .int(0),
-                                "refined_frame_count": .int(result.verifiedCount),
+                                "refined_frame_count": .int(confirmedFrames.count),
                                 "applied_split_count": .int(splitCount),
-                                "decoded_frame_count": .int(result.decodedFrameCount),
+                                "decoded_frame_count": .int(
+                                    result.decodedFrameCount
+                                        + (zeroCandidateRecovery?.sampleCount ?? 0)
+                                        + (zeroCandidateRecovery?.verificationSampleCount ?? 0)
+                                ),
                                 "decode_sec": .double(result.decodeSeconds),
                                 "feature_extraction_sec": .double(result.featureExtractionSeconds),
                                 "candidate_sec": .double(result.candidateSeconds),
                                 "refinement_sec": .double(result.refinementSeconds),
                                 "verification_sec": .double(result.verificationSeconds),
-                                "elapsed_sec": .double(result.totalSeconds),
+                                "elapsed_sec": .double(
+                                    result.totalSeconds
+                                        + (zeroCandidateRecovery?.durationSeconds ?? 0)
+                                ),
                                 "status": .string(status),
                                 "lifecycle": .string("completed")
                             ]
                         )
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
-                        ContinuedAnalysisTaskCoordinator.shared.finish(
-                            .videoCutAnalysis,
-                            success: true
-                        )
+                        self.finishVideoCutContinuedAnalysis(success: true)
                     }
                 } catch {
                     let failure = VideoClipAnalysisFailure(
@@ -923,12 +1313,14 @@ extension ContentViewModel {
                             "clip_analysis_scan_failed",
                             fields: fields
                         )
+                        let failureMessage = AppUIStrings.clipAnalysisFailedMessage(
+                            failure.errorCode
+                        )
+                        self.statusMessage = failureMessage
+                        EditorStatusEventCenter.post(failureMessage)
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
-                        ContinuedAnalysisTaskCoordinator.shared.finish(
-                            .videoCutAnalysis,
-                            success: false
-                        )
+                        self.finishVideoCutContinuedAnalysis(success: false)
                     }
                 }
             }

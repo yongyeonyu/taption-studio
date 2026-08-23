@@ -34,4 +34,40 @@ struct ContinuedAnalysisTaskCoordinatorTests {
                 == .cancelBackgroundRuntime
         )
     }
+
+    @Test @MainActor func ownerLeasePreventsStaleOrCrossOperationCompletion() {
+        let coordinator = ContinuedAnalysisTaskCoordinator()
+        let autoCaption = coordinator.begin(components: [.autoCaption, .vad])
+        let independentVAD = coordinator.begin(components: [.vad])
+
+        coordinator.finish(.vad, success: false, lease: autoCaption)
+        #expect(coordinator.isActive)
+
+        coordinator.finish(.vad, success: true, lease: autoCaption)
+        coordinator.finish(.autoCaption, success: false, lease: independentVAD)
+        #expect(coordinator.isActive)
+
+        coordinator.finish(.autoCaption, success: true, lease: autoCaption)
+        #expect(coordinator.isActive)
+
+        coordinator.finish(.vad, success: true, lease: independentVAD)
+        #expect(!coordinator.isActive)
+    }
+
+    @Test @MainActor func completedGenerationRejectsLateUpdateAndFinishCallbacks() {
+        let coordinator = ContinuedAnalysisTaskCoordinator()
+        let completedLease = coordinator.begin(components: [.vad])
+        coordinator.update(.vad, progress: 0.75, lease: completedLease)
+        coordinator.finish(.vad, success: true, lease: completedLease)
+        #expect(!coordinator.isActive)
+
+        let currentLease = coordinator.begin(components: [.vad])
+        coordinator.update(.vad, progress: 1, lease: completedLease)
+        coordinator.finish(.vad, success: false, lease: completedLease)
+        #expect(coordinator.isActive)
+
+        coordinator.update(.vad, progress: 1, lease: currentLease)
+        coordinator.finish(.vad, success: true, lease: currentLease)
+        #expect(!coordinator.isActive)
+    }
 }

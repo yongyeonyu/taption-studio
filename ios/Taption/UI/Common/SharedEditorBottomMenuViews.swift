@@ -1613,7 +1613,7 @@ struct STTManagedModelRow: View {
     }
 }
 
-private struct STTPopupCommandButton: View {
+struct STTPopupCommandButton: View {
     let title: String
     var systemImage: String? = nil
     var isEnabled = true

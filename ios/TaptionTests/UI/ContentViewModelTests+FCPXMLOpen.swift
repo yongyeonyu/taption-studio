@@ -11,6 +11,83 @@ import Testing
 /// Dex-verified `FinalCutProjectImportAppModelTests`.
 @MainActor
 extension ContentViewModelTests {
+    @Test func photoLibraryProjectSaveReopensWithSavedIdentifierAndClipMap() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "PhotosFCPXMLReopen-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let projectURL = root
+            .appendingPathComponent("Photos", isDirectory: true)
+            .appendingPathComponent("Photos.fcpxml")
+        let writer = ContentViewModel(previewMode: false)
+        writer.selectedPhotoLibraryVideoIdentifier = identifier
+        writer.nleTimelineClips = [
+            makeNLEPhotoClip(
+                id: "clip_0_photos_reopen",
+                order: 0,
+                identifier: identifier,
+                startFrame: 0,
+                endFrame: 90,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+        ]
+        writer.selectedNLEClipID = "clip_0_photos_reopen"
+        writer.nleTimelinePrimaryFPS = 30
+        writer.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Photos.mov"
+        )
+        writer.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Reopened")
+        ]
+        #expect(await writer.saveProjectAsFCPXML(
+            to: projectURL,
+            reason: "photos_save_reopen_regression"
+        ))
+
+        let recorder = AutomationEventRecorder()
+        let reader = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+            },
+            photoLibraryAccessOutcomeProvider: { .granted },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        #expect(reader.loadFCPXMLProject(from: projectURL))
+        #expect(reader.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(reader.nleTimelineClips.map(\.id) == ["clip_0_photos_reopen"])
+        #expect(
+            reader.nleTimelineClips.first?.sourceURL
+                .flatMap(ContentViewModel.photoLibraryIdentifier(from:)) == identifier
+        )
+        #expect(reader.subtitles.map(\.text) == ["Reopened"])
+        #expect(
+            await waitForAutomationEvent(
+                recorder,
+                named: "project_photo_video_restore_failed"
+            )
+        )
+    }
+
     @Test func loadFCPXMLProjectRestoresClipSpineAndSubtitles() async throws {
         let videoURL = temporaryNLEVideoURL(filename: "fcpxml_open.mov")
         try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
@@ -710,6 +787,20 @@ extension ContentViewModelTests {
     }
 
     @Test func failedDirtyFCPXMLProjectExitKeepsEditorSessionOpen() async throws {
+        let preservationDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: preservationDirectory,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: preservationDirectory) }
+        let existingProjectURL = preservationDirectory.appendingPathComponent("Existing.fcpxml")
+        let recoveryURL = preservationDirectory.appendingPathComponent("Existing.recovery.srt")
+        let existingProjectData = Data("existing-project".utf8)
+        let recoveryData = Data("recovery-copy".utf8)
+        try existingProjectData.write(to: existingProjectURL)
+        try recoveryData.write(to: recoveryURL)
+
         var eventNames: [String] = []
         let model = ContentViewModel(
             previewMode: false,
@@ -728,6 +819,7 @@ extension ContentViewModelTests {
             sourceName: "unwritable.mov"
         )
         model.replaceSelectedVideoURL(with: URL(fileURLWithPath: "/dev/null/unwritable.mov"))
+        model.loadedAISSProjectURL = existingProjectURL
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Unsaved")]
         model.resetSubtitleSaveBaseline()
         let subtitleID = try #require(model.subtitles.first?.id)
@@ -741,6 +833,28 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen == false)
         #expect(model.subtitles.first?.text == "Must remain open")
         #expect(eventNames.contains("editor_session_exited") == false)
+        #expect(model.editorExitSaveFailurePrompt != nil)
+
+        model.resolveEditorExitSaveFailure(.retry)
+        await waitForViewModelTasks(until: {
+            eventNames.filter { $0 == "editor_session_exit_save_failed" }.count == 2
+        })
+        #expect(model.editorExitSaveFailurePrompt != nil)
+        #expect(model.isHomeScreen == false)
+
+        model.resolveEditorExitSaveFailure(.cancel)
+        #expect(model.editorExitSaveFailurePrompt == nil)
+        #expect(model.isHomeScreen == false)
+
+        model.handleExitRequest(source: "editor_bottom_menu_exit")
+        await waitForViewModelTasks(until: {
+            model.editorExitSaveFailurePrompt != nil
+        })
+        model.resolveEditorExitSaveFailure(.homeWithoutSave)
+        #expect(model.isHomeScreen)
+        #expect(eventNames.contains("editor_session_exit_without_save"))
+        #expect(try Data(contentsOf: existingProjectURL) == existingProjectData)
+        #expect(try Data(contentsOf: recoveryURL) == recoveryData)
     }
 
     // MARK: - rev430 atomic D: project-bundled waveform restore on open

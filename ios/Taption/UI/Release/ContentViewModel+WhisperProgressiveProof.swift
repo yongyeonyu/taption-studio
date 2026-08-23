@@ -554,7 +554,8 @@ extension ContentViewModel {
                 cachedClipAudioResult: sharedClipAudioCache.audioResult,
                 cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                 usesLanguagePackagingPolicy: learnedPolicy.effectiveLoRA,
-                usesTimingRefinement: learnedPolicy.effectiveDL,
+                usesLearnedDLTiming: learnedPolicy.effectiveDL,
+                usesWordVADRefinement: true,
                 resourceGovernorStateProvider: { [weak self] in
                     guard let self else { return .idle }
                     let editActive = self.timelineDragSession != nil
@@ -1297,7 +1298,8 @@ extension ContentViewModel {
                 cachedClipAudioResult: cachedClipAudioResult,
                 cachedClipAudioElapsed: cachedClipAudioElapsed,
                 usesLanguagePackagingPolicy: learnedPolicy.effectiveLoRA,
-                usesTimingRefinement: learnedPolicy.effectiveDL,
+                usesLearnedDLTiming: learnedPolicy.effectiveDL,
+                usesWordVADRefinement: true,
                 resourceGovernorStateProvider: { .idle }
             )
             var snapshotCount = 0

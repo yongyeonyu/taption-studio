@@ -374,7 +374,8 @@ enum SpeechAutoCaptionSegmentMapper {
         framesPerSecond: Double? = nil,
         jobID: UUID = UUID(),
         usesLanguagePackagingPolicy: Bool = true,
-        usesTimingRefinement: Bool = true,
+        usesLearnedDLTiming _: Bool = true,
+        usesWordVADRefinement: Bool = true,
         packagesWhenTimingPolicyDisabled: Bool = false,
         recordsProbe: Bool = true
     ) -> [SubtitleSegment] {
@@ -384,7 +385,7 @@ enum SpeechAutoCaptionSegmentMapper {
             finalResultsOnly: finalResultsOnly
         )
         guard !mapped.isEmpty else { return mapped }
-        let timingPolicy = usesTimingRefinement ? policy : .disabled
+        let timingPolicy = usesWordVADRefinement ? policy : .disabled
         guard timingPolicy.isActive || packagesWhenTimingPolicyDisabled else {
             return mapped
         }
@@ -472,7 +473,8 @@ enum SpeechAutoCaptionSegmentMapper {
         framesPerSecond: Double? = nil,
         jobID: UUID = UUID(),
         usesLanguagePackagingPolicy: Bool = true,
-        usesTimingRefinement: Bool = true
+        usesLearnedDLTiming: Bool = true,
+        usesWordVADRefinement: Bool = true
     ) -> [WhisperRecognitionDraftRow] {
         let segments = refinedSubtitleSegments(
             from: chunks,
@@ -481,7 +483,8 @@ enum SpeechAutoCaptionSegmentMapper {
             framesPerSecond: framesPerSecond,
             jobID: jobID,
             usesLanguagePackagingPolicy: usesLanguagePackagingPolicy,
-            usesTimingRefinement: usesTimingRefinement,
+            usesLearnedDLTiming: usesLearnedDLTiming,
+            usesWordVADRefinement: usesWordVADRefinement,
             packagesWhenTimingPolicyDisabled: true,
             recordsProbe: false
         )

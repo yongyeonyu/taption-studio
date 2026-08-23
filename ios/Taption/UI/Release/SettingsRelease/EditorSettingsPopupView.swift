@@ -158,7 +158,6 @@ struct EditorSettingsPopupView: View {
 
                 VStack(alignment: .leading, spacing: popupLayout.stackSpacing) {
                     header
-                        .frame(height: popupLayout.headerHeight)
 
                     CompactPopupSegmentedControl(
                         items: visibleCategories,
@@ -171,7 +170,6 @@ struct EditorSettingsPopupView: View {
                         onSelect: { selectedCategory = $0 }
                     )
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.bottom, 4)
 
                     ScrollView {
                         switch normalizedSelectedCategory {
@@ -295,7 +293,7 @@ struct EditorSettingsPopupView: View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
                 .font(.system(
-                    size: TaptionControlMetrics.popupTitleFontSize,
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)

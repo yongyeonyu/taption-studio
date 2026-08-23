@@ -205,10 +205,6 @@ enum AppUIStrings {
     /// English source; Korean lives in ko.lproj (owner: 영어/한국어 분리 유지).
     static let videoAnalysisMenuTitle = "Video Analysis"
     static let videoAnalysisPopupSubtitle = "Run speech, cut, and speaker analysis in one place."
-    /// Subtitle of the merged Auto Caption menu, which now also owns VAD, cut
-    /// analysis and speaker recognition.
-    static let autoCaptionMenuPopupSubtitle =
-        "Run captions, speech, cut, and speaker analysis in one place."
     static let videoAnalysisCutTabTitle = "Cut Analysis"
     static let videoAnalysisSpeakerTabTitle = "Speaker Recognition"
     static let speakerRecognitionSectionTitle = "On-Device Speaker Recognition"
@@ -638,11 +634,9 @@ enum AppUIStrings {
     static let subtitleStyleTextTabTitle = "Text"
     static let subtitleStyleEffectTabTitle = "Effect"
     static let subtitleStyleBackgroundTabTitle = "Background"
-    static let subtitleStyleExportTabTitle = "Export"
-    static let subtitleStyleFooterExportAccessibilityTitle = "Export subtitle style"
-    static let subtitleStyleExportSRTTitle = "Subtitle Output (SRT)"
-    static let subtitleStyleExportTransparentMOVTitle = "Subtitle Output (MOV)"
-    static let subtitleStyleExportVideoTitle = "Subtitle + Video Output"
+    static let subtitleStyleFooterExportAccessibilityTitle = "Video Export"
+    static let subtitleStyleExportTransparentMOVTitle = "Subtitle Video Export"
+    static let subtitleStyleExportVideoTitle = "All Video Export"
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
@@ -1214,6 +1208,18 @@ enum AppUIStrings {
     static let cutAnalysisFrameProgressTemplate = "{value1}/{value2} frames"
     static let cutAnalysisRemainingSecondsTemplate = "About {value1}–{value2} sec remaining"
     static let cutAnalysisRemainingMinutesTemplate = "About {value1}–{value2} min remaining"
+    static let clipAnalysisNoCutsFoundMessage = "Clip Analysis found no cuts."
+    static let clipAnalysisCutsFoundTemplate = "Clip Analysis found {count} cuts."
+    static func clipAnalysisCutsFoundMessage(_ count: Int) -> String {
+        clipAnalysisCutsFoundTemplate.replacingOccurrences(
+            of: "{count}",
+            with: String(count)
+        )
+    }
+    static let clipAnalysisFailedTemplate = "Clip Analysis failed: {reason}"
+    static func clipAnalysisFailedMessage(_ reason: String) -> String {
+        clipAnalysisFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
     /// Owner 2026-07-30: deselecting every recognition model is allowed, so the
     /// panel says so instead of naming a model that is no longer picked.
     static let autoCaptionNoModelSelectedStatus =
@@ -1269,6 +1275,13 @@ enum AppUIStrings {
     static func localProjectSaveFailed(_ reason: String) -> String {
         "Project save failed: \(reason)"
     }
+
+    static let editorExitSaveFailureTitle = "Project Save Failed"
+    static let editorExitSaveFailureMessageTemplate =
+        "The project could not be saved. {reason}"
+    static let editorExitSaveFailureRetryTitle = "Try Again"
+    static let editorExitSaveFailureHomeWithoutSaveTitle = "Home Without Saving"
+    static let editorExitSaveFailureCancelTitle = "Cancel"
 
     static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."
     static let subtitleDamageRepairDetailTemplate =

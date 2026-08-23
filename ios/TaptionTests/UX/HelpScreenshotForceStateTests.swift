@@ -91,7 +91,7 @@ struct HelpScreenshotForceStateTests {
             SubtitleStylePopupView.forcedInitialStyleTab(
                 environment: ["AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "export"],
                 channelEligible: true
-            ) == .export
+            ) == nil
         )
     }
 
@@ -114,6 +114,22 @@ struct HelpScreenshotForceStateTests {
                 environment: ["AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "background"],
                 channelEligible: false
             ) == nil
+        )
+    }
+
+    @Test func footerExportForceStateIsInternalOnly() {
+        let environment = ["AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT": "1"]
+        #expect(
+            SubtitleStylePopupView.forcesFooterExportMenu(
+                environment: environment,
+                channelEligible: true
+            )
+        )
+        #expect(
+            !SubtitleStylePopupView.forcesFooterExportMenu(
+                environment: environment,
+                channelEligible: false
+            )
         )
     }
 }

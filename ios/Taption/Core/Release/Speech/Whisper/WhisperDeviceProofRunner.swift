@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 nonisolated struct WhisperDeviceProofRunRequest: Sendable {
     let mediaURL: URL
@@ -8,6 +9,33 @@ nonisolated struct WhisperDeviceProofRunRequest: Sendable {
     let sourceLabel: String
     let performanceProfile: WhisperRecognitionPerformanceProfile
     let verifiesDeleteAndRedownload: Bool
+    let learnedPolicy: LearnedSubtitlePolicyResolution
+    let usesWordVADRefinement: Bool
+}
+
+nonisolated enum WhisperDeviceProofPolicyFields {
+    static func automationFields(
+        _ resolution: LearnedSubtitlePolicyResolution,
+        usesWordVADRefinement: Bool
+    ) -> [String: AutomationLogValue] {
+        [
+            "auto_caption_lora_requested": .bool(resolution.requestedLoRA),
+            "auto_caption_lora_effective": .bool(resolution.effectiveLoRA),
+            "auto_caption_lora_status": .string(resolution.loraStatus),
+            "auto_caption_lora_profile_id": .string(resolution.loraProfileID ?? ""),
+            "auto_caption_dl_requested": .bool(resolution.requestedDL),
+            "auto_caption_dl_effective": .bool(resolution.effectiveDL),
+            "auto_caption_dl_status": .string(resolution.dlStatus),
+            "auto_caption_dl_profile_id": .string(resolution.dlProfileID ?? ""),
+            "auto_caption_policy_requested_language": .string(
+                resolution.requestedLanguageTag
+            ),
+            "auto_caption_policy_resolved_language": .string(resolution.resolvedLanguage),
+            "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
+            "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
+            "auto_caption_word_vad_refinement": .bool(usesWordVADRefinement)
+        ]
+    }
 }
 
 nonisolated struct WhisperDeviceProofRunResult: Sendable {
@@ -25,6 +53,9 @@ nonisolated struct WhisperDeviceProofRunResult: Sendable {
     let audioSampleRate: Int
     let audioChannelCount: Int
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics
+    let learnedPolicy: LearnedSubtitlePolicyResolution
+    let usesWordVADRefinement: Bool
+    let subtitlePolicyProvenance: SpeechAnalysisProvenance
 }
 
 nonisolated enum WhisperDeviceProofRunError: Error, Equatable, Sendable {
@@ -198,14 +229,24 @@ actor WhisperDeviceProofRunner {
         guard let finalModelURL = finalRecord.localURL else {
             throw WhisperDeviceProofRunError.missingModelURL
         }
+        let learnedPolicy = request.learnedPolicy
+        let usesWordVADRefinement = request.usesWordVADRefinement
+        var transcriptionStartedFields: [String: AutomationLogValue] = [
+            "worker_count": .int(request.performanceProfile.transcriptionWorkerCount),
+            "device_tier": .string(request.performanceProfile.deviceTier.rawValue),
+            "locale": .string(request.localeIdentifier),
+            "status": .string("started")
+        ]
+        transcriptionStartedFields.merge(
+            WhisperDeviceProofPolicyFields.automationFields(
+                learnedPolicy,
+                usesWordVADRefinement: usesWordVADRefinement
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         eventLogger?.log(
             "whisper_device_proof_transcription_started",
-            fields: [
-                "worker_count": .int(request.performanceProfile.transcriptionWorkerCount),
-                "device_tier": .string(request.performanceProfile.deviceTier.rawValue),
-                "locale": .string(request.localeIdentifier),
-                "status": .string("started")
-            ]
+            fields: transcriptionStartedFields
         )
         let output = try await runtime.transcribeSmallModelAudio(
             audioURL: audioResult.audioURL,
@@ -214,30 +255,36 @@ actor WhisperDeviceProofRunner {
             sourceLabel: request.sourceLabel,
             performanceProfile: request.performanceProfile
         )
-        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
-            languageTag: request.localeIdentifier,
-            requestedLoRA: true,
-            requestedDL: true
-        )
         let segments = output.finalizedSegments(
             usesLoRA: learnedPolicy.effectiveLoRA,
             usesDL: learnedPolicy.effectiveDL
         )
         let elapsedSeconds = DiagnosticsClock.elapsedSeconds(since: startedAt)
+        var transcriptionCompletedFields: [String: AutomationLogValue] = [
+            "segment_count": .int(segments.count),
+            "first_start": .double(segments.first?.start ?? 0),
+            "last_end": .double(segments.last?.end ?? 0),
+            "real_time_factor": .double(output.realTimeFactor ?? -1),
+            // D-4: monotonic delta plus the absolute sample it started from.
+            "started_at_ms": .double(DiagnosticsClock.startedAtMilliseconds(startedAt)),
+            "elapsed_sec": .double(elapsedSeconds),
+            "status": .string("ok")
+        ]
+        transcriptionCompletedFields.merge(
+            WhisperDeviceProofPolicyFields.automationFields(
+                learnedPolicy,
+                usesWordVADRefinement: usesWordVADRefinement
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         eventLogger?.log(
             "whisper_device_proof_transcription_completed",
-            fields: [
-                "segment_count": .int(segments.count),
-                "first_start": .double(segments.first?.start ?? 0),
-                "last_end": .double(segments.last?.end ?? 0),
-                "real_time_factor": .double(output.realTimeFactor ?? -1),
-                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
-                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
-                // D-4: monotonic delta plus the absolute sample it started from.
-                "started_at_ms": .double(DiagnosticsClock.startedAtMilliseconds(startedAt)),
-                "elapsed_sec": .double(elapsedSeconds),
-                "status": .string("ok")
-            ]
+            fields: transcriptionCompletedFields
+        )
+
+        let subtitlePolicyProvenance = SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+            learnedPolicy,
+            usesWordVADRefinement: usesWordVADRefinement
         )
 
         return WhisperDeviceProofRunResult(
@@ -254,7 +301,10 @@ actor WhisperDeviceProofRunner {
             audioFileName: audioResult.audioURL.lastPathComponent,
             audioSampleRate: audioResult.outputSampleRate,
             audioChannelCount: audioResult.channelCount,
-            audioPreprocessingMetrics: audioResult.preprocessingMetrics
+            audioPreprocessingMetrics: audioResult.preprocessingMetrics,
+            learnedPolicy: learnedPolicy,
+            usesWordVADRefinement: usesWordVADRefinement,
+            subtitlePolicyProvenance: subtitlePolicyProvenance
         )
     }
 

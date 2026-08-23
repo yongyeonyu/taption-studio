@@ -154,6 +154,9 @@ struct SubtitleStylePopupView: View {
         if let forcedTab = Self.forcedInitialStyleTab() {
             _selectedTab = State(initialValue: forcedTab)
         }
+        if Self.forcesFooterExportMenu() {
+            _isFooterExportMenuPresented = State(initialValue: true)
+        }
         #endif
     }
 
@@ -164,8 +167,7 @@ struct SubtitleStylePopupView: View {
     #if DEBUG
     /// Help-screenshot force-state seam (DEBUG + internal only). The style popup
     /// always opens on the Text tab; the `help_style_background_effect_tabs` and
-    /// `help_style_export_video` slides need it pinned to another tab at launch.
-    /// `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background|effect|export` selects it.
+    /// `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background|effect` selects it.
     /// Pure decision logic (env value -> tab) so it is unit-testable; release
     /// builds never compile this and render exactly as today.
     static func forcedInitialStyleTab(
@@ -178,6 +180,17 @@ struct SubtitleStylePopupView: View {
             channelEligible: channelEligible
         ) else { return nil }
         return StyleTab(rawValue: raw)
+    }
+
+    static func forcesFooterExportMenu(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        channelEligible: Bool = HelpScreenshotForceState.isChannelEligible
+    ) -> Bool {
+        HelpScreenshotForceState.isEnabled(
+            "AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT",
+            environment: environment,
+            channelEligible: channelEligible
+        )
     }
     #endif
 
@@ -719,8 +732,6 @@ struct SubtitleStylePopupView: View {
             return AnyView(effectControls)
         case .background:
             return AnyView(backgroundControls)
-        case .export:
-            return AnyView(exportControls)
         case .speaker:
             return AnyView(speakerControls)
         }
@@ -1022,6 +1033,7 @@ struct SubtitleStylePopupView: View {
 
             Spacer()
 
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
             Button(uiText(AppUIStrings.subtitleStyleSaveTitle)) {
                 onSetSubtitleSaveFormat(draftSubtitleSaveFormat)
                 onApply(draft.normalized)
@@ -1063,6 +1075,7 @@ struct SubtitleStylePopupView: View {
             .taptionButtonFamilyHitTarget(.touchWidgetAction)
             .accessibilityLabel(uiText(AppUIStrings.subtitleStyleFooterExportAccessibilityTitle))
             .accessibilityIdentifier("button.subtitle_style.footer_export")
+            }
         }
     }
 
@@ -1295,7 +1308,6 @@ enum StyleTab: String, CaseIterable {
     case effect
     case background
     case speaker
-    case export
 
     var title: String {
         switch self {
@@ -1305,8 +1317,6 @@ enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleEffectTabTitle
         case .background:
             return AppUIStrings.subtitleStyleBackgroundTabTitle
-        case .export:
-            return AppUIStrings.subtitleStyleExportTabTitle
         case .speaker:
             return AppUIStrings.subtitleStyleSpeakerTabTitle
         }

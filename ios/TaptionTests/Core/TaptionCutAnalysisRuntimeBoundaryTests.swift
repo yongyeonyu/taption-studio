@@ -28,6 +28,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         )
         #expect(manual.contains("import TaptionCutAnalysisKit"))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
+        #expect(manual.contains("let cache = try await analyzer.prepare("))
+        #expect(manual.contains("try analyzer.transitionDiagnostics("))
         #expect(manual.contains("CutAnalysisLevel(validating: precisionStep)"))
         #expect(manual.contains("if !intent.usesSealedV1_1Runtime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
@@ -39,6 +41,34 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(prescan.contains("VideoCutBoundaryBackgroundDetector.detect("))
         #expect(prescan.contains("maximumSampleCount:"))
         #expect(!prescan.contains("TaptionCutAnalyzer"))
+    }
+
+    @Test func zeroCandidateRecoveryRequiresACompleteSealedDecode() {
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 0,
+            decodedFrameCount: 236,
+            totalFrames: 236
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 1,
+            decodedFrameCount: 236,
+            totalFrames: 236
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 0,
+            decodedFrameCount: 100,
+            totalFrames: 236
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 0,
+            decodedFrameCount: 224,
+            totalFrames: 236
+        ))
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
+            candidateCount: 0,
+            decodedFrameCount: 225,
+            totalFrames: 236
+        ))
     }
 
     @Test func immutableV1_0DistributionRemainsPresentBesideV1_1() {

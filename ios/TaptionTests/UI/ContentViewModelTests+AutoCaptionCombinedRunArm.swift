@@ -110,6 +110,7 @@ struct AutoCaptionCombinedRunStopStateTests {
         #expect(model.waveformSpeechRegionLoadState == .cancelled(requestID: requestID))
         #expect(model.waveformSpeechRegionSession.loadTask == nil)
         #expect(model.waveformSpeechRegionSession.deferredStartTask == nil)
+        #expect(model.autoCaptionMenuRunState == .idle)
         // The visible consequence, published before the stop callback returned:
         // `.loading` is what keeps the VAD progress panel on screen
         // (`EditorCanvasView+Popups`) and the bottom-menu analysis indicator lit
@@ -121,6 +122,9 @@ struct AutoCaptionCombinedRunStopStateTests {
         #expect(stillRendersRunningVAD == false)
         let stopRow = recorder.events.first { $0.0 == "auto_caption_menu_combined_run_stopped" }
         #expect(stopRow?.1["active_stage"] == .string("vad"))
+
+        model.stopCombinedAutoCaptionMenuRun()
+        #expect(model.autoCaptionMenuRunState == .idle)
     }
 
     @Test func menuStopKeepsTheOpenProjectWaveformPeaksLoad() {

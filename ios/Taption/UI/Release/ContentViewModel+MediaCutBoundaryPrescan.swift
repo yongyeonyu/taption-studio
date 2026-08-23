@@ -236,10 +236,7 @@ extension ContentViewModel {
             // No-op when the cancelled task was an untracked low-resolution
             // prescan; closes both standalone clip analysis and the cut lane
             // paired with a manual VAD continued-analysis session.
-            ContinuedAnalysisTaskCoordinator.shared.finish(
-                .videoCutAnalysis,
-                success: false
-            )
+            finishVideoCutContinuedAnalysis(success: false)
             if wasClipAnalysis {
                 cancelProgressiveClipAnalysisEditBatch(
                     reason: reason,

@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 extension ContentViewModel {
     private static var didStartWhisperDeviceProof = false
@@ -39,43 +40,69 @@ extension ContentViewModel {
             return
         }
 
+        let localeIdentifier =
+            environment["TAPTION_WHISPER_DEVICE_PROOF_LOCALE"] ?? "ko-KR"
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: localeIdentifier,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+        let usesWordVADRefinement = true
         let request = WhisperDeviceProofRunRequest(
             mediaURL: mediaURL,
             modelDownloadBaseURL: modelBaseURL,
             audioScratchDirectory: audioScratchURL,
-            localeIdentifier: environment["TAPTION_WHISPER_DEVICE_PROOF_LOCALE"] ?? "ko-KR",
+            localeIdentifier: localeIdentifier,
             sourceLabel: "WhisperKit Small Device Proof",
             performanceProfile: performanceProfile,
             verifiesDeleteAndRedownload: Self.environmentFlag(
                 "TAPTION_WHISPER_DEVICE_PROOF_VERIFY_REDOWNLOAD",
                 in: environment,
                 defaultValue: true
-            )
+            ),
+            learnedPolicy: learnedPolicy,
+            usesWordVADRefinement: usesWordVADRefinement
         )
 
+        var requestedFields: [String: AutomationLogValue] = [
+            "media_filename": .string(mediaURL.lastPathComponent),
+            "proof_log_filename": .string(proofLogURL.lastPathComponent),
+            "device_tier": .string(resourceProfile.performanceTier.rawValue),
+            "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+            "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
+            "status": .string("started")
+        ]
+        requestedFields.merge(
+            WhisperDeviceProofPolicyFields.automationFields(
+                learnedPolicy,
+                usesWordVADRefinement: usesWordVADRefinement
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         logAutomation(
             "whisper_device_proof_requested",
-            fields: [
-                "media_filename": .string(mediaURL.lastPathComponent),
-                "proof_log_filename": .string(proofLogURL.lastPathComponent),
-                "device_tier": .string(resourceProfile.performanceTier.rawValue),
-                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
-                "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
-                "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
-                "status": .string("started")
-            ]
+            fields: requestedFields
+        )
+        var proofRequestedFields: [String: AutomationLogValue] = [
+            "media_path": .string(DiagnosticsUserContentMask.path(mediaURL)),
+            "model_base_path": .string(modelBaseURL.path),
+            "device_tier": .string(resourceProfile.performanceTier.rawValue),
+            "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+            "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
+            "status": .string("started")
+        ]
+        proofRequestedFields.merge(
+            WhisperDeviceProofPolicyFields.automationFields(
+                learnedPolicy,
+                usesWordVADRefinement: usesWordVADRefinement
+            ),
+            uniquingKeysWith: { _, new in new }
         )
         proofLogger.log(
             "whisper_device_proof_requested",
-            fields: [
-                "media_path": .string(DiagnosticsUserContentMask.path(mediaURL)),
-                "model_base_path": .string(modelBaseURL.path),
-                "device_tier": .string(resourceProfile.performanceTier.rawValue),
-                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
-                "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
-                "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
-                "status": .string("started")
-            ]
+            fields: proofRequestedFields
         )
 
         whisperDeviceProofTask = Task { [weak self] in
@@ -97,7 +124,11 @@ extension ContentViewModel {
                 eventLogger: proofLogger
             )
             try Task.checkCancellation()
-            applySpeechAutoCaptionSegments(result.segments, sourceLabel: result.sourceLabel)
+            applySpeechAutoCaptionSegments(
+                result.segments,
+                sourceLabel: result.sourceLabel,
+                provenances: [result.subtitlePolicyProvenance]
+            )
             let fields = Self.whisperDeviceProofCompletionFields(
                 result: result,
                 proofLogURL: proofLogger.outputURL
@@ -121,7 +152,7 @@ extension ContentViewModel {
         result: WhisperDeviceProofRunResult,
         proofLogURL: URL
     ) -> [String: AutomationLogValue] {
-        [
+        var fields: [String: AutomationLogValue] = [
             "source": .string(result.sourceLabel),
             "segment_count": .int(result.segmentCount),
             "first_start": .double(result.firstStart),
@@ -144,6 +175,14 @@ extension ContentViewModel {
             "proof_log_filename": .string(proofLogURL.lastPathComponent),
             "status": .string("ok")
         ]
+        fields.merge(
+            WhisperDeviceProofPolicyFields.automationFields(
+                result.learnedPolicy,
+                usesWordVADRefinement: result.usesWordVADRefinement
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
+        return fields
     }
 
     private static func whisperDeviceProofMediaURL(

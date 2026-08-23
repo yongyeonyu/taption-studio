@@ -53,6 +53,11 @@ nonisolated enum ContinuedAnalysisExpirationDisposition: Equatable, Sendable {
     }
 }
 
+nonisolated struct ContinuedAnalysisTaskLease: Hashable, Sendable {
+    fileprivate let ownerID: UUID
+    let components: Set<ContinuedAnalysisComponent>
+}
+
 @MainActor
 final class ContinuedAnalysisTaskCoordinator {
     static let shared = ContinuedAnalysisTaskCoordinator()
@@ -61,7 +66,8 @@ final class ContinuedAnalysisTaskCoordinator {
 
     private var sessionIdentifier: String?
     private var pendingComponents: Set<ContinuedAnalysisComponent> = []
-    private var progressByComponent: [ContinuedAnalysisComponent: Double] = [:]
+    private var progressByOwnerByComponent:
+        [ContinuedAnalysisComponent: [UUID: Double]] = [:]
     private var componentFailures: Set<ContinuedAnalysisComponent> = []
     private(set) var hasExpiredBackgroundContinuation = false
 
@@ -76,24 +82,25 @@ final class ContinuedAnalysisTaskCoordinator {
         sessionIdentifier != nil && !pendingComponents.isEmpty
     }
 
-    func begin(components: Set<ContinuedAnalysisComponent>) {
+    @discardableResult
+    func begin(
+        components: Set<ContinuedAnalysisComponent>
+    ) -> ContinuedAnalysisTaskLease {
         let normalized = components.isEmpty ? Set([ContinuedAnalysisComponent.autoCaption]) : components
+        let lease = ContinuedAnalysisTaskLease(ownerID: UUID(), components: normalized)
         if isActive {
-            let restartedComponents = normalized.subtracting(pendingComponents)
-            for component in restartedComponents {
-                progressByComponent[component] = 0
-                componentFailures.remove(component)
-            }
             pendingComponents.formUnion(normalized)
-            for component in normalized where progressByComponent[component] == nil {
-                progressByComponent[component] = 0
+            for component in normalized {
+                progressByOwnerByComponent[component, default: [:]][lease.ownerID] = 0
             }
             publishProgress()
-            return
+            return lease
         }
 
         pendingComponents = normalized
-        progressByComponent = Dictionary(uniqueKeysWithValues: normalized.map { ($0, 0) })
+        progressByOwnerByComponent = Dictionary(
+            uniqueKeysWithValues: normalized.map { ($0, [lease.ownerID: 0]) }
+        )
         componentFailures = []
         hasExpiredBackgroundContinuation = false
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
@@ -126,7 +133,7 @@ final class ContinuedAnalysisTaskCoordinator {
             )
             guard didRegister else {
                 beginFallbackBackgroundTask(identifier: identifier)
-                return
+                return lease
             }
             let request = BGContinuedProcessingTaskRequest(
                 identifier: identifier,
@@ -142,7 +149,7 @@ final class ContinuedAnalysisTaskCoordinator {
                     route: "continued_processing",
                     status: "submitted"
                 )
-                return
+                return lease
             } catch {
                 logSubmission(
                     identifier: identifier,
@@ -154,20 +161,41 @@ final class ContinuedAnalysisTaskCoordinator {
         }
         beginFallbackBackgroundTask(identifier: identifier)
         #endif
+        return lease
     }
 
-    func update(_ component: ContinuedAnalysisComponent, progress: Double) {
-        guard pendingComponents.contains(component) else { return }
-        progressByComponent[component] = min(1, max(progressByComponent[component] ?? 0, progress))
+    func update(
+        _ component: ContinuedAnalysisComponent,
+        progress: Double,
+        lease: ContinuedAnalysisTaskLease
+    ) {
+        guard lease.components.contains(component),
+              let current = progressByOwnerByComponent[component]?[lease.ownerID] else {
+            return
+        }
+        progressByOwnerByComponent[component]?[lease.ownerID] = min(
+            1,
+            max(current, progress)
+        )
         publishProgress()
     }
 
-    func finish(_ component: ContinuedAnalysisComponent, success: Bool) {
-        guard pendingComponents.contains(component) else { return }
-        progressByComponent[component] = 1
-        pendingComponents.remove(component)
+    func finish(
+        _ component: ContinuedAnalysisComponent,
+        success: Bool,
+        lease: ContinuedAnalysisTaskLease
+    ) {
+        guard lease.components.contains(component),
+              progressByOwnerByComponent[component]?[lease.ownerID] != nil else {
+            return
+        }
+        progressByOwnerByComponent[component]?[lease.ownerID] = nil
         if !success {
             componentFailures.insert(component)
+        }
+        if progressByOwnerByComponent[component]?.isEmpty != false {
+            progressByOwnerByComponent[component] = nil
+            pendingComponents.remove(component)
         }
         publishProgress()
         guard pendingComponents.isEmpty else { return }
@@ -278,8 +306,14 @@ final class ContinuedAnalysisTaskCoordinator {
     }
 
     private func publishProgress() {
-        let componentCount = max(1, progressByComponent.count)
-        let fraction = progressByComponent.values.reduce(0, +) / Double(componentCount)
+        let componentProgress: [Double] = progressByOwnerByComponent.values.compactMap {
+            (ownerProgress: [UUID: Double]) -> Double? in
+            guard !ownerProgress.isEmpty else { return nil }
+            return ownerProgress.values.reduce(0, +) / Double(ownerProgress.count)
+        }
+        let fraction = componentProgress.isEmpty
+            ? 1
+            : componentProgress.reduce(0, +) / Double(componentProgress.count)
         #if os(iOS)
         if #available(iOS 26.0, *),
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
@@ -328,7 +362,7 @@ final class ContinuedAnalysisTaskCoordinator {
         )
         sessionIdentifier = nil
         pendingComponents = []
-        progressByComponent = [:]
+        progressByOwnerByComponent = [:]
         componentFailures = []
         hasExpiredBackgroundContinuation = false
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(false)

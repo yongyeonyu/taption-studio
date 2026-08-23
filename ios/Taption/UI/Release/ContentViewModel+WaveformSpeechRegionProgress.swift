@@ -11,7 +11,7 @@ extension ContentViewModel {
                 progress: measuredProgress
             )
             waveformSpeechRegionDisplayProgress = measuredProgress
-            ContinuedAnalysisTaskCoordinator.shared.update(.vad, progress: measuredProgress)
+            updateWaveformVADContinuedAnalysis(progress: measuredProgress)
         }
 
         func beginWaveformSpeechRegionDisplayProgress(requestID: UUID) {

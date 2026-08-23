@@ -239,6 +239,14 @@ struct SubtitleTimingPolicyTests {
                     #expect(resolution.dlTimingProfile == nil)
                     #expect(resolution.loraProfileID == nil)
                     #expect(resolution.dlProfileID == nil)
+                    #expect(
+                        resolution.loraStatus
+                            == (requestedLoRA ? "no_learned_profile" : "not_requested")
+                    )
+                    #expect(
+                        resolution.dlStatus
+                            == (requestedDL ? "no_learned_profile" : "not_requested")
+                    )
                 }
             }
         }
@@ -254,8 +262,16 @@ struct SubtitleTimingPolicyTests {
                     #expect(resolution.resolvedLanguage == "kor")
                     #expect(resolution.effectiveLoRA == requestedLoRA)
                     #expect(resolution.effectiveDL == requestedDL)
-                    #expect(resolution.loraProfileID == (requestedLoRA ? "kor_lora" : nil))
-                    #expect(resolution.dlProfileID == (requestedDL ? "kor_dl" : nil))
+                    #expect(resolution.loraProfileID == "kor_lora")
+                    #expect(resolution.dlProfileID == "kor_dl")
+                    #expect(
+                        resolution.loraStatus
+                            == (requestedLoRA ? "applied" : "not_requested")
+                    )
+                    #expect(
+                        resolution.dlStatus
+                            == (requestedDL ? "applied" : "not_requested")
+                    )
                     #expect(
                         resolution.packagingProfile
                             == (requestedLoRA ? .forLanguageTag(languageTag) : .genericInitial)
@@ -280,6 +296,48 @@ struct SubtitleTimingPolicyTests {
         #expect(segments[0].start == 0)
         #expect(segments[0].end == 0.8)
         #expect(segments[0].text == "Welcome to Taption")
+    }
+
+    @Test func deviceProofPolicyFieldsMatchPersistedSubtitlePolicyProvenance() {
+        let resolution = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: "en-US",
+            requestedLoRA: true,
+            requestedDL: true
+        )
+        let fields = WhisperDeviceProofPolicyFields.automationFields(
+            resolution,
+            usesWordVADRefinement: true
+        )
+        let provenance = SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+            resolution,
+            usesWordVADRefinement: true
+        )
+        let parameters = Dictionary(
+            uniqueKeysWithValues: provenance.parameters.map { ($0.key, $0.value) }
+        )
+
+        #expect(fields["auto_caption_lora_requested"] == .bool(resolution.requestedLoRA))
+        #expect(fields["auto_caption_lora_effective"] == .bool(resolution.effectiveLoRA))
+        #expect(fields["auto_caption_lora_status"] == .string(resolution.loraStatus))
+        #expect(fields["auto_caption_lora_profile_id"] == .string(resolution.loraProfileID ?? ""))
+        #expect(fields["auto_caption_dl_requested"] == .bool(resolution.requestedDL))
+        #expect(fields["auto_caption_dl_effective"] == .bool(resolution.effectiveDL))
+        #expect(fields["auto_caption_dl_status"] == .string(resolution.dlStatus))
+        #expect(fields["auto_caption_dl_profile_id"] == .string(resolution.dlProfileID ?? ""))
+        #expect(fields["auto_caption_policy_requested_language"] == .string(resolution.requestedLanguageTag))
+        #expect(fields["auto_caption_policy_resolved_language"] == .string(resolution.resolvedLanguage))
+        #expect(fields["auto_caption_word_vad_refinement"] == .bool(true))
+        #expect(parameters["lora_requested"] == String(resolution.requestedLoRA))
+        #expect(parameters["lora_effective"] == String(resolution.effectiveLoRA))
+        #expect(parameters["lora_status"] == resolution.loraStatus)
+        #expect(parameters["lora_profile_id"] == (resolution.loraProfileID ?? ""))
+        #expect(parameters["dl_requested"] == String(resolution.requestedDL))
+        #expect(parameters["dl_effective"] == String(resolution.effectiveDL))
+        #expect(parameters["dl_status"] == resolution.dlStatus)
+        #expect(parameters["dl_profile_id"] == (resolution.dlProfileID ?? ""))
+        #expect(parameters["requested_language"] == resolution.requestedLanguageTag)
+        #expect(parameters["resolved_language"] == resolution.resolvedLanguage)
+        #expect(parameters["uses_word_vad_refinement"] == "true")
     }
 
     @Test func progressivePackagingCannotExtendPastTheMediaWindow() {
@@ -2200,7 +2258,8 @@ struct SubtitleTimingPolicyTests {
             from: chunks,
             framesPerSecond: 30,
             usesLanguagePackagingPolicy: true,
-            usesTimingRefinement: false,
+            usesLearnedDLTiming: false,
+            usesWordVADRefinement: false,
             packagesWhenTimingPolicyDisabled: true,
             recordsProbe: false
         )
@@ -2208,7 +2267,8 @@ struct SubtitleTimingPolicyTests {
             from: chunks,
             framesPerSecond: 30,
             usesLanguagePackagingPolicy: true,
-            usesTimingRefinement: true,
+            usesLearnedDLTiming: true,
+            usesWordVADRefinement: true,
             packagesWhenTimingPolicyDisabled: true,
             recordsProbe: false
         )

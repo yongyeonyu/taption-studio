@@ -14,6 +14,8 @@ extension ContentViewModel {
         let sourceDuration = await betaDeviceTestVideoDuration(configuration.mediaURL) ?? 0
         let sourceTracks = (try? await sourceAsset.load(.tracks)) ?? []
         let sourceAudioTrackCount = sourceTracks.filter { $0.mediaType == .audio }.count
+        let sourceAudioTrack = sourceTracks.first { $0.mediaType == .audio }
+        let sourceAudioCodec = await betaDeviceTestCodecFourCC(sourceAudioTrack) ?? ""
         let prepared = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: sourceDuration > 0 ? sourceDuration : configuration.duration,
@@ -80,6 +82,15 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+        logBetaDeviceTestAssertion(
+            "encoded_export_source_audio_present",
+            passed: sourceAudioTrackCount > 0 && !sourceAudioCodec.isEmpty,
+            fields: [
+                "source_audio_track_count": .int(sourceAudioTrackCount),
+                "source_audio_codec_fourcc": .string(sourceAudioCodec)
+            ],
+            proofLogger: proofLogger
+        )
 
         let memoryRecorder = BetaDeviceTestMemoryPeakRecorder()
         memoryRecorder.record()
@@ -127,6 +138,13 @@ extension ContentViewModel {
             completedFields["expected_codec"] = .string(
                 configuration.expectedCodec?.rawValue ?? "derived"
             )
+            completedFields["hardware_unavailable_expected"] = .bool(true)
+            completedFields["hardware_unavailable_failed_closed"] = .bool(
+                failedWithoutOutput
+            )
+            completedFields["hardware_unavailable_notice_visible"] = .bool(
+                localizedNoticeVisible
+            )
             completedFields["status"] = .string(
                 failedWithoutOutput && localizedNoticeVisible ? "ok" : "failed"
             )
@@ -151,12 +169,24 @@ extension ContentViewModel {
         let outputFPS = Double((try? await outputVideoTrack?.load(.nominalFrameRate)) ?? 0)
         let outputDimensions = await betaDeviceTestRenderedDimensions(outputVideoTrack)
         let outputAudioCodec = await betaDeviceTestCodecFourCC(outputAudioTrack) ?? ""
-        let alphaChannelPreserved = isAlphaExport
-            ? await betaDeviceTestHasTransparentAndVisiblePixels(
-                outputURL,
-                at: (realSubtitles.first?.start ?? 0) + 0.5 / max(outputFPS, 30)
-            )
-            : true
+        let alphaProbeTimes: [TimeInterval]
+        if isAlphaExport, realSubtitles.count >= 3 {
+            alphaProbeTimes = [
+                realSubtitles[0],
+                realSubtitles[realSubtitles.count / 2],
+                realSubtitles[realSubtitles.count - 1]
+            ].map { $0.start + 0.5 / max(outputFPS, 30) }
+        } else {
+            alphaProbeTimes = []
+        }
+        var alphaFramePassCount = 0
+        for probeTime in alphaProbeTimes {
+            if await betaDeviceTestHasTransparentAndVisiblePixels(outputURL, at: probeTime) {
+                alphaFramePassCount += 1
+            }
+        }
+        let alphaChannelPreserved = !isAlphaExport
+            || (alphaProbeTimes.count >= 3 && alphaFramePassCount == alphaProbeTimes.count)
         let expectedDurationTolerance = 1.0 / max(outputFPS, 1) + 0.001
         let durationMatches = sourceDuration > 0
             && abs(outputDuration - sourceDuration) <= expectedDurationTolerance
@@ -230,6 +260,7 @@ extension ContentViewModel {
             passed: audioPreserved,
             fields: [
                 "source_audio_track_count": .int(sourceAudioTrackCount),
+                "source_audio_codec_fourcc": .string(sourceAudioCodec),
                 "output_audio_track_count": .int(outputAudioTrackCount),
                 "output_audio_codec_fourcc": .string(outputAudioCodec),
                 "passthrough_format_matches": .bool(passthroughFormatMatches),
@@ -243,7 +274,9 @@ extension ContentViewModel {
             passed: alphaChannelPreserved,
             fields: [
                 "export_mode": .string(configuration.encodedVideoMode.rawValue),
-                "transparent_and_visible_pixels": .bool(alphaChannelPreserved)
+                "transparent_and_visible_pixels": .bool(alphaChannelPreserved),
+                "alpha_frame_probe_count": .int(alphaProbeTimes.count),
+                "alpha_frame_pass_count": .int(alphaFramePassCount)
             ],
             proofLogger: proofLogger
         )
@@ -280,8 +313,7 @@ extension ContentViewModel {
         } else {
             requestVideoWithSubtitlesExport(styleSettings: subtitleStyleSettings)
         }
-        let cancellationStarted = isSubtitleVideoExportInProgress && subtitleVideoExportTask != nil
-        await Task.yield()
+        let cancellationStarted = await waitForBetaDeviceTestBurnedExportStart(timeout: 3)
         cancelActiveSubtitleVideoExport()
         try? await Task.sleep(nanoseconds: 750_000_000)
         let cancellationClean = cancellationStarted
@@ -315,6 +347,8 @@ extension ContentViewModel {
         )
 
         let passed = pairedSubtitleReady
+            && sourceAudioTrackCount > 0
+            && !sourceAudioCodec.isEmpty
             && rendered
             && codecMatches
             && durationMatches
@@ -331,13 +365,22 @@ extension ContentViewModel {
         completedFields["output_codec_fourcc"] = .string(outputCodec)
         completedFields["output_duration_sec"] = .double(outputDuration)
         completedFields["output_fps"] = .double(outputFPS)
+        completedFields["source_audio_track_count"] = .int(sourceAudioTrackCount)
         completedFields["output_audio_track_count"] = .int(outputAudioTrackCount)
+        completedFields["source_audio_codec_fourcc"] = .string(sourceAudioCodec)
         completedFields["output_audio_codec_fourcc"] = .string(outputAudioCodec)
+        completedFields["audio_passthrough_format_matches"] = .bool(
+            passthroughFormatMatches
+        )
+        completedFields["audio_contract_preserved"] = .bool(audioPreserved)
         completedFields["alpha_channel_preserved"] = .bool(alphaChannelPreserved)
+        completedFields["alpha_frame_probe_count"] = .int(alphaProbeTimes.count)
+        completedFields["alpha_frame_pass_count"] = .int(alphaFramePassCount)
         completedFields["cancellation_clean"] = .bool(cancellationClean)
         completedFields["export_mode"] = .string(configuration.encodedVideoMode.rawValue)
         completedFields["audio_mode"] = .string(configuration.encodedVideoAudioMode.rawValue)
         completedFields["expected_codec"] = .string(configuration.expectedCodec?.rawValue ?? "derived")
+        completedFields["hardware_unavailable_expected"] = .bool(false)
         completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
         completedFields.merge(memoryRecorder.fields()) { _, latest in latest }
         completedFields["status"] = .string(passed ? "ok" : "failed")
@@ -360,6 +403,17 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
         return FileManager.default.fileExists(atPath: outputURL.path)
+    }
+
+    private func waitForBetaDeviceTestBurnedExportStart(timeout: TimeInterval) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if isSubtitleVideoExportInProgress, subtitleVideoExportTask != nil {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return false
     }
 
     private func waitForBetaDeviceTestForcedHardwareFailure(

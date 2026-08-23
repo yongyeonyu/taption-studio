@@ -736,6 +736,39 @@ struct ContentView: View {
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertMessage))
                 }
+                .alert(
+                    appUILocalization.text(AppUIStrings.editorExitSaveFailureTitle),
+                    isPresented: Binding(
+                        get: { model.editorExitSaveFailurePrompt != nil },
+                        set: { if !$0 { model.resolveEditorExitSaveFailure(.cancel) } }
+                    ),
+                    presenting: model.editorExitSaveFailurePrompt
+                ) { _ in
+                    Button(appUILocalization.text(AppUIStrings.editorExitSaveFailureRetryTitle)) {
+                        model.resolveEditorExitSaveFailure(.retry)
+                    }
+                    Button(
+                        appUILocalization.text(
+                            AppUIStrings.editorExitSaveFailureHomeWithoutSaveTitle
+                        ),
+                        role: .destructive
+                    ) {
+                        model.resolveEditorExitSaveFailure(.homeWithoutSave)
+                    }
+                    Button(
+                        appUILocalization.text(AppUIStrings.editorExitSaveFailureCancelTitle),
+                        role: .cancel
+                    ) {
+                        model.resolveEditorExitSaveFailure(.cancel)
+                    }
+                } message: { prompt in
+                    Text(
+                        appUILocalization.text(
+                            AppUIStrings.editorExitSaveFailureMessageTemplate,
+                            replacements: ["{reason}": prompt.failureDetail]
+                        )
+                    )
+                }
                 .overlay {
                     if let presentation = model.nleClipTransitionEditPresentation {
                         ClipTransitionEditorView(
@@ -1555,7 +1588,6 @@ struct ContentView: View {
                 )
             },
             onSaveSRT: { model.requestProjectSave() },
-            onExportSubtitleSRT: { model.requestSubtitleSRTExport() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
             isChapterNavigationListPresented: model.isChapterNavigationListPresented,
@@ -1604,6 +1636,16 @@ struct ContentView: View {
             },
             onApplySubtitleStyle: { settings in
                 model.applySubtitleStyleSettings(settings)
+                model.requestProjectSave()
+            },
+            onSaveAndExportSubtitleStyle: { destination, settings, saveFormat in
+                model.applyEditorInterfaceSettings(
+                    model.editorInterfaceSettings.updatingSubtitleSaveFormat(saveFormat)
+                )
+                model.requestSubtitleStyleFooterExport(
+                    destination: destination,
+                    styleSettings: settings
+                )
             },
             onLoadSubtitleStyleUserSettings: {
                 model.savedSubtitleStyleUserSettings()

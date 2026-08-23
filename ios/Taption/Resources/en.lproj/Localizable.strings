@@ -424,8 +424,8 @@
 "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow." = "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow.";
 "help-style-export-slide-3.description" = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
-"help-style-export-slide-4.description" = "After saving and applying the current subtitle style, use the footer export button to choose Subtitle Output (SRT), transparent Subtitle Output (MOV), or Subtitle + Video Output. Video exports stop without creating a file when hardware encoding is unavailable.";
-"After saving and applying the current subtitle style, use the footer export button to choose Subtitle Output (SRT), transparent Subtitle Output (MOV), or Subtitle + Video Output. Video exports stop without creating a file when hardware encoding is unavailable." = "After saving and applying the current subtitle style, use the footer export button to choose Subtitle Output (SRT), transparent Subtitle Output (MOV), or Subtitle + Video Output. Video exports stop without creating a file when hardware encoding is unavailable.";
+"help-style-export-slide-4.description" = "After saving and applying the current subtitle style, use the paired footer export button to choose Subtitle Video Export for a transparent MOV or All Video Export for the full video with subtitles. Video exports stop without creating a file when hardware encoding is unavailable.";
+"After saving and applying the current subtitle style, use the paired footer export button to choose Subtitle Video Export for a transparent MOV or All Video Export for the full video with subtitles. Video exports stop without creating a file when hardware encoding is unavailable." = "After saving and applying the current subtitle style, use the paired footer export button to choose Subtitle Video Export for a transparent MOV or All Video Export for the full video with subtitles. Video exports stop without creating a file when hardware encoding is unavailable.";
 "help-style-export-slide-5.description" = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
 "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors." = "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors.";
 "help-style-export.summary" = "Style captions and speaker avatars, then export the result. Files › Taption Studio › Avatars contains Templates and BuiltIn sheets. A valid 1800 × 1800 Talking PNG registers an avatar by filename; a same-named Expression PNG adds expressions. Removing Expression keeps the avatar registered without expressions, while removing Talking unregisters it.";
@@ -987,6 +987,15 @@
 "Final Cut Pro export is unavailable in the current product surface." = "Final Cut Pro export is not available in this version.";
 "localProjectSaveFailed" = "Project save failed: {value1}";
 "Project save failed: {value1}" = "Project save failed: {value1}";
+"editorExitSaveFailureTitle" = "Project Save Failed";
+"Project Save Failed" = "Project Save Failed";
+"editorExitSaveFailureMessageTemplate" = "The project could not be saved. {reason}";
+"The project could not be saved. {reason}" = "The project could not be saved. {reason}";
+"editorExitSaveFailureRetryTitle" = "Try Again";
+"Try Again" = "Try Again";
+"editorExitSaveFailureHomeWithoutSaveTitle" = "Home Without Saving";
+"Home Without Saving" = "Home Without Saving";
+"editorExitSaveFailureCancelTitle" = "Cancel";
 "localProjectSavedMessage" = "Project saved: {value1}";
 "Project saved: {value1}" = "Project saved: {value1}";
 "localProjectSavingMessage" = "Saving project...";
@@ -1663,15 +1672,11 @@
 "subtitleStyleCancelTitle" = "Cancel";
 "subtitleStyleEffectTabTitle" = "Effect";
 "Effect" = "Effect";
-"subtitleStyleExportTabTitle" = "Export";
-"subtitleStyleFooterExportAccessibilityTitle" = "Export subtitle style";
-"Export subtitle style" = "Export subtitle style";
-"subtitleStyleExportSRTTitle" = "Subtitle Output (SRT)";
-"Subtitle Output (SRT)" = "Subtitle Output (SRT)";
-"subtitleStyleExportTransparentMOVTitle" = "Subtitle Output (MOV)";
-"Subtitle Output (MOV)" = "Subtitle Output (MOV)";
-"subtitleStyleExportVideoTitle" = "Subtitle + Video Output";
-"Subtitle + Video Output" = "Subtitle + Video Output";
+"subtitleStyleFooterExportAccessibilityTitle" = "Video Export";
+"Video Export" = "Video Export";
+"subtitleStyleExportTransparentMOVTitle" = "Subtitle Video Export";
+"subtitleStyleExportVideoTitle" = "All Video Export";
+"All Video Export" = "All Video Export";
 "subtitleStyleFontAddTitle" = "Add";
 "Add" = "Add";
 "subtitleStyleFontImportFailedTemplate" = "Font import failed: {reason}";
@@ -2581,8 +2586,6 @@
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
 
 /* Screen: video */
-"autoCaptionMenuPopupSubtitle" = "Run captions, speech, cut, and speaker analysis in one place.";
-"Run captions, speech, cut, and speaker analysis in one place." = "Run captions, speech, cut, and speaker analysis in one place.";
 "closeVideoButtonTitle" = "Close Video";
 "Close Video" = "Close Video";
 "defaultVideoName" = "Sample Video.mp4";
@@ -2867,6 +2870,12 @@
 "Video loaded." = "Video loaded.";
 
 /* Screen: video_analysis */
+"clipAnalysisNoCutsFoundMessage" = "Clip Analysis found no cuts.";
+"Clip Analysis found no cuts." = "Clip Analysis found no cuts.";
+"clipAnalysisCutsFoundTemplate" = "Clip Analysis found {count} cuts.";
+"Clip Analysis found {count} cuts." = "Clip Analysis found {count} cuts.";
+"clipAnalysisFailedTemplate" = "Clip Analysis failed: {reason}";
+"Clip Analysis failed: {reason}" = "Clip Analysis failed: {reason}";
 "appleSpeechAssetsInstallationIncompleteError" = "Apple Speech asset installation did not complete ({value1}).";
 "Apple Speech asset installation did not complete ({value1})." = "Apple Speech asset installation did not complete ({value1}).";
 "appleSpeechAssetsPreparationError" = "Apple Speech assets could not be prepared.";

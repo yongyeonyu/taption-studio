@@ -41,11 +41,11 @@ extension ContentViewModel {
         )
 
         // Include the media reference (so our own reopen restores the video) when a
-        // file URL or timeline clip exists. A photo-library-only project with no
-        // NLE timeline can't be file-referenced, so exclude the video and rely on
-        // the sidecar's media identity for restore.
+        // file URL exists. Photo-library clips have no durable filesystem URL,
+        // even when the edit timeline contains clip rows, so their FCPXML omits
+        // the media reference and the sidecar's Photos ID + clip map owns reopen.
         let videoMode: FinalCutProjectExportVideoMode =
-            (video.fileURL != nil || !clips.isEmpty) ? .ipad : .excludeVideo
+            video.fileURL != nil ? .ipad : .excludeVideo
 
         let srtName = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL).lastPathComponent
         let selectedSubtitle = selectedSubtitleID.flatMap { selectedID in
@@ -168,7 +168,7 @@ extension ContentViewModel {
             // subtitle/clip indexes instead of re-projecting every segment/clip.
             saveProjectTimelineFrameSidecarsIfPossible(
                 result: result,
-                savedSubtitles: timelineSubtitles,
+                savedSubtitles: subtitles,
                 fps: videoState.normalizedFPS
             )
             // Source-subtitle structure: a newly minted bundle opts in; the

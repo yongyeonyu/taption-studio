@@ -1255,14 +1255,31 @@ extension ContentViewModelTests {
         model.subtitles = [
             SubtitleSegment(id: rowID, index: 1, start: 0, end: 2, text: "owner row")
         ]
+        let olderProvenance = SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+            LearnedSubtitlePolicyResolution.resolve(
+                languageTag: "en-US",
+                requestedLoRA: true,
+                requestedDL: true
+            ),
+            usesWordVADRefinement: true
+        )
+        let latestProvenance = SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+            LearnedSubtitlePolicyResolution.resolve(
+                languageTag: "ko-KR",
+                requestedLoRA: true,
+                requestedDL: true
+            ),
+            usesWordVADRefinement: true
+        )
 
         model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
         model.applySpeechAutoCaptionSegments([
             SubtitleSegment(index: 1, start: 0.1, end: 1.8, text: "older replacement")
-        ], sourceLabel: "Older STT")
+        ], sourceLabel: "Older STT", provenances: [olderProvenance])
         model.applySpeechAutoCaptionSegments([
             SubtitleSegment(index: 1, start: 0.2, end: 1.9, text: "latest replacement")
-        ], sourceLabel: "Latest STT")
+        ], sourceLabel: "Latest STT", provenances: [latestProvenance])
+        #expect(model.transcriptStore.snapshot.provenances.isEmpty)
         model.finishSubtitleBoundaryDrag(
             segmentID: rowID,
             edge: .end,
@@ -1275,6 +1292,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].id == rowID)
         #expect(model.subtitles[0].text == "owner row")
         #expect(model.subtitles[0].end == 2.5)
+        #expect(model.transcriptStore.snapshot.provenances == [latestProvenance])
         #expect(model.canUndoSubtitleEdit)
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles.count == 1)
@@ -2252,7 +2270,12 @@ extension ContentViewModelTests {
         )
         #expect(
             proofOwner.components(
-                separatedBy: "usesTimingRefinement: learnedPolicy.effectiveDL"
+                separatedBy: "usesLearnedDLTiming: learnedPolicy.effectiveDL"
+            ).count - 1 == 2
+        )
+        #expect(
+            proofOwner.components(
+                separatedBy: "usesWordVADRefinement: true"
             ).count - 1 == 2
         )
     }

@@ -15,15 +15,11 @@ struct SubtitleVideoExportFixedRenderWidthTests {
     /// The popup's export request is hard-wired to `.matchLoadedVideo` with no
     /// custom width — there is no remaining state that could select another
     /// width.
-    @MainActor
-    @Test func popupAlwaysRequestsTheLoadedVideoWidth() {
-        let popup = SubtitleStylePopupView(
-            settings: .desktopDefault,
-            onCancel: {},
-            onApply: { _ in }
+    @Test func footerTransparentMOVAlwaysRequestsTheLoadedVideoWidth() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
         )
-        #expect(popup.subtitleVideoExportFixedWidthMode == .matchLoadedVideo)
-        #expect(popup.subtitleVideoExportFixedCustomWidth == nil)
+        #expect(source.contains("onExportSubtitleVideo(settings, .matchLoadedVideo, nil)"))
     }
 
     /// End of the width path: a `.matchLoadedVideo` plan renders exactly at the
@@ -62,8 +58,7 @@ struct SubtitleVideoExportFixedRenderWidthTests {
         #expect(!source.contains("subtitleVideoExportCurrentVideoTitle"))
         #expect(!source.contains("currentVideoDisplayName"))
         #expect(!source.contains("currentVideoDetailText"))
-        #expect(source.contains("subtitleVideoExportFixedWidthMode"))
-        #expect(source.contains(".matchLoadedVideo"))
+        #expect(!source.contains("var exportControls"))
     }
 
     /// The old per-open selection enum is fully deleted, not orphaned.

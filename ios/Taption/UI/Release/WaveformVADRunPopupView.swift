@@ -332,20 +332,14 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack {
             Text(uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 .font(.system(
                     size: TaptionTypographyMetrics.screenTitleFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(uiText(AppUIStrings.autoCaptionMenuPopupSubtitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
         }
     }
 

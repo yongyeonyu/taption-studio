@@ -386,7 +386,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_style_export_video",
-                    description: "현재 자막 스타일을 저장·적용한 뒤 하단 내보내기 버튼에서 자막 출력(SRT), 투명 배경 자막 출력(MOV), 자막 + 영상 출력을 선택합니다. 영상 출력은 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다."
+                    description: "현재 자막 스타일을 저장·적용한 뒤 하단 저장 버튼과 한 쌍인 내보내기 버튼에서 투명 MOV인 자막영상 출력 또는 자막을 입힌 전체 영상인 모든영상 출력을 선택합니다. 하드웨어 인코딩을 사용할 수 없으면 파일을 만들지 않고 중단됩니다."
                 ),
                 (
                     imageName: "help_style_export_fcpxml",

@@ -9,6 +9,7 @@ extension ContentViewModel {
         func cancelWaveformLoad(resetState: Bool) {
             let cancelledSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
                 || waveformSpeechRegionCombinedLoadTask != nil
+                || waveformSpeechRegionSession.continuedAnalysisLease != nil
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
             waveformCachedPreviewTask?.cancel()
@@ -21,7 +22,7 @@ extension ContentViewModel {
             waveformPartialReadyUptime = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
             if cancelledSpeechRegionWork {
-                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                finishWaveformVADContinuedAnalysis(success: false)
             }
             resetWaveformSpeechRegionDisplayProgress()
             if resetState {

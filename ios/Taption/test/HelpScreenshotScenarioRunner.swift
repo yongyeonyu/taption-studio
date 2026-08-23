@@ -493,12 +493,12 @@ nonisolated enum HelpScreenshotScenarioRegistry {
             imageName: "help_style_export_video",
             launchEnvironment: editor([
                 "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
-                "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "export",
+                "AISS_FORCE_SUBTITLE_STYLE_FOOTER_EXPORT": "1",
             ]),
             targetScreen: .editorPopup,
             cropRegion: .centerPopup,
             reachability: .launchReproducible,
-            mustShow: "The video export options (subtitles-only vs burn-in)."
+            mustShow: "The paired footer video export options (transparent MOV vs full video)."
         ),
         HelpScreenshotScenario(
             imageName: "help_style_export_fcpxml",

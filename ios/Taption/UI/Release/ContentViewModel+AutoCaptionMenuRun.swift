@@ -199,6 +199,7 @@ extension ContentViewModel {
         case nil:
             break
         }
+        autoCaptionMenuRunState = .idle
         guard hadRun else { return }
         logAutomation(
             "auto_caption_menu_combined_run_stopped",
@@ -339,13 +340,14 @@ extension ContentViewModel {
         let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
             || waveformSpeechRegionSession.deferredStartTask != nil
             || waveformSpeechRegionCombinedLoadTask != nil
+            || waveformSpeechRegionSession.continuedAnalysisLease != nil
         waveformSpeechRegionSession.cancel(resetRequestID: true)
         resetWaveformSpeechRegionDisplayProgress()
         if case .loading(let requestID, _) = waveformSpeechRegionLoadState {
             waveformSpeechRegionLoadState = .cancelled(requestID: requestID)
         }
         if hadSpeechRegionWork {
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            finishWaveformVADContinuedAnalysis(success: false)
         }
         return hadSpeechRegionWork
     }

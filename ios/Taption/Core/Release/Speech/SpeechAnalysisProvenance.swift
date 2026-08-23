@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 /// One runtime or model participating in a persisted speech-analysis result.
 /// Code and model identity stay separate so a permissive wrapper can never hide
@@ -179,6 +180,63 @@ nonisolated struct SpeechAnalysisProvenance: Codable, Equatable, Sendable {
 }
 
 nonisolated enum SpeechAnalysisKnownArtifacts {
+    static func learnedSubtitlePolicy(
+        _ resolution: LearnedSubtitlePolicyResolution,
+        usesWordVADRefinement: Bool
+    ) -> SpeechAnalysisProvenance {
+        SpeechAnalysisProvenance(
+            purpose: "subtitle_policy",
+            strategyID: "language_policy_resolution",
+            strategyVersion: LanguageSubtitlePolicyLibrary.policyVersion,
+            generatedByCommitSHA: BuildInfo.commitSHA,
+            components: [],
+            parameters: [
+                SpeechAnalysisParameter(
+                    key: "requested_language",
+                    value: resolution.requestedLanguageTag
+                ),
+                SpeechAnalysisParameter(
+                    key: "resolved_language",
+                    value: resolution.resolvedLanguage
+                ),
+                SpeechAnalysisParameter(
+                    key: "lora_requested",
+                    value: String(resolution.requestedLoRA)
+                ),
+                SpeechAnalysisParameter(
+                    key: "lora_effective",
+                    value: String(resolution.effectiveLoRA)
+                ),
+                SpeechAnalysisParameter(key: "lora_status", value: resolution.loraStatus),
+                SpeechAnalysisParameter(
+                    key: "lora_profile_id",
+                    value: resolution.loraProfileID ?? ""
+                ),
+                SpeechAnalysisParameter(
+                    key: "dl_requested",
+                    value: String(resolution.requestedDL)
+                ),
+                SpeechAnalysisParameter(
+                    key: "dl_effective",
+                    value: String(resolution.effectiveDL)
+                ),
+                SpeechAnalysisParameter(key: "dl_status", value: resolution.dlStatus),
+                SpeechAnalysisParameter(
+                    key: "dl_profile_id",
+                    value: resolution.dlProfileID ?? ""
+                ),
+                SpeechAnalysisParameter(
+                    key: "uses_word_vad_refinement",
+                    value: String(usesWordVADRefinement)
+                ),
+                SpeechAnalysisParameter(
+                    key: "policy_bundle_sha256",
+                    value: LanguageSubtitlePolicyLibrary.bundleSHA256
+                )
+            ]
+        )
+    }
+
     static let libfvadCommit = "532ab666c20d3cfda38bca63abbb0f152706c369"
     static let libfvadPayloadSHA256 = "00e01b74b025fbbd6f63023df415cae663d0f9f6fdf478e2954fd6c739dbcf24"
     static let webRTCAPMCommit = "846fe90a289f58b7c9303a635142aa2c7caa93e5"

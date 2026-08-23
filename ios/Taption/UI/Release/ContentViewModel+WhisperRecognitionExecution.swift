@@ -17,6 +17,51 @@ nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
 }
 
 extension ContentViewModel {
+    func beginAutoCaptionContinuedAnalysis(
+        components: Set<ContinuedAnalysisComponent>
+    ) {
+        finishAutoCaptionContinuedAnalysis(success: false)
+        autoCaptionContinuedAnalysisLease = ContinuedAnalysisTaskCoordinator.shared.begin(
+            components: components
+        )
+    }
+
+    func updateAutoCaptionContinuedAnalysis(
+        _ component: ContinuedAnalysisComponent,
+        progress: Double
+    ) {
+        guard let lease = autoCaptionContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.update(
+            component,
+            progress: progress,
+            lease: lease
+        )
+    }
+
+    func finishAutoCaptionContinuedAnalysisComponent(
+        _ component: ContinuedAnalysisComponent,
+        success: Bool
+    ) {
+        guard let lease = autoCaptionContinuedAnalysisLease else { return }
+        ContinuedAnalysisTaskCoordinator.shared.finish(
+            component,
+            success: success,
+            lease: lease
+        )
+    }
+
+    func finishAutoCaptionContinuedAnalysis(success: Bool) {
+        guard let lease = autoCaptionContinuedAnalysisLease else { return }
+        for component in lease.components {
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                component,
+                success: success,
+                lease: lease
+            )
+        }
+        autoCaptionContinuedAnalysisLease = nil
+    }
+
     @discardableResult
     func beginWhisperRecognitionRequest() -> UUID {
         let requestID = UUID()
@@ -98,8 +143,7 @@ extension ContentViewModel {
 
         guard hadActiveRecognition else { return }
         disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: reason)
-        ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
-        ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+        finishAutoCaptionContinuedAnalysis(success: false)
         let stt2Status: WhisperRecognitionEnsembleLaneStatus =
             whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
         updateWhisperRecognitionMenuState(
@@ -185,12 +229,10 @@ extension ContentViewModel {
             ? "combined_explicit_stage"
             : (cutAnalysisRequested ? "automatic_concurrent" : "not_requested")
         let sourceRevision = metadataRequestID.uuidString
-        ContinuedAnalysisTaskCoordinator.shared.begin(
+        beginAutoCaptionContinuedAnalysis(
             components: combinedMenuOwnsSequence
                 ? [.autoCaption]
-                : (shouldRunConcurrentCutAnalysis
-                    ? [.autoCaption, .vad, .videoCutAnalysis]
-                    : [.autoCaption, .vad])
+                : [.autoCaption, .vad]
         )
         // Owner contract: Auto Caption and precise video-cut analysis share one
         // foreground user action and run concurrently. Preserve existing clip
@@ -203,9 +245,6 @@ extension ContentViewModel {
                 precisionStepOverride: authorization.effectiveCutPrecisionStep,
                 powerRoute: authorization.route
             )
-        if shouldRunConcurrentCutAnalysis && !concurrentCutAnalysisActive {
-            ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
-        }
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
         if combinedMenuOwnsSequence {
@@ -285,10 +324,7 @@ extension ContentViewModel {
             requestedDL: requestedUsesDL
         )
         let usesLoRA = learnedPolicy.effectiveLoRA
-        // Word/VAD refinement remains available for every language. `usesDL`
-        // requests that language-neutral stage; the learned payload is gated
-        // independently by `SubtitleDLTimingProfile.forLanguageTag`.
-        let usesDL = requestedUsesDL
+        let usesDL = learnedPolicy.effectiveDL
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -352,8 +388,8 @@ extension ContentViewModel {
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "progress_visible": .bool(true),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
-            "auto_caption_uses_lora": .bool(requestedUsesLoRA),
-            "auto_caption_uses_dl": .bool(requestedUsesDL),
+            "auto_caption_uses_lora": .bool(usesLoRA),
+            "auto_caption_uses_dl": .bool(usesDL),
             "auto_caption_lora_requested": .bool(requestedUsesLoRA),
             "auto_caption_lora_effective": .bool(usesLoRA),
             "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
@@ -362,7 +398,9 @@ extension ContentViewModel {
             "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
             "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
             "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+            "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
             "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+            "auto_caption_word_vad_refinement": .bool(true),
             "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
             "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
             "recognition_language_setting": .string(
@@ -659,14 +697,13 @@ extension ContentViewModel {
             whisperModelDownloadProgressTask = nil
             whisperModelDownloadProgressRequestID = nil
         }
-        ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
-        ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+        finishAutoCaptionContinuedAnalysis(success: false)
         let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
         pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
-                progressFraction: whisperRecognitionMenuState.progressFraction,
+                progressFraction: 0,
                 detailText: "Auto Caption is not running",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
             )
@@ -684,7 +721,7 @@ extension ContentViewModel {
         whisperUserRecognitionTask = nil
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
-            progressFraction: whisperRecognitionMenuState.progressFraction,
+            progressFraction: 0,
             detailText: "Auto Caption stopped",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
         )
@@ -758,7 +795,7 @@ extension ContentViewModel {
                 detailText: "Auto Caption running",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: WhisperMenuContinuedPreparationStage.modelResolved.autoCaptionProgress
             )
@@ -899,7 +936,7 @@ extension ContentViewModel {
             try checkWhisperRecognitionRequest(requestID)
             let sharedClipAudioLease = try await sharedClipAudioTask.value
             try checkWhisperRecognitionRequest(requestID)
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: WhisperMenuContinuedPreparationStage.audioPrepared.autoCaptionProgress
             )
@@ -926,14 +963,14 @@ extension ContentViewModel {
             let sharedClipAudioCache = sharedClipAudioLease.cache
             let vadPlan = await vadTask.value
             try checkWhisperRecognitionRequest(requestID)
-            ContinuedAnalysisTaskCoordinator.shared.finish(
+            finishAutoCaptionContinuedAnalysisComponent(
                 .vad,
                 success: vadPlan.runtimeStatus == "complete"
                     || vadPlan.runtimeStatus == "empty"
             )
             try checkWhisperRecognitionRequest(requestID)
             preparationProgressTask.cancel()
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: WhisperMenuContinuedPreparationStage.sttStarted.autoCaptionProgress
             )
@@ -951,6 +988,7 @@ extension ContentViewModel {
                 vadPlan: vadPlan,
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
+                learnedPolicy: learnedPolicy,
                 defersFinalPublication: stt2CandidateEnabled,
                 requestID: requestID
             )
@@ -1069,6 +1107,11 @@ extension ContentViewModel {
                 "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
                 "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
                 "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+                "auto_caption_policy_requested_language": .string(learnedPolicy.requestedLanguageTag),
+                "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+                "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
+                "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
+                "auto_caption_word_vad_refinement": .bool(true),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
@@ -1132,12 +1175,13 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
-            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
-            ContinuedAnalysisTaskCoordinator.shared.finish(
+            finishAutoCaptionContinuedAnalysisComponent(.autoCaption, success: true)
+            finishAutoCaptionContinuedAnalysisComponent(
                 .vad,
                 success: vadPlan.runtimeStatus == "complete"
                     || vadPlan.runtimeStatus == "empty"
             )
+            autoCaptionContinuedAnalysisLease = nil
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
@@ -1199,8 +1243,7 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
-            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            finishAutoCaptionContinuedAnalysis(success: false)
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1332,8 +1375,7 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
-            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
-            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            finishAutoCaptionContinuedAnalysis(success: false)
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1374,6 +1416,7 @@ extension ContentViewModel {
         vadPlan: WhisperRecognitionVADWindowPlan,
         usesLoRA: Bool,
         usesDL: Bool,
+        learnedPolicy: LearnedSubtitlePolicyResolution,
         defersFinalPublication: Bool,
         requestID: UUID
     ) async throws -> WhisperMenuSTT1ProgressiveResult {
@@ -1403,7 +1446,12 @@ extension ContentViewModel {
             cachedClipAudioResult: sharedClipAudioCache.audioResult,
             cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
             usesLanguagePackagingPolicy: usesLoRA,
-            usesTimingRefinement: usesDL,
+            usesLearnedDLTiming: usesDL,
+            usesWordVADRefinement: true,
+            subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                learnedPolicy,
+                usesWordVADRefinement: true
+            ),
             // A-1: no 30fps substitution — an unknown rate skips quantization.
             timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             resourceGovernorStateProvider: { [weak self] in
@@ -1441,7 +1489,7 @@ extension ContentViewModel {
                     subtitleCount: subtitles.count
                 )
             )
-            ContinuedAnalysisTaskCoordinator.shared.update(
+            updateAutoCaptionContinuedAnalysis(
                 .autoCaption,
                 progress: packet.progress.fraction
             )
@@ -1809,7 +1857,12 @@ extension ContentViewModel {
                     cachedClipAudioResult: sharedClipAudioCache.audioResult,
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                     usesLanguagePackagingPolicy: usesLoRA,
-                    usesTimingRefinement: usesDL,
+                    usesLearnedDLTiming: usesDL,
+                    usesWordVADRefinement: true,
+                    subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                        learnedPolicy,
+                        usesWordVADRefinement: true
+                    ),
                     timelineFramesPerSecond: nleTimelinePrimaryFPS > 0
                         ? nleTimelinePrimaryFPS
                         : nil,
@@ -1861,7 +1914,12 @@ extension ContentViewModel {
                         ? nleTimelinePrimaryFPS
                         : nil,
                     usesLanguagePackagingPolicy: usesLoRA,
-                    usesTimingRefinement: usesDL
+                    usesLearnedDLTiming: usesDL,
+                    usesWordVADRefinement: true,
+                    subtitlePolicyProvenance: SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+                        learnedPolicy,
+                        usesWordVADRefinement: true
+                    )
                 )
                 try checkWhisperRecognitionRequest(requestID)
                 stt2Rows = output.rows
@@ -2072,7 +2130,8 @@ extension ContentViewModel {
             framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             jobID: probeJobID,
             usesLanguagePackagingPolicy: usesLoRA,
-            usesTimingRefinement: usesDL
+            usesLearnedDLTiming: usesDL,
+            usesWordVADRefinement: true
         )
         return AppleSpeechTranscriberSTT2PostpassOutput(
             rows: rows,

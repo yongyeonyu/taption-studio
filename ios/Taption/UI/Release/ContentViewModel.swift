@@ -308,6 +308,7 @@ final class ContentViewModel: ObservableObject {
         private(set) var requestID = UUID()
         private(set) var loadTask: Task<WaveformSpeechRegionLoadResult, Never>?
         private(set) var deferredStartTask: Task<Void, Never>?
+        private(set) var continuedAnalysisLease: ContinuedAnalysisTaskLease?
 
         mutating func beginRequest() -> UUID {
             cancel(resetRequestID: false)
@@ -331,6 +332,12 @@ final class ContentViewModel: ObservableObject {
 
         mutating func clearDeferredStartTaskReference() {
             deferredStartTask = nil
+        }
+
+        mutating func replaceContinuedAnalysisLease(
+            _ lease: ContinuedAnalysisTaskLease?
+        ) {
+            continuedAnalysisLease = lease
         }
 
         mutating func finishRequest(_ completedRequestID: UUID) -> Bool {
@@ -712,6 +719,7 @@ final class ContentViewModel: ObservableObject {
     /// plus its replacements, so the alert localizes like every other UI string.
     @Published var unsupportedMediaFormatPrompt: UnsupportedMediaFormatPrompt?
     @Published var photoLibraryAccessDeniedPromptContext: String?
+    @Published var editorExitSaveFailurePrompt: EditorExitSaveFailurePrompt?
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published var playbackVisualIsPlaying = false
@@ -1322,6 +1330,7 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedProjectUserSettingsChanges = false
     var srtExportStatusBeforeRequest: String?
     var explicitProjectSaveTask: Task<Void, Never>?
+    var subtitleStyleFooterExportWaitTask: Task<Void, Never>?
     var taptionProjectExportTask: Task<Void, Never>?
     var taptionProjectArchiveImportTask: Task<Void, Never>?
     var taptionProjectExportPreparedDirectoryURL: URL?
@@ -1474,8 +1483,10 @@ final class ContentViewModel: ObservableObject {
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var cutBoundaryDetectionRequestID: UUID?
+    var videoCutAnalysisContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var speakerDiarizationTask: Task<Void, Never>?
     var speakerDiarizationRequestID: UUID?
+    var speakerDiarizationContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var cutBoundaryWaveformReadinessWaiter: (
         id: UUID,
         continuation: CheckedContinuation<Void, Never>
@@ -1637,12 +1648,14 @@ final class ContentViewModel: ObservableObject {
     )?
     var pendingSpeechAutoCaptionReplacement: (
         segments: [SubtitleSegment],
-        sourceLabel: String
+        sourceLabel: String,
+        provenances: [SpeechAnalysisProvenance]
     )?
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperDeviceProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperRecognitionRequestID: UUID?
+    var autoCaptionContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadModelID: WhisperRecognitionModelID?
     var whisperModelDownloadRequestID: UUID?
@@ -3153,10 +3166,18 @@ final class ContentViewModel: ObservableObject {
         try Task.checkCancellation()
     }
 
-    func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
+    func applySpeechAutoCaptionSegments(
+        _ segments: [SubtitleSegment],
+        sourceLabel: String,
+        provenances: [SpeechAnalysisProvenance] = []
+    ) {
         if let dragSession = timelineDragSession {
             let replacedPending = pendingSpeechAutoCaptionReplacement != nil
-            pendingSpeechAutoCaptionReplacement = (segments: segments, sourceLabel: sourceLabel)
+            pendingSpeechAutoCaptionReplacement = (
+                segments: segments,
+                sourceLabel: sourceLabel,
+                provenances: provenances
+            )
             statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
             logAutomation(
                 "speech_auto_caption_deferred_for_drag",
@@ -3171,12 +3192,17 @@ final class ContentViewModel: ObservableObject {
             )
             return
         }
-        applySpeechAutoCaptionSegmentsImmediately(segments, sourceLabel: sourceLabel)
+        applySpeechAutoCaptionSegmentsImmediately(
+            segments,
+            sourceLabel: sourceLabel,
+            provenances: provenances
+        )
     }
 
     private func applySpeechAutoCaptionSegmentsImmediately(
         _ segments: [SubtitleSegment],
         sourceLabel: String,
+        provenances: [SpeechAnalysisProvenance] = [],
         preservingSegmentIDs: Set<UUID> = []
     ) {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
@@ -3242,6 +3268,7 @@ final class ContentViewModel: ObservableObject {
         } else {
             refreshSubtitleUnsavedChanges()
         }
+        transcriptStore.registerProvenances(provenances)
         statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)
         logAutomation(
             "speech_auto_caption_applied",
@@ -3280,6 +3307,7 @@ final class ContentViewModel: ObservableObject {
         applySpeechAutoCaptionSegmentsImmediately(
             pending.segments,
             sourceLabel: pending.sourceLabel,
+            provenances: pending.provenances,
             preservingSegmentIDs: preservingSegmentIDs
         )
     }

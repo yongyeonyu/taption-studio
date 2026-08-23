@@ -277,7 +277,9 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             // project is reopened. Trimmed or genuinely multiclip projects retain
             // their explicit clip spine.
             let fcpxmlClips: [FinalCutProjectExportClip]
-            if subtitles.count == 1,
+            if !videoMode.includesVideoReference {
+                fcpxmlClips = []
+            } else if subtitles.count == 1,
                subtitles[0].source == "video_only_project_placeholder",
                clips.count == 1,
                clips[0].timelineStart == 0,

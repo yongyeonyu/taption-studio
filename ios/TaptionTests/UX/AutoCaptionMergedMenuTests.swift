@@ -43,7 +43,7 @@ struct AutoCaptionMergedMenuTests {
         // Header names the merged menu, not the retired one.
         #expect(menu.contains("uiText(key: \"menu.stt\", source: AppUIStrings.sttMenuTitle)"))
         #expect(!menu.contains("AppUIStrings.videoAnalysisMenuTitle"))
-        #expect(menu.contains("AppUIStrings.autoCaptionMenuPopupSubtitle"))
+        #expect(!menu.contains("AppUIStrings.autoCaptionMenuPopupSubtitle"))
     }
 
     // MARK: - 2/3. Pinned run bar and the combined run

@@ -405,13 +405,13 @@ extension ContentViewModelTests {
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Saved project line")
         ]
-        let transcriptProvenance = SpeechAnalysisProvenance(
-            purpose: "word_boundary",
-            strategyID: "project-save-test",
-            strategyVersion: "1",
-            generatedByCommitSHA: "test",
-            components: [],
-            parameters: []
+        let transcriptProvenance = SpeechAnalysisKnownArtifacts.learnedSubtitlePolicy(
+            LearnedSubtitlePolicyResolution.resolve(
+                languageTag: "en-US",
+                requestedLoRA: true,
+                requestedDL: true
+            ),
+            usesWordVADRefinement: true
         )
         let transcriptAnalysis = try #require(SpeechTimelineAnalysisBuilder.make(
             recognitionJobID: UUID(uuidString: "87654321-4321-4321-4321-BA0987654321")!,
@@ -823,6 +823,132 @@ extension ContentViewModelTests {
 
         let xml = try String(contentsOf: projectURL, encoding: .utf8)
         #expect(xml.components(separatedBy: "<asset-clip ").count - 1 == 1)
+    }
+
+    @Test func photoLibraryClipProjectSavesWithoutFCPXMLMediaReference() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let model = ContentViewModel(previewMode: false)
+        model.selectedPhotoLibraryVideoIdentifier = identifier
+        model.nleTimelineClips = [
+            makeNLEPhotoClip(
+                id: "clip_0_photos",
+                order: 0,
+                identifier: identifier,
+                startFrame: 0,
+                endFrame: 90,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+        ]
+        model.selectedNLEClipID = "clip_0_photos"
+        model.nleTimelinePrimaryFPS = 30
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Photos.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved")
+        ]
+        let projectURL = directory
+            .appendingPathComponent("Photos", isDirectory: true)
+            .appendingPathComponent("Photos.fcpxml")
+
+        #expect(await model.saveProjectAsFCPXML(
+            to: projectURL,
+            reason: "photos_media_reference_regression"
+        ))
+
+        let xml = try String(contentsOf: projectURL, encoding: .utf8)
+        #expect(!xml.contains("ph://"))
+        #expect(!xml.contains("<asset-clip "))
+        let state = try #require(
+            try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
+        )
+        #expect(state.editEnvironment.media?.photoLibraryIdentifier == identifier)
+        #expect(state.clips.map(\.clipID) == ["clip_0_photos"])
+        #expect(state.clips.first?.sourceURL?.hasPrefix("ph://") == true)
+    }
+
+    @Test func subtitleStyleFooterExportStartsOnlyAfterProjectSaveCompletes() async throws {
+        let localProject = makeLocalProjectStore()
+        let recorder = AutomationEventRecorder()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let identifier = "subtitle-style-export-photos-fixture"
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = identifier
+        model.nleTimelineClips = [
+            makeNLEPhotoClip(
+                id: "clip_0_style_export",
+                order: 0,
+                identifier: identifier,
+                startFrame: 0,
+                endFrame: 30,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 1,
+            currentFrame: 0,
+            totalFrames: 30,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Style Export.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 0.8, text: "Saved first")
+        ]
+        let settings = SubtitleStyleSettings.desktopDefault.normalized
+
+        model.requestProjectSave()
+        model.requestSubtitleStyleFooterExport(
+            destination: .transparentMOV,
+            styleSettings: settings
+        )
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "subtitle_video_export_requested"
+                    && fields["status"] == .string("started")
+            }
+        })
+        defer { model.cancelActiveSubtitleVideoExport() }
+
+        let eventNames = recorder.events.map(\.0)
+        let saveIndexes = eventNames.indices.filter {
+            eventNames[$0] == "fcpxml_project_saved"
+        }
+        let saveIndex = try #require(saveIndexes.last)
+        let exportIndex = try #require(
+            eventNames.firstIndex(of: "subtitle_video_export_requested")
+        )
+        #expect(saveIndex < exportIndex)
+        #expect(saveIndexes.count == 2)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_style_footer_export_requested"
+                && fields["status"] == .string("queued")
+        })
+        #expect(model.subtitleStyleSettings == settings)
     }
 
     @Test func exitEditorSessionClearsLoadedWorkspaceState() {

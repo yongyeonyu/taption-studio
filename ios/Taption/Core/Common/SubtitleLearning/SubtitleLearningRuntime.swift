@@ -41,8 +41,8 @@ nonisolated enum SubtitleLearningRuntime {
             return (false, false)
         }
         return (
-            bundle.loraProfiles[pair.loraPolicyID] != nil,
-            bundle.dlProfiles[pair.dlPolicyID] != nil
+            pair.loraPolicyID.flatMap { bundle.loraProfiles[$0] } != nil,
+            pair.dlPolicyID.flatMap { bundle.dlProfiles[$0] } != nil
         )
     }
 
@@ -64,7 +64,8 @@ nonisolated enum SubtitleLearningRuntime {
             return store.load(language: normalized).lora?.packaging
         case .builtin:
             guard let pair = bundle.registry.languageProfiles[normalized],
-                  let packaging = bundle.loraProfiles[pair.loraPolicyID]?.packaging else {
+                  let loraPolicyID = pair.loraPolicyID,
+                  let packaging = bundle.loraProfiles[loraPolicyID]?.packaging else {
                 return Self.fittedPackaging(from: bundle.generic.packaging)
             }
             return Self.fittedPackaging(from: packaging)
