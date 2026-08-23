@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import TaptionSpeechPolicy
+import TaptionSubtitlePolicy
 
 extension ContentViewModel {
     /// Owner 2026-07-30: any model may be assigned to STT2, but this entry
@@ -112,8 +113,15 @@ extension ContentViewModel {
         // Owner 2026-08-04 item 4: same single read of the persisted cut-gap
         // switch as the Whisper lane, so both engines start with one contract.
         autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
-        let usesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
-        let usesDL = editorInterfaceSettings.autoCaptionUsesDL
+        let requestedUsesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
+        let requestedUsesDL = editorInterfaceSettings.autoCaptionUsesDL
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: whisperRecognitionResolvedLocaleIdentifier(),
+            requestedLoRA: requestedUsesLoRA,
+            requestedDL: requestedUsesDL
+        )
+        let usesLoRA = learnedPolicy.effectiveLoRA
+        let usesDL = requestedUsesDL
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -160,8 +168,19 @@ extension ContentViewModel {
             "cut_analysis_lifecycle": .string(cutAnalysisLifecycle),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
-            "auto_caption_uses_lora": .bool(usesLoRA),
-            "auto_caption_uses_dl": .bool(usesDL),
+            "auto_caption_uses_lora": .bool(requestedUsesLoRA),
+            "auto_caption_uses_dl": .bool(requestedUsesDL),
+            "auto_caption_lora_requested": .bool(requestedUsesLoRA),
+            "auto_caption_lora_effective": .bool(usesLoRA),
+            "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
+            "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
+            "auto_caption_dl_requested": .bool(requestedUsesDL),
+            "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
+            "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
+            "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+            "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+            "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
+            "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
             "status": .string("started")
         ]
         fields.merge(
@@ -179,6 +198,7 @@ extension ContentViewModel {
                 duration: duration,
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
+                learnedPolicy: learnedPolicy,
                 requestID: requestID
             )
         }
@@ -189,6 +209,7 @@ extension ContentViewModel {
         duration: TimeInterval,
         usesLoRA: Bool,
         usesDL: Bool,
+        learnedPolicy: LearnedSubtitlePolicyResolution,
         requestID: UUID
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
@@ -401,6 +422,14 @@ extension ContentViewModel {
                 "cut_gap_alignment_applied_after_publish": .bool(false),
                 "auto_caption_uses_lora": .bool(usesLoRA),
                 "auto_caption_uses_dl": .bool(usesDL),
+                "auto_caption_lora_requested": .bool(learnedPolicy.requestedLoRA),
+                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
+                "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
+                "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
+                "auto_caption_dl_requested": .bool(learnedPolicy.requestedDL),
+                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
+                "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
+                "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]

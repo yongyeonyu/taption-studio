@@ -431,6 +431,11 @@ extension ContentViewModel {
         proofLogURL: URL,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: localeIdentifier,
+            requestedLoRA: true,
+            requestedDL: true
+        )
         whisperProgressiveLatestRuntimeMetricFields = [:]
         whisperProgressiveInteractiveEditActiveUntilUptime = nil
         defer {
@@ -548,6 +553,8 @@ extension ContentViewModel {
                 vadElapsed: vadPlan.elapsed,
                 cachedClipAudioResult: sharedClipAudioCache.audioResult,
                 cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+                usesLanguagePackagingPolicy: learnedPolicy.effectiveLoRA,
+                usesTimingRefinement: learnedPolicy.effectiveDL,
                 resourceGovernorStateProvider: { [weak self] in
                     guard let self else { return .idle }
                     let editActive = self.timelineDragSession != nil
@@ -1168,6 +1175,11 @@ extension ContentViewModel {
         cachedClipAudioElapsed: TimeInterval,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async throws -> WhisperProgressiveProofSTT2BenchmarkResult {
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: localeIdentifier,
+            requestedLoRA: true,
+            requestedDL: true
+        )
         let candidate = WhisperRecognitionSTT2Candidate.fixed
         let benchmarkStarted = ProcessInfo.processInfo.systemUptime
         let resourceStart = Self.whisperProgressiveProofResourceSample()
@@ -1284,6 +1296,8 @@ extension ContentViewModel {
                 vadElapsed: vadElapsed,
                 cachedClipAudioResult: cachedClipAudioResult,
                 cachedClipAudioElapsed: cachedClipAudioElapsed,
+                usesLanguagePackagingPolicy: learnedPolicy.effectiveLoRA,
+                usesTimingRefinement: learnedPolicy.effectiveDL,
                 resourceGovernorStateProvider: { .idle }
             )
             var snapshotCount = 0

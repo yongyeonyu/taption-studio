@@ -281,6 +281,7 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(packet.vadWindowPolicy == .productionDefault)
         #expect(packet.vadSpeechRanges == [RecognitionTimeRange(start: 2, end: 3)])
         #expect(packet.vadAnalysisStatus == "complete")
+        #expect(packet.dlTimingProfile == nil)
         let provenance = try #require(packet.speechAnalysisProvenances.first)
         #expect(provenance.purpose == "word_boundary")
         #expect(provenance.strategyID == "apple_speechtranscriber_system_segmentation")

@@ -2523,7 +2523,14 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
         forLanguageTag languageTag: String?,
         usesLoRA: Bool
     ) -> WhisperSubtitlePackagingProfile {
-        usesLoRA ? forLanguageTag(languageTag) : .genericInitial
+        guard usesLoRA,
+              let policy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
+              policy.languageSpecificLoRAEnabled,
+              policy.releaseEligible,
+              policy.loraPolicyID != nil else {
+            return .genericInitial
+        }
+        return forLanguageTag(languageTag)
     }
 }
 
@@ -2575,6 +2582,7 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
     static func forLanguageTag(_ languageTag: String?) -> SubtitleDLTimingProfile? {
         guard let resolved = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag),
               resolved.languageSpecificDLEnabled,
+              resolved.releaseEligible,
               let profileID = resolved.dlPolicyID,
               let timing = resolved.dlTiming,
               let gapBridgeDirection = SubtitleDLGapBridgeDirection(
@@ -2600,6 +2608,91 @@ nonisolated struct SubtitleDLTimingProfile: Equatable, Sendable {
             immutableCutAlignedEdges: resolved.timingPriority.immutableCutAlignedEdges
         )
         return profile.isStructurallyValid ? profile : nil
+    }
+}
+
+nonisolated struct LearnedSubtitlePolicyResolution: Equatable, Sendable {
+    let requestedLanguageTag: String
+    let resolvedLanguage: String
+    let requestedLoRA: Bool
+    let requestedDL: Bool
+    let effectiveLoRA: Bool
+    let effectiveDL: Bool
+    let loraStatus: String
+    let dlStatus: String
+    let loraProfileID: String?
+    let dlProfileID: String?
+
+    static func resolve(
+        languageTag: String?,
+        requestedLoRA: Bool,
+        requestedDL: Bool
+    ) -> LearnedSubtitlePolicyResolution {
+        let requestedLanguageTag = languageTag ?? ""
+        guard let policy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: languageTag) else {
+            return LearnedSubtitlePolicyResolution(
+                requestedLanguageTag: requestedLanguageTag,
+                resolvedLanguage: "generic",
+                requestedLoRA: requestedLoRA,
+                requestedDL: requestedDL,
+                effectiveLoRA: false,
+                effectiveDL: false,
+                loraStatus: requestedLoRA ? "policy_unavailable" : "not_requested",
+                dlStatus: requestedDL ? "policy_unavailable" : "not_requested",
+                loraProfileID: nil,
+                dlProfileID: nil
+            )
+        }
+
+        let loraAvailable = policy.languageSpecificLoRAEnabled
+            && policy.releaseEligible
+            && policy.loraPolicyID != nil
+        let dlProfile = policy.languageSpecificDLEnabled && policy.releaseEligible
+            ? SubtitleDLTimingProfile.forLanguageTag(languageTag)
+            : nil
+        let effectiveLoRA = requestedLoRA && loraAvailable
+        let effectiveDL = requestedDL && dlProfile != nil
+        return LearnedSubtitlePolicyResolution(
+            requestedLanguageTag: requestedLanguageTag,
+            resolvedLanguage: policy.resolvedLanguage,
+            requestedLoRA: requestedLoRA,
+            requestedDL: requestedDL,
+            effectiveLoRA: effectiveLoRA,
+            effectiveDL: effectiveDL,
+            loraStatus: Self.status(
+                requested: requestedLoRA,
+                available: loraAvailable,
+                releaseEligible: policy.releaseEligible
+            ),
+            dlStatus: Self.status(
+                requested: requestedDL,
+                available: dlProfile != nil,
+                releaseEligible: policy.releaseEligible
+            ),
+            loraProfileID: effectiveLoRA ? policy.loraPolicyID : nil,
+            dlProfileID: effectiveDL ? dlProfile?.profileID : nil
+        )
+    }
+
+    var packagingProfile: WhisperSubtitlePackagingProfile {
+        WhisperSubtitlePackagingProfile.autoCaptionProfile(
+            forLanguageTag: requestedLanguageTag,
+            usesLoRA: effectiveLoRA
+        )
+    }
+
+    var dlTimingProfile: SubtitleDLTimingProfile? {
+        effectiveDL ? SubtitleDLTimingProfile.forLanguageTag(requestedLanguageTag) : nil
+    }
+
+    private static func status(
+        requested: Bool,
+        available: Bool,
+        releaseEligible: Bool
+    ) -> String {
+        guard requested else { return "not_requested" }
+        guard releaseEligible else { return "not_release_eligible" }
+        return available ? "applied" : "no_learned_profile"
     }
 }
 

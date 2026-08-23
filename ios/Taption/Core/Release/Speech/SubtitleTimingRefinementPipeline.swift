@@ -427,7 +427,8 @@ nonisolated struct SubtitleTimingRefinementResult: Equatable, Sendable {
 /// Ordering is fixed and documented because it is the contract:
 ///   1. word boundary (lexical, strongest evidence)
 ///   2. VAD speech edge (energy, only for edges no word boundary claimed)
-///   3. neighbour/overlap repair, minimum and maximum duration, CPS
+///   3. neighbour/overlap repair, minimum and maximum duration, plus CPS when
+///      a learned DL timing profile is present
 ///   4. frame quantization (contract 13/14 rounding, last so nothing can
 ///      re-introduce an off-grid value)
 ///
@@ -468,7 +469,6 @@ nonisolated enum SubtitleTimingRefinementPipeline {
         let minimumDuration = context.dlTimingProfile?.minDurationSec ?? profile.minDurationSec
         let hardMaximumDuration = context.dlTimingProfile?.hardMaxDurationSec
             ?? profile.hardMaxDurationSec
-        let maximumCharactersPerSecond = context.dlTimingProfile?.maxCPS ?? profile.maxCPS
         let ordered = packets.sorted { lhs, rhs in
             if lhs.start == rhs.start { return lhs.sequence < rhs.sequence }
             return lhs.start < rhs.start
@@ -561,7 +561,11 @@ nonisolated enum SubtitleTimingRefinementPipeline {
                 end = start + hardMaximumDuration
                 metrics.maximumDurationClampCount += 1
             }
-            if policy.repairsCPSAfterSnap {
+            // A generic packaging profile is not evidence that a learned DL
+            // timing payload exists. Auto Caption carries that payload only at
+            // final publication, so generic languages keep decoder coverage.
+            if policy.repairsCPSAfterSnap,
+               let maximumCharactersPerSecond = context.dlTimingProfile?.maxCPS {
                 let characters = ordered[index].text.filter { !$0.isWhitespace }.count
                 let requiredDuration = Double(characters) / max(0.1, maximumCharactersPerSecond)
                 if end - start < requiredDuration - 1e-9 {

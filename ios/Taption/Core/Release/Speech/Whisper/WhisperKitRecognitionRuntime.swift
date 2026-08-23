@@ -618,6 +618,7 @@ actor WhisperKitRecognitionRuntime {
                                 let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                                     from: packets,
                                     profile: packagingProfile,
+                                    extendsForReadability: false,
                                     bridgesShortGapsBeforeFinalization: false,
                                     timing: windowTiming
                                 )
@@ -770,6 +771,7 @@ actor WhisperKitRecognitionRuntime {
                         let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
                             from: packets,
                             profile: packagingProfile,
+                            extendsForReadability: false,
                             bridgesShortGapsBeforeFinalization: false,
                             timing: windowTiming
                         )
@@ -2017,6 +2019,7 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         let packagedBatch = WhisperSubtitlePackagingPolicy.packagedDrafts(
             from: ownership.owned,
             profile: packagingProfile,
+            extendsForReadability: false,
             bridgesShortGapsBeforeFinalization: false,
             timing: batchTiming
         )
@@ -2187,17 +2190,25 @@ nonisolated struct WhisperRecognitionTranscriptionOutput: Equatable, Sendable {
     let realTimeFactor: Double?
 
     func finalizedSegments(
-        timing: SubtitleTimingRefinementContext? = nil
+        timing: SubtitleTimingRefinementContext? = nil,
+        usesLoRA: Bool = false,
+        usesDL: Bool = false
     ) -> [SubtitleSegment] {
         var controller = WhisperRecognitionDraftTimelineController()
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: resolvedLocaleIdentifier,
+            requestedLoRA: usesLoRA,
+            requestedDL: usesDL
+        )
         let resolvedTiming = timing ?? SubtitleTimingRefinementContext(
             policy: SubtitleTimingPolicyGate.production,
             languageTag: resolvedLocaleIdentifier,
-            dlTimingProfile: SubtitleDLTimingProfile.forLanguageTag(resolvedLocaleIdentifier)
+            dlTimingProfile: learnedPolicy.dlTimingProfile
         )
         for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
             from: draftPackets,
-            profile: .forLanguageTag(resolvedLocaleIdentifier),
+            profile: learnedPolicy.packagingProfile,
+            extendsForReadability: false,
             timing: resolvedTiming
         ) {
             _ = controller.applyDraftPacket(packet)

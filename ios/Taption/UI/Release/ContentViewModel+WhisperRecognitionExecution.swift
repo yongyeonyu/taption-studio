@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import TaptionSpeechPolicy
+import TaptionSubtitlePolicy
 import UIKit
 
 nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
@@ -273,11 +274,21 @@ extension ContentViewModel {
         // Owner 2026-08-04 item 4: the persisted cut-gap switch is read exactly
         // here, once, so the pass carries the value the user started it with.
         autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
-        let usesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
-        let usesDL = editorInterfaceSettings.autoCaptionUsesDL
+        let requestedUsesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
+        let requestedUsesDL = editorInterfaceSettings.autoCaptionUsesDL
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         let recognitionLanguage = whisperRecognitionLanguageResolution()
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: recognitionLanguage.localeIdentifier,
+            requestedLoRA: requestedUsesLoRA,
+            requestedDL: requestedUsesDL
+        )
+        let usesLoRA = learnedPolicy.effectiveLoRA
+        // Word/VAD refinement remains available for every language. `usesDL`
+        // requests that language-neutral stage; the learned payload is gated
+        // independently by `SubtitleDLTimingProfile.forLanguageTag`.
+        let usesDL = requestedUsesDL
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -341,8 +352,19 @@ extension ContentViewModel {
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "progress_visible": .bool(true),
             "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
-            "auto_caption_uses_lora": .bool(usesLoRA),
-            "auto_caption_uses_dl": .bool(usesDL),
+            "auto_caption_uses_lora": .bool(requestedUsesLoRA),
+            "auto_caption_uses_dl": .bool(requestedUsesDL),
+            "auto_caption_lora_requested": .bool(requestedUsesLoRA),
+            "auto_caption_lora_effective": .bool(usesLoRA),
+            "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
+            "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
+            "auto_caption_dl_requested": .bool(requestedUsesDL),
+            "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
+            "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
+            "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
+            "auto_caption_policy_resolved_language": .string(learnedPolicy.resolvedLanguage),
+            "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
+            "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
             "recognition_language_setting": .string(
                 editorInterfaceSettings.voiceInputLocaleIdentifier ?? "automatic"
             ),
@@ -400,6 +422,7 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile,
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
+                learnedPolicy: learnedPolicy,
                 fallbackDepth: 0,
                 requestID: requestID
             )
@@ -686,6 +709,7 @@ extension ContentViewModel {
         performanceProfile: WhisperRecognitionPerformanceProfile,
         usesLoRA: Bool,
         usesDL: Bool,
+        learnedPolicy: LearnedSubtitlePolicyResolution,
         fallbackDepth: Int,
         requestID: UUID
     ) async {
@@ -944,6 +968,7 @@ extension ContentViewModel {
                 stt1FinalPacket: lastPacket,
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
+                learnedPolicy: learnedPolicy,
                 requestID: requestID
             )
             var rawSnapshotFields: [String: AutomationLogValue] = [
@@ -1036,6 +1061,14 @@ extension ContentViewModel {
                 "cut_gap_alignment_applied_after_publish": .bool(false),
                 "auto_caption_uses_lora": .bool(usesLoRA),
                 "auto_caption_uses_dl": .bool(usesDL),
+                "auto_caption_lora_requested": .bool(learnedPolicy.requestedLoRA),
+                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
+                "auto_caption_lora_status": .string(learnedPolicy.loraStatus),
+                "auto_caption_lora_profile_id": .string(learnedPolicy.loraProfileID ?? ""),
+                "auto_caption_dl_requested": .bool(learnedPolicy.requestedDL),
+                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
+                "auto_caption_dl_status": .string(learnedPolicy.dlStatus),
+                "auto_caption_dl_profile_id": .string(learnedPolicy.dlProfileID ?? ""),
                 "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
                 "status": .string("ok")
             ]
@@ -1256,6 +1289,7 @@ extension ContentViewModel {
                     performanceProfile: fallbackProfile,
                     usesLoRA: usesLoRA,
                     usesDL: usesDL,
+                    learnedPolicy: learnedPolicy,
                     fallbackDepth: fallbackDepth + 1,
                     requestID: requestID
                 )
@@ -1501,6 +1535,7 @@ extension ContentViewModel {
         stt1FinalPacket: WhisperRecognitionProgressiveSnapshotPacket?,
         usesLoRA: Bool,
         usesDL: Bool,
+        learnedPolicy: LearnedSubtitlePolicyResolution,
         requestID: UUID
     ) async throws -> WhisperMenuSTT2PostpassResult {
         try checkWhisperRecognitionRequest(requestID)
@@ -1573,6 +1608,10 @@ extension ContentViewModel {
             "stt2_full_comparison_requested": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
             "auto_caption_uses_lora": .bool(usesLoRA),
             "auto_caption_uses_dl": .bool(usesDL),
+            "auto_caption_lora_requested": .bool(learnedPolicy.requestedLoRA),
+            "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
+            "auto_caption_dl_requested": .bool(learnedPolicy.requestedDL),
+            "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
             "stt2_mobile_track_presentation": .string("final_assembled_only"),
             "stt2_stt1_visible_before_postpass": .bool(true),
             "stt2_stt1_runtime_cache_released_before_gate": .bool(

@@ -2195,6 +2195,15 @@ extension ContentViewModelTests {
         let apple = try sourceText(
             "Taption/Core/Release/Speech/AppleSpeechAutoCaptionPlan.swift"
         )
+        let whisperOwner = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let appleOwner = try sourceText(
+            "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift"
+        )
+        let proofOwner = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift"
+        )
         let appleTimingContext = try sourceSlice(
             in: apple,
             from: "let timing = SubtitleTimingRefinementContext(",
@@ -2211,9 +2220,40 @@ extension ContentViewModelTests {
             ).count - 1 == 4
         )
         #expect(
+            runtime.components(
+                separatedBy: "extendsForReadability: false"
+            ).count - 1 == 5
+        )
+        #expect(
             apple.components(
                 separatedBy: "bridgesShortGapsBeforeFinalization: false"
             ).count - 1 == 1
+        )
+        #expect(
+            apple.components(
+                separatedBy: "extendsForReadability: false"
+            ).count - 1 == 1
+        )
+        for owner in [whisperOwner, appleOwner] {
+            #expect(owner.contains("LearnedSubtitlePolicyResolution.resolve("))
+            #expect(owner.contains("\"auto_caption_lora_requested\""))
+            #expect(owner.contains("\"auto_caption_lora_effective\""))
+            #expect(owner.contains("\"auto_caption_dl_requested\""))
+            #expect(owner.contains("\"auto_caption_dl_effective\""))
+            #expect(owner.contains("\"auto_caption_policy_sha256\""))
+            #expect(
+                owner.components(separatedBy: "\"auto_caption_dl_effective\"").count - 1 >= 2
+            )
+        }
+        #expect(
+            proofOwner.components(
+                separatedBy: "usesLanguagePackagingPolicy: learnedPolicy.effectiveLoRA"
+            ).count - 1 == 2
+        )
+        #expect(
+            proofOwner.components(
+                separatedBy: "usesTimingRefinement: learnedPolicy.effectiveDL"
+            ).count - 1 == 2
         )
     }
 

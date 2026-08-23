@@ -214,7 +214,15 @@ actor WhisperDeviceProofRunner {
             sourceLabel: request.sourceLabel,
             performanceProfile: request.performanceProfile
         )
-        let segments = output.finalizedSegments()
+        let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
+            languageTag: request.localeIdentifier,
+            requestedLoRA: true,
+            requestedDL: true
+        )
+        let segments = output.finalizedSegments(
+            usesLoRA: learnedPolicy.effectiveLoRA,
+            usesDL: learnedPolicy.effectiveDL
+        )
         let elapsedSeconds = DiagnosticsClock.elapsedSeconds(since: startedAt)
         eventLogger?.log(
             "whisper_device_proof_transcription_completed",
@@ -223,6 +231,8 @@ actor WhisperDeviceProofRunner {
                 "first_start": .double(segments.first?.start ?? 0),
                 "last_end": .double(segments.last?.end ?? 0),
                 "real_time_factor": .double(output.realTimeFactor ?? -1),
+                "auto_caption_lora_effective": .bool(learnedPolicy.effectiveLoRA),
+                "auto_caption_dl_effective": .bool(learnedPolicy.effectiveDL),
                 // D-4: monotonic delta plus the absolute sample it started from.
                 "started_at_ms": .double(DiagnosticsClock.startedAtMilliseconds(startedAt)),
                 "elapsed_sec": .double(elapsedSeconds),

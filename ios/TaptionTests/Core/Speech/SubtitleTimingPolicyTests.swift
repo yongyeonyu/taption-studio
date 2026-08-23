@@ -188,6 +188,100 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.dlTimingPolicyVersion == "test")
     }
 
+    @Test func englishWithoutALearnedDLProfileKeepsDecoderSpeechCoverage() {
+        let input = [
+            packet(0.0, 0.8, "Welcome to Taption", sequence: 1, id: UUID()),
+            packet(2.0, 2.8, "English captions", sequence: 2, id: UUID())
+        ]
+
+        for usesLoRA in [false, true] {
+            let profile = WhisperSubtitlePackagingProfile.autoCaptionProfile(
+                forLanguageTag: "en-US",
+                usesLoRA: usesLoRA
+            )
+            #expect(profile == .genericInitial)
+            #expect(SubtitleDLTimingProfile.forLanguageTag("en-US") == nil)
+            for usesDL in [false, true] {
+                let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
+                    from: input,
+                    profile: profile,
+                    extendsForReadability: false,
+                    bridgesShortGapsBeforeFinalization: false,
+                    timing: usesDL
+                        ? context(languageTag: "en-US", dlProfile: nil, fps: 30)
+                        : .inactive
+                )
+                let frameRanges = result.packets.map {
+                    [
+                        FrameClockSync.frame(for: $0.start, fps: 30, mode: .nearest),
+                        FrameClockSync.frame(for: $0.end, fps: 30, mode: .nearest)
+                    ]
+                }
+                #expect(frameRanges == [[0, 24], [60, 84]])
+                #expect(result.metrics.cpsRepairCount == 0)
+            }
+        }
+    }
+
+    @Test func learnedPoliciesAreEffectiveOnlyForLanguagesWithShippedArtifacts() {
+        for languageTag in ["en-US", "ja-JP", "zh-Hans", "xx-ZZ"] {
+            for requestedLoRA in [false, true] {
+                for requestedDL in [false, true] {
+                    let resolution = LearnedSubtitlePolicyResolution.resolve(
+                        languageTag: languageTag,
+                        requestedLoRA: requestedLoRA,
+                        requestedDL: requestedDL
+                    )
+                    #expect(resolution.resolvedLanguage == "generic")
+                    #expect(!resolution.effectiveLoRA)
+                    #expect(!resolution.effectiveDL)
+                    #expect(resolution.packagingProfile == .genericInitial)
+                    #expect(resolution.dlTimingProfile == nil)
+                    #expect(resolution.loraProfileID == nil)
+                    #expect(resolution.dlProfileID == nil)
+                }
+            }
+        }
+
+        for languageTag in ["ko", "ko-KR", "kor", "korean"] {
+            for requestedLoRA in [false, true] {
+                for requestedDL in [false, true] {
+                    let resolution = LearnedSubtitlePolicyResolution.resolve(
+                        languageTag: languageTag,
+                        requestedLoRA: requestedLoRA,
+                        requestedDL: requestedDL
+                    )
+                    #expect(resolution.resolvedLanguage == "kor")
+                    #expect(resolution.effectiveLoRA == requestedLoRA)
+                    #expect(resolution.effectiveDL == requestedDL)
+                    #expect(resolution.loraProfileID == (requestedLoRA ? "kor_lora" : nil))
+                    #expect(resolution.dlProfileID == (requestedDL ? "kor_dl" : nil))
+                    #expect(
+                        resolution.packagingProfile
+                            == (requestedLoRA ? .forLanguageTag(languageTag) : .genericInitial)
+                    )
+                    #expect((resolution.dlTimingProfile != nil) == requestedDL)
+                }
+            }
+        }
+    }
+
+    @Test func directEnglishTranscriptionOutputSkipsLearnedReadabilityAndDL() {
+        let output = WhisperRecognitionTranscriptionOutput(
+            sourceLabel: "Whisper Device Proof",
+            draftPackets: [packet(0, 0.8, "Welcome to Taption")],
+            resolvedLocaleIdentifier: "en-US",
+            realTimeFactor: nil
+        )
+
+        let segments = output.finalizedSegments(usesLoRA: true, usesDL: true)
+
+        #expect(segments.count == 1)
+        #expect(segments[0].start == 0)
+        #expect(segments[0].end == 0.8)
+        #expect(segments[0].text == "Welcome to Taption")
+    }
+
     @Test func progressivePackagingCannotExtendPastTheMediaWindow() {
         let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
             from: [packet(7.1, 8.733_3, "Welcome to Taption")],
