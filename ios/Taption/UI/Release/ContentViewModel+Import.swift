@@ -804,9 +804,16 @@ extension ContentViewModel {
             selectedSubtitleLoopSegmentID = nil
             selectedSubtitleLoopTimeRange = nil
             isSelectedSubtitleLoopPlaybackActive = false
+            voiceScriptState.releaseRecordingStorageLeases()
             voiceScriptState = VoiceScriptAuthoringState()
             voiceInputSpeechSessionStartUptime = nil
             voiceInputSpeechLastMeterUpdateUptime = nil
+            voiceInputSpeechRequestID = nil
+            voiceInputSpeechOriginalSegmentID = nil
+            voiceInputSpeechOriginalText = nil
+            voiceInputSpeechInactivityDeadline = nil
+            voiceInputSpeechInactivityTask?.cancel()
+            voiceInputSpeechInactivityTask = nil
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()
 

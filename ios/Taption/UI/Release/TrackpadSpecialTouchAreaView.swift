@@ -149,13 +149,55 @@ struct SegmentTextToolButton: View {
     let borderColor: Color
     let size: CGFloat
     let fontSize: CGFloat
+    let showsRoundedTriangle: Bool
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    init(
+        title: String,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        accentColor: Color,
+        borderColor: Color,
+        size: CGFloat,
+        fontSize: CGFloat,
+        showsRoundedTriangle: Bool = false,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.accessibilityID = accessibilityID
+        self.accessibilityLabel = accessibilityLabel
+        self.accentColor = accentColor
+        self.borderColor = borderColor
+        self.size = size
+        self.fontSize = fontSize
+        self.showsRoundedTriangle = showsRoundedTriangle
+        self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: fontSize, weight: .bold, design: .monospaced))
+            ZStack {
+                if showsRoundedTriangle {
+                    SegmentRoundedTriangle()
+                        .stroke(
+                            borderColor,
+                            style: StrokeStyle(
+                                lineWidth: max(1.5, size * 0.065),
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
+                        .frame(width: size * 0.78, height: size * 0.78)
+                        .offset(y: size * 0.025)
+                }
+
+                Text(title)
+                    .font(.system(size: fontSize, weight: .bold, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .offset(y: showsRoundedTriangle ? size * 0.06 : 0)
+            }
         }
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
@@ -167,6 +209,25 @@ struct SegmentTextToolButton: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(title)
         .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+private struct SegmentRoundedTriangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        let horizontalInset = max(2, rect.width * 0.08)
+        let verticalInset = max(2, rect.height * 0.08)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY + verticalInset))
+        path.addLine(to: CGPoint(
+            x: rect.maxX - horizontalInset,
+            y: rect.maxY - verticalInset
+        ))
+        path.addLine(to: CGPoint(
+            x: rect.minX + horizontalInset,
+            y: rect.maxY - verticalInset
+        ))
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -381,7 +442,7 @@ struct TrackpadSpecialTouchAreaView: View {
     private func clipReorderControlRow(rowHeight: CGFloat) -> some View {
         HStack(spacing: 0) {
             clipReorderControlButton(
-                systemName: "rectangle.3.group",
+                systemName: "rectangle.2.swap",
                 enabled: isEnabled
                     && canBeginClipReorderMode
                     && !isClipReorderModeActive,
@@ -391,7 +452,7 @@ struct TrackpadSpecialTouchAreaView: View {
                 action: onBeginClipReorderMode
             )
             clipReorderControlButton(
-                systemName: "rectangle.split.2x1",
+                systemName: "slider.horizontal.3",
                 enabled: isEnabled
                     && canEditSelectedClipTransition
                     && !isClipReorderModeActive,

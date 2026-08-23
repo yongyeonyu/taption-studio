@@ -202,7 +202,7 @@ extension ContentViewModel {
         let audioPreserved = audioTrackContract
             && (configuration.encodedVideoAudioMode == .editedAAC
                 ? sourceAudioTrackCount > 0
-                    && ["aac ", "aach", "aacl", "aacp"].contains(outputAudioCodec)
+                    && ["aac", "aac ", "aach", "aacl", "aacp"].contains(outputAudioCodec)
                 : (isAlphaExport || sourceAudioTrackCount == 0 || passthroughFormatMatches))
         let outputIsHEVC = ["hvc1", "hev1"].contains(outputCodec)
         let outputIsH264 = ["avc1", "avc3"].contains(outputCodec)

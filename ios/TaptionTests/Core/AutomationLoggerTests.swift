@@ -296,6 +296,19 @@ struct AutomationLoggerTests {
         #expect(restored == original)
     }
 
+    @Test func gzipEmptyPayloadStillValidatesDeflateBodyAndChecksum() throws {
+        let archive = try #require(TaptionGzip.compressed(Data()))
+        #expect(TaptionGzip.decompressed(archive) == Data())
+
+        var corruptBody = archive
+        corruptBody[corruptBody.startIndex + 10] ^= 0x01
+        #expect(TaptionGzip.decompressed(corruptBody) == nil)
+
+        var corruptChecksum = archive
+        corruptChecksum[corruptChecksum.endIndex - 8] ^= 0x01
+        #expect(TaptionGzip.decompressed(corruptChecksum) == nil)
+    }
+
     @Test func gzipRejectsChecksumCorruptionAndPublishesAtomically() throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

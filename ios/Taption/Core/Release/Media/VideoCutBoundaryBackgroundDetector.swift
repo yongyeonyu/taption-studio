@@ -656,10 +656,15 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             let center = min(max(1, provisional), clampedMaxFrame)
             let windowStartFrame = max(0, center - fineRadiusFrames)
             let windowEndFrame = min(clampedMaxFrame, center + fineRadiusFrames)
+            // Recovery seeds come from the sealed detector's per-frame
+            // diagnostics. Preserve that exact frame truth instead of applying
+            // the ordinary stride-2 speed trade-off, whose parity can return the
+            // first post-cut frame (for example 91 for a cut at frame 90).
+            let fineStride = recoverySeedSet.contains(provisional) ? 1 : 2
             let windowFrames = stride(
                 from: windowStartFrame,
                 through: windowEndFrame,
-                by: 2
+                by: fineStride
             ).map { $0 }
             let windowTimes = Array(Set(windowFrames)).sorted().map { frame in
                 NSValue(time: FrameTimeQuantizer.cmTime(for: frame, fps: normalizedFPS))

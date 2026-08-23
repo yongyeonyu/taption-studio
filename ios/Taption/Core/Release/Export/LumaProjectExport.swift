@@ -1317,20 +1317,10 @@ enum LumaProjectExport {
     }
 
     private nonisolated static func resolvedLumaFontName(for settings: SubtitleStyleSettings) -> String {
-        switch settings.fontFamily {
-        case "Apple SD Gothic Neo":
-            return settings.isBold ? "AppleSDGothicNeo-Bold" : "AppleSDGothicNeo-Regular"
-        case "Helvetica Neue":
-            return settings.isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
-        case "Avenir Next":
-            return settings.isBold ? "AvenirNext-Bold" : "AvenirNext-Regular"
-        case "Courier New":
-            return settings.isBold ? "CourierNewPS-BoldMT" : "CourierNewPSMT"
-        case "System":
-            return settings.isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
-        default:
-            return settings.isBold ? settings.fontFamily.replacingOccurrences(of: " ", with: "") + "-Bold" : settings.fontFamily.replacingOccurrences(of: " ", with: "")
-        }
+        SubtitleStyleFontCatalog.presentationFontName(
+            for: settings.fontFamily,
+            isBold: settings.isBold
+        )
     }
 
     private nonisolated static func videoStreamAttributes(width: Int, height: Int, aspect: CGFloat) -> JSONObject {

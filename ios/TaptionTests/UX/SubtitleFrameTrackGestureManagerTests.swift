@@ -1347,7 +1347,64 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(liveProbe.phases == [.changed, .changed])
         #expect(liveProbe.visualKinds == [.boundaryTrim, .segmentMove])
         #expect(liveProbe.selectedSegmentIDs == [segmentID, segmentID])
+        #expect(liveProbe.livePackets.map(\.movingSegmentID) == [nil, segmentID])
         #expect(manager.boundaryDragPreviewFrameRanges == ranges)
+    }
+
+    @Test func movingIdentityStaysIndependentFromSelectedNeighbor() throws {
+        let movingID = UUID()
+        let selectedNeighborID = UUID()
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.activeBoundaryDragKey =
+            "\(selectedNeighborID.uuidString)-end-singleEdge"
+        manager.activeSegmentMoveDragKey = "\(movingID.uuidString)-center"
+
+        manager.applyBoundaryPreviewFrameRanges([
+            movingID: SubtitleBoundaryFrameRange(startFrame: 300, endFrame: 400),
+            selectedNeighborID: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
+        ])
+
+        let packet = try #require(liveProbe.livePackets.last)
+        #expect(packet.selectedSegmentID == selectedNeighborID)
+        #expect(packet.movingSegmentID == movingID)
+    }
+
+    @Test func sameSegmentMovePublishesAgainAfterCancelAndReentry() {
+        let moving = SubtitleSegment(index: 1, start: 1, end: 2, text: "Moving")
+        let videoState = VideoPresentationState(
+            currentTime: 1,
+            duration: 4,
+            currentFrame: 30,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "move-reentry.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+
+        for _ in 0..<2 {
+            manager.beginSegmentMove(
+                segmentID: moving.id,
+                subtitles: [moving],
+                videoState: videoState
+            )
+            manager.applyBoundaryPreviewFrameRanges([
+                moving.id: SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 60)
+            ])
+            manager.cancelSegmentMove()
+        }
+
+        let changedPackets = liveProbe.livePackets.filter { $0.phase == .changed }
+        #expect(changedPackets.count == 2)
+        #expect(changedPackets.allSatisfy { $0.movingSegmentID == moving.id })
     }
 
     @Test func wholeSegmentMovePublishesEveryReplacementAcrossPreviewSteps() throws {
@@ -1367,6 +1424,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             firstCrossedID: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
         ])
         let firstStep = try #require(liveProbe.livePackets.last)
+        #expect(firstStep.movingSegmentID == movingID)
         #expect(firstStep.wholeSegmentMoveReplacementSegmentIDs == [
             movingID,
             firstCrossedID

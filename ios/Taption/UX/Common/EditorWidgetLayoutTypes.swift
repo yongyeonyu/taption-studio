@@ -43,6 +43,14 @@ nonisolated enum EditorTopChromePresentation {
     /// the shared black top rail. Hit targets may remain larger, but visible
     /// chrome must use this height and share the rail's vertical center.
     static let controlVisualHeight: CGFloat = 22
+    /// Visible edge-to-edge spacing for controls in the shared top rail.
+    static let topRailVisibleGap: CGFloat = 10
+    /// Search and close retain a 28pt layout target around their 22pt circle.
+    static let roundControlVisualInset: CGFloat = 3
+    static let roundControlFrameSpacing: CGFloat =
+        topRailVisibleGap - (roundControlVisualInset * 2)
+    static let roundControlTrailingInset: CGFloat =
+        topRailVisibleGap - roundControlVisualInset
     static let dividerHeight: CGFloat = 1
     /// Adjacent editor widgets share one two-point divider band.
     static let interWidgetDividerThickness: CGFloat = 2

@@ -94,7 +94,7 @@ struct SubtitleAutosaveBackupStoreTests {
         #expect(try store.backup(for: context) == nil)
     }
 
-    @Test func legacyGenerationIsIgnoredUntilACompressedRecoveryIsRecreated() throws {
+    @Test func legacyGenerationIsReadAndAtomicallyMigratedToCompressedRecovery() throws {
         let directoryURL = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directoryURL)
@@ -124,21 +124,17 @@ struct SubtitleAutosaveBackupStoreTests {
             )
         }
 
-        #expect(try store.backup(for: context) == nil)
-        let recreated = try store.writeBackup(
-            for: context,
-            metadata: metadata(
-                savedAt: indistinguishableDate.addingTimeInterval(1),
-                trigger: "recreated"
-            ),
-            srtContent: "recreated subtitle",
-            env: environment(playheadFrame: 20)
-        )
-        #expect(recreated.srtURL.pathExtension == "gz")
         let backup = try store.backup(for: context)
         let restored = try #require(backup)
-        #expect(restored.srtContent == "recreated subtitle")
-        #expect(restored.env?.playheadFrame == 20)
+        #expect(restored.metadata.trigger == "interrupted-new-generation")
+        #expect(restored.srtContent == "new subtitle")
+        #expect(restored.env?.playheadFrame == 10)
+        #expect(restored.fileSet.srtURL.pathExtension == "gz")
+        #expect(!FileManager.default.fileExists(atPath: fileSet.srtURL.path))
+        #expect(!FileManager.default.fileExists(atPath: fileSet.metadataURL.path))
+        #expect(!FileManager.default.fileExists(atPath: fileSet.envURL.path))
+        #expect(try store.backupMetadata(for: context)?.trigger
+            == "interrupted-new-generation")
     }
 
     @Test func concurrentWritersPublishOneInternallyConsistentGeneration() async throws {
@@ -172,5 +168,28 @@ struct SubtitleAutosaveBackupStoreTests {
         let token = try #require(Int(snapshot.metadata.trigger.split(separator: "-").last ?? ""))
         #expect(snapshot.srtContent == "generation-\(token)")
         #expect(snapshot.env?.playheadFrame == token)
+    }
+
+    @Test func invalidUTF8LegacySubtitleIsNotMigratedOrDeleted() throws {
+        let directoryURL = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directoryURL)
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "invalid utf8 fixture",
+            rawIdentity: "invalid-utf8-fixture"
+        )
+        let fileSet = store.fileSet(for: context)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try Data([0xff, 0xfe]).write(to: fileSet.srtURL)
+        try encoder.encode(metadata(savedAt: Date(), trigger: "invalid-utf8"))
+            .write(to: fileSet.metadataURL)
+        try encoder.encode(environment(playheadFrame: 10))
+            .write(to: fileSet.envURL)
+
+        #expect(try store.backup(for: context) == nil)
+        #expect(FileManager.default.fileExists(atPath: fileSet.srtURL.path))
+        #expect(FileManager.default.fileExists(atPath: fileSet.metadataURL.path))
+        #expect(FileManager.default.fileExists(atPath: fileSet.envURL.path))
     }
 }

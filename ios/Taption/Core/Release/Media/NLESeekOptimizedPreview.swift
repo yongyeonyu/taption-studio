@@ -132,6 +132,10 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         let outputByteCount: Int64
     }
 
+    private static let metadataFilename = "metadata.json.gz"
+    private static let legacyMetadataFilename = "metadata.json"
+    private static let maximumMetadataByteCount: Int64 = 1 * 1_024 * 1_024
+
     static func lookup(
         sourceKey: String,
         sourceFPS: Double,
@@ -175,16 +179,14 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
-            let metadataURL = directory.appendingPathComponent("metadata.json")
-            guard fileManager.fileExists(atPath: metadataURL.path) else {
+            guard metadataExists(in: directory, fileManager: fileManager) else {
                 try? fileManager.removeItem(at: directory)
                 return .miss(.missingEntry)
             }
-            guard let data = try? Data(contentsOf: metadataURL),
-                  let metadata = try? JSONDecoder().decode(
-                      Metadata.self,
-                      from: data
-                  ) else {
+            guard let metadata = readMetadata(
+                in: directory,
+                fileManager: fileManager
+            ) else {
                 try? fileManager.removeItem(at: directory)
                 return .miss(.unreadableMetadata)
             }
@@ -320,9 +322,10 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 to: stagingOutputURL
             )
         }
-        try metadataData.write(
-            to: stagingEntry.appendingPathComponent("metadata.json"),
-            options: .atomic
+        try TaptionGzip.writeCompressedAtomically(
+            metadataData,
+            to: stagingEntry.appendingPathComponent(metadataFilename),
+            maximumInputByteCount: maximumMetadataByteCount
         )
         let publishedURL = try TaptionManagedCacheTransactionCoordinator
             .publishPreviewProxy(
@@ -344,13 +347,13 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 maximumByteCount: maximumByteCount,
                 fileManager: fileManager
             )
-            _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
-            )
             return outputURL
         }
         guard let publishedURL else { throw CancellationError() }
+        _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
         return publishedURL
     }
 
@@ -405,9 +408,10 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 return nil
             }
             guard isManagedEntryDirectory(candidate) else { return nil }
-            let metadataURL = candidate.appendingPathComponent("metadata.json")
-            guard let data = try? Data(contentsOf: metadataURL),
-                  let metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+            guard let metadata = readMetadata(
+                    in: candidate,
+                    fileManager: fileManager
+                  ),
                   metadata.schemaVersion == schemaVersion,
                   metadata.outputByteCount > 0 else {
                 if candidate != entry {
@@ -463,6 +467,62 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             && name.unicodeScalars.allSatisfy {
                 (48...57).contains($0.value) || (97...102).contains($0.value)
             }
+    }
+
+    private static func metadataExists(
+        in directory: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        fileManager.fileExists(
+            atPath: directory.appendingPathComponent(metadataFilename).path
+        ) || fileManager.fileExists(
+            atPath: directory.appendingPathComponent(legacyMetadataFilename).path
+        )
+    }
+
+    private static func readMetadata(
+        in directory: URL,
+        fileManager: FileManager
+    ) -> Metadata? {
+        let compressedURL = directory.appendingPathComponent(metadataFilename)
+        if fileManager.fileExists(atPath: compressedURL.path) {
+            if let stored = try? Data(contentsOf: compressedURL),
+               Int64(stored.count) <= maximumMetadataByteCount,
+               let data = TaptionGzip.decompressed(stored),
+               let metadata = try? JSONDecoder().decode(Metadata.self, from: data) {
+                return metadata
+            }
+        }
+
+        let legacyURL = directory.appendingPathComponent(legacyMetadataFilename)
+        guard let data = try? Data(contentsOf: legacyURL),
+              Int64(data.count) <= maximumMetadataByteCount,
+              let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else {
+            return nil
+        }
+        if (try? writeMetadata(metadata, in: directory)) != nil {
+            try? fileManager.removeItem(at: legacyURL)
+        }
+        return metadata
+    }
+
+    private static func writeMetadata(
+        _ metadata: Metadata,
+        in directory: URL
+    ) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(metadata)
+        let url = directory.appendingPathComponent(metadataFilename)
+        try TaptionGzip.writeCompressedAtomically(
+            data,
+            to: url,
+            maximumInputByteCount: maximumMetadataByteCount
+        )
+        guard let stored = try? Data(contentsOf: url),
+              TaptionGzip.decompressed(stored) == data else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     private static func directoryByteCount(

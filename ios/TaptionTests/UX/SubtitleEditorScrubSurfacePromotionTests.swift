@@ -453,6 +453,7 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
         fixture.configure(revision: 1)
         fixture.configurePromotion(editMode: false)
+        fixture.host.layoutIfNeeded()
         let moveBackground = UIColor(red: 0.03, green: 0.10, blue: 0.25, alpha: 1)
         let moveRowFill = UIColor(red: 0.08, green: 0.24, blue: 0.52, alpha: 1)
         fixture.host.configureMoveModeColors(
@@ -464,6 +465,7 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         defer { fixture.host.setSubtitlePresentationCoordinator(nil) }
 
         let movedID = fixture.segments[1].id
+        let crossedID = fixture.segments[2].id
         let live = coordinator.publishLive(
             phase: .changed,
             visualKind: .segmentMove,
@@ -473,8 +475,9 @@ struct SubtitleEditorScrubSurfacePromotionTests {
                     endFrame: 210
                 )
             ],
-            selectedSegmentID: movedID,
-            wholeSegmentMoveReplacementSegmentIDs: [movedID]
+            selectedSegmentID: crossedID,
+            movingSegmentID: movedID,
+            wholeSegmentMoveReplacementSegmentIDs: [movedID, crossedID]
         )
 
         #expect(live.consumerCount == 1)
@@ -483,6 +486,9 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.host.startTimeTextForTesting(id: movedID) == "6.00")
         #expect(fixture.host.backgroundColorForTesting?.isEqual(moveBackground) == true)
         #expect(fixture.host.rowOverlayColorForTesting(id: movedID)?.isEqual(moveRowFill) == true)
+        #expect(fixture.host.rowOverlayColorForTesting(id: crossedID) == nil)
+        #expect(fixture.host.focusedSubtitleIDForTesting == movedID)
+        #expect(fixture.host.focusedVisibleRowCountForTesting == 1)
 
         let cancelled = coordinator.publishLive(
             phase: .cancelled,

@@ -416,6 +416,8 @@ enum AppLanguageCatalog {
 }
 
 enum AppLanguageTranslationCache {
+    private static let maximumExpandedByteCount = 8 * 1_024 * 1_024
+
     private struct Payload: Codable {
         let schemaVersion: Int
         let catalogSignature: String
@@ -434,12 +436,26 @@ enum AppLanguageTranslationCache {
             fileManager: fileManager,
             rootDirectory: rootDirectory
         )
-        guard let data = try? Data(contentsOf: url),
+        guard let storedData = try? Data(contentsOf: url),
+              storedData.count <= maximumExpandedByteCount,
+              let data = storedData.starts(with: [0x1f, 0x8b])
+                ? TaptionGzip.decompressed(
+                    storedData,
+                    maximumOutputByteCount: maximumExpandedByteCount
+                )
+                : storedData,
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schemaVersion == 1,
               payload.catalogSignature == AppLanguageCatalog.signature,
               payload.languageID == language.id else {
             return [:]
+        }
+        if !storedData.starts(with: [0x1f, 0x8b]) {
+            _ = try? TaptionGzip.writeCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: Int64(maximumExpandedByteCount)
+            )
         }
         return payload.values
     }
@@ -467,9 +483,12 @@ enum AppLanguageTranslationCache {
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try JSONEncoder()
-                .encode(payload)
-                .write(to: url, options: .atomic)
+            let data = try JSONEncoder().encode(payload)
+            _ = try TaptionGzip.writeCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: Int64(maximumExpandedByteCount)
+            )
         } catch {
             appLanguageCatalogLogger.error(
                 "Failed to store automatic UI translation cache: \(error.localizedDescription, privacy: .public)"

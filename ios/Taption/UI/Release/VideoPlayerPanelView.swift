@@ -1902,7 +1902,10 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded && !hidesTopMenu {
                         // Vertically centered inside the unified top bar.
-                        HStack(alignment: .top, spacing: 2) {
+                        HStack(
+                            alignment: .top,
+                            spacing: EditorTopChromePresentation.topRailVisibleGap
+                        ) {
                             if isPhone, let phoneTopMenuOverlay {
                                 phoneTopMenuOverlay
                                     .zIndex(20_000)
@@ -1949,7 +1952,10 @@ struct VideoPlayerPanelView: View {
                                 : EditorTopChromePresentation.topMenuBarHeight,
                             alignment: .topLeading
                         )
-                        .padding(.leading, compact ? 8 : 10)
+                        .padding(
+                            .leading,
+                            EditorTopChromePresentation.topRailVisibleGap
+                        )
                         .offset(
                             y: EditorTopChromePresentation.menuRailVerticalOffset(
                                 topReservedHeight: topMenuRailLift

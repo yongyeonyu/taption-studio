@@ -8,6 +8,21 @@ struct EditorWidgetLayoutTests {
         #expect(EditorTopChromePresentation.dividerHeight == 1)
         #expect(EditorTopChromePresentation.interWidgetDividerThickness == 2)
         #expect(EditorTopChromePresentation.controlVisualHeight == 22)
+        #expect(EditorTopChromePresentation.topRailVisibleGap == 10)
+        #expect(EditorTopChromePresentation.roundControlVisualInset == 3)
+        #expect(EditorTopChromePresentation.roundControlFrameSpacing == 4)
+        #expect(EditorTopChromePresentation.roundControlTrailingInset == 7)
+        #expect(
+            EditorTopChromePresentation.roundControlVisualInset
+                + EditorTopChromePresentation.roundControlFrameSpacing
+                + EditorTopChromePresentation.roundControlVisualInset
+                == EditorTopChromePresentation.topRailVisibleGap
+        )
+        #expect(
+            EditorTopChromePresentation.roundControlVisualInset
+                + EditorTopChromePresentation.roundControlTrailingInset
+                == EditorTopChromePresentation.topRailVisibleGap
+        )
         #expect(
             EditorTopChromePresentation.controlVisualHeight
                 < EditorTopChromePresentation.topMenuBarHeight

@@ -202,7 +202,7 @@ enum AIReviewBundleBuilder {
 
     nonisolated static func normalizedReviewSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
         segments
-            .filter { !$0.isGap }
+            .filter { !$0.isGap && $0.end.isFinite && $0.end >= 0 }
             .sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 if lhs.end != rhs.end { return lhs.end < rhs.end }

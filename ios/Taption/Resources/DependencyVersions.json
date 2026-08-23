@@ -19,17 +19,12 @@
     {
       "id": "taptioncutanalysiskit",
       "name": "TaptionCutAnalysisKit",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "id": "taptioncutanalysisruntime",
       "name": "TaptionCutAnalysisRuntime",
-      "version": "1.0.0"
-    },
-    {
-      "id": "taptioncutanalysisruntimev1_1",
-      "name": "TaptionCutAnalysisRuntimeV1_1",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "id": "taptiondav1d",

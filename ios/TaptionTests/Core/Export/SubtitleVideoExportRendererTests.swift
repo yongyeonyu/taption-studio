@@ -709,6 +709,18 @@ struct SubtitleVideoExportRendererTests {
         )
     }
 
+    @Test func zeroEndCueUsesOneFrameMinimum() {
+        let timings = BurnedSubtitleVideoExportRenderer.quantizedCueTimings(
+            for: [SubtitleSegment(index: 1, start: 0, end: 0, text: "At zero")],
+            fps: 30,
+            duration: 1
+        )
+
+        #expect(timings.count == 1)
+        #expect(timings[0].startFrame == 0)
+        #expect(timings[0].endFrameExclusive == 1)
+    }
+
     @Test func burnedOpacityAnimationTurnsOffAtExclusiveEndKeyTime() {
         let keyTimes = BurnedSubtitleVideoExportRenderer.opacityAnimationKeyTimes(
             startTime: 1,

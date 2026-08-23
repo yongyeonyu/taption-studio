@@ -1653,22 +1653,21 @@ struct SubtitleEditorPanelView: View {
 
     @ViewBuilder
     private var subtitleEditorTopActions: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: EditorTopChromePresentation.roundControlFrameSpacing) {
             speakerFilterMenu
             searchToggleButton
+                .padding(
+                    .leading,
+                    EditorTopChromePresentation.roundControlVisualInset
+                )
             closeSubtitlesButton
         }
         // Every control shares the exact center line of the unified black rail.
         // Visible chrome uses the speaker-filter pill as its height reference;
         // larger invisible hit targets remain centered around the same line.
-        // Match the Del column's physical trailing edge, leaving the same
-        // clearance for the always-visible scrollbar instead of floating over
-        // the split rail.
         .padding(
             .trailing,
-            SubtitleEditorPanelLayoutMetrics.scrollbarClearanceFromRows
-                + SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
-                + 2
+            EditorTopChromePresentation.roundControlTrailingInset
         )
         .frame(
             height: EditorTopChromePresentation.topMenuBarHeight,

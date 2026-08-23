@@ -5,21 +5,50 @@ import Darwin
 
 struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
     let byteCount: Int64
+    let allocatedByteCount: Int64
+    let reclaimableByteCount: Int64
     let fileCount: Int
+    let e5rtPurgeDeferred: Bool
 
-    nonisolated static let empty = TaptionTemporaryWorkspaceUsage(byteCount: 0, fileCount: 0)
+    nonisolated init(
+        byteCount: Int64,
+        fileCount: Int,
+        allocatedByteCount: Int64? = nil,
+        reclaimableByteCount: Int64? = nil,
+        e5rtPurgeDeferred: Bool = false
+    ) {
+        self.byteCount = byteCount
+        self.allocatedByteCount = allocatedByteCount ?? byteCount
+        self.reclaimableByteCount = reclaimableByteCount
+            ?? allocatedByteCount
+            ?? byteCount
+        self.fileCount = fileCount
+        self.e5rtPurgeDeferred = e5rtPurgeDeferred
+    }
+
+    nonisolated static let empty = TaptionTemporaryWorkspaceUsage(
+        byteCount: 0,
+        fileCount: 0
+    )
 
     nonisolated static func == (
         lhs: TaptionTemporaryWorkspaceUsage,
         rhs: TaptionTemporaryWorkspaceUsage
     ) -> Bool {
-        lhs.byteCount == rhs.byteCount && lhs.fileCount == rhs.fileCount
+        lhs.byteCount == rhs.byteCount
+            && lhs.allocatedByteCount == rhs.allocatedByteCount
+            && lhs.reclaimableByteCount == rhs.reclaimableByteCount
+            && lhs.fileCount == rhs.fileCount
+            && lhs.e5rtPurgeDeferred == rhs.e5rtPurgeDeferred
     }
 
     nonisolated func adding(_ other: TaptionTemporaryWorkspaceUsage) -> TaptionTemporaryWorkspaceUsage {
         TaptionTemporaryWorkspaceUsage(
             byteCount: byteCount + other.byteCount,
-            fileCount: fileCount + other.fileCount
+            fileCount: fileCount + other.fileCount,
+            allocatedByteCount: allocatedByteCount + other.allocatedByteCount,
+            reclaimableByteCount: reclaimableByteCount + other.reclaimableByteCount,
+            e5rtPurgeDeferred: e5rtPurgeDeferred || other.e5rtPurgeDeferred
         )
     }
 }
@@ -38,25 +67,9 @@ nonisolated struct TaptionTemporaryStorageInventory: Equatable, Sendable {
     let path: String
     let logicalByteCount: Int64
     let allocatedByteCount: Int64
+    let reclaimableByteCount: Int64
     let fileCount: Int
     let skippedActiveFileCount: Int
-}
-
-nonisolated enum TaptionTemporaryArtifactCompressionPolicy: String, Sendable {
-    case gzip
-    case alreadyCompressed
-    case none
-
-    static func forURL(_ url: URL) -> Self {
-        switch url.pathExtension.lowercased() {
-        case "gz", "mp4", "mov", "m4v", "hevc", "av1", "webm", "caf", "wav", "whisper", "mlmodelc":
-            return .alreadyCompressed
-        case "json", "jsonl", "srt", "txt", "csv", "bin", "dat":
-            return .gzip
-        default:
-            return .none
-        }
-    }
 }
 
 private nonisolated struct TaptionTemporaryStorageSchemaMarker: Codable {
@@ -68,24 +81,39 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     @unchecked Sendable
 {
     private let lock = NSLock()
-    private var paths: Set<String> = []
+    private var referenceCounts: [String: Int] = [:]
 
     func begin(_ url: URL) {
         lock.lock()
-        paths.insert(url.standardizedFileURL.path)
+        let path = url.standardizedFileURL.path
+        referenceCounts[path, default: 0] += 1
         lock.unlock()
     }
 
-    func end(_ url: URL) {
+    @discardableResult
+    func end(_ url: URL) -> Bool {
         lock.lock()
-        paths.remove(url.standardizedFileURL.path)
-        lock.unlock()
+        defer { lock.unlock() }
+        let path = url.standardizedFileURL.path
+        guard let count = referenceCounts[path] else { return false }
+        if count > 1 {
+            referenceCounts[path] = count - 1
+        } else {
+            referenceCounts.removeValue(forKey: path)
+        }
+        return true
     }
 
     func contains(_ url: URL) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return paths.contains(url.standardizedFileURL.path)
+        return referenceCounts[url.standardizedFileURL.path] != nil
+    }
+
+    var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return referenceCounts.isEmpty
     }
 }
 
@@ -111,24 +139,12 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
     private static var encodedMediaGenerationByRoot: [String: UInt64] = [:]
     private static var previewProxyGenerationByRoot: [String: UInt64] = [:]
 
-    private static func pruneGenerationState<T>(
-        _ generations: inout [String: T],
-        keeping rootPath: String
-    ) {
-        guard generations.count > 64 else { return }
-        generations = generations.filter { $0.key == rootPath }
-    }
-
     static func beginEncodedMediaStore(
         root: URL
     ) -> GenerationToken {
         encodedMediaRootLock.lock()
         defer { encodedMediaRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &encodedMediaGenerationByRoot,
-            keeping: rootPath
-        )
         return GenerationToken(
             rootPath: rootPath,
             value: encodedMediaGenerationByRoot[rootPath, default: 0]
@@ -141,10 +157,6 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         previewProxyRootLock.lock()
         defer { previewProxyRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &previewProxyGenerationByRoot,
-            keeping: rootPath
-        )
         return GenerationToken(
             rootPath: rootPath,
             value: previewProxyGenerationByRoot[rootPath, default: 0]
@@ -179,7 +191,8 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         activeStorageEntries.begin(url)
     }
 
-    static func endActiveStorage(_ url: URL) {
+    @discardableResult
+    static func endActiveStorage(_ url: URL) -> Bool {
         activeStorageEntries.end(url)
     }
 
@@ -187,6 +200,12 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         activeStorageEntries.contains(url)
             || encodedMediaStagingEntries.contains(url)
             || previewProxyStagingEntries.contains(url)
+    }
+
+    static var hasActiveStorage: Bool {
+        !activeStorageEntries.isEmpty
+            || !encodedMediaStagingEntries.isEmpty
+            || !previewProxyStagingEntries.isEmpty
     }
 
     @discardableResult
@@ -218,10 +237,6 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         encodedMediaRootLock.lock()
         defer { encodedMediaRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &encodedMediaGenerationByRoot,
-            keeping: rootPath
-        )
         guard generation.rootPath == rootPath,
               generation.value
                 == encodedMediaGenerationByRoot[rootPath, default: 0] else {
@@ -239,10 +254,6 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         previewProxyRootLock.lock()
         defer { previewProxyRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &previewProxyGenerationByRoot,
-            keeping: rootPath
-        )
         guard generation.rootPath == rootPath,
               generation.value
                 == previewProxyGenerationByRoot[rootPath, default: 0] else {
@@ -259,10 +270,6 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         encodedMediaRootLock.lock()
         defer { encodedMediaRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &encodedMediaGenerationByRoot,
-            keeping: rootPath
-        )
         encodedMediaGenerationByRoot[rootPath, default: 0] &+= 1
         return try operation()
     }
@@ -275,10 +282,6 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
         previewProxyRootLock.lock()
         defer { previewProxyRootLock.unlock() }
         let rootPath = canonicalPath(root)
-        pruneGenerationState(
-            &previewProxyGenerationByRoot,
-            keeping: rootPath
-        )
         previewProxyGenerationByRoot[rootPath, default: 0] &+= 1
         return try operation()
     }
@@ -306,6 +309,7 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static let betaDeviceTestFolderName = "TaptionBetaDeviceTest"
     nonisolated static let applicationCacheFolderName = "com.taption.studio"
     nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
+    nonisolated static let e5rtPurgeMarkerFilename = ".e5rt-purge-requested"
     nonisolated static let encodedMediaCacheFolderName = "TaptionEncodedMedia"
     nonisolated static let previewProxyCacheFolderName = "TaptionPreviewProxies"
     nonisolated static let encodedMediaStagingFolderName = ".TaptionEncodedMediaStaging"
@@ -351,6 +355,62 @@ enum TaptionManagedCacheWorkspace {
         resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
             .appendingPathComponent(applicationCacheFolderName, isDirectory: true)
             .appendingPathComponent(e5rtCacheFolderName, isDirectory: true)
+    }
+
+    nonisolated static func e5rtPurgeMarkerURL(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
+            .appendingPathComponent(applicationCacheFolderName, isDirectory: true)
+            .appendingPathComponent(e5rtPurgeMarkerFilename, isDirectory: false)
+    }
+
+    nonisolated static func isE5RTPurgeDeferred(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> Bool {
+        fileManager.fileExists(atPath: e5rtPurgeMarkerURL(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ).path)
+    }
+
+    nonisolated static func requestDeferredE5RTPurge(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) throws {
+        let marker = e5rtPurgeMarkerURL(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        try fileManager.createDirectory(
+            at: marker.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("1".utf8).write(to: marker, options: .atomic)
+    }
+
+    @discardableResult
+    nonisolated static func purgeDeferredE5RTIfNeeded(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        let marker = e5rtPurgeMarkerURL(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        guard fileManager.fileExists(atPath: marker.path) else { return .empty }
+        let cache = e5rtCacheDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        let removed = directoryUsage(cache, fileManager: fileManager)
+        if fileManager.fileExists(atPath: cache.path) {
+            try fileManager.removeItem(at: cache)
+        }
+        try fileManager.removeItem(at: marker)
+        return removed
     }
 
     nonisolated static func encodedMediaCacheDirectory(
@@ -452,23 +512,38 @@ enum TaptionManagedCacheWorkspace {
         cachesDirectoryURL: URL? = nil,
         documentsDirectoryURL: URL? = nil,
         temporaryDirectoryURL: URL? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        includesE5RTInReclaimableByteCount: Bool = true
     ) -> TaptionTemporaryWorkspaceUsage {
+        let autosaveUsage = directoryUsage(
+            autosaveBackupDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        )
+        let e5rtUsage = directoryUsage(
+            e5rtCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        )
+        let presentedE5RTUsage = TaptionTemporaryWorkspaceUsage(
+            byteCount: e5rtUsage.byteCount,
+            fileCount: e5rtUsage.fileCount,
+            allocatedByteCount: e5rtUsage.allocatedByteCount,
+            reclaimableByteCount: includesE5RTInReclaimableByteCount
+                ? e5rtUsage.reclaimableByteCount
+                : 0
+        )
         var total = directoryUsage(
             betaDeviceTestDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             ),
             fileManager: fileManager
-        ).adding(
-            directoryUsage(
-                e5rtCacheDirectory(
-                    fileManager: fileManager,
-                    cachesDirectoryURL: cachesDirectoryURL
-                ),
-                fileManager: fileManager
-            )
-        ).adding(
+        ).adding(presentedE5RTUsage).adding(
             directoryUsage(
                 encodedMediaCacheDirectory(
                     fileManager: fileManager,
@@ -479,14 +554,6 @@ enum TaptionManagedCacheWorkspace {
         ).adding(
             directoryUsage(
                 previewProxyCacheDirectory(
-                    fileManager: fileManager,
-                    cachesDirectoryURL: cachesDirectoryURL
-                ),
-                fileManager: fileManager
-            )
-        ).adding(
-            directoryUsage(
-                autosaveBackupDirectory(
                     fileManager: fileManager,
                     cachesDirectoryURL: cachesDirectoryURL
                 ),
@@ -509,6 +576,12 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager
             )
         )
+        total = total.adding(TaptionTemporaryWorkspaceUsage(
+            byteCount: autosaveUsage.byteCount,
+            fileCount: autosaveUsage.fileCount,
+            allocatedByteCount: autosaveUsage.allocatedByteCount,
+            reclaimableByteCount: 0
+        ))
         for directory in automationDocumentDirectories(
             fileManager: fileManager,
             documentsDirectoryURL: documentsDirectoryURL
@@ -534,7 +607,16 @@ enum TaptionManagedCacheWorkspace {
         ) {
             total = total.adding(directoryUsage(directory, fileManager: fileManager))
         }
-        return total
+        return TaptionTemporaryWorkspaceUsage(
+            byteCount: total.byteCount,
+            fileCount: total.fileCount,
+            allocatedByteCount: total.allocatedByteCount,
+            reclaimableByteCount: total.reclaimableByteCount,
+            e5rtPurgeDeferred: isE5RTPurgeDeferred(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        )
     }
 
     /// Enumerates only app-owned temporary/cache roots. Canonical projects,
@@ -605,51 +687,60 @@ enum TaptionManagedCacheWorkspace {
                 cachesDirectoryURL: cachesDirectoryURL
             )
         ]
-        var candidates: [Candidate] = []
-        for root in roots {
-            guard let entries = try? fileManager.contentsOfDirectory(
-                at: root,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: []
-            ) else { continue }
-            for entry in entries {
-                guard !entry.lastPathComponent.hasPrefix(".staging-"),
-                      !entry.lastPathComponent.hasPrefix(".gzip-") else { continue }
-                let entryUsage = inventoryEntry(
-                    owner: .previewProxy,
-                    root: entry,
-                    fileManager: fileManager
-                )
-                guard entryUsage.skippedActiveFileCount == 0,
-                      entryUsage.fileCount > 0 else { continue }
-                candidates.append(Candidate(
-                    url: entry,
-                    modifiedAt: (try? entry.resourceValues(
-                        forKeys: [.contentModificationDateKey]
-                    ).contentModificationDate) ?? .distantPast,
-                    usage: TaptionTemporaryWorkspaceUsage(
-                        byteCount: entryUsage.logicalByteCount,
-                        fileCount: entryUsage.fileCount
-                    )
-                ))
+        return TaptionManagedCacheTransactionCoordinator.withEncodedMediaRoot(
+            root: roots[0]
+        ) {
+            TaptionManagedCacheTransactionCoordinator.withPreviewProxyRoot(
+                root: roots[1]
+            ) {
+                var candidates: [Candidate] = []
+                for root in roots {
+                    guard let entries = try? fileManager.contentsOfDirectory(
+                        at: root,
+                        includingPropertiesForKeys: [.contentModificationDateKey],
+                        options: []
+                    ) else { continue }
+                    for entry in entries {
+                        guard !entry.lastPathComponent.hasPrefix(".staging-"),
+                              !entry.lastPathComponent.hasPrefix(".gzip-") else { continue }
+                        let entryUsage = inventoryEntry(
+                            owner: .previewProxy,
+                            root: entry,
+                            fileManager: fileManager
+                        )
+                        guard entryUsage.skippedActiveFileCount == 0,
+                              entryUsage.fileCount > 0 else { continue }
+                        candidates.append(Candidate(
+                            url: entry,
+                            modifiedAt: (try? entry.resourceValues(
+                                forKeys: [.contentModificationDateKey]
+                            ).contentModificationDate) ?? .distantPast,
+                            usage: TaptionTemporaryWorkspaceUsage(
+                                byteCount: entryUsage.logicalByteCount,
+                                fileCount: entryUsage.fileCount
+                            )
+                        ))
+                    }
+                }
+                var total = candidates.reduce(Int64(0)) { $0 + $1.usage.byteCount }
+                var removed = TaptionTemporaryWorkspaceUsage.empty
+                for candidate in candidates.sorted(by: { $0.modifiedAt < $1.modifiedAt }) {
+                    guard total > maximumByteCount else {
+                        break
+                    }
+                    guard (try? fileManager.removeItem(at: candidate.url)) != nil else { continue }
+                    total -= candidate.usage.byteCount
+                    removed = removed.adding(candidate.usage)
+                }
+                return removed
             }
         }
-        var total = candidates.reduce(Int64(0)) { $0 + $1.usage.byteCount }
-        var removed = TaptionTemporaryWorkspaceUsage.empty
-        for candidate in candidates.sorted(by: { $0.modifiedAt < $1.modifiedAt }) {
-            guard total > maximumByteCount else {
-                break
-            }
-            guard (try? fileManager.removeItem(at: candidate.url)) != nil else { continue }
-            total -= candidate.usage.byteCount
-            removed = removed.adding(candidate.usage)
-        }
-        return removed
     }
 
-    /// Performs the one-time destructive reset of legacy rebuildable owners.
-    /// The marker is written only after every owner is complete; an active file
-    /// therefore causes a safe retry at the next idle/background opportunity.
+    /// Removes only orphaned scratch work from the pre-managed layout. Durable
+    /// caches migrate lazily in their owning codec after semantic validation;
+    /// deleting them here would discard valid data before migration can run.
+    /// The marker is written only after every scratch path is inactive.
     @discardableResult
     nonisolated static func resetLegacyStorageIfNeeded(
         fileManager: FileManager = .default,
@@ -679,43 +770,16 @@ enum TaptionManagedCacheWorkspace {
                 completedOwners: []
             )
         }
-        let owners: [(String, URL)] = [
-            (TaptionTemporaryStorageOwner.autosave.rawValue,
-             caches.appendingPathComponent("TaptionAutosaveBackups", isDirectory: true)),
-            (TaptionTemporaryStorageOwner.waveform.rawValue,
-             caches),
-            (TaptionTemporaryStorageOwner.encodedMedia.rawValue,
-             encodedMediaCacheDirectory(
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
-             )),
-            (TaptionTemporaryStorageOwner.previewProxy.rawValue,
-             previewProxyCacheDirectory(
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
-             )),
-            (TaptionTemporaryStorageOwner.workspace.rawValue,
-             temporaryDirectoryURL ?? fileManager.temporaryDirectory)
-        ]
+        let owner = TaptionTemporaryStorageOwner.workspace.rawValue
         var blocked = false
-        for (owner, root) in owners where !marker.completedOwners.contains(owner) {
-            let targets: [URL]
-            if owner == TaptionTemporaryStorageOwner.waveform.rawValue {
-                targets = recreatableCacheDirectories(
-                    fileManager: fileManager,
-                    cachesDirectoryURL: cachesDirectoryURL
-                )
-            } else if owner == TaptionTemporaryStorageOwner.workspace.rawValue {
-                targets = temporaryArtifactDirectories(
-                    fileManager: fileManager,
-                    temporaryDirectoryURL: temporaryDirectoryURL
-                ) + [TaptionTemporaryWorkspace.rootDirectory(
-                    fileManager: fileManager,
-                    baseDirectoryURL: temporaryDirectoryURL
-                )]
-            } else {
-                targets = [root]
-            }
+        if !marker.completedOwners.contains(owner) {
+            let targets = temporaryArtifactDirectories(
+                fileManager: fileManager,
+                temporaryDirectoryURL: temporaryDirectoryURL
+            ) + [TaptionTemporaryWorkspace.rootDirectory(
+                fileManager: fileManager,
+                baseDirectoryURL: temporaryDirectoryURL
+            )]
             var ownerBlocked = false
             for target in targets where fileManager.fileExists(atPath: target.path) {
                 ownerBlocked = removeContentsPreservingActive(
@@ -723,9 +787,8 @@ enum TaptionManagedCacheWorkspace {
                     fileManager: fileManager
                 ) || ownerBlocked
             }
-            if ownerBlocked {
-                blocked = true
-            } else {
+            blocked = ownerBlocked
+            if !ownerBlocked {
                 marker.completedOwners.insert(owner)
             }
         }
@@ -768,10 +831,6 @@ enum TaptionManagedCacheWorkspace {
             betaDeviceTestDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
-            ),
-            autosaveBackupDirectory(
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
             )
         ] + automationDocumentDirectories(
             fileManager: fileManager,
@@ -787,16 +846,17 @@ enum TaptionManagedCacheWorkspace {
             temporaryDirectoryURL: temporaryDirectoryURL,
             now: now
         )
-        // Core ML owns the E5RT compiled-model cache. Even after the app's
-        // runtime releases its model handles, removing that system-managed
-        // directory directly can race framework work and corrupt cache truth.
-        // Keep the parameter for call-site compatibility and usage reporting;
-        // cleanup is performed only through the recognition runtime API.
-        _ = includesE5RT
         var removed = TaptionTemporaryWorkspaceUsage.empty
         for directory in directories where fileManager.fileExists(atPath: directory.path) {
-            removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
-            try fileManager.removeItem(at: directory)
+            let before = directoryUsage(directory, fileManager: fileManager)
+            _ = removeContentsPreservingActive(of: directory, fileManager: fileManager)
+            let after = directoryUsage(directory, fileManager: fileManager)
+            removed = removed.adding(TaptionTemporaryWorkspaceUsage(
+                byteCount: max(0, before.byteCount - after.byteCount),
+                fileCount: max(0, before.fileCount - after.fileCount),
+                allocatedByteCount: max(0, before.allocatedByteCount - after.allocatedByteCount),
+                reclaimableByteCount: max(0, before.reclaimableByteCount - after.reclaimableByteCount)
+            ))
         }
         removed = removed.adding(
             try clearEncodedMediaCache(
@@ -815,6 +875,23 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager
             )
         )
+        if includesE5RT {
+            let e5rt = e5rtCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            if fileManager.fileExists(atPath: e5rt.path) {
+                removed = removed.adding(directoryUsage(e5rt, fileManager: fileManager))
+                try fileManager.removeItem(at: e5rt)
+            }
+            let marker = e5rtPurgeMarkerURL(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            if fileManager.fileExists(atPath: marker.path) {
+                try fileManager.removeItem(at: marker)
+            }
+        }
         return removed
     }
 
@@ -1095,6 +1172,7 @@ enum TaptionManagedCacheWorkspace {
                 path: root.standardizedFileURL.path,
                 logicalByteCount: 0,
                 allocatedByteCount: 0,
+                reclaimableByteCount: 0,
                 fileCount: 0,
                 skippedActiveFileCount: 0
             )
@@ -1111,6 +1189,7 @@ enum TaptionManagedCacheWorkspace {
         )
         var logicalByteCount: Int64 = 0
         var allocatedByteCount: Int64 = 0
+        var reclaimableByteCount: Int64 = 0
         var fileCount = 0
         var skippedActiveFileCount = 0
         while let fileURL = enumerator?.nextObject() as? URL {
@@ -1131,12 +1210,18 @@ enum TaptionManagedCacheWorkspace {
             allocatedByteCount += Int64(
                 values.totalFileAllocatedSize ?? values.fileSize ?? 0
             )
+            reclaimableByteCount += Int64(
+                values.totalFileAllocatedSize ?? values.fileSize ?? 0
+            )
         }
         return TaptionTemporaryStorageInventory(
             owner: owner,
             path: root.standardizedFileURL.path,
             logicalByteCount: logicalByteCount,
             allocatedByteCount: allocatedByteCount,
+            reclaimableByteCount: owner == .autosave
+                ? 0
+                : reclaimableByteCount,
             fileCount: fileCount,
             skippedActiveFileCount: skippedActiveFileCount
         )
@@ -1150,7 +1235,7 @@ enum TaptionManagedCacheWorkspace {
         #endif
     }
 
-    private nonisolated static func removeContentsPreservingActive(
+    nonisolated static func removeContentsPreservingActive(
         of url: URL,
         fileManager: FileManager
     ) -> Bool {
@@ -1201,18 +1286,39 @@ enum TaptionManagedCacheWorkspace {
         guard fileManager.fileExists(atPath: directory.path) else { return .empty }
         let enumerator = fileManager.enumerator(
             at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ],
             options: [.skipsHiddenFiles]
         )
         var bytes: Int64 = 0
+        var allocatedBytes: Int64 = 0
+        var reclaimableBytes: Int64 = 0
         var files = 0
         while let url = enumerator?.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+            guard let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ]),
                   values.isRegularFile == true else { continue }
             files += 1
-            bytes += Int64(values.fileSize ?? 0)
+            let logical = Int64(values.fileSize ?? 0)
+            let allocated = Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
+            bytes += logical
+            allocatedBytes += allocated
+            if !TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
+                reclaimableBytes += allocated
+            }
         }
-        return TaptionTemporaryWorkspaceUsage(byteCount: bytes, fileCount: files)
+        return TaptionTemporaryWorkspaceUsage(
+            byteCount: bytes,
+            fileCount: files,
+            allocatedByteCount: allocatedBytes,
+            reclaimableByteCount: reclaimableBytes
+        )
     }
 }
 
@@ -1303,24 +1409,38 @@ enum TaptionTemporaryWorkspace {
 
         let enumerator = fileManager.enumerator(
             at: rootDirectoryURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ],
             options: [.skipsHiddenFiles]
         )
 
         var byteCount: Int64 = 0
+        var allocatedByteCount: Int64 = 0
         var fileCount = 0
         while let fileURL = enumerator?.nextObject() as? URL {
-            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+            guard let values = try? fileURL.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ]),
                   values.isRegularFile == true else {
                 continue
             }
             fileCount += 1
             byteCount += Int64(values.fileSize ?? 0)
+            allocatedByteCount += Int64(
+                values.totalFileAllocatedSize ?? values.fileSize ?? 0
+            )
         }
 
         return TaptionTemporaryWorkspaceUsage(
             byteCount: byteCount,
-            fileCount: fileCount
+            fileCount: fileCount,
+            allocatedByteCount: allocatedByteCount,
+            reclaimableByteCount: allocatedByteCount
         )
     }
 
@@ -1403,9 +1523,27 @@ enum TaptionTemporaryWorkspace {
             baseDirectoryURL: baseDirectoryURL
         )
         if fileManager.fileExists(atPath: rootDirectoryURL.path) {
-            try fileManager.removeItem(at: rootDirectoryURL)
+            _ = TaptionManagedCacheWorkspace.removeContentsPreservingActive(
+                of: rootDirectoryURL,
+                fileManager: fileManager
+            )
         }
-        return currentUsage
+        let remainingUsage = usage(
+            fileManager: fileManager,
+            baseDirectoryURL: baseDirectoryURL
+        )
+        return TaptionTemporaryWorkspaceUsage(
+            byteCount: max(0, currentUsage.byteCount - remainingUsage.byteCount),
+            fileCount: max(0, currentUsage.fileCount - remainingUsage.fileCount),
+            allocatedByteCount: max(
+                0,
+                currentUsage.allocatedByteCount - remainingUsage.allocatedByteCount
+            ),
+            reclaimableByteCount: max(
+                0,
+                currentUsage.reclaimableByteCount - remainingUsage.reclaimableByteCount
+            )
+        )
     }
 
     /// Clears only disposable outputs while preserving the live automation and
@@ -1429,8 +1567,18 @@ enum TaptionTemporaryWorkspace {
         ]
         var removed = TaptionTemporaryWorkspaceUsage.empty
         for directory in directories where fileManager.fileExists(atPath: directory.path) {
-            removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
-            try fileManager.removeItem(at: directory)
+            let before = directoryUsage(directory, fileManager: fileManager)
+            _ = TaptionManagedCacheWorkspace.removeContentsPreservingActive(
+                of: directory,
+                fileManager: fileManager
+            )
+            let after = directoryUsage(directory, fileManager: fileManager)
+            removed = removed.adding(TaptionTemporaryWorkspaceUsage(
+                byteCount: max(0, before.byteCount - after.byteCount),
+                fileCount: max(0, before.fileCount - after.fileCount),
+                allocatedByteCount: max(0, before.allocatedByteCount - after.allocatedByteCount),
+                reclaimableByteCount: max(0, before.reclaimableByteCount - after.reclaimableByteCount)
+            ))
         }
         return removed
     }
@@ -1442,19 +1590,34 @@ enum TaptionTemporaryWorkspace {
         guard fileManager.fileExists(atPath: directory.path) else { return .empty }
         let enumerator = fileManager.enumerator(
             at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ],
             options: [.skipsHiddenFiles]
         )
         var bytes: Int64 = 0
+        var allocatedBytes: Int64 = 0
         var files = 0
         while let url = enumerator?.nextObject() as? URL {
-            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+            guard let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .fileSizeKey,
+                .totalFileAllocatedSizeKey
+            ]),
                   values.isRegularFile == true else {
                 continue
             }
             files += 1
             bytes += Int64(values.fileSize ?? 0)
+            allocatedBytes += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
         }
-        return TaptionTemporaryWorkspaceUsage(byteCount: bytes, fileCount: files)
+        return TaptionTemporaryWorkspaceUsage(
+            byteCount: bytes,
+            fileCount: files,
+            allocatedByteCount: allocatedBytes,
+            reclaimableByteCount: allocatedBytes
+        )
     }
 }

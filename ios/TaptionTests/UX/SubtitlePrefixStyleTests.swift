@@ -435,7 +435,7 @@ struct SubtitlePrefixStyleTests {
         #expect(budgetBody.contains("speakerEnabledToggleRowHeight"))
         #expect(!budgetBody.contains("showsIconAlignmentRow"))
         #expect(!source[container.lowerBound...].contains("speakerOutputOptionsMenu"))
-        #expect(source.contains("speakerPreviewOutputOptionsMenu"))
+        #expect(source.contains("speakerPreviewOutputOptions"))
     }
 
     /// Exact budgets, so a silent change to the header, tab bar, preview or

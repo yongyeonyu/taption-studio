@@ -823,6 +823,8 @@ extension ContentViewModelTests {
 
         let xml = try String(contentsOf: projectURL, encoding: .utf8)
         #expect(xml.components(separatedBy: "<asset-clip ").count - 1 == 1)
+        #expect(xml.contains(sourceURL.absoluteString))
+        #expect(!xml.contains("<gap "))
     }
 
     @Test func photoLibraryClipProjectSavesWithoutFCPXMLMediaReference() async throws {
@@ -1185,6 +1187,60 @@ extension ContentViewModelTests {
         #expect(exitSaves.count == 1)
         #expect(localProject.store.projectFiles().count == 1)
         #expect(model.isHomeScreen)
+    }
+
+    @Test func queuedCompressedRecoveryWritesPublishInOrderAndRemovalRunsLast() async throws {
+        let directory = makeAutosaveDirectory()
+        let defaultsSuite = "ContentViewModelRecoveryWriteTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: defaultsSuite))
+        defer {
+            defaults.removePersistentDomain(forName: defaultsSuite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directory)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            subtitleAutosaveBackupStore: store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "queued-recovery-media"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Queued Recovery.mov"
+        )
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Original")
+        model.subtitles = [subtitle]
+        model.resetSubtitleSaveBaseline()
+
+        model.updateSubtitleText(for: subtitle.id, to: "First snapshot")
+        model.performAutosaveBackup(reason: "first")
+        model.updateSubtitleText(for: subtitle.id, to: "Second snapshot")
+        model.performAutosaveBackup(reason: "second")
+        await model.subtitleAutosaveBackupWriteTask?.value
+
+        let context = model.subtitleAutosaveContext
+        let storedSnapshot = try store.backup(for: context)
+        let latest = try #require(storedSnapshot)
+        #expect(latest.metadata.trigger == "second")
+        #expect(latest.srtContent.contains("Second snapshot"))
+
+        model.updateSubtitleText(for: subtitle.id, to: "Third snapshot")
+        model.performAutosaveBackup(reason: "third")
+        model.removeAutosaveBackupIfPossible(reason: .explicitSave)
+        await model.subtitleAutosaveBackupWriteTask?.value
+
+        #expect(try store.backup(for: context) == nil)
+        #expect(recorder.events.filter { $0.0 == "subtitle_autosave_backup_saved" }.count == 3)
+        #expect(recorder.events.filter { $0.0 == "subtitle_autosave_backup_removed" }.count == 1)
     }
 
     // MARK: - rev430 atomic D: project-bundled canonical waveform peaks

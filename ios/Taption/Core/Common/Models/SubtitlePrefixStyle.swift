@@ -96,31 +96,28 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
     /// The prefix drawn exactly as the caption body draws it today.
     nonisolated static let inherited = SubtitlePrefixStyle()
 
-    nonisolated static let supportedFontSizeRange = 10...100
-    nonisolated static let supportedBorderWidthRange = 0...20
-    nonisolated static let supportedShadowOffsetRange = -20...20
-    nonisolated static let supportedBackgroundOpacityRange = 0...100
-    nonisolated static let supportedBackgroundCornerRadiusRange = 0...80
-    nonisolated static let supportedBackgroundMarginRange = 0...100
+    nonisolated static let supportedFontSizeRange = SubtitleStyleSettings.fontSizeControl.range
+    nonisolated static let supportedBorderWidthRange = SubtitleStyleSettings.borderWidthControl.range
+    nonisolated static let supportedShadowOffsetRange = SubtitleStyleSettings.shadowOffsetControl.range
+    nonisolated static let supportedBackgroundOpacityRange = SubtitleStyleSettings.backgroundOpacityControl.range
+    nonisolated static let supportedBackgroundCornerRadiusRange = SubtitleStyleSettings.backgroundCornerRadiusControl.range
+    nonisolated static let supportedBackgroundMarginRange = SubtitleStyleSettings.backgroundMarginControl.range
 
     nonisolated var normalized: SubtitlePrefixStyle {
         var copy = self
         copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(fontFamily)
-        copy.fontSize = Self.clamped(fontSize, to: Self.supportedFontSizeRange)
-        copy.borderWidth = Self.clamped(borderWidth, to: Self.supportedBorderWidthRange)
-        copy.shadowOffsetX = Self.clamped(shadowOffsetX, to: Self.supportedShadowOffsetRange)
-        copy.shadowOffsetY = Self.clamped(shadowOffsetY, to: Self.supportedShadowOffsetRange)
-        copy.backgroundOpacityPercent = Self.clamped(
-            backgroundOpacityPercent,
-            to: Self.supportedBackgroundOpacityRange
+        copy.fontSize = SubtitleStyleSettings.fontSizeControl.clamped(fontSize)
+        copy.borderWidth = SubtitleStyleSettings.borderWidthControl.clamped(borderWidth)
+        copy.shadowOffsetX = SubtitleStyleSettings.shadowOffsetControl.clamped(shadowOffsetX)
+        copy.shadowOffsetY = SubtitleStyleSettings.shadowOffsetControl.clamped(shadowOffsetY)
+        copy.backgroundOpacityPercent = SubtitleStyleSettings.backgroundOpacityControl.clamped(
+            backgroundOpacityPercent
         )
-        copy.backgroundCornerRadius = Self.clamped(
-            backgroundCornerRadius,
-            to: Self.supportedBackgroundCornerRadiusRange
+        copy.backgroundCornerRadius = SubtitleStyleSettings.backgroundCornerRadiusControl.clamped(
+            backgroundCornerRadius
         )
-        copy.backgroundMargin = Self.clamped(
-            backgroundMargin,
-            to: Self.supportedBackgroundMarginRange
+        copy.backgroundMargin = SubtitleStyleSettings.backgroundMarginControl.clamped(
+            backgroundMargin
         )
         copy.textColorHex = SubtitleStyleSettings.normalizedHex(textColorHex, fallback: "#FFFFFF")
         copy.borderColorHex = SubtitleStyleSettings.normalizedHex(borderColorHex, fallback: "#000000")
@@ -136,10 +133,6 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
     /// speaker row's style button reports back to the user.
     nonisolated var isInherited: Bool {
         normalized == Self.inherited.normalized
-    }
-
-    private nonisolated static func clamped(_ value: Int, to range: ClosedRange<Int>) -> Int {
-        min(range.upperBound, max(range.lowerBound, value))
     }
 
     init(from decoder: Decoder) throws {

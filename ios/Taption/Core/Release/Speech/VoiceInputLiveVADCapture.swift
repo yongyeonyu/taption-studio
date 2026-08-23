@@ -259,6 +259,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         processor = nil
         if let recordingURL {
             try? FileManager.default.removeItem(at: recordingURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(recordingURL)
         }
         Task { @MainActor in
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -325,8 +326,9 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         self.activeDetectorLabel = detector.detectorLabel
 
         let recordingFile: AVAudioFile
+        let recordingURL = Self.makeRecordingURL()
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(recordingURL)
         do {
-            let recordingURL = Self.makeRecordingURL()
             recordingFile = try AVAudioFile(
                 forWriting: recordingURL,
                 settings: format.settings,
@@ -335,6 +337,8 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
             )
             self.recordingURL = recordingURL
         } catch {
+            try? FileManager.default.removeItem(at: recordingURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(recordingURL)
             finish(with: .failed(.runtimeError), notify: true)
             return
         }
@@ -546,6 +550,7 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     private func cleanupRecordingFile() {
         if let recordingURL {
             try? FileManager.default.removeItem(at: recordingURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(recordingURL)
         }
         recordingURL = nil
     }

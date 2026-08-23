@@ -397,9 +397,16 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(overlays.contains("localizedActiveSubtitlePresentation != presentation"))
         #expect(overlays.contains(".onChange(of: activeSubtitleSegment)"))
         #expect(overlays.contains("localizedActiveSubtitlePresentation?.segment?.id"))
-        #expect(overlays.contains("alignment: .bottomTrailing"))
+        #expect(!overlays.contains("alignment: .bottomTrailing"))
         #expect(overlays.contains("button.video_panel.exit_fullscreen"))
         #expect(overlays.contains("slider.video_panel.fullscreen_seek"))
+        let seekControls = try sourceSlice(
+            in: overlays,
+            from: "Slider(\n                        value: $seekFrame",
+            to: ".accessibilityIdentifier(\"button.video_panel.exit_fullscreen\")"
+        )
+        #expect(seekControls.contains("Button(action: onDismiss)"))
+        #expect(seekControls.contains(".clipShape(Circle())"))
         #expect(overlays.contains("VideoTransportButton("))
         #expect(overlays.contains("toleranceBefore: .zero"))
         #expect(overlays.contains("toleranceAfter: .zero"))

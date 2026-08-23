@@ -80,6 +80,7 @@ nonisolated enum AISSProjectCacheCompression {
 ///   decode, then commits the payload and (last) the manifest, rolling back on
 ///   any failure.
 nonisolated enum AISSProjectWaveformPeakAssetStore {
+    private static let accessLock = NSRecursiveLock()
     static let assetFilename = "waveform-peaks.tpwpeak"
     static let manifestFilename = "waveform-peaks.manifest.json"
     static let role = "canonical_source_waveform_peaks"
@@ -191,6 +192,13 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
         let token = UUID().uuidString
         let assetTempURL = directory.appendingPathComponent("\(assetFilename).tmp-\(token)")
         let manifestTempURL = directory.appendingPathComponent("\(manifestFilename).tmp-\(token)")
+        let assetBackupURL = directory.appendingPathComponent("\(assetFilename).backup-\(token)")
+        let manifestBackupURL = directory.appendingPathComponent("\(manifestFilename).backup-\(token)")
+        defer {
+            for url in [assetTempURL, manifestTempURL, assetBackupURL, manifestBackupURL] {
+                try? fileManager.removeItem(at: url)
+            }
+        }
 
         do {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -218,18 +226,28 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
             }
 
             try manifestData.write(to: manifestTempURL)
-
-            // Commit the payload first, then the manifest last: a reader validating
-            // manifest → payload never sees a manifest that outruns its payload.
-            try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
+            accessLock.lock()
+            defer { accessLock.unlock() }
+            let hadAsset = fileManager.fileExists(atPath: assetURL.path)
+            let hadManifest = fileManager.fileExists(atPath: manifestURL.path)
+            if hadAsset {
+                try fileManager.copyItem(at: assetURL, to: assetBackupURL)
+            }
+            if hadManifest {
+                try fileManager.copyItem(at: manifestURL, to: manifestBackupURL)
+            }
             do {
+                try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
                 try atomicallyReplace(at: manifestURL, with: manifestTempURL, fileManager: fileManager)
             } catch {
-                // A committed payload with no fresh manifest fails closed on
-                // restore (the old manifest's hash no longer matches), so drop the
-                // now-orphaned payload to keep the asset pair consistent.
                 try? fileManager.removeItem(at: assetURL)
-                try? fileManager.removeItem(at: manifestTempURL)
+                try? fileManager.removeItem(at: manifestURL)
+                if hadAsset {
+                    try? fileManager.moveItem(at: assetBackupURL, to: assetURL)
+                }
+                if hadManifest {
+                    try? fileManager.moveItem(at: manifestBackupURL, to: manifestURL)
+                }
                 return false
             }
             return true
@@ -249,6 +267,8 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
         expectedFingerprint: String,
         fileManager: FileManager = .default
     ) -> RestoreOutcome {
+        accessLock.lock()
+        defer { accessLock.unlock() }
         let manifestURL = manifestURL(projectURL: projectURL)
         let assetURL = assetURL(projectURL: projectURL)
 
@@ -292,6 +312,15 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
             maximumPeakCount: maximumPeakCount
         ) else {
             return .miss(reason: "payload_corrupt")
+        }
+        if manifest.saveGeneration == legacySaveGeneration {
+            _ = save(
+                peaks: result.waveform,
+                duration: result.duration,
+                canonicalMediaFingerprint: expectedFingerprint,
+                projectURL: projectURL,
+                fileManager: fileManager
+            )
         }
         return .restored(result)
     }

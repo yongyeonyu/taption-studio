@@ -228,7 +228,7 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
             track.contains(
                 "usesRetainedStaticTextLayer:\n"
                     + "                            retainedVectorGeometryIsReady\n"
-                    + "                            || c116StaticTextLayerSegmentIDs"
+                    + "                                || c116StaticTextLayerSegmentIDs.contains(segmentID)"
             )
         )
         #expect(
@@ -313,9 +313,14 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         #expect(host.contains("guard ownsPresentation else {"))
         // Whole-move body reorder: only the subtitle under the finger hides
         // its source arrows; crossed subtitles retain their existing chrome.
-        #expect(host.contains(
-            "showsBoundaryArrows: !usesDirectMovingStyle,"
-        ))
+        #expect(
+            host.contains(
+                "showsBoundaryArrows:\n"
+                    + "                        !usesDirectMovingStyle\n"
+                    + "                        && !(usesDensityStrip\n"
+                    + "                            && segment.id == effectiveSelectedSegmentID),"
+            )
+        )
         #expect(
             !host.contains(
                 "isPinchActive\n"

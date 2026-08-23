@@ -49,19 +49,34 @@ nonisolated enum TaptionGzip {
     /// Inflates gzip bytes produced by `compressed(_:)` back to the original data.
     /// Assumes the simple header this encoder writes (FLG=0, no extra fields).
     static func decompressed(_ data: Data) -> Data? {
+        decompressed(data, maximumOutputByteCount: Int.max)
+    }
+
+    /// Bounded in-memory inflate for cache payloads whose decoded owner limit
+    /// is known before allocation.
+    static func decompressed(
+        _ data: Data,
+        maximumOutputByteCount: Int
+    ) -> Data? {
         guard data.count >= 18,
               data[data.startIndex] == 0x1f,
               data[data.startIndex + 1] == 0x8b,
-              data[data.startIndex + 2] == 0x08 else {
+              data[data.startIndex + 2] == 0x08,
+              maximumOutputByteCount >= 0 else {
             return nil
         }
         let bodyStart = data.startIndex + 10
         let bodyEnd = data.endIndex - 8
         let expectedSize = Int(littleEndianUInt32(in: data, at: data.endIndex - 4))
-        guard bodyEnd >= bodyStart else {
+        guard bodyEnd >= bodyStart,
+              expectedSize <= maximumOutputByteCount else {
             return nil
         }
         if expectedSize == 0 {
+            guard Data(data[bodyStart..<bodyEnd]) == Data([0x03, 0x00]),
+                  littleEndianUInt32(in: data, at: data.endIndex - 8) == 0 else {
+                return nil
+            }
             return Data()
         }
         guard let inflated = rawInflate(
@@ -90,9 +105,11 @@ nonisolated enum TaptionGzip {
         let token = UUID().uuidString
         let sourceURL = parent.appendingPathComponent(".gzip-source-\(token)")
         let stagedURL = parent.appendingPathComponent(".gzip-staged-\(token)")
+        let verifyURL = parent.appendingPathComponent(".gzip-verify-\(token)")
         defer {
             try? fileManager.removeItem(at: sourceURL)
             try? fileManager.removeItem(at: stagedURL)
+            try? fileManager.removeItem(at: verifyURL)
         }
         try data.write(to: sourceURL, options: .atomic)
         _ = try compressFile(
@@ -100,6 +117,18 @@ nonisolated enum TaptionGzip {
             to: stagedURL,
             maximumInputByteCount: maximumInputByteCount
         )
+        let stagedByteCount = try stagedURL.resourceValues(
+            forKeys: [.fileSizeKey]
+        ).fileSize ?? 0
+        let verifiedByteCount = try decompressFile(
+            at: stagedURL,
+            to: verifyURL,
+            maximumCompressedByteCount: Int64(max(0, stagedByteCount)),
+            maximumOutputByteCount: maximumInputByteCount
+        )
+        guard verifiedByteCount == Int64(data.count) else {
+            throw StreamError.invalidArchive
+        }
         if fileManager.fileExists(atPath: destinationURL.path) {
             _ = try fileManager.replaceItemAt(
                 destinationURL,

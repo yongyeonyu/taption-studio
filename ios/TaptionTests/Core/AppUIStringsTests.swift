@@ -40,6 +40,12 @@ struct AppUIStringsTests {
             language: .spanish,
             rootDirectory: root
         )
+        let cacheURL = AppLanguageTranslationCache.cacheURL(
+            language: .spanish,
+            rootDirectory: root
+        )
+        let compressed = try Data(contentsOf: cacheURL)
+        #expect(compressed.starts(with: [0x1f, 0x8b]))
 
         #expect(
             AppLanguageTranslationCache.load(
@@ -53,6 +59,21 @@ struct AppUIStringsTests {
                 rootDirectory: root
             ).isEmpty
         )
+
+        let legacyPayload = try #require(
+            TaptionGzip.decompressed(
+                compressed,
+                maximumOutputByteCount: 8 * 1_024 * 1_024
+            )
+        )
+        try legacyPayload.write(to: cacheURL, options: .atomic)
+        #expect(
+            AppLanguageTranslationCache.load(
+                language: .spanish,
+                rootDirectory: root
+            )["editorHomeMenuTitle"] == "Inicio"
+        )
+        #expect((try Data(contentsOf: cacheURL)).starts(with: [0x1f, 0x8b]))
     }
 
     @Test func editableTemplatesLocalizeRuntimeValuesWithoutLosingDetails() {
@@ -319,14 +340,14 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoCanvasApplyAllTitle == "Apply All")
         #expect(AppUIStrings.videoCanvasUpdatedMessage == "Video canvas updated.")
         #expect(AppUIStrings.videoCanvasAppliedAllMessage == "Video canvas applied to all clips.")
-        #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("clears Recent Projects"))
-        #expect(AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12) == "Temporary files and recent projects cleared: 128 MB across 12 files.")
+        #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("Clear preserves projects"))
+        #expect(AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12) == "Temporary files cleared: 128 MB across 12 files. Projects, downloaded models, and active files were preserved.")
         #expect(
             AppUIStrings.temporaryStoragePartiallyClearedMessage(
                 bytes: "64 MB",
                 fileCount: 6,
                 remainingBytes: "2 GB"
-            ) == "Recent projects and 64 MB across 6 temporary files were cleared. 2 GB remains in use or could not be removed."
+            ) == "64 MB across 6 temporary files were cleared. 2 GB remains in use, scheduled for deletion, or could not be removed. Projects, downloaded models, and active files were preserved."
         )
         #expect(
             AppUIStrings.temporaryStorageStoppingModelPreparation
@@ -474,6 +495,7 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.subtitleStyleIconAlignmentTitle == "Icon Alignment")
         #expect(AppUIStrings.subtitleStyleIconAlignmentOffTitle == "Off")
         #expect(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle == "On")
+        #expect(AppUIStrings.subtitleStyleBackgroundFitAutomaticTitle == "Auto")
         #expect(AppUIStrings.subtitleStyleSaveTitle == "Save")
         #expect(AppUIStrings.subtitleStyleResetTitle == "Reset")
         #expect(AppUIStrings.subtitleStyleMyDefaultsTitle == "My Defaults")

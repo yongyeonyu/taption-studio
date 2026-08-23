@@ -495,7 +495,7 @@ struct VideoPlayerSubtitleExportParityTests {
             let detectedBackgroundAlpha = try dominantColoredAlpha(of: raster.image)
             let backgroundAlpha = try #require(detectedBackgroundAlpha)
             let expectedBackgroundAlpha = Int(
-                (255.0 * Double(settings.backgroundOpacityPercent) / 100.0).rounded()
+                (255.0 * Double(settings.normalized.backgroundOpacityPercent) / 100.0).rounded()
             )
             #expect(abs(Int(backgroundAlpha) - expectedBackgroundAlpha) <= 2)
 

@@ -84,7 +84,7 @@ enum SRTFormatter {
     private nonisolated static func shouldFormat(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap,
               segment.end.isFinite,
-              segment.end > 0 else {
+              segment.end >= 0 else {
             return false
         }
         let text = SRTSpeakerColorCodec.formattedLines(

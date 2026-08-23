@@ -310,6 +310,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var lastPublishedLiveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
     var lastPublishedLiveSelectedSegmentID: UUID?
+    var lastPublishedLiveMovingSegmentID: UUID?
     var lastPublishedLiveMergePreviewSegmentIDs: Set<UUID> = []
     var lastPublishedSourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
     var lastPublishedOverwriteBoundaryFrames: [Int] = []
@@ -460,6 +461,15 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             ?? activeSegmentLongPressSelectionAction?.anchorSegmentID
     }
 
+    var livePresentationMovingSegmentID: UUID? {
+        dragSegmentID(from: activeSegmentMoveDragKey)
+            ?? dragSegmentID(from: activeSelectionMoveDragKey)
+            ?? (activeBoundaryDragKey?.hasSuffix("singleEdgeMove") == true
+                ? dragSegmentID(from: activeBoundaryDragKey)
+                : nil)
+            ?? activeSegmentLongPressSelectionAction?.anchorSegmentID
+    }
+
     var dragPreviewSourceFrameRanges: [UUID: SubtitleBoundaryFrameRange]? {
         if activeBoundaryDragKey != nil {
             return boundaryDragContext?.ranges
@@ -513,6 +523,9 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             return activeBoundaryDragKey == nil ? .none : .boundaryTrim
         }()
         let selectedSegmentID = livePresentationSelectedSegmentID
+        let movingSegmentID = visualKind.isWholeSegmentMove
+            ? livePresentationMovingSegmentID
+            : nil
         let mergePreviewSegmentIDs = Set(
             (activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
                 + [activeBoundaryMergePreview?.draggedSegmentID]
@@ -566,6 +579,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         guard rangesChanged
                 || visualKind != lastPublishedLiveVisualKind
                 || selectedSegmentID != lastPublishedLiveSelectedSegmentID
+                || movingSegmentID != lastPublishedLiveMovingSegmentID
                 || mergePreviewSegmentIDs != lastPublishedLiveMergePreviewSegmentIDs
                 || sourceGhostFrameRanges != lastPublishedSourceGhostFrameRanges
                 || overwriteBoundaryFrames != lastPublishedOverwriteBoundaryFrames
@@ -576,6 +590,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }
         lastPublishedLiveVisualKind = visualKind
         lastPublishedLiveSelectedSegmentID = selectedSegmentID
+        lastPublishedLiveMovingSegmentID = movingSegmentID
         lastPublishedLiveMergePreviewSegmentIDs = mergePreviewSegmentIDs
         lastPublishedSourceGhostFrameRanges = sourceGhostFrameRanges
         lastPublishedOverwriteBoundaryFrames = overwriteBoundaryFrames
@@ -613,6 +628,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             sourceGhostFrameRanges: sourceGhostFrameRanges,
             overwriteBoundaryFrames: overwriteBoundaryFrames,
             selectedSegmentID: selectedSegmentID,
+            movingSegmentID: movingSegmentID,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             sharpSegmentIDs: sharpSegmentIDs,
             dimmedSegmentIDs: dimmedSegmentIDs,
@@ -622,6 +638,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         recordWholeSegmentMovePresentationPublishIfNeeded(
             visualKind: visualKind,
             selectedSegmentID: selectedSegmentID,
+            movingSegmentID: movingSegmentID,
             ranges: ranges,
             sourceGhostFrameRanges: sourceGhostFrameRanges,
             replacementSegmentIDs: wholeSegmentMoveReplacementSegmentIDs,
@@ -633,6 +650,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     private func recordWholeSegmentMovePresentationPublishIfNeeded(
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
         selectedSegmentID: UUID?,
+        movingSegmentID: UUID?,
         ranges: [UUID: SubtitleBoundaryFrameRange],
         sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange],
         replacementSegmentIDs: Set<UUID>,
@@ -642,13 +660,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     ) {
         guard visualKind.isWholeSegmentMove else { return }
         wholeSegmentMovePresentationPublishCount += 1
-        let selectedMissingReplacement = selectedSegmentID.map {
+        let movingMissingReplacement = movingSegmentID.map {
             !replacementSegmentIDs.contains($0)
         } ?? false
         let cheapAnomaly = publishSummary == nil
             || publishSummary?.allMountedConsumersApplied == false
             || publishSummary?.consumerCount == 0
-            || selectedMissingReplacement
+            || movingMissingReplacement
             || !sourceGhostFrameRanges.isEmpty
         let identityAnomaly = ranges.keys.contains {
             !replacementSegmentIDs.contains($0)
@@ -685,7 +703,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             || !missingFrameReplacementIDs.isEmpty
             || !missingAffectedReplacementIDs.isEmpty
             || !fallbackMismatchIDs.isEmpty
-            || selectedMissingReplacement
+            || movingMissingReplacement
             || !sourceGhostFrameRanges.isEmpty
         lastWholeSegmentMovePresentationDiagnosticIDs = replacementSegmentIDs
 
@@ -716,6 +734,9 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 "visual_kind": .string(visualKind.rawValue),
                 "selected_segment_id": .string(
                     selectedSegmentID?.uuidString ?? ""
+                ),
+                "moving_segment_id": .string(
+                    movingSegmentID?.uuidString ?? ""
                 ),
                 "resolver_frame_range_count": .int(ranges.count),
                 "resolver_frame_range_ids": .string(
@@ -757,8 +778,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 "fallback_suppression_mismatch_ids": .string(
                     AutomationLogger.sortedIDList(fallbackMismatchIDs)
                 ),
-                "selected_missing_replacement": .bool(
-                    selectedMissingReplacement
+                "moving_missing_replacement": .bool(
+                    movingMissingReplacement
                 ),
                 "source_ghost_count": .int(sourceGhostFrameRanges.count),
                 "mounted_consumer_count": .int(

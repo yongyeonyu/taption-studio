@@ -21,9 +21,12 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
     records: list[dict[str, object]] = [
         {"event": "beta_device_test_requested", "automation_session_id": session},
         {"event": "beta_device_test_video_analysis_started", "automation_session_id": session},
-        {"event": "cut_boundary_manual_vad_scan_started", "automation_session_id": session},
+        {"event": "beta_device_test_vad_start_requested", "automation_session_id": session},
         {"event": "waveform_speech_region_load_started", "automation_session_id": session},
-        {"event": "waveform_speech_region_loaded", "automation_session_id": session},
+        {"event": "waveform_speech_region_loaded", "automation_session_id": session, "status": "ok"},
+        {"event": "beta_device_test_vad_start_requested", "automation_session_id": session},
+        {"event": "waveform_speech_region_load_started", "automation_session_id": session},
+        {"event": "waveform_speech_region_loaded", "automation_session_id": session, "status": "ok"},
     ]
     for precision, refined, reset in ((10, 1, False), (10, 1, True), (-10, 1, True)):
         records.extend([
@@ -42,9 +45,9 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
                 "candidate_frame_count": 9,
                 "confirmed_frame_count": 1,
                 "rejected_frame_count": 8,
-                "runtime_version": "1.1.0",
-                "runtime_contract_tag": "cut-analysis-v1.1.0",
-                "runtime_source_revision": "bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398",
+                "runtime_version": "1.2.0",
+                "runtime_contract_tag": "cut-analysis-v1.2.0",
+                "runtime_source_revision": "dabadc0b646f43ce22330ae1e43be84125176260",
                 "status": "ok",
             },
         ])
@@ -133,7 +136,7 @@ class VideoAnalysisDeviceTestAnalyzerTests(unittest.TestCase):
             manual_index = next(
                 index
                 for index, row in enumerate(rows)
-                if row.get("event") == "cut_boundary_manual_vad_scan_started"
+                if row.get("event") == "beta_device_test_vad_start_requested"
             )
             rows.insert(manual_index, {
                 "event": "waveform_speech_region_auto_start_requested",
@@ -149,6 +152,21 @@ class VideoAnalysisDeviceTestAnalyzerTests(unittest.TestCase):
 
         self.assertEqual(payload["vad_explicit_contract"]["status"], "failed")
         self.assertIn("vad_started_before_explicit_start", payload["failures"])
+
+    def test_fails_when_second_explicit_vad_start_does_not_complete(self) -> None:
+        rows = proof_records()
+        second_start_index = [
+            index
+            for index, row in enumerate(rows)
+            if row.get("event") == "beta_device_test_vad_start_requested"
+        ][1]
+        rows.pop(second_start_index + 2)
+
+        section, failures = MODULE.evaluate_vad_explicit_contract(rows)
+
+        self.assertEqual(section["explicit_start_count"], 2)
+        self.assertEqual(section["completed_explicit_start_count"], 1)
+        self.assertIn("vad_explicit_start_did_not_complete", failures)
 
 
 def boundary_records(frames: list[int], *, fps: float = 30.0, statuses: list[str] | None = None) -> list[dict[str, object]]:
@@ -295,6 +313,48 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
         # 30 fps: one frame is 33.33 ms, so the 40 ms floor is the gate.
         self.assertAlmostEqual(section["effective_tolerance_ms"], 40.0)
         self.assertIsNone(section["nds"])
+
+    def test_staged_media_filename_matches_when_analysis_uses_nle_source_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rows = proof_records() + clip_analysis_boundary_records([90, 180])
+            rows[1]["media_filename"] = "taption_test_sample_자막입힘.MP4"
+            for row in rows:
+                if row.get("event") == "clip_analysis_scan_started":
+                    row["source_name"] = "nle_multisource_composition"
+            latest = root / "latest.jsonl"
+            latest.write_text(
+                "\n".join(json.dumps(row) for row in rows) + "\n",
+                encoding="utf-8",
+            )
+            ground_truth_path = root / "cut_boundary_ground_truth.json"
+            ground_truth_path.write_text(
+                json.dumps({
+                    "schema": "taption_cut_boundary_ground_truth_v1",
+                    "videos": {
+                        "taption_test_sample_자막입힘.MP4": {
+                            "source_fps": 30.0,
+                            "expected_cut_frames": [90, 180],
+                        }
+                    },
+                }),
+                encoding="utf-8",
+            )
+
+            section, failures = MODULE.evaluate_boundary_ground_truth(
+                rows,
+                ground_truth_path,
+                tolerance_ms=40.0,
+                over_detection_threshold=0,
+            )
+
+        self.assertEqual(failures, [])
+        self.assertEqual(section["status"], "passed")
+        self.assertEqual(section["video_id"], "taption_test_sample_자막입힘.MP4")
+        self.assertEqual(
+            [row["detected_frame"] for row in section["per_boundary"]],
+            [90, 180],
+        )
 
     def test_split_events_remain_a_legacy_fallback(self) -> None:
         rows = clip_analysis_boundary_records(

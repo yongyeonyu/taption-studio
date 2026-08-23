@@ -1065,6 +1065,9 @@ nonisolated enum WaveformPeakDiskCache {
     /// `WaveformPeaks.maxDisplayPoints` here silently capped the cache at 16m40s
     /// of media and re-decoded everything longer on every launch.
     static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
+    static let maximumExpandedByteCount = maximumPeakCount
+        * MemoryLayout<UInt32>.size
+        + 64 * 1_024
 
     struct Lookup: Sendable {
         let result: WaveformPeakResult?
@@ -1088,15 +1091,23 @@ nonisolated enum WaveformPeakDiskCache {
         }
         let readStartedAt = DiagnosticsClock.now()
         do {
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard let payload = try files.payload(
+                for: key,
+                maximumExpandedByteCount: maximumExpandedByteCount
+            ) else {
+                diagnostics.diskCacheMiss = true
+                diagnostics.diskIOFailed = true
+                diagnostics.diskFailedOperationCount += 1
+                return Lookup(result: nil, diagnostics: diagnostics)
+            }
             diagnostics.diskReadElapsedMilliseconds =
                 DiagnosticsClock.elapsedMillisecondsInt(
                     since: readStartedAt
                 )
-            diagnostics.diskReadBytes = data.count
+            diagnostics.diskReadBytes = payload.storedByteCount
             let decodeStartedAt = DiagnosticsClock.now()
             guard let result = WaveformPeakBinaryCodec.decode(
-                data,
+                payload.data,
                 expectedKey: key,
                 schema: schema,
                 maximumPeakCount: maximumPeakCount
@@ -1114,6 +1125,11 @@ nonisolated enum WaveformPeakDiskCache {
                 DiagnosticsClock.elapsedMillisecondsInt(
                     since: decodeStartedAt
                 )
+            files.migrateLegacyPayloadIfNeeded(
+                payload,
+                for: key,
+                maximumExpandedByteCount: maximumExpandedByteCount
+            )
             let touchStartedAt = DiagnosticsClock.now()
             let didTouch = files.touch(url)
             diagnostics.diskTouchElapsedMilliseconds =
@@ -1126,6 +1142,15 @@ nonisolated enum WaveformPeakDiskCache {
             }
             diagnostics.diskCacheHit = true
             return Lookup(result: result, diagnostics: diagnostics)
+        } catch is TaptionGzip.StreamError {
+            diagnostics.diskCacheMiss = true
+            diagnostics.diskDecodeFailed = true
+            diagnostics.diskFailedOperationCount += 1
+            diagnostics.diskReadElapsedMilliseconds =
+                DiagnosticsClock.elapsedMillisecondsInt(
+                    since: readStartedAt
+                )
+            return Lookup(result: nil, diagnostics: diagnostics)
         } catch {
             // A missing entry is a normal cache miss, while any other mapped
             // read failure remains visible in the same bounded result row.
@@ -1265,12 +1290,15 @@ nonisolated enum WaveformPeakDiskCache {
                 )
             }
             writeStartedAt = DiagnosticsClock.now()
-            try data.write(to: stagedURL, options: .atomic)
+            diagnostics.diskWriteBytes = try files.writeCompressedPayload(
+                data,
+                to: stagedURL,
+                maximumExpandedByteCount: maximumExpandedByteCount
+            )
             diagnostics.diskWriteElapsedMilliseconds =
                 DiagnosticsClock.elapsedMillisecondsInt(
                     since: writeStartedAt ?? DiagnosticsClock.now()
                 )
-            diagnostics.diskWriteBytes = data.count
             if shouldCancel() {
                 try? FileManager.default.removeItem(at: stagedURL)
                 cleanupStagingExtraction(containing: stagedURL)

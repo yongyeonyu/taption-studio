@@ -34,6 +34,27 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.verificationResults.map(\.status), [.confirmed, .confirmed])
     }
 
+    func testBundledRedGreenBlueFixtureLowPrecisionRecoveryPreservesExactCutFrames() async throws {
+        let url = try XCTUnwrap(
+            Bundle(for: Self.self).url(
+                forResource: "taption_test_sample_subtitled",
+                withExtension: "mp4"
+            )
+        )
+        let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+            in: AVURLAsset(url: url),
+            fps: 30,
+            totalFrames: 236,
+            duration: 236.0 / 30.0,
+            precisionStep: -10,
+            recoverySeedFrames: [90, 180]
+        )
+
+        XCTAssertEqual(result.frames, [90, 180])
+        XCTAssertEqual(result.verificationResults.map(\.frame), [90, 180])
+        XCTAssertEqual(result.verificationResults.map(\.status), [.confirmed, .confirmed])
+    }
+
     func testPolicyDetectsAbruptLumaHistogramAndEdgeCut() {
         let samples = [
             sample(frame: 0, luma: 0.12, edge: 0.08, bucket: 1),

@@ -67,8 +67,18 @@ extension EditorSettingsPopupView {
             range: EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep...EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep,
             step: EditorInterfaceSettings.trackpadHorizontalSensitivityStepInterval,
             valueText: trackpadHorizontalSensitivityDisplayValue,
-            minLabel: String(format: "%.0f", EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep),
-            maxLabel: String(format: "+%.0f", EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep),
+            minLabel: String(
+                format: "x%.2f",
+                EditorInterfaceSettings.trackpadHorizontalSensitivityMultiplier(
+                    for: EditorInterfaceSettings.minimumTrackpadHorizontalSensitivityStep
+                )
+            ),
+            maxLabel: String(
+                format: "x%.2f",
+                EditorInterfaceSettings.trackpadHorizontalSensitivityMultiplier(
+                    for: EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep
+                )
+            ),
             accessibilityID: "picker.settings.trackpad_horizontal_sensitivity",
             valueWidth: 125
         )
@@ -406,7 +416,7 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.subtitle_time_format",
-            maxControlWidth: 210
+            maxControlWidth: 260
         )
     }
 
@@ -461,6 +471,22 @@ extension EditorSettingsPopupView {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .accessibilityIdentifier("label.settings.temporary_storage.file_count")
+                    Text(temporaryStorageLogicalAllocatedText)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityIdentifier("label.settings.temporary_storage.logical_allocated")
+                    if temporaryWorkspaceUsage.e5rtPurgeDeferred {
+                        Text(uiText(AppUIStrings.settingsTemporaryStorageDeferredE5RTTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                            .accessibilityIdentifier("label.settings.temporary_storage.e5rt_deferred")
+                    }
                 }
 
                 Button(action: onRefreshTemporaryWorkspaceUsage) {
@@ -795,11 +821,10 @@ extension EditorSettingsPopupView {
     }
 
     var trackpadHorizontalSensitivityDisplayValue: String {
-        let step = settings.trackpadHorizontalSensitivityStep
-        let stepText = abs(step) < 0.0001
-            ? "0.0"
-            : String(format: "%+.1f", step)
-        return "\(stepText) / \(String(format: "%.2fx", Double(settings.trackpadHorizontalSensitivityMultiplier)))"
+        String(
+            format: "x%.2f",
+            Double(settings.trackpadHorizontalSensitivityMultiplier)
+        )
     }
 
     var magnetSnappingStrengthDisplayValue: String {
@@ -811,9 +836,30 @@ extension EditorSettingsPopupView {
     }
 
     var temporaryStorageUsageDisplayText: String {
-        ByteCountFormatter.string(
-            fromByteCount: temporaryWorkspaceUsage.byteCount,
-            countStyle: .file
+        appUILocalization.text(
+            AppUIStrings.settingsTemporaryStorageReclaimableTemplate,
+            replacements: [
+                "{bytes}": ByteCountFormatter.string(
+                    fromByteCount: temporaryWorkspaceUsage.reclaimableByteCount,
+                    countStyle: .file
+                )
+            ]
+        )
+    }
+
+    var temporaryStorageLogicalAllocatedText: String {
+        appUILocalization.text(
+            AppUIStrings.settingsTemporaryStorageLogicalAllocatedTemplate,
+            replacements: [
+                "{logical}": ByteCountFormatter.string(
+                    fromByteCount: temporaryWorkspaceUsage.byteCount,
+                    countStyle: .file
+                ),
+                "{allocated}": ByteCountFormatter.string(
+                    fromByteCount: temporaryWorkspaceUsage.allocatedByteCount,
+                    countStyle: .file
+                )
+            ]
         )
     }
 
@@ -854,6 +900,7 @@ extension EditorSettingsPopupView {
             accentThemeRow
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
+            subtitleTimeFormatRow
             subtitlePreviewWidgetToggle
         }
     }
@@ -863,7 +910,6 @@ extension EditorSettingsPopupView {
             subtitleEditLogToggle
             subtitleStartTimeToggle
             subtitleEndTimeToggle
-            subtitleTimeFormatRow
             textSizeRow
         }
     }

@@ -16,8 +16,15 @@ extension SubtitleStylePopupView {
             )
 
             switch selectedEffectTab {
+            case .text:
+                textControls
             case .border:
-                stepperRow(uiText(AppUIStrings.subtitleStyleBorderWidthTitle), value: $draft.borderWidth, range: 0...20, step: 1)
+                sliderRow(
+                    uiText(AppUIStrings.subtitleStyleBorderWidthTitle),
+                    value: $draft.borderWidth,
+                    range: SubtitleStyleSettings.borderWidthControl.range,
+                    step: SubtitleStyleSettings.borderWidthControl.step
+                )
                 colorSelector(
                     title: uiText(AppUIStrings.subtitleStyleBorderColorTitle),
                     selection: $draft.borderColorHex,
@@ -29,8 +36,18 @@ extension SubtitleStylePopupView {
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                     .accessibilityIdentifier("toggle.subtitle_style.shadow")
                 VStack(alignment: .leading, spacing: 10) {
-                    stepperRow(uiText(AppUIStrings.subtitleStyleShadowXTitle), value: $draft.shadowOffsetX, range: -20...20, step: 1)
-                    stepperRow(uiText(AppUIStrings.subtitleStyleShadowYTitle), value: $draft.shadowOffsetY, range: -20...20, step: 1)
+                    sliderRow(
+                        uiText(AppUIStrings.subtitleStyleShadowXTitle),
+                        value: $draft.shadowOffsetX,
+                        range: SubtitleStyleSettings.shadowOffsetControl.range,
+                        step: SubtitleStyleSettings.shadowOffsetControl.step
+                    )
+                    sliderRow(
+                        uiText(AppUIStrings.subtitleStyleShadowYTitle),
+                        value: $draft.shadowOffsetY,
+                        range: SubtitleStyleSettings.shadowOffsetControl.range,
+                        step: SubtitleStyleSettings.shadowOffsetControl.step
+                    )
                     colorSelector(
                         title: uiText(AppUIStrings.subtitleStyleShadowColorTitle),
                         selection: $draft.shadowColorHex,

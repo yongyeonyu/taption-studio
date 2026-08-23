@@ -138,14 +138,12 @@ struct EditorCanvasView: View {
     let clipAnalysisPrecisionStep: Int
     let autoCutBoundaryDuringVADEnabled: Bool
     let subtitleAutoSnapToCutEnabled: Bool
-    let canRunSubtitleAutoSnap: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let speakerDiarizationProgress: Double?
     let onChangeClipAnalysisPrecision: (Int) -> Void
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void
     let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
-    let onRunSubtitleAutoSnap: () -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onStartSpeakerDiarization: () -> Void
     /// Owner forget button for remembered speaker voices (화자학습). Defaulted so

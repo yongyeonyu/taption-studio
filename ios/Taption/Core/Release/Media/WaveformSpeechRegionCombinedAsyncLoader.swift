@@ -205,11 +205,16 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
 
     static func load(for key: String) -> AudioWaveformSpeechExtractionResult? {
         guard let url = files.fileURL(for: key),
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count <= files.maximumStoredBytes,
+              let storedPayload = try? files.payload(
+                  for: key,
+                  maximumExpandedByteCount: files.maximumStoredBytes
+              ) else {
+            return nil
+        }
+        let data = storedPayload.data
+        guard data.count <= files.maximumStoredBytes,
               data.count >= magic.count + MemoryLayout<UInt32>.size,
-              data.prefix(magic.count) == magic
-        else {
+              data.prefix(magic.count) == magic else {
             return nil
         }
 
@@ -280,6 +285,11 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             return nil
         }
 
+        files.migrateLegacyPayloadIfNeeded(
+            storedPayload,
+            for: key,
+            maximumExpandedByteCount: files.maximumStoredBytes
+        )
         files.touch(url)
         return AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(waveform: peaks, duration: header.waveformDuration),
@@ -371,11 +381,13 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            _ = try files.writeCompressedPayload(
+                data,
+                to: url,
+                maximumExpandedByteCount: files.maximumStoredBytes
+            )
             files.prune(in: directory)
-        } catch {
-            try? FileManager.default.removeItem(at: url)
-        }
+        } catch {}
     }
 
     static func removeAll() {
@@ -385,14 +397,17 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     /// Copies the validated cache entry for `key` to `destinationURL` so it can
     /// be persisted as a project asset. Returns false when no valid entry exists.
     static func exportFile(for key: String, to destinationURL: URL) -> Bool {
-        guard load(for: key) != nil, let url = files.fileURL(for: key) else { return false }
+        guard load(for: key) != nil,
+              let payload = try? files.payload(
+                  for: key,
+                  maximumExpandedByteCount: files.maximumStoredBytes
+              ) else { return false }
         do {
             try FileManager.default.createDirectory(
                 at: destinationURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try? FileManager.default.removeItem(at: destinationURL)
-            try FileManager.default.copyItem(at: url, to: destinationURL)
+            try payload.data.write(to: destinationURL, options: .atomic)
             return true
         } catch {
             return false
@@ -414,9 +429,26 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
             return false
         }
         do {
+            let stored = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+            let payload: Data
+            if stored.count >= 2,
+               stored[stored.startIndex] == 0x1f,
+               stored[stored.startIndex + 1] == 0x8b {
+                guard let decoded = TaptionGzip.decompressed(
+                    stored,
+                    maximumOutputByteCount: files.maximumStoredBytes
+                ) else { return false }
+                payload = decoded
+            } else {
+                guard stored.count <= files.maximumStoredBytes else { return false }
+                payload = stored
+            }
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: url)
-            try FileManager.default.copyItem(at: sourceURL, to: url)
+            _ = try files.writeCompressedPayload(
+                payload,
+                to: url,
+                maximumExpandedByteCount: files.maximumStoredBytes
+            )
         } catch {
             return false
         }
@@ -430,8 +462,19 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
 
     #if DEBUG
     static func payloadForTesting(for key: String) -> Data? {
-        guard let url = files.fileURL(for: key) else { return nil }
-        return try? Data(contentsOf: url)
+        guard let payload = try? files.payload(
+            for: key,
+            maximumExpandedByteCount: files.maximumStoredBytes
+        ) else { return nil }
+        return payload.data
+    }
+
+    static func storedPayloadIsCompressedForTesting(for key: String) -> Bool {
+        guard let url = files.fileURL(for: key),
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count >= 2 else { return false }
+        return data[data.startIndex] == 0x1f
+            && data[data.startIndex + 1] == 0x8b
     }
 
     static func replacePayloadForTesting(_ data: Data, for key: String) throws {

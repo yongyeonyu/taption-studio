@@ -6,7 +6,7 @@ struct SubtitleStylePopupViewTests {
         let tabIDs = SubtitleStylePopupView.availableTabIDs(showsSpeakerSettings: true)
 
         #expect(tabIDs.contains("speaker"))
-        #expect(tabIDs == ["text", "effect", "background", "speaker", "export"])
+        #expect(tabIDs == ["text", "background", "speaker"])
     }
 
     @Test func tabContentIsTypeErasedAtPopupBoundary() throws {
@@ -19,7 +19,7 @@ struct SubtitleStylePopupViewTests {
             encoding: .utf8
         )
         #expect(source.contains("var tabContent: AnyView"))
-        #expect(source.contains("return AnyView(textControls)"))
+        #expect(source.contains("return AnyView(effectControls)"))
         #expect(source.contains("return AnyView(speakerControls)"))
     }
 
@@ -55,16 +55,26 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains("speakerEnabledToggle"))
         #expect(source.contains("speakerEnabledToggleRowHeight"))
         #expect(!scrollBody.contains("speakerSlotSelector"))
-        #expect(!scrollBody.contains("speakerPreviewOutputOptionsMenu"))
-        #expect(source.contains("speakerPreviewOutputOptionsMenu"))
+        #expect(!scrollBody.contains("speakerPreviewOutputOptions"))
+        #expect(source.contains("speakerPreviewOutputOptions"))
+        #expect(source.contains("button.subtitle_style.icon_alignment"))
+        #expect(source.contains("button.subtitle_style.srt_color_tags"))
+        #expect(source.contains("button.subtitle_style.background_fit"))
+        #expect(source.contains("draft.backgroundWidthMode == .fit"))
+        #expect(source.contains("usesAutomaticFit ? .manual : .fit"))
+        #expect(source.contains(".accessibilityHint(uiText(AppUIStrings.subtitleStylePreviewToggleAccessibilityHint))"))
+        #expect(source.contains(".accessibilityAddTraits(isActive ? [.isSelected] : [])"))
+        #expect(source.contains(".frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)"))
+        #expect(source.components(separatedBy: ".disabled(!draft.isSpeakerEnabled)").count >= 3)
         #expect(source.contains(".zIndex(2)"))
         #expect(source.contains(".foregroundStyle(editorInterfaceSettings.palette.primaryText)"))
         #expect(source.contains(".background(editorInterfaceSettings.palette.subtleControlFill)"))
         #expect(source.contains("border: editorInterfaceSettings.palette.subtleControlStroke"))
         #expect(source.contains("subtitleStyleSRTColorTagsTitle"))
-        #expect(source.contains("value: draftSubtitleSaveFormat == .speakerColorTags"))
+        #expect(source.contains("isActive: draftSubtitleSaveFormat == .speakerColorTags"))
         #expect(source.contains("draft.usesSpeakerColorTags = isEnabled"))
-        #expect(source.contains("draft.iconAlignmentMode = .longestLine"))
+        #expect(source.contains("draft.iconAlignmentMode = draft.iconAlignmentMode == .off"))
+        #expect(source.contains("? .longestLine"))
         #expect(source.contains("avatarTokensByLine:"))
         #expect(source.contains("SpeakerAvatarFrameResolver.previewPresentation("))
         #expect(source.contains(".onChange(of: shouldAnimateSpeakerPreview)"))
@@ -173,20 +183,12 @@ struct SubtitleStylePopupViewTests {
             encoding: .utf8
         )
 
-        #expect(background.contains("backgroundWidthModeSelector"))
-        #expect(
-            background.contains(
-                "subtitleStyleBackgroundWidthModeManualTitle),\n                mode: .manual"
-            )
-        )
-        #expect(
-            background.contains(
-                "subtitleStyleBackgroundWidthModeFitTitle),\n                mode: .fit"
-            )
-        )
+        #expect(!background.contains("backgroundWidthModeSelector"))
         #expect(background.contains(".disabled(!draft.isBackgroundEnabled)"))
         #expect(background.contains("draft.isBackgroundEnabled ? 1 : 0.4"))
         #expect(effect.contains("CompactPopupSegmentedControl("))
+        #expect(effect.contains("case .text:"))
+        #expect(effect.contains("textControls"))
         #expect(effect.contains("case .border:"))
         #expect(effect.contains("case .shadow:"))
         #expect(effect.contains(".disabled(!draft.isShadowEnabled)"))
@@ -285,5 +287,21 @@ struct SubtitleStylePopupViewTests {
                 selectedTab: .speaker
             )
         )
+    }
+
+    @Test func previewDirectTogglesShareCompactWidthWithoutOpeningMenus() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("private var speakerPreviewOutputOptions: some View"))
+        #expect(source.contains(".minimumScaleFactor(0.65)"))
+        #expect(!source.contains("private var speakerPreviewOutputOptionsMenu"))
+        #expect(!source.contains("private func previewOptionMenu"))
     }
 }

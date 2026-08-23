@@ -992,7 +992,8 @@ struct NLEWaveformDerivedAssemblyTests {
         model.waveformCache = .empty
         let trimmedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
             clips: trimmedClips,
-            timelineFPS: 30
+            timelineFPS: 30,
+            minimumTimelineFrames: model.nlePlaybackMinimumTimelineFrames()
         )
         context.recorder2.reset()
 
@@ -1491,13 +1492,23 @@ struct NLEWaveformDerivedAssemblyTests {
                     WaveformAsyncLoader.canonicalMediaCacheKey(for: videoURL)
                 )
             }
+            let initialVideoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 10,
+                currentFrame: 0,
+                totalFrames: 300,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                sourceName: "source.mov"
+            )
             openKey = ContentViewModel.nleMultisourceWaveformCacheKey(
                 clips: openClips,
-                timelineFPS: 30
+                timelineFPS: 30,
+                minimumTimelineFrames: initialVideoState.totalFrames
             )
             model.nleTimelinePrimaryFPS = 30
             model.nleTimelineClips = openClips
-            model.videoState = videoState(totalFrames: 300, duration: 10)
+            model.videoState = initialVideoState
             model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
             model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
                 exportSource: nil,

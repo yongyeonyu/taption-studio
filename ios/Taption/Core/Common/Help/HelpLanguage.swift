@@ -130,6 +130,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
 enum HelpTranslationCache {
     private static let schemaVersion = 1
     private static let folderName = "TaptionHelpTranslationCache"
+    private static let maximumExpandedByteCount = 16 * 1_024 * 1_024
 
     static func cachedTopics(
         for language: HelpLanguage,
@@ -146,13 +147,27 @@ enum HelpTranslationCache {
             fileManager: fileManager,
             rootDirectory: rootDirectory
         )
-        guard let data = try? Data(contentsOf: url),
+        guard let storedData = try? Data(contentsOf: url),
+              storedData.count <= maximumExpandedByteCount,
+              let data = storedData.starts(with: [0x1f, 0x8b])
+                ? TaptionGzip.decompressed(
+                    storedData,
+                    maximumOutputByteCount: maximumExpandedByteCount
+                )
+                : storedData,
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schemaVersion == schemaVersion,
               payload.languageID == language.id,
               payload.sourceSignature == sourceSignature,
               topicsMatch(payload.topics, sourceTopics: sourceTopics) else {
             return nil
+        }
+        if !storedData.starts(with: [0x1f, 0x8b]) {
+            _ = try? TaptionGzip.writeCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: Int64(maximumExpandedByteCount)
+            )
         }
         return payload.topics
     }
@@ -189,10 +204,12 @@ enum HelpTranslationCache {
                 withIntermediateDirectories: true
             )
             let data = try JSONEncoder().encode(payload)
-            try data.write(to: url, options: [.atomic])
-        } catch {
-            try? fileManager.removeItem(at: url)
-        }
+            _ = try TaptionGzip.writeCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: Int64(maximumExpandedByteCount)
+            )
+        } catch {}
     }
 
     static func cacheURL(

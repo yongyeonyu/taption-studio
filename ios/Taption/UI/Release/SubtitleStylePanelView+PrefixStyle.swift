@@ -166,8 +166,8 @@ extension SubtitleStylePopupView {
             sliderRow(
                 uiText(AppUIStrings.subtitleStyleFontSizeTitle),
                 value: style.fontSize,
-                range: SubtitlePrefixStyle.supportedFontSizeRange,
-                step: 1
+                range: SubtitleStyleSettings.fontSizeControl.range,
+                step: SubtitleStyleSettings.fontSizeControl.step
             )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: style.isBold)
                 .toggleStyle(.taptionStandard)
@@ -244,11 +244,11 @@ extension SubtitleStylePopupView {
 
     @ViewBuilder
     func prefixStyleEffectSection(_ style: Binding<SubtitlePrefixStyle>) -> some View {
-        stepperRow(
+        sliderRow(
             uiText(AppUIStrings.subtitleStyleBorderWidthTitle),
             value: style.borderWidth,
-            range: SubtitlePrefixStyle.supportedBorderWidthRange,
-            step: 1
+            range: SubtitleStyleSettings.borderWidthControl.range,
+            step: SubtitleStyleSettings.borderWidthControl.step
         )
         if style.wrappedValue.borderWidth > 0 {
             colorSelector(
@@ -264,17 +264,17 @@ extension SubtitleStylePopupView {
             .accessibilityIdentifier("toggle.subtitle_style.prefix_style.shadow")
 
         if style.wrappedValue.isShadowEnabled {
-            stepperRow(
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleShadowXTitle),
                 value: style.shadowOffsetX,
-                range: SubtitlePrefixStyle.supportedShadowOffsetRange,
-                step: 1
+                range: SubtitleStyleSettings.shadowOffsetControl.range,
+                step: SubtitleStyleSettings.shadowOffsetControl.step
             )
-            stepperRow(
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleShadowYTitle),
                 value: style.shadowOffsetY,
-                range: SubtitlePrefixStyle.supportedShadowOffsetRange,
-                step: 1
+                range: SubtitleStyleSettings.shadowOffsetControl.range,
+                step: SubtitleStyleSettings.shadowOffsetControl.step
             )
             colorSelector(
                 title: uiText(AppUIStrings.subtitleStyleShadowColorTitle),
@@ -301,23 +301,23 @@ extension SubtitleStylePopupView {
                 recommendations: Self.backgroundColorRecommendations
             )
             .accessibilityIdentifier("row.subtitle_style.prefix_style.background_color")
-            stepperRow(
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle),
                 value: style.backgroundOpacityPercent,
-                range: SubtitlePrefixStyle.supportedBackgroundOpacityRange,
-                step: 5
+                range: SubtitleStyleSettings.backgroundOpacityControl.range,
+                step: SubtitleStyleSettings.backgroundOpacityControl.step
             )
-            stepperRow(
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle),
                 value: style.backgroundCornerRadius,
-                range: SubtitlePrefixStyle.supportedBackgroundCornerRadiusRange,
-                step: 1
+                range: SubtitleStyleSettings.backgroundCornerRadiusControl.range,
+                step: SubtitleStyleSettings.backgroundCornerRadiusControl.step
             )
-            stepperRow(
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle),
                 value: style.backgroundMargin,
-                range: SubtitlePrefixStyle.supportedBackgroundMarginRange,
-                step: 2
+                range: SubtitleStyleSettings.backgroundMarginControl.range,
+                step: SubtitleStyleSettings.backgroundMarginControl.step
             )
         }
     }

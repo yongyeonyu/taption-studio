@@ -129,21 +129,36 @@ extension ContentViewModel {
         let source = subtitleSegmentMoveSource(segmentID: segmentID)
         let canonicalBefore = timelineDragSession?.segmentMove?.canonicalSubtitles
             ?? subtitles
-        let rows = finishedSubtitleSegmentMoveRows(
+        let resolvedRows = finishedSubtitleSegmentMoveRows(
             from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
         )
-        let preservesRealSubtitleSelection = source.first {
-            $0.id == segmentID
-        }?.isGap == false
+        let movingSourceSegment = source.first { $0.id == segmentID }
+        let filtersProgressiveSyntheticGaps =
+            movingSourceSegment?.source == Self.whisperProgressiveRecognitionSourceLabel
+            && movingSourceSegment?.isGap == false
+        let rows: [SubtitleSegment]
+        let unchangedRows: [SubtitleSegment]
+        if filtersProgressiveSyntheticGaps {
+            let canonicalIDs = Set(canonicalBefore.map(\.id))
+            rows = preservingSubtitlePersistentIndices(
+                resolvedRows.filter { canonicalIDs.contains($0.id) },
+                basedOn: canonicalBefore
+            )
+            unchangedRows = canonicalBefore
+        } else {
+            rows = resolvedRows
+            unchangedRows = source
+        }
+        let preservesRealSubtitleSelection = movingSourceSegment?.isGap == false
         timelineDragSession = nil
         // Selection is part of the synchronous committed-presentation packet.
         // Publish the moved stable ID before assigning `subtitles`, otherwise
         // the retained lane and editor can commit the new geometry with no
         // selected/highlighted owner until an unrelated later input.
         selectedSubtitleID = preservesRealSubtitleSelection ? segmentID : nil
-        guard rows != source else {
+        guard rows != unchangedRows else {
             logAutomation(
                 "subtitle_segment_move_unchanged",
                 fields: [
@@ -165,6 +180,7 @@ extension ContentViewModel {
         guard commitSubtitleDragRows(
             rows,
             before: canonicalBefore,
+            rowsAlreadyPreservePersistentIndices: filtersProgressiveSyntheticGaps,
             rebasesClipTransitionSubtitleAdjustments: true
         ) else {
             selectedSubtitleID = nil
@@ -1052,19 +1068,38 @@ extension ContentViewModel {
     ) -> [SubtitleSegment] {
         let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
         let context = timelineDragSession?.segmentMove?.moveContext
+        let fps = videoState.normalizedFPS
+        guard let movingSegment = source.first(where: { $0.id == segmentID }) else {
+            return source
+        }
+        let movingRange = FrameClockSync.segmentFrameRange(
+            for: movingSegment,
+            fps: fps
+        )
+        let movingDurationFrames = max(1, movingRange.upperBound - movingRange.lowerBound)
+        let totalFrames = max(
+            subtitleSegmentMoveTotalFrames(
+                from: source,
+                segmentID: segmentID
+            ),
+            movingRange.upperBound
+        )
+        let boundedTargetStartFrame = min(
+            max(0, targetStartFrame),
+            max(0, totalFrames - movingDurationFrames)
+        )
         let adjustment = SubtitleBoundaryAdjustment.resolvedFinishedWholeSegmentMove(
             from: source,
             segmentID: segmentID,
-            targetStartFrame: targetStartFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
+            targetStartFrame: boundedTargetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
             context: context,
             enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else { return source }
 
-        let fps = videoState.normalizedFPS
         let rows = adjustment.rows.compactMap { row -> SubtitleSegment? in
             guard !adjustment.deletedIDs.contains(row.id) else { return nil }
             guard let range = adjustment.changedRanges[row.id] else {

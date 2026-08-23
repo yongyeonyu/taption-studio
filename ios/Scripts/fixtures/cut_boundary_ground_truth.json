@@ -43,6 +43,16 @@
       "dissolve_frame_range": [384, 390],
       "annotation_source": "Deterministic real-footage edit recipe plus adjacent-frame inspection, 2026-07-12",
       "fixture_recipe": "ios/Scripts/build_video_analysis_transition_fixture.sh"
+    },
+    "taption_test_sample_자막입힘.MP4": {
+      "source_fps": 30.0,
+      "source_frame_rate": "30/1",
+      "source_duration_seconds": 7.866666666666666,
+      "source_frame_count": 236,
+      "source_sha256": "996eca8bce8a764902502d25d31aa336698f584c0df902b02f6193fc87df75d2",
+      "expected_cut_frames": [90, 180],
+      "transition_types": ["hard_cut", "hard_cut"],
+      "annotation_source": "Adjacent-frame RGB truth at frames 89/90/91 and 179/180/181, physical iPad confirmation, 2026-08-23"
     }
   }
 }

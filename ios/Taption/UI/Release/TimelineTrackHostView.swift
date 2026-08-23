@@ -8254,8 +8254,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ? [:]
             : packet.sourceGhostFrameRanges
         liveOverwriteBoundaryFrames = packet.overwriteBoundaryFrames
-        liveSelectedSegmentID = packet.selectedSegmentID
-        liveSelectedSegmentOverridesConfig = packet.selectedSegmentID != nil
+        let liveInteractionSegmentID = packet.movingSegmentID
+            ?? packet.selectedSegmentID
+        liveSelectedSegmentID = liveInteractionSegmentID
+        liveSelectedSegmentOverridesConfig = liveInteractionSegmentID != nil
         liveMergePreviewSegmentIDs = packet.mergePreviewSegmentIDs
         liveMergePreviewOverridesConfig = true
         liveSharpSegmentIDs = packet.sharpSegmentIDs
@@ -8525,7 +8527,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 SubtitleWholeSegmentMoveVisualPolicy
                 .usesDirectMovingStyle(
                     segmentID: segmentID,
-                    selectedSegmentID: packet.selectedSegmentID,
+                    selectedSegmentID: packet.movingSegmentID,
                     visualKind: packet.visualKind,
                     replacementSegmentIDs: replacementIDs
                 )
@@ -8590,6 +8592,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "visual_kind": .string(packet.visualKind.rawValue),
                 "selected_segment_id": .string(
                     packet.selectedSegmentID?.uuidString ?? ""
+                ),
+                "moving_segment_id": .string(
+                    packet.movingSegmentID?.uuidString ?? ""
                 ),
                 "snapshot_document_version": .string(
                     String(lastSnapshot?.documentVersion ?? 0)
@@ -9330,7 +9335,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.
-                    showsBoundaryArrows: !usesDirectMovingStyle,
+                    showsBoundaryArrows:
+                        !usesDirectMovingStyle
+                        && !(usesDensityStrip
+                            && segment.id == effectiveSelectedSegmentID),
                     // Owner directive 2026-08-04 ("다이아몬드는 항상 앞"): unlike
                     // the source arrows above, attached diamonds are NOT source
                     // chrome — `applyDiamonds` places them on the live rect, so
@@ -9644,9 +9652,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             return
         }
 
-        if liveWholeSegmentMoveReplacementSegmentIDs.contains(
-            selectedSegmentID
-        ), let placement = resolvedArrowPlacement {
+        if (usesDensityStrip
+            || liveWholeSegmentMoveReplacementSegmentIDs.contains(
+                selectedSegmentID
+            )), let placement = resolvedArrowPlacement {
             let centerOffset = SubtitleSegmentArrowVisibilityPolicy
                 .arrowCenterOffsetFromBoundary(
                     placement: placement,

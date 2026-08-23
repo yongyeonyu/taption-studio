@@ -165,10 +165,8 @@ struct TaptionButtonFamilyMetricsTests {
             (
                 "Taption/UI/Release/WaveformVADRunPopupView.swift",
                 [
-                    "TaptionButtonFamily.listRowAction.metrics.font()",
                     "TaptionButtonFamily.compactStep.metrics.visibleHeight",
-                    ".taptionButtonFamilyHitTarget(.compactStep)",
-                    ".taptionButtonFamilyHitTarget(.touchWidgetAction)"
+                    ".taptionButtonFamilyHitTarget(.compactStep)"
                 ]
             ),
             (
@@ -229,6 +227,14 @@ struct TaptionButtonFamilyMetricsTests {
         #expect(!pad.contains("compactMenuFontSize: 16,"))
     }
 
+    @Test func layoutNeutralHitTargetCanGrowHorizontallyWithoutChangingLayout() throws {
+        let metrics = try source("Taption/UI/Common/TaptionButtonFamilyMetrics.swift")
+
+        #expect(metrics.contains("horizontalInset: CGFloat = 0"))
+        #expect(metrics.contains("padding(.horizontal, resolvedHorizontalInset)"))
+        #expect(metrics.contains("padding(.horizontal, -resolvedHorizontalInset)"))
+    }
+
     @Test func settingsFooterKeepsAutoCaptionSizeAndBottomInset() throws {
         let common = try source(
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
@@ -245,6 +251,7 @@ struct TaptionButtonFamilyMetricsTests {
         #expect(settings.contains("popupLayout.footerSupplementalInset"))
         #expect(settings.contains(".padding(.bottom, popupLayout.footerSupplementalInset)"))
         #expect(settings.contains(".layoutPriority(1)"))
+        #expect(common.contains(".accessibilityValue(valueText)"))
     }
 
     /// The modal card popups were ALREADY the dominant metric, so they were not

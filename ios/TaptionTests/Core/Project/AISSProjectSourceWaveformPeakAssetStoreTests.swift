@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import Taption
@@ -102,6 +103,60 @@ struct AISSProjectSourceWaveformPeakAssetStoreTests {
                 sourceKey: Self.sourceKey
             ) == .miss(reason: "manifest_missing")
         )
+    }
+
+    @Test func restoreMigratesLegacyUncompressedGenerationOneAsset() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let domain = try makeDomain()
+        let payload = try #require(WaveformPeakBinaryCodec.encode(
+            WaveformPeakResult(waveform: domain.peaks, duration: domain.duration),
+            key: Self.sourceKey,
+            schema: AISSProjectSourceWaveformPeakAssetStore.schema,
+            maximumPeakCount: AISSProjectSourceWaveformPeakAssetStore.maximumPeakCount
+        ))
+        let assetURL = AISSProjectSourceWaveformPeakAssetStore.assetURL(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        try FileManager.default.createDirectory(
+            at: assetURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try payload.write(to: assetURL)
+        let manifest = AISSProjectSourceWaveformPeakAssetStore.Manifest(
+            schema: AISSProjectSourceWaveformPeakAssetStore.schema,
+            role: AISSProjectSourceWaveformPeakAssetStore.role,
+            saveGeneration: AISSProjectSourceWaveformPeakAssetStore.legacySaveGeneration,
+            byteSize: payload.count,
+            sha256: SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined(),
+            compression: nil,
+            sourceFingerprint: Self.sourceKey,
+            pointsPerSecond: Self.pointsPerSecond,
+            peakCount: domain.peaks.count,
+            duration: domain.duration
+        )
+        let manifestURL = AISSProjectSourceWaveformPeakAssetStore.manifestURL(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        )
+        try JSONEncoder().encode(manifest).write(to: manifestURL)
+
+        #expect(AISSProjectSourceWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        ) == .restored(domain))
+        let migratedManifest = try JSONDecoder().decode(
+            AISSProjectSourceWaveformPeakAssetStore.Manifest.self,
+            from: Data(contentsOf: manifestURL)
+        )
+        #expect(
+            migratedManifest.saveGeneration
+                == AISSProjectSourceWaveformPeakAssetStore.saveGeneration
+        )
+        #expect(migratedManifest.compression == AISSProjectCacheCompression.gzip)
+        #expect(AISSProjectCacheCompression.isGzipFile(assetURL))
     }
 
     @Test func restoreFailsClosedWhenAssetBelongsToAnotherSource() throws {
@@ -250,5 +305,39 @@ struct AISSProjectSourceWaveformPeakAssetStoreTests {
                 sourceKey: Self.sourceKey
             ) == .miss(reason: "grid_mismatch")
         )
+    }
+
+    @Test func concurrentSavesPublishOneCompleteSourcePair() async throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectURL = root.appendingPathComponent("Project.fcpxml")
+        let candidates = try (10...17).map { try makeDomain(peakCount: $0 * 100) }
+
+        let results = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
+            for domain in candidates {
+                group.addTask {
+                    AISSProjectSourceWaveformPeakAssetStore.save(
+                        domain: domain,
+                        sourceKey: Self.sourceKey,
+                        projectURL: projectURL
+                    )
+                }
+            }
+            var saved: [Bool] = []
+            for await result in group {
+                saved.append(result)
+            }
+            return saved
+        }
+        #expect(results.allSatisfy { $0 })
+
+        guard case .restored(let restored) = AISSProjectSourceWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            sourceKey: Self.sourceKey
+        ) else {
+            Issue.record("expected one complete concurrent source save")
+            return
+        }
+        #expect(candidates.contains(restored))
     }
 }

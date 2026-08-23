@@ -664,9 +664,10 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         // Only one store instance backs `gripShape` for the whole overlay.
         #expect(overlay.contains("@ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared"))
         #expect(overlay.contains("let gripShape = knobModeStore.knobShape"))
-        #expect(greenBeanBlock.contains(".fill(searchModeAccent)"))
-        #expect(overlay.contains(".fill(searchModeAccent)"))
-        #expect(overlay.contains("playbackSearchModeAccent(knobModeStore.playbackSearchMode)"))
+        #expect(greenBeanBlock.contains(".fill(rearKnobAccent)"))
+        #expect(overlay.contains(".fill(frontKnobAccent)"))
+        #expect(overlay.contains("palette.playheadFrontKnobAccent"))
+        #expect(overlay.contains("palette.playheadRearKnobAccent"))
         #expect(!overlay.contains("usesFastSearchComplement"))
         #expect(overlay.contains(".zIndex(4)"))
     }

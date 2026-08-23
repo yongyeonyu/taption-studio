@@ -420,8 +420,8 @@
 "5. Speech Recognition and Auto Caption Analysis" = "5. Speech Recognition and Auto Caption Analysis";
 "help-style-export-slide-1.description" = "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color.";
 "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color." = "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color.";
-"help-style-export-slide-2.description" = "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow.";
-"The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow." = "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow.";
+"help-style-export-slide-2.description" = "The Background tab controls the background box visibility, color, and opacity; use Border and Shadow inside the Text tab for effects.";
+"The Background tab controls the background box visibility, color, and opacity; use Border and Shadow inside the Text tab for effects." = "The Background tab controls the background box visibility, color, and opacity; use Border and Shadow inside the Text tab for effects.";
 "help-style-export-slide-3.description" = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
 "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting." = "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting.";
 "help-style-export-slide-4.description" = "After saving and applying the current subtitle style, use the paired footer export button to choose Subtitle Video Export for a transparent MOV or All Video Export for the full video with subtitles. Video exports stop without creating a file when hardware encoding is unavailable.";
@@ -1481,11 +1481,20 @@
 "Frame" = "Frame";
 "settingsSubtitleTimeFormatTitle" = "Subtitle Time Format";
 "Subtitle Time Format" = "Subtitle Time Format";
-"settingsTemporaryStorageDetail" = "Show the app-owned temporary logs, export files, and voice capture files stored in the system temporary folder. Clear removes them all and clears Recent Projects.";
-"Show the app-owned temporary logs, export files, and voice capture files stored in the system temporary folder. Clear removes them all and clears Recent Projects." = "Show the app-owned temporary logs, export files, and voice capture files stored in the system temporary folder. Clear removes them all and clears Recent Projects.";
+"settingsTemporaryStorageDetail" = "Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files.";
+"Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files." = "Shows app-owned temporary data. The primary value is reclaimable storage; logical and allocated sizes are shown separately. Clear preserves projects, downloaded models, and active files.";
 "settingsTemporaryStorageFilesTemplate" = "{count} files";
 "settings.temporary_files.files_template" = "{count} files";
 "{count} files" = "{count} files";
+"settingsTemporaryStorageReclaimableTemplate" = "Reclaimable {bytes}";
+"settings.temporary_files.reclaimable_template" = "Reclaimable {bytes}";
+"Reclaimable {bytes}" = "Reclaimable {bytes}";
+"settingsTemporaryStorageLogicalAllocatedTemplate" = "Logical {logical} · Allocated {allocated}";
+"settings.temporary_files.logical_allocated_template" = "Logical {logical} · Allocated {allocated}";
+"Logical {logical} · Allocated {allocated}" = "Logical {logical} · Allocated {allocated}";
+"settingsTemporaryStorageDeferredE5RTTitle" = "E5RT cleanup scheduled for next launch";
+"settings.temporary_files.e5rt_deferred" = "E5RT cleanup scheduled for next launch";
+"E5RT cleanup scheduled for next launch" = "E5RT cleanup scheduled for next launch";
 "settingsTemporaryStorageRefreshTitle" = "Refresh";
 "settings.temporary_files.refresh" = "Refresh";
 "Refresh" = "Refresh";
@@ -1602,10 +1611,14 @@
 "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window." = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window.";
 "settingsZoomWindowDurationTitle" = "Zoom Window Duration";
 "Zoom Window Duration" = "Zoom Window Duration";
-"temporaryStorageClearedTemplate" = "Temporary files and recent projects cleared: {bytes} across {count} files.";
-"Temporary files and recent projects cleared: {bytes} across {count} files." = "Temporary files and recent projects cleared: {bytes} across {count} files.";
-"temporaryStoragePartiallyClearedTemplate" = "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.";
-"Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed." = "Recent projects and {bytes} across {count} temporary files were cleared. {remaining} remains in use or could not be removed.";
+"settingsSliderDecreaseAccessibilityTitle" = "Decrease one step";
+"Decrease one step" = "Decrease one step";
+"settingsSliderIncreaseAccessibilityTitle" = "Increase one step";
+"Increase one step" = "Increase one step";
+"temporaryStorageClearedTemplate" = "Temporary files cleared: {bytes} across {count} files. Projects, downloaded models, and active files were preserved.";
+"Temporary files cleared: {bytes} across {count} files. Projects, downloaded models, and active files were preserved." = "Temporary files cleared: {bytes} across {count} files. Projects, downloaded models, and active files were preserved.";
+"temporaryStoragePartiallyClearedTemplate" = "{bytes} across {count} temporary files were cleared. {remaining} remains in use, scheduled for deletion, or could not be removed. Projects, downloaded models, and active files were preserved.";
+"{bytes} across {count} temporary files were cleared. {remaining} remains in use, scheduled for deletion, or could not be removed. Projects, downloaded models, and active files were preserved." = "{bytes} across {count} temporary files were cleared. {remaining} remains in use, scheduled for deletion, or could not be removed. Projects, downloaded models, and active files were preserved.";
 "temporaryStorageStoppingModelPreparation" = "Stopping background model preparation before clearing temporary storage...";
 "Stopping background model preparation before clearing temporary storage..." = "Stopping background model preparation before clearing temporary storage...";
 
@@ -1640,6 +1653,11 @@
 "Fit 60" = "Fit 60";
 "subtitleStyleBackgroundFitTitle" = "Manual Width";
 "Manual Width" = "Manual Width";
+"subtitleStyleBackgroundFitModeTitle" = "Background Fit";
+"Background Fit" = "Background Fit";
+"subtitleStyleBackgroundFitAutomaticTitle" = "Auto";
+"subtitleStyleBackgroundFitManualTitle" = "Manual";
+"Manual" = "Manual";
 "subtitleStyleBackgroundMarginTitle" = "Background Margin";
 "Background Margin" = "Background Margin";
 "subtitleStyleBackgroundHeightTitle" = "Background Height";
@@ -1654,7 +1672,6 @@
 "subtitleStyleBackgroundWidthAutoTitle" = "0";
 "0" = "0";
 "subtitleStyleBackgroundWidthModeFitTitle" = "Manual";
-"Manual" = "Manual";
 "subtitleStyleBackgroundWidthModeManualTitle" = "Fit";
 "Fit" = "Fit";
 "subtitleStyleBackgroundWidthModeTitle" = "Width Mode";
@@ -1670,8 +1687,6 @@
 "subtitleStyleBorderWidthTitle" = "Border Width";
 "Border Width" = "Border Width";
 "subtitleStyleCancelTitle" = "Cancel";
-"subtitleStyleEffectTabTitle" = "Effect";
-"Effect" = "Effect";
 "subtitleStyleFooterExportAccessibilityTitle" = "Video Export";
 "Video Export" = "Video Export";
 "subtitleStyleExportTransparentMOVTitle" = "Subtitle Video Export";
@@ -1683,6 +1698,18 @@
 "Font import failed: {reason}" = "Font import failed: {reason}";
 "subtitleStyleFontImportSuccessTemplate" = "Font added: {font}";
 "Font added: {font}" = "Font added: {font}";
+"subtitleStyleFontUnsupportedFileMessage" = "Choose a .ttf or .otf font file.";
+"subtitleStyleFontInvalidFileMessage" = "The selected file is not a valid font.";
+"subtitleStyleFontMissingNameMessage" = "The selected font has no usable name.";
+"subtitleStyleFontRegistrationFailedTemplate" = "The selected font could not be registered: {reason}";
+"The selected font could not be registered: {reason}" = "The selected font could not be registered: {reason}";
+"subtitleStyleFontRegistrationFailedMessage" = "The selected font could not be registered.";
+"subtitleStyleFontLibraryLoadFailedTemplate" = "Saved fonts could not be loaded: {reason}";
+"Saved fonts could not be loaded: {reason}" = "Saved fonts could not be loaded: {reason}";
+"subtitleStyleFontLibraryLoadFailedMessage" = "Saved fonts could not be loaded.";
+"Saved fonts could not be loaded." = "Saved fonts could not be loaded.";
+"subtitleStyleFontUnavailableTemplate" = "Saved font {font} is unavailable. Using the default font.";
+"Saved font {font} is unavailable. Using the default font." = "Saved font {font} is unavailable. Using the default font.";
 "subtitleStyleFontSizeTitle" = "Text Size";
 "Text Size" = "Text Size";
 "subtitleStyleFontTitle" = "Font";
@@ -1695,6 +1722,8 @@
 "Icon Alignment" = "Icon Alignment";
 "subtitleStyleSRTColorTagsTitle" = "SRT Color Tags";
 "SRT Color Tags" = "SRT Color Tags";
+"subtitleStylePreviewOptionTitleTemplate" = "{title}:";
+"{title}:" = "{title}:";
 "subtitleStyleSRTColorTagsOffTitle" = "Off";
 "subtitleStyleSRTColorTagsOnTitle" = "On";
 "subtitleStyleLineSpacingTitle" = "Line Spacing";
@@ -1971,6 +2000,8 @@
 "Text" = "Text";
 "subtitleStyleTitle" = "Subtitle Style";
 "Subtitle Style" = "Subtitle Style";
+"subtitleStylePreviewToggleAccessibilityHint" = "Double tap to toggle this option.";
+"Double tap to toggle this option." = "Double tap to toggle this option.";
 "subtitleStyleVerticalPositionTitle" = "Text Height";
 "Text Height" = "Text Height";
 
@@ -2357,6 +2388,7 @@
 "clipTransitionEditorTitle" = "Clip Transition";
 "Clip Transition" = "Clip Transition";
 "clipTransitionEffectTitle" = "Effect";
+"Effect" = "Effect";
 "clipTransitionNoneTitle" = "None";
 "clipTransitionDissolveTitle" = "Dissolve";
 "Dissolve" = "Dissolve";
@@ -2977,8 +3009,6 @@
 "Subtitle timing is left untouched at cut boundaries." = "Subtitle timing is left untouched at cut boundaries.";
 "cutAnalysisSubtitleAutoSnapOnDetail" = "Subtitles near a cut boundary align onto it automatically.";
 "Subtitles near a cut boundary align onto it automatically." = "Subtitles near a cut boundary align onto it automatically.";
-"cutAnalysisSubtitleAutoSnapRunTitle" = "Run Subtitle Auto Snap";
-"Run Subtitle Auto Snap" = "Run Subtitle Auto Snap";
 "cutAnalysisSubtitleAutoSnapTitle" = "Subtitle Auto Snap";
 "Subtitle Auto Snap" = "Subtitle Auto Snap";
 "derived_whisperrecognitionmodelcatalogstore_844_404fd16c" = "%02x";

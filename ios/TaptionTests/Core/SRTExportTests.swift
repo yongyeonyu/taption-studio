@@ -54,6 +54,25 @@ struct SRTExportTests {
         )
     }
 
+    @Test func aiReviewBundleUsesTheSameZeroAndNegativeEndRulesAsSRT() throws {
+        let zeroEndID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let negativeEndID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let bundle = try AIReviewBundleBuilder.build(
+            segments: [
+                SubtitleSegment(id: zeroEndID, index: 1, start: 0, end: 0, text: "First line"),
+                SubtitleSegment(id: negativeEndID, index: 2, start: 0, end: -1, text: "Invalid")
+            ],
+            mediaDuration: 1,
+            languageIdentifier: "en-US",
+            sourceRuntime: "WhisperKit Small"
+        )
+
+        #expect(bundle.manifest.subtitleCount == 1)
+        #expect(bundle.subtitlesSRT.contains("00:00:00,000 --> 00:00:00,100"))
+        #expect(bundle.segmentsJSON.contains(zeroEndID.uuidString))
+        #expect(!bundle.segmentsJSON.contains(negativeEndID.uuidString))
+    }
+
     @Test func exportedSrtReopensWithSameSegmentCountAndTimecodes() async throws {
         let originalSegments = [
             SubtitleSegment(index: 4, start: 13.48, end: 15.2, text: "First line"),

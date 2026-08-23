@@ -378,7 +378,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_style_background_effect_tabs",
-                    description: "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를, 효과 탭에서 테두리와 그림자를 설정합니다."
+                    description: "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를 설정하고, 텍스트 탭 안의 테두리와 그림자에서 효과를 설정합니다."
                 ),
                 (
                     imageName: "help_style_save_srt",

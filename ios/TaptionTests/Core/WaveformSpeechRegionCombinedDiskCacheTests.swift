@@ -28,6 +28,10 @@ struct WaveformSpeechRegionCombinedDiskCacheTests {
         WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
 
         WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
+        #expect(
+            WaveformSpeechRegionCombinedDiskCache
+                .storedPayloadIsCompressedForTesting(for: key)
+        )
         let binaryPayload = try #require(
             WaveformSpeechRegionCombinedDiskCache.payloadForTesting(for: key)
         )
@@ -36,6 +40,20 @@ struct WaveformSpeechRegionCombinedDiskCacheTests {
         #expect(firstLoad.waveform.waveform == expected.waveform.waveform)
         #expect(firstLoad.waveform.duration == expected.waveform.duration)
         #expect(firstLoad.speech == expected.speech)
+
+        try WaveformSpeechRegionCombinedDiskCache.replacePayloadForTesting(
+            binaryPayload,
+            for: key
+        )
+        #expect(
+            !WaveformSpeechRegionCombinedDiskCache
+                .storedPayloadIsCompressedForTesting(for: key)
+        )
+        #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key) != nil)
+        #expect(
+            WaveformSpeechRegionCombinedDiskCache
+                .storedPayloadIsCompressedForTesting(for: key)
+        )
 
         let legacyJSON = Data(
             "{\"schema\":\"taption.waveform_speech_region_combined_disk_cache.v1\"}".utf8
@@ -48,6 +66,10 @@ struct WaveformSpeechRegionCombinedDiskCacheTests {
             WaveformSpeechRegionCombinedDiskCache.payloadForTesting(for: key)
         )
         #expect(regeneratedPayload.starts(with: Data("TPWVAD01".utf8)))
+        #expect(
+            WaveformSpeechRegionCombinedDiskCache
+                .storedPayloadIsCompressedForTesting(for: key)
+        )
         #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key) != nil)
     }
 }

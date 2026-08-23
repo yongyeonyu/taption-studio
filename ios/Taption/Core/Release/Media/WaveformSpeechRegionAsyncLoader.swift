@@ -207,9 +207,14 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
 
     static func load(for key: String) -> AudioSpeechRegionExtractionResult? {
         guard let url = files.fileURL(for: key),
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-              data.count <= files.maximumStoredBytes,
-              let payload = try? JSONDecoder().decode(Payload.self, from: data),
+              let storedPayload = try? files.payload(
+                  for: key,
+                  maximumExpandedByteCount: files.maximumStoredBytes
+              ),
+              let payload = try? JSONDecoder().decode(
+                  Payload.self,
+                  from: storedPayload.data
+              ),
               payload.schema == schema,
               payload.key == key,
               payload.duration.isFinite,
@@ -228,6 +233,11 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
             return nil
         }
 
+        files.migrateLegacyPayloadIfNeeded(
+            storedPayload,
+            for: key,
+            maximumExpandedByteCount: files.maximumStoredBytes
+        )
         files.touch(url)
         return AudioSpeechRegionExtractionResult(
             speechRanges: ranges,
@@ -270,11 +280,13 @@ private nonisolated enum WaveformSpeechRegionDiskCache {
 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
+            _ = try files.writeCompressedPayload(
+                data,
+                to: url,
+                maximumExpandedByteCount: files.maximumStoredBytes
+            )
             files.prune(in: directory)
-        } catch {
-            try? FileManager.default.removeItem(at: url)
-        }
+        } catch {}
     }
 
     static func removeAll() {

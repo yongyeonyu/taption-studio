@@ -124,6 +124,31 @@ struct WaveformPeakPersistenceCapTests {
         #expect(restored?.waveform == original.waveform)
     }
 
+    @Test func diskCacheCompressesNewPayloadAndMigratesValidatedLegacyPayload() throws {
+        let key = uniqueKey("gzip_migration")
+        defer { removeCachedFile(for: key) }
+        let original = WaveformPeakResult(
+            waveform: peaks(2_000),
+            duration: 20
+        )
+
+        WaveformPeakDiskCache.store(original, for: key)
+        let url = try #require(WaveformPeakDiskCache.files.fileURL(for: key))
+        let compressed = try Data(contentsOf: url)
+        #expect(compressed.starts(with: [0x1f, 0x8b]))
+        let storedPayload = try #require(
+            try WaveformPeakDiskCache.files.payload(
+                for: key,
+                maximumExpandedByteCount: WaveformPeakDiskCache.files.maximumStoredBytes
+            )
+        )
+
+        try storedPayload.data.write(to: url, options: .atomic)
+        #expect(!(try Data(contentsOf: url)).starts(with: [0x1f, 0x8b]))
+        #expect(WaveformPeakDiskCache.load(for: key) == original)
+        #expect((try Data(contentsOf: url)).starts(with: [0x1f, 0x8b]))
+    }
+
     // MARK: - Refusal is loud
 
     @Test func diskCacheRefusesAndLogsPayloadsAboveTheCap() throws {

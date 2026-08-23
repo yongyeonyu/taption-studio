@@ -218,29 +218,16 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(correction.contains("return wasArmed"))
     }
 
-    /// A later Cut Analysis run must not require rerunning recognition. When
-    /// clips and captions already exist, the Cut tab owns a separate command
-    /// that invokes the same canonical alignment transaction.
-    @Test func cutTabExposesASeparatePostAnalysisSubtitleSnapCommand() throws {
+    /// Cut Analysis no longer exposes the redundant one-shot snap command.
+    /// The persisted auto-snap toggle remains the single owner-facing control.
+    @Test func cutTabDoesNotExposeSeparatePostAnalysisSubtitleSnapCommand() throws {
         let cutPopup = try sourceFile(
             "Taption/UI/Release/WaveformVADRunPopupView.swift"
         )
-        #expect(
-            cutPopup.contains(
-                "button.clip_analysis.subtitle_auto_snap_now"
-            )
-        )
-        #expect(cutPopup.contains("onRunSubtitleAutoSnap()"))
+        #expect(!cutPopup.contains("button.clip_analysis.subtitle_auto_snap_now"))
+        #expect(!cutPopup.contains("onRunSubtitleAutoSnap"))
         #expect(cutPopup.contains("settings.clipAnalysisEnabled"))
-        #expect(cutPopup.contains("canRunSubtitleAutoSnap"))
-
-        let content = try sourceFile("Taption/ContentView.swift")
-        #expect(content.contains("model.alignCurrentSubtitlesToCutsAndGaps()"))
-        #expect(
-            AppUILocalization(language: .korean).text(
-                AppUIStrings.cutAnalysisSubtitleAutoSnapRunTitle
-            ) == "자막 자동 스냅 실행"
-        )
+        #expect(cutPopup.contains("toggle.clip_analysis.subtitle_auto_snap"))
     }
 
     // MARK: - 5. Retired status window

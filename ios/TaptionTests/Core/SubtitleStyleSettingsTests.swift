@@ -186,6 +186,46 @@ struct SubtitleStyleSettingsTests {
         #expect(SubtitleBackgroundFitPreset.fit100.fraction == 1.0)
     }
 
+    @Test func integerControlDescriptorsOwnStyleAndPrefixRanges() {
+        #expect(SubtitleStyleSettings.fontSizeControl.range == 10...100)
+        #expect(SubtitleStyleSettings.lineSpacingControl.range == 0...50)
+        #expect(SubtitleStyleSettings.verticalOffsetControl.range == -720...720)
+        #expect(SubtitleStyleSettings.borderWidthControl.range == 0...20)
+        #expect(SubtitleStyleSettings.shadowOffsetControl.range == -20...20)
+        #expect(SubtitleStyleSettings.backgroundOpacityControl.step == 5)
+        #expect(SubtitleStyleSettings.backgroundCornerRadiusControl.range == 0...80)
+        #expect(SubtitleStyleSettings.backgroundMarginControl.step == 2)
+        #expect(SubtitleStyleSettings.backgroundSizeControl.step == 10)
+        #expect(SubtitleStyleSettings.backgroundFitControl.range == 50...100)
+        #expect(
+            SubtitlePrefixStyle.supportedBorderWidthRange
+                == SubtitleStyleSettings.borderWidthControl.range
+        )
+        #expect(
+            SubtitlePrefixStyle.supportedBackgroundMarginRange
+                == SubtitleStyleSettings.backgroundMarginControl.range
+        )
+        #expect(SubtitleStyleSettings.verticalOffsetControl.clamped(-8) == -10)
+        #expect(SubtitleStyleSettings.backgroundOpacityControl.clamped(66) == 65)
+        #expect(SubtitleStyleSettings.backgroundMarginControl.clamped(11) == 12)
+        #expect(SubtitleStyleSettings.backgroundSizeControl.clamped(315) == 320)
+    }
+
+    @Test func importedPostScriptFaceStaysExactAcrossPreviewAndExportResolution() {
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "CreatorDisplay-Regular",
+                isBold: false
+            ) == "CreatorDisplay-Regular"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "CreatorDisplay-Regular",
+                isBold: true
+            ) == "CreatorDisplay-Regular"
+        )
+    }
+
     @Test func subtitleStyleColorRecommendationsMatchPickerContracts() {
         #expect(SubtitleStylePopupView.textColorRecommendations.count == 10)
         #expect(SubtitleStylePopupView.effectColorRecommendations.count == 10)

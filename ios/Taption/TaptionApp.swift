@@ -16,6 +16,30 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
+        let deferredE5RTPurgeRequested = TaptionManagedCacheWorkspace.isE5RTPurgeDeferred()
+        if deferredE5RTPurgeRequested {
+            do {
+                let removed = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded()
+                AutomationLogger.shared.log(
+                    "e5rt_cache_cold_launch_purge_completed",
+                    fields: [
+                        "removed_logical_byte_count": .int(Int(removed.byteCount)),
+                        "removed_allocated_byte_count": .int(Int(removed.allocatedByteCount)),
+                        "removed_file_count": .int(removed.fileCount),
+                        "status": .string("ok")
+                    ]
+                )
+            } catch {
+                AutomationLogger.shared.log(
+                    "e5rt_cache_cold_launch_purge_completed",
+                    fields: [
+                        "reason": .string(error.localizedDescription),
+                        "status": .string("deferred")
+                    ]
+                )
+            }
+        }
         // HARD RELEASE CONTRACT: admin mode was removed wholesale (owner
         // 2026-07-29) — there is no runtime override to reset here any more. The
         // internal/dev surface is keyed off the compile-time build channel alone.
@@ -42,7 +66,7 @@ struct TaptionApp: App {
         Task.detached(priority: .background) {
             let before = TaptionManagedCacheWorkspace.inventory()
             let resetCompleted = await TaptionManagedCacheWorkspace.reconcileIfIdle {
-                true
+                !TaptionManagedCacheTransactionCoordinator.hasActiveStorage
             }
             let evicted = TaptionManagedCacheWorkspace.enforceAggregateBudget()
             let after = TaptionManagedCacheWorkspace.inventory()

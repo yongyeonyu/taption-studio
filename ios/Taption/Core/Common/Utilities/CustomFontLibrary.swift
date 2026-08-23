@@ -133,6 +133,34 @@ struct CustomFontLibrarySnapshot: Codable, Equatable, Sendable {
     }
 }
 
+struct CustomFontLibraryRegistrationFailure: Equatable, Sendable {
+    let font: CustomFontAsset
+    let error: CustomFontLibraryStoreError
+}
+
+struct CustomFontLibraryRegistrationResult: Equatable, Sendable {
+    let snapshot: CustomFontLibrarySnapshot
+    let failures: [CustomFontLibraryRegistrationFailure]
+    let libraryError: CustomFontLibraryStoreError?
+
+    nonisolated init(
+        snapshot: CustomFontLibrarySnapshot,
+        failures: [CustomFontLibraryRegistrationFailure],
+        libraryError: CustomFontLibraryStoreError? = nil
+    ) {
+        self.snapshot = snapshot
+        self.failures = failures
+        self.libraryError = libraryError
+    }
+
+    nonisolated func failure(forFontName name: String) -> CustomFontLibraryStoreError? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return failures.first { failure in
+            failure.font.postScriptName == trimmed || failure.font.familyName == trimmed
+        }?.error
+    }
+}
+
 struct CustomFontLibraryStore: Sendable {
     nonisolated static let allowedFileExtensions: Set<String> = ["otf", "ttf"]
 
@@ -228,22 +256,45 @@ struct CustomFontLibraryStore: Sendable {
     }
 
     nonisolated func registerInstalledFonts() -> CustomFontLibrarySnapshot {
-        guard let snapshot = try? loadSnapshot() else {
-            return CustomFontLibrarySnapshot()
+        registerInstalledFontResult().snapshot
+    }
+
+    nonisolated func registerInstalledFontResult() -> CustomFontLibraryRegistrationResult {
+        let snapshot: CustomFontLibrarySnapshot
+        do {
+            snapshot = try loadSnapshot()
+        } catch {
+            return CustomFontLibraryRegistrationResult(
+                snapshot: CustomFontLibrarySnapshot(),
+                failures: [],
+                libraryError: .libraryLoadFailed(error.localizedDescription)
+            )
         }
-        let registeredFonts = snapshot.normalized.importedFonts.filter { font in
+        var registeredFonts: [CustomFontAsset] = []
+        var failures: [CustomFontLibraryRegistrationFailure] = []
+        for font in snapshot.normalized.importedFonts {
             do {
                 try registerFont(at: fileURL(for: font))
-                return true
+                registeredFonts.append(font)
+            } catch let error as CustomFontLibraryStoreError {
+                failures.append(CustomFontLibraryRegistrationFailure(font: font, error: error))
             } catch {
-                return false
+                failures.append(
+                    CustomFontLibraryRegistrationFailure(
+                        font: font,
+                        error: .registrationFailed(error.localizedDescription)
+                    )
+                )
             }
         }
-        let registeredSnapshot = CustomFontLibrarySnapshot(importedFonts: registeredFonts).normalized
-        if registeredSnapshot != snapshot.normalized {
-            try? saveSnapshot(registeredSnapshot)
-        }
-        return registeredSnapshot
+        // A launch-time registration failure can be transient (protected file,
+        // memory pressure, or a temporarily unavailable provider). Exclude the
+        // face from this process snapshot so renderers cannot silently claim it,
+        // but preserve both the manifest row and font bytes for a later retry.
+        return CustomFontLibraryRegistrationResult(
+            snapshot: CustomFontLibrarySnapshot(importedFonts: registeredFonts).normalized,
+            failures: failures
+        )
     }
 
     nonisolated func fileURL(for font: CustomFontAsset) -> URL {
@@ -297,47 +348,52 @@ struct CustomFontLibraryStore: Sendable {
 enum CustomFontLibraryCatalog {
     nonisolated static let sharedStore = CustomFontLibraryStore()
     nonisolated private static let cacheLock = NSLock()
-    nonisolated(unsafe) private static var cachedSnapshot: CustomFontLibrarySnapshot?
+    nonisolated(unsafe) private static var cachedResult: CustomFontLibraryRegistrationResult?
 
     nonisolated static func registeredSnapshot(forceReload: Bool = false) -> CustomFontLibrarySnapshot {
+        registeredResult(forceReload: forceReload).snapshot
+    }
+
+    nonisolated static func registrationFailure(forFontName name: String) -> CustomFontLibraryStoreError? {
+        registeredResult().failure(forFontName: name)
+    }
+
+    nonisolated static func libraryFailure() -> CustomFontLibraryStoreError? {
+        registeredResult().libraryError
+    }
+
+    private nonisolated static func registeredResult(
+        forceReload: Bool = false
+    ) -> CustomFontLibraryRegistrationResult {
         cacheLock.lock()
-        if !forceReload, let cachedSnapshot {
+        if !forceReload, let cachedResult {
             cacheLock.unlock()
-            return cachedSnapshot
+            return cachedResult
         }
         cacheLock.unlock()
 
-        let snapshot = sharedStore.registerInstalledFonts()
-        updateCachedSnapshot(snapshot)
-        return snapshot
+        let result = sharedStore.registerInstalledFontResult()
+        cacheLock.lock()
+        cachedResult = result
+        cacheLock.unlock()
+        return result
     }
 
     nonisolated static func updateCachedSnapshot(_ snapshot: CustomFontLibrarySnapshot) {
         cacheLock.lock()
-        cachedSnapshot = snapshot.normalized
+        cachedResult = CustomFontLibraryRegistrationResult(
+            snapshot: snapshot.normalized,
+            failures: []
+        )
         cacheLock.unlock()
     }
 }
 
-enum CustomFontLibraryStoreError: LocalizedError, Equatable {
+enum CustomFontLibraryStoreError: Error, Equatable, Sendable {
     case unsupportedFileType
     case invalidFontFile
     case missingFontName
     case registrationFailed(String?)
+    case libraryLoadFailed(String?)
 
-    var errorDescription: String? {
-        switch self {
-        case .unsupportedFileType:
-            return "Choose a .ttf or .otf font file."
-        case .invalidFontFile:
-            return "The selected file is not a valid font."
-        case .missingFontName:
-            return "The selected font has no usable name."
-        case .registrationFailed(let reason):
-            if let reason, !reason.isEmpty {
-                return "The selected font could not be registered: \(reason)"
-            }
-            return "The selected font could not be registered."
-        }
-    }
 }

@@ -49,6 +49,7 @@ extension SubtitleFrameTrackGestureManager {
         if !isContinuingSameBoundaryDrag {
             lastPublishedLiveVisualKind = .none
             lastPublishedLiveSelectedSegmentID = nil
+            lastPublishedLiveMovingSegmentID = nil
             lastPublishedLiveMergePreviewSegmentIDs = []
             lastPublishedSourceGhostFrameRanges = [:]
             lastPublishedOverwriteBoundaryFrames = []
@@ -783,6 +784,7 @@ extension SubtitleFrameTrackGestureManager {
                 sourceGhostFrameRanges: sourceGhostFrameRanges,
                 overwriteBoundaryFrames: overwriteBoundaryFrames,
                 selectedSegmentID: proposal.draggedSegmentID,
+                movingSegmentID: proposal.draggedSegmentID,
                 mergePreviewSegmentIDs: Set(
                     proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
                 ),
@@ -910,6 +912,7 @@ extension SubtitleFrameTrackGestureManager {
         activeOverwriteSweepResolution = nil
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         lastPublishedSourceGhostFrameRanges = [:]
         lastPublishedOverwriteBoundaryFrames = []

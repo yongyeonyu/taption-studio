@@ -85,7 +85,7 @@ struct HelpScreenshotForceStateTests {
             SubtitleStylePopupView.forcedInitialStyleTab(
                 environment: ["AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "effect"],
                 channelEligible: true
-            ) == .effect
+            ) == .text
         )
         #expect(
             SubtitleStylePopupView.forcedInitialStyleTab(

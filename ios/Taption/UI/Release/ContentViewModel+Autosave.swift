@@ -228,38 +228,59 @@ extension ContentViewModel {
             videoCanvasDisplaySettings: videoCanvasDisplaySettings
         )
 
-        do {
-            let fileSet = try subtitleAutosaveBackupStore.writeBackup(
-                for: context,
-                metadata: metadata,
-                srtContent: srtExportDocument.content,
-                env: env
-            )
-            logAutomation(
-                "subtitle_autosave_backup_saved",
-                fields: [
-                    "reason": .string(reason),
-                    "source_display_name": .string(metadata.sourceDisplayName),
-                    "subtitle_count": .int(metadata.subtitleCount),
-                    "changed_segment_count": .int(metadata.changedSegmentCount),
-                    "nle_clip_count": .int(nleTimelineClips.count),
-                    "selected_nle_clip_id": .string(selectedNLEClipID ?? ""),
-                    "cut_boundary_count": .int(env.cutBoundaries.count),
-                    "backup_filename": .string(fileSet.srtURL.lastPathComponent),
-                    "metadata_filename": .string(fileSet.metadataURL.lastPathComponent),
-                    "status": .string("ok")
-                ]
-            )
-            recentProjects = recentProjectStore.updateTemporarySave(
-                for: context,
-                savedAt: metadata.savedAt
-            )
-            recordRecentMediaSessionIfPossible(
-                reason: "autosave_\(reason)",
-                lastTemporarySaveAt: metadata.savedAt
-            )
-        } catch {
-            logAutomation(
+        let srtContent = srtExportDocument.content
+        let store = subtitleAutosaveBackupStore
+        let previousWriteTask = subtitleAutosaveBackupWriteTask
+        subtitleAutosaveBackupWriteTask = Task { @MainActor [weak self] in
+            await previousWriteTask?.value
+            let result = await Task.detached(priority: .utility) { () -> (SubtitleAutosaveBackupFileSet?, String?) in
+                do {
+                    return (
+                        try store.writeBackup(
+                            for: context,
+                            metadata: metadata,
+                            srtContent: srtContent,
+                            env: env
+                        ),
+                        nil
+                    )
+                } catch {
+                    return (nil, error.localizedDescription)
+                }
+            }.value
+            guard let self else { return }
+
+            if let fileSet = result.0 {
+                self.logAutomation(
+                    "subtitle_autosave_backup_saved",
+                    fields: [
+                        "reason": .string(reason),
+                        "source_display_name": .string(metadata.sourceDisplayName),
+                        "subtitle_count": .int(metadata.subtitleCount),
+                        "changed_segment_count": .int(metadata.changedSegmentCount),
+                        "nle_clip_count": .int(env.nleTimelineClips.count),
+                        "selected_nle_clip_id": .string(env.selectedNLEClipID ?? ""),
+                        "cut_boundary_count": .int(env.cutBoundaries.count),
+                        "backup_filename": .string(fileSet.srtURL.lastPathComponent),
+                        "metadata_filename": .string(fileSet.metadataURL.lastPathComponent),
+                        "status": .string("ok")
+                    ]
+                )
+                self.recentProjects = self.recentProjectStore.updateTemporarySave(
+                    for: context,
+                    savedAt: metadata.savedAt
+                )
+                if self.subtitleAutosaveContext == context {
+                    self.recordRecentMediaSessionIfPossible(
+                        reason: "autosave_\(reason)",
+                        lastTemporarySaveAt: metadata.savedAt
+                    )
+                }
+                return
+            }
+
+            let failure = result.1 ?? CocoaError(.fileWriteUnknown).localizedDescription
+            self.logAutomation(
                 "subtitle_autosave_backup_failed",
                 fields: [
                     "reason": .string(reason),
@@ -267,10 +288,12 @@ extension ContentViewModel {
                     "subtitle_count": .int(metadata.subtitleCount),
                     "changed_segment_count": .int(metadata.changedSegmentCount),
                     "status": .string("error"),
-                    "failure": .string(error.localizedDescription)
+                    "failure": .string(failure)
                 ]
             )
-            statusMessage = AppUIStrings.autosaveBackupFailed(error.localizedDescription)
+            if self.subtitleAutosaveContext == context {
+                self.statusMessage = AppUIStrings.autosaveBackupFailed(failure)
+            }
         }
     }
 
@@ -278,30 +301,44 @@ extension ContentViewModel {
         subtitleAutosaveTask?.cancel()
         subtitleAutosaveTask = nil
 
-        do {
-            let context = subtitleAutosaveContext
-            let removed = try subtitleAutosaveBackupStore.removeBackup(for: context)
-            guard removed else { return }
-            recentProjects = recentProjectStore.updateTemporarySave(
-                for: context,
-                savedAt: nil
-            )
-            logAutomation(
-                "subtitle_autosave_backup_removed",
-                fields: [
-                    "reason": .string(reason.rawValue),
-                    "source_display_name": .string(subtitleAutosaveSourceDisplayName),
-                    "status": .string("ok")
-                ]
-            )
-        } catch {
-            logAutomation(
+        let context = subtitleAutosaveContext
+        let sourceDisplayName = subtitleAutosaveSourceDisplayName
+        let store = subtitleAutosaveBackupStore
+        let previousWriteTask = subtitleAutosaveBackupWriteTask
+        subtitleAutosaveBackupWriteTask = Task { @MainActor [weak self] in
+            await previousWriteTask?.value
+            let result = await Task.detached(priority: .utility) { () -> (Bool?, String?) in
+                do {
+                    return (try store.removeBackup(for: context), nil)
+                } catch {
+                    return (nil, error.localizedDescription)
+                }
+            }.value
+            guard let self else { return }
+
+            if result.0 == true {
+                self.recentProjects = self.recentProjectStore.updateTemporarySave(
+                    for: context,
+                    savedAt: nil
+                )
+                self.logAutomation(
+                    "subtitle_autosave_backup_removed",
+                    fields: [
+                        "reason": .string(reason.rawValue),
+                        "source_display_name": .string(sourceDisplayName),
+                        "status": .string("ok")
+                    ]
+                )
+                return
+            }
+            guard let failure = result.1 else { return }
+            self.logAutomation(
                 "subtitle_autosave_backup_remove_failed",
                 fields: [
                     "reason": .string(reason.rawValue),
-                    "source_display_name": .string(subtitleAutosaveSourceDisplayName),
+                    "source_display_name": .string(sourceDisplayName),
                     "status": .string("error"),
-                    "failure": .string(error.localizedDescription)
+                    "failure": .string(failure)
                 ]
             )
         }

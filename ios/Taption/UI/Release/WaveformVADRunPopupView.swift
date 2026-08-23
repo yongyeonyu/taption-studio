@@ -35,7 +35,6 @@ struct WaveformVADRunPopupView: View {
     let hasExistingClipSplits: Bool
     let precisionStep: Int
     let subtitleAutoSnapEnabled: Bool
-    let canRunSubtitleAutoSnap: Bool
     let clipAnalysisProgress: Double?
     let clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail?
     let canStartSpeakerRecognition: Bool
@@ -67,7 +66,6 @@ struct WaveformVADRunPopupView: View {
     let onStopRun: () -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeSubtitleAutoSnap: (Bool) -> Void
-    let onRunSubtitleAutoSnap: () -> Void
     let onStartClipAnalysis: () -> Void
     let onStartSpeakerRecognition: () -> Void
     let onSetVADEnabled: (Bool) -> Void
@@ -106,7 +104,6 @@ struct WaveformVADRunPopupView: View {
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
         subtitleAutoSnapEnabled: Bool = true,
-        canRunSubtitleAutoSnap: Bool = false,
         clipAnalysisProgress: Double? = nil,
         clipAnalysisProgressDetail: VideoClipAnalysisProgressDetail? = nil,
         canStartSpeakerRecognition: Bool = false,
@@ -127,7 +124,6 @@ struct WaveformVADRunPopupView: View {
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
-        onRunSubtitleAutoSnap: @escaping () -> Void = {},
         onStartClipAnalysis: @escaping () -> Void = {},
         onStartSpeakerRecognition: @escaping () -> Void = {},
         onSetVADEnabled: @escaping (Bool) -> Void = { _ in },
@@ -145,7 +141,6 @@ struct WaveformVADRunPopupView: View {
         self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
-        self.canRunSubtitleAutoSnap = canRunSubtitleAutoSnap
         self.clipAnalysisProgress = clipAnalysisProgress
         self.clipAnalysisProgressDetail = clipAnalysisProgressDetail
         self.canStartSpeakerRecognition = canStartSpeakerRecognition
@@ -162,7 +157,6 @@ struct WaveformVADRunPopupView: View {
         self.onStopRun = onStopRun
         self.onChangePrecision = onChangePrecision
         self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
-        self.onRunSubtitleAutoSnap = onRunSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onStartSpeakerRecognition = onStartSpeakerRecognition
         self.onSetVADEnabled = onSetVADEnabled
@@ -1077,21 +1071,6 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             footerButton(
-                title: uiText(AppUIStrings.cutAnalysisSubtitleAutoSnapRunTitle),
-                accessibilityID: "button.clip_analysis.subtitle_auto_snap_now",
-                isProminent: false,
-                isEnabled: settings.clipAnalysisEnabled
-                    && canRunSubtitleAutoSnap
-                    && !isLoading
-                    && !isAnalyzing
-            ) {
-                guard settings.clipAnalysisEnabled,
-                      canRunSubtitleAutoSnap,
-                      !isLoading,
-                      !isAnalyzing else { return }
-                onRunSubtitleAutoSnap()
-            }
-            footerButton(
                 title: isAnalyzing ? uiText(AppUIStrings.cutAnalysisAnalyzingTitle) : uiText(AppUIStrings.cutAnalysisStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.clip_analysis",
                 isProminent: true,
@@ -1158,6 +1137,8 @@ struct WaveformVADRunPopupView: View {
             }
             .disabled(!isSpeakerRecognitionEnabled)
             .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
+
+            speakerLearningResetRow
         }
     }
 
@@ -1354,8 +1335,8 @@ struct WaveformVADRunPopupView: View {
         refreshSpeakerEngineInstallStates()
     }
 
-    /// 화자 학습, with its forget button. A remembered voice is only ever
-    /// produced by a recognition run, so it stays disabled while 화자 인식 is off.
+    /// A remembered voice is only ever produced by a recognition run, so the
+    /// learning switch stays disabled while 화자 인식 is off.
     private var speakerLearningSettingRow: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
@@ -1388,14 +1369,6 @@ struct WaveformVADRunPopupView: View {
             .accessibilityHint(uiText(AppUIStrings.settingsSpeakerLearningDetail))
             .accessibilityValue(isSpeakerLearningEnabled ? "on" : "off")
             .accessibilityIdentifier("toggle.settings.speaker_learning_enabled")
-
-            footerButton(
-                title: uiText(AppUIStrings.settingsSpeakerLearningResetTitle),
-                accessibilityID: "button.settings.speaker_learning.reset",
-                isProminent: false,
-                isEnabled: true,
-                action: onForgetLearnedSpeakerVoices
-            )
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
@@ -1412,6 +1385,36 @@ struct WaveformVADRunPopupView: View {
             )
             .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
+    }
+
+    private var speakerLearningResetRow: some View {
+        Button(action: onForgetLearnedSpeakerVoices) {
+            Text(uiText(AppUIStrings.settingsSpeakerLearningResetTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+        }
+        .buttonStyle(.plain)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .accessibilityIdentifier("button.settings.speaker_learning.reset")
     }
 
     // MARK: - Shared controls

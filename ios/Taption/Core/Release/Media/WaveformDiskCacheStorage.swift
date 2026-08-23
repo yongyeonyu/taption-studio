@@ -9,6 +9,12 @@ nonisolated struct WaveformDiskCachePruneResult: Equatable, Sendable {
     var failedOperationCount = 0
 }
 
+nonisolated struct WaveformDiskCachePayload: Sendable {
+    let data: Data
+    let storedByteCount: Int
+    let wasLegacyUncompressed: Bool
+}
+
 /// The on-disk layout every waveform-family cache shares:
 /// `Caches/<folderName>/<sha256(key)>.<fileExtension>`, pruned newest-first to
 /// `maximumStoredFiles` entries and `maximumStoredBytes` total. Each cache
@@ -30,6 +36,74 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         directoryURL?
             .appendingPathComponent(Self.hashedFilename(for: key))
             .appendingPathExtension(fileExtension)
+    }
+
+    /// Reads one cache entry with a decoded-size bound. Existing raw payloads
+    /// remain readable until their owner validates them; the owner then calls
+    /// `migrateLegacyPayloadIfNeeded` so a corrupt or semantically stale file
+    /// is never promoted merely because it can be compressed.
+    func payload(
+        for key: String,
+        maximumExpandedByteCount: Int
+    ) throws -> WaveformDiskCachePayload? {
+        guard let url = fileURL(for: key) else { return nil }
+        let stored = try Data(contentsOf: url, options: .mappedIfSafe)
+        let isGzip = stored.count >= 2
+            && stored[stored.startIndex] == 0x1f
+            && stored[stored.startIndex + 1] == 0x8b
+        if isGzip {
+            guard stored.count <= maximumStoredBytes,
+                  let decoded = TaptionGzip.decompressed(
+                      stored,
+                      maximumOutputByteCount: maximumExpandedByteCount
+                  ) else {
+                throw TaptionGzip.StreamError.invalidArchive
+            }
+            return WaveformDiskCachePayload(
+                data: decoded,
+                storedByteCount: stored.count,
+                wasLegacyUncompressed: false
+            )
+        }
+        guard stored.count <= maximumExpandedByteCount else {
+            throw TaptionGzip.StreamError.sizeLimitExceeded
+        }
+        return WaveformDiskCachePayload(
+            data: stored,
+            storedByteCount: stored.count,
+            wasLegacyUncompressed: true
+        )
+    }
+
+    @discardableResult
+    func writeCompressedPayload(
+        _ data: Data,
+        to url: URL,
+        maximumExpandedByteCount: Int
+    ) throws -> Int {
+        guard data.count <= maximumExpandedByteCount else {
+            throw TaptionGzip.StreamError.sizeLimitExceeded
+        }
+        _ = try TaptionGzip.writeCompressedAtomically(
+            data,
+            to: url,
+            maximumInputByteCount: Int64(maximumExpandedByteCount)
+        )
+        return try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    }
+
+    func migrateLegacyPayloadIfNeeded(
+        _ payload: WaveformDiskCachePayload,
+        for key: String,
+        maximumExpandedByteCount: Int
+    ) {
+        guard payload.wasLegacyUncompressed,
+              let url = fileURL(for: key) else { return }
+        _ = try? writeCompressedPayload(
+            payload.data,
+            to: url,
+            maximumExpandedByteCount: maximumExpandedByteCount
+        )
     }
 
     /// Marks an entry as most recently used. `prune(in:)` orders by

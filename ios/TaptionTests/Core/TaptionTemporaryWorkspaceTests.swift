@@ -92,6 +92,51 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!FileManager.default.fileExists(atPath: logPackageDirectory.path))
     }
 
+    @Test func automaticAndExplicitCleanupPreserveLeasedVoiceRecording() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+        let voiceDirectory = TaptionTemporaryWorkspace.voiceDirectory(
+            baseDirectoryURL: baseDirectory
+        )
+        try TaptionTemporaryWorkspace.ensureDirectory(voiceDirectory)
+        let active = voiceDirectory.appendingPathComponent("active.m4a")
+        let idle = voiceDirectory.appendingPathComponent("idle.m4a")
+        try Data(repeating: 1, count: 13).write(to: active)
+        try Data(repeating: 2, count: 17).write(to: idle)
+
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        defer {
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+        }
+        #expect(TaptionManagedCacheTransactionCoordinator.hasActiveStorage)
+
+        let automatic = try TaptionTemporaryWorkspace.clearRecreatableArtifacts(
+            baseDirectoryURL: baseDirectory
+        )
+        #expect(automatic.fileCount == 1)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        #expect(!FileManager.default.fileExists(atPath: idle.path))
+
+        TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+        #expect(TaptionManagedCacheTransactionCoordinator.isActiveStorage(active))
+        let explicit = try TaptionTemporaryWorkspace.clear(
+            baseDirectoryURL: baseDirectory
+        )
+        #expect(explicit.fileCount == 0)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+
+        TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+        #expect(!TaptionManagedCacheTransactionCoordinator.isActiveStorage(active))
+        let released = try TaptionTemporaryWorkspace.clear(
+            baseDirectoryURL: baseDirectory
+        )
+        #expect(released.fileCount == 1)
+        #expect(!FileManager.default.fileExists(atPath: active.path))
+    }
+
     @Test func staleEntriesPolicySelectsOnlyEntriesOlderThanMaxAge() {
         let now = Date(timeIntervalSince1970: 100_000)
         let entries = [
@@ -163,11 +208,13 @@ struct TaptionTemporaryWorkspaceTests {
         try Data(repeating: 5, count: 31).write(to: encoded.appendingPathComponent("source_enc.mp4"))
         try Data(repeating: 6, count: 37).write(to: proxy.appendingPathComponent("source_proxy.mp4"))
 
-        #expect(TaptionManagedCacheWorkspace.usage(
+        let usageBeforeClear = TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents,
             temporaryDirectoryURL: temporary
-        ).byteCount == 148)
+        )
+        #expect(usageBeforeClear.byteCount == 148)
+        #expect(usageBeforeClear.reclaimableByteCount == usageBeforeClear.allocatedByteCount)
         let betaOnly = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: false,
             cachesDirectoryURL: caches,
@@ -178,19 +225,80 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!FileManager.default.fileExists(atPath: encoded.path))
         #expect(!FileManager.default.fileExists(atPath: proxy.path))
         #expect(FileManager.default.fileExists(atPath: e5rt.path))
+        let usageAfterFirstClear = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        )
+        #expect(betaOnly.byteCount + usageAfterFirstClear.byteCount == usageBeforeClear.byteCount)
+        #expect(betaOnly.fileCount + usageAfterFirstClear.fileCount == usageBeforeClear.fileCount)
+        #expect(
+            betaOnly.allocatedByteCount + usageAfterFirstClear.allocatedByteCount
+                == usageBeforeClear.allocatedByteCount
+        )
+        #expect(
+            betaOnly.reclaimableByteCount + usageAfterFirstClear.reclaimableByteCount
+                == usageBeforeClear.reclaimableByteCount
+        )
         let remaining = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: true,
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents,
             temporaryDirectoryURL: temporary
         )
-        #expect(remaining == .empty)
-        #expect(FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(remaining.byteCount == 17)
+        #expect(remaining.fileCount == 1)
+        #expect(!FileManager.default.fileExists(atPath: e5rt.path))
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents,
             temporaryDirectoryURL: temporary
-        ).byteCount == 17)
+        ) == .empty)
+    }
+
+    @Test func deferredE5RTPurgeRunsBeforeTheNextRuntimeLoad() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 4, count: 29).write(
+            to: e5rt.appendingPathComponent("compiled.bin")
+        )
+
+        let activeRuntimeUsage = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: caches.appendingPathComponent("Documents"),
+            temporaryDirectoryURL: caches.appendingPathComponent("tmp"),
+            includesE5RTInReclaimableByteCount: false
+        )
+        #expect(activeRuntimeUsage.byteCount == 29)
+        #expect(activeRuntimeUsage.allocatedByteCount > 0)
+        #expect(activeRuntimeUsage.reclaimableByteCount == 0)
+
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(
+            cachesDirectoryURL: caches
+        )
+        let deferredUsage = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: caches.appendingPathComponent("Documents"),
+            temporaryDirectoryURL: caches.appendingPathComponent("tmp")
+        )
+        #expect(deferredUsage.byteCount == 29)
+        #expect(deferredUsage.e5rtPurgeDeferred)
+
+        let removed = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded(
+            cachesDirectoryURL: caches
+        )
+
+        #expect(removed.byteCount == 29)
+        #expect(removed.fileCount == 1)
+        #expect(!FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(!TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(
+            cachesDirectoryURL: caches
+        ))
     }
 
     @Test func managedCacheClearRemovesOnlyStaleCoverageProfileDirectories() throws {
@@ -249,7 +357,8 @@ struct TaptionTemporaryWorkspaceTests {
             now: now
         )
 
-        #expect(removed == TaptionTemporaryWorkspaceUsage(byteCount: 13, fileCount: 1))
+        #expect(removed.byteCount == 13)
+        #expect(removed.fileCount == 1)
         #expect(!FileManager.default.fileExists(atPath: staleDirectory.path))
         #expect(FileManager.default.fileExists(atPath: freshDirectory.path))
         #expect(FileManager.default.fileExists(atPath: mixedDirectory.path))
@@ -432,18 +541,6 @@ struct TaptionTemporaryWorkspaceTests {
         ))
     }
 
-    @Test func compressionPolicyDoesNotNestNativeContainersOrGzipLogs() {
-        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
-            URL(fileURLWithPath: "/tmp/payload.json")
-        ) == .gzip)
-        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
-            URL(fileURLWithPath: "/tmp/video.mp4")
-        ) == .alreadyCompressed)
-        #expect(TaptionTemporaryArtifactCompressionPolicy.forURL(
-            URL(fileURLWithPath: "/tmp/diagnostics.jsonl.gz")
-        ) == .alreadyCompressed)
-    }
-
     @Test func inventoryReportsLogicalAndAllocatedBytesAndSkipsActiveFile() throws {
         let caches = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -469,45 +566,115 @@ struct TaptionTemporaryWorkspaceTests {
     }
 
     @Test func legacyResetIsOneTimeAndPreservesCanonicalFiles() throws {
-        let caches = FileManager.default.temporaryDirectory
+        let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: caches) }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
         let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
             cachesDirectoryURL: caches
         )
         let canonical = caches.appendingPathComponent("canonical.taptionproj")
+        let autosave = TaptionManagedCacheWorkspace.autosaveBackupDirectory(
+            cachesDirectoryURL: caches
+        ).appendingPathComponent("recoverable.autosave")
         try FileManager.default.createDirectory(at: encoded, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: autosave.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try Data(repeating: 1, count: 9).write(to: encoded.appendingPathComponent("old.bin"))
         try Data(repeating: 2, count: 11).write(to: canonical)
+        try Data(repeating: 3, count: 13).write(to: autosave)
+        let scratch = TaptionTemporaryWorkspace.rootDirectory(
+            baseDirectoryURL: temporary
+        ).appendingPathComponent("legacy.tmp")
+        try FileManager.default.createDirectory(
+            at: scratch.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data(repeating: 4, count: 17).write(to: scratch)
 
         #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
-            cachesDirectoryURL: caches
+            cachesDirectoryURL: caches,
+            temporaryDirectoryURL: temporary
         ))
-        #expect(!FileManager.default.fileExists(atPath: encoded.path))
+        #expect(FileManager.default.fileExists(atPath: encoded.path))
         #expect(FileManager.default.fileExists(atPath: canonical.path))
+        #expect(FileManager.default.fileExists(atPath: autosave.path))
+        #expect(!FileManager.default.fileExists(atPath: scratch.path))
         #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
-            cachesDirectoryURL: caches
+            cachesDirectoryURL: caches,
+            temporaryDirectoryURL: temporary
         ))
     }
 
-    @Test func activeLegacyResetDefersMarkerUntilTheNextIdlePass() throws {
-        let caches = FileManager.default.temporaryDirectory
+    @Test func explicitClearReportsButPreservesRecoverableAutosave() throws {
+        let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: caches) }
-        let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
+        let autosave = TaptionManagedCacheWorkspace.autosaveBackupDirectory(
             cachesDirectoryURL: caches
+        ).appendingPathComponent("recoverable.autosave")
+        try FileManager.default.createDirectory(
+            at: autosave.deletingLastPathComponent(),
+            withIntermediateDirectories: true
         )
-        let active = encoded.appendingPathComponent("active.bin")
-        try FileManager.default.createDirectory(at: encoded, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 19).write(to: autosave)
+
+        let autosaveInventory = try #require(
+            TaptionManagedCacheWorkspace.inventory(
+                cachesDirectoryURL: caches,
+                documentsDirectoryURL: documents,
+                temporaryDirectoryURL: temporary
+            ).first { $0.owner == .autosave }
+        )
+        #expect(autosaveInventory.logicalByteCount == 19)
+        #expect(autosaveInventory.reclaimableByteCount == 0)
+
+        let removed = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: true,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        )
+
+        #expect(removed == .empty)
+        #expect(FileManager.default.fileExists(atPath: autosave.path))
+        let remaining = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary
+        )
+        #expect(remaining.byteCount == 19)
+        #expect(remaining.reclaimableByteCount == 0)
+    }
+
+    @Test func activeLegacyResetDefersMarkerUntilTheNextIdlePass() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
+        let workspace = TaptionTemporaryWorkspace.rootDirectory(
+            baseDirectoryURL: temporary
+        )
+        let active = workspace.appendingPathComponent("active.bin")
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 3).write(to: active)
         TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
         #expect(!(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
-            cachesDirectoryURL: caches
+            cachesDirectoryURL: caches,
+            temporaryDirectoryURL: temporary
         )))
         #expect(FileManager.default.fileExists(atPath: active.path))
         TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
         #expect(try TaptionManagedCacheWorkspace.resetLegacyStorageIfNeeded(
-            cachesDirectoryURL: caches
+            cachesDirectoryURL: caches,
+            temporaryDirectoryURL: temporary
         ))
         #expect(!FileManager.default.fileExists(atPath: active.path))
     }
@@ -542,5 +709,72 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(removed.byteCount == 13)
         #expect(!FileManager.default.fileExists(atPath: oldest.path))
         #expect(FileManager.default.fileExists(atPath: newest.path))
+    }
+
+    @Test func generationStateRetainsClearVerdictAcrossManyRoots() {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let clearedRoot = base.appendingPathComponent("cleared", isDirectory: true)
+        let staleToken = TaptionManagedCacheTransactionCoordinator
+            .beginEncodedMediaStore(root: clearedRoot)
+        TaptionManagedCacheTransactionCoordinator.clearEncodedMediaRoot(
+            root: clearedRoot
+        ) {}
+
+        for index in 0..<80 {
+            _ = TaptionManagedCacheTransactionCoordinator.beginEncodedMediaStore(
+                root: base.appendingPathComponent("root-\(index)", isDirectory: true)
+            )
+        }
+
+        let stalePublication = TaptionManagedCacheTransactionCoordinator
+            .publishEncodedMedia(root: clearedRoot, generation: staleToken) { true }
+        #expect(stalePublication == nil)
+    }
+
+    @Test func aggregateBudgetWaitsForManagedPublishTransaction() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let token = TaptionManagedCacheTransactionCoordinator
+            .beginEncodedMediaStore(root: root)
+        let publishEntered = DispatchSemaphore(value: 0)
+        let releasePublish = DispatchSemaphore(value: 0)
+        let publishFinished = DispatchSemaphore(value: 0)
+        let budgetStarted = DispatchSemaphore(value: 0)
+        let budgetFinished = DispatchSemaphore(value: 0)
+        let queue = DispatchQueue(
+            label: "TaptionTemporaryWorkspaceTests.aggregate-budget",
+            attributes: .concurrent
+        )
+
+        queue.async {
+            _ = TaptionManagedCacheTransactionCoordinator.publishEncodedMedia(
+                root: root,
+                generation: token
+            ) {
+                publishEntered.signal()
+                _ = releasePublish.wait(timeout: .now() + 2)
+            }
+            publishFinished.signal()
+        }
+        #expect(publishEntered.wait(timeout: .now() + 1) == .success)
+
+        queue.async {
+            budgetStarted.signal()
+            _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
+                cachesDirectoryURL: caches,
+                maximumByteCount: 0
+            )
+            budgetFinished.signal()
+        }
+        #expect(budgetStarted.wait(timeout: .now() + 1) == .success)
+        #expect(budgetFinished.wait(timeout: .now() + 0.05) == .timedOut)
+        releasePublish.signal()
+        #expect(publishFinished.wait(timeout: .now() + 1) == .success)
+        #expect(budgetFinished.wait(timeout: .now() + 1) == .success)
     }
 }

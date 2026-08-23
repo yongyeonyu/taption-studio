@@ -857,8 +857,8 @@ struct PlayheadInteractiveSliceOverlay: View {
             shuttleRate: knobModeStore.renderedShuttleRate,
             preciseScrubRate: knobModeStore.renderedPreciseScrubRate
         )
-        let searchModeAccent = editorInterfaceSettings.palette
-            .playbackSearchModeAccent(knobModeStore.playbackSearchMode)
+        let frontKnobAccent = editorInterfaceSettings.palette.playheadFrontKnobAccent
+        let rearKnobAccent = editorInterfaceSettings.palette.playheadRearKnobAccent
         let guideStyle = currentGuideStyle
         let guideColor = currentGuideColor
 
@@ -906,7 +906,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 ),
                 style: .continuous
             )
-                .fill(searchModeAccent)
+                .fill(frontKnobAccent)
                 .frame(width: gripSize.width, height: gripSize.height)
                 .overlay(
                     RoundedRectangle(
@@ -970,7 +970,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                     ) * knobDiameter / max(1, PlayheadKnobShapePolicy.restingDiameter),
                     style: .continuous
                 )
-                    .fill(searchModeAccent)
+                    .fill(rearKnobAccent)
                     .frame(width: greenBeanSize.width, height: greenBeanSize.height)
                     .overlay(
                         RoundedRectangle(
@@ -981,7 +981,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                         )
                             .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                     )
-                    .shadow(color: searchModeAccent.opacity(0.5), radius: 6, y: 1)
+                    .shadow(color: rearKnobAccent.opacity(0.5), radius: 6, y: 1)
                     .position(x: xPosition, y: restingSelectionBeanCenterY)
                     .allowsHitTesting(false)
                     .opacity(0.92)

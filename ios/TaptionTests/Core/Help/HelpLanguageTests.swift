@@ -94,6 +94,13 @@ struct HelpLanguageTests {
             sourceTopics: sourceTopics,
             rootDirectory: rootDirectory
         )
+        let cacheURL = HelpTranslationCache.cacheURL(
+            for: .japanese,
+            sourceTopics: sourceTopics,
+            rootDirectory: rootDirectory
+        )
+        let compressed = try Data(contentsOf: cacheURL)
+        #expect(compressed.starts(with: [0x1f, 0x8b]))
 
         #expect(
             HelpTranslationCache.cachedTopics(
@@ -111,6 +118,22 @@ struct HelpLanguageTests {
                 ).path
             )
         )
+
+        let legacyPayload = try #require(
+            TaptionGzip.decompressed(
+                compressed,
+                maximumOutputByteCount: 16 * 1_024 * 1_024
+            )
+        )
+        try legacyPayload.write(to: cacheURL, options: .atomic)
+        #expect(
+            HelpTranslationCache.cachedTopics(
+                for: .japanese,
+                sourceTopics: sourceTopics,
+                rootDirectory: rootDirectory
+            ) == translatedTopics
+        )
+        #expect((try Data(contentsOf: cacheURL)).starts(with: [0x1f, 0x8b]))
     }
 
     @Test func helpTranslationCacheInvalidatesWhenSourceTextChanges() throws {

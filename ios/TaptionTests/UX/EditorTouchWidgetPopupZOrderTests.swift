@@ -32,35 +32,42 @@ struct EditorTouchWidgetPopupZOrderTests {
         )
     }
 
-    /// The structural half of the fix: a SwiftUI overlay always paints above
-    /// the view it modifies, so the voice panel has to be a LATER overlay than
-    /// the badge — being a child of the trackpad stack with a higher zIndex
-    /// would not have worked. This pin fails if it is moved back inside.
-    @Test func voicePanelIsMountedAfterTheBadgeOverlay() throws {
+    /// Voice input is a direct trackpad mode. It must not mount a popup that
+    /// consumes the drag surface while recognition is active.
+    @Test func voiceModeDoesNotMountSpeechPanelOnTheTrackpad() throws {
         let source = try panelsSource()
-
-        let badgeMount = try #require(
-            source.range(of: "ContextHelpBadgeOverlay(surface: .trackpad)"),
-            "The trackpad help badge moved — this z-order pin is now blind."
-        )
-        let voiceMount = try #require(
-            source.range(
-                of: "VoiceInputSpeechPanelView(",
-                range: badgeMount.upperBound..<source.endIndex
-            ),
-            "The voice panel is no longer mounted after the help badge."
-        )
-        #expect(voiceMount.lowerBound > badgeMount.upperBound)
-
-        // It is an overlay, and it names the shared lane.
-        let between = String(source[badgeMount.upperBound..<voiceMount.lowerBound])
-        #expect(between.contains(".overlay(alignment: navigationWidgetAlignment)"))
-        #expect(source.contains("EditorTouchWidgetPopupZOrder.voicePanel"))
-
-        // The badge keeps its own presentation-aware hit gating; nothing about
-        // it was weakened to make room.
+        #expect(!source.contains("VoiceInputSpeechPanelView("))
+        #expect(source.contains("mode: voiceSurfaceState.specialMode"))
+        #expect(source.contains("specialAreaRemainsEnabled"))
         #expect(source.contains(".allowsHitTesting(!isTouchWidgetPopupPresented)"))
         #expect(source.contains("ContextHelpBadgePolicy.edgeInset"))
+    }
+
+    @Test func directVoiceTapPresentsAndStartsRecognitionInTheSameCallback() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/EditorCanvasView+VoiceInput.swift"
+            ),
+            encoding: .utf8
+        )
+        let entry = try #require(source.range(of: "func beginDirectVoiceInputMode(targetSegmentID: UUID)"))
+        let present = try #require(
+            source.range(
+                of: "onPresentVoiceInputSpeechSession(targetSegmentID)",
+                range: entry.upperBound..<source.endIndex
+            )
+        )
+        let start = try #require(
+            source.range(
+                of: "onStartVoiceInputSpeechSession()",
+                range: present.upperBound..<source.endIndex
+            )
+        )
+        #expect(present.lowerBound < start.lowerBound)
     }
 
     private func panelsSource() throws -> String {

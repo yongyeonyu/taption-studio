@@ -386,6 +386,31 @@ struct VideoPreviewProxyCacheTests {
             plan: plan,
             cachesDirectoryURL: caches
         )
+        let entryDirectory = cached.deletingLastPathComponent()
+        let compressedMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json.gz"
+        )
+        let legacyMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json"
+        )
+        let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
+        let legacyMetadata = try #require(
+            TaptionGzip.decompressed(compressedMetadata)
+        )
+        #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
+        try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
+        try Data("corrupt-gzip".utf8).write(
+            to: compressedMetadataURL,
+            options: .atomic
+        )
+        #expect(VideoPreviewProxyCache.lookup(
+            sourceURL: source,
+            sourceDuration: 10,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == .hit(cached))
+        #expect(FileManager.default.fileExists(atPath: compressedMetadataURL.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
         #expect(cached.lastPathComponent == "source_proxy_960x540.mp4")
         #expect(VideoPreviewProxyCache.lookup(
             sourceURL: source,
@@ -594,6 +619,22 @@ struct VideoPreviewProxyCacheTests {
             plan: plan,
             cachesDirectoryURL: caches
         )
+        let entryDirectory = cached.deletingLastPathComponent()
+        let compressedMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json.gz"
+        )
+        let legacyMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json"
+        )
+        let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
+        let legacyMetadata = try #require(
+            TaptionGzip.decompressed(compressedMetadata)
+        )
+        try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
+        try Data("corrupt-gzip".utf8).write(
+            to: compressedMetadataURL,
+            options: .atomic
+        )
         #expect(NLESeekOptimizedPreviewCache.lookup(
             sourceKey: "ph:///source-a",
             sourceFPS: 60,
@@ -601,6 +642,8 @@ struct VideoPreviewProxyCacheTests {
             plan: plan,
             cachesDirectoryURL: caches
         ) == cached)
+        #expect(FileManager.default.fileExists(atPath: compressedMetadataURL.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
         #expect(NLESeekOptimizedPreviewCache.lookup(
             sourceKey: "ph:///source-a",
             sourceFPS: 60,
@@ -684,7 +727,7 @@ struct VideoPreviewProxyCacheTests {
         )
         let partialDirectory = partial.deletingLastPathComponent()
         try FileManager.default.removeItem(
-            at: partialDirectory.appendingPathComponent("metadata.json")
+            at: partialDirectory.appendingPathComponent("metadata.json.gz")
         )
         #expect(NLESeekOptimizedPreviewCache.lookupResult(
             sourceKey: "partial",
@@ -705,7 +748,7 @@ struct VideoPreviewProxyCacheTests {
         )
         let corruptDirectory = corrupt.deletingLastPathComponent()
         try Data("not-json".utf8).write(
-            to: corruptDirectory.appendingPathComponent("metadata.json")
+            to: corruptDirectory.appendingPathComponent("metadata.json.gz")
         )
         #expect(NLESeekOptimizedPreviewCache.lookupResult(
             sourceKey: "corrupt",

@@ -544,7 +544,8 @@ struct SubtitleSegmentsPanelView: View {
                 accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                 borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                 size: buttonSize,
-                fontSize: textFontSize
+                fontSize: textFontSize,
+                showsRoundedTriangle: true
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
@@ -664,10 +665,6 @@ struct SubtitleSegmentsPanelView: View {
             hasVoiceSpeechSession: context.voiceInputSpeechSessionState != nil,
             isVoiceInputPanelVisible: context.isVoiceInputPanelVisible,
             isTouchWidgetPopupPresented: isTouchWidgetPopupPresented
-        )
-        let speechPanelWidth = TimelineTrackpadControlColumnPolicy.speechPanelWidth(
-            specialAreaWidth: layout.specialAreaFrame.width,
-            mainTrackpadWidth: layout.mainTrackpadSize.width
         )
         let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
             toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
@@ -818,52 +815,6 @@ struct SubtitleSegmentsPanelView: View {
                     .allowsHitTesting(!isTouchWidgetPopupPresented)
             }
         }
-        // Owner 2026-08-05: "메뉴 하단 음성을 누르면 팝업이 나오는데 '?' 도움말
-        // 버튼보다 앞에 나오게 해줘. 지금 '?' 버튼이 가림."
-        //
-        // The voice panel used to be a CHILD of the trackpad ZStack, and the
-        // help badge is an OVERLAY on that same container — and a SwiftUI
-        // overlay always paints above the view it modifies, whatever zIndex its
-        // siblings carry. So the badge covered the panel by construction and no
-        // amount of z-ordering inside the stack could fix it.
-        //
-        // The panel is therefore mounted as a LATER overlay: same frame, same
-        // edge, same content, one layer up. The badge itself is untouched, so
-        // it stays fully visible and tappable whenever no popup is presented —
-        // which is what `EditorTouchWidgetPopupZOrder` pins.
-        .overlay(alignment: navigationWidgetAlignment) {
-            if !context.clipReorderModePresentation.isActive,
-               voiceSurfaceState.showsSpeechPanel,
-               let voiceInputSpeechSessionState = context.voiceInputSpeechSessionState {
-                // CORE UX: keep the special touch column visible and move the voice menu
-                // left into the main touch widget area. 삭제 금지 - voice panel must not
-                // replace the special button column again.
-                // Owner batch 2026-08-04 #6: pin the panel to the OPPOSITE
-                // edge of the control column. The shared
-                // `navigationWidgetAlignment` put both on the same corner,
-                // which is exactly the reported voice-menu/special-button
-                // overlap.
-                VoiceInputSpeechPanelView(
-                    session: voiceInputSpeechSessionState,
-                    onConfirm: callbacks.onConfirmVoiceInputSpeechSession,
-                    layoutStyle: .touchWidgetCompact
-                )
-                .frame(
-                    width: speechPanelWidth,
-                    height: max(1, trackpadHeight - 2),
-                    alignment: .topLeading
-                )
-                .clipped()
-                .padding(.vertical, 1)
-                .padding(.horizontal, 4)
-                .frame(
-                    maxWidth: .infinity,
-                    alignment: showsControlColumnOnLeft ? .topTrailing : .topLeading
-                )
-                .zIndex(EditorTouchWidgetPopupZOrder.voicePanel)
-            }
-        }
-
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(

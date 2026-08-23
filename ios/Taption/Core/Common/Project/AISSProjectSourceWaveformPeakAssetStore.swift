@@ -32,6 +32,7 @@ import Foundation
 ///   decode), commits the payload first and the manifest last, rolling back on
 ///   any failure.
 nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
+    private static let accessLock = NSRecursiveLock()
     static let assetFilenamePrefix = "waveform-source-peaks-"
     static let role = "full_source_waveform_peaks"
     static let schema = "taption.project.waveform_source_peaks.v1"
@@ -145,6 +146,15 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             .appendingPathComponent("\(assetURL.lastPathComponent).tmp-\(token)")
         let manifestTempURL = directory
             .appendingPathComponent("\(manifestURL.lastPathComponent).tmp-\(token)")
+        let assetBackupURL = directory
+            .appendingPathComponent("\(assetURL.lastPathComponent).backup-\(token)")
+        let manifestBackupURL = directory
+            .appendingPathComponent("\(manifestURL.lastPathComponent).backup-\(token)")
+        defer {
+            for url in [assetTempURL, manifestTempURL, assetBackupURL, manifestBackupURL] {
+                try? fileManager.removeItem(at: url)
+            }
+        }
 
         do {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -174,12 +184,18 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             }
 
             try manifestData.write(to: manifestTempURL)
-
-            // Commit the payload first, then the manifest last: a reader
-            // validating manifest → payload never sees a manifest that outruns
-            // its payload.
-            try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
+            accessLock.lock()
+            defer { accessLock.unlock() }
+            let hadAsset = fileManager.fileExists(atPath: assetURL.path)
+            let hadManifest = fileManager.fileExists(atPath: manifestURL.path)
+            if hadAsset {
+                try fileManager.copyItem(at: assetURL, to: assetBackupURL)
+            }
+            if hadManifest {
+                try fileManager.copyItem(at: manifestURL, to: manifestBackupURL)
+            }
             do {
+                try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
                 try atomicallyReplace(
                     at: manifestURL,
                     with: manifestTempURL,
@@ -187,7 +203,13 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
                 )
             } catch {
                 try? fileManager.removeItem(at: assetURL)
-                try? fileManager.removeItem(at: manifestTempURL)
+                try? fileManager.removeItem(at: manifestURL)
+                if hadAsset {
+                    try? fileManager.moveItem(at: assetBackupURL, to: assetURL)
+                }
+                if hadManifest {
+                    try? fileManager.moveItem(at: manifestBackupURL, to: manifestURL)
+                }
                 return false
             }
             return true
@@ -206,6 +228,8 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
         sourceKey: String,
         fileManager: FileManager = .default
     ) -> RestoreOutcome {
+        accessLock.lock()
+        defer { accessLock.unlock() }
         guard !sourceKey.isEmpty else {
             return .miss(reason: "source_identity_missing")
         }
@@ -271,6 +295,14 @@ nonisolated enum AISSProjectSourceWaveformPeakAssetStore {
             peaks: result.waveform
         ) else {
             return .miss(reason: "domain_invalid")
+        }
+        if manifest.saveGeneration == legacySaveGeneration {
+            _ = save(
+                domain: domain,
+                sourceKey: sourceKey,
+                projectURL: projectURL,
+                fileManager: fileManager
+            )
         }
         return .restored(domain)
     }

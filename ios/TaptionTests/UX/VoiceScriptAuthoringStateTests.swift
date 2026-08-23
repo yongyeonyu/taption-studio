@@ -49,6 +49,29 @@ struct VoiceScriptAuthoringStateTests {
         #expect(state.recordingState(for: id) == .recorded)
     }
 
+    @Test func completedRecordingLeaseSurvivesUntilArtifactIsCleared() throws {
+        let id = UUID()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fileURL = directory.appendingPathComponent("segment.m4a")
+        try Data("audio".utf8).write(to: fileURL)
+        let artifact = VoiceScriptRecordingArtifact(
+            temporaryFileURL: fileURL,
+            transcript: "Line",
+            recordedDuration: 1,
+            formatRawValue: "m4a",
+            recordedAt: Date(timeIntervalSince1970: 0)
+        )
+        var state = VoiceScriptAuthoringState()
+
+        state.markRecordingCompleted(segmentID: id, artifact: artifact)
+        #expect(TaptionManagedCacheTransactionCoordinator.isActiveStorage(fileURL))
+        state.clearRecording(for: id)
+        #expect(!TaptionManagedCacheTransactionCoordinator.isActiveStorage(fileURL))
+    }
+
     @Test func archiveAndClearCurrentRecordingMovesArtifactToArchive() {
         let id = UUID()
         let directory = FileManager.default.temporaryDirectory
@@ -66,10 +89,13 @@ struct VoiceScriptAuthoringStateTests {
         var state = VoiceScriptAuthoringState(
             isActive: true,
             selectedSegmentID: id,
-            recordingSegmentID: id,
-            recordedSegmentIDs: [id],
-            recordingArtifactsBySegmentID: [id: artifact]
+            recordingSegmentID: id
         )
+        defer {
+            state.releaseRecordingStorageLeases()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        state.markRecordingCompleted(segmentID: id, artifact: artifact)
 
         state.archiveAndClearCurrentRecording(for: id)
 
@@ -81,6 +107,18 @@ struct VoiceScriptAuthoringStateTests {
         #expect(archivedURL != nil)
         #expect(archivedURL?.lastPathComponent.contains("archive-19700101-000000") == true)
         #expect(FileManager.default.fileExists(atPath: sourceURL.path) == false)
+        if let archivedURL {
+            #expect(TaptionManagedCacheTransactionCoordinator.isActiveStorage(archivedURL))
+            _ = TaptionManagedCacheWorkspace.removeContentsPreservingActive(
+                of: directory,
+                fileManager: .default
+            )
+            #expect(FileManager.default.fileExists(atPath: archivedURL.path))
+        }
+        state.clearRecording(for: id)
+        #expect(archivedURL.map {
+            !TaptionManagedCacheTransactionCoordinator.isActiveStorage($0)
+        } ?? false)
     }
 
     @Test func movingRecordingArchivesSourceWhenTargetAlreadyHasArtifact() {

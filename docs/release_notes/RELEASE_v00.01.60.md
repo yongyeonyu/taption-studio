@@ -1,17 +1,20 @@
-# Taption 00.01.58 (159)
+# Taption 00.01.60 (161)
 
-- Release app version: `00.01.58`
-- Document version: `00.01.58-ios`
-- App build number: `159`
+- Release app version: `00.01.60`
+- Document version: `00.01.60-ios`
+- App build number: `161`
 - Engine source contract: `TaptionCoreEngine 01.21.00`
 - Frozen full-engine binary artifact: `01.18.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
-- Cut-analysis runtime: `TaptionCutAnalysisRuntimeV1_1 1.1.0`
+- Cut-analysis runtime: `TaptionCutAnalysisRuntime 1.2.0`
 - Bottom-menu library: `TaptionBottomMenuKit 01.01.00`
-- Help dependency catalog: `25` repository-owned packages and linked libraries
+- Help dependency catalog: `24` repository-owned packages and linked libraries
 
 ## Changes
 
+- Encodes transparent subtitle MOV output with the dedicated hardware
+  HEVC-with-alpha codec while treating the SDK's preserve-alpha hint as optional
+  and keeping premultiplied-alpha mode required.
 - Detects the attached HEVC/HDR red-to-green and green-to-blue cuts at exact
   frames 90 and 180 through a bounded recovery path without relaxing global cut
   thresholds or bypassing fade, camera-motion and same-scene vetoes.
@@ -34,13 +37,12 @@
 
 ## Evidence status
 
-- Application source candidate `720f5dded522c67671ce9f00b77c48b154ffda63`
-  passed static validation and the focused simulator/package lane with `377`
-  executed, `377` passed, `0` failed and `0` skipped.
-- The signed Release build reports `00.01.58 (159)`, Team `4FWG8XXYM7` and the
-  exact clean candidate provenance. Upgrade installation and bundle readback on
-  the connected iPad Pro 12.9-inch (6th generation) passed.
-- Automatic launch and the hand-driven cut, caption, save, timeline and repeated
-  4K export checks remain physical-device gates because the iPad was locked.
-  Build, installation and readback are not runtime-interaction evidence.
-- No TestFlight or App Store upload is authorized by this candidate cut.
+- The source commit containing this note is the `00.01.60 (161)` app candidate;
+  its exact SHA is recorded with the physical-device and distribution evidence.
+- Cut-analysis runtime `1.2.0`, localization generation, dependency catalog and
+  focused simulator suites pass; the revised physical HEVC-with-alpha output,
+  broad regression and signed archive remain candidate gates.
+- Installation, bundle readback, launch, automated runtime and direct touch are
+  reported separately from the TestFlight upload and processing state.
+- TestFlight upload is owner-authorized for this candidate after the local and
+  physical admission gates complete.

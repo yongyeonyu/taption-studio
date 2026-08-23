@@ -4587,12 +4587,12 @@ final class TaptionUITests: XCTestCase {
     func testSubtitleStylePopupKeepsStableFrameAcrossTabsAndDismissesOutsideTap() throws {
         let app = launchAppWithLocalFixture()
 
-        let styleButton = app.buttons["Caption"]
+        let styleButton = app.descendants(matching: .any)["button.style"].firstMatch
         XCTAssertTrue(styleButton.waitForExistence(timeout: 8), "Missing caption button")
         styleButton.tap()
 
         let stylePanel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
-        let saveButton = app.buttons["button.subtitle_style.save_user_default"]
+        let saveButton = app.buttons["button.subtitle_style.save"]
         let resetButton = app.buttons["button.subtitle_style.reset"]
         XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Subtitle style panel did not open")
         XCTAssertTrue(saveButton.exists, "Missing subtitle style Save button")
@@ -4600,16 +4600,16 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(app.buttons["button.subtitle_style.cancel"].exists, "Subtitle style popup should not show a visible Cancel button")
 
         let textTab = app.buttons["button.subtitle_style.tab.text"]
-        let effectTab = app.buttons["button.subtitle_style.tab.effect"]
+        let borderTab = app.buttons["button.subtitle_style.effect_tab.border"]
         let backgroundTab = app.buttons["button.subtitle_style.tab.background"]
         XCTAssertTrue(textTab.exists, "Missing Text tab")
-        XCTAssertTrue(effectTab.exists, "Missing Effect tab")
+        XCTAssertTrue(borderTab.exists, "Missing Border subtab")
         XCTAssertTrue(backgroundTab.exists, "Missing Background tab")
 
         let saveFrame = saveButton.frame
         let resetFrame = resetButton.frame
 
-        effectTab.tap()
+        borderTab.tap()
         let effectSaveFrame = saveButton.frame
         let effectResetFrame = resetButton.frame
         XCTAssertEqual(effectSaveFrame.minY, saveFrame.minY, accuracy: 0.5, "Effect tab should keep the popup footer height stable")

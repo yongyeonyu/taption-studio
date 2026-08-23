@@ -291,6 +291,25 @@ struct VideoPlayerFullscreenPlaybackView: View {
                         guard isSeeking else { return }
                         seekFullscreen(to: Int(frame.rounded()))
                     }
+
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .frame(
+                                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                                height: TaptionControlMetrics.minimumTouchTargetHeight
+                            )
+                            .background(
+                                editorInterfaceSettings.palette.panelBackground.opacity(0.92)
+                            )
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        appUILocalization.text(AppUIStrings.videoPanelExitFullscreenTitle)
+                    )
+                    .accessibilityIdentifier("button.video_panel.exit_fullscreen")
                 }
                 .padding(
                     .horizontal,
@@ -309,26 +328,6 @@ struct VideoPlayerFullscreenPlaybackView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .padding(.horizontal, max(64, proxy.safeAreaInsets.leading + 52))
                 .padding(.bottom, max(16, proxy.safeAreaInsets.bottom + 8))
-
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    appUILocalization.text(AppUIStrings.videoPanelExitFullscreenTitle)
-                )
-                .accessibilityIdentifier("button.video_panel.exit_fullscreen")
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.bottom, max(12, proxy.safeAreaInsets.bottom + 4))
-                .padding(.trailing, max(12, proxy.safeAreaInsets.trailing + 4))
             }
         }
         .background(Color.black)

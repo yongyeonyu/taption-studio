@@ -44,6 +44,7 @@ final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
     private(set) var requestedMicrophoneGainDecibels: [Double] = []
     private(set) var requestedLocaleIdentifiers: [String?] = []
     private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
+    private var eventHandlers: [(@MainActor (VoiceSegmentSpeechInputEvent) -> Void)] = []
     private var latestRecordingFileURL: URL?
 
     func start(
@@ -63,6 +64,7 @@ final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
         try? Data("probe".utf8).write(to: tempURL)
         latestRecordingFileURL = tempURL
         self.eventHandler = eventHandler
+        eventHandlers.append(eventHandler)
     }
 
     func stop() {
@@ -78,6 +80,11 @@ final class VoiceSegmentSpeechTranscriberProbe: VoiceSegmentSpeechTranscribing {
 
     func emit(_ event: VoiceSegmentSpeechInputEvent) {
         eventHandler?(event)
+    }
+
+    func emit(_ event: VoiceSegmentSpeechInputEvent, startCallIndex: Int) {
+        guard eventHandlers.indices.contains(startCallIndex) else { return }
+        eventHandlers[startCallIndex](event)
     }
 
     func consumeLatestRecordingFileURL() -> URL? {

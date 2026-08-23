@@ -2,23 +2,27 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>BinaryLockFile</key>
-	<string>TaptionCutAnalysisKit.binary.sha256</string>
-	<key>ContractTag</key>
-	<string>cut-analysis-v1.0.0</string>
-	<key>ContractVersion</key>
+	<key>AccuracyEvidenceSHA256</key>
+	<string>79797a0cc98fc2d061aedc74b5ec108d5b4070803ff5974650fcf5bc39aa2092</string>
+	<key>CompatibilityVersion</key>
 	<string>1.0.0</string>
+	<key>ContractTag</key>
+	<string>cut-analysis-v1.2.0</string>
+	<key>ContractVersion</key>
+	<string>1.2.0</string>
+	<key>DistributionPolicySHA256</key>
+	<string>7ea419b39804c1bf3a773ddb2f33bf9c30f75dc20a3bf6fa0b0cfcd2ea9d3405</string>
 	<key>ModuleName</key>
 	<string>TaptionCutAnalysisKit</string>
-	<key>ProfileLockFile</key>
-	<string>TaptionCutAnalysisKit.profile.sha256</string>
+	<key>PackageProvenanceSHA256</key>
+	<string>3a7966bd3ed9445e5e5b806048724416cf64ea475a75c5b07df4e04a982a2df3</string>
 	<key>ProfileSHA256</key>
 	<string>a795008adaca500d6806f34e442a821e342aba5f8be23d76c292faa6cefdf622</string>
-	<key>SourceLockFile</key>
-	<string>TaptionCutAnalysisKit.sources.sha256</string>
 	<key>SourceRevision</key>
-	<string>b23d7328e3c16b5e5d15829eec69a41f28d5a4e4</string>
+	<string>dabadc0b646f43ce22330ae1e43be84125176260</string>
 	<key>SourceSetSHA256</key>
-	<string>a7c83de77521d628f34445c02cf17587ce38ddc01cf63fc206a03857c4c4eba2</string>
+	<string>7e77b2ea176ea092a1fd009126cd370ab1ead62ba9b6ab2cec24e08e4481faf0</string>
+	<key>TimingEvidenceSHA256</key>
+	<string>1b912e6951ce1b7b8e5e009e5b707c4c3a27d96993663703ee6efa5dec4cf567</string>
 </dict>
 </plist>

@@ -7,14 +7,24 @@ extension SubtitleStylePopupView {
     var textControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             fontRow
-            sliderRow(uiText(AppUIStrings.subtitleStyleFontSizeTitle), value: $draft.fontSize, range: 10...100, step: 1)
+            sliderRow(
+                uiText(AppUIStrings.subtitleStyleFontSizeTitle),
+                value: $draft.fontSize,
+                range: SubtitleStyleSettings.fontSizeControl.range,
+                step: SubtitleStyleSettings.fontSizeControl.step
+            )
             alignmentRow
-            stepperRow(uiText(AppUIStrings.subtitleStyleLineSpacingTitle), value: $draft.lineSpacing, range: 0...50, step: 1)
-            stepperRow(
+            sliderRow(
+                uiText(AppUIStrings.subtitleStyleLineSpacingTitle),
+                value: $draft.lineSpacing,
+                range: SubtitleStyleSettings.lineSpacingControl.range,
+                step: SubtitleStyleSettings.lineSpacingControl.step
+            )
+            sliderRow(
                 uiText(AppUIStrings.subtitleStyleVerticalPositionTitle),
                 value: verticalPositionControlBinding,
-                range: SubtitleStyleVerticalPositionControlPolicy.displayedRange,
-                step: 5
+                range: SubtitleStyleSettings.verticalOffsetControl.range,
+                step: SubtitleStyleSettings.verticalOffsetControl.step
             )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
                 .toggleStyle(.taptionStandard)
@@ -82,10 +92,6 @@ extension SubtitleStylePopupView {
 
                     if showsCustomFontImport {
                         Button {
-                            guard isPremiumActive else {
-                                onRequestPremiumFeature(.customFontImport)
-                                return
-                            }
                             customFontImportMessage = nil
                             isCustomFontImporterPresented = true
                         } label: {
@@ -94,21 +100,15 @@ extension SubtitleStylePopupView {
                                     size: TaptionTypographyMetrics.buttonFontSize,
                                     weight: .semibold
                                 ))
-                                .foregroundStyle(isPremiumActive ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.86))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                                 .frame(
                                     width: 64,
                                     height: TaptionControlMetrics.minimumTouchTargetHeight
                                 )
-                                .background(isPremiumActive ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+                                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                                 .taptionSoftControlChrome(
                                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
                                 )
-                                .overlay(alignment: .topTrailing) {
-                                    if !isPremiumActive {
-                                        PremiumCrownBadgeView(compact: true)
-                                            .offset(x: 4, y: -6)
-                                    }
-                                }
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("button.subtitle_style.font_add")
@@ -187,16 +187,19 @@ extension SubtitleStylePopupView {
         case .success(let urls):
             guard let url = urls.first else { return }
             do {
-                var snapshot = CustomFontLibraryCatalog.registeredSnapshot()
+                var snapshot = try CustomFontLibraryCatalog.sharedStore.loadSnapshot()
                 let font = try CustomFontLibraryCatalog.sharedStore.importFont(from: url)
                 snapshot.upsertImportedFont(font)
                 try CustomFontLibraryCatalog.sharedStore.saveSnapshot(snapshot)
-                customFontLibrarySnapshot = snapshot.normalized
-                CustomFontLibraryCatalog.updateCachedSnapshot(customFontLibrarySnapshot)
+                customFontLibrarySnapshot = CustomFontLibraryCatalog.registeredSnapshot(
+                    forceReload: true
+                )
                 draft.fontFamily = font.fontName
                 customFontImportMessage = localizedFontImportSuccessMessage(font.displayName)
             } catch {
-                customFontImportMessage = localizedFontImportFailedMessage(error.localizedDescription)
+                customFontImportMessage = localizedFontImportFailedMessage(
+                    localizedCustomFontError(error)
+                )
             }
         case .failure(let error):
             customFontImportMessage = localizedFontImportFailedMessage(error.localizedDescription)
@@ -206,7 +209,58 @@ extension SubtitleStylePopupView {
         customFontLibrarySnapshot = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         if !customFontLibrarySnapshot.containsFontName(draft.fontFamily),
            !SubtitleStyleFontCatalog.families.contains(draft.fontFamily) {
+            let unavailableFont = draft.fontFamily
             draft.fontFamily = SubtitleStyleFontCatalog.defaultFontFamily
+            if let registrationFailure = CustomFontLibraryCatalog.registrationFailure(
+                forFontName: unavailableFont
+            ) {
+                customFontImportMessage = localizedFontImportFailedMessage(
+                    localizedCustomFontError(registrationFailure)
+                )
+            } else if let libraryFailure = CustomFontLibraryCatalog.libraryFailure() {
+                customFontImportMessage = localizedFontImportFailedMessage(
+                    localizedCustomFontError(libraryFailure)
+                )
+            } else {
+                customFontImportMessage = appUILocalization.text(
+                    AppUIStrings.subtitleStyleFontUnavailableTemplate,
+                    replacements: ["{font}": unavailableFont]
+                )
+            }
+        } else if let libraryFailure = CustomFontLibraryCatalog.libraryFailure() {
+            customFontImportMessage = localizedFontImportFailedMessage(
+                localizedCustomFontError(libraryFailure)
+            )
+        }
+    }
+
+    func localizedCustomFontError(_ error: Error) -> String {
+        guard let error = error as? CustomFontLibraryStoreError else {
+            return error.localizedDescription
+        }
+        switch error {
+        case .unsupportedFileType:
+            return uiText(AppUIStrings.subtitleStyleFontUnsupportedFileMessage)
+        case .invalidFontFile:
+            return uiText(AppUIStrings.subtitleStyleFontInvalidFileMessage)
+        case .missingFontName:
+            return uiText(AppUIStrings.subtitleStyleFontMissingNameMessage)
+        case .registrationFailed(let reason):
+            guard let reason, !reason.isEmpty else {
+                return uiText(AppUIStrings.subtitleStyleFontRegistrationFailedMessage)
+            }
+            return appUILocalization.text(
+                AppUIStrings.subtitleStyleFontRegistrationFailedTemplate,
+                replacements: ["{reason}": reason]
+            )
+        case .libraryLoadFailed(let reason):
+            guard let reason, !reason.isEmpty else {
+                return uiText(AppUIStrings.subtitleStyleFontLibraryLoadFailedMessage)
+            }
+            return appUILocalization.text(
+                AppUIStrings.subtitleStyleFontLibraryLoadFailedTemplate,
+                replacements: ["{reason}": reason]
+            )
         }
     }
 }

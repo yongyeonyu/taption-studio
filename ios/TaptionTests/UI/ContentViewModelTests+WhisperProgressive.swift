@@ -2203,7 +2203,7 @@ extension ContentViewModelTests {
         let stt1TimingContext = try sourceSlice(
             in: runtime,
             from: "let baseTimingContext = SubtitleTimingRefinementContext(",
-            to: "let clipAudioResult: WhisperRecognitionAudioExtractionResult"
+            to: "let baseSpeechAnalysisProvenances = SpeechAnalysisProvenance.normalized("
         )
         let stt2TimingContext = try sourceSlice(
             in: runtime,

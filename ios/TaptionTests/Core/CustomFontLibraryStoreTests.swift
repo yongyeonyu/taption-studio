@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import Testing
 @testable import Taption
@@ -64,6 +65,106 @@ struct CustomFontLibraryStoreTests {
         #expect(loaded.importedFonts.isEmpty)
     }
 
+    @Test func storeImportsRegistersAndReloadsTTFFace() throws {
+        let sourceURL = URL(fileURLWithPath: "/System/Library/Fonts/Geneva.ttf")
+        try #require(FileManager.default.fileExists(atPath: sourceURL.path))
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CustomFontLibraryStoreTests.import.\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+
+        let store = CustomFontLibraryStore(baseDirectoryURL: directoryURL)
+        let asset = try store.importFont(from: sourceURL)
+        var snapshot = CustomFontLibrarySnapshot()
+        snapshot.upsertImportedFont(asset)
+        try store.saveSnapshot(snapshot)
+
+        let reloaded = store.registerInstalledFonts()
+        let registeredFont = CTFontCreateWithName(asset.postScriptName as CFString, 12, nil)
+        let reloadedAsset = try #require(reloaded.importedFonts.first)
+
+        #expect(reloaded.importedFonts.count == 1)
+        #expect(reloadedAsset.id == asset.id)
+        #expect(reloadedAsset.filename == asset.filename)
+        #expect(reloadedAsset.displayName == asset.displayName)
+        #expect(reloadedAsset.postScriptName == asset.postScriptName)
+        #expect(reloadedAsset.familyName == asset.familyName)
+        #expect(abs(reloadedAsset.createdAt.timeIntervalSince(asset.createdAt)) < 1)
+        #expect(FileManager.default.fileExists(atPath: store.fileURL(for: asset).path))
+        #expect(CTFontCopyPostScriptName(registeredFont) as String == asset.postScriptName)
+        #expect(CustomFontLibraryStore.isAllowedFontFile(URL(fileURLWithPath: "face.otf")))
+        #expect(CustomFontLibraryStore.isAllowedFontFile(URL(fileURLWithPath: "face.ttf")))
+    }
+
+    @Test func failedRelaunchRegistrationPreservesManifestAndFontForRetry() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "CustomFontLibraryStoreTests.registration-failure.\(UUID().uuidString)",
+                isDirectory: true
+            )
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = CustomFontLibraryStore(baseDirectoryURL: directoryURL)
+        let asset = CustomFontAsset(
+            id: "invalid",
+            filename: "font-invalid.ttf",
+            displayName: "Invalid Face",
+            postScriptName: "Invalid-Face",
+            familyName: "Invalid",
+            createdAt: Date(timeIntervalSince1970: 50)
+        )
+        try FileManager.default.createDirectory(
+            at: directoryURL,
+            withIntermediateDirectories: true
+        )
+        try Data("not-a-font".utf8).write(to: store.fileURL(for: asset))
+        try store.saveSnapshot(CustomFontLibrarySnapshot(importedFonts: [asset]))
+
+        let result = store.registerInstalledFontResult()
+
+        #expect(result.snapshot.importedFonts.isEmpty)
+        let failure = try #require(result.failures.first)
+        #expect(failure.font == asset)
+        if case .registrationFailed(let reason) = failure.error {
+            #expect(reason?.isEmpty == false)
+        } else {
+            Issue.record("Expected registration failure")
+        }
+        #expect(result.failure(forFontName: asset.postScriptName) == failure.error)
+        #expect(result.failure(forFontName: asset.familyName) == failure.error)
+        #expect(try store.loadSnapshot().importedFonts == [asset])
+        #expect(FileManager.default.fileExists(atPath: store.fileURL(for: asset).path))
+    }
+
+    @Test func corruptManifestReportsLibraryFailureWithoutDeletingBytes() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "CustomFontLibraryStoreTests.corrupt-manifest.\(UUID().uuidString)",
+                isDirectory: true
+            )
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = CustomFontLibraryStore(baseDirectoryURL: directoryURL)
+        try FileManager.default.createDirectory(
+            at: directoryURL,
+            withIntermediateDirectories: true
+        )
+        let fontURL = directoryURL.appendingPathComponent("font-preserved.ttf")
+        let fontBytes = Data("preserve-me".utf8)
+        let manifestBytes = Data("{broken".utf8)
+        try fontBytes.write(to: fontURL)
+        try manifestBytes.write(to: store.metadataURL)
+
+        let result = store.registerInstalledFontResult()
+
+        #expect(result.snapshot.importedFonts.isEmpty)
+        #expect(result.failures.isEmpty)
+        if case .libraryLoadFailed(let reason) = result.libraryError {
+            #expect(reason?.isEmpty == false)
+        } else {
+            Issue.record("Expected manifest load failure")
+        }
+        #expect(try Data(contentsOf: fontURL) == fontBytes)
+        #expect(try Data(contentsOf: store.metadataURL) == manifestBytes)
+    }
+
     @Test func styleFontCatalogCombinesBuiltInAndImportedFonts() {
         let imported = CustomFontAsset(
             id: "custom",
@@ -112,6 +213,23 @@ struct CustomFontLibraryStoreTests {
         )
 
         #expect(!initSource.contains("CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)"))
+    }
+
+    @Test func importStartsFromThePersistedManifestSoTransientFailuresSurvive() throws {
+        let source = try sourceText("Taption/UI/Release/SubtitleStylePanelView+Text.swift")
+        let importHandler = try sourceSlice(
+            in: source,
+            from: "func handleCustomFontImportResult(",
+            to: "    func reloadCustomFontLibrarySnapshot()"
+        )
+
+        try expect(
+            "sharedStore.loadSnapshot()",
+            before: "sharedStore.importFont(from: url)",
+            in: importHandler
+        )
+        #expect(!importHandler.contains("var snapshot = CustomFontLibraryCatalog.registeredSnapshot()"))
+        #expect(importHandler.contains("registeredSnapshot(\n                    forceReload: true"))
     }
 
     private func sourceText(_ path: String) throws -> String {

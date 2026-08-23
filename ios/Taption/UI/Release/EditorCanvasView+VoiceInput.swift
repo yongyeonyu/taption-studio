@@ -11,6 +11,7 @@ extension EditorCanvasView {
         onSelectSubtitle(targetSegmentID)
         onStartVoiceScriptAuthoring()
         onPresentVoiceInputSpeechSession(targetSegmentID)
+        editorCanvasActions.onStartVoiceInputSpeechSession()
     }
 
     func prepareDirectVoiceInputEntry() {

@@ -1058,18 +1058,79 @@ struct ContentView: View {
         // surfaces key their materialized rows by this presentation token, so
         // give the live draft its own fingerprint instead of letting them
         // reuse the pre-popup rows while the preview array changes.
-        let subtitlePresentationRevision =
+        let baseSubtitlePresentationRevision =
             model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint
             ?? model.subtitleSourceRevision
+        let voiceSpeechSession = model.voiceInputSpeechSessionState
+        let presentsVoiceTranscript = voiceSpeechSession?.presentsTranscriptInEditor == true
+        let voiceTranscriptSegmentID = presentsVoiceTranscript
+            ? voiceSpeechSession?.segmentID
+            : nil
+        let voiceTranscript = presentsVoiceTranscript
+            ? voiceSpeechSession?.transcript
+            : nil
+        let subtitlePresentationRevision: Int
+        let presentedEditorSubtitles: [SubtitleSegment]
+        let presentedEditorPanelSubtitles: [SubtitleSegment]
+        let presentedTimelineSubtitles: [SubtitleSegment]
+        let presentedTimelineSubtitleFrameIndex: FrameClockSegmentIndex
+        let canonicalEditorPanelSubtitles = model.editorPanelSubtitles(using: timelineSnapshot)
+        if let voiceTranscriptSegmentID,
+           let voiceTranscript,
+           let voiceSpeechSession {
+            subtitlePresentationRevision = baseSubtitlePresentationRevision
+                &* 1_000_003
+                &+ voiceSpeechSession.transcriptPresentationRevision
+                &+ 1
+            presentedEditorSubtitles = timelineSnapshot.editorSubtitles.map { segment in
+                segment.id == voiceTranscriptSegmentID
+                    ? segment.updatingText(voiceTranscript)
+                    : segment
+            }
+            presentedEditorPanelSubtitles = canonicalEditorPanelSubtitles.map { segment in
+                segment.id == voiceTranscriptSegmentID
+                    ? segment.updatingText(voiceTranscript)
+                    : segment
+            }
+            presentedTimelineSubtitles = timelineSnapshot.timelineSubtitles.map { segment in
+                segment.id == voiceTranscriptSegmentID
+                    ? segment.updatingText(voiceTranscript)
+                    : segment
+            }
+            presentedTimelineSubtitleFrameIndex =
+                timelineSnapshot.timelineSubtitleFrameIndex.replacingText(
+                    segmentID: voiceTranscriptSegmentID,
+                    with: voiceTranscript
+                ) ?? timelineSnapshot.timelineSubtitleFrameIndex
+        } else {
+            subtitlePresentationRevision = baseSubtitlePresentationRevision
+            presentedEditorSubtitles = timelineSnapshot.editorSubtitles
+            presentedEditorPanelSubtitles = canonicalEditorPanelSubtitles
+            presentedTimelineSubtitles = timelineSnapshot.timelineSubtitles
+            presentedTimelineSubtitleFrameIndex = timelineSnapshot.timelineSubtitleFrameIndex
+        }
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
-        let activeSubtitleText = model.activeSubtitleText(
+        let canonicalActiveSubtitleText = model.activeSubtitleText(
             using: timelineSnapshot,
             activeSubtitleID: activeSubtitleID
         )
-        let activeSubtitleSegment = model.activeSubtitleSegment(
+        let canonicalActiveSubtitleSegment = model.activeSubtitleSegment(
             using: timelineSnapshot,
             activeSubtitleID: activeSubtitleID
         )
+        let activeSubtitleSegment: SubtitleSegment?
+        let activeSubtitleText: String
+        if let voiceTranscriptSegmentID,
+           let voiceTranscript,
+           canonicalActiveSubtitleSegment?.id == voiceTranscriptSegmentID,
+           let canonicalActiveSubtitleSegment {
+            let presentedSegment = canonicalActiveSubtitleSegment.updatingText(voiceTranscript)
+            activeSubtitleSegment = presentedSegment
+            activeSubtitleText = SubtitleLineDisplayPolicy.activeSubtitleText(for: presentedSegment)
+        } else {
+            activeSubtitleSegment = canonicalActiveSubtitleSegment
+            activeSubtitleText = canonicalActiveSubtitleText
+        }
         let previewClipTransitions =
             model.nleClipTransitionResizePreviewTransitions
             ?? model.nleClipTransitionPreviewTransitions
@@ -1104,10 +1165,10 @@ struct ContentView: View {
                 model.committedSubtitlePresentationCoordinator,
             statusMessage: model.statusMessage,
             subtitleSourceFilename: model.subtitleEditorFilename,
-            editorSubtitles: timelineSnapshot.editorSubtitles,
-            editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot),
-            timelineSubtitles: timelineSnapshot.timelineSubtitles,
-            timelineSubtitleFrameIndex: timelineSnapshot.timelineSubtitleFrameIndex,
+            editorSubtitles: presentedEditorSubtitles,
+            editorPanelSubtitles: presentedEditorPanelSubtitles,
+            timelineSubtitles: presentedTimelineSubtitles,
+            timelineSubtitleFrameIndex: presentedTimelineSubtitleFrameIndex,
             subtitleSourceRevision: subtitlePresentationRevision,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
@@ -1214,10 +1275,6 @@ struct ContentView: View {
             clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
             subtitleAutoSnapToCutEnabled: model.subtitleAutoSnapToCutEnabled,
-            canRunSubtitleAutoSnap: model.subtitles.contains { !$0.isGap }
-                && model.nleTimelineClips.filter {
-                    $0.kind == .video || $0.timelineTrackType == "video"
-                }.count > 1,
             clipAnalysisProgress: model.clipAnalysisProgress,
             clipAnalysisProgressDetail: model.clipAnalysisProgressDetail,
             speakerDiarizationProgress: model.speakerDiarizationProgress,
@@ -1229,9 +1286,6 @@ struct ContentView: View {
             },
             onChangeSubtitleAutoSnapToCut: { enabled in
                 model.updateSubtitleAutoSnapToCutEnabled(enabled)
-            },
-            onRunSubtitleAutoSnap: {
-                _ = model.alignCurrentSubtitlesToCutsAndGaps()
             },
             onResetNLETimelineForFreshVAD: {
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()

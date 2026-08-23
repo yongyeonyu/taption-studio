@@ -1,5 +1,213 @@
 import SwiftUI
 import TaptionBottomMenuKit
+import UIKit
+
+enum PadBottomMenuOpticalSpacing {
+    struct ItemMetrics: Equatable {
+        let layoutWidth: CGFloat
+        let leadingInkInset: CGFloat
+        let trailingInkInset: CGFloat
+        let horizontalHitInset: CGFloat
+    }
+
+    static let baseVisibleGap: CGFloat = 24
+    static let iconSize: CGFloat = 22.5
+    static let minimumHorizontalHitInset: CGFloat = 10
+    private static let rasterScale: CGFloat = 4
+    private static let cachedMetrics = Dictionary(
+        uniqueKeysWithValues: BottomMenuItemID.allCases.map {
+            ($0, resolveMetrics(for: $0))
+        }
+    )
+
+    static func metrics(for itemID: BottomMenuItemID) -> ItemMetrics {
+        cachedMetrics[itemID] ?? resolveMetrics(for: itemID)
+    }
+
+    private static func resolveMetrics(
+        for itemID: BottomMenuItemID
+    ) -> ItemMetrics {
+        let descriptor = BottomMenuIconCatalog.descriptor(
+            for: itemID,
+            isSelected: false
+        )
+        let alphaMetrics = alphaMetrics(for: descriptor)
+        return ItemMetrics(
+            layoutWidth: alphaMetrics.layoutWidth,
+            leadingInkInset: alphaMetrics.leadingInkInset,
+            trailingInkInset: alphaMetrics.trailingInkInset,
+            horizontalHitInset: max(
+                minimumHorizontalHitInset,
+                (TaptionButtonFamily.menuBarItem.metrics.minimumHitWidth
+                    - alphaMetrics.layoutWidth) / 2
+            )
+        )
+    }
+
+    static func resolvedVisibleGap(
+        groups: [[BottomMenuItemID]]
+    ) -> CGFloat {
+        var gap = baseVisibleGap
+        for itemIDs in groups where !itemIDs.isEmpty {
+            if let first = itemIDs.first {
+                let metrics = metrics(for: first)
+                gap = max(
+                    gap,
+                    metrics.leadingInkInset + metrics.horizontalHitInset
+                )
+            }
+            if let last = itemIDs.last {
+                let metrics = metrics(for: last)
+                gap = max(
+                    gap,
+                    metrics.trailingInkInset + metrics.horizontalHitInset
+                )
+            }
+            for index in itemIDs.indices.dropFirst() {
+                let previous = metrics(for: itemIDs[index - 1])
+                let current = metrics(for: itemIDs[index])
+                gap = max(
+                    gap,
+                    previous.trailingInkInset
+                        + current.leadingInkInset
+                        + previous.horizontalHitInset
+                        + current.horizontalHitInset
+                )
+            }
+        }
+        return gap
+    }
+
+    static func spacerWidth(
+        from previousID: BottomMenuItemID,
+        to currentID: BottomMenuItemID,
+        visibleGap: CGFloat
+    ) -> CGFloat {
+        let previous = metrics(for: previousID)
+        let current = metrics(for: currentID)
+        return max(
+            previous.horizontalHitInset + current.horizontalHitInset,
+            visibleGap
+                - previous.trailingInkInset
+                - current.leadingInkInset
+        )
+    }
+
+    static func leadingPadding(
+        for itemID: BottomMenuItemID,
+        visibleGap: CGFloat
+    ) -> CGFloat {
+        let metrics = metrics(for: itemID)
+        return max(
+            metrics.horizontalHitInset,
+            visibleGap - metrics.leadingInkInset
+        )
+    }
+
+    static func trailingPadding(
+        for itemID: BottomMenuItemID,
+        visibleGap: CGFloat
+    ) -> CGFloat {
+        let metrics = metrics(for: itemID)
+        return max(
+            metrics.horizontalHitInset,
+            visibleGap - metrics.trailingInkInset
+        )
+    }
+
+    private static func alphaMetrics(
+        for descriptor: BottomMenuIconDescriptor
+    ) -> (
+        layoutWidth: CGFloat,
+        leadingInkInset: CGFloat,
+        trailingInkInset: CGFloat
+    ) {
+        let image: UIImage?
+        let layoutSize: CGSize
+        switch descriptor {
+        case .system(let name):
+            image = UIImage(
+                systemName: name,
+                withConfiguration: UIImage.SymbolConfiguration(
+                    pointSize: iconSize,
+                    weight: .thin
+                )
+            )
+            layoutSize = image?.size ?? CGSize(width: iconSize, height: iconSize)
+        case .templateAsset(let name):
+            image = UIImage(named: name)
+            layoutSize = CGSize(width: iconSize, height: iconSize)
+        }
+        guard let image,
+              image.size.width > 0,
+              image.size.height > 0 else {
+            return (layoutSize.width, 0, 0)
+        }
+
+        let pixelWidth = max(1, Int(ceil(layoutSize.width * rasterScale)))
+        let pixelHeight = max(1, Int(ceil(layoutSize.height * rasterScale)))
+        var pixels = [UInt8](repeating: 0, count: pixelWidth * pixelHeight * 4)
+        return pixels.withUnsafeMutableBytes { buffer in
+            guard let baseAddress = buffer.baseAddress,
+                  let context = CGContext(
+                    data: baseAddress,
+                    width: pixelWidth,
+                    height: pixelHeight,
+                    bitsPerComponent: 8,
+                    bytesPerRow: pixelWidth * 4,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ) else {
+                return (layoutSize.width, 0, 0)
+            }
+            let sourceAspect = image.size.width / image.size.height
+            let destinationAspect = layoutSize.width / layoutSize.height
+            let drawRect: CGRect
+            if sourceAspect > destinationAspect {
+                let height = layoutSize.width / sourceAspect
+                drawRect = CGRect(
+                    x: 0,
+                    y: (layoutSize.height - height) / 2,
+                    width: layoutSize.width,
+                    height: height
+                )
+            } else {
+                let width = layoutSize.height * sourceAspect
+                drawRect = CGRect(
+                    x: (layoutSize.width - width) / 2,
+                    y: 0,
+                    width: width,
+                    height: layoutSize.height
+                )
+            }
+            context.scaleBy(x: rasterScale, y: rasterScale)
+            UIGraphicsPushContext(context)
+            image.draw(in: drawRect)
+            UIGraphicsPopContext()
+
+            let bytes = buffer.bindMemory(to: UInt8.self)
+            var minimumX = pixelWidth
+            var maximumX = -1
+            for y in 0..<pixelHeight {
+                for x in 0..<pixelWidth
+                where bytes[(y * pixelWidth + x) * 4 + 3] > 8 {
+                    minimumX = min(minimumX, x)
+                    maximumX = max(maximumX, x)
+                }
+            }
+            guard maximumX >= minimumX else {
+                return (layoutSize.width, 0, 0)
+            }
+            let leading = CGFloat(minimumX) / rasterScale
+            let trailing = max(
+                0,
+                layoutSize.width
+                    - CGFloat(maximumX + 1) / rasterScale
+            )
+            return (layoutSize.width, leading, trailing)
+        }
+    }
+}
 
 struct PadBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
@@ -144,6 +352,13 @@ struct PadBottomMenuBarView: View {
                 )
             }()
             let chromeStyle = editorInterfaceSettings.palette
+            let rightItemIDs = PadBottomMenuCatalog.visibleRightItemIDs(
+                showsVoiceMenu: showsVoiceMenu
+            )
+            let menuItemVisibleGap = PadBottomMenuOpticalSpacing
+                .resolvedVisibleGap(
+                    groups: [PadBottomMenuCatalog.leftItemIDs, rightItemIDs]
+                )
 
             let statusLogLayout = BottomMenuStatusPresentation.padFooterLayout
             // The transport's own rect in this band's space. It is the one
@@ -196,11 +411,20 @@ struct PadBottomMenuBarView: View {
 
                 if !locksPlaybackTransportToKeyboardEdge {
                     HStack(alignment: .center, spacing: 18) {
-                        leftMenuGroup
+                        menuGroup(
+                            PadBottomMenuCatalog.leftItemIDs,
+                            visibleGap: menuItemVisibleGap,
+                            includesLeadingEdge: true,
+                            includesTrailingEdge: false
+                        )
                         Spacer(minLength: 20)
-                        rightMenuGroup
+                        menuGroup(
+                            rightItemIDs,
+                            visibleGap: menuItemVisibleGap,
+                            includesLeadingEdge: false,
+                            includesTrailingEdge: true
+                        )
                     }
-                    .padding(.horizontal, 24)
                     .frame(maxWidth: .infinity)
                     .position(
                         x: proxy.size.width / 2,
@@ -304,12 +528,48 @@ struct PadBottomMenuBarView: View {
         )
     }
 
-    private var leftMenuGroup: some View {
-        HStack(spacing: 14) {
-            ForEach(PadBottomMenuCatalog.leftItemIDs, id: \.rawValue) { itemID in
-                padMenuItem(itemID)
+    private func menuGroup(
+        _ itemIDs: [BottomMenuItemID],
+        visibleGap: CGFloat,
+        includesLeadingEdge: Bool,
+        includesTrailingEdge: Bool
+    ) -> some View {
+        HStack(spacing: 0) {
+            ForEach(itemIDs.indices, id: \.self) { index in
+                if index > 0 {
+                    Color.clear
+                        .frame(width: PadBottomMenuOpticalSpacing.spacerWidth(
+                            from: itemIDs[index - 1],
+                            to: itemIDs[index],
+                            visibleGap: visibleGap
+                        ))
+                        .allowsHitTesting(false)
+                }
+                padMenuItem(itemIDs[index])
             }
         }
+        .padding(
+            .leading,
+            includesLeadingEdge
+                ? itemIDs.first.map {
+                    PadBottomMenuOpticalSpacing.leadingPadding(
+                        for: $0,
+                        visibleGap: visibleGap
+                    )
+                } ?? 0
+                : 0
+        )
+        .padding(
+            .trailing,
+            includesTrailingEdge
+                ? itemIDs.last.map {
+                    PadBottomMenuOpticalSpacing.trailingPadding(
+                        for: $0,
+                        visibleGap: visibleGap
+                    )
+                } ?? 0
+                : 0
+        )
     }
 
     /// Owner 07-30: "챕터에 유튜브용 복사 메뉴는 삭제. 중복" — the YouTube
@@ -333,8 +593,11 @@ struct PadBottomMenuBarView: View {
                     isSelected: selectedMenuID == .youTubeChapters
                 ),
                 fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
-                minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
+                minWidth: 0,
                 minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
+                horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
+                    for: .youTubeChapters
+                ).horizontalHitInset,
                 showsPremiumBadge: false
             )
                 .foregroundStyle(
@@ -370,8 +633,11 @@ struct PadBottomMenuBarView: View {
                     isSelected: selectedMenuID == .openProject
                 ),
                 fontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
-                minWidth: TaptionControlMetrics.minimumTouchTargetHeight,
+                minWidth: 0,
                 minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
+                horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
+                    for: .openProject
+                ).horizontalHitInset,
                 showsPremiumBadge: false
             )
                 .foregroundStyle(
@@ -389,19 +655,6 @@ struct PadBottomMenuBarView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
         .accessibilityIdentifier("button.project_menu")
-    }
-
-    private var rightMenuGroup: some View {
-        HStack(spacing: 14) {
-            ForEach(
-                PadBottomMenuCatalog.visibleRightItemIDs(
-                    showsVoiceMenu: showsVoiceMenu
-                ),
-                id: \.rawValue
-            ) { itemID in
-                padMenuItem(itemID)
-            }
-        }
     }
 
     /// Labels and concrete closures stay app-owned; the package owns which
@@ -534,7 +787,11 @@ struct PadBottomMenuBarView: View {
             selectedMenuID: selectedMenuID,
             accessibilityID: "button.\(itemID.rawValue)",
             compactMenuFontSize: TaptionButtonFamily.menuBarItem.metrics.fontSize,
+            minWidth: 0,
             minHeight: TaptionButtonFamily.menuBarItem.metrics.visibleHeight,
+            horizontalHitInset: PadBottomMenuOpticalSpacing.metrics(
+                for: itemID
+            ).horizontalHitInset,
             backgroundColor: backgroundColor,
             borderColor: borderColor,
             progressFraction: progressFraction,

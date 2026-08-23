@@ -144,6 +144,8 @@ nonisolated enum SubtitleStyleFontCatalog: Sendable {
             return isBold ? "AvenirNext-Bold" : "AvenirNext-Regular"
         case "Courier New":
             return isBold ? "CourierNewPS-BoldMT" : "CourierNewPSMT"
+        case "System":
+            return isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
         default:
             // Imported fonts are stored by their registered font name.
             return family
@@ -166,6 +168,23 @@ nonisolated enum SubtitleBackgroundFitPreset: Int, CaseIterable, Equatable, Coda
 
     nonisolated var fraction: CGFloat {
         CGFloat(rawValue) / 100.0
+    }
+}
+
+nonisolated struct SubtitleStyleIntegerControlDescriptor: Equatable, Sendable {
+    let range: ClosedRange<Int>
+    let step: Int
+
+    nonisolated func clamped(_ value: Int) -> Int {
+        let bounded = min(range.upperBound, max(range.lowerBound, value))
+        guard step > 1 else { return bounded }
+        let stepIndex = Int(
+            (Double(bounded - range.lowerBound) / Double(step)).rounded()
+        )
+        return min(
+            range.upperBound,
+            range.lowerBound + stepIndex * step
+        )
     }
 }
 
@@ -412,25 +431,66 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
+    nonisolated static let fontSizeControl = SubtitleStyleIntegerControlDescriptor(
+        range: 10...100,
+        step: 1
+    )
+    nonisolated static let lineSpacingControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...50,
+        step: 1
+    )
     /// Baseline 720p pixels, allowing the control to traverse the full frame.
-    nonisolated static let supportedVerticalOffsetRange = -720...720
+    nonisolated static let verticalOffsetControl = SubtitleStyleIntegerControlDescriptor(
+        range: -720...720,
+        step: 5
+    )
+    nonisolated static let borderWidthControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...20,
+        step: 1
+    )
+    nonisolated static let shadowOffsetControl = SubtitleStyleIntegerControlDescriptor(
+        range: -20...20,
+        step: 1
+    )
+    nonisolated static let backgroundOpacityControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...100,
+        step: 5
+    )
+    nonisolated static let backgroundCornerRadiusControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...80,
+        step: 1
+    )
+    nonisolated static let backgroundMarginControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...100,
+        step: 2
+    )
+    nonisolated static let backgroundSizeControl = SubtitleStyleIntegerControlDescriptor(
+        range: 0...320,
+        step: 10
+    )
+    nonisolated static let backgroundFitControl = SubtitleStyleIntegerControlDescriptor(
+        range: 50...100,
+        step: 10
+    )
+    nonisolated static let supportedVerticalOffsetRange = verticalOffsetControl.range
 
     nonisolated var normalized: SubtitleStyleSettings {
         var copy = self
-        copy.fontSize = min(100, max(10, fontSize))
-        copy.lineSpacing = min(50, max(0, lineSpacing))
-        copy.verticalOffset = min(
-            Self.supportedVerticalOffsetRange.upperBound,
-            max(Self.supportedVerticalOffsetRange.lowerBound, verticalOffset)
+        copy.fontSize = Self.fontSizeControl.clamped(fontSize)
+        copy.lineSpacing = Self.lineSpacingControl.clamped(lineSpacing)
+        copy.verticalOffset = Self.verticalOffsetControl.clamped(verticalOffset)
+        copy.borderWidth = Self.borderWidthControl.clamped(borderWidth)
+        copy.shadowOffsetX = Self.shadowOffsetControl.clamped(shadowOffsetX)
+        copy.shadowOffsetY = Self.shadowOffsetControl.clamped(shadowOffsetY)
+        copy.backgroundOpacityPercent = Self.backgroundOpacityControl.clamped(
+            backgroundOpacityPercent
         )
-        copy.borderWidth = min(20, max(0, borderWidth))
-        copy.shadowOffsetX = min(20, max(-20, shadowOffsetX))
-        copy.shadowOffsetY = min(20, max(-20, shadowOffsetY))
-        copy.backgroundOpacityPercent = min(100, max(0, backgroundOpacityPercent))
-        copy.backgroundCornerRadius = min(80, max(0, backgroundCornerRadius))
-        copy.backgroundMargin = min(100, max(0, backgroundMargin))
-        copy.backgroundHeight = min(320, max(0, backgroundHeight))
-        copy.backgroundWidth = min(320, max(0, backgroundWidth))
+        copy.backgroundCornerRadius = Self.backgroundCornerRadiusControl.clamped(
+            backgroundCornerRadius
+        )
+        copy.backgroundMargin = Self.backgroundMarginControl.clamped(backgroundMargin)
+        copy.backgroundHeight = Self.backgroundSizeControl.clamped(backgroundHeight)
+        copy.backgroundWidth = Self.backgroundSizeControl.clamped(backgroundWidth)
         if SubtitleBackgroundFitPreset(rawValue: backgroundFitPreset.rawValue) == nil {
             copy.backgroundFitPreset = .fit50
         }

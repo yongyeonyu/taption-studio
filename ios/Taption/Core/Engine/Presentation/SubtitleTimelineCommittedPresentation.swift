@@ -104,6 +104,9 @@ struct SubtitleTimelineLivePresentationPacket {
     let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange]
     let overwriteBoundaryFrames: [Int]
     let selectedSegmentID: UUID?
+    /// Stable identity of the subtitle body being moved. Replacement IDs also
+    /// include crossed rows, so they must never drive the editor's move row.
+    let movingSegmentID: UUID?
     let mergePreviewSegmentIDs: Set<UUID>
     /// Segments whose canonical body/text stays fully legible during the live
     /// interaction. Sharp wins if an ID is also present in `dimmedSegmentIDs`.
@@ -393,6 +396,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:],
         overwriteBoundaryFrames: [Int] = [],
         selectedSegmentID: UUID? = nil,
+        movingSegmentID: UUID? = nil,
         mergePreviewSegmentIDs: Set<UUID> = [],
         sharpSegmentIDs: Set<UUID> = [],
         dimmedSegmentIDs: Set<UUID> = [],
@@ -418,6 +422,9 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             sourceGhostFrameRanges: sourceGhostFrameRanges,
             overwriteBoundaryFrames: overwriteBoundaryFrames,
             selectedSegmentID: selectedSegmentID,
+            movingSegmentID: visualKind.isWholeSegmentMove
+                ? movingSegmentID
+                : nil,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             sharpSegmentIDs: sharpSegmentIDs,
             dimmedSegmentIDs: dimmedSegmentIDs,
@@ -599,6 +606,9 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 "visual_kind": .string(packet.visualKind.rawValue),
                 "selected_segment_id": .string(
                     packet.selectedSegmentID?.uuidString ?? ""
+                ),
+                "moving_segment_id": .string(
+                    packet.movingSegmentID?.uuidString ?? ""
                 ),
                 "frame_range_count": .int(packet.frameRanges.count),
                 "frame_range_ids": .string(

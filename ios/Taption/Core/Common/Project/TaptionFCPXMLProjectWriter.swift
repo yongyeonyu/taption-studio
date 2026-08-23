@@ -506,7 +506,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let exportedSubtitles = subtitles.filter { segment in
             guard !segment.isGap,
                   segment.end.isFinite,
-                  segment.end > 0 else {
+                  segment.end >= 0 else {
                 return false
             }
             let text = SRTSpeakerColorCodec.formattedLines(

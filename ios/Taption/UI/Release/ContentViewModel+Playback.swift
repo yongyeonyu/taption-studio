@@ -44,6 +44,7 @@ extension ContentViewModel {
 
     func prepareForBackgroundEnergySaving() {
         flushAutosaveBackupIfNeeded()
+        let recoveryBackupTask = subtitleAutosaveBackupWriteTask
         // Owner 2026-07-25: leaving the foreground is now the automatic durable
         // save point (mid-editing debounce saves are off). The FCPXML project
         // save measured 55–183 ms on device, but the app can be suspended the
@@ -62,6 +63,7 @@ extension ContentViewModel {
                     assertionID = .invalid
                 }
             }
+            await recoveryBackupTask?.value
             await self.runInstantDurableAutosave(
                 reason: SubtitleAutosaveTrigger.background.rawValue
             )
@@ -452,6 +454,13 @@ extension ContentViewModel {
         resetSubtitleSaveBaseline()
         voiceInputSpeechSessionStartUptime = nil
         voiceInputSpeechLastMeterUpdateUptime = nil
+        voiceInputSpeechRequestID = nil
+        voiceInputSpeechOriginalSegmentID = nil
+        voiceInputSpeechOriginalText = nil
+        voiceInputSpeechInactivityDeadline = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceScriptState.releaseRecordingStorageLeases()
         voiceScriptState = VoiceScriptAuthoringState()
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
@@ -486,6 +495,7 @@ extension ContentViewModel {
         }
         beginSpeechAnalysisProjectTransition(reason: source)
         voiceInputSpeechSessionState = nil
+        voiceScriptState.releaseRecordingStorageLeases()
         voiceScriptState = VoiceScriptAuthoringState()
         if restorePoint == nil {
             clearSelectedSrtURL()

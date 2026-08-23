@@ -537,7 +537,9 @@ struct TaptionFCPXMLProjectWriterTests {
         )
 
         let srt = try String(contentsOf: result.srtSidecarURL, encoding: .utf8)
+        let xml = try String(contentsOf: result.projectURL, encoding: .utf8)
         #expect(!srt.contains("Before zero"))
+        #expect(!xml.contains("Before zero"))
         #expect(srt.contains("00:00:00,000 --> 00:00:00,250"))
         #expect(srt.contains("Crosses zero"))
         #expect(srt.contains("After zero"))

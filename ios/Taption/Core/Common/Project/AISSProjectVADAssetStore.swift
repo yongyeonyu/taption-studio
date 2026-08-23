@@ -13,6 +13,7 @@ import Foundation
 ///   the user's VAD settings changed since the save, the live resolved key no
 ///   longer matches and the loader correctly falls through to a fresh analysis.
 nonisolated enum AISSProjectVADAssetStore {
+    private static let accessLock = NSRecursiveLock()
     static let assetFilename = "waveform-vad.tpwvad"
     static let keySidecarFilename = "waveform-vad.key"
     static let maximumExpandedPayloadByteCount: Int64 = 64 * 1024 * 1024
@@ -42,9 +43,18 @@ nonisolated enum AISSProjectVADAssetStore {
         let assetTempURL = directory.appendingPathComponent("\(assetFilename).tmp-\(token)")
         let verifyTempURL = directory.appendingPathComponent("\(assetFilename).verify.tmp-\(token)")
         let keyTempURL = directory.appendingPathComponent("\(keySidecarFilename).tmp-\(token)")
+        let assetBackupURL = directory.appendingPathComponent("\(assetFilename).backup-\(token)")
+        let keyBackupURL = directory.appendingPathComponent("\(keySidecarFilename).backup-\(token)")
         let fileManager = FileManager.default
         defer {
-            for url in [rawTempURL, assetTempURL, verifyTempURL, keyTempURL] {
+            for url in [
+                rawTempURL,
+                assetTempURL,
+                verifyTempURL,
+                keyTempURL,
+                assetBackupURL,
+                keyBackupURL
+            ] {
                 try? fileManager.removeItem(at: url)
             }
         }
@@ -70,11 +80,28 @@ nonisolated enum AISSProjectVADAssetStore {
                 maximumOutputByteCount: maximumExpandedPayloadByteCount
             )
             try Data(resolvedCacheKey.utf8).write(to: keyTempURL)
-            try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
+            accessLock.lock()
+            defer { accessLock.unlock() }
+            let hadAsset = fileManager.fileExists(atPath: assetURL.path)
+            let hadKey = fileManager.fileExists(atPath: keyURL.path)
+            if hadAsset {
+                try fileManager.copyItem(at: assetURL, to: assetBackupURL)
+            }
+            if hadKey {
+                try fileManager.copyItem(at: keyURL, to: keyBackupURL)
+            }
             do {
+                try atomicallyReplace(at: assetURL, with: assetTempURL, fileManager: fileManager)
                 try atomicallyReplace(at: keyURL, with: keyTempURL, fileManager: fileManager)
             } catch {
                 try? fileManager.removeItem(at: assetURL)
+                try? fileManager.removeItem(at: keyURL)
+                if hadAsset {
+                    try? fileManager.moveItem(at: assetBackupURL, to: assetURL)
+                }
+                if hadKey {
+                    try? fileManager.moveItem(at: keyBackupURL, to: keyURL)
+                }
                 return false
             }
             return true
@@ -89,6 +116,8 @@ nonisolated enum AISSProjectVADAssetStore {
     /// degrade to the normal fresh-analysis path.
     @discardableResult
     static func restoreAsset(projectURL: URL) -> Bool {
+        accessLock.lock()
+        defer { accessLock.unlock() }
         let sidecarURL = keySidecarURL(projectURL: projectURL)
         guard let keyData = try? Data(contentsOf: sidecarURL),
               let key = String(data: keyData, encoding: .utf8),
@@ -98,10 +127,14 @@ nonisolated enum AISSProjectVADAssetStore {
         let assetURL = assetURL(projectURL: projectURL)
         guard AISSProjectCacheCompression.isGzipFile(assetURL) else {
             // Backward-compatible read of generation-1 project caches.
-            return WaveformSpeechRegionCombinedDiskCache.importFileIfAbsent(
+            let restored = WaveformSpeechRegionCombinedDiskCache.importFileIfAbsent(
                 from: assetURL,
                 for: key
             )
+            if restored {
+                _ = saveAsset(resolvedCacheKey: key, projectURL: projectURL)
+            }
+            return restored
         }
         let fileManager = FileManager.default
         let restoreRoot = fileManager.temporaryDirectory

@@ -1000,7 +1000,6 @@ struct STTRecognitionPopupView: View {
                 }
             )
             .accessibilityIdentifier("button.stt_popup.start")
-            .frame(maxWidth: 220)
         }
     }
 
@@ -2906,11 +2905,11 @@ enum BottomMenuIconCatalog {
         case .exit:
             return .system("house")
         case .openFiles:
-            return .system("folder")
+            return .system("doc")
         case .openVideo:
             return .system("photo")
         case .openProject:
-            return .system("rectangle.stack.badge.play")
+            return .system("folder")
         case .save:
             return .system("externaldrive")
         case .subtitleExport:
@@ -2965,6 +2964,7 @@ struct BottomMenuTextLabel: View {
     var iconSize: CGFloat = 22.5
     var minWidth: CGFloat = 44
     var minHeight: CGFloat = 34
+    var horizontalHitInset: CGFloat = 0
     var showsPremiumBadge = false
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
@@ -3031,7 +3031,8 @@ struct BottomMenuTextLabel: View {
             // BottomMenuTextLabel snapshot are pixel-identical.
             .taptionButtonFamilyLayoutNeutralHitTarget(
                 .menuBarItem,
-                visibleHeight: minHeight
+                visibleHeight: minHeight,
+                horizontalInset: horizontalHitInset
             )
             .overlay(alignment: .topLeading) {
                 if showsPremiumBadge {
@@ -3059,7 +3060,9 @@ struct BottomMenuTextButton: View {
     var selectedMenuID: BottomMenuItemID?
     let accessibilityID: String
     var compactMenuFontSize: CGFloat = 16
+    var minWidth: CGFloat = 44
     var minHeight: CGFloat = 34
+    var horizontalHitInset: CGFloat = 0
     var backgroundColor: Color? = nil
     var borderColor: Color? = nil
     var progressFraction: Double? = nil
@@ -3089,8 +3092,9 @@ struct BottomMenuTextButton: View {
                     isSelected: isSelected
                 ),
                 fontSize: compactMenuFontSize,
-                minWidth: 44,
+                minWidth: minWidth,
                 minHeight: minHeight,
+                horizontalHitInset: horizontalHitInset,
                 showsPremiumBadge: showsPremiumBadge,
                 progressFraction: progressFraction,
                 progressAccessibilityID: progressAccessibilityID,

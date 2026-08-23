@@ -329,11 +329,10 @@ struct HelpContentTests {
         )
         let expectedDependencyVersions = [
             "dependency-taptionavatarpolicy": "01.00.00",
-            "dependency-taptionbottommenukit": "01.00.00",
+            "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
-            "dependency-taptioncutanalysiskit": "1.1.0",
-            "dependency-taptioncutanalysisruntime": "1.0.0",
-            "dependency-taptioncutanalysisruntimev1_1": "1.1.0",
+            "dependency-taptioncutanalysiskit": "1.2.0",
+            "dependency-taptioncutanalysisruntime": "1.2.0",
             "dependency-taptiondav1d": "1.0.0",
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
@@ -360,7 +359,7 @@ struct HelpContentTests {
         #expect(ids.contains("commit"))
         #expect(ids.contains("lora"))
         #expect(ids.contains("dl"))
-        #expect(HelpVersionCatalog.dependencyEntries.count == 25)
+        #expect(HelpVersionCatalog.dependencyEntries.count == 24)
         #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
             HelpVersionCatalog.dependencyEntries.first {

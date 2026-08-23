@@ -1355,7 +1355,8 @@ final class SubtitleEditorScrubTranscriptHostView:
     private func installPresentationRows(
         _ nextPresentations: [SubtitleEditorScrubTranscriptRowPresentation],
         panelBackground: UIColor,
-        focusedID: UUID?
+        focusedID: UUID?,
+        revealsFocusedRow: Bool = false
     ) {
         let preservedOffset = collectionView.contentOffset.y
         presentations = nextPresentations
@@ -1387,6 +1388,37 @@ final class SubtitleEditorScrubTranscriptHostView:
                 CGPoint(x: 0, y: min(max(0, preservedOffset), maximumOffset)),
                 animated: false
             )
+            if revealsFocusedRow,
+               let focusedID,
+               let focusedIndex = indexByID[focusedID],
+               let attributes = flowLayout.layoutAttributesForItem(
+                   at: IndexPath(item: focusedIndex, section: 0)
+               ) {
+                let visibleBounds = CGRect(
+                    origin: collectionView.contentOffset,
+                    size: collectionView.bounds.size
+                )
+                var revealedOffset = collectionView.contentOffset.y
+                if attributes.frame.minY < visibleBounds.minY {
+                    revealedOffset = attributes.frame.minY
+                } else if attributes.frame.maxY > visibleBounds.maxY {
+                    revealedOffset = attributes.frame.maxY
+                        - collectionView.bounds.height
+                }
+                collectionView.setContentOffset(
+                    CGPoint(
+                        x: 0,
+                        y: min(max(0, revealedOffset), maximumOffset)
+                    ),
+                    animated: false
+                )
+                // The move owner must expose and paint the moving UUID before
+                // this input callback returns. Setting the offset alone does
+                // not make UICollectionView realize the newly admitted cell
+                // until a later layout pass, which left the editor highlight
+                // one row behind the timeline move block.
+                collectionView.layoutIfNeeded()
+            }
         }
         updateVisibleFocusChrome(previousIndex: nil, nextIndex: focusedID.flatMap { indexByID[$0] })
         updateExposureMask()
@@ -1525,9 +1557,6 @@ final class SubtitleEditorScrubTranscriptHostView:
         let canonicalByID = Dictionary(
             uniqueKeysWithValues: canonicalPresentations.map { ($0.id, $0) }
         )
-        let highlightedIDs = packet.wholeSegmentMoveReplacementSegmentIDs
-            .union(packet.frameRanges.keys)
-            .union(packet.selectedSegmentID.map { [$0] } ?? [])
         let livePresentations = movedSubtitles.compactMap { subtitle ->
             SubtitleEditorScrubTranscriptRowPresentation? in
             var presentation: SubtitleEditorScrubTranscriptRowPresentation
@@ -1540,7 +1569,7 @@ final class SubtitleEditorScrubTranscriptHostView:
                 return nil
             }
             presentation.panelBackgroundColor = moveModePanelBackground
-            presentation.rowOverlayColor = highlightedIDs.contains(subtitle.id)
+            presentation.rowOverlayColor = subtitle.id == packet.movingSegmentID
                 ? moveModeRowFill
                 : nil
             return presentation
@@ -1548,7 +1577,8 @@ final class SubtitleEditorScrubTranscriptHostView:
         installPresentationRows(
             livePresentations,
             panelBackground: moveModePanelBackground,
-            focusedID: packet.selectedSegmentID
+            focusedID: packet.movingSegmentID,
+            revealsFocusedRow: true
         )
     }
 

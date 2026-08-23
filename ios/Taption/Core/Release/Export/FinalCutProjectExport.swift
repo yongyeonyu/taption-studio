@@ -257,7 +257,10 @@ nonisolated enum FinalCutProjectExport {
 
         let renderableSubtitles = subtitles
             .filter {
-                !$0.isGap && (
+                !$0.isGap
+                    && $0.end.isFinite
+                    && $0.end >= 0
+                    && (
                     allowsEmptySubtitles
                         || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 )
@@ -571,20 +574,10 @@ nonisolated enum FinalCutProjectExport {
     }
 
     private nonisolated static func resolvedFontName(for settings: SubtitleStyleSettings) -> String {
-        switch settings.fontFamily {
-        case "Apple SD Gothic Neo":
-            return settings.isBold ? "AppleSDGothicNeo-Bold" : "AppleSDGothicNeo-Regular"
-        case "Helvetica Neue":
-            return settings.isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
-        case "Avenir Next":
-            return settings.isBold ? "AvenirNext-Bold" : "AvenirNext-Regular"
-        case "Courier New":
-            return settings.isBold ? "CourierNewPS-BoldMT" : "CourierNewPSMT"
-        case "System":
-            return settings.isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
-        default:
-            return settings.isBold ? settings.fontFamily.replacingOccurrences(of: " ", with: "") + "-Bold" : settings.fontFamily.replacingOccurrences(of: " ", with: "")
-        }
+        SubtitleStyleFontCatalog.presentationFontName(
+            for: settings.fontFamily,
+            isBold: settings.isBold
+        )
     }
 
     private nonisolated static func xmlAttribute(_ value: String) -> String {

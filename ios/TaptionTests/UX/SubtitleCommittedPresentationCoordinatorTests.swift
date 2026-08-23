@@ -303,6 +303,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         let consumer = ProbeConsumer()
         coordinator.register(consumer)
         let segmentID = UUID()
+        let selectedSegmentID = UUID()
 
         let summary = coordinator.publishLive(
             phase: .changed,
@@ -313,7 +314,8 @@ struct SubtitleCommittedPresentationCoordinatorTests {
                     endFrame: 80
                 )
             ],
-            selectedSegmentID: segmentID,
+            selectedSegmentID: selectedSegmentID,
+            movingSegmentID: segmentID,
             mergePreviewSegmentIDs: [segmentID]
         )
 
@@ -321,8 +323,24 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(consumer.livePackets.count == 1)
         #expect(consumer.livePackets[0].frameRanges[segmentID]?.endFrame == 80)
         #expect(consumer.livePackets[0].visualKind == .segmentMove)
-        #expect(consumer.livePackets[0].selectedSegmentID == segmentID)
+        #expect(consumer.livePackets[0].selectedSegmentID == selectedSegmentID)
+        #expect(consumer.livePackets[0].movingSegmentID == segmentID)
         #expect(consumer.livePackets[0].mergePreviewSegmentIDs == [segmentID])
+    }
+
+    @Test func wholeMoveNeverFallsBackFromMissingMovingIdentityToSelection() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let consumer = ProbeConsumer()
+        coordinator.register(consumer)
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [:],
+            selectedSegmentID: UUID()
+        )
+
+        #expect(consumer.livePackets.last?.movingSegmentID == nil)
     }
 
     @Test func cancelledProposalPublishesNewestCanonicalRangesInline() throws {

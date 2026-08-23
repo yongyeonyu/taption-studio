@@ -170,13 +170,17 @@ extension View {
     /// band height, which differs between iPad and iPhone).
     func taptionButtonFamilyLayoutNeutralHitTarget(
         _ family: TaptionButtonFamily,
-        visibleHeight: CGFloat? = nil
+        visibleHeight: CGFloat? = nil,
+        horizontalInset: CGFloat = 0
     ) -> some View {
         let metrics = family.metrics
         let height = visibleHeight ?? metrics.visibleHeight
-        let inset = max(0, (metrics.minimumHitHeight - height) / 2)
-        return padding(.vertical, inset)
+        let verticalInset = max(0, (metrics.minimumHitHeight - height) / 2)
+        let resolvedHorizontalInset = max(0, horizontalInset)
+        return padding(.horizontal, resolvedHorizontalInset)
+            .padding(.vertical, verticalInset)
             .contentShape(Rectangle())
-            .padding(.vertical, -inset)
+            .padding(.horizontal, -resolvedHorizontalInset)
+            .padding(.vertical, -verticalInset)
     }
 }

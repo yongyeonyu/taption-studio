@@ -106,6 +106,13 @@ extension ContentViewModel {
         _ = resetNLETimelineToSingleClipForFreshVAD()
         autoCutBoundaryDuringVADEnabled = false
         let vadOffClipCountBefore = betaDeviceTestVideoClipCount
+        logAutomation(
+            "beta_device_test_vad_start_requested",
+            fields: [
+                "auto_cut_enabled": .bool(false),
+                "reason": .string("settings_change")
+            ]
+        )
         startManualWaveformSpeechRegionDetection(reason: .settingsChange)
         let vadOffCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: true,
@@ -133,6 +140,13 @@ extension ContentViewModel {
         _ = resetNLETimelineToSingleClipForFreshVAD()
         autoCutBoundaryDuringVADEnabled = true
         let vadOnClipCountBefore = betaDeviceTestVideoClipCount
+        logAutomation(
+            "beta_device_test_vad_start_requested",
+            fields: [
+                "auto_cut_enabled": .bool(true),
+                "reason": .string("settings_change")
+            ]
+        )
         startManualWaveformSpeechRegionDetection(reason: .settingsChange)
         let vadOnCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: true,
@@ -173,8 +187,8 @@ extension ContentViewModel {
             skipsWhenEditorNotFrontSurface: true
         )
 
-        clipAnalysisPrecisionStep = 10
-        let highPrecisionPersisted = ClipAnalysisSettingsStore.loadPrecisionStep() == 10
+        updateClipAnalysisPrecisionStep(10)
+        let highPrecisionApplied = clipAnalysisPrecisionStep == 10
         startVideoClipAnalysisDetection(intent: .deviceValidation)
         try? await Task.sleep(nanoseconds: 120_000_000)
         let progressWasVisible = clipAnalysisProgress != nil
@@ -208,8 +222,8 @@ extension ContentViewModel {
             ]
         )
 
-        clipAnalysisPrecisionStep = -10
-        let lowPrecisionPersisted = ClipAnalysisSettingsStore.loadPrecisionStep() == -10
+        updateClipAnalysisPrecisionStep(-10)
+        let lowPrecisionApplied = clipAnalysisPrecisionStep == -10
         startVideoClipAnalysisDetection(intent: .deviceValidation)
         let lowPrecisionCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
@@ -223,21 +237,21 @@ extension ContentViewModel {
             "video_analysis_precision_comparison",
             passed: highPrecisionCompleted
                 && lowPrecisionCompleted
-                && highPrecisionPersisted
-                && lowPrecisionPersisted
+                && highPrecisionApplied
+                && lowPrecisionApplied
                 && lowPrecisionFrameSet.isSubset(of: highPrecisionFrameSet),
             fields: [
                 "high_precision_step": .int(10),
                 "high_precision_clip_count": .int(highPrecisionClipCount),
-                "high_precision_persisted": .bool(highPrecisionPersisted),
+                "high_precision_applied": .bool(highPrecisionApplied),
                 "high_precision_exact_frames": .string(
-                    highPrecisionFrames.map(String.init).joined(separator: ",")
+                    highPrecisionFrames.sorted().map(String.init).joined(separator: ",")
                 ),
                 "low_precision_step": .int(-10),
                 "low_precision_clip_count": .int(lowPrecisionClipCount),
-                "low_precision_persisted": .bool(lowPrecisionPersisted),
+                "low_precision_applied": .bool(lowPrecisionApplied),
                 "low_precision_exact_frames": .string(
-                    lowPrecisionFrames.map(String.init).joined(separator: ",")
+                    lowPrecisionFrames.sorted().map(String.init).joined(separator: ",")
                 ),
                 "higher_level_preserved_lower_frames": .bool(
                     lowPrecisionFrameSet.isSubset(of: highPrecisionFrameSet)

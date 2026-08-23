@@ -1428,7 +1428,8 @@ struct NLEClipStripTimelineLayoutTests {
         let subtitleTrack = try sourceText(
             "Taption/UI/Release/SubtitleFrameTrackView.swift"
         )
-        #expect(subtitleTrack.contains("ForEach(dissolveOverlaps"))
+        #expect(subtitleTrack.contains("SubtitleFrameTrackDissolveOverlayLayer("))
+        #expect(subtitleTrack.contains("ForEach(overlaps, id: \\.transition.pair)"))
         #expect(subtitleTrack.contains("NLEClipTransitionTimelineMaskShape("))
         #expect(subtitleTrack.contains(".fill(Color.green.opacity(0.50))"))
         #expect(subtitleTrack.contains("height: segmentBlockHeight"))
@@ -1618,6 +1619,7 @@ struct NLEClipStripTimelineLayoutTests {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
         let badgeSource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let playerSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let subtitlePanelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let helpSource = try sourceText("Taption/UI/Release/Components/Help/HelpScreenView.swift")
 
         #expect(boundarySource.contains("struct EditorPanelBoundaryLayer: View"))
@@ -1647,6 +1649,21 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(playerSource.contains(": chromeStyle.panelBackground"))
         #expect(playerSource.contains(
             "EditorLayoutSplitHandleMetrics.videoBadgeInsets("
+        ))
+        #expect(playerSource.contains(
+            "spacing: EditorTopChromePresentation.topRailVisibleGap"
+        ))
+        #expect(playerSource.contains(
+            ".leading,\n                            EditorTopChromePresentation.topRailVisibleGap"
+        ))
+        #expect(subtitlePanelSource.contains(
+            "HStack(spacing: EditorTopChromePresentation.roundControlFrameSpacing)"
+        ))
+        #expect(subtitlePanelSource.contains(
+            "EditorTopChromePresentation.roundControlVisualInset"
+        ))
+        #expect(subtitlePanelSource.contains(
+            "EditorTopChromePresentation.roundControlTrailingInset"
         ))
         #expect(!helpSource.contains("Color(red: 0.02, green: 0.022, blue: 0.026)"))
     }
@@ -1942,7 +1959,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(manual.contains("restartActiveScan: Bool = false"))
         #expect(manual.contains("clip_analysis_scan_requested"))
         #expect(manual.contains("clip_analysis_scan_reused"))
-        #expect(manual.contains("if !intent.usesSealedV1_1Runtime"))
+        #expect(manual.contains("if !intent.usesSealedRuntime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
 
@@ -2797,7 +2814,10 @@ struct NLEClipStripTimelineLayoutTests {
             "let timelineSnapshot = model.subtitleTimingPreviewTimelineCache"
         ))
         #expect(editorCanvasSource.contains(
-            "let subtitlePresentationRevision ="
+            "let baseSubtitlePresentationRevision ="
+        ))
+        #expect(editorCanvasSource.contains(
+            "let subtitlePresentationRevision: Int"
         ))
         #expect(editorCanvasSource.contains(
             "model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint"
@@ -2810,12 +2830,18 @@ struct NLEClipStripTimelineLayoutTests {
         ))
         #expect(editorCanvasSource.contains("?? model.timelineDerivedState()"))
         #expect(editorCanvasSource.contains("let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)"))
-        #expect(editorCanvasSource.contains("let activeSubtitleText = model.activeSubtitleText("))
-        #expect(editorCanvasSource.contains("let activeSubtitleSegment = model.activeSubtitleSegment("))
+        #expect(editorCanvasSource.contains("let canonicalActiveSubtitleText = model.activeSubtitleText("))
+        #expect(editorCanvasSource.contains("let canonicalActiveSubtitleSegment = model.activeSubtitleSegment("))
         #expect(editorCanvasSource.contains("activeSubtitleID: activeSubtitleID"))
-        #expect(editorCanvasSource.contains("editorSubtitles: timelineSnapshot.editorSubtitles"))
-        #expect(editorCanvasSource.contains("editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot)"))
-        #expect(editorCanvasSource.contains("timelineSubtitles: timelineSnapshot.timelineSubtitles"))
+        #expect(editorCanvasSource.contains("let presentedEditorSubtitles: [SubtitleSegment]"))
+        #expect(editorCanvasSource.contains("let canonicalEditorPanelSubtitles = model.editorPanelSubtitles(using: timelineSnapshot)"))
+        #expect(editorCanvasSource.contains("let presentedTimelineSubtitles: [SubtitleSegment]"))
+        #expect(editorCanvasSource.contains("let presentedTimelineSubtitleFrameIndex: FrameClockSegmentIndex"))
+        #expect(editorCanvasSource.contains("timelineSnapshot.timelineSubtitleFrameIndex.replacingText("))
+        #expect(editorCanvasSource.contains("editorSubtitles: presentedEditorSubtitles"))
+        #expect(editorCanvasSource.contains("editorPanelSubtitles: presentedEditorPanelSubtitles"))
+        #expect(editorCanvasSource.contains("timelineSubtitles: presentedTimelineSubtitles"))
+        #expect(editorCanvasSource.contains("timelineSubtitleFrameIndex: presentedTimelineSubtitleFrameIndex"))
         #expect(editorCanvasSource.contains("overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs"))
         #expect(editorCanvasSource.contains("timelineTotalFrames: timelineSnapshot.timelineTotalFrames"))
         #expect(editorCanvasSource.contains("timelineDuration: timelineSnapshot.timelineDurationFrameTime"))

@@ -362,6 +362,34 @@ struct AV1EncodedMediaCacheTests {
             sourceDuration: 12.5,
             cachesDirectoryURL: caches
         )
+        let entryDirectory = cachedURL.deletingLastPathComponent()
+        let compressedMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json.gz"
+        )
+        let legacyMetadataURL = entryDirectory.appendingPathComponent(
+            "metadata.json"
+        )
+        let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
+        #expect(TaptionGzip.decompressed(compressedMetadata) != nil)
+        #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
+
+        let legacyMetadata = try #require(
+            TaptionGzip.decompressed(compressedMetadata)
+        )
+        try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
+        try Data("corrupt-gzip".utf8).write(
+            to: compressedMetadataURL,
+            options: .atomic
+        )
+        #expect(
+            AV1EncodedMediaCache.lookup(
+                sourceURL: source,
+                sourceDuration: 12.5,
+                cachesDirectoryURL: caches
+            ) == .hit(cachedURL)
+        )
+        #expect(FileManager.default.fileExists(atPath: compressedMetadataURL.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
 
         #expect(cachedURL.lastPathComponent == "source_enc.mp4")
         #expect(FileManager.default.fileExists(atPath: cachedURL.path))

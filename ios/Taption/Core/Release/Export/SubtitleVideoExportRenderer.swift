@@ -2509,7 +2509,14 @@ enum SubtitleVideoExportRenderer {
             let type: CTFontUIFontType = isBold ? .emphasizedSystem : .system
             return CTFontCreateUIFontForLanguage(type, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
         }
-        let base = CTFontCreateWithName(family as CFString, size, nil)
+        let base = CTFontCreateWithName(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: family,
+                isBold: isBold
+            ) as CFString,
+            size,
+            nil
+        )
         guard isBold else { return base }
         return CTFontCreateCopyWithSymbolicTraits(base, size, nil, .boldTrait, .boldTrait) ?? base
     }

@@ -148,6 +148,15 @@ struct AISSProjectWaveformPeakAssetStoreTests {
             projectURL: projectURL,
             expectedFingerprint: fingerprint
         ) == .restored(WaveformPeakResult(waveform: peaks, duration: 3)))
+        let migratedManifest = try JSONDecoder().decode(
+            AISSProjectWaveformPeakAssetStore.Manifest.self,
+            from: Data(contentsOf: AISSProjectWaveformPeakAssetStore.manifestURL(
+                projectURL: projectURL
+            ))
+        )
+        #expect(migratedManifest.saveGeneration == AISSProjectWaveformPeakAssetStore.saveGeneration)
+        #expect(migratedManifest.compression == AISSProjectCacheCompression.gzip)
+        #expect(AISSProjectCacheCompression.isGzipFile(assetURL))
     }
 
     @Test func restoreFailsClosedOnCorruptPayloadHashMismatch() throws {
@@ -208,7 +217,46 @@ struct AISSProjectWaveformPeakAssetStoreTests {
         let assetsDir = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
         let entries = try FileManager.default.contentsOfDirectory(atPath: assetsDir.path)
         #expect(!entries.contains { $0.contains(".tmp-") })
+        #expect(!entries.contains { $0.contains(".backup-") })
         #expect(entries.contains("waveform-peaks.tpwpeak"))
         #expect(entries.contains("waveform-peaks.manifest.json"))
+    }
+
+    @Test func concurrentSavesPublishOneCompletePayloadManifestPair() async throws {
+        let projectURL = try makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let fingerprint = "concurrent-pair"
+        let candidates = (1...8).map { ordinal in
+            [Float](repeating: Float(ordinal) / 10, count: 64 + ordinal)
+        }
+
+        let results = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
+            for peaks in candidates {
+                group.addTask {
+                    AISSProjectWaveformPeakAssetStore.save(
+                        peaks: peaks,
+                        duration: TimeInterval(peaks.count) / 10,
+                        canonicalMediaFingerprint: fingerprint,
+                        projectURL: projectURL
+                    )
+                }
+            }
+            var saved: [Bool] = []
+            for await result in group {
+                saved.append(result)
+            }
+            return saved
+        }
+        #expect(results.allSatisfy { $0 })
+
+        guard case .restored(let restored) = AISSProjectWaveformPeakAssetStore.restore(
+            projectURL: projectURL,
+            expectedFingerprint: fingerprint
+        ) else {
+            Issue.record("expected one complete concurrent save")
+            return
+        }
+        #expect(candidates.contains(restored.waveform))
+        #expect(abs(restored.duration - TimeInterval(restored.waveform.count) / 10) < 0.0001)
     }
 }

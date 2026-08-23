@@ -2414,7 +2414,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                 : context.activeSubtitleID
             let renderedSelectedSubtitleID = (usesLocalizedPlaybackVisualTransaction || suppressesPlaybackHighlightChrome)
                 ? nil
-                : context.selectedSubtitleID
+                : gestureManager.livePresentationMovingSegmentID
+                    ?? context.selectedSubtitleID
             let renderedEditingHighlightSubtitleID = SubtitleTimelineEditingHighlightPolicy.paintedEditingHighlightID(
                 editingSubtitleID: context.editingSubtitleID,
                 isPlaying: context.isPlaying,

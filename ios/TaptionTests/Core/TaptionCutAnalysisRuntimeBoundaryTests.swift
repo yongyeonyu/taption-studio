@@ -3,26 +3,25 @@ import TaptionCutAnalysisKit
 import Testing
 @testable import Taption
 
-/// Mechanical integration boundary for the sealed cut-analysis runtimes.
-/// v1.0 remains an immutable retained artifact while explicit app analysis
-/// selects v1.1. Automatic prescan and concurrent Auto Caption keep their
+/// Mechanical integration boundary for the canonical sealed cut-analysis runtime.
+/// Explicit app analysis selects v1.2. Automatic prescan and concurrent Auto Caption keep their
 /// separate app-owned detectors.
 struct TaptionCutAnalysisRuntimeBoundaryTests {
-    @Test func projectReferencesOnlyV1_1RuntimeAsActiveProduct() throws {
+    @Test func projectReferencesOnlyCanonicalRuntimeAsActiveProduct() throws {
         let project = try Self.sourceText("taption.xcodeproj/project.pbxproj")
         #expect(
             project.contains(
-                "relativePath = Packages/TaptionCutAnalysisRuntimeV1_1;"
+                "relativePath = Packages/TaptionCutAnalysisRuntime;"
             )
         )
         #expect(
             !project.contains(
-                "relativePath = Packages/TaptionCutAnalysisRuntime;"
+                "relativePath = Packages/TaptionCutAnalysisRuntimeV1_1;"
             )
         )
     }
 
-    @Test func explicitAdapterUsesV1_1WhileAutomaticRoutesStayBounded() throws {
+    @Test func explicitAdapterUsesSealedRuntimeWhileAutomaticRoutesStayBounded() throws {
         let manual = try Self.sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
@@ -31,7 +30,7 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(manual.contains("let cache = try await analyzer.prepare("))
         #expect(manual.contains("try analyzer.transitionDiagnostics("))
         #expect(manual.contains("CutAnalysisLevel(validating: precisionStep)"))
-        #expect(manual.contains("if !intent.usesSealedV1_1Runtime"))
+        #expect(manual.contains("if !intent.usesSealedRuntime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
         #expect(manual.contains("intent: .automaticConcurrent") == false)
 
@@ -98,15 +97,13 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         ))
     }
 
-    @Test func immutableV1_0DistributionRemainsPresentBesideV1_1() {
+    @Test func canonicalV1_2DistributionIsTheOnlyActivePackage() throws {
         let fileManager = FileManager.default
         for relativePath in [
             "Packages/TaptionCutAnalysisRuntime/Package.swift",
             "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework/Info.plist",
             "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.binary.sha256",
-            "Packages/TaptionCutAnalysisRuntimeV1_1/Package.swift",
-            "Packages/TaptionCutAnalysisRuntimeV1_1/TaptionCutAnalysisKit.xcframework/Info.plist",
-            "Packages/TaptionCutAnalysisRuntimeV1_1/TaptionCutAnalysisKit.binary.sha256"
+            "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.distribution.sha256"
         ] {
             #expect(
                 fileManager.fileExists(
@@ -115,6 +112,16 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
                 "missing sealed cut-analysis artifact: \(relativePath)"
             )
         }
+        #expect(!fileManager.fileExists(
+            atPath: Self.iosRootURL.appendingPathComponent(
+                "Packages/TaptionCutAnalysisRuntimeV1_1"
+            ).path
+        ))
+        let metadata = try Self.sourceText(
+            "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist"
+        )
+        #expect(metadata.contains("1.2.0"))
+        #expect(metadata.contains("cut-analysis-v1.2.0"))
     }
 
     @Test func sealedRuntimeProgressMapsStageLocalFractionsMonotonically() {

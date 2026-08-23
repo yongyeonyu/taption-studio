@@ -58,14 +58,24 @@ struct VoiceSegmentSpeechInputSessionState: Equatable, Sendable {
     var failure: VoiceSegmentSpeechInputFailure?
     var recordingStartedUptime: TimeInterval?
     var microphoneWaveformLevels: [Float]
+    var transcriptPresentationRevision = 0
     /// R8 — sustained input-quality warning surfaced on the mic icon.
     var recordingQuality: VoiceInputRecordingQuality = .ok
+
+    var presentsTranscriptInEditor: Bool {
+        switch phase {
+        case .listening, .finalizing, .review:
+            return true
+        case .ready, .requestingPermissions, .failed:
+            return false
+        }
+    }
 }
 
 enum VoiceSegmentSpeechInputEvent: Sendable {
     case listening(sourceLabel: String)
     case transcript(String)
-    case microphoneLevel(Float)
+    case microphoneLevel(Float, isSpeechActive: Bool)
     case microphoneQuality(VoiceInputRecordingQuality)
     case finalTranscript(String, sourceLabel: String)
     case failed(VoiceSegmentSpeechInputFailure)
@@ -268,7 +278,7 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
                 let base = 0.35 + 0.25 * sin(Date().timeIntervalSince1970 * 4.5)
                 let noise = Double.random(in: -0.15...0.15)
                 let level = Float(max(0.05, min(0.85, base + noise)))
-                self.eventHandler?(.microphoneLevel(level))
+                self.eventHandler?(.microphoneLevel(level, isSpeechActive: false))
             }
         }
     }
@@ -288,15 +298,21 @@ final class MockVoiceSegmentSpeechTranscriber: VoiceSegmentSpeechTranscribing {
         if transcript.isEmpty {
             eventHandler?(.failed(.noSpeechDetected))
         } else {
+            var leasedFileURL: URL?
             if let fileURL = VoiceScriptTemporaryRecordingStore.makeTemporaryURL(
                 format: activeRecordingFormat
             ) {
+                TaptionManagedCacheTransactionCoordinator.beginActiveStorage(fileURL)
+                leasedFileURL = fileURL
                 try? transcript.data(using: .utf8)?.write(to: fileURL)
                 latestRecordingFileURL = fileURL
             } else {
                 latestRecordingFileURL = nil
             }
             eventHandler?(.finalTranscript(transcript, sourceLabel: sourceLabel))
+            if let leasedFileURL {
+                TaptionManagedCacheTransactionCoordinator.endActiveStorage(leasedFileURL)
+            }
         }
     }
 
@@ -327,7 +343,6 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     #endif
-    private var stopFallbackTask: Task<Void, Never>?
     private var eventHandler: (@MainActor (VoiceSegmentSpeechInputEvent) -> Void)?
     private var latestTranscript = ""
     private var activeSourceLabel = VoiceSegmentSpeechInputSourceLabel.label(
@@ -342,6 +357,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
     private var activeRecordingFileURL: URL?
     private var latestRecordingFileURL: URL?
+    private var sessionGeneration = 0
 
     func start(
         localeIdentifier: String?,
@@ -351,6 +367,8 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         eventHandler: @escaping @MainActor (VoiceSegmentSpeechInputEvent) -> Void
     ) {
         cancelActiveSession(shouldNotifyCancelled: false)
+        sessionGeneration &+= 1
+        let generation = sessionGeneration
         self.eventHandler = eventHandler
         self.latestTranscript = ""
         self.isStopping = false
@@ -371,7 +389,7 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         #else
         #if canImport(Speech)
         Task { @MainActor in
-            await startLiveSession()
+            await startLiveSession(generation: generation)
         }
         #else
         finish(with: .failed(.recognizerUnavailable), notify: true)
@@ -388,10 +406,18 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         #if canImport(Speech)
         recognitionRequest?.endAudio()
         #endif
-        scheduleStopFallbackIfNeeded()
+        if latestTranscript.isEmpty {
+            finish(with: .failed(.noSpeechDetected), notify: true)
+        } else {
+            finish(
+                with: .finalTranscript(latestTranscript, sourceLabel: activeSourceLabel),
+                notify: true
+            )
+        }
     }
 
     func cancel() {
+        sessionGeneration &+= 1
         cancelActiveSession(shouldNotifyCancelled: true)
     }
 
@@ -401,12 +427,12 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     }
 
     deinit {
-        stopFallbackTask?.cancel()
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioRecorder?.stop()
         if let fileURL = activeRecordingFileURL {
             try? FileManager.default.removeItem(at: fileURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(fileURL)
         }
         #if canImport(Speech)
         recognitionRequest?.endAudio()
@@ -415,15 +441,20 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     }
 
     #if canImport(Speech)
-    private func startLiveSession() async {
+    private func startLiveSession(generation: Int) async {
+        guard generation == sessionGeneration, eventHandler != nil else { return }
         guard await speechAuthorizationGranted() else {
+            guard generation == sessionGeneration, eventHandler != nil else { return }
             finish(with: .failed(.speechPermissionDenied), notify: true)
             return
         }
+        guard generation == sessionGeneration, eventHandler != nil else { return }
         guard await microphonePermissionGranted() else {
+            guard generation == sessionGeneration, eventHandler != nil else { return }
             finish(with: .failed(.microphonePermissionDenied), notify: true)
             return
         }
+        guard generation == sessionGeneration, eventHandler != nil else { return }
 
         let recognizer = resolvedRecognizer(localeIdentifier: activeLocaleIdentifier)
         guard let recognizer else {
@@ -475,20 +506,29 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         // hops to the main actor, and only when it changes.
         var qualityMonitor = VoiceInputRecordingQualityMonitor()
         var lastEmittedQuality: VoiceInputRecordingQuality = .ok
+        let microphoneGainDecibels = activeMicrophoneGainDecibels
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
-            let gain = self?.activeMicrophoneGainDecibels ?? EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
+            let gain = microphoneGainDecibels
             VoiceInputMicrophoneWaveformPolicy.applyGain(to: buffer, decibels: gain)
             let now = CFAbsoluteTimeGetCurrent()
             if now - lastMicrophoneLevelEmit >= 0.04 {
                 lastMicrophoneLevelEmit = now
                 let amplitude = VoiceInputMicrophoneWaveformPolicy.rawAmplitude(from: buffer)
                 let microphoneLevel = VoiceInputMicrophoneWaveformPolicy.displayLevel(fromRMS: amplitude.rms)
+                let isSpeechActive = amplitude.rms
+                    >= VoiceInputRecordingQualityPolicy.lowVolumeRMSThreshold
                 let quality = qualityMonitor.ingest(rms: amplitude.rms, peak: amplitude.peak)
                 let qualityChanged = quality != lastEmittedQuality
                 lastEmittedQuality = quality
                 Task { @MainActor [weak self] in
-                    guard let self, !self.isCancelled, self.eventHandler != nil else { return }
-                    self.eventHandler?(.microphoneLevel(microphoneLevel))
+                    guard let self,
+                          self.sessionGeneration == generation,
+                          !self.isCancelled,
+                          self.eventHandler != nil else { return }
+                    self.eventHandler?(.microphoneLevel(
+                        microphoneLevel,
+                        isSpeechActive: isSpeechActive
+                    ))
                     if qualityChanged {
                         self.eventHandler?(.microphoneQuality(quality))
                     }
@@ -501,11 +541,22 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 guard let self else { return }
                 Task { @MainActor in
-                    self.handleRecognitionCallback(result: result, error: error)
+                    guard self.sessionGeneration == generation,
+                          self.eventHandler != nil else { return }
+                    self.handleRecognitionCallback(
+                        result: result,
+                        error: error,
+                        generation: generation
+                    )
                 }
             }
             engine.prepare()
             try engine.start()
+            guard generation == sessionGeneration, eventHandler != nil else {
+                engine.stop()
+                inputNode.removeTap(onBus: 0)
+                return
+            }
             audioEngine = engine
             eventHandler?(.listening(sourceLabel: activeSourceLabel))
         } catch {
@@ -516,9 +567,10 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
 
     private func handleRecognitionCallback(
         result: SFSpeechRecognitionResult?,
-        error: Error?
+        error: Error?,
+        generation: Int
     ) {
-        guard !isCancelled else { return }
+        guard generation == sessionGeneration, !isCancelled, eventHandler != nil else { return }
 
         if let result {
             let normalizedTranscript = normalizedTranscript(result.bestTranscription.formattedString)
@@ -567,41 +619,32 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
         await SpeechPermissionService.requestMicrophonePermission()
     }
 
-    private func scheduleStopFallbackIfNeeded() {
-        stopFallbackTask?.cancel()
-        let transcript = latestTranscript
-        let sourceLabel = activeSourceLabel
-        stopFallbackTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            guard let self, self.isStopping, !self.isCancelled else { return }
-            if transcript.isEmpty {
-                self.finish(with: .failed(.noSpeechDetected), notify: true)
-            } else {
-                self.finish(with: .finalTranscript(transcript, sourceLabel: sourceLabel), notify: true)
-            }
-        }
-    }
-
     private func startTemporaryAudioRecording() throws {
         guard let fileURL = VoiceScriptTemporaryRecordingStore.makeTemporaryURL(
             format: activeRecordingFormat
         ) else {
             throw VoiceScriptTemporaryRecordingError.createFileURLFailed
         }
-
-        let recorder = try AVAudioRecorder(
-            url: fileURL,
-            settings: VoiceScriptTemporaryRecordingStore.recordingSettings(
-                for: activeRecordingFormat,
-                quality: activeRecordingQuality
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(fileURL)
+        do {
+            let recorder = try AVAudioRecorder(
+                url: fileURL,
+                settings: VoiceScriptTemporaryRecordingStore.recordingSettings(
+                    for: activeRecordingFormat,
+                    quality: activeRecordingQuality
+                )
             )
-        )
-        recorder.prepareToRecord()
-        guard recorder.record() else {
-            throw VoiceScriptTemporaryRecordingError.recordStartFailed
+            recorder.prepareToRecord()
+            guard recorder.record() else {
+                throw VoiceScriptTemporaryRecordingError.recordStartFailed
+            }
+            audioRecorder = recorder
+            activeRecordingFileURL = fileURL
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(fileURL)
+            throw error
         }
-        audioRecorder = recorder
-        activeRecordingFileURL = fileURL
     }
 
     private func cancelActiveSession(shouldNotifyCancelled: Bool) {
@@ -611,6 +654,8 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
     }
 
     private func finish(with event: VoiceSegmentSpeechInputEvent, notify: Bool) {
+        sessionGeneration &+= 1
+        let leasedRecordingFileURL = activeRecordingFileURL
         let shouldKeepRecordingFile: Bool
         switch event {
         case .finalTranscript:
@@ -619,8 +664,6 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
             shouldKeepRecordingFile = false
         }
 
-        stopFallbackTask?.cancel()
-        stopFallbackTask = nil
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         audioEngine = nil
@@ -653,6 +696,9 @@ final class LiveVoiceSegmentSpeechTranscriber: NSObject, VoiceSegmentSpeechTrans
 
         if notify {
             handler?(event)
+        }
+        if let leasedRecordingFileURL {
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(leasedRecordingFileURL)
         }
     }
 }

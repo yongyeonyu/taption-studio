@@ -80,6 +80,12 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
         segmentID: UUID,
         artifact: VoiceScriptRecordingArtifact
     ) {
+        if let existingURL = recordingArtifactsBySegmentID[segmentID]?.temporaryFileURL {
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(existingURL)
+        }
+        if let temporaryFileURL = artifact.temporaryFileURL {
+            TaptionManagedCacheTransactionCoordinator.beginActiveStorage(temporaryFileURL)
+        }
         recordingSegmentID = nil
         selectedSegmentID = segmentID
         recordedSegmentIDs.insert(segmentID)
@@ -87,6 +93,14 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
     }
 
     mutating func clearRecording(for segmentID: UUID) {
+        if let temporaryFileURL = recordingArtifactsBySegmentID[segmentID]?.temporaryFileURL {
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(temporaryFileURL)
+        }
+        for artifact in archivedRecordingArtifactsBySegmentID[segmentID] ?? [] {
+            if let temporaryFileURL = artifact.temporaryFileURL {
+                TaptionManagedCacheTransactionCoordinator.endActiveStorage(temporaryFileURL)
+            }
+        }
         recordedSegmentIDs.remove(segmentID)
         recordingArtifactsBySegmentID.removeValue(forKey: segmentID)
         archivedRecordingArtifactsBySegmentID.removeValue(forKey: segmentID)
@@ -155,6 +169,21 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
     mutating func removeRecordings(for segmentIDs: [UUID]) {
         for segmentID in segmentIDs {
             clearRecording(for: segmentID)
+        }
+    }
+
+    func releaseRecordingStorageLeases() {
+        for artifact in recordingArtifactsBySegmentID.values {
+            if let temporaryFileURL = artifact.temporaryFileURL {
+                TaptionManagedCacheTransactionCoordinator.endActiveStorage(temporaryFileURL)
+            }
+        }
+        for artifacts in archivedRecordingArtifactsBySegmentID.values {
+            for artifact in artifacts {
+                if let temporaryFileURL = artifact.temporaryFileURL {
+                    TaptionManagedCacheTransactionCoordinator.endActiveStorage(temporaryFileURL)
+                }
+            }
         }
     }
 
@@ -557,10 +586,13 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             suffix += 1
         }
 
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(candidateURL)
         do {
             try FileManager.default.moveItem(at: sourceURL, to: candidateURL)
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(sourceURL)
             return candidateURL
         } catch {
+            TaptionManagedCacheTransactionCoordinator.endActiveStorage(candidateURL)
             return sourceURL
         }
     }

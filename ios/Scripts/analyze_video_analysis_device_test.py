@@ -6,8 +6,15 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import unicodedata
 from pathlib import Path
 from typing import Any
+
+
+VAD_EXPLICIT_START_EVENTS = {
+    "beta_device_test_vad_start_requested",
+    "cut_boundary_manual_vad_scan_started",
+}
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -36,14 +43,12 @@ def event_records(records: list[dict[str, Any]], event: str) -> list[dict[str, A
 def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
     """Prove media-open/Apply stay idle until the explicit VAD Start action."""
     failures: list[str] = []
-    first_manual_index = next(
-        (
-            index
-            for index, record in enumerate(records)
-            if record.get("event") == "cut_boundary_manual_vad_scan_started"
-        ),
-        None,
-    )
+    explicit_start_indices = [
+        index
+        for index, record in enumerate(records)
+        if record.get("event") in VAD_EXPLICIT_START_EVENTS
+    ]
+    first_manual_index = explicit_start_indices[0] if explicit_start_indices else None
     pre_start_records = records[:first_manual_index] if first_manual_index is not None else records
     premature_events = [
         str(record.get("event"))
@@ -51,6 +56,7 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
         if record.get("event") in {
             "waveform_speech_region_auto_start_requested",
             "waveform_speech_region_load_started",
+            "beta_device_test_vad_start_requested",
             "cut_boundary_manual_vad_scan_started",
         }
     ]
@@ -63,7 +69,19 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
     separated_cut = assertions.get(
         "manual_vad_auto_cut_setting_keeps_visual_cuts_separate", {}
     )
-    speech_loaded = bool(event_records(records, "waveform_speech_region_loaded"))
+    completed_explicit_start_count = 0
+    for position, start_index in enumerate(explicit_start_indices):
+        end_index = (
+            explicit_start_indices[position + 1]
+            if position + 1 < len(explicit_start_indices)
+            else len(records)
+        )
+        if any(
+            record.get("event") == "waveform_speech_region_loaded"
+            and record.get("status") == "ok"
+            for record in records[start_index + 1:end_index]
+        ):
+            completed_explicit_start_count += 1
     apply_start_distinct = controls.get("apply_start_are_distinct") is True
     vad_only_preserved_clips = (
         int_field(vad_only, "clip_count_before") is not None
@@ -79,7 +97,7 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
         failures.append("vad_started_before_explicit_start")
     if not apply_start_distinct:
         failures.append("vad_apply_start_controls_not_distinct")
-    if first_manual_index is None or not speech_loaded:
+    if not explicit_start_indices or completed_explicit_start_count != len(explicit_start_indices):
         failures.append("vad_explicit_start_did_not_complete")
     if vad_only.get("status") != "ok" or not vad_only_preserved_clips:
         failures.append("vad_only_changed_clip_count")
@@ -91,7 +109,9 @@ def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[
         "premature_start_events": premature_events,
         "apply_start_are_distinct": apply_start_distinct,
         "explicit_start_event_present": first_manual_index is not None,
-        "speech_load_completed": speech_loaded,
+        "explicit_start_count": len(explicit_start_indices),
+        "completed_explicit_start_count": completed_explicit_start_count,
+        "speech_load_completed": completed_explicit_start_count == len(explicit_start_indices),
         "vad_only_preserved_clip_count": vad_only_preserved_clips,
         "auto_cut_setting_preserved_clip_count": separated_cut_preserved_clips,
     }, failures
@@ -232,11 +252,17 @@ def match_ground_truth_entry(
         name = record.get("source_name")
         if isinstance(name, str) and name and name not in source_names:
             source_names.append(name)
+    for record in records:
+        name = record.get("media_filename")
+        if isinstance(name, str) and name and name not in source_names:
+            source_names.append(name)
     for video_id, entry in videos.items():
         if not isinstance(entry, dict):
             continue
         for name in source_names:
-            if name == video_id or Path(name).name == Path(video_id).name:
+            normalized_name = unicodedata.normalize("NFC", Path(name).name)
+            normalized_video_id = unicodedata.normalize("NFC", Path(video_id).name)
+            if normalized_name == normalized_video_id:
                 return video_id, entry
     return None
 
@@ -446,13 +472,13 @@ def analyze(
     if precision_assertion.get("higher_level_preserved_lower_frames") is not True:
         failures.append("higher_precision_did_not_preserve_lower_exact_frames")
     for run in runs:
-        if run["runtime_version"] != "1.1.0":
-            failures.append("cut_analysis_runtime_version_not_v1_1")
+        if run["runtime_version"] != "1.2.0":
+            failures.append("cut_analysis_runtime_version_not_v1_2")
             break
-        if run["runtime_contract_tag"] != "cut-analysis-v1.1.0":
-            failures.append("cut_analysis_runtime_tag_not_v1_1")
+        if run["runtime_contract_tag"] != "cut-analysis-v1.2.0":
+            failures.append("cut_analysis_runtime_tag_not_v1_2")
             break
-        if run["runtime_source_revision"] != "bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398":
+        if run["runtime_source_revision"] != "dabadc0b646f43ce22330ae1e43be84125176260":
             failures.append("cut_analysis_runtime_source_revision_mismatch")
             break
         if any(

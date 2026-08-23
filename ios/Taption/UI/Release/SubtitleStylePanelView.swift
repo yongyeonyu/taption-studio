@@ -47,7 +47,7 @@ struct SubtitleStylePopupView: View {
     @State var draft: SubtitleStyleSettings
     @State var draftSubtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
     @State var selectedTab: StyleTab = .text
-    @State var selectedEffectTab: SubtitleStyleEffectTab = .border
+    @State var selectedEffectTab: SubtitleStyleEffectTab = .text
     @State var importedAvatarPackManifests: [SpeakerAvatarPackManifest] = []
     @State var activeAvatarLibrarySpeakerIndex: Int?
     /// Owner ("화자 부분에 내용이 많은데 스크롤이 되는 영역 축소되야 할 듯"):
@@ -127,6 +127,13 @@ struct SubtitleStylePopupView: View {
         if let forcedTab = Self.forcedInitialStyleTab() {
             _selectedTab = State(initialValue: forcedTab)
         }
+        if HelpScreenshotForceState.value(
+            "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB",
+            environment: ProcessInfo.processInfo.environment,
+            channelEligible: HelpScreenshotForceState.isChannelEligible
+        ) == "effect" {
+            _selectedEffectTab = State(initialValue: .border)
+        }
         #endif
     }
 
@@ -149,7 +156,7 @@ struct SubtitleStylePopupView: View {
             environment: environment,
             channelEligible: channelEligible
         ) else { return nil }
-        return StyleTab(rawValue: raw)
+        return raw == "effect" ? .text : StyleTab(rawValue: raw)
     }
 
     #endif
@@ -551,11 +558,9 @@ struct SubtitleStylePopupView: View {
             }
 
             if selectedTab == .speaker {
-                speakerPreviewOutputOptionsMenu
+                speakerPreviewOutputOptions
                     .padding(8)
                     .zIndex(2)
-                    .disabled(!draft.isSpeakerEnabled)
-                    .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
             }
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
@@ -602,69 +607,108 @@ struct SubtitleStylePopupView: View {
         )
     }
 
-    private var speakerPreviewOutputOptionsMenu: some View {
+    private var speakerPreviewOutputOptions: some View {
         HStack(spacing: 6) {
             if Self.showsIconAlignmentRow(
                 featureVisible: showsIconAlignment,
                 selectedTab: selectedTab
             ) {
-                previewOptionMenu(
+                previewOptionButton(
                     title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle),
                     value: draft.iconAlignmentMode == .off
                         ? uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)
-                        : uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle)
+                        : uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle),
+                    isActive: draft.iconAlignmentMode != .off
                 ) {
-                    Button(uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)) {
-                        draft.iconAlignmentMode = .off
-                    }
-                    Button(uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle)) {
-                        draft.iconAlignmentMode = .longestLine
-                    }
+                    draft.iconAlignmentMode = draft.iconAlignmentMode == .off
+                        ? .longestLine
+                        : .off
                 }
-                .accessibilityIdentifier("menu.subtitle_style.icon_alignment")
+                .accessibilityIdentifier("button.subtitle_style.icon_alignment")
+                .disabled(!draft.isSpeakerEnabled)
+                .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+                .frame(maxWidth: .infinity)
             }
 
-            previewOptionMenu(
+            previewOptionButton(
                 title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle),
                 value: draftSubtitleSaveFormat == .speakerColorTags
                     ? uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)
-                    : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle)
+                    : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle),
+                isActive: draftSubtitleSaveFormat == .speakerColorTags
             ) {
-                Button(uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle)) {
-                    setSpeakerColorTagsEnabled(false)
-                }
-                Button(uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)) {
-                    setSpeakerColorTagsEnabled(true)
-                }
+                setSpeakerColorTagsEnabled(draftSubtitleSaveFormat != .speakerColorTags)
             }
-            .accessibilityIdentifier("menu.subtitle_style.srt_color_tags")
+            .accessibilityIdentifier("button.subtitle_style.srt_color_tags")
+            .disabled(!draft.isSpeakerEnabled)
+            .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+            .frame(maxWidth: .infinity)
+
+            backgroundPreviewFitOption
+                .disabled(!draft.isBackgroundEnabled)
+                .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
+                .frame(maxWidth: .infinity)
         }
     }
 
-    private func previewOptionMenu<Content: View>(
+    private var backgroundPreviewFitOption: some View {
+        let usesAutomaticFit = draft.backgroundWidthMode == .fit
+        return previewOptionButton(
+            title: uiText(AppUIStrings.subtitleStyleBackgroundFitModeTitle),
+            value: usesAutomaticFit
+                ? uiText(AppUIStrings.subtitleStyleBackgroundFitAutomaticTitle)
+                : uiText(AppUIStrings.subtitleStyleBackgroundFitManualTitle),
+            isActive: usesAutomaticFit
+        ) {
+            draft.backgroundWidthMode = usesAutomaticFit ? .manual : .fit
+        }
+        .accessibilityIdentifier("button.subtitle_style.background_fit")
+    }
+
+    private func previewOptionButton(
         title: String,
         value: String,
-        @ViewBuilder content: () -> Content
+        isActive: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        Menu(content: content) {
+        Button(action: action) {
             HStack(spacing: 4) {
-                Text(title)
+                Text(appUILocalization.text(
+                    AppUIStrings.subtitleStylePreviewOptionTitleTemplate,
+                    replacements: ["{title}": title]
+                ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
                 Text(value)
                     .fontWeight(.semibold)
+                    .foregroundStyle(
+                        isActive
+                            ? editorInterfaceSettings.palette.destructiveAccent
+                            : editorInterfaceSettings.palette.primaryText
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
             }
             .font(.system(
                 size: TaptionTypographyMetrics.metadataFontSize,
                 weight: .medium
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
             .frame(height: 30)
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.subtleControlStroke
             )
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityHint(uiText(AppUIStrings.subtitleStylePreviewToggleAccessibilityHint))
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 
     private func setSpeakerColorTagsEnabled(_ isEnabled: Bool) {
@@ -681,8 +725,6 @@ struct SubtitleStylePopupView: View {
     var tabContent: AnyView {
         switch selectedTab {
         case .text:
-            return AnyView(textControls)
-        case .effect:
             return AnyView(effectControls)
         case .background:
             return AnyView(backgroundControls)
@@ -803,7 +845,7 @@ struct SubtitleStylePopupView: View {
         recommendations: [String],
         includeTransparent: Bool = false
     ) -> some View {
-        controlRow(title: title) {
+        return controlRow(title: title) {
             HStack(spacing: 7) {
                 ColorPicker(
                     "",
@@ -1114,65 +1156,6 @@ struct SubtitleStylePopupView: View {
         onCancel()
     }
 
-    func stepperRow(
-        _ title: String,
-        value: Binding<Int>,
-        range: ClosedRange<Int>,
-        step: Int,
-        valueLabel: ((Int) -> String)? = nil
-    ) -> some View {
-        controlRow(title: title) {
-            HStack(spacing: 8) {
-                Button("-") {
-                    value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(
-                    width: TaptionControlMetrics.minimumTouchTargetHeight,
-                    height: TaptionControlMetrics.minimumTouchTargetHeight
-                )
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
-                )
-
-                Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
-                    .frame(width: 52, height: TaptionControlMetrics.minimumTouchTargetHeight)
-                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
-                    .taptionSoftControlChrome(
-                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
-                    )
-
-                Button("+") {
-                    value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(
-                    width: TaptionControlMetrics.minimumTouchTargetHeight,
-                    height: TaptionControlMetrics.minimumTouchTargetHeight
-                )
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
-                )
-            }
-        }
-    }
-
     func sliderRow(
         _ title: String,
         value: Binding<Int>,
@@ -1180,14 +1163,32 @@ struct SubtitleStylePopupView: View {
         step: Int,
         valueLabel: ((Int) -> String)? = nil
     ) -> some View {
-        controlRow(title: title) {
+        let decreaseAccessibilityLabel = title + ", "
+            + uiText(AppUIStrings.settingsSliderDecreaseAccessibilityTitle)
+        let increaseAccessibilityLabel = title + ", "
+            + uiText(AppUIStrings.settingsSliderIncreaseAccessibilityTitle)
+
+        return controlRow(title: title) {
             HStack(spacing: 8) {
-                Text("\(range.lowerBound)")
+                Button {
+                    value.wrappedValue = max(
+                        range.lowerBound,
+                        value.wrappedValue - step
+                    )
+                } label: {
+                    Text("\(range.lowerBound)")
+                }
+                .buttonStyle(.plain)
+                    .accessibilityLabel(decreaseAccessibilityLabel)
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
                         weight: .regular
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
+                    .frame(minWidth: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .contentShape(Rectangle())
+                    .disabled(value.wrappedValue <= range.lowerBound)
 
                 Slider(
                     value: Binding<Double>(
@@ -1199,12 +1200,25 @@ struct SubtitleStylePopupView: View {
                 )
                 .tint(editorInterfaceSettings.palette.accentPrimary)
 
-                Text("\(range.upperBound)")
+                Button {
+                    value.wrappedValue = min(
+                        range.upperBound,
+                        value.wrappedValue + step
+                    )
+                } label: {
+                    Text("\(range.upperBound)")
+                }
+                .buttonStyle(.plain)
+                    .accessibilityLabel(increaseAccessibilityLabel)
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
                         weight: .regular
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
+                    .frame(minWidth: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .contentShape(Rectangle())
+                    .disabled(value.wrappedValue >= range.upperBound)
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
                     .font(.system(
@@ -1236,7 +1250,6 @@ struct SubtitleStylePopupView: View {
 
 enum StyleTab: String, CaseIterable {
     case text
-    case effect
     case background
     case speaker
 
@@ -1244,8 +1257,6 @@ enum StyleTab: String, CaseIterable {
         switch self {
         case .text:
             return AppUIStrings.subtitleStyleTextTabTitle
-        case .effect:
-            return AppUIStrings.subtitleStyleEffectTabTitle
         case .background:
             return AppUIStrings.subtitleStyleBackgroundTabTitle
         case .speaker:
@@ -1255,11 +1266,14 @@ enum StyleTab: String, CaseIterable {
 }
 
 enum SubtitleStyleEffectTab: String, CaseIterable {
+    case text
     case border
     case shadow
 
     var title: String {
         switch self {
+        case .text:
+            return AppUIStrings.subtitleStyleTextTabTitle
         case .border:
             return AppUIStrings.subtitleStyleBorderTabTitle
         case .shadow:

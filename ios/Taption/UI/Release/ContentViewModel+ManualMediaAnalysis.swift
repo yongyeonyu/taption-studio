@@ -17,7 +17,7 @@ nonisolated enum VideoClipAnalysisRunIntent: String, Sendable {
         self != .automaticConcurrent
     }
 
-    var usesSealedV1_1Runtime: Bool {
+    var usesSealedRuntime: Bool {
         self != .automaticConcurrent
     }
 }
@@ -515,8 +515,8 @@ extension ContentViewModel {
 
         /// User-requested "클립 분석" (clip analysis): frame-precise video-cut
         /// detection decoupled from speech VAD. A required intent prevents a new
-        /// automatic caller from silently adopting the sealed v1.1 full-frame
-        /// runtime. Standalone and explicit combined-menu stages use v1.1;
+        /// automatic caller from silently adopting the sealed full-frame
+        /// runtime. Standalone and explicit combined-menu stages use it;
         /// concurrent Auto Caption retains the existing app detector.
         @discardableResult
         func startVideoClipAnalysisDetection(
@@ -533,8 +533,8 @@ extension ContentViewModel {
             let precisionStep = ClipAnalysisSettingsStore.clampedPrecisionStep(
                 precisionStepOverride ?? requestedPrecisionStep
             )
-            let effectiveRoute = intent.usesSealedV1_1Runtime
-                ? "sealed_v1_1"
+            let effectiveRoute = intent.usesSealedRuntime
+                ? "sealed_runtime"
                 : "legacy_precise_detector"
             let prefersMaximumPerformance = intent.prefersMaximumPerformance
             let resetsExistingSplits = intent.resetsExistingSplits
@@ -637,8 +637,8 @@ extension ContentViewModel {
                     "power_route": .string(powerRoute?.rawValue ?? "not_applicable"),
                     "run_intent": .string(intent.rawValue),
                     "analysis_engine": .string(
-                        intent.usesSealedV1_1Runtime
-                            ? "taption_cut_analysis_kit_v1_1"
+                        intent.usesSealedRuntime
+                            ? "taption_cut_analysis_kit_v1_2"
                             : "legacy_precise_detector"
                     ),
                     "performance_mode": .string(
@@ -663,7 +663,7 @@ extension ContentViewModel {
             let initialClipCount = nleTimelineClips.count
             let speechRanges = waveformSpeechRanges
             let owner = WeakCutAnalysisOwner(self)
-            if !intent.usesSealedV1_1Runtime {
+            if !intent.usesSealedRuntime {
                 cutBoundaryDetectionTask = Task(priority: analysisPriority) {
                     guard !Task.isCancelled else { return }
                     let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
@@ -923,7 +923,7 @@ extension ContentViewModel {
                                             "source": .string(detectionSource),
                                             "source_name": .string(sourceName),
                                             "analysis_engine": .string(
-                                                "taption_cut_analysis_kit_v1_1"
+                                                "taption_cut_analysis_kit_v1_2"
                                             ),
                                             "run_intent": .string(intent.rawValue),
                                             "boundary_kind": .string(boundary.kind.rawValue),
@@ -1210,7 +1210,7 @@ extension ContentViewModel {
                                     "requested_route": .string(requestedRoute),
                                     "effective_route": .string(effectiveRoute),
                                     "source_revision": .string(sourceRevision),
-                                    "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                                    "analysis_engine": .string("taption_cut_analysis_kit_v1_2"),
                                     "run_intent": .string(intent.rawValue),
                                     "source_fps": .double(result.sourceFPS),
                                     "precision_step": .int(result.level.rawValue),
@@ -1267,8 +1267,8 @@ extension ContentViewModel {
                                 "source_name": .string(sourceName),
                                 "analysis_engine": .string(
                                     zeroCandidateRecovery == nil
-                                        ? "taption_cut_analysis_kit_v1_1"
-                                        : "taption_cut_analysis_kit_v1_1+zero_nomination_recovery"
+                                        ? "taption_cut_analysis_kit_v1_2"
+                                        : "taption_cut_analysis_kit_v1_2+zero_nomination_recovery"
                                 ),
                                 "run_intent": .string(intent.rawValue),
                                 "runtime_version": .string(runtimeIdentity.version),
@@ -1372,7 +1372,7 @@ extension ContentViewModel {
                             "requested_route": .string(requestedRoute),
                             "effective_route": .string(effectiveRoute),
                             "source_revision": .string(sourceRevision),
-                            "analysis_engine": .string("taption_cut_analysis_kit_v1_1"),
+                            "analysis_engine": .string("taption_cut_analysis_kit_v1_2"),
                             "run_intent": .string(intent.rawValue),
                             "precision_step": .int(precisionStep),
                             "error_code": .string(failure.errorCode),

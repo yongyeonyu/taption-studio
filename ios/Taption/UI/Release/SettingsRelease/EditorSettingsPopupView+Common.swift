@@ -73,7 +73,7 @@ extension EditorSettingsPopupView {
         accessibilityID: String,
         action: @escaping () -> Void
     ) -> some View {
-        settingCard {
+        return settingCard {
             HStack(alignment: .center, spacing: 10) {
                 settingLabelCell(title: title, detail: detail)
 
@@ -163,32 +163,62 @@ extension EditorSettingsPopupView {
         accessibilityID: String,
         valueWidth: CGFloat = 50
     ) -> some View {
-        settingCard {
+        let decreaseAccessibilityLabel = title + ", "
+            + appUILocalization.text(AppUIStrings.settingsSliderDecreaseAccessibilityTitle)
+        let increaseAccessibilityLabel = title + ", "
+            + appUILocalization.text(AppUIStrings.settingsSliderIncreaseAccessibilityTitle)
+
+        return settingCard {
             HStack(alignment: .center, spacing: 10) {
                 settingLabelCell(title: title, detail: detail)
 
                 Spacer(minLength: 8)
 
-                Text(minLabel)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 28, alignment: .trailing)
+                Button {
+                    value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
+                } label: {
+                    Text(minLabel)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight,
+                            alignment: .trailing
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(value.wrappedValue <= range.lowerBound)
+                .accessibilityLabel(decreaseAccessibilityLabel)
+                .accessibilityIdentifier("\(accessibilityID).decrease")
 
                 Slider(value: value, in: range, step: step)
                     .tint(editorInterfaceSettings.palette.accentPrimary)
+                    .accessibilityValue(valueText)
                     .accessibilityIdentifier(accessibilityID)
                     .frame(maxWidth: 140)
 
-                Text(maxLabel)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                    .frame(width: 32, alignment: .leading)
+                Button {
+                    value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
+                } label: {
+                    Text(maxLabel)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight,
+                            alignment: .leading
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(value.wrappedValue >= range.upperBound)
+                .accessibilityLabel(increaseAccessibilityLabel)
+                .accessibilityIdentifier("\(accessibilityID).increase")
 
                 Text(valueText)
                     .font(.system(

@@ -8,9 +8,9 @@ struct BottomMenuPresentationTests {
     @Test func bottomMenuCatalogUsesTemplateVectorsAndSemanticThemeTokens() throws {
         let expected: [(BottomMenuItemID, BottomMenuIconDescriptor)] = [
             (.exit, .system("house")),
-            (.openFiles, .system("folder")),
+            (.openFiles, .system("doc")),
             (.openVideo, .system("photo")),
-            (.openProject, .system("rectangle.stack.badge.play")),
+            (.openProject, .system("folder")),
             (.save, .system("externaldrive")),
             (.subtitleExport, .system("square.and.arrow.up")),
             (.voice, .system("person.wave.2")),
@@ -114,12 +114,100 @@ struct BottomMenuPresentationTests {
         #expect(buttonStyle.contains("BottomMenuItemPresentation.activeUnderlineHorizontalInset"))
     }
 
+    @Test func iPadBottomMenuUsesOneVisibleGapWithoutChangingPhoneLayout() throws {
+        let pad = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+        let phone = try Self.sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        let shared = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+
+        #expect(pad.contains("static let baseVisibleGap: CGFloat = 24"))
+        #expect(pad.contains("HStack(spacing: 0)"))
+        #expect(pad.contains("PadBottomMenuOpticalSpacing.spacerWidth"))
+        #expect(pad.contains("PadBottomMenuOpticalSpacing.leadingPadding"))
+        #expect(pad.contains("PadBottomMenuOpticalSpacing.trailingPadding"))
+        #expect(pad.contains("minWidth: 0,"))
+        #expect(pad.contains("PadBottomMenuOpticalSpacing.metrics"))
+        #expect(shared.contains("var horizontalHitInset: CGFloat = 0"))
+        #expect(shared.contains("horizontalInset: horizontalHitInset"))
+        #expect(!phone.contains("PadBottomMenuOpticalSpacing"))
+    }
+
+    @MainActor
+    @Test func iPadBottomMenuOpticalGapsAndHitTargetsShareOneMetric() {
+        let groups = [
+            PadBottomMenuCatalog.leftItemIDs,
+            PadBottomMenuCatalog.visibleRightItemIDs(showsVoiceMenu: true)
+        ]
+        let visibleGap = PadBottomMenuOpticalSpacing.resolvedVisibleGap(
+            groups: groups
+        )
+        #expect(visibleGap >= PadBottomMenuOpticalSpacing.baseVisibleGap)
+        let houseMetrics = PadBottomMenuOpticalSpacing.metrics(for: .exit)
+        #expect(houseMetrics.leadingInkInset + houseMetrics.trailingInkInset > 0)
+
+        for itemIDs in groups {
+            for itemID in itemIDs {
+                let metrics = PadBottomMenuOpticalSpacing.metrics(for: itemID)
+                #expect(
+                    metrics.layoutWidth + metrics.horizontalHitInset * 2
+                        >= TaptionButtonFamily.menuBarItem.metrics.minimumHitWidth
+                )
+            }
+            for index in itemIDs.indices.dropFirst() {
+                let previous = PadBottomMenuOpticalSpacing.metrics(
+                    for: itemIDs[index - 1]
+                )
+                let current = PadBottomMenuOpticalSpacing.metrics(
+                    for: itemIDs[index]
+                )
+                let spacer = PadBottomMenuOpticalSpacing.spacerWidth(
+                    from: itemIDs[index - 1],
+                    to: itemIDs[index],
+                    visibleGap: visibleGap
+                )
+                #expect(
+                    abs(
+                        spacer
+                            + previous.trailingInkInset
+                            + current.leadingInkInset
+                            - visibleGap
+                    ) < 0.01
+                )
+                #expect(
+                    spacer
+                        >= previous.horizontalHitInset
+                            + current.horizontalHitInset
+                )
+            }
+        }
+
+        let firstID = PadBottomMenuCatalog.leftItemIDs[0]
+        let firstMetrics = PadBottomMenuOpticalSpacing.metrics(for: firstID)
+        #expect(
+            abs(
+                PadBottomMenuOpticalSpacing.leadingPadding(
+                    for: firstID,
+                    visibleGap: visibleGap
+                ) + firstMetrics.leadingInkInset - visibleGap
+            ) < 0.01
+        )
+        let lastID = PadBottomMenuCatalog.rightItemIDs.last!
+        let lastMetrics = PadBottomMenuOpticalSpacing.metrics(for: lastID)
+        #expect(
+            abs(
+                PadBottomMenuOpticalSpacing.trailingPadding(
+                    for: lastID,
+                    visibleGap: visibleGap
+                ) + lastMetrics.trailingInkInset - visibleGap
+            ) < 0.01
+        )
+    }
+
     @Test func iPadProjectMenuUsesCanvasPopupChromeInsteadOfSystemMenu() throws {
         let padSource = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
         let projectMenu = try Self.sourceSlice(
             in: padSource,
             from: "private var projectMenu: some View {",
-            to: "private var rightMenuGroup: some View {"
+            to: "private func padMenuItem(_ itemID: BottomMenuItemID)"
         )
         let sharedSource = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
 

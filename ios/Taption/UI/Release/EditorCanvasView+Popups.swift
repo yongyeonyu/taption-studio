@@ -1542,7 +1542,6 @@ extension EditorCanvasView {
                     }.count > 1,
                     precisionStep: clipAnalysisPrecisionStep,
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
-                    canRunSubtitleAutoSnap: canRunSubtitleAutoSnap,
                     clipAnalysisProgress: clipAnalysisProgress,
                     clipAnalysisProgressDetail: clipAnalysisProgressDetail,
                     canStartSpeakerRecognition: isVideoLoaded && timelineSubtitles.contains {
@@ -1632,7 +1631,6 @@ extension EditorCanvasView {
                     onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
-                    onRunSubtitleAutoSnap: onRunSubtitleAutoSnap,
                     onStartClipAnalysis: {
                         // Background run (owner): start analysis, close the popup so
                         // subtitle editing continues; the bottom-menu button turns

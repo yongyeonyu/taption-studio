@@ -9,6 +9,11 @@ extension ContentViewModel {
             reason: String,
             clearsProgressiveDocumentState: Bool = true
         ) {
+            if voiceInputSpeechSessionState != nil {
+                let statusBeforeCancellation = statusMessage
+                cancelVoiceInputSpeechSession()
+                statusMessage = statusBeforeCancellation
+            }
             // Every accepted document replacement invalidates any browser load
             // generation still running for the previous selection. The loader
             // may ignore task cancellation, so its request identity is cleared

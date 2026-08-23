@@ -11,7 +11,7 @@
 	<key>CFBundlePackageType</key>
 	<string>FMWK</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>1.2.0</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>MacOSX</string>
@@ -20,15 +20,23 @@
 	<string>1</string>
 	<key>MinimumOSVersion</key>
 	<string>15.0</string>
+	<key>TaptionCutAnalysisKitAccuracyEvidenceSHA256</key>
+	<string>79797a0cc98fc2d061aedc74b5ec108d5b4070803ff5974650fcf5bc39aa2092</string>
 	<key>TaptionCutAnalysisKitContractTag</key>
-	<string>cut-analysis-v1.0.0</string>
+	<string>cut-analysis-v1.2.0</string>
 	<key>TaptionCutAnalysisKitContractVersion</key>
-	<string>1.0.0</string>
+	<string>1.2.0</string>
+	<key>TaptionCutAnalysisKitDistributionPolicySHA256</key>
+	<string>7ea419b39804c1bf3a773ddb2f33bf9c30f75dc20a3bf6fa0b0cfcd2ea9d3405</string>
+	<key>TaptionCutAnalysisKitPackageProvenanceSHA256</key>
+	<string>3a7966bd3ed9445e5e5b806048724416cf64ea475a75c5b07df4e04a982a2df3</string>
 	<key>TaptionCutAnalysisKitProfileSHA256</key>
 	<string>a795008adaca500d6806f34e442a821e342aba5f8be23d76c292faa6cefdf622</string>
 	<key>TaptionCutAnalysisKitSourceRevision</key>
-	<string>b23d7328e3c16b5e5d15829eec69a41f28d5a4e4</string>
+	<string>dabadc0b646f43ce22330ae1e43be84125176260</string>
 	<key>TaptionCutAnalysisKitSourceSetSHA256</key>
-	<string>a7c83de77521d628f34445c02cf17587ce38ddc01cf63fc206a03857c4c4eba2</string>
+	<string>7e77b2ea176ea092a1fd009126cd370ab1ead62ba9b6ab2cec24e08e4481faf0</string>
+	<key>TaptionCutAnalysisKitTimingEvidenceSHA256</key>
+	<string>1b912e6951ce1b7b8e5e009e5b707c4c3a27d96993663703ee6efa5dec4cf567</string>
 </dict>
 </plist>

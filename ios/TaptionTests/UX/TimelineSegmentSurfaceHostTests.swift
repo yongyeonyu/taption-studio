@@ -603,6 +603,51 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    @Test func densityStripKeepsSelectedArrowPairStableDuringOffsetOnlyPan() {
+        let segmentIDs = (0..<700).map { _ in UUID() }
+        let selectedID = segmentIDs[350]
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 7_000,
+            fps: 30,
+            segments: segmentIDs.enumerated().map { index, id in
+                .init(
+                    id: id,
+                    startFrame: index * 10,
+                    endFrame: index * 10 + 8,
+                    isGap: false,
+                    text: "Dense \(index)"
+                )
+            },
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: selectedID
+            )
+        )
+
+        for offset: CGFloat in [0, -0.37, -1, -8] {
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: 0,
+                    playheadFrame: 0,
+                    contentOffsetX: offset,
+                    contentWidth: 400,
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+            #expect(host.densityStripIsPresentedForTesting)
+            #expect(host.fixedArrowNodeCount == 2)
+        }
+    }
+
     @Test func lowZoomMoveMergesOverlappingCanonicalMaskRangesOnce() {
         let segmentIDs = (0..<240).map { _ in UUID() }
         var segments = segmentIDs.enumerated().map { index, id in
@@ -3259,6 +3304,80 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.fixedArrowNodeCount == 2)
         #expect(host.visibleNodeCount == 1)
         #expect(!host.visibleNodeGeometryDigestForTesting.isEmpty)
+    }
+
+    @Test func offsetOnlyPanKeepsArrowPixelsAlignedWithViewportAdmission() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: firstID,
+                    startFrame: 0,
+                    endFrame: 200,
+                    isGap: false,
+                    text: "first"
+                ),
+                .init(
+                    id: secondID,
+                    startFrame: 600,
+                    endFrame: 800,
+                    isGap: false,
+                    text: "second"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+
+        for offset in [CGFloat(0), -0.37, -1, -199, -201] {
+            let projection = TimelineSegmentVectorSurfacePlan.projection(
+                totalFrames: snapshot.totalFrames,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                projectFrame: 500,
+                topY: 0,
+                height: 44,
+                sharedContentOffsetX: offset
+            )
+            let expectedVisibleIDs = Set(snapshot.segments.compactMap {
+                projection.geometry(
+                    startFrame: $0.startFrame,
+                    endFrame: $0.endFrame
+                ).isVisible ? $0.id : nil
+            })
+
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: 1,
+                    playheadFrame: 500,
+                    contentOffsetX: offset,
+                    contentWidth: 1_000,
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+
+            #expect(Set(host.visibleSegmentIDsForTesting) == expectedVisibleIDs)
+            #expect(host.fixedArrowNodeCount == expectedVisibleIDs.count * 2)
+            for segmentID in expectedVisibleIDs {
+                #expect(
+                    host.arrowFillColorsForTesting(segmentID: segmentID)?.start
+                        != nil
+                )
+                #expect(
+                    host.arrowFillColorsForTesting(segmentID: segmentID)?.end
+                        != nil
+                )
+            }
+        }
     }
 
     /// The old double-owner defect made an eight-frame clock difference visible

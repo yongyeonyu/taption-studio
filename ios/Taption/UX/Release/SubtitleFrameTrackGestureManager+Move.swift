@@ -175,6 +175,7 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentMoveVisualKind = visualKind
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         lastPublishedSourceGhostFrameRanges = [:]
         lastPublishedOverwriteBoundaryFrames = []
@@ -485,6 +486,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
@@ -1047,6 +1049,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
@@ -1118,6 +1121,7 @@ extension SubtitleFrameTrackGestureManager {
         activeSelectionMoveAction = selection
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         lastPublishedSourceGhostFrameRanges = [:]
         lastPublishedOverwriteBoundaryFrames = []
@@ -1460,6 +1464,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
@@ -1505,6 +1510,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()

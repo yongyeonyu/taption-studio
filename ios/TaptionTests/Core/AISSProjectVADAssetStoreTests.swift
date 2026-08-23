@@ -151,5 +151,76 @@ struct AISSProjectVADAssetStoreTests {
 
         #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL))
         #expect(WaveformSpeechRegionCombinedDiskCache.load(for: key)?.waveform == expected.waveform)
+        #expect(AISSProjectCacheCompression.isGzipFile(assetURL))
+    }
+
+    @Test func concurrentSavesPublishOneCompleteVADKeyPayloadPair() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vad-asset-test-\(UUID().uuidString)")
+        let projectURL = dir.appendingPathComponent("Concurrent.fcpxml")
+        let keys = (0..<6).map { "concurrent-vad-\($0)-\(UUID().uuidString)" }
+        func result(_ ordinal: Int) -> AudioWaveformSpeechExtractionResult {
+            AudioWaveformSpeechExtractionResult(
+                waveform: WaveformPeakResult(
+                    waveform: [Float(ordinal) / 10, 0.5, 0.9],
+                    duration: 3
+                ),
+                speech: AudioSpeechRegionExtractionResult(
+                    speechRanges: [WaveformSpeechRange(
+                        start: 0.25 + Double(ordinal) * 0.01,
+                        end: 2.5
+                    )],
+                    duration: 3,
+                    detectorLabel: "detector-\(ordinal)",
+                    detectorSource: "test",
+                    provenance: AudioSpeechRegionExtractor.provenance(
+                        sensitivitySettings: .preset(level: 14),
+                        noiseSuppressionEnabled: true,
+                        fusionStrategy: .adaptiveHysteresisZCRV1,
+                        sourceFPS: 30
+                    )
+                )
+            )
+        }
+        let expectedByKey = Dictionary(uniqueKeysWithValues: keys.enumerated().map {
+            ($0.element, result($0.offset))
+        })
+        defer {
+            for key in keys {
+                WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+            }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        for (key, expected) in expectedByKey {
+            WaveformSpeechRegionCombinedDiskCache.store(expected, for: key)
+        }
+
+        let saved = await withTaskGroup(of: Bool.self, returning: [Bool].self) { group in
+            for key in keys {
+                group.addTask {
+                    AISSProjectVADAssetStore.saveAsset(
+                        resolvedCacheKey: key,
+                        projectURL: projectURL
+                    )
+                }
+            }
+            var results: [Bool] = []
+            for await result in group {
+                results.append(result)
+            }
+            return results
+        }
+        #expect(saved.allSatisfy { $0 })
+
+        let publishedKey = try String(
+            contentsOf: AISSProjectVADAssetStore.keySidecarURL(projectURL: projectURL),
+            encoding: .utf8
+        )
+        let expected = try #require(expectedByKey[publishedKey])
+        for key in keys {
+            WaveformSpeechRegionCombinedDiskCache.removePayloadForTesting(for: key)
+        }
+        #expect(AISSProjectVADAssetStore.restoreAsset(projectURL: projectURL))
+        #expect(WaveformSpeechRegionCombinedDiskCache.load(for: publishedKey) == expected)
     }
 }

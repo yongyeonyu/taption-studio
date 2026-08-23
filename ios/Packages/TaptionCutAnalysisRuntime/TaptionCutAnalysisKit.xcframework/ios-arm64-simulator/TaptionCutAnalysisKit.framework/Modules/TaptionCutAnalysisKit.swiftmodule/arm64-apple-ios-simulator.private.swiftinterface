@@ -3,10 +3,12 @@
 // swift-module-flags: -target arm64-apple-ios18.0-simulator -enable-objc-interop -enable-library-evolution -swift-version 6 -O -module-name TaptionCutAnalysisKit
 // swift-module-flags-ignorable:  -formal-cxx-interoperability-mode=off -interface-compiler-version 6.3.3
 @preconcurrency import AVFoundation
+import Accelerate
 import CoreGraphics
 import CoreVideo
 import Foundation
 import Swift
+@preconcurrency import Vision
 import _Concurrency
 import _StringProcessing
 import _SwiftConcurrencyShims
@@ -65,6 +67,8 @@ public struct CutBoundary : Swift.Codable, Swift.Equatable, Swift.Sendable {
   @_spi(Tuning) public let structuralChangedArea: Swift.Double
   @_spi(Tuning) public let structuralPersistence: Swift.Double
   @_spi(Tuning) public let structuralPersistentArea: Swift.Double
+  @_spi(Tuning) public let lowTexturePersistentAppearance: Swift.Double
+  @_spi(Tuning) public let lowTexturePersistentArea: Swift.Double
   @_spi(Tuning) public let localChange: Swift.Double
   @_spi(Tuning) public let motionJump: Swift.Double
   @_spi(Tuning) public let faceCandidate: Swift.Double
@@ -82,7 +86,48 @@ public struct CutBoundary : Swift.Codable, Swift.Equatable, Swift.Sendable {
   @_spi(Tuning) public let faceChangedArea: Swift.Double
   @_spi(Tuning) public let faceStateMean: Swift.Double
   @_spi(Tuning) public let faceAlignmentShift: Swift.Double
-  @_spi(Tuning) public init(frame: Swift.Int, hard: Swift.Double, structural: Swift.Double, structuralChangedArea: Swift.Double, structuralPersistence: Swift.Double, structuralPersistentArea: Swift.Double, localChange: Swift.Double, motionJump: Swift.Double, faceCandidate: Swift.Double, gradualTransition: Swift.Double, detailPair: Swift.Double, detailInnovation: Swift.Double, detailBoundaryAgreement: Swift.Double, persistentChange: Swift.Double, detailChangedArea: Swift.Double, detailStateMean: Swift.Double, subjectGeometry: Swift.Double, facePair: Swift.Double, facePairInnovation: Swift.Double, faceStateChange: Swift.Double, faceChangedArea: Swift.Double, faceStateMean: Swift.Double, faceAlignmentShift: Swift.Double)
+  @_spi(Tuning) public let edgeFlowDiscontinuity: Swift.Double
+  @_spi(Tuning) public let edgeFlowWarpFailure: Swift.Double
+  @_spi(Tuning) public let edgeFlowBadTileFraction: Swift.Double
+  @_spi(Tuning) public let edgeFlowTemporalInnovationSupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowTemporalInnovationTileCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorDelta: Swift.Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorX: Swift.Double
+  @_spi(Tuning) public let edgeFlowGlobalVectorY: Swift.Double
+  @_spi(Tuning) public let edgeFlowSpatialTileCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorX: Swift.Double
+  @_spi(Tuning) public let edgeFlowPriorContextGlobalVectorY: Swift.Double
+  @_spi(Tuning) public let edgeFlowPriorContextSpatialTileCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryImpulseScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryPeriodicMotionFit: Swift.Double
+  @_spi(Tuning) public let edgeFlowEffectiveTrajectoryImpulseScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryConsensusScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryConsensusCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowAffineImpulseScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowSupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalDiscontinuity: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalWarpFailure: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTemporalInnovationSupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalSupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologySupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologyCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTopologyTurnover: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectorySupport: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectoryCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalTrajectoryTurnover: Swift.Double
+  @_spi(Tuning) public let edgeFlowRegionalImpulseScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideMedian: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideMAD: Swift.Double
+  @_spi(Tuning) public let edgeFlowTrajectoryStrideCoverage: Swift.Double
+  @_spi(Tuning) public let edgeFlowMedianMagnitude: Swift.Double
+  @_spi(Tuning) public let edgeFlowMagnitudeMAD: Swift.Double
+  @_spi(Tuning) public let edgeFlowMagnitudeStrideRatio: Swift.Double
+  @_spi(Tuning) public let edgeFlowImpulseScore: Swift.Double
+  @_spi(Tuning) public let edgeFlowBirth: Swift.Double
+  @_spi(Tuning) public let edgeFlowDeath: Swift.Double
+  @_spi(Tuning) public let edgeFlowTurnoverCoverage: Swift.Double
+  @_spi(Tuning) public init(frame: Swift.Int, hard: Swift.Double, structural: Swift.Double, structuralChangedArea: Swift.Double, structuralPersistence: Swift.Double, structuralPersistentArea: Swift.Double, lowTexturePersistentAppearance: Swift.Double, lowTexturePersistentArea: Swift.Double, localChange: Swift.Double, motionJump: Swift.Double, faceCandidate: Swift.Double, gradualTransition: Swift.Double, detailPair: Swift.Double, detailInnovation: Swift.Double, detailBoundaryAgreement: Swift.Double, persistentChange: Swift.Double, detailChangedArea: Swift.Double, detailStateMean: Swift.Double, subjectGeometry: Swift.Double, facePair: Swift.Double, facePairInnovation: Swift.Double, faceStateChange: Swift.Double, faceChangedArea: Swift.Double, faceStateMean: Swift.Double, faceAlignmentShift: Swift.Double, edgeFlowDiscontinuity: Swift.Double, edgeFlowWarpFailure: Swift.Double, edgeFlowBadTileFraction: Swift.Double, edgeFlowTemporalInnovationSupport: Swift.Double, edgeFlowTemporalInnovationTileCoverage: Swift.Double, edgeFlowGlobalVectorDelta: Swift.Double, edgeFlowGlobalVectorX: Swift.Double, edgeFlowGlobalVectorY: Swift.Double, edgeFlowSpatialTileCoverage: Swift.Double, edgeFlowPriorContextGlobalVectorX: Swift.Double, edgeFlowPriorContextGlobalVectorY: Swift.Double, edgeFlowPriorContextSpatialTileCoverage: Swift.Double, edgeFlowTrajectoryImpulseScore: Swift.Double, edgeFlowTrajectoryPeriodicMotionFit: Swift.Double, edgeFlowEffectiveTrajectoryImpulseScore: Swift.Double, edgeFlowTrajectoryConsensusScore: Swift.Double, edgeFlowTrajectoryConsensusCoverage: Swift.Double, edgeFlowAffineImpulseScore: Swift.Double, edgeFlowSupport: Swift.Double, edgeFlowRegionalDiscontinuity: Swift.Double, edgeFlowRegionalWarpFailure: Swift.Double, edgeFlowRegionalTemporalInnovationSupport: Swift.Double, edgeFlowRegionalSupport: Swift.Double, edgeFlowRegionalCoverage: Swift.Double, edgeFlowRegionalTopologySupport: Swift.Double, edgeFlowRegionalTopologyCoverage: Swift.Double, edgeFlowRegionalTopologyTurnover: Swift.Double, edgeFlowRegionalTrajectorySupport: Swift.Double, edgeFlowRegionalTrajectoryCoverage: Swift.Double, edgeFlowRegionalTrajectoryTurnover: Swift.Double, edgeFlowRegionalImpulseScore: Swift.Double, edgeFlowTrajectoryStrideMedian: Swift.Double, edgeFlowTrajectoryStrideMAD: Swift.Double, edgeFlowTrajectoryStrideCoverage: Swift.Double, edgeFlowMedianMagnitude: Swift.Double, edgeFlowMagnitudeMAD: Swift.Double, edgeFlowMagnitudeStrideRatio: Swift.Double, edgeFlowImpulseScore: Swift.Double, edgeFlowBirth: Swift.Double, edgeFlowDeath: Swift.Double, edgeFlowTurnoverCoverage: Swift.Double)
   @_spi(Tuning) public static func == (a: TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic, b: TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic) -> Swift.Bool
   @_spi(Tuning) public func encode(to encoder: any Swift.Encoder) throws
   @_spi(Tuning) public init(from decoder: any Swift.Decoder) throws
@@ -233,6 +278,9 @@ public struct CutAnalysisProfile : Swift.Codable, Swift.Equatable, Swift.Sendabl
   public static func == (a: TaptionCutAnalysisKit.CutAnalysisProfile, b: TaptionCutAnalysisKit.CutAnalysisProfile) -> Swift.Bool
   public func encode(to encoder: any Swift.Encoder) throws
   public init(from decoder: any Swift.Decoder) throws
+}
+public enum TaptionCutAnalysisKitVersion {
+  public static let current: Swift.String
 }
 @_hasMissingDesignatedInitializers final public class CutAnalysisAssetSource : @unchecked Swift.Sendable {
   final public let metadata: TaptionCutAnalysisKit.CutAnalysisSourceMetadata?

@@ -236,6 +236,7 @@ struct EditingLatencyScrubStageProbe {
 final class ContentViewModel: ObservableObject {
 
     static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
+    static let voiceInputSpeechInactivityInterval: TimeInterval = 1.0
     static let isRunningUnderXCTest = (
         NSClassFromString("XCTestCase") != nil ||
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -1544,6 +1545,11 @@ final class ContentViewModel: ObservableObject {
     var didForceNLEClipTrimAdjust = false
     var voiceInputSpeechSessionStartUptime: TimeInterval?
     var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
+    var voiceInputSpeechRequestID: UUID?
+    var voiceInputSpeechOriginalSegmentID: UUID?
+    var voiceInputSpeechOriginalText: String?
+    var voiceInputSpeechInactivityDeadline: TimeInterval?
+    var voiceInputSpeechInactivityTask: Task<Void, Never>?
     var selectedSubtitleLoopSegmentID: UUID?
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
@@ -1601,6 +1607,7 @@ final class ContentViewModel: ObservableObject {
     var declinedSubtitleDamageProjectKeys: Set<String> = []
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
+    var subtitleAutosaveBackupWriteTask: Task<Void, Never>?
     var isSubtitleEditingSessionActive = false
     /// Clip reorder previews mutate the visible model before one explicit
     /// confirm/cancel transaction. Durable writers and unrelated autosave work
@@ -1967,6 +1974,7 @@ final class ContentViewModel: ObservableObject {
             }
         }
         voiceScriptRecordingExportTask?.cancel()
+        voiceInputSpeechInactivityTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
@@ -3369,14 +3377,31 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private var e5rtCacheReclaimIsSafe: Bool {
+        whisperUserRecognitionTask == nil
+            && whisperDeviceProofTask == nil
+            && whisperProgressiveProofTask == nil
+            && whisperModelPrewarmTask == nil
+            && Self.isModelDownloadCacheReclaimSafe(
+                downloadTaskActive: whisperModelDownloadTask != nil,
+                phaseDownloading: whisperRecognitionMenuState.phase == .downloading
+            )
+    }
+
     func refreshTemporaryWorkspaceUsage() {
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
-            .adding(TaptionManagedCacheWorkspace.usage())
+            .adding(TaptionManagedCacheWorkspace.usage(
+                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe
+            ))
         logAutomation(
             "temporary_workspace_usage_refreshed",
             fields: [
+                "logical_byte_count": .int(Int(temporaryWorkspaceUsage.byteCount)),
                 "byte_count": .int(Int(temporaryWorkspaceUsage.byteCount)),
+                "allocated_byte_count": .int(Int(temporaryWorkspaceUsage.allocatedByteCount)),
+                "reclaimable_byte_count": .int(Int(temporaryWorkspaceUsage.reclaimableByteCount)),
                 "file_count": .int(temporaryWorkspaceUsage.fileCount),
+                "e5rt_purge_deferred": .bool(temporaryWorkspaceUsage.e5rtPurgeDeferred),
                 "status": .string("ok")
             ]
         )
@@ -3417,17 +3442,11 @@ final class ContentViewModel: ObservableObject {
         let reclaimedModelCacheBytes = modelDownloadInFlight
             ? 0
             : ContentViewModel.reclaimWhisperMenuDownloadCaches()
-        var e5rtReclaimSafe = whisperUserRecognitionTask == nil
-            && whisperProgressiveProofTask == nil
-            && whisperModelPrewarmTask == nil
-            && !modelDownloadInFlight
+        var e5rtReclaimSafe = e5rtCacheReclaimIsSafe
         if e5rtReclaimSafe {
             await whisperRecognitionRuntime.clearCachedModel(at: nil)
             await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: nil)
-            e5rtReclaimSafe = whisperUserRecognitionTask == nil
-                && whisperProgressiveProofTask == nil
-                && whisperModelPrewarmTask == nil
-                && !modelDownloadInFlight
+            e5rtReclaimSafe = e5rtCacheReclaimIsSafe
         }
         let removedManagedCacheUsage: TaptionTemporaryWorkspaceUsage
         do {
@@ -3440,6 +3459,14 @@ final class ContentViewModel: ObservableObject {
             clearErrorCount += 1
             removedManagedCacheUsage = .empty
         }
+        let e5rtCacheURL = TaptionManagedCacheWorkspace.e5rtCacheDirectory()
+        if FileManager.default.fileExists(atPath: e5rtCacheURL.path) {
+            do {
+                try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge()
+            } catch {
+                clearErrorCount += 1
+            }
+        }
         if modelDownloadInFlight {
             logAutomation(
                 "whisper_download_cache_reclaim_deferred",
@@ -3449,11 +3476,12 @@ final class ContentViewModel: ObservableObject {
                 ]
             )
         }
-        recentProjects = recentProjectStore.clear()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
-            .adding(TaptionManagedCacheWorkspace.usage())
-        let totalReclaimedBytes = removedUsage.byteCount
-            + removedManagedCacheUsage.byteCount
+            .adding(TaptionManagedCacheWorkspace.usage(
+                includesE5RTInReclaimableByteCount: e5rtReclaimSafe
+            ))
+        let totalReclaimedBytes = removedUsage.allocatedByteCount
+            + removedManagedCacheUsage.allocatedByteCount
             + reclaimedModelCacheBytes
         let reclaimedFileCount = removedUsage.fileCount + removedManagedCacheUsage.fileCount
         let reclaimedBytesText = ByteCountFormatter.string(
@@ -3470,7 +3498,7 @@ final class ContentViewModel: ObservableObject {
                 bytes: reclaimedBytesText,
                 fileCount: reclaimedFileCount,
                 remainingBytes: ByteCountFormatter.string(
-                    fromByteCount: temporaryWorkspaceUsage.byteCount,
+                    fromByteCount: temporaryWorkspaceUsage.reclaimableByteCount,
                     countStyle: .file
                 )
             )
@@ -3478,14 +3506,22 @@ final class ContentViewModel: ObservableObject {
         logAutomation(
             "temporary_workspace_cleared",
             fields: [
+                "removed_logical_byte_count": .int(Int(removedUsage.byteCount)),
                 "removed_byte_count": .int(Int(removedUsage.byteCount)),
+                "removed_allocated_byte_count": .int(Int(removedUsage.allocatedByteCount)),
                 "removed_file_count": .int(removedUsage.fileCount),
+                "removed_managed_cache_logical_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
                 "removed_managed_cache_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
+                "removed_managed_cache_allocated_byte_count": .int(Int(removedManagedCacheUsage.allocatedByteCount)),
                 "removed_managed_cache_file_count": .int(removedManagedCacheUsage.fileCount),
                 "e5rt_cache_reclaim_safe": .bool(e5rtReclaimSafe),
+                "e5rt_purge_deferred": .bool(temporaryWorkspaceUsage.e5rtPurgeDeferred),
                 "prewarm_cancelled_for_clear": .bool(cancelledPrewarmTask != nil),
                 "clear_error_count": .int(clearErrorCount),
+                "remaining_logical_byte_count": .int(Int(temporaryWorkspaceUsage.byteCount)),
                 "remaining_byte_count": .int(Int(temporaryWorkspaceUsage.byteCount)),
+                "remaining_allocated_byte_count": .int(Int(temporaryWorkspaceUsage.allocatedByteCount)),
+                "remaining_reclaimable_byte_count": .int(Int(temporaryWorkspaceUsage.reclaimableByteCount)),
                 "remaining_file_count": .int(temporaryWorkspaceUsage.fileCount),
                 "active_encoded_media_cache_preserved": .bool(
                     selectedVideoURL.map { url in
@@ -3497,7 +3533,7 @@ final class ContentViewModel: ObservableObject {
                 "active_preview_proxy_cache_preserved": .bool(activePreviewProxyURL != nil),
                 "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
-                "recent_projects_cleared": .bool(true),
+                "recent_projects_preserved": .bool(true),
                 "status": .string(
                     temporaryWorkspaceUsage == .empty && clearErrorCount == 0
                         ? "ok"
@@ -3510,6 +3546,9 @@ final class ContentViewModel: ObservableObject {
     func prepareDiagnosticsLogPackage() throws -> URL {
         let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+            .adding(TaptionManagedCacheWorkspace.usage(
+                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe
+            ))
         statusMessage = AppUIStrings.diagnosticsLogPackagePreparedMessage
         return packageURL
     }

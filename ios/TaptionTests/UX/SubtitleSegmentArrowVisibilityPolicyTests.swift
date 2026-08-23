@@ -332,6 +332,41 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(interaction[idB]?.placement == .interior)
     }
 
+    @Test func offsetOnlyPanKeepsEveryInteractiveArrowStateStable() {
+        let baselineBlocks = [
+            input(id: idA, startX: 0, endX: 400),
+            input(id: idB, startX: 400, endX: 430),
+            input(id: idC, startX: 560, endX: 980)
+        ]
+        let baseline = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: baselineBlocks,
+                arrowWidth: arrowWidth,
+                selectedSegmentID: idB
+            )
+
+        for offset: CGFloat in [0, -0.37, -1, -240, 1_600] {
+            let shifted = baselineBlocks.map { block in
+                SubtitleSegmentArrowNeighborInput(
+                    id: block.id,
+                    startX: block.startX + offset,
+                    endX: block.endX + offset,
+                    width: block.width,
+                    isGap: block.isGap,
+                    arrowInteriorInset: block.arrowInteriorInset
+                )
+            }
+            #expect(
+                SubtitleSegmentArrowVisibilityPolicy
+                    .interactiveArrowVisibilityByID(
+                        orderedBlocks: shifted,
+                        arrowWidth: arrowWidth,
+                        selectedSegmentID: idB
+                    ) == baseline
+            )
+        }
+    }
+
     @Test func retainedLaneSelectedMicroSegmentKeepsExteriorPair() {
         let micro = input(id: idA, startX: 400, endX: 406)
         let idle = SubtitleSegmentArrowVisibilityPolicy
@@ -765,6 +800,7 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
             )
         )
         #expect(trackSource.contains("isExteriorPlacement: usesExteriorBoundaryArrows,"))
+        #expect(trackSource.contains("gestureManager.livePresentationMovingSegmentID"))
         #expect(trackSource.contains("selectedSegmentID: renderedSelectedSubtitleID"))
         #expect(trackSource.contains("? startSnapBoundaryX + exteriorArrowCenterOffset"))
         #expect(trackSource.contains("? endSnapBoundaryX - exteriorArrowCenterOffset"))

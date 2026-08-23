@@ -160,7 +160,11 @@ struct WaveformExtractionMainActorOffloadTests {
         let fixture = try await loadFixture()
         let result = await AudioWaveformExtractor.load(
             from: fixture.asset,
-            framesPerSecondHint: Self.fixtureFPS
+            framesPerSecondHint: Self.fixtureFPS,
+            extractionPolicyOverride: AudioWaveformExtractor.ExtractionPolicy(
+                pointsPerSecond: 96,
+                frameStride: 1
+            )
         )
         let peakDigest = digest(result.waveform)
         print(

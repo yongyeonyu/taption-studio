@@ -8,8 +8,6 @@ extension SubtitleStylePopupView {
                 Text(uiText(AppUIStrings.subtitleStyleBackgroundTitle))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                 Spacer(minLength: 0)
-                backgroundWidthModeSelector
-                    .disabled(!draft.isBackgroundEnabled)
                 Toggle("", isOn: $draft.isBackgroundEnabled)
                     .labelsHidden()
                     .toggleStyle(.taptionStandard)
@@ -23,16 +21,36 @@ extension SubtitleStylePopupView {
                     selection: $draft.backgroundColorHex,
                     recommendations: Self.backgroundColorRecommendations
                 )
-                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle), value: $draft.backgroundOpacityPercent, range: 0...100, step: 5)
-                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle), value: $draft.backgroundCornerRadius, range: 0...80, step: 1)
-                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle), value: $draft.backgroundMargin, range: 0...100, step: 2)
-                stepperRow(uiText(AppUIStrings.subtitleStyleBackgroundHeightTitle), value: $draft.backgroundHeight, range: 0...320, step: 10)
+                sliderRow(
+                    uiText(AppUIStrings.subtitleStyleBackgroundOpacityTitle),
+                    value: $draft.backgroundOpacityPercent,
+                    range: SubtitleStyleSettings.backgroundOpacityControl.range,
+                    step: SubtitleStyleSettings.backgroundOpacityControl.step
+                )
+                sliderRow(
+                    uiText(AppUIStrings.subtitleStyleBackgroundRadiusTitle),
+                    value: $draft.backgroundCornerRadius,
+                    range: SubtitleStyleSettings.backgroundCornerRadiusControl.range,
+                    step: SubtitleStyleSettings.backgroundCornerRadiusControl.step
+                )
+                sliderRow(
+                    uiText(AppUIStrings.subtitleStyleBackgroundMarginTitle),
+                    value: $draft.backgroundMargin,
+                    range: SubtitleStyleSettings.backgroundMarginControl.range,
+                    step: SubtitleStyleSettings.backgroundMarginControl.step
+                )
+                sliderRow(
+                    uiText(AppUIStrings.subtitleStyleBackgroundHeightTitle),
+                    value: $draft.backgroundHeight,
+                    range: SubtitleStyleSettings.backgroundSizeControl.range,
+                    step: SubtitleStyleSettings.backgroundSizeControl.step
+                )
                 if draft.backgroundWidthMode == .manual {
-                    stepperRow(
+                    sliderRow(
                         uiText(AppUIStrings.subtitleStyleBackgroundWidthTitle),
                         value: $draft.backgroundWidth,
-                        range: 0...320,
-                        step: 10
+                        range: SubtitleStyleSettings.backgroundSizeControl.range,
+                        step: SubtitleStyleSettings.backgroundSizeControl.step
                     )
                 } else {
                     backgroundFitRow
@@ -41,23 +59,6 @@ extension SubtitleStylePopupView {
             .disabled(!draft.isBackgroundEnabled)
             .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
         }
-    }
-
-    var backgroundWidthModeSelector: some View {
-        HStack(spacing: 6) {
-            backgroundWidthModeButton(
-                title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle),
-                mode: .manual,
-                width: 82
-            )
-            backgroundWidthModeButton(
-                title: uiText(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle),
-                mode: .fit,
-                width: 82
-            )
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(uiText(AppUIStrings.subtitleStyleBackgroundWidthModeTitle))
     }
 
     var backgroundFitRow: some View {
@@ -70,45 +71,13 @@ extension SubtitleStylePopupView {
             }
         )
 
-        return stepperRow(
+        return sliderRow(
             uiText(AppUIStrings.subtitleStyleBackgroundFitTitle),
             value: presetBinding,
-            range: 50...100,
-            step: 10,
+            range: SubtitleStyleSettings.backgroundFitControl.range,
+            step: SubtitleStyleSettings.backgroundFitControl.step,
             valueLabel: { "\($0)%" }
         )
     }
 
-    func backgroundWidthModeButton(
-        title: String,
-        mode: SubtitleBackgroundWidthMode,
-        width: CGFloat
-    ) -> some View {
-        Button(title) {
-            draft.backgroundWidthMode = mode
-        }
-        .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
-        .foregroundStyle(
-            draft.backgroundWidthMode == mode
-                ? editorInterfaceSettings.palette.accentOnPrimary
-                : editorInterfaceSettings.palette.chromeInk(0.78)
-        )
-        .frame(
-            width: width,
-            height: TaptionControlMetrics.minimumTouchTargetHeight
-        )
-        .background(
-            draft.backgroundWidthMode == mode
-                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                : editorInterfaceSettings.palette.chromeWash(0.045)
-        )
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.14)
-        )
-        .accessibilityIdentifier("button.subtitle_style.background_width_mode.\(mode.rawValue)")
-    }
 }

@@ -458,6 +458,29 @@ struct FinalCutProjectExportTests {
         #expect(xml.contains(#"<param name="Position" key="9999/999166631/999166633/1/100/101" value="0 -370.000"/>"#))
     }
 
+    @Test func xmlKeepsImportedPostScriptFontNameExact() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/movie.mov"),
+            duration: 5,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let style = SubtitleStyleSettings(
+            fontFamily: "CreatorDisplay-Regular",
+            isBold: true
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 1, end: 3, text: "Custom face")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/movie.srt"),
+            styleSettings: style
+        )
+
+        #expect(xml.contains(#"font="CreatorDisplay-Regular""#))
+    }
+
     @Test func multiclipSpineEmitsAssetClipsAndAnchoredCaptions() throws {
         let video = FinalCutProjectExportVideo(
             displayName: "proj",

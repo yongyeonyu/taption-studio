@@ -298,10 +298,14 @@ extension ContentViewModel {
             localeIdentifier: effectiveVoiceInputLocaleIdentifier
         )
 
-        voiceInputSpeechSessionState = nil
-        voiceSegmentSpeechTranscriber.cancel()
+        voiceInputSpeechRequestID = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
+        voiceSegmentSpeechTranscriber.stop()
 
         guard !transcript.isEmpty else {
+            clearVoiceInputSpeechTransientState()
             voiceInputSpeechSessionStartUptime = nil
             voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
@@ -322,8 +326,9 @@ extension ContentViewModel {
         guard let segmentID = voiceScriptState.selectedSegmentID ?? selectedSubtitleID else { return }
         if let session = voiceInputSpeechSessionState,
            session.segmentID == segmentID,
-           session.phase == .listening {
-            stopVoiceInputSpeechSession()
+           session.phase != .ready,
+           session.phase != .failed {
+            cancelVoiceInputSpeechSession()
             return
         }
         presentVoiceInputSpeechSession(for: segmentID)
@@ -370,7 +375,11 @@ extension ContentViewModel {
             return
         }
 
-        voiceInputSpeechSessionState = nil
+        if voiceInputSpeechSessionState != nil {
+            let statusBeforeCancellation = statusMessage
+            cancelVoiceInputSpeechSession()
+            statusMessage = statusBeforeCancellation
+        }
         voiceInputLiveVADSessionState = VoiceInputLiveVADSessionState(
             detectorLabel: AppUIStrings.voiceInputLiveVADDetectorDefaultLabel,
             detectedSegmentCount: 0,
@@ -431,6 +440,9 @@ extension ContentViewModel {
     }
 
     func presentVoiceInputSpeechSession(for segmentID: UUID) {
+        if voiceInputSpeechSessionState != nil {
+            cancelVoiceInputSpeechSession()
+        }
         guard let segment = editableSubtitle(for: segmentID) else {
             voiceInputSpeechSessionState = nil
             statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
@@ -451,6 +463,8 @@ extension ContentViewModel {
         voiceScriptState.isActive = true
         voiceScriptState.selectedSegmentID = segment.id
         voiceScriptState.endRecording()
+        voiceInputSpeechOriginalSegmentID = segment.id
+        voiceInputSpeechOriginalText = segment.text
         voiceInputSpeechSessionState = makeVoiceInputSpeechSessionState(for: segment)
     }
 
@@ -461,12 +475,18 @@ extension ContentViewModel {
         session.phase = .requestingPermissions
         session.failure = nil
         session.transcript = ""
+        session.transcriptPresentationRevision &+= 1
         let startedUptime = ProcessInfo.processInfo.systemUptime
         session.recordingStartedUptime = startedUptime
         session.microphoneWaveformLevels = []
         voiceInputSpeechSessionState = session
         voiceInputSpeechSessionStartUptime = startedUptime
         voiceInputSpeechLastMeterUpdateUptime = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
+        let requestID = UUID()
+        voiceInputSpeechRequestID = requestID
         if voiceScriptState.isActive {
             voiceScriptState.beginRecording(segmentID: session.segmentID)
         }
@@ -485,7 +505,8 @@ extension ContentViewModel {
             recordingQuality: voiceScriptRecordingQuality,
             microphoneGainDecibels: editorInterfaceSettings.voiceInputMicrophoneGainDecibels
         ) { [weak self] event in
-            self?.handleVoiceInputSpeechEvent(event)
+            guard let self, self.voiceInputSpeechRequestID == requestID else { return }
+            self.handleVoiceInputSpeechEvent(event)
         }
     }
 
@@ -493,11 +514,11 @@ extension ContentViewModel {
         guard var session = voiceInputSpeechSessionState else { return }
         guard session.phase == .listening else { return }
 
-        let hasTranscript = !session.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        // 삭제 금지: if the user presses Stop after speech was already recognized,
-        // the session must surface OK immediately instead of getting stuck in finalizing.
-        session.phase = hasTranscript ? .review : .finalizing
+        session.phase = .finalizing
         voiceInputSpeechSessionState = session
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
         voiceSegmentSpeechTranscriber.stop()
         logAutomation(
             "voice_input_transcription_stopped",
@@ -512,11 +533,18 @@ extension ContentViewModel {
     func cancelVoiceInputSpeechSession() {
         guard let session = voiceInputSpeechSessionState else { return }
         let shouldReportCancellation = session.phase != .ready
+        voiceInputSpeechRequestID = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
+        clearVoiceInputSpeechTransientState()
         voiceSegmentSpeechTranscriber.cancel()
         voiceInputSpeechSessionState = nil
         voiceInputSpeechSessionStartUptime = nil
         voiceInputSpeechLastMeterUpdateUptime = nil
         voiceScriptState.endRecording()
+        voiceScriptState.isActive = false
+        voiceScriptState.selectedSegmentID = nil
         if shouldReportCancellation {
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
         }
@@ -601,19 +629,25 @@ extension ContentViewModel {
             session.sourceLabel = sourceLabel
             session.failure = nil
             voiceInputSpeechSessionState = session
+            resetVoiceInputSpeechInactivityDeadline(for: session.segmentID)
         case let .transcript(transcript):
+            if session.transcript != transcript {
+                session.transcriptPresentationRevision &+= 1
+            }
             session.transcript = transcript
             session.sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
                 for: .sfSpeechRecognizerOnDevice,
                 localeIdentifier: effectiveVoiceInputLocaleIdentifier
             )
-            if session.phase == .finalizing,
-               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                session.phase = .review
-            }
             voiceInputSpeechSessionState = session
-        case let .microphoneLevel(level):
+            if session.phase == .listening {
+                resetVoiceInputSpeechInactivityDeadline(for: session.segmentID)
+            }
+        case let .microphoneLevel(level, isSpeechActive):
             let now = ProcessInfo.processInfo.systemUptime
+            if isSpeechActive, session.phase == .listening {
+                resetVoiceInputSpeechInactivityDeadline(for: session.segmentID)
+            }
             if let lastUpdate = voiceInputSpeechLastMeterUpdateUptime,
                now - lastUpdate < VoiceInputMicrophoneWaveformPolicy.minimumUIUpdateInterval {
                 return
@@ -632,46 +666,32 @@ extension ContentViewModel {
             session.recordingQuality = quality
             voiceInputSpeechSessionState = session
         case let .finalTranscript(transcript, sourceLabel):
-            session.phase = .review
+            if session.transcript != transcript {
+                session.transcriptPresentationRevision &+= 1
+            }
             session.transcript = transcript
             session.sourceLabel = sourceLabel
             session.failure = nil
             session.recordingStartedUptime = nil
             voiceInputSpeechSessionState = session
-            voiceInputSpeechLastMeterUpdateUptime = nil
-            voiceScriptState.endRecording()
+            finishVoiceInputSpeechSession(
+                transcript: transcript,
+                sourceLabel: sourceLabel,
+                session: session,
+                reason: "recognizer_final"
+            )
         case let .failed(failure):
-            let normalizedTranscript = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !normalizedTranscript.isEmpty,
-               session.phase != .ready,
-               session.phase != .requestingPermissions {
-                session.phase = .review
-                session.failure = nil
-                session.recordingStartedUptime = nil
-                voiceInputSpeechSessionState = session
-                voiceInputSpeechSessionStartUptime = nil
-                voiceInputSpeechLastMeterUpdateUptime = nil
-                voiceScriptState.endRecording()
-                logAutomation(
-                    "voice_input_transcription_failure_ignored_after_transcript",
-                    fields: [
-                        "segment_id": .string(session.segmentID.uuidString),
-                        "index": .int(session.segmentIndex),
-                        "reason": .string(failure.automationReason),
-                        "transcript_length": .int(normalizedTranscript.count),
-                        "status": .string("ignored")
-                    ]
-                )
-                return
-            }
-            session.phase = .failed
-            session.failure = failure
-            session.recordingStartedUptime = nil
-            session.microphoneWaveformLevels = []
-            voiceInputSpeechSessionState = session
+            voiceInputSpeechRequestID = nil
+            voiceInputSpeechInactivityTask?.cancel()
+            voiceInputSpeechInactivityTask = nil
+            voiceInputSpeechInactivityDeadline = nil
+            clearVoiceInputSpeechTransientState()
+            voiceInputSpeechSessionState = nil
             voiceInputSpeechSessionStartUptime = nil
             voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
+            voiceScriptState.isActive = false
+            voiceScriptState.selectedSegmentID = nil
             statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(failure)
             logAutomation(
                 "voice_input_transcription_failed",
@@ -683,9 +703,17 @@ extension ContentViewModel {
                 ]
             )
         case .cancelled:
+            voiceInputSpeechRequestID = nil
+            voiceInputSpeechInactivityTask?.cancel()
+            voiceInputSpeechInactivityTask = nil
+            voiceInputSpeechInactivityDeadline = nil
+            clearVoiceInputSpeechTransientState()
+            voiceInputSpeechSessionState = nil
             voiceInputSpeechSessionStartUptime = nil
             voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
+            voiceScriptState.isActive = false
+            voiceScriptState.selectedSegmentID = nil
             statusMessage = AppUIStrings.voiceInputSpeechCancelledMessage
             logAutomation(
                 "voice_input_transcription_cancelled",
@@ -704,16 +732,23 @@ extension ContentViewModel {
         sourceLabel: String,
         segmentIndex: Int
     ) {
+        voiceInputSpeechRequestID = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
         let normalizedTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedTranscript.isEmpty else {
             handleVoiceInputSpeechEvent(.failed(.noSpeechDetected))
             return
         }
         guard let index = subtitles.firstIndex(where: { $0.id == segmentID }) else {
+            clearVoiceInputSpeechTransientState()
             voiceInputSpeechSessionState = nil
             voiceInputSpeechSessionStartUptime = nil
             voiceInputSpeechLastMeterUpdateUptime = nil
             voiceScriptState.endRecording()
+            voiceScriptState.isActive = false
+            voiceScriptState.selectedSegmentID = nil
             statusMessage = AppUIStrings.voiceInputSpeechUnavailableMessage
             logAutomation(
                 "voice_input_transcription_failed",
@@ -770,7 +805,10 @@ extension ContentViewModel {
             segmentID: segmentID,
             artifact: recordingArtifact
         )
+        voiceScriptState.isActive = false
+        voiceScriptState.selectedSegmentID = nil
         registerSubtitleEdit(before: before)
+        clearVoiceInputSpeechTransientState()
         voiceInputSpeechSessionState = nil
         statusMessage = AppUIStrings.voiceInputSpeechAppliedMessage
         logAutomation(
@@ -784,6 +822,111 @@ extension ContentViewModel {
                 "recording_format": .string(editorInterfaceSettings.recordingFormat.rawValue),
                 "has_temp_recording_file": .bool(temporaryRecordingFileURL != nil),
                 "ripple_shift_applied": .bool(false),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func clearVoiceInputSpeechTransientState() {
+        voiceInputSpeechOriginalSegmentID = nil
+        voiceInputSpeechOriginalText = nil
+    }
+
+    private func resetVoiceInputSpeechInactivityDeadline(for segmentID: UUID) {
+        guard let requestID = voiceInputSpeechRequestID else { return }
+        voiceInputSpeechInactivityTask?.cancel()
+        let interval = Self.voiceInputSpeechInactivityInterval
+        voiceInputSpeechInactivityDeadline = ProcessInfo.processInfo.systemUptime + interval
+        voiceInputSpeechInactivityTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            guard !Task.isCancelled,
+                  let self,
+                  self.voiceInputSpeechRequestID == requestID,
+                  self.voiceInputSpeechSessionState?.segmentID == segmentID,
+                  self.voiceInputSpeechSessionState?.phase == .listening else {
+                return
+            }
+            self.finishVoiceInputSpeechSessionAfterInactivity()
+        }
+    }
+
+    private func finishVoiceInputSpeechSessionAfterInactivity() {
+        guard var session = voiceInputSpeechSessionState else { return }
+        let transcript = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sourceLabel = session.sourceLabel ?? SpeechAutoCaptionSegmentMapper.sourceLabel(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: effectiveVoiceInputLocaleIdentifier
+        )
+        session.phase = .finalizing
+        voiceInputSpeechSessionState = session
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
+        voiceSegmentSpeechTranscriber.stop()
+        if voiceInputSpeechRequestID != nil,
+           voiceInputSpeechSessionState?.segmentID == session.segmentID,
+           transcript.isEmpty {
+            voiceInputSpeechRequestID = nil
+            clearVoiceInputSpeechTransientState()
+            voiceInputSpeechSessionState = nil
+            voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
+            voiceScriptState.endRecording()
+            voiceScriptState.isActive = false
+            voiceScriptState.selectedSegmentID = nil
+            statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(.noSpeechDetected)
+        } else if voiceInputSpeechRequestID != nil,
+                  voiceInputSpeechSessionState?.segmentID == session.segmentID {
+            applyVoiceInputTranscript(
+                transcript,
+                to: session.segmentID,
+                sourceLabel: sourceLabel,
+                segmentIndex: session.segmentIndex
+            )
+        }
+        logAutomation(
+            "voice_script_recording_auto_stopped",
+            fields: [
+                "segment_id": .string(session.segmentID.uuidString),
+                "transcript_length": .int(transcript.count),
+                "reason": .string("one_second_inactivity"),
+                "status": .string(transcript.isEmpty ? "empty" : "ok")
+            ]
+        )
+    }
+
+    private func finishVoiceInputSpeechSession(
+        transcript: String,
+        sourceLabel: String,
+        session: VoiceSegmentSpeechInputSessionState,
+        reason: String
+    ) {
+        let normalizedTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        voiceInputSpeechRequestID = nil
+        voiceInputSpeechInactivityTask?.cancel()
+        voiceInputSpeechInactivityTask = nil
+        voiceInputSpeechInactivityDeadline = nil
+        guard !normalizedTranscript.isEmpty else {
+            clearVoiceInputSpeechTransientState()
+            voiceInputSpeechSessionState = nil
+            voiceInputSpeechSessionStartUptime = nil
+            voiceInputSpeechLastMeterUpdateUptime = nil
+            voiceScriptState.endRecording()
+            voiceScriptState.isActive = false
+            voiceScriptState.selectedSegmentID = nil
+            statusMessage = AppUIStrings.voiceInputSpeechFailureMessage(.noSpeechDetected)
+            return
+        }
+        applyVoiceInputTranscript(
+            normalizedTranscript,
+            to: session.segmentID,
+            sourceLabel: sourceLabel,
+            segmentIndex: session.segmentIndex
+        )
+        logAutomation(
+            "voice_input_transcription_finalized",
+            fields: [
+                "segment_id": .string(session.segmentID.uuidString),
+                "reason": .string(reason),
                 "status": .string("ok")
             ]
         )

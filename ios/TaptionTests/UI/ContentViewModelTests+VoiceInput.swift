@@ -863,7 +863,8 @@ extension ContentViewModelTests {
         model.selectAdjacentVoiceScriptSegment(direction: 1)
 
         #expect(model.subtitles.first(where: { $0.id == first.id })?.text == "Partial take")
-        #expect(transcriber.cancelCallCount == 1)
+        #expect(transcriber.stopCallCount == 1)
+        #expect(transcriber.cancelCallCount == 0)
         #expect(model.selectedSubtitleID == second.id)
         #expect(model.voiceScriptState.isActive)
         #expect(model.voiceScriptState.selectedSegmentID == second.id)
@@ -1168,13 +1169,15 @@ extension ContentViewModelTests {
         model.confirmVoiceInputSpeechSession()
         #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id] != nil)
 
-        model.restartVoiceScriptRecording()
+        model.restartVoiceScriptRecordingFromSpecialArea()
 
+        #expect(model.voiceScriptState.isActive)
+        #expect(model.voiceInputSpeechSessionState?.segmentID == first.id)
         #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id] == nil)
         #expect(model.voiceScriptState.archivedRecordingArtifactsBySegmentID[first.id]?.count == 1)
     }
 
-    @Test func voiceScriptRecordingDoesNotAutoStopAfterTwoSecondsWithoutSpeech() async throws {
+    @Test func voiceScriptRecordingStopsAfterOneSecondWithoutSpeechAndRollsBack() async throws {
         let recorder = AutomationEventRecorder()
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
@@ -1189,13 +1192,17 @@ extension ContentViewModelTests {
         model.startVoiceScriptAuthoring(preferredSegmentID: first.id)
         model.toggleVoiceScriptRecording()
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        #expect(model.subtitles[0].text == "One")
+        #expect(model.voiceInputSpeechSessionState?.transcript.isEmpty == true)
 
-        try await Task.sleep(nanoseconds: 2_250_000_000)
+        try await Task.sleep(nanoseconds: 1_150_000_000)
 
-        #expect(transcriber.stopCallCount == 0)
+        #expect(transcriber.stopCallCount == 1)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "One")
         #expect(recorder.events.contains { event, _ in
             event == "voice_script_recording_auto_stopped"
-        } == false)
+        })
     }
 
     @Test func requestSRTExportLogsVoiceScriptRecordingPlanWhenArtifactsExist() async throws {
@@ -1262,19 +1269,26 @@ extension ContentViewModelTests {
         #expect(model.voiceInputSpeechSessionState?.phase == .ready)
         #expect(model.voiceInputSpeechSessionState?.segmentID == placeholder.id)
         #expect(model.voiceInputSpeechSessionState?.currentSubtitleText == AppUIStrings.voiceInputPendingText)
+        #expect(model.voiceInputSpeechSessionState?.presentsTranscriptInEditor == false)
 
         model.startVoiceInputSpeechSession()
 
         #expect(transcriber.startCallCount == 1)
         #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
+        #expect(model.voiceInputSpeechSessionState?.presentsTranscriptInEditor == false)
         #expect(model.voiceInputSpeechSessionState?.recordingStartedUptime != nil)
         #expect(model.voiceInputSpeechSessionState?.microphoneWaveformLevels.isEmpty == true)
+        let emptyPresentationRevision = model.voiceInputSpeechSessionState?.transcriptPresentationRevision ?? 0
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
-        transcriber.emit(.microphoneLevel(0.42))
+        #expect(model.voiceInputSpeechSessionState?.presentsTranscriptInEditor == true)
+        #expect(model.subtitles[0].text == AppUIStrings.voiceInputPendingText)
+        transcriber.emit(.microphoneLevel(0.42, isSpeechActive: true))
         transcriber.emit(.transcript("Mock voice line"))
 
         #expect(model.voiceInputSpeechSessionState?.phase == .listening)
         #expect(model.voiceInputSpeechSessionState?.transcript == "Mock voice line")
+        #expect((model.voiceInputSpeechSessionState?.transcriptPresentationRevision ?? 0) > emptyPresentationRevision)
+        #expect(model.subtitles[0].text == AppUIStrings.voiceInputPendingText)
         #expect(model.voiceInputSpeechSessionState?.microphoneWaveformLevels.count == 1)
         #expect(abs(Double((model.voiceInputSpeechSessionState?.microphoneWaveformLevels.first ?? 0) - 0.42)) < 0.0001)
         #expect(model.voiceInputSpeechSessionState?.recordingQuality == .ok)
@@ -1289,14 +1303,8 @@ extension ContentViewModelTests {
         model.stopVoiceInputSpeechSession()
 
         #expect(transcriber.stopCallCount == 1)
-        #expect(model.voiceInputSpeechSessionState?.phase == .review)
+        #expect(model.voiceInputSpeechSessionState?.phase == .finalizing)
         transcriber.emit(.finalTranscript("Mock voice line", sourceLabel: "Apple Speech Legacy (ko-KR)"))
-
-        #expect(model.voiceInputSpeechSessionState?.phase == .review)
-        #expect(model.voiceInputSpeechSessionState?.transcript == "Mock voice line")
-        #expect(model.voiceInputSpeechSessionState?.recordingStartedUptime == nil)
-
-        model.confirmVoiceInputSpeechSession()
 
         #expect(model.voiceInputSpeechSessionState == nil)
         #expect(model.subtitles[0].text == "Mock voice line")
@@ -1355,9 +1363,9 @@ extension ContentViewModelTests {
         model.startVoiceInputSpeechSession()
         transcriber.emit(.failed(.microphonePermissionDenied))
 
-        #expect(model.voiceInputSpeechSessionState?.phase == .failed)
-        #expect(model.voiceInputSpeechSessionState?.failure == .microphonePermissionDenied)
+        #expect(model.voiceInputSpeechSessionState == nil)
         #expect(model.subtitles[0].text == AppUIStrings.voiceInputPendingText)
+        #expect(model.voiceScriptState.isActive == false)
         #expect(model.statusMessage == AppUIStrings.voiceInputSpeechFailureMessage(.microphonePermissionDenied))
         #expect(recorder.events.contains { event, fields in
             event == "voice_input_transcription_failed"
@@ -1367,7 +1375,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func voiceInputSpeechReviewRestartUsesTheSameStartActionWithoutSeparateRetryCTA() {
+    @Test func voiceInputSpeechButtonRetapCancelsAndRestoresOriginalText() {
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
             previewMode: false,
@@ -1392,22 +1400,25 @@ extension ContentViewModelTests {
         model.subtitles = [placeholder]
         model.selectedSubtitleID = placeholder.id
 
-        model.presentVoiceInputSpeechSession(for: placeholder.id)
-        model.startVoiceInputSpeechSession()
+        model.startVoiceScriptAuthoring(preferredSegmentID: placeholder.id)
+        model.toggleVoiceScriptRecording()
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
-        transcriber.emit(.finalTranscript("First take", sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("First take"))
 
-        #expect(model.voiceInputSpeechSessionState?.phase == .review)
+        #expect(model.voiceInputSpeechSessionState?.phase == .listening)
         #expect(model.voiceInputSpeechSessionState?.transcript == "First take")
+        #expect(model.subtitles[0].text == AppUIStrings.voiceInputPendingText)
 
-        model.startVoiceInputSpeechSession()
+        model.toggleVoiceScriptRecording()
 
-        #expect(transcriber.startCallCount == 2)
-        #expect(model.voiceInputSpeechSessionState?.phase == .requestingPermissions)
-        #expect(model.voiceInputSpeechSessionState?.transcript == "")
+        #expect(transcriber.cancelCallCount == 1)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == AppUIStrings.voiceInputPendingText)
+        #expect(model.voiceScriptState.isActive == false)
+        #expect(model.canUndoSubtitleEdit == false)
     }
 
-    @Test func voiceInputSpeechLateFailureDoesNotOverrideRecognizedTranscript() {
+    @Test func voiceInputSpeechLateFailureDoesNotOverrideCommittedTranscript() {
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
             previewMode: false,
@@ -1437,15 +1448,185 @@ extension ContentViewModelTests {
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
         transcriber.emit(.transcript("Recognized line"))
 
-        model.stopVoiceInputSpeechSession()
-        #expect(model.voiceInputSpeechSessionState?.phase == .review)
-        #expect(model.voiceInputSpeechSessionState?.transcript == "Recognized line")
+        transcriber.emit(.finalTranscript(
+            "Recognized line",
+            sourceLabel: "Apple Speech Legacy (ko-KR)"
+        ))
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "Recognized line")
 
         transcriber.emit(.failed(.noSpeechDetected))
 
-        #expect(model.voiceInputSpeechSessionState?.phase == .review)
-        #expect(model.voiceInputSpeechSessionState?.transcript == "Recognized line")
-        #expect(model.voiceInputSpeechSessionState?.failure == nil)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "Recognized line")
+    }
+
+    @Test func voiceInputSpeechPartialAutoCommitsOnceAfterOneSecondInactivity() async throws {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Original")
+        model.subtitles = [segment]
+        model.startVoiceScriptAuthoring(preferredSegmentID: segment.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Immediate subtitle"))
+
+        #expect(model.subtitles[0].text == "Original")
+        #expect(model.canUndoSubtitleEdit == false)
+        try await Task.sleep(nanoseconds: 1_150_000_000)
+
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "Immediate subtitle")
+        #expect(model.voiceScriptState.isActive == false)
+        #expect(model.voiceScriptState.selectedSegmentID == nil)
+        #expect(model.voiceScriptState.recordingSegmentID == nil)
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles[0].text == "Original")
+    }
+
+    @Test func voiceInputSpeechEmptyInactivityRestoresOriginalAndExits() async throws {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Original")
+        model.subtitles = [segment]
+        model.startVoiceScriptAuthoring(preferredSegmentID: segment.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+
+        #expect(model.voiceInputSpeechSessionState?.presentsTranscriptInEditor == true)
+        #expect(model.subtitles[0].text == "Original")
+        try await Task.sleep(nanoseconds: 1_150_000_000)
+
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "Original")
+        #expect(model.voiceScriptState.isActive == false)
+        #expect(model.voiceScriptState.selectedSegmentID == nil)
+        #expect(model.voiceScriptState.recordingSegmentID == nil)
+        #expect(model.canUndoSubtitleEdit == false)
+        #expect(model.statusMessage == AppUIStrings.voiceInputSpeechFailureMessage(.noSpeechDetected))
+    }
+
+    @Test func voiceInputSpeechFinalCommitKeepsTimingAdjustedDuringRecognition() throws {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Original")
+        model.subtitles = [segment]
+        model.startVoiceScriptAuthoring(preferredSegmentID: segment.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Adjusted subtitle"))
+
+        model.updateSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: 45,
+            endFrame: 105
+        )
+        transcriber.emit(.finalTranscript(
+            "Adjusted subtitle",
+            sourceLabel: "Apple Speech Legacy (ko-KR)"
+        ))
+
+        let committed = try #require(model.subtitles.first(where: { $0.id == segment.id }))
+        #expect(committed.text == "Adjusted subtitle")
+        #expect(FrameClockSync.segmentFrameRange(
+            for: committed,
+            fps: model.videoState.normalizedFPS
+        ) == 45...105)
+        #expect(model.undoSubtitleEdit())
+        let textUndone = try #require(model.subtitles.first(where: { $0.id == segment.id }))
+        #expect(textUndone.text == "Original")
+        #expect(FrameClockSync.segmentFrameRange(
+            for: textUndone,
+            fps: model.videoState.normalizedFPS
+        ) == 45...105)
+    }
+
+    @Test func voiceInputSpeechIgnoresStaleCallbackFromCancelledSession() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Two")
+        model.subtitles = [first, second]
+
+        model.presentVoiceInputSpeechSession(for: first.id)
+        model.startVoiceInputSpeechSession()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        model.cancelVoiceInputSpeechSession()
+
+        model.presentVoiceInputSpeechSession(for: second.id)
+        model.startVoiceInputSpeechSession()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Stale first"), startCallIndex: 0)
+
+        #expect(model.voiceInputSpeechSessionState?.segmentID == second.id)
+        #expect(model.voiceInputSpeechSessionState?.transcript.isEmpty == true)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.text == "One")
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.text == "Two")
+    }
+
+    @Test func projectTransitionCancelsVoiceInputSpeechAndIgnoresLateCallback() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Original")
+        model.subtitles = [segment]
+        model.presentVoiceInputSpeechSession(for: segment.id)
+        model.startVoiceInputSpeechSession()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Transient"))
+
+        model.beginSpeechAnalysisProjectTransition(reason: "test_project_transition")
+        transcriber.emit(.transcript("Late transcript"), startCallIndex: 0)
+
+        #expect(transcriber.cancelCallCount == 1)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.voiceScriptState.isActive == false)
+        #expect(model.subtitles[0].text == "Original")
+    }
+
+    @Test func presentingLiveVADCancelsActiveSegmentSpeechSession() {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/sample.mp4")
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Original")
+        model.subtitles = [segment]
+        model.presentVoiceInputSpeechSession(for: segment.id)
+        model.startVoiceInputSpeechSession()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+
+        model.presentVoiceInputLiveVADSession()
+
+        #expect(transcriber.cancelCallCount == 1)
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.voiceInputLiveVADSessionState?.phase == .ready)
+        #expect(model.subtitles[0].text == "Original")
     }
 
     @Test func stopVoiceScriptAuthoringClearsSpeechSessionAndStopsVoiceModeImmediately() {

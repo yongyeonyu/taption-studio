@@ -161,13 +161,6 @@ def build_catalog(root: Path) -> dict[str, object]:
             "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
             "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist",
         ),
-        "TaptionCutAnalysisRuntimeV1_1": framework_version(
-            root,
-            "ios/Packages/TaptionCutAnalysisRuntimeV1_1/"
-            "TaptionCutAnalysisKit.xcframework",
-            "ios/Packages/TaptionCutAnalysisRuntimeV1_1/"
-            "TaptionCutAnalysisKit.lock.plist",
-        ),
         "TaptionDav1d": framework_version(
             root,
             "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework",

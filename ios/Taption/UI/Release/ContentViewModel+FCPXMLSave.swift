@@ -40,12 +40,15 @@ extension ContentViewModel {
             confirmedCutFrames: timelineCutBoundaryCandidates.candidates.map(\.frame)
         )
 
-        // Include the media reference (so our own reopen restores the video) when a
-        // file URL exists. Photo-library clips have no durable filesystem URL,
-        // even when the edit timeline contains clip rows, so their FCPXML omits
-        // the media reference and the sidecar's Photos ID + clip map owns reopen.
+        // Include the media reference (so our own reopen restores the video) when
+        // either the resolved fallback or an exported NLE clip has a file URL.
+        // Photo-library clips have no durable filesystem URL, so their FCPXML
+        // omits the media reference and the sidecar's Photos ID + clip map owns
+        // reopen.
         let videoMode: FinalCutProjectExportVideoMode =
-            video.fileURL != nil ? .ipad : .excludeVideo
+            video.fileURL?.isFileURL == true || clips.contains(where: { $0.fileURL?.isFileURL == true })
+                ? .ipad
+                : .excludeVideo
 
         let srtName = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL).lastPathComponent
         let selectedSubtitle = selectedSubtitleID.flatMap { selectedID in
@@ -308,6 +311,7 @@ extension ContentViewModel {
         pendingSRTSaveFormat = nil
         subtitleSpeakerSavePrompt = nil
         removeAutosaveBackupIfPossible(reason: .explicitSave)
+        await subtitleAutosaveBackupWriteTask?.value
         refreshPlaybackAfterExternalPresentation(reason: "fcpxml_project_save_success")
         return true
     }

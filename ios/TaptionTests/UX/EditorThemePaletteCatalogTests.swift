@@ -542,7 +542,10 @@ struct EditorThemePaletteCatalogTests {
         let playhead = try Self.sourceFile(
             "Taption/UI/Release/TimelinePlayheadView.swift"
         )
-        #expect(playhead.contains("playbackSearchModeAccent(knobModeStore.playbackSearchMode)"))
+        #expect(playhead.contains("palette.playheadFrontKnobAccent"))
+        #expect(playhead.contains("palette.playheadRearKnobAccent"))
+        #expect(playhead.contains(".fill(frontKnobAccent)"))
+        #expect(playhead.contains(".fill(rearKnobAccent)"))
         #expect(!playhead.contains("usesFastSearchComplement"))
 
         let closeIndicator = try Self.sourceFile(

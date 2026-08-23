@@ -56,6 +56,9 @@ nonisolated enum VideoPreviewProxyPolicy {
 
 nonisolated enum VideoPreviewProxyCache {
     static let schemaVersion = 2
+    private static let metadataFilename = "metadata.json.gz"
+    private static let legacyMetadataFilename = "metadata.json"
+    private static let maximumMetadataByteCount: Int64 = 1 * 1_024 * 1_024
     static let defaultMaximumEntryCount = 3
     static let defaultMaximumByteCount =
         TaptionManagedCacheBudgetPolicy.previewProxyMaximumByteCount
@@ -116,12 +119,13 @@ nonisolated enum VideoPreviewProxyCache {
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
-            let metadataURL = entry.appendingPathComponent("metadata.json")
-            guard fileManager.fileExists(atPath: metadataURL.path) else {
+            guard metadataExists(in: entry, fileManager: fileManager) else {
                 return .miss(.missingEntry)
             }
-            guard let data = try? Data(contentsOf: metadataURL),
-                  var metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+            guard var metadata = readMetadata(
+                in: entry,
+                fileManager: fileManager
+            ),
                   metadata.schemaVersion == schemaVersion else {
                 return .miss(.unreadableMetadata)
             }
@@ -144,7 +148,7 @@ nonisolated enum VideoPreviewProxyCache {
                 return .miss(.emptyOutput)
             }
             metadata.lastAccessedAtMicros = timestampMicros(now)
-            try? write(metadata, to: metadataURL)
+            try? write(metadata, in: entry, fileManager: fileManager)
             return .hit(outputURL)
         }
     }
@@ -237,9 +241,10 @@ nonisolated enum VideoPreviewProxyCache {
         } else {
             try fileManager.copyItem(at: generatedURL, to: stagingOutputURL)
         }
-        try metadataData.write(
-            to: stagingEntry.appendingPathComponent("metadata.json"),
-            options: .atomic
+        try TaptionGzip.writeCompressedAtomically(
+            metadataData,
+            to: stagingEntry.appendingPathComponent(metadataFilename),
+            maximumInputByteCount: maximumMetadataByteCount
         )
         let publishedURL = try TaptionManagedCacheTransactionCoordinator
             .publishPreviewProxy(
@@ -261,13 +266,13 @@ nonisolated enum VideoPreviewProxyCache {
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
-            _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
-            )
             return outputURL
         }
         guard let publishedURL else { throw CancellationError() }
+        _ = TaptionManagedCacheWorkspace.enforceAggregateBudget(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
         return publishedURL
     }
 
@@ -307,8 +312,10 @@ nonisolated enum VideoPreviewProxyCache {
                 return nil
             }
             guard isManagedEntryDirectory(entry),
-                  let data = try? Data(contentsOf: entry.appendingPathComponent("metadata.json")),
-                  let metadata = try? JSONDecoder().decode(Metadata.self, from: data),
+                  let metadata = readMetadata(
+                    in: entry,
+                    fileManager: fileManager
+                  ),
                   metadata.schemaVersion == schemaVersion,
                   ((try? entry.appendingPathComponent(metadata.outputFilename)
                       .resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0 else {
@@ -357,8 +364,59 @@ nonisolated enum VideoPreviewProxyCache {
         return total
     }
 
-    private static func write(_ metadata: Metadata, to url: URL) throws {
-        try encoded(metadata).write(to: url, options: .atomic)
+    private static func metadataExists(
+        in directory: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        fileManager.fileExists(
+            atPath: directory.appendingPathComponent(metadataFilename).path
+        ) || fileManager.fileExists(
+            atPath: directory.appendingPathComponent(legacyMetadataFilename).path
+        )
+    }
+
+    private static func readMetadata(
+        in directory: URL,
+        fileManager: FileManager
+    ) -> Metadata? {
+        let compressedURL = directory.appendingPathComponent(metadataFilename)
+        if fileManager.fileExists(atPath: compressedURL.path) {
+            if let stored = try? Data(contentsOf: compressedURL),
+               Int64(stored.count) <= maximumMetadataByteCount,
+               let data = TaptionGzip.decompressed(stored),
+               let metadata = try? JSONDecoder().decode(Metadata.self, from: data) {
+                return metadata
+            }
+        }
+
+        let legacyURL = directory.appendingPathComponent(legacyMetadataFilename)
+        guard let data = try? Data(contentsOf: legacyURL),
+              Int64(data.count) <= maximumMetadataByteCount,
+              let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else {
+            return nil
+        }
+        if (try? write(metadata, in: directory, fileManager: fileManager)) != nil {
+            try? fileManager.removeItem(at: legacyURL)
+        }
+        return metadata
+    }
+
+    private static func write(
+        _ metadata: Metadata,
+        in directory: URL,
+        fileManager: FileManager
+    ) throws {
+        let data = try encoded(metadata)
+        let url = directory.appendingPathComponent(metadataFilename)
+        try TaptionGzip.writeCompressedAtomically(
+            data,
+            to: url,
+            maximumInputByteCount: maximumMetadataByteCount
+        )
+        guard let stored = try? Data(contentsOf: url),
+              TaptionGzip.decompressed(stored) == data else {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     private static func encoded(_ metadata: Metadata) throws -> Data {
