@@ -6,79 +6,110 @@ enum TimelineDragEdgeAutoScrollSpeedMode: Equatable, Sendable {
 }
 
 nonisolated enum SubtitleSegmentMoveEdgeAutoScrollPolicy {
-    static let viewportEdgeFraction: CGFloat = 0.20
     static let minimumHorizontalMovement: CGFloat = 1
     /// Whole-subtitle movement intentionally runs at half the shared edge
     /// scroll ceiling so the held segment remains easy to place precisely.
     static let maximumVelocity: CGFloat =
         TimelineDragEdgeAutoScrollPolicy.maximumVelocity * 0.5
 
-    static func edgeThreshold(viewportWidth: CGFloat) -> CGFloat {
-        guard viewportWidth.isFinite, viewportWidth > 0 else { return 0 }
-        return viewportWidth * viewportEdgeFraction
+    struct SlotBands: Equatable, Sendable {
+        let leadingRects: [CGRect]
+        let trailingRects: [CGRect]
+        let viewportMidX: CGFloat
     }
 
-    /// A held body move remains active from the finger coordinate even when
-    /// the insertion cursor temporarily has no slot at the far-left edge.
+    static func slotBands(
+        visibleSlotRects: [CGRect],
+        viewportWidth: CGFloat
+    ) -> SlotBands? {
+        guard viewportWidth.isFinite, viewportWidth > 0 else { return nil }
+        var leadingRects: [CGRect] = []
+        var trailingRects: [CGRect] = []
+        for rect in visibleSlotRects {
+            guard rect.minX.isFinite,
+                  rect.maxX.isFinite,
+                  rect.minY.isFinite,
+                  rect.maxY.isFinite,
+                  rect.width > 0,
+                  rect.height > 0 else {
+                continue
+            }
+            let clippedMinX = max(0, rect.minX)
+            let clippedMaxX = min(viewportWidth, rect.maxX)
+            guard clippedMaxX > clippedMinX else { continue }
+            let clipped = CGRect(
+                x: clippedMinX,
+                y: rect.minY,
+                width: clippedMaxX - clippedMinX,
+                height: rect.height
+            )
+            leadingRects.append(clipped)
+            leadingRects.sort { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                return lhs.maxX < rhs.maxX
+            }
+            if leadingRects.count > 2 { leadingRects.removeLast() }
+
+            trailingRects.append(clipped)
+            trailingRects.sort { lhs, rhs in
+                if lhs.minX != rhs.minX { return lhs.minX < rhs.minX }
+                return lhs.maxX < rhs.maxX
+            }
+            if trailingRects.count > 2 { trailingRects.removeFirst() }
+        }
+        guard !leadingRects.isEmpty else { return nil }
+        return SlotBands(
+            leadingRects: leadingRects,
+            trailingRects: trailingRects,
+            viewportMidX: viewportWidth / 2
+        )
+    }
+
+    static func contentOffsetVelocity(
+        dragScreenX: CGFloat,
+        slotBands: SlotBands?,
+        maximumVelocity: CGFloat = maximumVelocity
+    ) -> CGFloat {
+        guard dragScreenX.isFinite,
+              maximumVelocity.isFinite,
+              maximumVelocity > 0,
+              let slotBands else {
+            return 0
+        }
+        let leadingMaxX = slotBands.leadingRects.map(\.maxX).max() ?? 0
+        let trailingMinX = slotBands.trailingRects.map(\.minX).min()
+            ?? .greatestFiniteMagnitude
+        let hitsLeading = dragScreenX >= 0 && dragScreenX <= leadingMaxX
+        let hitsTrailing = dragScreenX >= trailingMinX
+            && dragScreenX <= slotBands.viewportMidX * 2
+        if hitsLeading && hitsTrailing {
+            if dragScreenX < slotBands.viewportMidX { return maximumVelocity }
+            if dragScreenX > slotBands.viewportMidX { return -maximumVelocity }
+            return 0
+        }
+        if hitsLeading { return maximumVelocity }
+        if hitsTrailing { return -maximumVelocity }
+        return 0
+    }
+
+    /// The display clock runs only while a moving finger overlaps one of the
+    /// current viewport's outer subtitle slots.
     static func isInteractionActive(
         dragScreenX: CGFloat?,
         targetFrame: Int?,
-        hasPhysicalHorizontalMovement: Bool
+        hasPhysicalHorizontalMovement: Bool,
+        slotBands: SlotBands?
     ) -> Bool {
         _ = targetFrame
-        return hasPhysicalHorizontalMovement
-            && dragScreenX?.isFinite == true
-    }
-}
-
-/// Owns the direction history for one held-subtitle edge-scroll session.
-/// Edge entry starts scrolling, but the original touch remains the neutral
-/// pivot: returning toward it slows continuously, and only crossing it changes
-/// direction.
-nonisolated final class SubtitleSegmentMoveEdgeAutoScrollProgress {
-    private var hasEnteredEdge = false
-    private var peakDistanceFromPivot: CGFloat = 0
-
-    func reset() {
-        hasEnteredEdge = false
-        peakDistanceFromPivot = 0
-    }
-
-    func contentOffsetVelocity(
-        dragScreenX: CGFloat,
-        originalTouchX: CGFloat,
-        viewportWidth: CGFloat,
-        edgeThreshold: CGFloat,
-        maximumVelocity: CGFloat
-    ) -> CGFloat {
-        guard dragScreenX.isFinite,
-              originalTouchX.isFinite,
-              viewportWidth.isFinite,
-              viewportWidth > 0,
-              maximumVelocity.isFinite,
-              maximumVelocity > 0 else {
-            return 0
+        guard hasPhysicalHorizontalMovement,
+              let dragScreenX,
+              dragScreenX.isFinite else {
+            return false
         }
-        let threshold = max(0, min(edgeThreshold, viewportWidth / 2))
-        guard threshold > 0 else { return 0 }
-        if !hasEnteredEdge {
-            guard dragScreenX <= threshold
-                    || dragScreenX >= viewportWidth - threshold else {
-                return 0
-            }
-            hasEnteredEdge = true
-        }
-
-        let displacement = dragScreenX - originalTouchX
-        let distance = abs(displacement)
-        peakDistanceFromPivot = max(peakDistanceFromPivot, distance)
-        guard distance > 0, peakDistanceFromPivot > 0 else { return 0 }
-        let progress = min(1, distance / peakDistanceFromPivot)
-        // Content offset has the opposite sign to the finger's timeline
-        // direction: dragging right reveals later content and vice versa.
-        return displacement > 0
-            ? -maximumVelocity * progress
-            : maximumVelocity * progress
+        return contentOffsetVelocity(
+            dragScreenX: dragScreenX,
+            slotBands: slotBands
+        ) != 0
     }
 }
 

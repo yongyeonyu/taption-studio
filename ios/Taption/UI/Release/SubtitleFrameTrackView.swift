@@ -3154,6 +3154,17 @@ struct SubtitleFrameTrackView: View, Equatable {
                     internalSeparatorXs: block.internalSeparatorXs.map { $0 - viewportLayerOriginX }
                 )
             }
+            let subtitleMoveAutoScrollSlotBands =
+                SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                    visibleSlotRects: visibleRenderBlocks.compactMap { block in
+                        guard !block.segment.isGap else { return nil }
+                        return block.rect.offsetBy(
+                            dx: layout.contentOffsetX,
+                            dy: 0
+                        )
+                    },
+                    viewportWidth: layout.viewportWidth
+                )
             let viewportLocalizedPlaybackVisualPrimitives = localizedPlaybackVisualPrimitives.map { primitive in
                 SubtitleFrameTrackLocalizedPlaybackVisualPrimitive(
                     id: primitive.id,
@@ -5000,7 +5011,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                             targetFrame: dragEdgeAutoScrollTargetFrame,
                             hasPhysicalHorizontalMovement:
                                 gestureManager
-                                    .segmentMoveHasPhysicalHorizontalMovement
+                                    .segmentMoveHasPhysicalHorizontalMovement,
+                            slotBands: subtitleMoveAutoScrollSlotBands
                         ),
                     layout: layout,
                     totalFrames: totalFrames,
@@ -5010,17 +5022,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                         gestureManager.activeSegmentMoveDragScreenX == nil
                         ? .edgeProximity
                         : .constantMaximum,
-                    constantMaximumEdgeThreshold:
-                        SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
-                            viewportWidth: layout.viewportWidth
-                        ),
+                    constantMaximumSlotBands:
+                        subtitleMoveAutoScrollSlotBands,
                     maximumVelocity:
                         SubtitleSegmentMoveEdgeAutoScrollPolicy
                             .maximumVelocity,
-                    directionPivotX:
-                        gestureManager.segmentMoveInitialDragScreenX,
-                    usesPivotedReversal:
-                        gestureManager.activeSegmentMoveDragScreenX != nil,
                     viewportState: context.viewportState,
                     onContentOffsetConsumed: { consumedDelta in
                         gestureManager.consumeWholeSegmentMoveAutoScroll(

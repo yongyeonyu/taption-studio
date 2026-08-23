@@ -373,6 +373,36 @@ struct ClipReorderModeCoordinatorTests {
         ) == nil)
     }
 
+    @MainActor
+    @Test func pointerSamplesPublishOnlyThroughTheIsolatedLiftedThumbnailState() {
+        let state = ClipReorderDragPointerState()
+        var publicationCount = 0
+        let cancellable = state.objectWillChange.sink {
+            publicationCount += 1
+        }
+        let first = CGPoint(x: 120, y: 48)
+        let second = CGPoint(x: 180, y: 52)
+
+        state.publish(first)
+        state.publish(first)
+        state.publish(second)
+
+        #expect(state.location == second)
+        #expect(publicationCount == 2)
+
+        let pendingFrames = [
+            "clip_0": CGRect(x: 10, y: 0, width: 120, height: 68)
+        ]
+        state.retainPendingThumbnailFrames(pendingFrames)
+        #expect(state.consumePendingThumbnailFrames() == pendingFrames)
+        #expect(state.consumePendingThumbnailFrames() == nil)
+        let aspectRatio: CGFloat = 16.0 / 9.0
+        state.retainPendingAspectRatio(aspectRatio, for: "clip_0")
+        #expect(state.consumePendingAspectRatios() == ["clip_0": aspectRatio])
+        #expect(state.consumePendingAspectRatios().isEmpty)
+        withExtendedLifetime(cancellable) {}
+    }
+
     @Test func thumbnailLayoutAlwaysProducesFinitePositiveMaskGeometry() throws {
         let ratio = try #require(ClipReorderThumbnailLayoutPolicy.aspectRatio(
             width: 1920,

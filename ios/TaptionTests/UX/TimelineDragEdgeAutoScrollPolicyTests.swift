@@ -75,167 +75,266 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
         )
     }
 
-    @Test func subtitleMoveUsesTheOuterTwentyPercentOfTheVisibleViewport() {
-        let viewportWidth: CGFloat = 100
-        let threshold = SubtitleSegmentMoveEdgeAutoScrollPolicy.edgeThreshold(
-            viewportWidth: viewportWidth
+    @Test func subtitleMoveUsesTheFirstTwoAndLastTwoVisibleSubtitleSlots() throws {
+        let slotBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: 0, y: 0, width: 15, height: 20),
+                    CGRect(x: 20, y: 0, width: 15, height: 20),
+                    CGRect(x: 40, y: 0, width: 15, height: 20),
+                    CGRect(x: 60, y: 0, width: 15, height: 20),
+                    CGRect(x: 80, y: 0, width: 15, height: 20)
+                ],
+                viewportWidth: 100
+            )
         )
-
-        #expect(threshold == 20)
         #expect(SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity == 360)
         #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 0,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 10,
+                slotBands: slotBands
             ) == 360
         )
         #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 20,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 30,
+                slotBands: slotBands
             ) == 360
         )
         #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 20.01,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 45,
+                slotBands: slotBands
             ) == 0
         )
         #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 79.99,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
-            ) == 0
-        )
-        #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 80,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 65,
+                slotBands: slotBands
             ) == -360
         )
         #expect(
-            TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
-                dragScreenX: 100,
-                viewportWidth: viewportWidth,
-                edgeThreshold: threshold,
-                maximumVelocity:
-                    SubtitleSegmentMoveEdgeAutoScrollPolicy.maximumVelocity,
-                speedMode: .constantMaximum
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 90,
+                slotBands: slotBands
+            ) == -360
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 57,
+                slotBands: slotBands
+            ) == 0
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 99,
+                slotBands: slotBands
             ) == -360
         )
     }
 
-    @Test func subtitleMoveAutoScrollRequiresARealFiniteFingerCoordinate() {
+    @Test func subtitleMoveAutoScrollRequiresMovementAndAnOccupiedOuterSlot() throws {
+        let slotBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: 0, y: 0, width: 20, height: 20),
+                    CGRect(x: 80, y: 0, width: 20, height: 20)
+                ],
+                viewportWidth: 100
+            )
+        )
         #expect(
             SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: 0,
                 targetFrame: nil,
-                hasPhysicalHorizontalMovement: true
+                hasPhysicalHorizontalMovement: true,
+                slotBands: slotBands
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: nil,
                 targetFrame: 120,
-                hasPhysicalHorizontalMovement: true
+                hasPhysicalHorizontalMovement: true,
+                slotBands: slotBands
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: .nan,
                 targetFrame: nil,
-                hasPhysicalHorizontalMovement: true
+                hasPhysicalHorizontalMovement: true,
+                slotBands: slotBands
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: nil,
                 targetFrame: nil,
-                hasPhysicalHorizontalMovement: false
+                hasPhysicalHorizontalMovement: false,
+                slotBands: slotBands
             )
         )
         #expect(
             !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
                 dragScreenX: 0,
                 targetFrame: 0,
-                hasPhysicalHorizontalMovement: false
+                hasPhysicalHorizontalMovement: false,
+                slotBands: slotBands
+            )
+        )
+        #expect(
+            !SubtitleSegmentMoveEdgeAutoScrollPolicy.isInteractionActive(
+                dragScreenX: 50,
+                targetFrame: 50,
+                hasPhysicalHorizontalMovement: true,
+                slotBands: slotBands
             )
         )
     }
 
-    @Test func subtitleMoveUsesOriginalTouchAsSlowdownAndReversalPivot() {
-        let progress = SubtitleSegmentMoveEdgeAutoScrollProgress()
-        let arguments = (
-            originalTouchX: CGFloat(50),
-            viewportWidth: CGFloat(100),
-            edgeThreshold: CGFloat(20),
-            maximumVelocity: CGFloat(360)
+    @Test func subtitleMoveStopsOutsideSlotsAndReversesWithoutAnEdgeLatch() throws {
+        let slotBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: 0, y: 0, width: 20, height: 20),
+                    CGRect(x: 25, y: 0, width: 20, height: 20),
+                    CGRect(x: 55, y: 0, width: 20, height: 20),
+                    CGRect(x: 80, y: 0, width: 20, height: 20)
+                ],
+                viewportWidth: 100
+            )
         )
-
         #expect(
-            progress.contentOffsetVelocity(
-                dragScreenX: 70,
-                originalTouchX: arguments.originalTouchX,
-                viewportWidth: arguments.viewportWidth,
-                edgeThreshold: arguments.edgeThreshold,
-                maximumVelocity: arguments.maximumVelocity
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 10,
+                slotBands: slotBands
+            ) == 360
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 50,
+                slotBands: slotBands
             ) == 0
         )
         #expect(
-            progress.contentOffsetVelocity(
-                dragScreenX: 100,
-                originalTouchX: arguments.originalTouchX,
-                viewportWidth: arguments.viewportWidth,
-                edgeThreshold: arguments.edgeThreshold,
-                maximumVelocity: arguments.maximumVelocity
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 90,
+                slotBands: slotBands
             ) == -360
         )
         #expect(
-            progress.contentOffsetVelocity(
-                dragScreenX: 75,
-                originalTouchX: arguments.originalTouchX,
-                viewportWidth: arguments.viewportWidth,
-                edgeThreshold: arguments.edgeThreshold,
-                maximumVelocity: arguments.maximumVelocity
-            ) == -180
-        )
-        #expect(
-            progress.contentOffsetVelocity(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
                 dragScreenX: 50,
-                originalTouchX: arguments.originalTouchX,
-                viewportWidth: arguments.viewportWidth,
-                edgeThreshold: arguments.edgeThreshold,
-                maximumVelocity: arguments.maximumVelocity
+                slotBands: slotBands
             ) == 0
         )
+    }
+
+    @Test func refreshedOuterSlotBandsKeepAFingerAtTheViewportEdgeScrolling() throws {
+        let initialBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: 10, y: 0, width: 20, height: 20),
+                    CGRect(x: 70, y: 0, width: 20, height: 20)
+                ],
+                viewportWidth: 100
+            )
+        )
+        let refreshedBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: -10, y: 0, width: 20, height: 20),
+                    CGRect(x: 35, y: 0, width: 15, height: 20),
+                    CGRect(x: 65, y: 0, width: 15, height: 20)
+                ],
+                viewportWidth: 100
+            )
+        )
+
         #expect(
-            progress.contentOffsetVelocity(
-                dragScreenX: 25,
-                originalTouchX: arguments.originalTouchX,
-                viewportWidth: arguments.viewportWidth,
-                edgeThreshold: arguments.edgeThreshold,
-                maximumVelocity: arguments.maximumVelocity
-            ) == 180
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 95,
+                slotBands: initialBands
+            ) == -360
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 95,
+                slotBands: refreshedBands
+            ) == -360
+        )
+    }
+
+    @Test func sparseVisibleSlotsResolveOverlapByViewportSide() throws {
+        for rects in [
+            [CGRect(x: 10, y: 0, width: 80, height: 20)],
+            [
+                CGRect(x: 10, y: 0, width: 30, height: 20),
+                CGRect(x: 60, y: 0, width: 30, height: 20)
+            ],
+            [
+                CGRect(x: 5, y: 0, width: 20, height: 20),
+                CGRect(x: 40, y: 0, width: 20, height: 20),
+                CGRect(x: 75, y: 0, width: 20, height: 20)
+            ]
+        ] {
+            let slotBands = try #require(
+                SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                    visibleSlotRects: rects,
+                    viewportWidth: 100
+                )
+            )
+            #expect(
+                SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                    dragScreenX: 20,
+                    slotBands: slotBands
+                ) == 360
+            )
+            #expect(
+                SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                    dragScreenX: 80,
+                    slotBands: slotBands
+                ) == -360
+            )
+            #expect(
+                SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                    dragScreenX: 50,
+                    slotBands: slotBands
+                ) == 0
+            )
+        }
+    }
+
+    @Test func slotBandsClipPartialRowsAndRejectInvalidGeometry() throws {
+        let slotBands = try #require(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [
+                    CGRect(x: -40, y: 0, width: 50, height: 20),
+                    CGRect(x: 20, y: 0, width: 20, height: 20),
+                    CGRect(x: 80, y: 0, width: 40, height: 20),
+                    CGRect(x: CGFloat.infinity, y: 0, width: 20, height: 20)
+                ],
+                viewportWidth: 100
+            )
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 5,
+                slotBands: slotBands
+            ) == 360
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: 95,
+                slotBands: slotBands
+            ) == -360
+        )
+        #expect(
+            SubtitleSegmentMoveEdgeAutoScrollPolicy.slotBands(
+                visibleSlotRects: [],
+                viewportWidth: 100
+            ) == nil
         )
     }
 
