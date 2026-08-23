@@ -32,19 +32,19 @@ from typing import Callable, Iterable, Sequence
 SCHEMA = "taption_controlled_4k_flow_ladder_v3"
 FIXTURE_IDENTITY = "taption-controlled-4k-flow-ladder-v3"
 SOURCE_PATH = Path(
-    "/Users/u_mo_c/Documents/테스트영상/Taption 컷 분석/"
-    "내 프로젝트 (10).MP4"
+    "/Users/u_mo_c/Library/Mobile Documents/com~apple~CloudDocs/AI_EDIT/"
+    "타이칸_자막입힘.mp4"
 )
 SOURCE_KIND = "direct_real_4k_anchor"
-SOURCE_FILENAME = "내 프로젝트 (10).MP4"
-SOURCE_SHA256 = "95c7afb702cf55d3203f0dd7eb02a53e22826212cfea2f4c868d825457feac78"
+SOURCE_FILENAME = "타이칸_자막입힘.mp4"
+SOURCE_SHA256 = "56a3f6e946227698d16a10bb51f02d809be09b39ae5bb8cea965cf10a76a2fce"
 SOURCE_WIDTH = 3_840
 SOURCE_HEIGHT = 2_160
 SOURCE_FRAME_RATE = Fraction(60_000, 1_001)
-SOURCE_FRAME_COUNT = 57_447
+SOURCE_FRAME_COUNT = 27_923
 
-# Around 30 seconds, frame 1800 is a sharp exterior view of the full BMW rear
-# with strong body, lamp, plate, road, and horizon edges.
+# Around 30 seconds, frame 1800 is a sharp outdoor presenter view with strong
+# face, glasses, cap, vehicle, road and horizon edges.
 ANCHOR_FRAME = 1_800
 SHOT_FRAMES = 90
 SHOT_COUNT = 64
@@ -56,7 +56,9 @@ ANALYSIS_WIDTH = 320
 ANALYSIS_HEIGHT = 180
 FULL_RESOLUTION_PER_LATTICE_PIXEL = SOURCE_WIDTH / ANALYSIS_WIDTH
 TIER_RATIO = 1.23
-MINIMUM_STRENGTH_LATTICE_PX = 0.30
+# Preserve the 23 percent tier spacing while absorbing subpixel interpolation
+# and 10-bit encode/decode quantization across all three authored directions.
+MINIMUM_STRENGTH_LATTICE_PX = 0.32
 RECOVERY_LAST_FRAME = SHOT_FRAMES - 1
 MINIMUM_FREE_SPACE_BYTES = math.ceil(2.2 * 1024 ** 3)
 

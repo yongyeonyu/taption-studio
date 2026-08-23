@@ -3,7 +3,7 @@ import XCTest
 
 final class TaptionCutAnalysisKitTests: XCTestCase {
     func testPackageContractVersionIsStable() {
-        XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.1.0")
+        XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.2.0")
     }
 
     func testLevelRangeIsExactlyMinusTenThroughPlusTen() throws {

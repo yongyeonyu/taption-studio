@@ -159,3 +159,26 @@ inside the distribution package.
 
 Creating this versioned library does not switch the app package reference. App
 adoption remains a separate integration and device-validation action.
+
+## v1.2 canonical runtime consolidation
+
+The v1.2 source is identified by the annotated tag `cut-analysis-v1.2.0` and
+keeps Mach-O compatibility version `1.0.0`. Its source, controlled-4K accuracy
+evidence and seven-repetition cold timing evidence must pass the same seal
+gates before an XCFramework is generated. Both reports use the same controlled
+4K fixture so the timing seal measures the exact detector behavior already
+accepted by the accuracy seal. The artifact locks the raw bundled profile file,
+while evidence separately locks the runtime's canonical encoded profile
+identity.
+
+`ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh` is the sole
+active builder. It publishes the generated manifest, artifact and locks under
+`ios/Packages/TaptionCutAnalysisRuntime/`, and verifies public API and macOS ABI
+substitution against the sealed v1.1 artifact recovered from its pinned Git
+revision. The active Xcode package, dependency catalog and Help details expose
+exactly this one canonical runtime identity.
+
+The v1.0 and v1.1 tags and their committed artifacts remain immutable history;
+they are not duplicated as active packages or Help rows after v1.2 adoption.
+Source seal, binary generation, app adoption, device install/readback and
+physical behavior remain separate evidence gates.
