@@ -37,12 +37,22 @@
 
 ## Evidence status
 
-- The source commit containing this note is the `00.01.60 (161)` app candidate;
-  its exact SHA is recorded with the physical-device and distribution evidence.
-- Cut-analysis runtime `1.2.0`, localization generation, dependency catalog and
-  focused simulator suites pass; the revised physical HEVC-with-alpha output,
-  broad regression and signed archive remain candidate gates.
+- App source commit `e1f1f6c30010e004ea229418a82b1e0ffd0776b7`
+  is the `00.01.60 (161)` candidate. The documentation closeout commit does not
+  change app source or bundle metadata.
+- Cut-analysis runtime `1.2.0`, version consistency, localization generation,
+  dependency catalog and documentation validation pass. The focused export
+  lane passes `78 / 78 / 0 / 0` from one xcresult.
+- The fresh broad regression executed `6,871` tests: `6,846` passed, `23`
+  failed and `2` skipped. All `23` failure identifiers exactly match the prior
+  admitted baseline; the candidate introduced zero new broad-suite failures.
+- The revised HEVC-with-alpha physical probe, signed install/readback, launch,
+  automated runtime and direct touch remain open because both registered iOS
+  devices became unavailable before candidate installation. The failed install
+  attempt is a device-connectivity precondition failure, not product-runtime
+  evidence.
 - Installation, bundle readback, launch, automated runtime and direct touch are
   reported separately from the TestFlight upload and processing state.
-- TestFlight upload is owner-authorized for this candidate after the local and
-  physical admission gates complete.
+- The owner explicitly authorized `main` push and TestFlight upload for this
+  exact candidate while the physical gates remain open. Upload or processing
+  acceptance must not be reported as physical admission PASS.
