@@ -624,12 +624,10 @@ extension ContentViewModel {
               nleClipTransitionEditSession?.id == sessionID,
               nleTimelineClipsRevision == topologyRevision,
               nleClipTransitionsRevision == transitionRevision else { return }
-        let hasKnownAudio = leftAudioState == true || rightAudioState == true
-        guard hasKnownAudio || (leftAudioState != nil && rightAudioState != nil) else {
-            return
-        }
-        presentation.leftHasAudio = leftAudioState == true
-        presentation.rightHasAudio = rightAudioState == true
+        guard let leftHasAudio = leftAudioState,
+              let rightHasAudio = rightAudioState else { return }
+        presentation.leftHasAudio = leftHasAudio
+        presentation.rightHasAudio = rightHasAudio
         presentation.audioAvailabilityResolved = true
         if !presentation.hasAnyAudio {
             presentation.audioMode = .none

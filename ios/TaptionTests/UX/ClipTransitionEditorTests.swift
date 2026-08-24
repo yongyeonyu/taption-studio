@@ -74,6 +74,14 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation?.audioAvailabilityResolved == false)
     }
 
+    @Test func audioAvailabilityWaitsUntilBothAdjacentProbesResolve() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+NLEClipTransition.swift")
+
+        #expect(source.contains("guard let leftHasAudio = leftAudioState"))
+        #expect(source.contains("let rightHasAudio = rightAudioState else { return }"))
+        #expect(!source.contains("let hasKnownAudio = leftAudioState == true || rightAudioState == true"))
+    }
+
     @Test func draftDoesNotMutateDocumentAndApplyCreatesOneUndoableTransition() {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30

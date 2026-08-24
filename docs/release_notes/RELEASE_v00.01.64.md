@@ -1,8 +1,8 @@
-# Taption 00.01.63 (164)
+# Taption 00.01.64 (165)
 
-- Release app version: `00.01.63`
-- Document version: `00.01.63-ios`
-- App build number: `164`
+- Release app version: `00.01.64`
+- Document version: `00.01.64-ios`
+- App build number: `165`
 - Engine source contract: `TaptionCoreEngine 01.21.00`
 - Frozen full-engine binary artifact: `01.18.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
@@ -23,6 +23,8 @@
   provisional subtitle-size flashing while a video player is loading.
 - Aligns prefix preview/export styling and spacing, including the localized
   Prefix Style terminology and the requested text-menu order.
+- Keeps transition audio availability unresolved until both adjacent media
+  probes complete, preventing partial probe results from changing stored audio.
 
 ## Evidence status
 

@@ -2104,3 +2104,6 @@
   fresh iPad/iPhone install/readback and real touch/render/runtime proof. Delete
   each item after that named physical evidence passes.
 - Cut v1.3 remains corpus-gated planning work. Runtime `1.2.0` is unchanged.
+- Independent review found and closed the partial transition-audio probe race;
+  because build 164 had already been cut and pushed, the corrected distribution
+  candidate is `00.01.64 (165)`.
