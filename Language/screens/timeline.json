@@ -120,6 +120,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "clipReorderResetTitle",
+      "source": "Reset",
+      "eng": "Reset",
+      "kor": "초기화",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderScrollTitle",
+      "source": "Scroll clip list",
+      "eng": "Scroll clip list",
+      "kor": "클립 목록 스크롤",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "clipReorderSeekBarTitle",
+      "source": "Clip list position",
+      "eng": "Clip list position",
+      "kor": "클립 목록 위치",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "clipReorderModeFinishBeforeSaveMessage",
       "source": "Finish reordering clips before saving.",
       "eng": "Finish reordering clips before saving.",

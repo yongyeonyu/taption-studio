@@ -142,6 +142,22 @@ item when its outcome is complete. Git retains completed history.
 - Retain the current-session device log and motion recording. Installation and
   version/SHA readback alone do not close this physical behavior gate.
 
+### PV-007 — Physically validate Clip Reorder scrolling and delayed lift
+
+- Source implementation is complete: the thumbnail strip, upper empty region
+  and lower seek bar share one bounded filmstrip position; a clip lifts only
+  after a fixed 0.5-second press; changed thumbnails show their original
+  one-based position; and Reset restores the entry order without leaving or
+  committing the session.
+- On the same installed iPad and iPhone candidate, validate slow and fast
+  horizontal swipes on thumbnails and the upper region, stationary selection,
+  the exact lift threshold, seek tracking, direction reversal, first/last
+  bounds, edge auto-scroll, 213-clip responsiveness and compact-width layout.
+- Confirm Reset is disabled before a change and during an active lift, restores
+  the entry order and stable selection without document, Undo or save mutation,
+  and leaves Confirm as the single commit. Installation or build success alone
+  does not close this physical touch gate.
+
 ## Bug
 
 ### BUG-002 — Physically close similar-speaker A/B quality

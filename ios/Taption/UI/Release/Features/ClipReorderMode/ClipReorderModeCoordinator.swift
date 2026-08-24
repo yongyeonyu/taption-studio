@@ -76,6 +76,7 @@ struct ClipReorderModePresentation: Equatable {
     static let idle = ClipReorderModePresentation(
         isActive: false,
         orderedThumbnails: [],
+        sourceClipIDs: [],
         activeClipID: nil,
         draggedClipID: nil,
         hasChanges: false,
@@ -84,6 +85,7 @@ struct ClipReorderModePresentation: Equatable {
 
     let isActive: Bool
     let orderedThumbnails: [ClipReorderThumbnailDescriptor]
+    let sourceClipIDs: [String]
     let activeClipID: String?
     let draggedClipID: String?
     let hasChanges: Bool
@@ -305,6 +307,18 @@ final class ClipReorderModeCoordinator: ObservableObject {
         )
     }
 
+    @discardableResult
+    func reset() -> Bool {
+        guard policySnapshot?.reset() == true,
+              let snapshot = policySnapshot else { return false }
+        publish(
+            snapshot: snapshot,
+            activeClipID: presentation.activeClipID,
+            draggedClipID: nil
+        )
+        return true
+    }
+
     func scheduleDocumentPreview(_ apply: @escaping () -> Void) {
         guard presentation.isActive else { return }
         documentPreviewScheduler.schedule(apply)
@@ -352,6 +366,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         presentation = ClipReorderModePresentation(
             isActive: true,
             orderedThumbnails: snapshot.orderedClipIDs.compactMap { thumbnailsByID[$0] },
+            sourceClipIDs: snapshot.sourceClipIDs,
             activeClipID: activeClipID,
             draggedClipID: draggedClipID,
             hasChanges: snapshot.hasChanges,

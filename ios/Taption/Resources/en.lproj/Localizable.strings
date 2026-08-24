@@ -2388,6 +2388,11 @@
 "Move selected clip left" = "Move selected clip left";
 "clipReorderMoveRightTitle" = "Move selected clip right";
 "Move selected clip right" = "Move selected clip right";
+"clipReorderResetTitle" = "Reset";
+"clipReorderScrollTitle" = "Scroll clip list";
+"Scroll clip list" = "Scroll clip list";
+"clipReorderSeekBarTitle" = "Clip list position";
+"Clip list position" = "Clip list position";
 "clipReorderModeFinishBeforeSaveMessage" = "Finish reordering clips before saving.";
 "Finish reordering clips before saving." = "Finish reordering clips before saving.";
 "clipReorderTransitionRemovalTitle" = "Remove disconnected transitions?";

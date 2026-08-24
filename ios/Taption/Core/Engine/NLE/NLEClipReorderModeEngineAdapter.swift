@@ -6,6 +6,7 @@ nonisolated enum NLEClipReorderModeEngineAdapter {
         fileprivate var packaged: NLEClipReorderModeSnapshot
 
         var orderedClipIDs: [String] { packaged.orderedClipIDs }
+        var sourceClipIDs: [String] { packaged.sourceClipIDs }
         var canReorder: Bool { packaged.canReorder }
         var hasChanges: Bool { packaged.hasChanges }
         var revision: Int { packaged.revision }
@@ -26,6 +27,12 @@ nonisolated enum NLEClipReorderModeEngineAdapter {
             case .failure:
                 return nil
             }
+        }
+
+        mutating func reset() -> Bool {
+            guard packaged.hasChanges else { return false }
+            packaged = NLEClipReorderModePolicy.cancel(packaged)
+            return true
         }
     }
 

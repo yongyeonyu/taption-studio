@@ -2227,6 +2227,11 @@
 "Move selected clip left" = "선택한 클립을 왼쪽으로 이동";
 "clipReorderMoveRightTitle" = "선택한 클립을 오른쪽으로 이동";
 "Move selected clip right" = "선택한 클립을 오른쪽으로 이동";
+"clipReorderResetTitle" = "초기화";
+"clipReorderScrollTitle" = "클립 목록 스크롤";
+"Scroll clip list" = "클립 목록 스크롤";
+"clipReorderSeekBarTitle" = "클립 목록 위치";
+"Clip list position" = "클립 목록 위치";
 "clipReorderModeFinishBeforeSaveMessage" = "저장하기 전에 클립 순서 변경을 완료하세요.";
 "Finish reordering clips before saving." = "저장하기 전에 클립 순서 변경을 완료하세요.";
 "clipReorderTransitionRemovalTitle" = "연결이 끊긴 전환을 제거할까요?";

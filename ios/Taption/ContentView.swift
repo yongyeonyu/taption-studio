@@ -1475,6 +1475,24 @@ struct ContentView: View {
                     )
                 }
             },
+            onResetNLEClipReorderMode: {
+                guard clipReorderModeCoordinator.reset() else { return }
+                clipReorderModeCoordinator.scheduleCurrentDocumentPreview {
+                    orderedClipIDs,
+                    activeClipID in
+                    applyScheduledNLEClipReorderPreview(
+                        orderedClipIDs: orderedClipIDs,
+                        activeClipID: activeClipID
+                    )
+                }
+                clipReorderModeCoordinator.flushScheduledDocumentPreview()
+                if let snapshot = clipReorderModeCoordinator.documentSnapshot {
+                    model.settleNLEClipReorderPreview(from: snapshot)
+                    clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+                        model.subtitleSourceRevision
+                    )
+                }
+            },
             onCancelNLEClipReorderMode: {
                 cancelNLEClipReorderModeIfNeeded()
             },

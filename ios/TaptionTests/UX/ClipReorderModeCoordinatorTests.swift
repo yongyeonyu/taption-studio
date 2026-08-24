@@ -290,6 +290,80 @@ struct ClipReorderModeCoordinatorTests {
         coordinator.finish()
     }
 
+    @MainActor
+    @Test func resetRestoresEntryOrderWithoutLeavingTheSession() {
+        let clips = (0..<4).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_2"
+        ))
+        #expect(coordinator.presentation.sourceClipIDs == [
+            "clip_0", "clip_1", "clip_2", "clip_3"
+        ])
+        #expect(!coordinator.reset())
+        #expect(coordinator.move(clipID: "clip_2", to: 0) != nil)
+
+        #expect(coordinator.reset())
+        #expect(coordinator.presentation.isActive)
+        #expect(coordinator.presentation.activeClipID == "clip_2")
+        #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
+            "clip_0", "clip_1", "clip_2", "clip_3"
+        ])
+        #expect(!coordinator.presentation.hasChanges)
+        #expect(coordinator.presentation.draggedClipID == nil)
+        #expect(!coordinator.reset())
+    }
+
+    @Test func filmstripSeekPolicyClampsBothEndsAndReflectsViewportRatio() {
+        #expect(ClipReorderFilmstripSeekPolicy.thumbWidth(
+            trackWidth: 200,
+            contentWidth: 1_000,
+            viewportWidth: 250
+        ) == 50)
+        #expect(ClipReorderFilmstripSeekPolicy.thumbWidth(
+            trackWidth: 200,
+            contentWidth: 180,
+            viewportWidth: 200
+        ) == 200)
+        #expect(ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: -20,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        ) == 0)
+        #expect(ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: 220,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        ) == 750)
+        #expect(ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: 100,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        ) == 375)
+        #expect(ClipReorderFilmstripSeekPolicy.thumbWidth(
+            trackWidth: .nan,
+            contentWidth: 1_000,
+            viewportWidth: 250
+        ) == 0)
+        #expect(ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: .nan,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        ) == 0)
+    }
+
     @Test func targetResolverUsesBinarySlotsAndAdjacentHysteresis() {
         let centers: [CGFloat] = [50, 150, 300, 520]
         #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
@@ -509,8 +583,8 @@ struct ClipReorderModeCoordinatorTests {
         ))
     }
 
-    @Test func selectedThumbnailPromotesToDragWithoutTheLongPressWindow() {
-        #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0)
+    @Test func selectedThumbnailRequiresHalfSecondBeforeDragPromotion() {
+        #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0.5)
     }
 
     @Test func cancelledLongPressEndsStaleLocalDragState() {

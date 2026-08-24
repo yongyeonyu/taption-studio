@@ -348,6 +348,7 @@ extension EditorCanvasView {
             onSelectNLEClipReorderThumbnail: onSelectNLEClipReorderThumbnail,
             onMoveNLEClipReorderThumbnail: onMoveNLEClipReorderThumbnail,
             onEndNLEClipReorderThumbnailDrag: onEndNLEClipReorderThumbnailDrag,
+            onResetNLEClipReorderMode: onResetNLEClipReorderMode,
             onCancelNLEClipReorderMode: onCancelNLEClipReorderMode,
             onConfirmNLEClipReorderMode: onConfirmNLEClipReorderMode
         )

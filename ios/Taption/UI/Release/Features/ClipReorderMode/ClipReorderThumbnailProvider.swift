@@ -109,10 +109,52 @@ nonisolated enum ClipReorderSelectionHighlightPolicy {
 }
 
 nonisolated enum ClipReorderDragActivationPolicy {
-    // Reorder mode is already an explicit editing surface. Keeping this value
-    // constant prevents a touch-down selection update from replacing the
-    // recognizer midway through the same gesture.
-    static let minimumPressDuration: TimeInterval = 0
+    static let minimumPressDuration: TimeInterval = 0.5
+}
+
+nonisolated struct ClipReorderFilmstripScrollMetrics: Equatable {
+    static let zero = Self(contentOffsetX: 0, contentWidth: 0, viewportWidth: 0)
+
+    let contentOffsetX: CGFloat
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+
+    var maximumOffsetX: CGFloat {
+        guard contentWidth.isFinite, viewportWidth.isFinite else { return 0 }
+        return max(0, contentWidth - viewportWidth)
+    }
+}
+
+nonisolated enum ClipReorderFilmstripSeekPolicy {
+    static func thumbWidth(
+        trackWidth: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        guard trackWidth.isFinite,
+              contentWidth.isFinite,
+              viewportWidth.isFinite else { return 0 }
+        guard trackWidth > 0, contentWidth > viewportWidth, viewportWidth > 0 else {
+            return max(0, trackWidth)
+        }
+        return min(trackWidth, max(28, trackWidth * viewportWidth / contentWidth))
+    }
+
+    static func contentOffset(
+        locationX: CGFloat,
+        trackWidth: CGFloat,
+        thumbWidth: CGFloat,
+        maximumOffsetX: CGFloat
+    ) -> CGFloat {
+        guard locationX.isFinite,
+              trackWidth.isFinite,
+              thumbWidth.isFinite,
+              maximumOffsetX.isFinite else { return 0 }
+        let travel = max(0, trackWidth - thumbWidth)
+        guard travel > 0, maximumOffsetX > 0 else { return 0 }
+        let thumbOrigin = min(travel, max(0, locationX - thumbWidth / 2))
+        return maximumOffsetX * thumbOrigin / travel
+    }
 }
 
 nonisolated enum ClipReorderDragGestureLifecyclePolicy {
@@ -555,6 +597,7 @@ struct ClipReorderTouchpadView: View {
     let onSelect: (String) -> Void
     let onMove: (String, Int) -> Bool
     let onDragEnded: () -> Void
+    let onReset: () -> Void
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -579,6 +622,9 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestAnchor = UnitPoint.center
     @State private var scrollRequestIsAnimated = true
     @State private var scrollRequestRevision = 0
+    @State private var filmstripScrollPosition = ScrollPosition()
+    @State private var filmstripScrollMetrics = ClipReorderFilmstripScrollMetrics.zero
+    @State private var filmstripPanStartOffsetX: CGFloat?
     // Keep the 240 Hz pointer publisher out of this parent view's observation
     // graph. Only the lifted-thumbnail child subscribes to it.
     @State private var dragPointerState = ClipReorderDragPointerState()
@@ -606,7 +652,8 @@ struct ClipReorderTouchpadView: View {
                     .contentShape(Rectangle())
 
                 VStack(spacing: 8) {
-                    Spacer(minLength: 0)
+                    filmstripPanSurface
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     HStack(alignment: .firstTextBaseline) {
                         Text(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
@@ -621,7 +668,7 @@ struct ClipReorderTouchpadView: View {
                     filmstrip(thumbnailHeight: thumbnailHeight)
                         .frame(height: thumbnailHeight + 12)
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: proxy.size.width < 600 ? 6 : 8) {
                         moveButton(
                             systemName: "arrow.left",
                             accessibilityLabel: AppUIStrings.clipReorderMoveLeftTitle,
@@ -635,16 +682,27 @@ struct ClipReorderTouchpadView: View {
                             action: { moveSelection(by: 1) }
                         )
 
-                        Spacer(minLength: 8)
+                        filmstripSeekBar
+                            .frame(maxWidth: .infinity)
+
+                        actionButton(
+                            title: AppUIStrings.clipReorderResetTitle,
+                            isPrimary: false,
+                            compact: proxy.size.width < 600,
+                            enabled: presentation.hasChanges && draggedClipID == nil,
+                            action: resetOrder
+                        )
 
                         actionButton(
                             title: AppUIStrings.deleteNLEClipCancelButtonTitle,
                             isPrimary: false,
+                            compact: proxy.size.width < 600,
                             action: onCancel
                         )
                         actionButton(
                             title: AppUIStrings.projectCardRenameConfirmTitle,
                             isPrimary: true,
+                            compact: proxy.size.width < 600,
                             action: onConfirm
                         )
                     }
@@ -720,6 +778,20 @@ struct ClipReorderTouchpadView: View {
                             value: presentation.orderedThumbnails.map(\.id)
                         )
                     }
+                    .scrollPosition($filmstripScrollPosition)
+                    .onScrollGeometryChange(
+                        for: ClipReorderFilmstripScrollMetrics.self,
+                        of: { geometry in
+                            ClipReorderFilmstripScrollMetrics(
+                                contentOffsetX: max(0, geometry.contentOffset.x),
+                                contentWidth: max(0, geometry.contentSize.width),
+                                viewportWidth: max(0, geometry.containerSize.width)
+                            )
+                        },
+                        action: { _, metrics in
+                            filmstripScrollMetrics = metrics
+                        }
+                    )
                     .coordinateSpace(name: "clip_reorder_filmstrip")
                     .scrollDisabled(draggedClipID != nil)
                     .onAppear {
@@ -795,6 +867,7 @@ struct ClipReorderTouchpadView: View {
         let showsInsertionGuide = draggedClipID != nil
             && insertionTargetIndex == index
             && !isDragging
+        let originalIndex = presentation.sourceClipIDs.firstIndex(of: descriptor.id)
         return ZStack(alignment: .topLeading) {
             ClipReorderThumbnailImage(
                 descriptor: descriptor,
@@ -813,6 +886,22 @@ struct ClipReorderTouchpadView: View {
                 .background(Color.black.opacity(0.72))
                 .clipShape(Capsule())
                 .padding(5)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if presentation.hasChanges,
+               let originalIndex,
+               originalIndex != index {
+                Text("\(originalIndex + 1)")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.72))
+                    .clipShape(Capsule())
+                    .padding(5)
+                    .opacity(0.5)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: thumbnailSize.width, height: thumbnailSize.height)
         // Measure the layout slot before the drag transform. When the HStack
@@ -861,7 +950,7 @@ struct ClipReorderTouchpadView: View {
         .opacity(isDragging ? 0 : 1)
         .zIndex(isDragging ? 10 : 0)
         .contentShape(Rectangle())
-        .highPriorityGesture(
+        .simultaneousGesture(
             thumbnailGesture(
                 descriptor: descriptor,
                 viewportWidth: viewportWidth
@@ -910,6 +999,7 @@ struct ClipReorderTouchpadView: View {
             proposedHeight: height,
             aspectRatio: aspectRatio
         )
+        let originalIndex = presentation.sourceClipIDs.firstIndex(of: descriptor.id)
         return ZStack(alignment: .topLeading) {
             ClipReorderThumbnailImage(
                 descriptor: descriptor,
@@ -928,6 +1018,21 @@ struct ClipReorderTouchpadView: View {
                 .background(Color.black.opacity(0.72))
                 .clipShape(Capsule())
                 .padding(5)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if presentation.hasChanges,
+               let originalIndex,
+               originalIndex != index {
+                Text("\(originalIndex + 1)")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.black.opacity(0.72))
+                    .clipShape(Capsule())
+                    .padding(5)
+                    .opacity(0.5)
+            }
         }
         .frame(width: thumbnailSize.width, height: thumbnailSize.height)
         .background(Color.black)
@@ -1260,6 +1365,107 @@ struct ClipReorderTouchpadView: View {
         scrollRequestRevision &+= 1
     }
 
+    private var filmstripPanSurface: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .onChanged { value in
+                        if filmstripPanStartOffsetX == nil {
+                            filmstripPanStartOffsetX = filmstripScrollMetrics.contentOffsetX
+                        }
+                        setFilmstripOffset(
+                            (filmstripPanStartOffsetX ?? 0) - value.translation.width
+                        )
+                    }
+                    .onEnded { _ in
+                        filmstripPanStartOffsetX = nil
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(
+                appUILocalization.text(AppUIStrings.clipReorderScrollTitle)
+            )
+    }
+
+    private var filmstripSeekBar: some View {
+        GeometryReader { proxy in
+            let trackWidth = max(0, proxy.size.width)
+            let maximumOffsetX = filmstripScrollMetrics.maximumOffsetX
+            let thumbWidth = ClipReorderFilmstripSeekPolicy.thumbWidth(
+                trackWidth: trackWidth,
+                contentWidth: filmstripScrollMetrics.contentWidth,
+                viewportWidth: filmstripScrollMetrics.viewportWidth
+            )
+            let travel = max(0, trackWidth - thumbWidth)
+            let thumbOffset = maximumOffsetX > 0
+                ? travel * filmstripScrollMetrics.contentOffsetX / maximumOffsetX
+                : 0
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(editorInterfaceSettings.palette.controlIslandDivider.opacity(0.55))
+                    .frame(height: 6)
+                Capsule()
+                    .fill(editorInterfaceSettings.palette.primaryText.opacity(0.72))
+                    .frame(width: thumbWidth, height: 12)
+                    .offset(x: min(travel, max(0, thumbOffset)))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        setFilmstripOffset(
+                            ClipReorderFilmstripSeekPolicy.contentOffset(
+                                locationX: value.location.x,
+                                trackWidth: trackWidth,
+                                thumbWidth: thumbWidth,
+                                maximumOffsetX: maximumOffsetX
+                            )
+                        )
+                    }
+            )
+            .opacity(maximumOffsetX > 0 ? 1 : 0.35)
+            .allowsHitTesting(maximumOffsetX > 0)
+            .accessibilityHidden(maximumOffsetX <= 0)
+            .accessibilityElement()
+            .accessibilityLabel(
+                appUILocalization.text(AppUIStrings.clipReorderSeekBarTitle)
+            )
+            .accessibilityAdjustableAction { direction in
+                let step = max(1, filmstripScrollMetrics.viewportWidth * 0.8)
+                switch direction {
+                case .increment:
+                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX + step)
+                case .decrement:
+                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX - step)
+                @unknown default:
+                    break
+                }
+            }
+        }
+        .frame(minWidth: 44, minHeight: 38)
+    }
+
+    private func setFilmstripOffset(_ offsetX: CGFloat) {
+        guard offsetX.isFinite else { return }
+        let boundedOffset = min(
+            filmstripScrollMetrics.maximumOffsetX,
+            max(0, offsetX)
+        )
+        guard abs(boundedOffset - filmstripScrollMetrics.contentOffsetX) > 0.5 else {
+            return
+        }
+        filmstripScrollPosition.scrollTo(x: boundedOffset)
+    }
+
+    private func resetOrder() {
+        guard presentation.hasChanges, draggedClipID == nil else { return }
+        onReset()
+        requestScroll(to: presentation.activeClipID, anchor: .center)
+    }
+
     private func moveButton(
         systemName: String,
         accessibilityLabel: String,
@@ -1292,18 +1498,22 @@ struct ClipReorderTouchpadView: View {
     private func actionButton(
         title: String,
         isPrimary: Bool,
+        compact: Bool = false,
+        enabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Text(appUILocalization.text(title))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(
-                    isPrimary
+                    !enabled
+                        ? editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.45)
+                        : isPrimary
                         ? editorInterfaceSettings.palette.accentOnPrimary
                         : editorInterfaceSettings.palette.primaryText
                 )
-                .padding(.horizontal, 18)
-                .frame(minWidth: 76, minHeight: 38)
+                .padding(.horizontal, compact ? 10 : 18)
+                .frame(minWidth: compact ? 60 : 76, minHeight: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(
@@ -1323,5 +1533,6 @@ struct ClipReorderTouchpadView: View {
                 )
         }
         .buttonStyle(.plain)
+        .disabled(!enabled)
     }
 }

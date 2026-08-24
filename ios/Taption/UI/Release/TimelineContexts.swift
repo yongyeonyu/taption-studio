@@ -479,6 +479,7 @@ struct TimelineInteractionCallbacks {
         false
     }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
+    var onResetNLEClipReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
 

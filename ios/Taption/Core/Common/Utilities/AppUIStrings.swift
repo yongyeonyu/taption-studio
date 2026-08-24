@@ -456,6 +456,9 @@ enum AppUIStrings {
     static let clipReorderModeHint = "Drag clip thumbnails to reorder."
     static let clipReorderMoveLeftTitle = "Move selected clip left"
     static let clipReorderMoveRightTitle = "Move selected clip right"
+    static let clipReorderResetTitle = "Reset"
+    static let clipReorderScrollTitle = "Scroll clip list"
+    static let clipReorderSeekBarTitle = "Clip list position"
     static let clipReorderModeFinishBeforeSaveMessage = "Finish reordering clips before saving."
     static let clipReorderTransitionRemovalTitle = "Remove disconnected transitions?"
     static let clipReorderTransitionRemovalMessage =
