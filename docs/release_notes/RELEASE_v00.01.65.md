@@ -1,8 +1,8 @@
-# Taption 00.01.64 (165)
+# Taption 00.01.65 (166)
 
-- Release app version: `00.01.64`
-- Document version: `00.01.64-ios`
-- App build number: `165`
+- Release app version: `00.01.65`
+- Document version: `00.01.65-ios`
+- App build number: `166`
 - Engine source contract: `TaptionCoreEngine 01.21.00`
 - Frozen full-engine binary artifact: `01.18.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
@@ -25,20 +25,25 @@
   Prefix Style terminology and the requested text-menu order.
 - Keeps transition audio availability unresolved until both adjacent media
   probes complete, preventing partial probe results from changing stored audio.
+- Improves Clip Reorder with one shared bounded filmstrip position, ordinary
+  thumbnail and upper-region scrolling, a fixed 0.5-second lift threshold,
+  original-position labels and non-committing Reset behavior.
 
 ## Evidence status
 
-- Source implementation commit `167e30c28` is frozen beneath this version cut.
-- A serialized generic-iOS `build-for-testing` completed successfully without
-  launching a simulator or executing tests, as explicitly requested by the
-  owner. Localization generation, JSON validation and diff checks pass.
-- No simulator test result is claimed for this candidate. Existing physical
-  test totals from older candidates are not reused.
+- Source implementation commit `0e4aecc37` is frozen beneath this version cut.
+- Localization and documentation checks, the focused TaptionCoreEngine lane
+  (`9 / 9 / 0 / 0`) and a serialized generic-iOS `build-for-testing` pass for
+  that source. Existing physical results from older candidates are not reused.
 - Install/readback, launch, real touch, hardware-volume behavior, Files UI,
   rendered subtitle/prefix parity and physical export remain unproved until the
   owner tests this build and uploads fresh device logs.
+- PV-007 Clip Reorder scrolling, the exact delayed lift, Reset/Confirm mutation
+  boundaries, 213-clip responsiveness and compact layout remain physical iPad
+  and iPhone gates.
 - The future Cut v1.3 corpus is unavailable and no v1.3 runtime is sealed or
   adopted. This candidate continues to ship immutable runtime `1.2.0`.
-- The owner explicitly authorized direct `main` push and TestFlight upload on
-  `2026-08-24`. Archive/export/upload acceptance, App Store Connect processing,
-  tester visibility, installation and physical behavior are separate gates.
+- The owner authorized this physical candidate cut, commit and device cycle on
+  `2026-08-24`; this authorization does not include a TestFlight upload.
+  Archive/export/upload acceptance, App Store Connect processing, tester
+  visibility, installation and physical behavior remain separate gates.

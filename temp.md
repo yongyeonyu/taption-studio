@@ -2107,3 +2107,18 @@
 - Independent review found and closed the partial transition-audio probe race;
   because build 164 had already been cut and pushed, the corrected distribution
   candidate is `00.01.64 (165)`.
+
+# PV-007 continuation
+
+- [ ] `RS8P7V2K4M` Continue the existing durable `PV-007` Clip Reorder physical
+  gate without reopening completed source work. Live repository verification
+  found that `0e4aecc37` changes app-owned Clip Reorder source after the
+  `00.01.64 (165)` candidate cut, while both connected devices currently carry
+  older `00.01.62 (163)` installs. Therefore build 165 cannot identify the live
+  HEAD and must not be reinstalled as its candidate. The owner authorized the
+  next patch/build cut and candidate commit from the unchanged Clip Reorder
+  implementation. Validate and commit that candidate, then build/install/read
+  back and launch it on the connected iPad and iPhone. Keep
+  install, version/SHA readback, launch, current-session logs, real owner-touch
+  behavior and TestFlight/App Store state as separate evidence. Do not upload
+  to TestFlight without a separate explicit upload request.
