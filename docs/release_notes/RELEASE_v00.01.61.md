@@ -34,8 +34,9 @@
 ## Evidence status
 
 - Source implementation commit `b7ccdad7c` is frozen beneath this version cut.
-  The exact `00.01.61 (162)` candidate commit is recorded by the archive
-  provenance and the documentation closeout after upload.
+  The exact `00.01.61 (162)` application candidate is
+  `3cc32a0286bceb4d64ba172b2e2d34cce14300e1`; the archive provenance records
+  that full SHA and `main@3cc32a0286bc`.
 - Cut-analysis package tests pass `115 / 115 / 0 / 0`; Help and timeline focused
   tests pass `109 / 109 / 0 / 0`. Both changed Voice inactivity tests pass in
   the serialized `ContentViewModelTests` suite.
@@ -54,3 +55,11 @@
 - The owner explicitly authorized `main` push and TestFlight upload on
   `2026-08-24` while the physical gates remain open. Upload or processing
   acceptance must not be reported as physical admission PASS.
+- The matching `49,075,036`-byte IPA has SHA-256
+  `26dd475e07f97c2620946dfa29f536ec6c5edce3c6a8ee02b36b606972b58df7`.
+  Its distribution signature is valid, `get-task-allow` is false,
+  `beta-reports-active` is true and the iCloud environment is Production.
+- App Store Connect accepted and processed build `162` as `VALID` for the
+  internal TestFlight audience. Delivery UUID:
+  `b898ecd2-5520-4bd9-a9be-e1bd615dae2b`. Tester visibility and physical
+  installation or behavior are not established by that processing result.

@@ -1531,6 +1531,16 @@
   `2026-08-24` without converting those missing physical gates into PASS. Keep
   this queue until the remaining physical evidence is complete.
 
+  The next company-test candidate is `00.01.61 (162)` at
+  `3cc32a0286bceb4d64ba172b2e2d34cce14300e1`. Its matching distribution IPA
+  passed signature and entitlement readback and App Store Connect processed it
+  as internal TestFlight `VALID` under delivery UUID
+  `b898ecd2-5520-4bd9-a9be-e1bd615dae2b`. This closes only the build, exact-SHA
+  archive, upload and processing gates. Tester visibility, installation,
+  bundle readback, launch, direct touch, Cut Analysis, subtitle-only alpha
+  export and returned iCloud-log gates remain open for the owner's company
+  test; do not remove this queue item until those results are classified.
+
   The owner screenshot captured at `2026-08-24 09:15 KST` now adds direct
   physical-screen evidence for the open alpha lane: in the visible
   `3840x2160 / 59.94fps` Audi project, `Subtitle Video Export` reports
