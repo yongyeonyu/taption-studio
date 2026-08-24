@@ -84,7 +84,7 @@
 
 # Physical iPad cut-analysis launch regression
 
-- [ ] `CA8M4Q2K7P` On the freshly installed physical-iPad candidate
+- [ ] `CA8M4Q2K7P`, `CL9F4M2Q7P` On the freshly installed physical-iPad candidate
   `00.01.56 (157)` at `55e7a2d7f8c9`, reproduce Cut Analysis starting from the
   current project. The reported symptom is that the full screen changes color
   but analysis never starts or completes. Capture the exact tap sequence,
@@ -94,6 +94,80 @@
   overlay and runtime failure; fix only the proven owner, then run focused
   simulator tests and repeat the same physical-device flow with visible progress
   and generated cut results.
+
+  **`CL9F4M2Q7P` iCloud failure evidence and root cause**
+
+  1. Preserve the latest package
+     `TaptionLogs-20260824-023333.txt.gz` with SHA-256
+     `e3d309ece9e6f23ca9b64458b97237a90860c4502b86ac67c5e6b9872ff0b176`.
+     It is physical-iPad evidence from app `00.01.58 (159)`, commit
+     `ea2d79753a0274959bca85ebae07c4f60107f204-dirty` and sealed Cut Analysis
+     v1.1, not evidence from the current v1.2 runtime or current candidate.
+     Keep this source/build identity separate from the earlier candidate-157
+     symptom above and from any later install/readback.
+  2. In run `9C7CBF77-9B22-42F7-A69C-E058CF7EC9FB`, the 1,269.168-second,
+     76,074-frame, 59.94005994-fps source reached boundary publication. All 135
+     progressive boundary/split events succeeded (`114` hard, `18` structural,
+     `3` local-change; frames `329...74828`). The run then remained `running`
+     at progress `0.9`, emitted no completed/failed/cancelled terminal event,
+     and the app relaunched approximately 64 seconds later. Therefore this is
+     a post-result diagnostics failure, not a failure to start or detect cuts.
+  3. The old app commit unconditionally called
+     `transitionDiagnostics(prepared:)` after publishing the result. In v1.1,
+     that call always entered gradual-transition detection, whose photometric
+     path materialized every 32x18 `UInt8` detail grid as a nested `[Double]`
+     copy. For 76,074 frames the raw duplicate alone is 350,548,992 bytes
+     (334.31 MiB), before array overhead. The device resident size rose from
+     788,512,768 to 1,180,614,656 bytes at that phase, a 392,101,888-byte
+     (373.94-MiB) increase that closely matches this allocation. Treat that
+     whole-source conversion as the proven primary code cause.
+  4. MetricKit reported one crash after relaunch but zero hang, watchdog,
+     memory-limit-exit and abnormal-exit counts. The process termination is
+     consistent with a kill, but the exact OS kill policy is not proven; do not
+     label it jetsam or watchdog without an `.ips`/OS termination record.
+
+  **Fix and verification plan**
+
+  1. First rerun the identical 76,074-frame source on an installed/read-back
+     app that demonstrably embeds v1.2. Its bounded photometric workspace no
+     longer builds the whole-source `[Double]` duplicate, so this physical run
+     decides whether the primary failure is already fixed; do not rewrite the
+     detector merely from the old v1.1 log.
+  2. Retain the v1.2 bounded normalization and add package regressions at
+     76,074 and 120,000 frames that prohibit source-length-proportional
+     `Double` materialization, cover cancellation during the gradual phase and
+     enforce a bounded diagnostics workspace. On this physical source, require
+     the post-analysis diagnostics resident delta to remain at or below 64 MiB
+     above its pre-diagnostics baseline.
+  3. Complete, rather than duplicate, `CO9P4M2Q7X` Phase 1: add one narrow
+     analyzer-owned diagnostics mode that returns only the hard, structural,
+     local, persistent and flow evidence consumed by app recovery. Use it from
+     `ContentViewModel+ManualMediaAnalysis.swift` so the app does not perform an
+     unconditional gradual scan after results. Do not add a coordinator or
+     generic wrapper. When the selected analysis level genuinely needs gradual
+     detection, keep it in the main bounded analysis with cancellation and
+     real progress from `0.90` through completion.
+  4. Preserve all recovery decisions and exact boundary frames while comparing
+     v1.1/v1.2 across all 21 levels. Add focused assertions that the app's
+     recovery output is identical with gradual diagnostics omitted, progress is
+     monotonic beyond `0.9`, and every run emits exactly one completed,
+     cancelled or failed terminal event. Coalesce the observed 2,058 progress
+     log records without reducing visible progress; log volume is secondary and
+     is not the diagnosed crash cause.
+  5. Do not rewrite timeline splitting: all 135 progressive mutations reported
+     success. Instead inspect the saved project after interruption and define
+     whether a cancelled/crashed run commits or rolls back those mutations. If
+     exact rollback requires a timeline-owner change outside the eventual
+     allowlist, obtain owner approval before editing that owner.
+  6. Acceptance on the same iPad and source requires no relaunch/crash, a
+     terminal `completed` event and visible 100% completion, the protected 135
+     boundary frames and persisted splits reading back unchanged, bounded
+     diagnostics memory, and successful cancellation under the existing
+     focused cancellation gate. Record source/build, runtime seal,
+     install/readback, launch/logs and actual Cut Analysis touch behavior as
+     separate evidence. If the v1.2 same-media run passes every gate, close this
+     old-v1.1 failure without another detector rewrite and retain only the
+     independent v1.3 optimization work in `CO9P4M2Q7X`.
 
 # Canonical cut-analysis runtime package and version
 
@@ -125,6 +199,446 @@
   runtime seal, app version/build, install/readback and physical Cut Analysis
   behavior as separate evidence, and deduplicate execution with
   `CF9R1M2Q7P` rather than sealing before that frame fix.
+
+# Cut-analysis v1.3 performance, memory and accuracy program
+
+- [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` Optimize and strengthen the canonical Cut Analysis library
+  without modifying or rebuilding the sealed `TaptionCutAnalysisRuntime 1.2.0`
+  artifact. This item owns a future source candidate, benchmark and adoption
+  program; it does not duplicate the physical launch investigation
+  `CA8M4Q2K7P`, the attached-fixture subtitle/cut proof `VC9M4Q2K7P`, the exact
+  red-to-green frame-90 correction `CF9R1M2Q7P`, or the remaining v1.2
+  distribution closeout in `CR9V4M2Q7W`. Treat all four as protected inputs and
+  execute this item only after their current evidence has been reconciled.
+
+  **Measured starting point and cause analysis**
+
+  1. Freeze the existing controlled 4K fixture and v1.2 report as the first
+     differential baseline. Its 96-second source currently passes all 21
+     levels with seven cold repetitions, including `+10 = 63/63`, zero extras
+     and exact frames. On the Mac reference lane, total p50/p95 is
+     `29.824/30.053 s` at `-10`, `51.463/51.759 s` at `0`, and
+     `66.974/67.364 s` at `+10`; the corresponding real-time factors are
+     `0.310`, `0.536` and `0.697`. Process RSS high-water is approximately
+     `400-401 MiB`. These are relative Mac measurements, not physical-iPad
+     claims.
+  2. More than 99% of the lower-level run time is currently decode and feature
+     preparation, not candidate selection or boundary refinement. At `+10`,
+     gradual-transition evaluation is separately visible at about `1.722 s`
+     p50. Optimize the measured decode/feature and gradual owners first; do not
+     spend the first iteration rewriting the already sub-millisecond
+     lower-level candidate phase.
+  3. The sealed-runtime app route currently calls `prepare(source:)` without a
+     level, which creates the all-level feature plan, and only later calls
+     `analyze(prepared:level:)` with the selected level. It then always calls
+     `transitionDiagnostics(prepared:)`; that method runs
+     `GradualTransitionDetector` even though app recovery consumes hard,
+     structural, local, persistent and flow diagnostics rather than the
+     gradual score. This may be preserving the current zero/partial-candidate
+     recovery behavior, so classify it as a verified cost and an unproven
+     intent: no selected-level shortcut is admissible until recovery decisions
+     and final boundaries match v1.2 on the protected corpus.
+  4. `CutAnalysisFeatureCache` decodes uncompressed 8-bit NV12 and performs
+     several scalar lattice passes per frame. It repeatedly derives oriented
+     sample coordinates and bin indexes and stores multiple small arrays per
+     `CutFrameFeature`. `DenseEdgeFlowAnalyzer` additionally scales luma to a
+     fixed surface, creates normalized/Sobel/tile scratch arrays, and performs
+     serial Vision optical-flow requests. `GradualTransitionDetector` evaluates
+     every start against spans `6...36` with repeated detail-vector work. These
+     are optimization candidates, not permission to change their numerical
+     meaning together.
+  5. Keep Vision serialization. Apple describes optical flow as
+     resource-intensive and permits only one request at a time; speed work must
+     reduce requests, reuse memory or improve nomination rather than submit
+     concurrent requests. Reuse a preallocated `vImageScale_Planar8` temporary
+     buffer for repeated video scaling as recommended by Apple. References:
+     [VNGenerateOpticalFlowRequest](https://developer.apple.com/documentation/vision/vngenerateopticalflowrequest?changes=l__6_8),
+     [TrackOpticalFlowRequest](https://developer.apple.com/documentation/vision/trackopticalflowrequest),
+     [vImageScale_Planar8](https://developer.apple.com/documentation/accelerate/vimagescale_planar8%28_%3A_%3A_%3A_%3A%29?language=objc), and
+     [AVAssetReaderTrackOutput](https://developer.apple.com/documentation/avfoundation/avassetreadertrackoutput).
+
+  **Non-negotiable behavior contract**
+
+  1. Preserve supplied-FPS/PTS frame truth, hard-cut first-new-frame semantics,
+     gradual interval/midpoint semantics, deterministic output, chronological
+     awaited callbacks, cancellation, level `-10...+10` cumulative
+     monotonicity and exact saved split frames. Never introduce a global
+     `-1 frame` adjustment.
+  2. Keep the current public API source-compatible unless a measured accuracy
+     requirement makes a public change unavoidable. App-only preparation,
+     diagnostics and telemetry may use one narrow existing-owner SPI; do not
+     add a coordinator, generic pipeline wrapper or third-party runtime
+     dependency.
+  3. Change one numerical stage at a time. Every performance patch first runs
+     in an exact-parity mode; every intentional detector-output change is an
+     accuracy candidate with its own labeled-corpus admission report and may
+     not be disguised as an optimization.
+  4. Source/build, runtime seal, app adoption, install/readback, launch/logs,
+     actual touch behavior and TestFlight remain separate gates. A future
+     implementation approval does not itself authorize a TestFlight upload.
+
+  **Phase 0 - instrument the actual bottleneck**
+
+  1. Use the same source SHA, library SHA, profile SHA, release optimization,
+     device power state and thermal state. Run one unreported warm-up followed
+     by exactly seven balanced cold repetitions per selected level. Keep the
+     existing Mac ladder as relative evidence and add a separate physical-iPad
+     lane; never merge their numbers.
+  2. Add narrow tuning telemetry at the existing analyzer/cache owners for:
+     reader wait and decode, canonical extraction, verification/detail
+     lattices, orientation/scale, Sobel and cheap-edge work, Vision request
+     count and elapsed time, independent nominations versus forced context,
+     metric construction, gradual seeds/full windows/accepted intervals,
+     callback time, scratch bytes, cache bytes, peak RSS/physical footprint,
+     time to first published boundary and total wall time. Keep shipping logs
+     aggregate-only and exclude frames, image data and project-identifying
+     paths.
+  3. Profile the same run with Time Profiler, Allocations and Points of Interest
+     before choosing a rewrite. Record the top symbols and allocation sites in
+     `ios/Reports/`; a proposed hot loop that is not visible in either elapsed
+     time or allocation evidence is removed from the first implementation.
+
+  **Phase 1 - remove avoidable app-route work without changing detections**
+
+  1. Expose the analyzer's existing level-qualified preparation path through a
+     narrow SPI used by the app, rather than creating a second analyzer or
+     copying feature logic. Add an option for transition diagnostics to omit
+     gradual scores when the consumer does not read them. The lab's current
+     all-level preparation and full diagnostics remain available for tuning.
+  2. Before switching the app, compare the level-qualified cache with the
+     all-level cache for every level and every transition metric actually used
+     by `VideoClipAnalysisZeroCandidateRecoveryPolicy`. If a low-level cache
+     lacks required flow/topology/trajectory evidence, implement a two-stage
+     route in the library owner: selected-level analysis first, then only the
+     minimum recovery evidence for unexplained/empty regions. Do not silently
+     lower recovery recall to obtain a speed result.
+  3. Return or expose the result and app-consumed diagnostics from the same
+     prepared cache. Remove the unconditional second gradual scan. Preserve
+     progress ordering, progressive boundary publication, cancellation and the
+     one final timeline/save transaction.
+  4. Admission target on the frozen app benchmark, measured against v1.2 on the
+     same machine: at least `45%` p50 wall-time reduction at `-10`, `20%` at
+     `0`, and `2%` at `+10`, with identical boundaries and recovery decisions.
+     These percentages are targets derived from the current level-specific
+     timings, not PASS claims. Reject the route if p95 worsens by more than 5%,
+     peak memory rises by more than 5%, or any protected result changes.
+
+  **Phase 2 - reduce per-frame CPU and allocation cost**
+
+  1. Precompute exact oriented Y/UV sample offsets, spatial/detail bin indexes
+     and active tile ranges once per track dimensions, pixel format and
+     transform. Preserve the current rounding order and assert bit-for-bit
+     feature equality before deleting the scalar coordinate calculations.
+  2. Give `DenseEdgeFlowAnalyzer` one bounded reusable workspace for vImage
+     scale/rotate, normalized luma, Sobel X/Y, tile statistics and median
+     selection. Query and retain the required vImage temporary-buffer size;
+     remove per-frame kernel construction, `zip/map` products and scratch-array
+     churn only where Instruments confirms them.
+  3. Replace per-frame tiny heap arrays with a contiguous slab or
+     structure-of-arrays layout owned by `CutAnalysisFeatureCache`, while
+     retaining checked frame indexes and the current `120,000`-frame resource
+     limit. Measure cache bytes and peak footprint before changing that limit.
+  4. A shared normalized analysis surface may feed canonical, verification and
+     detail sampling only if an A/B test proves identical sampled values,
+     metrics and boundaries across orientation, HDR/SDR, 8/10-bit source,
+     resolution and codec fixtures. Otherwise preserve their independent
+     surfaces and optimize their exact loops instead.
+  5. Admit each patch only when its changed phase improves p50 by at least 15%
+     or removes at least 15% of measured allocations, with exact output parity,
+     p95 no worse than 5%, no memory regression and no worse physical thermal
+     state. Land or revert each owner independently so a fast but inaccurate
+     rewrite cannot mask the responsible change.
+
+  **Phase 3 - optimize gradual transitions and optical flow**
+
+  1. For gradual transitions, add a cheap O(N) scalar/prefix-sum prefilter,
+     merge overlapping seed windows, and run the existing full detail-vector
+     validation only on the surviving clusters. Reuse bounded `Float` scratch
+     and Accelerate/vDSP operations for dot products and squared distances only
+     after numerical-tolerance tests. Preserve every protected interval and
+     exact midpoint; target at least 50% p50 reduction in the currently isolated
+     gradual phase with zero event-recall loss.
+  2. Do not parallelize Vision. In a tuning-only lane, compare the deployed
+     request revision and accuracy with every newer revision or stateful
+     `TrackOpticalFlowRequest` actually supported by the app's deployment
+     target. Record request count, request time, memory, thermal behavior and
+     detector deltas; retain revision 1/low accuracy if a replacement is not
+     strictly better under the admission contract.
+  3. Evaluate a recall-proven cascade: run cheap photometric/edge evidence for
+     all frame pairs, union independently nominated windows with fixed pre/post
+     trajectory context and gradual-support windows, then issue one serial
+     optical-flow request at a time. The current `+10` every-pair policy is a
+     contract change, not a free optimization; reduce it only after the held-out
+     corpus proves equal or better recall and the API contract is revised.
+  4. Test candidate-only escalation to medium/high flow accuracy or a larger
+     verification surface for ambiguous windows. Keep the cheap path for clear
+     positives and clear motion negatives. Report speed and accuracy separately
+     so a slower high-accuracy verifier is accepted only when it repairs a
+     named error class.
+
+  **Accuracy corpus, metrics and algorithm plan**
+
+  1. Keep the controlled 63-boundary ladder as a protected regression fixture,
+     not as general accuracy proof. Build a licensed/internal labeled corpus
+     partitioned by original source/project, never by extracted clip, with
+     separate tuning and untouched holdout sets. Cover hard/match cuts; low
+     texture; animation, screen capture and games; pan/tilt/zoom/rotation,
+     whip, shake, drone and parallax motion; exposure, flash, strobe, white
+     balance, noise and compression changes; dissolves, fades, dip-to-black/
+     white and wipes; overlays/subtitles/badges; portrait, landscape and
+     letterbox; CFR/VFR plus duplicate or missing PTS; `23.976/24/25/29.97/30/
+     50/59.94/60/120/240 fps`; H.264, HEVC and ProRes; SDR, HLG and PQ; 8/10-bit;
+     1080p and 4K.
+  2. Require two independent frame-level annotations and adjudication. Label a
+     hard cut at the first frame of the new shot; label a gradual transition's
+     start, end and midpoint; retain an uncertainty mask instead of forcing
+     ambiguous frames into tuning truth. Record source license/provenance and
+     keep the holdout invisible to threshold tuning.
+  3. Report hard-cut precision, recall and F1; exact-frame rate and signed
+     `-1/0/+1` error distribution; gradual event precision/recall, interval IoU
+     and midpoint error; false positives per hour by error class; and level
+     cumulative/monotonic violations. Include sample counts and Wilson
+     confidence intervals, not percentages without denominators.
+  4. Provisional candidate admission targets, to be frozen after corpus size is
+     approved: protected ladder `63/63`, zero extras and exact frames at all
+     expected levels; clean held-out hard-cut precision/recall and exact-frame
+     rate each at least `0.99`; gradual event precision/recall at least `0.95`,
+     midpoint p95 at most one source frame and median interval IoU at least
+     `0.80`; zero false positives on designated continuous-motion/flash negative
+     controls. Do not tune a threshold to pass a small holdout or exclude a
+     failed category from the aggregate.
+  5. Convert trajectory, gradual-window and motion magnitudes from implicit
+     fixed-frame assumptions to profile-owned time/FPS-normalized values,
+     quantized through the supplied rational FPS. First preserve current
+     `59.94/60 fps` values exactly, then validate every listed rate. This is the
+     primary correction for current `6...36`-frame gradual windows and
+     pixels-per-frame flow thresholds that may behave differently by FPS.
+  6. Add a candidate-only high-resolution verifier around the refinement window
+     to distinguish the first truly changed frame from decode/flow lag. Use
+     luma, chroma and edge evidence plus stable surrounding context; return the
+     verified source frame directly and protect `CF9R1M2Q7P` frames `89/90/91`.
+     Never repair one fixture with a global offset.
+  7. Evaluate multi-scale motion-compensated residuals on the existing analysis
+     pyramid to recover low-texture/match cuts while rejecting continuous camera
+     motion. For HDR/10-bit sources, record pixel format, range, transfer and
+     primaries and A/B a 10-bit-aware feature path; do not request an unsupported
+     scaled high-bit-depth reader format merely to avoid a conversion.
+  8. Only after the labeled corpus exists, evaluate a deterministic calibrated
+     fusion of the current explainable diagnostics. Training is offline,
+     coefficients are frozen in the signed profile, detector provenance remains
+     inspectable, and shipping has no model/third-party dependency. Integrate
+     app zero/partial-candidate recovery into the library only after frame-level
+     differential parity, then retire the second app detector in a separate
+     adoption patch so ownership cannot drift again.
+
+  **`AR9M4Q2K7P` multi-angle algorithm review**
+
+  1. Freeze the unmodified v1.2 source, profile, package tests, native CLI,
+     sealed runtime hashes and app adapter as the review baseline. Put generated
+     traces and reports under `ios/Reports/cut-analysis-review-<source-sha>/`;
+     do not turn review output into a second product contract or edit the sealed
+     v1.2 artifact. Review source package, binary consumer and app composition as
+     three separate surfaces.
+  2. Build one decision trace per analyzed transition: decoded frame/PTS and
+     rational FPS; active profile/level; canonical, verification and detail
+     feature values; independent nomination reasons; flow/gradual evidence;
+     threshold comparisons; refinement window and selected frame; suppression,
+     deduplication and minimum-spacing decisions; final boundary kind, score and
+     minimum level. The trace is evaluation-only, excludes pixels and source
+     paths, and must not slow or enlarge the shipping diagnostics path.
+  3. Review temporal correctness independently from visual accuracy. Prove that
+     every public boundary is chronological, unique, within `(0, frameCount)`,
+     points to the first frame of the new shot, and maps to time through the
+     supplied rational FPS/PTS contract without a hidden rounded-FPS or global
+     offset. Audit CFR, VFR, reordered, repeated, missing and non-zero-start PTS,
+     short assets and the first/last legal boundary.
+  4. Review decode and image-domain correctness across supported pixel formats,
+     video/full range, color matrix, transfer function and primaries; 8/10-bit
+     SDR/HLG/PQ; clean aperture, pixel aspect ratio, rotation/mirroring,
+     portrait/landscape and letterbox. Verify that luma/chroma conversion,
+     scaling and oriented sampling address the intended source pixels and that
+     aliasing or clipping cannot masquerade as a transition.
+  5. Review every feature mathematically: units and expected ranges, finite-value
+     handling, empty/constant tile behavior, integer overflow, Float/Double
+     conversion, normalization denominator, histogram/bin boundaries, Sobel and
+     motion-vector sign, comparison direction, equality/tie behavior and score
+     clamping. For small hand-computable lattices, compare production output
+     with an independent high-precision reference calculation.
+  6. Review nomination and classification as a staged decision system. For hard,
+     structural, local-change, face/subject, motion and gradual routes, map each
+     acceptance and rejection gate to a named error class and prove that one
+     route cannot bypass mandatory persistence or motion rejection. Inspect
+     intersections as well as individual detectors: flash plus pan, overlay plus
+     zoom, dissolve plus camera motion, low texture plus exposure change and
+     repeated frames around a true cut.
+  7. Review refinement, deduplication and sensitivity together. Establish the
+     exact search window, left/right score attribution, tie-break and first-new-
+     frame rule; prove adjacent cuts, overlapping gradual/hard candidates and
+     minimum-spacing clusters resolve deterministically. Across `-10...+10`,
+     verify the profile-defined set-inclusion direction and that a boundary's
+     `minimumLevel` agrees with the first level that admits it.
+  8. Review concurrency and resource behavior as correctness, not only speed.
+     Inspect cancellation checks around decode, Vision, gradual loops, callbacks
+     and app recovery; ordered awaited publication; progress units and terminal
+     events; task expiration; cache/scratch ownership; integer size calculations
+     and the 120,000-frame cap. Include the `CL9F4M2Q7P` 76,074-frame failure so
+     no diagnostics phase may allocate another whole-source representation.
+  9. Review the app seam independently. Compare level-qualified versus all-level
+     preparation, library results versus zero/partial-candidate recovery,
+     progressive callback boundaries versus the final result, and displayed
+     splits versus saved/reopened project frames. Cancellation, stale media,
+     background expiration and failure must each leave exactly one declared
+     timeline transaction outcome and one terminal status.
+  10. Review public API, profile and distribution integrity: Codable field
+      compatibility, invalid/unknown profile values, NaN/Infinity rejection,
+      resource-policy bounds, source/profile/binary checksums, Swift interface
+      parity, Mach-O versions, package lock and CLI/app output parity. Confirm
+      that evaluation traces reveal no media content, filenames or project
+      identifiers and that corpus licenses permit the recorded use.
+  11. Record each finding as `invariant confirmed`, `test gap`, `observability
+      gap`, `accuracy defect`, `performance/resource defect`, `app-integration
+      defect` or `contract question`, with severity, exact source owner,
+      reproducer, competing hypotheses and the cheapest distinguishing test.
+      A reviewer must reproduce every blocker/major finding independently before
+      it can authorize a code change; style preferences and speculative rewrites
+      do not enter the implementation allowlist.
+
+  **`AR9M4Q2K7P` validation oracles and experiment design**
+
+  1. Use four non-interchangeable oracle lanes: analytic synthetic fixtures with
+     construction-known frames; independently double-annotated real media with
+     adjudication; v1.2 differential output for no-behavior-change optimization;
+     and an independent scalar/reference implementation for feature math. A
+     third-party or alternate detector may be a diagnostic comparator but is
+     never ground truth.
+  2. Freeze corpus and split manifests, source hashes, expected-frame schema,
+     uncertainty masks, profile hash and scoring script before tuning. Partition
+     by original recording/project and near-duplicate family so frames from one
+     scene cannot leak across tune and holdout. Run an untouched final holdout
+     once per candidate; a failed holdout causes a new candidate and a recorded
+     rationale rather than continued tuning on that holdout.
+  3. Add direct property tests below the decoder by generating feature sequences
+     around thresholds. Assert finite bounded scores, chronological unique
+     output, legal frames, deterministic tie resolution, level set inclusion,
+     stable `minimumLevel`, dedup/minimum-spacing behavior, exact gradual
+     midpoint rules and invariance to chunk boundaries. Random seeds are fixed
+     and printed; every discovered counterexample becomes a minimized fixture.
+  4. Define metamorphic expectations before running them. Exact-output cases
+     include container remux, audio removal/replacement, metadata-preserving
+     timebase rewrites and repeated same-build runs. Frame-equivalent cases pair
+     physical rotation with inverse orientation metadata and lossless pixel
+     round trips. Robustness cases cover supported resolution/codec/bit-depth,
+     bounded global color/exposure changes and non-clipping noise/compression;
+     report event and frame deltas rather than silently relaxing to a tolerance.
+     Concatenation and time-offset fixtures must translate expected boundaries
+     by the exact rational-frame offset without cross-boundary contamination.
+  5. Add positive/negative paired controls differing in one factor: true cut
+     versus flash, new scene versus large pan, match cut versus continuing
+     motion, dissolve versus exposure ramp, overlay appearance versus scene
+     replacement and repeated frame versus new content. Use these pairs to
+     attribute errors to a gate instead of compensating with a global threshold.
+  6. Run decoder/profile/API fuzz and fault injection with bounded deterministic
+     inputs: malformed or extreme profile values, truncated sample buffers,
+     missing video track, reader start/decode failure, unsupported dimensions,
+     empty/one-frame media, non-monotonic PTS, cancellation at each stage,
+     background expiration and simulated memory pressure. Require typed failure,
+     no crash/hang, no partial result reported as complete and one terminal event.
+  7. Verify test sensitivity with non-landed mutation checks that deliberately
+     introduce a `+1` refinement error, invert one threshold, break level
+     inclusion, disable deduplication, remove a cancellation check and restore
+     the v1.1 whole-source allocation. Each mutant must be killed by a named
+     focused test; delete the mutations and their artifacts after the run.
+  8. Compare candidates with paired per-source statistics. Report denominators,
+     per-category precision/recall/F1 and exact-frame error, false positives per
+     hour, gradual IoU/midpoint error, bootstrap confidence intervals and the
+     count/list of regressions and repairs. Use a paired significance or
+     confidence analysis for aggregate movement, but never let aggregate gain
+     hide a protected-fixture or safety regression.
+  9. For performance, use the already specified unreported warm-up and seven
+     balanced cold runs on the same source/device/OS/power/thermal state. Record
+     phase p50/p95/max, time to first boundary, total time, Vision request count,
+     cache/scratch bytes, peak physical footprint, energy/thermal state,
+     cancellation latency and output hash. Compare only identical revision and
+     effective-flag lanes; quarantine throttled, interrupted or mismatched runs
+     instead of deleting them from the report.
+
+  **`AR9M4Q2K7P` layered execution and acceptance**
+
+  1. Gate in order: static review and independent math oracle; package unit,
+     property, metamorphic, fuzz and mutation-sensitivity tests; native CLI
+     golden/differential corpus; source-versus-sealed-runtime binary parity; app
+     recovery/progressive split/save-reopen integration; long-media memory,
+     cancellation and soak; serialized app regression; then physical iPad
+     behavior. A later surface cannot repair or stand in for an earlier failure.
+  2. For each exact selector or script, record command, SHA/dirty state, profile
+     and fixture hashes, requested/effective flags, start/end time, exit code and
+     total/passed/failed/skipped from the same result artifact. Zero executed
+     tests, missing media, stale runtime, unavailable hardware path or a
+     requested/effective mismatch is `no evidence`, not PASS.
+  3. The physical matrix uses representative short, controlled-ladder, Audi
+     4K/59.94 and 76,074-frame long sources. At low/nominal/high sensitivity,
+     verify visible progress, Stop, background/foreground recovery, exact
+     detected and persisted frames, save/reopen, peak footprint, thermal state
+     and absence of relaunch. Keep installation/readback, automation logs,
+     console/MetricKit capture and owner-touch observation as separate records.
+  4. A parity optimization is admissible only with identical protected
+     boundaries, kinds, minimum levels, recovery decisions and terminal state,
+     no new corpus regressions, killed required mutants, bounded memory and the
+     phase-specific performance target above. An intentional accuracy change
+     additionally needs the predeclared holdout thresholds, a reviewed list of
+     every added/removed/moved boundary and updated profile provenance.
+  5. Release review cannot close while any blocker/major finding is unresolved,
+     any frame-truth or level-monotonic invariant fails, the current long-source
+     failure reproduces, source/runtime/app output differs, or an evidence lane
+     lacks identity. Produce one final matrix linking every review finding to
+     its test, artifact, result and owner; only then may the existing v1.3 seal
+     and rollback plan proceed.
+
+  **Long-media and streaming follow-up**
+
+  1. Do not combine streaming with the first speed patches. After Phases 1-3
+     pass, prototype an internal bounded-lookahead reducer that finalizes a
+     boundary only after the detector's maximum future context is available.
+     Preserve chronological awaited callbacks, cancellation, duplicate/missing
+     PTS behavior and exact batch results.
+  2. Compare batch and streaming outputs on every corpus item and long-duration
+     stress source before changing the public `120,000`-frame cap. Measure peak
+     cache bytes, time to first boundary, total wall time and memory pressure;
+     raise/remove the cap only when the streaming lane is output-identical and
+     physically stable.
+
+  **Validation, modification owners and release plan**
+
+  1. Initial implementation allowlist is limited to the closest owners:
+     `TaptionCutAnalyzer.swift`, `CutAnalysisFeatureCache.swift`,
+     `DenseEdgeFlowAnalyzer.swift`, `GradualTransitionDetector.swift`,
+     `CutBoundaryDetector.swift`, the profile/models only when required, their
+     package tests and evaluation scripts, and
+     `ContentViewModel+ManualMediaAnalysis.swift` plus its focused app tests for
+     adoption. Any codec, persistence, timeline or UI owner outside this list
+     requires a new scoped approval before editing.
+  2. Run package tests, runtime boundary/consumer tests, the 21-level seven-run
+     ladder, the labeled holdout and negative corpus, metamorphic
+     transcode/resolution/orientation/HDR/FPS checks, cancellation at every
+     stage, memory-pressure and long-source tests, app recovery/progressive-split
+     tests, and the full app regression. Serialize every Xcode action through
+     `ios/Scripts/build_lock.sh`.
+  3. On physical iPad, use the same accessible Audi 4K/59.94 source plus a long
+     source and run low/nominal/high sensitivity in balanced seven-cold-run
+     order. Record elapsed phases, exact detected and persisted split frames,
+     peak footprint, thermal/energy state, cancellation, progress and actual
+     screen/touch behavior. A Mac benchmark or installed bundle readback cannot
+     satisfy this gate.
+  4. Keep `cut-analysis-v1.2.0` and its artifact immutable. A passing source
+     becomes candidate `1.3.0`, Mach-O compatibility version `1.0.0`, with a
+     new annotated `cut-analysis-v1.3.0` tag, source/profile/binary/evidence
+     locks and updated API contract. Rollback is the app's exact package
+     reference to the sealed v1.2 artifact.
+  5. If later authorized, use at most three scoped commits: source plus
+     candidate seal after package gates; app adoption plus the then-approved
+     app version/build after app gates; documentation closeout after physical
+     PASS. Do not stage, commit, push, tag, upload TestFlight or delete this
+     queue item merely because the plan was documented.
 
 # Auto Caption popup control cleanup
 
@@ -875,7 +1389,8 @@
 
 # Clean main and TestFlight delivery
 
-- [ ] `TF8M4Q2K7P` Resolve the candidate-160 physical HEVC-with-alpha failure at
+- [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K` Resolve the candidate-160 physical
+  HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain
   install/readback, automated runtime, direct touch and App Store Connect as
   separate evidence, then leave `main` clean, push the admitted three-commit
@@ -889,3 +1404,62 @@
   open. The owner explicitly authorized `main` push and TestFlight upload on
   `2026-08-24` without converting those missing physical gates into PASS. Keep
   this queue until the remaining physical evidence is complete.
+
+  The owner screenshot captured at `2026-08-24 09:15 KST` now adds direct
+  physical-screen evidence for the open alpha lane: in the visible
+  `3840x2160 / 59.94fps` Audi project, `Subtitle Video Export` reports
+  `Rendering subtitle video` and then twice reports that required hardware
+  encoding cannot preserve the selected codec or quality and that no output was
+  created. The owner separately confirms that `All Video Export` still runs.
+  Classify this as a subtitle-only transparent-video regression, not a failure
+  of every H.264/HEVC export and not proof that simultaneous exports ran. The
+  screenshot does not expose the installed build/SHA or the technical OSStatus,
+  so it is FAIL evidence for the visible subtitle-only flow but cannot by itself
+  identify the failing property or bind the result to candidate `161`.
+
+  Current source explains the split: subtitle-only output always promotes MP4
+  or MOV selection to a transparent MOV encoded as hardware
+  `kCMVideoCodecType_HEVCWithAlpha`, whereas `All Video Export` uses the normal
+  flattened H.264/HEVC path. The alpha path creates a required-hardware
+  `VTCompressionSession`, treats `PreserveAlphaChannel` as optional, requires
+  premultiplied `AlphaChannelMode`, and attaches the same premultiplied mode to
+  every pixel buffer. Apple's HEVC-alpha contract permits declaring alpha mode
+  on either the session or the buffer and warns that mismatched declarations
+  fail; Apple also documents that `PreserveAlphaChannel` is not supported by
+  every encoder. The earlier candidate-160 debug log recorded
+  `preserve-alpha property failed (-12900)`, but candidate-161 source already
+  makes that property optional. Do not reuse the old OSStatus as the cause of
+  this new screen observation until the matching session log proves it.
+
+  Reproduce each footer destination once on the same installed build and source
+  with no overlapping job, then read back the bundle identity and capture the
+  matching `subtitle_video_export_failed` event. At the existing direct-encoder
+  owner, record the codec, dimensions/FPS, session-create status, each alpha
+  property status, supported-property presence, format-prepare status,
+  effective hardware flag and encoder ID before any file is created. Compare
+  four bounded hypotheses: HEVC-with-alpha session creation rejected at
+  4K/59.94; optional preserve-alpha rejection is still promoted accidentally;
+  the required session alpha-mode property is rejected while the equivalent
+  buffer attachment is accepted; or the encoder succeeds but Taption's
+  positive-hardware readback is absent/decoded incorrectly. Keep the generic
+  localized user message, but retain the precise technical reason in the
+  privacy-safe export log.
+
+  Fix only the measured owner. If the device accepts attachment-owned
+  premultiplied alpha but rejects the duplicate session property, keep one
+  canonical declaration instead of weakening alpha. If required-hardware
+  session creation succeeds but hardware confirmation uses a different
+  supported representation, require corroborating encoder ID/session evidence
+  rather than accepting software. If the exact 4K/59.94 transparent contract is
+  genuinely unsupported, stop for a product decision; do not silently flatten,
+  downscale, lower FPS, switch to software/ProRes, or create a misleading file.
+
+  Add focused session-property, unsupported-property, hardware-readback,
+  cancellation, no-output-on-failure and subtitle-versus-full-output isolation
+  tests. Then repeat both footer exports on the same physical iPad. Subtitle
+  video passes only when a non-empty MOV exists and readback proves duration,
+  `3840x2160`, rational `60000/1001` timing, HEVC codec, alpha-channel metadata
+  and transparent/opaque pixel behavior; All Video Export must still produce
+  its non-alpha artifact. Record actual Files save completion separately from
+  renderer completion, and deduplicate this proof with `SE8M3Q7K2R` and the
+  alpha lane in `ENC7H3M9Q2` rather than running a third export matrix.
