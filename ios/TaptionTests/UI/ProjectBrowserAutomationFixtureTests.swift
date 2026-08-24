@@ -338,4 +338,82 @@ import Testing
         #expect(result.clips[clipCount].sourceURL == URL(string: "ph:///PHOTO%2DID"))
         #expect(result.clips[clipCount + 1].sourceURL == nil)
     }
+
+    @Test func projectSourceRecoveryFindsOneAuthorizedExactFilename() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent("Downloads", isDirectory: true)
+        let recovered = folder.appendingPathComponent("AV1 Sample.mp4")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("av1".utf8).write(to: recovered)
+
+        let stale = URL(
+            fileURLWithPath: "/private/var/mobile/Containers/Shared/AppGroup/OLD/AV1 Sample.mp4"
+        )
+        let resolved = ContentViewModel.uniqueAuthorizedProjectMediaURL(
+            for: stale,
+            folderURLs: [folder]
+        )
+
+        #expect(resolved == recovered.standardizedFileURL)
+    }
+
+    @Test func projectSourceRecoveryMatchesUnicodeNormalizedFilename() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent("Downloads", isDirectory: true)
+        let recovered = folder.appendingPathComponent("Caf\u{00E9} AV1.mp4")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("av1".utf8).write(to: recovered)
+
+        let stale = URL(fileURLWithPath: "/old/Cafe\u{0301} AV1.mp4")
+        let resolved = ContentViewModel.uniqueAuthorizedProjectMediaURL(
+            for: stale,
+            folderURLs: [folder]
+        )
+
+        #expect(resolved?.lastPathComponent.precomposedStringWithCanonicalMapping ==
+            recovered.lastPathComponent.precomposedStringWithCanonicalMapping)
+    }
+
+    @Test func projectSourceRecoveryFailsClosedForAmbiguousAndMissingFilename() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let firstFolder = root.appendingPathComponent("First", isDirectory: true)
+        let secondFolder = root.appendingPathComponent("Second", isDirectory: true)
+        try FileManager.default.createDirectory(at: firstFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: secondFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("one".utf8).write(to: firstFolder.appendingPathComponent("Same.mp4"))
+        try Data("two".utf8).write(to: secondFolder.appendingPathComponent("Same.mp4"))
+
+        #expect(ContentViewModel.uniqueAuthorizedProjectMediaURL(
+            for: URL(fileURLWithPath: "/old/Same.mp4"),
+            folderURLs: [firstFolder, secondFolder]
+        ) == nil)
+        #expect(ContentViewModel.uniqueAuthorizedProjectMediaURL(
+            for: URL(fileURLWithPath: "/old/Missing.mp4"),
+            folderURLs: [firstFolder, secondFolder]
+        ) == nil)
+    }
+
+    @Test func projectSourceRecoveryDoesNotReplaceAnExistingSource() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let originalFolder = root.appendingPathComponent("Original", isDirectory: true)
+        let authorizedFolder = root.appendingPathComponent("Authorized", isDirectory: true)
+        try FileManager.default.createDirectory(at: originalFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: authorizedFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = originalFolder.appendingPathComponent("Same.mp4")
+        try Data("original".utf8).write(to: original)
+        try Data("other".utf8).write(to: authorizedFolder.appendingPathComponent("Same.mp4"))
+
+        #expect(ContentViewModel.uniqueAuthorizedProjectMediaURL(
+            for: original,
+            folderURLs: [authorizedFolder]
+        ) == nil)
+    }
 }

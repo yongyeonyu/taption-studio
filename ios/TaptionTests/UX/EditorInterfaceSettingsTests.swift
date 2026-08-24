@@ -1,4 +1,5 @@
 import Testing
+import TaptionThemeKit
 @testable import Taption
 
 @MainActor
@@ -237,6 +238,37 @@ struct EditorInterfaceSettingsTests {
                 .usesTopPlaybackLane
         )
         #expect(!EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpad.usesTopPlaybackLane)
+    }
+
+    @Test func mainPlaybackWidgetProjectsLegacySlotsAndClipReorderForcesTopTransiently() {
+        let legacyTop = EditorInterfaceSettings(
+            playbackWidgetPosition: .topOfTouchpadHalfStepDown
+        )
+        let legacyBottom = EditorInterfaceSettings(
+            playbackWidgetPosition: .bottomOfTouchpadHalfStepUp
+        )
+
+        #expect(legacyTop.mainPlaybackWidgetLocation == .top)
+        #expect(legacyBottom.mainPlaybackWidgetLocation == .bottom)
+        #expect(
+            legacyBottom.updatingMainPlaybackWidgetLocation(.top).playbackWidgetPosition
+                == .topOfTouchpad
+        )
+        #expect(
+            legacyTop.updatingMainPlaybackWidgetLocation(.bottom).playbackWidgetPosition
+                == .bottomOfTouchpad
+        )
+
+        let forced = legacyBottom.applyingClipReorderPlaybackWidgetOverride(
+            isClipReorderModeActive: true
+        )
+        #expect(forced.playbackWidgetPosition == .topOfTouchpad)
+        #expect(legacyBottom.playbackWidgetPosition == .bottomOfTouchpadHalfStepUp)
+        #expect(
+            legacyBottom.applyingClipReorderPlaybackWidgetOverride(
+                isClipReorderModeActive: false
+            ) == legacyBottom
+        )
     }
 
     @Test func portraitKeyboardPositionDefaultPersistsAndToggles() throws {
@@ -733,6 +765,69 @@ struct EditorInterfaceSettingsTests {
 
         #expect(decoded.videoExportFormat == .mp4)
         #expect(decoded.subtitleSaveFormat == .speakerColorTags)
+    }
+
+    @Test func customThemeDefaultsToObsidianGoldAndRoundTripsAllLeaves() throws {
+        let defaults = EditorInterfaceSettings()
+        #expect(defaults.accentTheme == .blue)
+        #expect(defaults.customTheme == nil)
+
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        var colors = seed.colors
+        colors[EditorThemeColorID.timelineWaveform + ".onDark"] = "#123456"
+        let custom = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: colors
+        )
+        let customized = defaults.updatingCustomTheme(custom)
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: JSONEncoder().encode(customized)
+        )
+
+        #expect(decoded.accentTheme == .custom)
+        #expect(decoded.customTheme == custom)
+        #expect(decoded.paletteIdentity == customized.paletteIdentity)
+        #expect(decoded.paletteIdentity != EditorAccentTheme.blue.rawValue)
+    }
+
+    @Test func selectingABuiltInThemeKeepsTheSavedCustomPalette() throws {
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        let customized = EditorInterfaceSettings().updatingCustomTheme(custom)
+        let builtIn = customized.updatingAccentTheme(.green)
+
+        #expect(builtIn.accentTheme == .green)
+        #expect(builtIn.customTheme == custom)
+        #expect(builtIn.updatingAccentTheme(.custom).customTheme == custom)
+    }
+
+    @Test func malformedCustomPayloadFallsBackOnlyTheThemeField() throws {
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        let settings = EditorInterfaceSettings(
+            textSizeStep: 3,
+            customTheme: custom
+        ).updatingAccentTheme(.custom)
+        var object = try #require(
+            JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(settings)
+            ) as? [String: Any]
+        )
+        var customObject = try #require(object["customTheme"] as? [String: Any])
+        var colors = try #require(customObject["colors"] as? [String: String])
+        colors[EditorThemeColorID.accentSignature + ".onDark"] = "#12"
+        customObject["colors"] = colors
+        object["customTheme"] = customObject
+
+        let decoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        #expect(decoded.accentTheme == .blue)
+        #expect(decoded.customTheme == nil)
+        #expect(decoded.textSizeStep == 3)
     }
 
     // MARK: - B2 subtitle time-display settings

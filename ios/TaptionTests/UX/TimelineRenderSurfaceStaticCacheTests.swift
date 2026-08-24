@@ -530,8 +530,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
             boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
             longPressSelectedSegmentIDs: Set<UUID> = [],
             showsBoundaryArrows: Bool = true,
-            allowsTimelineEditing: Bool = true,
-            zoomPercent: Int = 100
+            allowsTimelineEditing: Bool = true
         ) -> SubtitleSegmentTrackCanvasLayer {
             SubtitleSegmentTrackCanvasLayer(
                 renderBlocks: [block],
@@ -545,8 +544,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 mergePreviewCandidateSegmentIDs: [],
                 usesWhiteMode: false,
                 showsBoundaryArrows: showsBoundaryArrows,
-                allowsTimelineEditing: allowsTimelineEditing,
-                zoomPercent: zoomPercent
+                allowsTimelineEditing: allowsTimelineEditing
             )
         }
         let baseSurfaces = [surface(id: "0:a", cacheKey: "a")]
@@ -557,10 +555,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
         // Equal static render signature but different surfaces must differ.
         #expect(base.staticRenderSignature == layer(surfaces: [surface(id: "0:b", cacheKey: "b")]).staticRenderSignature)
         #expect(base != layer(surfaces: [surface(id: "0:b", cacheKey: "b")]))
-        // Stroke-state ID sets and both aggregated-fill gates are draw inputs too.
+        // Stroke-state ID sets and draw gates are draw inputs too.
         #expect(base != layer(surfaces: baseSurfaces, overlappingSubtitleIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, boundaryDragAdjustedSegmentIDs: [segment.id]))
-        #expect(base != layer(surfaces: baseSurfaces, zoomPercent: 25))
         #expect(base != layer(surfaces: baseSurfaces, longPressSelectedSegmentIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, showsBoundaryArrows: false))
         #expect(base != layer(surfaces: baseSurfaces, allowsTimelineEditing: false))
@@ -1224,8 +1221,6 @@ struct TimelineRenderSurfaceStaticCacheTests {
             longPressSelectedSegmentIDs: [],
             mergePreviewCandidateSegmentIDs: [],
             usesWhiteMode: false,
-            showsBoundaryArrows: false,
-            allowsTimelineEditing: false,
             palette: EditorChromePalette(isWhiteModeEnabled: false, accentTheme: .blue),
             displayScale: 2
         )

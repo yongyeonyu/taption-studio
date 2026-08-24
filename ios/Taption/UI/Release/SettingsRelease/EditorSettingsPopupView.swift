@@ -70,6 +70,8 @@ struct EditorSettingsPopupView: View {
     // 자동 자막 menu's 화자 인식 tab, so Settings no longer routes it.
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
+    var onPreviewTheme: (EditorInterfaceSettings) -> Void = { _ in }
+    var onCommitTheme: (EditorInterfaceSettings) -> Void = { _ in }
     var onFactoryReset: () -> Void = {}
     /// Call-time read of the model's settings (stale-prop immunity for
     /// save/dismiss). nil falls back to the view prop.
@@ -80,8 +82,7 @@ struct EditorSettingsPopupView: View {
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () -> Void
-    /// Offline 문제 신고 share sheet. The rect is the tapped button's frame in
-    /// global coordinates, which iPad needs to anchor the popover.
+    /// Opens Mail only after this view's non-persisted consent gate succeeds.
     var onShareBugReport: (CGRect) -> Void = { _ in }
     let onOpenSubtitleLearning: () -> Void
     let onDismiss: () -> Void
@@ -96,6 +97,11 @@ struct EditorSettingsPopupView: View {
     // only the slider's immediate SwiftUI presentation value.
     @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
     @State var bugReportShareAnchor: CGRect = .zero
+    @State var bugReportConsentSession = BugReportConsentSession()
+    @State var customThemeDraft: EditorThemeCustomPalette?
+    @State var customThemeHexDrafts: [String: String] = [:]
+    @State var customThemeEditorSnapshot: EditorInterfaceSettings?
+    @State var isCustomThemeEditorPresented = false
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
@@ -264,6 +270,14 @@ struct EditorSettingsPopupView: View {
                     .taptionMainScreenPopupChrome(palette: chromeStyle)
                 }
                 .zIndex(100)
+            }
+            if bugReportConsentSession.isPresented {
+                bugReportConsentOverlay
+                    .zIndex(110)
+            }
+            if isCustomThemeEditorPresented {
+                customThemeEditorOverlay
+                    .zIndex(105)
             }
             }
         }

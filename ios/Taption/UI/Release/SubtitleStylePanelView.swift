@@ -21,6 +21,16 @@ struct SpeakerAvatarReferenceTemplateDocument: FileDocument {
     }
 }
 
+enum SubtitleStyleFileImportRoute: Equatable {
+    case avatar
+    case customFont
+}
+
+enum SubtitleStyleFontSelectionTarget: Equatable {
+    case main
+    case speakerPrefix(Int)
+}
+
 struct SubtitleStylePopupView: View {
     let settings: SubtitleStyleSettings
     let isPremiumActive: Bool
@@ -59,7 +69,6 @@ struct SubtitleStylePopupView: View {
     @State var previewAnimationStartDate = Date()
     @State var pendingAvatarImportSpeakerIndex: Int?
     @State var isAvatarImportSourceChooserPresented = false
-    @State var isAvatarImporterPresented = false
     @State var isAvatarPhotoPickerPresented = false
     @State var selectedAvatarPhotoItems: [PhotosPickerItem] = []
     @State var avatarImportMessage: String?
@@ -71,7 +80,9 @@ struct SubtitleStylePopupView: View {
     )
     @State var isAvatarReferenceTemplateExporterPresented = false
     @State var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
-    @State var isCustomFontImporterPresented = false
+    @State var activeFileImportRoute: SubtitleStyleFileImportRoute?
+    @State var isFileImporterPresented = false
+    @State var activeFontSelectionTarget: SubtitleStyleFontSelectionTarget?
     @State var customFontImportMessage: String?
     @State var isSaveConfirmationPresented = false
     @State var presetLibrary = SubtitleStylePresetLibrary.empty
@@ -311,6 +322,12 @@ struct SubtitleStylePopupView: View {
                     .offset(y: -placement.sanitizedKeyboardHeight / 2)
             }
 
+            if let activeFontSelectionTarget {
+                fontSelectionOverlay(target: activeFontSelectionTarget)
+                    .zIndex(95)
+                    .offset(y: -placement.sanitizedKeyboardHeight / 2)
+            }
+
             if isSaveConfirmationPresented {
                 ZStack {
                     editorInterfaceSettings.palette.overlayScrim
@@ -398,7 +415,7 @@ struct SubtitleStylePopupView: View {
                 isAvatarPhotoPickerPresented = true
             }
             Button(uiText(AppUIStrings.speakerAvatarImportFromFilesTitle)) {
-                isAvatarImporterPresented = true
+                presentFileImporter(.avatar)
             }
             Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
                 pendingAvatarImportSpeakerIndex = nil
@@ -415,16 +432,10 @@ struct SubtitleStylePopupView: View {
             handleAvatarPhotoSelection(items)
         }
         .fileImporter(
-            isPresented: $isAvatarImporterPresented,
-            allowedContentTypes: [.png],
-            allowsMultipleSelection: true,
-            onCompletion: handleAvatarImportResult
-        )
-        .fileImporter(
-            isPresented: $isCustomFontImporterPresented,
-            allowedContentTypes: customFontImportContentTypes,
-            allowsMultipleSelection: false,
-            onCompletion: handleCustomFontImportResult
+            isPresented: $isFileImporterPresented,
+            allowedContentTypes: activeFileImportContentTypes,
+            allowsMultipleSelection: activeFileImportRoute == .avatar,
+            onCompletion: handleFileImportResult
         )
         .fileExporter(
             isPresented: $isAvatarReferenceTemplateExporterPresented,

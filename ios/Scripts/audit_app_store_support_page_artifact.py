@@ -12,6 +12,14 @@ from pathlib import Path
 import sys
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from write_app_store_support_page_artifact import (  # noqa: E402
+    PRIVACY_TOPIC_ID,
+    load_privacy_topic,
+    privacy_mentions_user_initiated_share,
+    unresolved_privacy_fields,
+)
+
 
 DEFAULT_PAGE_PATH = Path("ios/Reports/ValidationEvidence/taption_help_support_page_candidate.html")
 
@@ -21,7 +29,6 @@ REQUIRED_TOKENS = [
     "Support",
     "Auto Caption",
     "Privacy",
-    "Data Not Collected",
     "paid upfront",
     "iPad",
     "iPhone",
@@ -119,13 +126,31 @@ def read_text(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def audit(page_path: Path) -> dict[str, Any]:
+def audit(page_path: Path, repo_root: Path = Path(".")) -> dict[str, Any]:
     source = read_text(page_path)
     parser = TextExtractor()
     parser.feed(source)
     rendered_text = parser.text
     missing_tokens = sorted(token for token in REQUIRED_TOKENS if token not in rendered_text)
     forbidden_hits = sorted(token for token in FORBIDDEN_TOKENS if token in rendered_text)
+    canonical_topic: dict[str, Any] | None = None
+    canonical_error = ""
+    try:
+        canonical_topic = load_privacy_topic(repo_root)
+    except ValueError as error:
+        canonical_error = str(error)
+
+    unresolved_fields = unresolved_privacy_fields(canonical_topic) if canonical_topic else []
+    canonical_privacy_copy_present = bool(canonical_topic) and all(
+        " ".join(entry["eng"].split()) in " ".join(rendered_text.split())
+        for entry in [
+            {"eng": canonical_topic["summary"]},
+            *canonical_topic["slides"],
+        ]
+    )
+    user_initiated_share = bool(canonical_topic and privacy_mentions_user_initiated_share(canonical_topic))
+    data_not_collected_claim = "Data Not Collected" in rendered_text
+    data_not_collected_safe = not (user_initiated_share and data_not_collected_claim)
     source_bytes = source.encode("utf-8")
     gates = {
         "page_exists": bool(source),
@@ -136,6 +161,10 @@ def audit(page_path: Path) -> dict[str, Any]:
         "no_remote_dependencies": not parser.remote_refs,
         "required_tokens_present": not missing_tokens,
         "forbidden_tokens_absent": not forbidden_hits,
+        "canonical_privacy_topic_present": canonical_topic is not None,
+        "canonical_privacy_has_no_unresolved_legal_placeholders": not unresolved_fields,
+        "privacy_section_matches_canonical": canonical_privacy_copy_present,
+        "data_not_collected_claim_is_not_auto_asserted": data_not_collected_safe,
         "body_long_enough": len(rendered_text) >= 800,
     }
     findings: list[dict[str, Any]] = []
@@ -143,6 +172,23 @@ def audit(page_path: Path) -> dict[str, Any]:
         findings.append({"gate": "required_tokens_present", "missing_tokens": missing_tokens})
     if forbidden_hits:
         findings.append({"gate": "forbidden_tokens_absent", "forbidden_hits": forbidden_hits})
+    if canonical_error:
+        findings.append({"gate": "canonical_privacy_topic_present", "error": canonical_error})
+    if unresolved_fields:
+        findings.append({
+            "gate": "canonical_privacy_has_no_unresolved_legal_placeholders",
+            "unresolved_fields": unresolved_fields,
+        })
+    if canonical_topic is not None and not canonical_privacy_copy_present:
+        findings.append({
+            "gate": "privacy_section_matches_canonical",
+            "expected": "canonical Help privacy summary and English slides",
+        })
+    if not data_not_collected_safe:
+        findings.append({
+            "gate": "data_not_collected_claim_is_not_auto_asserted",
+            "reason": "canonical privacy topic documents user-initiated external sharing",
+        })
     for name, passed in gates.items():
         if not passed and name not in {"required_tokens_present", "forbidden_tokens_absent"}:
             findings.append({"gate": name, "expected": True, "actual": passed})
@@ -164,6 +210,10 @@ def audit(page_path: Path) -> dict[str, Any]:
             "remote_refs": sorted(set(parser.remote_refs)),
             "missing_tokens": missing_tokens,
             "forbidden_hits": forbidden_hits,
+            "canonical_privacy_topic_id": PRIVACY_TOPIC_ID if canonical_topic else "",
+            "canonical_privacy_unresolved_fields": unresolved_fields,
+            "canonical_privacy_mentions_user_initiated_share": user_initiated_share,
+            "data_not_collected_claim_present": data_not_collected_claim,
         },
         "notes": [
             "This proves the local self-contained support-page artifact only; public URL hosting and App Store Connect entry remain account-side work.",
@@ -185,7 +235,8 @@ def main() -> int:
     page_path = Path(args.page)
     if not page_path.is_absolute():
         page_path = Path(args.repo_root) / page_path
-    result = audit(page_path)
+    repo_root = Path(args.repo_root)
+    result = audit(page_path, repo_root=repo_root)
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.require_pass and not result["support_page_candidate_ready"]:
         return 5

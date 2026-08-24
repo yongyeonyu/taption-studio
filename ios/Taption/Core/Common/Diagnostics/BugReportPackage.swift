@@ -17,6 +17,32 @@ struct BugReportEnvironment: Equatable, Sendable {
     let packageFilename: String
 }
 
+struct BugReportConsentSession: Equatable, Sendable {
+    private(set) var isPresented = false
+    private(set) var isGranted = false
+
+    mutating func open() {
+        isPresented = true
+        isGranted = false
+    }
+
+    mutating func toggleAgreement() {
+        guard isPresented else { return }
+        isGranted.toggle()
+    }
+
+    mutating func cancel() {
+        isPresented = false
+        isGranted = false
+    }
+
+    mutating func consumeSubmission() -> Bool {
+        guard isPresented, isGranted else { return false }
+        cancel()
+        return true
+    }
+}
+
 /// Builds the short human-readable header that travels with the `.txt.gz` in
 /// Mail / Messages / AirDrop. Pure so the exact contract is unit-testable.
 enum BugReportHeaderBuilder {

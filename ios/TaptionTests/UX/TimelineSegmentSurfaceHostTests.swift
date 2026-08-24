@@ -1849,6 +1849,122 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    /// Voice and timing previews use a materialization fingerprint that is not
+    /// comparable with the model's canonical subtitle revision. A committed
+    /// packet must still apply synchronously, while a stale pre-commit SwiftUI
+    /// preview and an older packet remain rejected.
+    @Test func committedPacketUsesCanonicalRevisionDomainDuringTransientPreview() {
+        let segmentID = UUID()
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 7_000_023,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Transient"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 7_000_023,
+            canonicalSubtitleRevision: 7,
+            isTransientSubtitlePresentation: true
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let committedSnapshot = TimelineSnapshot(
+            documentVersion: 8,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "Committed"
+                )
+            ],
+            clips: []
+        )
+
+        let committedSummary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 8,
+                mutationID: "subtitle-r8",
+                mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: committedSnapshot
+            )
+        )
+
+        #expect(committedSummary.allMountedConsumersApplied)
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 8)
+        #expect(host.lastCanonicalSubtitleRevisionForTesting == 8)
+        #expect(host.lastSnapshotForTesting == committedSnapshot)
+
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 7_000_023,
+            canonicalSubtitleRevision: 7,
+            isTransientSubtitlePresentation: true
+        )
+        #expect(host.lastSnapshotForTesting == committedSnapshot)
+
+        let currentTransientSnapshot = TimelineSnapshot(
+            documentVersion: 8_000_026,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 720,
+                    isGap: false,
+                    text: "Current transient"
+                )
+            ],
+            clips: []
+        )
+        host.applyFrame(
+            snapshot: currentTransientSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 8_000_026,
+            canonicalSubtitleRevision: 8,
+            isTransientSubtitlePresentation: true
+        )
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 8_000_026)
+        #expect(host.lastCanonicalSubtitleRevisionForTesting == 8)
+        #expect(host.lastSnapshotForTesting == currentTransientSnapshot)
+
+        let staleSummary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 7,
+                mutationID: "subtitle-r7",
+                mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: initialSnapshot
+            )
+        )
+        #expect(!staleSummary.allMountedConsumersApplied)
+        #expect(host.lastSnapshotForTesting == currentTransientSnapshot)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     @Test func boundedCommittedReplacementKeepsSurfaceColumnsExact() {
         let ids = (0..<5).map { _ in UUID() }
         let initialSegments = ids.enumerated().map { offset, id in

@@ -908,13 +908,19 @@ final class ContentViewModel: ObservableObject {
     @Published var unsavedSubtitleChanges: SubtitleUnsavedChangeSet
     @Published var canUndoSubtitleEdit = false
     @Published var canRedoSubtitleEdit = false
+    @Published var subtitleUndoCount = 0
+    @Published var subtitleRedoCount = 0
     @Published var subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
     /// Owner directive: closing the video or the subtitles must be undoable.
     /// Owner (round 2): **one snapshot per kind**, so closing the video and
     /// then the subtitles takes two undos to unwind. Newest-first, so undo
     /// consumes them LIFO. At most one entry per `Kind`, hence at most two;
     /// see `EditorCloseRestorePoint` for the ownership and memory contract.
-    @Published var closedEditorRestorePoints: [EditorCloseRestorePoint] = []
+    @Published var closedEditorRestorePoints: [EditorCloseRestorePoint] = [] {
+        didSet {
+            refreshSubtitleEditHistoryAvailability()
+        }
+    }
     /// Last status-log bucket published per long-running operation, so a
     /// 25-second extraction reports about ten times instead of a hundred. Plain
     /// vars — throttle bookkeeping, never render state.
@@ -962,6 +968,7 @@ final class ContentViewModel: ObservableObject {
             // Mirror for static tint contexts (clip strip / scissors) that
             // cannot read the SwiftUI environment.
             EditorAccentThemeRuntime.currentTheme = editorInterfaceSettings.accentTheme
+            EditorAccentThemeRuntime.currentCustomPalette = editorInterfaceSettings.customTheme
             // Owner 10-step items 7+8: one row per real theme / white-mode
             // change naming the pencil inks the rules resolved for it. Deduped
             // inside the writer, so the other ~40 settings that publish here
@@ -1289,7 +1296,11 @@ final class ContentViewModel: ObservableObject {
     // Bound the undo/redo stacks so a long editing session can't grow the history
     // (and each autosave serialization of it) without limit. reset() preserves the
     // limit, and this is the only construction site, so the bound always applies.
-    var subtitleEditHistory = SubtitleEditHistory(limit: 100)
+    var subtitleEditHistory = SubtitleEditHistory(limit: 100) {
+        didSet {
+            refreshSubtitleEditHistoryAvailability()
+        }
+    }
     /// Captures the first value of a menu slider gesture while its preview is
     /// published continuously. The release callback converts the whole input
     /// sequence into one canvas history entry.
@@ -1785,6 +1796,7 @@ final class ContentViewModel: ObservableObject {
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
         EditorAccentThemeRuntime.currentTheme = initialEditorInterfaceSettings.accentTheme
+        EditorAccentThemeRuntime.currentCustomPalette = initialEditorInterfaceSettings.customTheme
         // `didSet` does not run for the initializer's own assignment, so the
         // launch theme would otherwise never be reported.
         EditorThemeInkDiagnostics.shared.recordThemeApplied(

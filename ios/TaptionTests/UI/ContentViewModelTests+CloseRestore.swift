@@ -136,6 +136,8 @@ struct ContentViewModelCloseRestoreTests {
         #expect(model.whisperProgressiveProofTask == nil)
         #expect(model.canRestoreClosedEditorSession == true)
         #expect(model.canUndoSubtitleEdit == true)
+        #expect(model.subtitleUndoCount == 1)
+        #expect(model.subtitleRedoCount == 0)
         #expect(model.closedEditorRestorePoints.map(\.kind) == [.video])
         #expect(recorder.events.contains { event, fields in
             event == "editor_close_restore_point_armed"

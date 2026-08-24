@@ -1296,6 +1296,7 @@ struct SubtitleEditorPanelView: View {
             SubtitleEditorRowView(
                 segment: segment,
                 accentTheme: editorInterfaceSettings.accentTheme,
+                paletteIdentity: editorInterfaceSettings.paletteIdentity,
                 displayIndex: displayIndex,
                 textLayoutCache: rowTextLayoutCache,
                 textLayoutWidth: SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth(

@@ -162,7 +162,7 @@ extension EditorCanvasView {
         ) {
             return 0
         }
-        guard editorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane else {
+        guard effectiveEditorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane else {
             return 0
         }
         return prospectiveTopTransportLiftAdjustment(
@@ -194,7 +194,7 @@ extension EditorCanvasView {
         guard let subtitleSegmentsFrame else { return 0 }
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsFrame,
-            editorInterfaceSettings: editorInterfaceSettings
+            editorInterfaceSettings: effectiveEditorInterfaceSettings
         )
         return trackGeometry.trackpadHeight
             + TimelineTrackpadSurfaceLayout.transportLiftExtension(isPlaybackWidgetAtTop: true)
@@ -218,7 +218,7 @@ extension EditorCanvasView {
         )
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsFrame,
-            editorInterfaceSettings: editorInterfaceSettings
+            editorInterfaceSettings: effectiveEditorInterfaceSettings
         )
         guard let bridgeLayout = TimelinePlayheadBridgeLayout.resolve(
             waveformFrame: waveformFrame,

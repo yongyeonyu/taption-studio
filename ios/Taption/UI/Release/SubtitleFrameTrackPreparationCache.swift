@@ -63,7 +63,6 @@ struct SubtitleFrameTrackStaticRenderPreparationKey: Equatable {
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
-    var zoomPercent: Int = 100
 }
 
 struct SubtitleFrameTrackStaticRenderPreparationPayload {

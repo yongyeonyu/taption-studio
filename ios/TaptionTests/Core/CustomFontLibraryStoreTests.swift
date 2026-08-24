@@ -232,6 +232,27 @@ struct CustomFontLibraryStoreTests {
         #expect(importHandler.contains("registeredSnapshot(\n                    forceReload: true"))
     }
 
+    @Test func subtitleStyleUsesOneTypedImporterAndOneRealFontRowPopup() throws {
+        let popupSource = try sourceText("Taption/UI/Release/SubtitleStylePanelView.swift")
+        let textSource = try sourceText("Taption/UI/Release/SubtitleStylePanelView+Text.swift")
+        let prefixSource = try sourceText(
+            "Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift"
+        )
+
+        #expect(popupSource.components(separatedBy: ".fileImporter(").count == 2)
+        #expect(popupSource.contains("activeFileImportRoute"))
+        #expect(popupSource.contains("handleFileImportResult"))
+        #expect(!popupSource.contains("isCustomFontImporterPresented"))
+        #expect(!popupSource.contains("isAvatarImporterPresented"))
+        #expect(textSource.contains("LazyVStack"))
+        #expect(textSource.contains("fontNameText("))
+        #expect(textSource.contains("SubtitleStyleFontCatalog.presentationFontName("))
+        #expect(textSource.contains("family == \"System\""))
+        #expect(textSource.contains(".accessibilityValue(fontDisplayTitle(for: selectedFamily))"))
+        #expect(prefixSource.contains("target: .speakerPrefix(speakerIndex)"))
+        #expect(!textSource.contains("Menu {\n                        ForEach(SubtitleStyleFontCatalog"))
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

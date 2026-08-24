@@ -54,7 +54,8 @@ fileprivate struct EditorThemeSurfaceDesign {
 /// The first four raw values are retained for settings written by older builds.
 /// Every palette owns a complete functional family instead of a single tint:
 /// primary/secondary accents, timeline handles, waveform, warnings and surfaces.
-enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
+enum EditorAccentTheme: String, Codable, Sendable {
+    case custom
     case blue
     case orange
     case green
@@ -81,6 +82,16 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case pastelMonoLight = "pastel-mono-light"
     case pastelSkySplit = "pastel-sky-split"
 
+    /// Built-in catalog order only. The custom sentinel is rendered as its own
+    /// leading settings row and never participates in bundled-palette audits.
+    nonisolated static let allCases: [Self] = [
+        .blue, .orange, .green, .yellow, .violetNoir,
+        .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
+        .auroraContrast, .fluorescentSplit, .neonSplit, .monoContrast,
+        .cobaltSplit, .watercolorSplit, .amberShieldLight, .amberShieldDark,
+        .blueprintDark, .pastelMonoLight, .pastelSkySplit
+    ]
+
     // Theme-slot references are visual starting points, not persisted names.
     // Public labels stay neutral and color-based: Obsidian Gold, Ivory Gold,
     // Gold Split, Papaya, Emerald Green, Sky Blue, Silver Teal, Signal Red,
@@ -102,6 +113,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// the editor light while drawing the touch and direct-control islands dark.
     nonisolated var appearanceFamily: AppearanceFamily {
         switch self {
+        case .custom:
+            return AppearanceFamily(
+                rawValue: EditorAccentThemeRuntime.currentCustomPalette?.appearanceFamily ?? "dark"
+            ) ?? .dark
         case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark:
             return .dark
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
@@ -119,6 +134,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     nonisolated var splitArrangement: SplitArrangement? {
         switch self {
+        case .custom:
+            guard let rawValue = EditorAccentThemeRuntime.currentCustomPalette?.splitArrangement else {
+                return nil
+            }
+            return SplitArrangement(rawValue: rawValue)
         case .auroraContrast, .fluorescentSplit, .neonSplit, .pastelSkySplit:
             return .lightUpperDarkLower
         case .monoContrast, .cobaltSplit, .watercolorSplit:
@@ -141,11 +161,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    static let darkThemes = Self.allCases.filter { $0.appearanceFamily == .dark }
+    nonisolated static let builtInThemes = Self.allCases
 
-    static let lightThemes = Self.allCases.filter { $0.appearanceFamily == .light }
+    nonisolated static let darkThemes = builtInThemes.filter { $0.appearanceFamily == .dark }
 
-    static let splitThemes = Self.allCases.filter { $0.appearanceFamily == .split }
+    nonisolated static let lightThemes = builtInThemes.filter { $0.appearanceFamily == .light }
+
+    nonisolated static let splitThemes = builtInThemes.filter { $0.appearanceFamily == .split }
 
     /// Owner ("화이트 테마에서 화이트 색상을 퓨어 화이트 말고 웜 화이트로, 화이트
     /// 모드 별로 단계별 적용"): all six light-mode choices stay in their
@@ -182,7 +204,14 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Complete palette definition loaded from the one bundled JSON source.
     private var catalogDefinition: EditorThemePaletteDefinition {
-        EditorThemePaletteCatalog.bundled.theme(id: rawValue)
+        if self == .custom,
+           let custom = EditorAccentThemeRuntime.currentCustomPalette,
+           let definition = try? custom.resolvedDefinition() {
+            return definition
+        }
+        return EditorThemePaletteCatalog.bundled.theme(
+            id: self == .custom ? EditorAccentTheme.blue.rawValue : rawValue
+        )
     }
 
     /// Surface hierarchy tuned as one family. Every HEX value comes from the
@@ -199,9 +228,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         _ roleID: String,
         onLightSurface: Bool? = nil
     ) -> Color {
-        EditorThemePaletteCatalog.bundled.roleColor(
-            themeID: rawValue,
-            roleID: roleID,
+        guard let colorID = EditorThemePaletteCatalog.bundled.roleBindings[roleID] else {
+            preconditionFailure("Theme catalog is missing role \(roleID)")
+        }
+        return catalogDefinition.pairedColor(
+            colorID,
             onLightSurface: onLightSurface ?? resolvesUpperRolesOnLight
         )
     }
@@ -210,18 +241,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         _ colorID: String,
         onLightSurface: Bool? = nil
     ) -> Color {
-        EditorThemePaletteCatalog.bundled.itemColor(
-            themeID: rawValue,
-            colorID: colorID,
+        catalogDefinition.pairedColor(
+            colorID,
             onLightSurface: onLightSurface ?? resolvesUpperRolesOnLight
         )
     }
 
     private func stateColor(_ colorID: String) -> Color {
-        return EditorThemePaletteCatalog.bundled.stateColor(
-            themeID: rawValue,
-            id: colorID,
-            onLightSurface: resolvesUpperRolesOnLight
+        catalogDefinition.color(
+            "\(colorID).\(resolvesUpperRolesOnLight ? "onLight" : "onDark")"
         )
     }
 
@@ -422,21 +450,32 @@ nonisolated enum LowBlueChromeContract {
 /// apply; reads are benign (word-sized enum) UI tinting.
 nonisolated enum EditorAccentThemeRuntime {
     nonisolated(unsafe) static var currentTheme: EditorAccentTheme = .blue
+    nonisolated(unsafe) static var currentCustomPalette: EditorThemeCustomPalette?
 }
 
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
     private let themeCatalog: EditorThemePaletteCatalog
+    private let resolvedThemeID: String
 
     init(
         isWhiteModeEnabled: Bool,
         accentTheme: EditorAccentTheme = .blue,
+        customTheme: EditorThemeCustomPalette? = nil,
         themeCatalog: EditorThemePaletteCatalog = .bundled
     ) {
         self.isWhiteModeEnabled = isWhiteModeEnabled
         self.accentTheme = accentTheme
-        self.themeCatalog = themeCatalog
+        if accentTheme == .custom,
+           let customTheme,
+           let customCatalog = try? themeCatalog.addingCustomPalette(customTheme) {
+            self.themeCatalog = customCatalog
+            self.resolvedThemeID = EditorThemeCustomPalette.defaultResolvedThemeID
+        } else {
+            self.themeCatalog = themeCatalog
+            self.resolvedThemeID = accentTheme == .custom ? EditorAccentTheme.blue.rawValue : accentTheme.rawValue
+        }
     }
 
     /// Palette resolved from `EditorAccentThemeRuntime` for the few contexts
@@ -448,7 +487,8 @@ struct EditorChromePalette {
         let theme = EditorAccentThemeRuntime.currentTheme
         return EditorChromePalette(
             isWhiteModeEnabled: theme.prefersLightAppearance,
-            accentTheme: theme
+            accentTheme: theme,
+            customTheme: EditorAccentThemeRuntime.currentCustomPalette
         )
     }
 
@@ -457,7 +497,7 @@ struct EditorChromePalette {
     }
 
     private var themeDefinition: EditorThemePaletteDefinition {
-        themeCatalog.theme(id: accentTheme.rawValue)
+        themeCatalog.theme(id: resolvedThemeID)
     }
 
     private func itemColor(
@@ -465,7 +505,7 @@ struct EditorChromePalette {
         onLightSurface: Bool
     ) -> Color {
         themeCatalog.itemColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             colorID: colorID,
             onLightSurface: onLightSurface
         )
@@ -476,7 +516,7 @@ struct EditorChromePalette {
         onLightSurface: Bool
     ) -> Color {
         themeCatalog.roleColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             roleID: roleID,
             onLightSurface: onLightSurface
         )
@@ -487,7 +527,7 @@ struct EditorChromePalette {
         onLightSurface: Bool
     ) -> Color {
         themeCatalog.stateColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             id: colorID,
             onLightSurface: onLightSurface
         )
@@ -517,7 +557,7 @@ struct EditorChromePalette {
     /// darker light gray. Solid themes retain their recessed surface.
     var globalCanvasBackground: Color {
         themeCatalog.globalCanvasColor(
-            themeID: accentTheme.rawValue
+            themeID: resolvedThemeID
         )
     }
 
@@ -591,7 +631,7 @@ struct EditorChromePalette {
 
     var globalCanvasSubtitleAccent: Color {
         themeCatalog.itemColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             colorID: EditorThemeColorID.globalCanvasSubtitleSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
@@ -599,7 +639,7 @@ struct EditorChromePalette {
 
     var globalCanvasClipAccent: Color {
         themeCatalog.itemColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             colorID: EditorThemeColorID.globalCanvasClipSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
@@ -607,7 +647,7 @@ struct EditorChromePalette {
 
     var globalCanvasSilenceAccent: Color {
         themeCatalog.itemColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             colorID: EditorThemeColorID.globalCanvasSilenceSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
@@ -615,7 +655,7 @@ struct EditorChromePalette {
 
     var globalCanvasUsesLightAppearance: Bool {
         themeCatalog.globalCanvasUsesLightSurface(
-            themeID: accentTheme.rawValue
+            themeID: resolvedThemeID
         )
     }
 
@@ -803,7 +843,7 @@ struct EditorChromePalette {
             themeMode = .fast
         }
         return themeCatalog.transportModeColor(
-            themeID: accentTheme.rawValue,
+            themeID: resolvedThemeID,
             mode: themeMode,
             onLightSurface: usesLightControlAppearance
         ).swiftUIColor
@@ -1211,15 +1251,6 @@ struct EditorChromePalette {
 
     var inactiveSegmentFill: Color {
         isWhiteModeEnabled ? surfaceRecessed : toolbarBackground
-    }
-
-    /// High-contrast subtitle fill used at low zoom (whole timeline visible) where
-    /// per-block strokes and boundary arrows are suppressed. The normal dark-mode
-    /// inactive fill (~1.5% white) is invisible there, so subtitle regions get an
-    /// opaque-enough bar to read as aggregated blocks against the dim gaps.
-    /// On-device tuning value. White mode already uses a visible opaque fill.
-    var lowZoomAggregatedSubtitleFill: Color {
-        isWhiteModeEnabled ? surfaceRecessed : border.opacity(0.36)
     }
 
     /// The inactive subtitle-segment fill is almost the background, so this
@@ -1862,10 +1893,6 @@ nonisolated enum EditorPencilInkPolicy {
             RoleColor(role: "rowBaseText", color: palette.rowBaseText),
             RoleColor(role: "gapStroke", color: palette.gapStroke),
             RoleColor(role: "inactiveSegmentFill", color: palette.inactiveSegmentFill),
-            RoleColor(
-                role: "lowZoomAggregatedSubtitleFill",
-                color: palette.lowZoomAggregatedSubtitleFill
-            ),
             RoleColor(role: "inactiveSegmentStroke", color: palette.inactiveSegmentStroke),
             RoleColor(role: "subtleControlFill", color: palette.subtleControlFill),
             RoleColor(role: "subtleControlStroke", color: palette.subtleControlStroke),

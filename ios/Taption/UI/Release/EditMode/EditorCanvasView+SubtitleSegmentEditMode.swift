@@ -153,7 +153,7 @@ extension EditorCanvasView {
         let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
             for: panelHeight,
             trackHeightOverride: segmentBlockHeight + 6,
-            isPlaybackWidgetAtTop: editorInterfaceSettings.playbackWidgetPosition
+            isPlaybackWidgetAtTop: effectiveEditorInterfaceSettings.playbackWidgetPosition
                 .usesTopPlaybackLane
         )
         guard isLandscape,

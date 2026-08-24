@@ -29,7 +29,7 @@ struct HelpContentTests {
             "5. Speech Recognition and Auto Caption Analysis",
             "6. Style and Export",
             "Privacy Policy",
-            "Open Source Licenses"
+            "Open Source Notices"
         ]
 
         #expect(mainScreenTopics.map(\.title) == expectedTopics)
@@ -417,16 +417,33 @@ struct HelpContentTests {
         )
     }
 
-    @Test func helpPrivacyPolicyMentionsDataAndCollect() async throws {
-        let text = topicText("help-privacy-policy")
-        #expect(text.contains("privacy") || text.contains("permissions"))
-        #expect(text.contains("data") || text.contains("device") || text.contains("purchases"))
-        #expect(text.contains("local machine-learning resource files"))
-        #expect(text.contains("not executable code"))
-        #expect(text.contains("auto caption menu"))
+    @Test func helpPrivacyPolicyContainsCanonicalOwnerAndRetentionFields() async throws {
+        let english = try #require(
+            HelpContent.topics.first(where: { $0.id == "help-privacy-policy" })
+        )
+        let korean = try #require(
+            HelpLanguage.korean
+                .immediateLocalizedTopics(from: HelpContent.topics)
+                .first(where: { $0.id == "help-privacy-policy" })
+        )
+        let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
+        let koreanText = "\(korean.summary) \(korean.slides.map(\.description).joined(separator: " "))"
+
+        #expect(english.slides.count == 10)
+        #expect(englishText.contains("yongyeon yu"))
+        #expect(englishText.contains("builday365@gmail.com"))
+        #expect(englishText.contains("previous 24 hours"))
+        #expect(englishText.contains("mail composer closes"))
+        #expect(englishText.contains("eh9k4m2q7v"))
+        #expect(englishText.contains("pending legal owner confirmation"))
+        #expect(korean.slides.count == english.slides.count)
+        #expect(koreanText.contains("Yongyeon Yu"))
+        #expect(koreanText.contains("builday365@gmail.com"))
+        #expect(koreanText.contains("이전 24시간"))
+        #expect(koreanText.contains("Mail 작성 화면이 닫히면"))
     }
 
-    @Test func helpOpenSourceLicensesNamesPermissiveCodecStackAndExcludesLegacyRuntime() async throws {
+    @Test func helpOpenSourceNoticeBrowserIsScopedAndCanonical() async throws {
         let text = topicText("help-open-source-licenses")
         let englishTopic = HelpLanguage.english
             .immediateLocalizedTopics(from: HelpContent.topics)
@@ -437,32 +454,45 @@ struct HelpContentTests {
             .joined(separator: " ")
             .lowercased() ?? ""
 
-        #expect(englishTopic?.slides.count == 8)
-        #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스"))
-        #expect(text.contains("libfvad") || text.contains("bsd"))
-        #expect(text.contains("dav1d"))
-        #expect(text.contains("libwebm"))
-        #expect(text.contains("libvpx"))
-        #expect(text.contains("opus"))
-        #expect(englishText.contains("does not bundle vlc"))
-        #expect(englishText.contains("ffmpeg"))
-        #expect(englishText.contains("whisperkit"))
-        #expect(englishText.contains("argmax oss 1.0.0"))
-        #expect(englishText.contains("openai whisper"))
-        // Owner accepted CC-BY-4.0 on 2026-08-05 and the FluidAudio runtime is
-        // now linked, so the old "links no third-party diarization library"
-        // claim would be false advertising. The notice must instead name the
-        // SDK, both licences and the download-on-choice condition.
-        #expect(englishText.contains("first-party code"))
-        #expect(englishText.contains("fluidaudio 0.15.5"))
-        #expect(englishText.contains("apache license 2.0"))
-        #expect(englishText.contains("cc by 4.0"))
-        #expect(englishText.contains("pyannote"))
-        #expect(englishText.contains("wespeaker"))
-        #expect(englishText.contains("only when you choose that engine"))
-        #expect(!englishText.contains("no third-party diarization library"))
-        #expect(englishText.contains("taption-third-party-notice-index.txt"))
+        #expect(englishTopic?.slides.count == 1)
+        #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스") || text.contains("고지"))
+        #expect(englishText.contains("commercially compatible"))
+        #expect(englishText.contains("eh9k4m2q7v"))
+        #expect(HelpNoticeCatalog.definitions.count == 10)
+        #expect(Set(HelpNoticeCatalog.definitions.map(\.id)).count == HelpNoticeCatalog.definitions.count)
+        #expect(
+            Set(HelpNoticeCatalog.requiredFileNames).count
+                == HelpNoticeCatalog.requiredFileNames.count
+        )
+        #expect(
+            HelpNoticeCatalog.requiredFileNames.allSatisfy {
+                !$0.localizedCaseInsensitiveContains("vlc")
+                    && !$0.localizedCaseInsensitiveContains("ffmpeg")
+            }
+        )
         #expect(!text.contains("swiftvlc"))
+    }
+
+    @Test func everyBundledThirdPartyNoticeIsReachableFromOneCatalogTab() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let noticesDirectory = repositoryRoot
+            .appendingPathComponent("Taption/Resources/ThirdPartyNotices")
+        let bundledFileNames = try FileManager.default
+            .contentsOfDirectory(atPath: noticesDirectory.path)
+            .filter { $0 != "Taption-Third-Party-Notice-Index.txt" }
+
+        #expect(Set(bundledFileNames) == Set(HelpNoticeCatalog.requiredFileNames))
+        for fileName in bundledFileNames {
+            let text = try String(
+                contentsOf: noticesDirectory.appendingPathComponent(fileName),
+                encoding: .utf8
+            )
+            #expect(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     private func topicText(_ id: String) -> String {

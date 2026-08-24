@@ -385,7 +385,16 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:
-                callbacks.onEditSelectedNLEClipTransition
+                callbacks.onEditSelectedNLEClipTransition,
+            canUndo: context.canUndoSubtitleEdit,
+            undoCount: context.subtitleUndoCount,
+            onUndo: {
+                _ = callbacks.onTrackpadHistoryAction(.undo)
+            },
+            canRedo: context.canRedoSubtitleEdit,
+            onRedo: {
+                _ = callbacks.onTrackpadHistoryAction(.redo)
+            }
         )
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)

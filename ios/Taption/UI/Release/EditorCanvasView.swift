@@ -71,7 +71,13 @@ struct EditorCanvasView: View {
     /// a whole-document `FrameClockSegmentIndex`. Defaulted so preview/test
     /// construction sites stay unchanged; `nil` falls back to the full build.
     var timelineSubtitleFrameIndex: FrameClockSegmentIndex? = nil
+    /// Materialization identity for canonical or transient subtitle rows.
     let subtitleSourceRevision: Int
+    /// Monotonic document revision used by synchronous committed packets.
+    let canonicalSubtitleSourceRevision: Int
+    /// True while the materialized rows include an uncommitted timing or
+    /// Voice transcript preview for the canonical document revision above.
+    let hasTransientSubtitlePresentation: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
@@ -181,8 +187,10 @@ struct EditorCanvasView: View {
     let onEditingModeChanged: (Bool) -> Void
     let editorCanvasActions: EditorCanvasActions
     let canUndoSubtitleEdit: Bool
+    let subtitleUndoCount: Int
     let onUndoSubtitleEdit: () -> Bool
     let canRedoSubtitleEdit: Bool
+    let subtitleRedoCount: Int
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
     /// Original-resolution source used only by the fullscreen player. The
@@ -216,6 +224,7 @@ struct EditorCanvasView: View {
     var nleClipTransitionProjectionKey: NLEClipTransitionProjectionKey? = nil
     var clipReorderModePresentation: ClipReorderModePresentation = .idle
     var onBeginNLEClipReorderMode: (String?) -> Void = { _ in }
+    var onWillPresentPopup: () -> Void = {}
     var onEditNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onDeleteNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
@@ -240,6 +249,11 @@ struct EditorCanvasView: View {
     let internalBuildConfiguration: InternalBuildConfiguration?
     let showsSTT2CandidateControls: Bool
     let editorInterfaceSettings: EditorInterfaceSettings
+    var effectiveEditorInterfaceSettings: EditorInterfaceSettings {
+        editorInterfaceSettings.applyingClipReorderPlaybackWidgetOverride(
+            isClipReorderModeActive: clipReorderModePresentation.isActive
+        )
+    }
     let isVideoLoaded: Bool
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
@@ -339,6 +353,8 @@ struct EditorCanvasView: View {
     let onLoadSubtitleStyleUserSettings: () -> SubtitleStyleSettings
     let onSaveSubtitleStyleUserSettings: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
+    var onPreviewEditorInterfaceSettings: (EditorInterfaceSettings) -> Void = { _ in }
+    var onCommitPreviewedEditorInterfaceSettings: (EditorInterfaceSettings) -> Void = { _ in }
     let onFactoryResetEditorSettings: () -> Void
     /// Call-time read of the model's settings — stale-snapshot immunity for
     /// write paths that must rebase on the latest value (popup save/dismiss).
@@ -835,7 +851,7 @@ struct EditorCanvasView: View {
         )
         #endif
         let editorContent = GeometryReader { proxy in
-            let chromeStyle = editorInterfaceSettings.palette
+            let chromeStyle = effectiveEditorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
             let baseLayoutMode = EditorWidgetLayoutBuilder.mode(for: proxy.size, keyboardFocus: .none)
             let usesPhonePortraitTopCompaction = baseLayoutMode == .phonePortrait
@@ -1229,8 +1245,8 @@ struct EditorCanvasView: View {
                     }
             }
         }
-        .background(editorInterfaceSettings.palette.appBackground)
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .background(effectiveEditorInterfaceSettings.palette.appBackground)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
         .overlay(alignment: .topLeading) {
             if TimelineRulerCutBoundaryPinAccessibilityPolicy.isExposed {
                 let frames = timelineCutBoundaryCandidates.candidates.map(\.frame).sorted()

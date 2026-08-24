@@ -15,11 +15,34 @@ extension ContentViewModel {
     /// `subtitleEditHistory.canUndo` so a restore point cannot be hidden by an
     /// unrelated availability refresh.
     var isSubtitleUndoAvailable: Bool {
-        subtitleEditHistory.canUndo || !closedEditorRestorePoints.isEmpty
+        subtitleEditHistory.canUndo || restorableClosedEditorRestorePointCount > 0
     }
 
     var canRestoreClosedEditorSession: Bool {
-        !closedEditorRestorePoints.isEmpty
+        restorableClosedEditorRestorePointCount > 0
+    }
+
+    var restorableClosedEditorRestorePointCount: Int {
+        closedEditorRestorePoints.reduce(into: 0) { count, restorePoint in
+            if isRestorable(restorePoint) {
+                count += 1
+            }
+        }
+    }
+
+    func refreshSubtitleEditHistoryAvailability() {
+        let restorableCloseCount = restorableClosedEditorRestorePointCount
+        subtitleUndoCount = subtitleEditHistory.undoCount + restorableCloseCount
+        subtitleRedoCount = subtitleEditHistory.redoCount
+        canUndoSubtitleEdit = subtitleUndoCount > 0
+        canRedoSubtitleEdit = subtitleRedoCount > 0
+    }
+
+    func establishExplicitSaveHistoryCheckpoint() {
+        subtitleEditHistory.reset()
+        discardClosedEditorRestorePoint(reason: "explicit_save_checkpoint")
+        subtitleEditHistoryFocusTarget = nil
+        refreshSubtitleEditHistoryAvailability()
     }
 
     // MARK: - Install / discard
@@ -213,7 +236,7 @@ extension ContentViewModel {
     /// D-1: a snapshot may only be restored while the surface it owns is still
     /// empty, so it can never overwrite content the user created after the
     /// close.
-    private func isRestorable(_ restorePoint: EditorCloseRestorePoint) -> Bool {
+    func isRestorable(_ restorePoint: EditorCloseRestorePoint) -> Bool {
         switch restorePoint.kind {
         case .video:
             return restorePoint.video != nil && !isVideoLoaded && player == nil

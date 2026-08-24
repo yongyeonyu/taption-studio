@@ -565,24 +565,6 @@ struct ClipReorderModeCoordinatorTests {
         ))
     }
 
-    @Test func touchDownHighlightImmediatelyReplacesThePreviouslyActiveThumbnail() {
-        #expect(ClipReorderSelectionHighlightPolicy.isHighlighted(
-            clipID: "b",
-            activeClipID: "a",
-            touchDownClipID: "b"
-        ))
-        #expect(!ClipReorderSelectionHighlightPolicy.isHighlighted(
-            clipID: "a",
-            activeClipID: "a",
-            touchDownClipID: "b"
-        ))
-        #expect(ClipReorderSelectionHighlightPolicy.isHighlighted(
-            clipID: "a",
-            activeClipID: "a",
-            touchDownClipID: nil
-        ))
-    }
-
     @Test func selectedThumbnailRequiresHalfSecondBeforeDragPromotion() {
         #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0.5)
     }
@@ -608,18 +590,26 @@ struct ClipReorderModeCoordinatorTests {
             currentGestureClipID: nil,
             locallyDraggedClipID: nil
         ))
-        #expect(ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
-            locallyDraggedClipID: "b",
-            presentedDraggedClipID: nil
-        ))
-        #expect(ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
-            locallyDraggedClipID: nil,
-            presentedDraggedClipID: "b"
-        ))
-        #expect(!ClipReorderDragGestureLifecyclePolicy.shouldSettleBeforeSelection(
-            locallyDraggedClipID: nil,
-            presentedDraggedClipID: nil
-        ))
+    }
+
+    @Test func firstRealSubtitleUsesTimelineOverlapAndStableOrdering() throws {
+        let clip = Self.clip(
+            id: "subtitle-owner",
+            order: 0,
+            sourceSize: CGSize(width: 16, height: 9)
+        )
+        let earlierID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let laterID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+        let subtitles = [
+            SubtitleSegment(id: laterID, index: 2, start: 0.2, end: 0.8, text: "Second"),
+            SubtitleSegment(id: earlierID, index: 1, start: 0.2, end: 0.7, text: "First\nline"),
+            SubtitleSegment(index: 0, start: 0, end: 0.1, text: "", isGap: true)
+        ]
+
+        #expect(
+            ClipReorderFirstSubtitlePolicy.text(for: clip, subtitles: subtitles)
+                == "First\nline"
+        )
     }
 
     @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {

@@ -100,6 +100,8 @@ struct ExpandedGeometryPoliciesTests {
     }
 
     @Test func trackpadLayoutKeepsOneSharedRightRailWidth() {
+        #expect(PackagedTimelineTrackpadSurfaceLayout.specialAreaRowCount == 5)
+        #expect(PackagedTimelineTrackpadSurfaceLayout.compactSpecialAreaHeight == 280)
         let layout = PackagedTimelineTrackpadSurfaceLayout(
             totalSize: CGSize(
                 width: 360,

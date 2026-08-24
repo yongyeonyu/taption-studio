@@ -2114,12 +2114,16 @@ extension ContentViewModelTests {
         let segmentID = model.subtitles[0].id
 
         model.updateSubtitleText(for: segmentID, to: "Undo target")
+        #expect(model.subtitleUndoCount == 1)
+        #expect(model.subtitleRedoCount == 0)
         let didUndo = model.undoSubtitleEdit()
 
         #expect(didUndo == true)
         #expect(model.subtitles == originalSubtitles)
         #expect(model.canUndoSubtitleEdit == false)
         #expect(model.canRedoSubtitleEdit == true)
+        #expect(model.subtitleUndoCount == 0)
+        #expect(model.subtitleRedoCount == 1)
         #expect(model.statusMessage == AppUIStrings.subtitleUndoAppliedMessage)
         #expect(model.unsavedSubtitleChanges.isEmpty)
         #expect(hapticProvider.mediumFeedbackCount == 1)
@@ -2152,6 +2156,8 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].text == "Redo target")
         #expect(model.canUndoSubtitleEdit == true)
         #expect(model.canRedoSubtitleEdit == false)
+        #expect(model.subtitleUndoCount == 1)
+        #expect(model.subtitleRedoCount == 0)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoAppliedMessage)
         #expect(model.unsavedSubtitleChanges.hasTextChange(for: segmentID))
         #expect(hapticProvider.mediumFeedbackCount == 2)
@@ -2213,6 +2219,29 @@ extension ContentViewModelTests {
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.subtitleRedoUnavailableMessage)
         #expect(hapticProvider.mediumFeedbackCount == 0)
+    }
+
+    @Test func newEditClearsRedoCountAndExplicitCheckpointClearsBothCounts() {
+        let model = ContentViewModel(previewMode: true)
+        let segmentID = model.subtitles[0].id
+
+        model.updateSubtitleText(for: segmentID, to: "First edit")
+        model.updateSubtitleText(for: segmentID, to: "Second edit")
+        #expect(model.subtitleUndoCount == 2)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitleUndoCount == 1)
+        #expect(model.subtitleRedoCount == 1)
+
+        model.updateSubtitleText(for: segmentID, to: "Replacement edit")
+        #expect(model.subtitleUndoCount == 2)
+        #expect(model.subtitleRedoCount == 0)
+
+        model.establishExplicitSaveHistoryCheckpoint()
+        #expect(model.subtitleUndoCount == 0)
+        #expect(model.subtitleRedoCount == 0)
+        #expect(!model.canUndoSubtitleEdit)
+        #expect(!model.canRedoSubtitleEdit)
     }
 
     // MARK: - Edit Part 2 (originally lines 3544-3780)

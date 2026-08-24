@@ -86,10 +86,12 @@ struct EditorAccentCyanSweepSourceTests {
         #expect(splitPopup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
         #expect(splitPopup.contains(".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"))
 
-        // Help badges use the upper info role except on the split lower
-        // trackpad surface, where the direct-control B role owns the accent.
+        // Help badges use the dedicated context-help roles for upper and
+        // global-canvas surfaces so custom palettes resolve both consistently.
         let helpPopup = try fileText(appSource("UI/Release/Components/Help/ContextHelpPopupView.swift"))
-        #expect(helpPopup.contains("surface == .trackpad ? palette.controlAccentB : palette.infoAccentColor"))
+        #expect(helpPopup.contains("palette.globalCanvasContextHelpBadgeAccent"))
+        #expect(helpPopup.contains("palette.contextHelpBadgeAccent"))
+        #expect(helpPopup.contains("palette.contextHelpBadgeFill("))
         #expect(helpPopup.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
     }
 
@@ -129,7 +131,7 @@ struct EditorAccentCyanSweepSourceTests {
         let waveformPanel = try fileText(appSource("UI/Release/WaveformPanelView.swift"))
         // The ruler/waveform page identity carries the palette...
         #expect(waveformPanel.contains("let paletteIdentity: String"))
-        #expect(waveformPanel.contains("paletteIdentity: editorInterfaceSettings.accentTheme.rawValue"))
+        #expect(waveformPanel.contains("paletteIdentity: editorInterfaceSettings.paletteIdentity"))
         #expect(waveformPanel.contains("usesWhiteMode: editorInterfaceSettings.whiteModeEnabled"))
         // ...and that identity is exactly what invalidates the retained page
         // and the SwiftUI content subtree the ruler is built in.
@@ -140,7 +142,7 @@ struct EditorAccentCyanSweepSourceTests {
 
         // Sibling retained lane: the subtitle-segment static surface.
         let subtitleTrack = try fileText(appSource("UI/Release/SubtitleFrameTrackView.swift"))
-        #expect(subtitleTrack.contains("paletteIdentity: editorInterfaceSettings.accentTheme.rawValue"))
+        #expect(subtitleTrack.contains("paletteIdentity: editorInterfaceSettings.paletteIdentity"))
 
         // And the rebuild authority that classifies a palette move as a real
         // rebuild rather than a placement update.

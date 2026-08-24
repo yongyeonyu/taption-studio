@@ -4,8 +4,8 @@ import Testing
 import UIKit
 @testable import Taption
 
-/// Stage-1 in-app 문제 신고: the settings row, the offline report header and the
-/// iPad popover anchor. No backend and no network are involved anywhere here.
+/// Consent-gated external support report. No package exists before consent and
+/// MessageUI remains the only transmission surface.
 @MainActor
 struct BugReportShareTests {
     private func makePopup(
@@ -51,6 +51,33 @@ struct BugReportShareTests {
         let anchor = CGRect(x: 120, y: 240, width: 96, height: 32)
         popup.onShareBugReport(anchor)
         #expect(received == anchor)
+    }
+
+    @Test func consentStartsUncheckedCancelsCleanlyAndIsConsumedOnce() {
+        var session = BugReportConsentSession()
+        #expect(!session.isPresented)
+        #expect(!session.isGranted)
+        let beforeOpening = session.consumeSubmission()
+        #expect(!beforeOpening)
+
+        session.open()
+        #expect(session.isPresented)
+        #expect(!session.isGranted)
+        let beforeAgreement = session.consumeSubmission()
+        #expect(!beforeAgreement)
+        session.toggleAgreement()
+        let agreedSubmission = session.consumeSubmission()
+        #expect(agreedSubmission)
+        #expect(!session.isPresented)
+        #expect(!session.isGranted)
+        let duplicateSubmission = session.consumeSubmission()
+        #expect(!duplicateSubmission)
+
+        session.open()
+        session.toggleAgreement()
+        session.cancel()
+        #expect(!session.isPresented)
+        #expect(!session.isGranted)
     }
 
     @Test func theExistingICloudUploadActionIsUntouched() {
@@ -126,53 +153,73 @@ struct BugReportShareTests {
         #expect(text.contains("free_disk_bytes=unavailable"))
     }
 
-    // MARK: - iPad popover anchor
+    // MARK: - External package and Mail contract
 
-    @Test func popoverAnchorFollowsTheTappedButton() {
-        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 768)
-        let anchor = CGRect(x: 700, y: 400, width: 96, height: 32)
-        let rect = BugReportSharePopoverAnchorPolicy.sourceRect(for: anchor, in: bounds)
-        #expect(rect.midX == anchor.midX)
-        #expect(rect.midY == anchor.midY)
-        #expect(rect.width == anchor.width)
-        #expect(rect.height == anchor.height)
+    @Test func externalSanitizerDropsOldRecordsAndRedactsEveryStringPayload() throws {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let current = AutomationLogger.timestampString(from: now.addingTimeInterval(-60))
+        let old = AutomationLogger.timestampString(
+            from: now.addingTimeInterval(-TaptionExternalBugReportPolicy.coveredTime - 1)
+        )
+        let secret = "owner@example.com /private/var/여행/원본.mov 안녕하세요"
+        let currentLine = "{\"event\":\"subtitle_edit\",\"timestamp\":\"\(current)\",\"status\":\"ok\",\"frame\":42,\"project_path\":\"\(secret)\",\"reason\":\"\(secret)\"}"
+        let oldLine = "{\"event\":\"old_event\",\"timestamp\":\"\(old)\",\"status\":\"ok\"}"
+
+        let sanitized = try #require(
+            TaptionExternalBugReportSanitizer.sanitizedRecord(currentLine, now: now)
+        )
+        #expect(sanitized.contains("subtitle_edit"))
+        #expect(sanitized.contains("\"status\":\"ok\""))
+        #expect(sanitized.contains("\"frame\":42"))
+        #expect(sanitized.contains("len="))
+        #expect(!sanitized.contains(secret))
+        #expect(!sanitized.contains("owner@example.com"))
+        #expect(!sanitized.contains("/private/"))
+        #expect(TaptionExternalBugReportSanitizer.sanitizedRecord(oldLine, now: now) == nil)
     }
 
-    @Test func popoverAnchorFallsBackToTheWindowCentreWhenUnusable() {
-        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 768)
-        let centre = CGRect(
-            x: bounds.midX - 4,
-            y: bounds.midY - 4,
-            width: BugReportSharePopoverAnchorPolicy.minimumAnchorSize.width,
-            height: BugReportSharePopoverAnchorPolicy.minimumAnchorSize.height
+    @Test func externalPackageIsBoundedVerifiedGzipAndDeletable() throws {
+        let fileManager = FileManager.default
+        let base = fileManager.temporaryDirectory
+            .appendingPathComponent("BugReportShareTests-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: base) }
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        let timestamp = AutomationLogger.timestampString(from: now.addingTimeInterval(-10))
+        let automation = base.appendingPathComponent("latest.jsonl")
+        let interaction = base.appendingPathComponent("input.jsonl")
+        let secret = "private-project@example.com"
+        let line = "{\"event\":\"editor_input\",\"timestamp\":\"\(timestamp)\",\"text\":\"\(secret)\",\"frame\":7}\n"
+        try Data(line.utf8).write(to: automation)
+        try Data(line.utf8).write(to: interaction)
+
+        let packageURL = try TaptionExternalBugReportPackageBuilder.makePackage(
+            fileManager: fileManager,
+            baseDirectoryURL: base,
+            now: now,
+            automationLogURL: automation,
+            interactionLogURL: interaction,
+            metricSummaryLines: []
         )
-        // Never laid out, off-screen, or degenerate: all must still present.
-        #expect(BugReportSharePopoverAnchorPolicy.sourceRect(for: .zero, in: bounds) == centre)
-        #expect(BugReportSharePopoverAnchorPolicy.sourceRect(for: .null, in: bounds) == centre)
-        #expect(BugReportSharePopoverAnchorPolicy.sourceRect(for: .infinite, in: bounds) == centre)
-        #expect(
-            BugReportSharePopoverAnchorPolicy.sourceRect(
-                for: CGRect(x: 5_000, y: 5_000, width: 40, height: 40),
-                in: bounds
-            ) == centre
+        #expect(packageURL.pathExtension == "gz")
+        #expect(TaptionExternalBugReportPolicy.attachmentMIMEType == "application/gzip")
+        let compressed = try Data(contentsOf: packageURL)
+        let restored = try #require(
+            TaptionGzip.decompressed(
+                compressed,
+                maximumOutputByteCount: TaptionExternalBugReportPolicy.maximumUncompressedByteCount
+            )
         )
+        #expect(restored.count <= TaptionExternalBugReportPolicy.maximumUncompressedByteCount)
+        let text = String(decoding: restored, as: UTF8.self)
+        #expect(text.contains("redaction=forced"))
+        #expect(!text.contains(secret))
+
+        TaptionExternalBugReportPackageBuilder.removePackage(packageURL, fileManager: fileManager)
+        #expect(!fileManager.fileExists(atPath: packageURL.path))
     }
 
-    @Test func popoverAnchorEnforcesAMinimumSize() {
-        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 768)
-        let rect = BugReportSharePopoverAnchorPolicy.sourceRect(
-            for: CGRect(x: 300, y: 300, width: 0, height: 0),
-            in: bounds
-        )
-        #expect(rect.width == BugReportSharePopoverAnchorPolicy.minimumAnchorSize.width)
-        #expect(rect.height == BugReportSharePopoverAnchorPolicy.minimumAnchorSize.height)
-        #expect(rect.midX == 300)
-        #expect(rect.midY == 300)
-    }
-
-    // MARK: - Offline contract
-
-    @Test func theShareFlowAddsNoNetworkCodeAndReusesTheSamePackageBuilder() throws {
+    @Test func theMailFlowAddsNoNetworkCodeAndUsesExternalPackageOnly() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -181,9 +228,10 @@ struct BugReportShareTests {
             contentsOf: iosRoot.appendingPathComponent("Taption/UI/Release/EditorCanvasView+Popups.swift"),
             encoding: .utf8
         )
-        #expect(popups.contains("func shareBugReportPackage(anchor: CGRect)"))
+        #expect(popups.contains("func shareBugReportPackage(anchor _: CGRect)"))
         #expect(popups.contains("onPrepareBugReportLogPackage()"))
-        #expect(popups.contains("BugReportShareSheetPresenter.present"))
+        #expect(popups.contains("BugReportMailPresenter.canSendMail()"))
+        #expect(popups.contains("BugReportMailPresenter.present"))
         // The iCloud upload path stays exactly as it was, alongside the new one.
         #expect(popups.contains("prepareDiagnosticsLogPackageForSharing()"))
 
@@ -192,15 +240,19 @@ struct BugReportShareTests {
             encoding: .utf8
         )
         for networkSymbol in ["URLSession", "URLRequest", "CKContainer", "setUbiquitous"] {
-            #expect(!presenter.contains(networkSymbol), "share sheet must stay offline: \(networkSymbol)")
+            #expect(!presenter.contains(networkSymbol), "Mail presenter must stay offline: \(networkSymbol)")
         }
+        #expect(presenter.contains("import MessageUI"))
+        #expect(presenter.contains("setBccRecipients([TaptionExternalBugReportPolicy.supportBccAddress])"))
+        #expect(presenter.contains("addAttachmentData"))
+        #expect(presenter.contains("TaptionExternalBugReportPackageBuilder.removePackage"))
 
         let contentView = try String(
             contentsOf: iosRoot.appendingPathComponent("Taption/ContentView.swift"),
             encoding: .utf8
         )
         #expect(contentView.contains("onPrepareBugReportLogPackage: {"))
-        #expect(contentView.contains("try model.prepareDiagnosticsLogPackage()"))
+        #expect(contentView.contains("try TaptionExternalBugReportPackageBuilder.makePackage()"))
         #expect(contentView.contains("try await model.exportDiagnosticsLogPackageToICloud().destinationURL"))
     }
 }

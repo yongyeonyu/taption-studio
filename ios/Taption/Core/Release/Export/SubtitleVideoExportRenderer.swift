@@ -1565,7 +1565,9 @@ enum SubtitleVideoExportRenderer {
         )
         let currentGap = inlineSpacing + (boxColor == nil ? spaceAdvance.width : 0)
         let targetGap = SubtitleOverlayPresentationMetrics.roundedPixel(
-            currentGap * SubtitlePrefixStylePresentation.prefixBodyGapScale
+            currentGap * SubtitlePrefixStylePresentation.gapScale(
+                adjustmentPercent: prefixStyle.spacingAdjustmentPercent
+            )
         )
         return PrefixSpanPlan(
             range: NSRange(location: 0, length: prefixLength),

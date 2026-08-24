@@ -312,6 +312,7 @@ extension ContentViewModel {
         subtitleSpeakerSavePrompt = nil
         removeAutosaveBackupIfPossible(reason: .explicitSave)
         await subtitleAutosaveBackupWriteTask?.value
+        establishExplicitSaveHistoryCheckpoint()
         refreshPlaybackAfterExternalPresentation(reason: "fcpxml_project_save_success")
         return true
     }

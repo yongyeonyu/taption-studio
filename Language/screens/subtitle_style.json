@@ -2509,10 +2509,10 @@
       "zho": "N/A"
     },
     {
-      "variable": "subtitleStyleSpeakerPrefixStyleDoneTitle",
-      "source": "Done",
-      "eng": "Done",
-      "kor": "완료",
+      "variable": "subtitleStyleSpeakerPrefixSpacingTitle",
+      "source": "Prefix Spacing",
+      "eng": "Prefix Spacing",
+      "kor": "접두어 간격",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -2656,6 +2656,20 @@
       "source": "Text Height",
       "eng": "Text Height",
       "kor": "텍스트 높이",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    }
+    ,
+    {
+      "variable": "subtitleStyleFontSelectedAccessibilityValue",
+      "source": "Selected",
+      "eng": "Selected",
+      "kor": "선택됨",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -10,62 +10,6 @@ struct SegmentTimelineChromeStyle {
     let visualLOD: SegmentTimelineSubtitleVisualLODStyle
 }
 
-nonisolated enum SegmentTimelineLowZoomSubtitleShadingPolicy {
-    static let maximumShadedZoomPercent = 50
-
-    static func fraction(zoomPercent: Int) -> CGFloat {
-        let clamped = min(max(zoomPercent, 0), maximumShadedZoomPercent)
-        return CGFloat(maximumShadedZoomPercent - clamped)
-            / CGFloat(maximumShadedZoomPercent)
-    }
-
-    static func color(
-        fill: Color,
-        stroke: Color,
-        zoomPercent: Int,
-        traitCollection: UITraitCollection = .current
-    ) -> Color {
-        Color(uiColor(
-            fill: fill,
-            stroke: stroke,
-            zoomPercent: zoomPercent,
-            traitCollection: traitCollection
-        ))
-    }
-
-    static func uiColor(
-        fill: Color,
-        stroke: Color,
-        zoomPercent: Int,
-        traitCollection: UITraitCollection = .current
-    ) -> UIColor {
-        let amount = fraction(zoomPercent: zoomPercent)
-        guard amount > 0 else {
-            return UIColor(fill).resolvedColor(with: traitCollection)
-        }
-        let base = UIColor(fill).resolvedColor(with: traitCollection)
-        let edge = UIColor(stroke).resolvedColor(with: traitCollection)
-        var br: CGFloat = 0
-        var bg: CGFloat = 0
-        var bb: CGFloat = 0
-        var ba: CGFloat = 0
-        var er: CGFloat = 0
-        var eg: CGFloat = 0
-        var eb: CGFloat = 0
-        var ea: CGFloat = 0
-        guard base.getRed(&br, green: &bg, blue: &bb, alpha: &ba),
-              edge.getRed(&er, green: &eg, blue: &eb, alpha: &ea) else {
-            return amount >= 0.5 ? edge : base
-        }
-        return UIColor(
-            red: br + (er - br) * amount,
-            green: bg + (eg - bg) * amount,
-            blue: bb + (eb - bb) * amount,
-            alpha: ba + (ea - ba) * amount
-        )
-    }
-}
-
 /// Continuous visual-detail policy for dense subtitle segments. Geometry,
 /// timing, hit targets and document rows remain exact; only paint primitives
 /// change as a segment occupies fewer screen pixels.

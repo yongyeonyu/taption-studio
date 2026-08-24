@@ -127,8 +127,19 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
 
 }
 
+enum HelpLegalTopicPolicy {
+    static let reviewedSourceTopicIDs: Set<String> = [
+        "help-privacy-policy",
+        "help-open-source-licenses"
+    ]
+
+    static func requiresReviewedSource(_ topic: HelpTopic) -> Bool {
+        reviewedSourceTopicIDs.contains(topic.id)
+    }
+}
+
 enum HelpTranslationCache {
-    private static let schemaVersion = 1
+    private static let schemaVersion = 2
     private static let folderName = "TaptionHelpTranslationCache"
     private static let maximumExpandedByteCount = 16 * 1_024 * 1_024
 

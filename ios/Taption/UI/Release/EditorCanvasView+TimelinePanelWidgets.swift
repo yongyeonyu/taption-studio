@@ -138,7 +138,7 @@ extension EditorCanvasView {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
             }
         }
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 
     func subtitleSegmentsWidgetView(
@@ -169,6 +169,6 @@ extension EditorCanvasView {
             canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
         .zIndex(timelineContext.keepsTouchWidgetVisibleDuringEditing ? 2 : 0)
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 }

@@ -19,6 +19,8 @@ struct TimelinePresentationContextEquatableTests {
     private func makeContext(
         subtitleStyleSettings: SubtitleStyleSettings = .desktopDefault,
         subtitlesRevision: Int = 7,
+        canonicalSubtitlesRevision: Int = 7,
+        hasTransientSubtitlePresentation: Bool = false,
         currentFrame: Int = 120,
         currentTime: TimeInterval = 4,
         isPlaying: Bool = false,
@@ -26,6 +28,8 @@ struct TimelinePresentationContextEquatableTests {
         selectedSubtitleID: UUID? = nil,
         editingSubtitleID: UUID? = nil,
         hostsEditModeSubtitleOverlayEditor: Bool = false,
+        subtitleUndoCount: Int = 0,
+        subtitleRedoCount: Int = 0,
         trackpadSliceVisualOffsetY: CGFloat = 0,
         zoomScale: Double = 1,
         contentOffsetX: CGFloat = 0,
@@ -42,6 +46,9 @@ struct TimelinePresentationContextEquatableTests {
             subtitles: [],
             subtitleStyleSettings: subtitleStyleSettings,
             subtitlesRevision: subtitlesRevision,
+            canonicalSubtitlesRevision: canonicalSubtitlesRevision,
+            hasTransientSubtitlePresentation:
+                hasTransientSubtitlePresentation,
             videoState: videoState,
             playTimePublisher: resolvedPlayTimePublisher,
             committedSubtitlePresentationCoordinator:
@@ -60,6 +67,10 @@ struct TimelinePresentationContextEquatableTests {
             isPlaying: isPlaying,
             playbackClockIsPlaying: isPlaying,
             isSelectedSubtitleLoopPlaybackActive: false,
+            canUndoSubtitleEdit: subtitleUndoCount > 0,
+            subtitleUndoCount: subtitleUndoCount,
+            canRedoSubtitleEdit: subtitleRedoCount > 0,
+            subtitleRedoCount: subtitleRedoCount,
             editingSubtitleID: editingSubtitleID,
             focusedEditingSubtitleID: nil,
             editorUIMode: nil,
@@ -137,8 +148,24 @@ struct TimelinePresentationContextEquatableTests {
         #expect(makeContext(isPlaying: false) != makeContext(isPlaying: true))
     }
 
+    @Test func historyCountChangeInvalidatesSpecialButtons() {
+        #expect(makeContext(subtitleUndoCount: 1) != makeContext(subtitleUndoCount: 2))
+        #expect(makeContext(subtitleRedoCount: 0) != makeContext(subtitleRedoCount: 1))
+    }
+
     @Test func subtitleRevisionAdvanceIsUnequal() {
         #expect(makeContext(subtitlesRevision: 7) != makeContext(subtitlesRevision: 8))
+    }
+
+    @Test func canonicalRevisionAndTransientStateChangesAreUnequal() {
+        #expect(
+            makeContext(canonicalSubtitlesRevision: 7)
+                != makeContext(canonicalSubtitlesRevision: 8)
+        )
+        #expect(
+            makeContext(hasTransientSubtitlePresentation: false)
+                != makeContext(hasTransientSubtitlePresentation: true)
+        )
     }
 
     @Test func avatarConfigurationChangeIsUnequal() {

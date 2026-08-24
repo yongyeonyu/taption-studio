@@ -29,12 +29,15 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
     let displayName: String
     let sourceURL: URL?
     let sourceFrame: Int
+    let fallbackSourceFrame: Int
     let aspectRatio: CGFloat
     let cacheIdentity: String
+    let firstSubtitleText: String?
 
     init(
         clip: AISSProjectMappedClip,
-        resolvedSourceURL: URL? = nil
+        resolvedSourceURL: URL? = nil,
+        firstSubtitleText: String? = nil
     ) {
         let effectiveSourceURL = resolvedSourceURL ?? clip.sourceURL
         id = clip.id
@@ -42,6 +45,7 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
         sourceURL = effectiveSourceURL
         let sourceCount = max(0, clip.sourceEndFrame - clip.sourceStartFrame)
         sourceFrame = clip.sourceStartFrame + (sourceCount / 2)
+        fallbackSourceFrame = clip.sourceStartFrame
         aspectRatio = clip.sourceSize.flatMap {
             ClipReorderThumbnailLayoutPolicy.aspectRatio(
                 width: $0.width,
@@ -69,6 +73,31 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
             String(clip.sourceEndFrame),
             String(format: "%.4f", aspectRatio)
         ].joined(separator: "|")
+        self.firstSubtitleText = firstSubtitleText
+    }
+}
+
+nonisolated enum ClipReorderFirstSubtitlePolicy {
+    static func text(
+        for clip: AISSProjectMappedClip,
+        subtitles: [SubtitleSegment]
+    ) -> String? {
+        subtitles
+            .lazy
+            .filter { subtitle in
+                !subtitle.isGap
+                    && !subtitle.text.trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ).isEmpty
+                    && subtitle.start < clip.timelineEnd
+                    && subtitle.end > clip.timelineStart
+            }
+            .min { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.index != rhs.index { return lhs.index < rhs.index }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }?
+            .text
     }
 }
 
@@ -196,7 +225,11 @@ final class ClipReorderModeCoordinator: ObservableObject {
         let descriptors = orderedClips.map { clip in
             ClipReorderThumbnailDescriptor(
                 clip: clip,
-                resolvedSourceURL: resolvedSourceURLByClipID[clip.id]
+                resolvedSourceURL: resolvedSourceURLByClipID[clip.id],
+                firstSubtitleText: ClipReorderFirstSubtitlePolicy.text(
+                    for: clip,
+                    subtitles: documentSnapshot.subtitles
+                )
             )
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
@@ -278,10 +311,16 @@ final class ClipReorderModeCoordinator: ObservableObject {
             uniquingKeysWith: { first, _ in first }
         )
         let descriptors = snapshot.orderedClipIDs.compactMap { clipID in
-            clipByID[clipID].map {
+            clipByID[clipID].map { clip in
                 ClipReorderThumbnailDescriptor(
-                    clip: $0,
-                    resolvedSourceURL: resolvedSourceURLByClipID[clipID]
+                    clip: clip,
+                    resolvedSourceURL: resolvedSourceURLByClipID[clipID],
+                    firstSubtitleText: documentSnapshot.flatMap { documentSnapshot in
+                        ClipReorderFirstSubtitlePolicy.text(
+                            for: clip,
+                            subtitles: documentSnapshot.subtitles
+                        )
+                    }
                 )
             }
         }

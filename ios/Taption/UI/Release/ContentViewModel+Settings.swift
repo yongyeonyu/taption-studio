@@ -271,6 +271,24 @@ extension ContentViewModel {
             )
         }
 
+        func previewEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
+            let normalized = settings.normalized
+            guard editorInterfaceSettings != normalized else { return }
+            editorInterfaceSettings = normalized
+        }
+
+        func commitPreviewedEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
+            let normalized = settings.normalized
+            guard normalized.accentTheme == .custom, normalized.customTheme != nil else { return }
+            editorInterfaceSettings = normalized
+            editorInterfaceSettingsStore.save(normalized)
+            refreshProjectUserSettingsUnsavedChanges()
+            statusMessage = AppUIStrings.settingsAppliedMessage
+            var fields = editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
+            fields["source"] = .string("custom_theme_apply")
+            logAutomation("editor_settings_updated", fields: fields)
+        }
+
         func updateClipAnalysisPrecisionStep(_ step: Int) {
             let normalized = min(10, max(-10, step))
             guard clipAnalysisPrecisionStep != normalized else { return }

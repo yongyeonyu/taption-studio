@@ -132,6 +132,37 @@ struct HelpScreenViewTests {
         #expect(plan.displayedTopics.first?.slides.first?.description == "파일을 여세요.")
     }
 
+    @Test func translationTaskKeepsLegalTopicsInReviewedSourceLanguage() throws {
+        let legalTopic = HelpTopic(
+            id: "help-privacy-policy",
+            title: "Privacy Policy",
+            summary: "Reviewed summary",
+            slides: [
+                HelpSlide(
+                    id: "help-privacy-policy-slide-1",
+                    imageName: nil,
+                    description: "Reviewed legal text"
+                )
+            ]
+        )
+
+        let plan = HelpScreenView.translationTaskCompletionPlan(
+            topics: sampleTopics + [legalTopic],
+            translatedValues: [
+                "topic.quick-start.title": "クイックスタート",
+                "topic.help-privacy-policy.title": "機械翻訳された規約",
+                "topic.help-privacy-policy.summary": "機械翻訳された概要",
+                "slide.help-privacy-policy-slide-1.description": "機械翻訳された本文"
+            ]
+        )
+        let displayedLegalTopic = try #require(
+            plan.displayedTopics.first(where: { $0.id == legalTopic.id })
+        )
+
+        #expect(plan.displayedTopics.first?.title == "クイックスタート")
+        #expect(displayedLegalTopic == legalTopic)
+    }
+
     @Test func translationFailureFallsBackToImmediatePreviewShell() {
         let plan = HelpScreenView.translationFailurePlan(
             for: .japanese,
@@ -235,5 +266,20 @@ struct HelpScreenViewTests {
                 "heading.help.version_details.\\(entry.section?.rawValue ?? \"unknown\")"
             )
         )
+    }
+
+    @Test func openSourceTabsKeepIndependentDocumentScrollHostsMounted() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UI/Release/Components/Help/HelpLegalDocumentViews.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        #expect(source.contains("ForEach(catalog.components)"))
+        #expect(source.contains(".allowsHitTesting(isSelected)"))
+        #expect(source.contains(".accessibilityHidden(!isSelected)"))
     }
 }

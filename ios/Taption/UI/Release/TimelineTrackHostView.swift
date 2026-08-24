@@ -4060,6 +4060,8 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     let config: TimelineSegmentSurfaceLayerConfig
     let initialSnapshot: TimelineSnapshot
     let initialCommittedSubtitleRevision: Int?
+    let initialCanonicalSubtitleRevision: Int?
+    let initialHasTransientSubtitlePresentation: Bool
     let subtitleBlocksPresented: Bool
     let committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
@@ -4070,6 +4072,8 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         config: TimelineSegmentSurfaceLayerConfig,
         initialSnapshot: TimelineSnapshot,
         initialCommittedSubtitleRevision: Int? = nil,
+        initialCanonicalSubtitleRevision: Int? = nil,
+        initialHasTransientSubtitlePresentation: Bool = false,
         subtitleBlocksPresented: Bool = true,
         committedSubtitlePresentationCoordinator:
             SubtitleTimelineCommittedPresentationCoordinator? = nil,
@@ -4080,6 +4084,10 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         self.initialSnapshot = initialSnapshot
         self.initialCommittedSubtitleRevision =
             initialCommittedSubtitleRevision
+        self.initialCanonicalSubtitleRevision =
+            initialCanonicalSubtitleRevision
+        self.initialHasTransientSubtitlePresentation =
+            initialHasTransientSubtitlePresentation
         self.subtitleBlocksPresented = subtitleBlocksPresented
         self.committedSubtitlePresentationCoordinator =
             committedSubtitlePresentationCoordinator
@@ -4094,7 +4102,10 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput,
-            committedSubtitleRevision: initialCommittedSubtitleRevision
+            committedSubtitleRevision: initialCommittedSubtitleRevision,
+            canonicalSubtitleRevision: initialCanonicalSubtitleRevision,
+            isTransientSubtitlePresentation:
+                initialHasTransientSubtitlePresentation
         )
         view.recordModeTransitionHostLifecycle(
             phase: "make_seeded_before_consumer",
@@ -4155,7 +4166,10 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput,
-            committedSubtitleRevision: initialCommittedSubtitleRevision
+            committedSubtitleRevision: initialCommittedSubtitleRevision,
+            canonicalSubtitleRevision: initialCanonicalSubtitleRevision,
+            isTransientSubtitlePresentation:
+                initialHasTransientSubtitlePresentation
         )
         view.bindCommittedSubtitlePresentationCoordinator(
             committedSubtitlePresentationCoordinator
@@ -6464,7 +6478,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var lastFrameInput: TimelineFrameInput?
     private weak var committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
+    /// Materialization identity. Voice and timing previews deliberately use a
+    /// non-canonical fingerprint, so this value is not an ordering domain for
+    /// committed packets.
     private var lastCommittedSubtitleRevision = -1
+    /// Monotonic ContentViewModel subtitle source revision shared with the
+    /// synchronous committed-packet publisher.
+    private var lastCanonicalSubtitleRevision = -1
     /// The coordinator packet is the only post-cache subtitle document that
     /// is guaranteed to have been produced after `subtitles.didSet`. SwiftUI
     /// and the render clock may still carry the pre-didSet value during the
@@ -6774,6 +6794,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     var lastCommittedSubtitleRevisionForTesting: Int {
         lastCommittedSubtitleRevision
+    }
+
+    var lastCanonicalSubtitleRevisionForTesting: Int {
+        lastCanonicalSubtitleRevision
     }
 
     var lastSnapshotForTesting: TimelineSnapshot? {
@@ -7622,7 +7646,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     func applyFrame(
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput,
-        committedSubtitleRevision: Int? = nil
+        committedSubtitleRevision: Int? = nil,
+        canonicalSubtitleRevision: Int? = nil,
+        isTransientSubtitlePresentation: Bool = false
     ) {
         // A newly mounted/reconciled SwiftUI host can receive an old render
         // clock packet with a 0×0 viewport. Rendering that packet against the
@@ -7641,6 +7667,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             snapshot: snapshot,
             frameInput: frameInput,
             committedSubtitleRevision: committedSubtitleRevision,
+            canonicalSubtitleRevision: canonicalSubtitleRevision,
+            isTransientSubtitlePresentation:
+                isTransientSubtitlePresentation,
             source: .swiftUIReconciliation
         )
     }
@@ -7672,6 +7701,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 snapshot: snapshot,
                 frameInput: frameInput,
                 committedSubtitleRevision: nil,
+                canonicalSubtitleRevision: nil,
+                isTransientSubtitlePresentation: false,
                 source: .renderClock
             )
             return
@@ -7694,23 +7725,37 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput,
         committedSubtitleRevision: Int?,
+        canonicalSubtitleRevision: Int?,
+        isTransientSubtitlePresentation: Bool,
         source: SnapshotInputSource
     ) {
-        if let committedSubtitleRevision {
-            guard committedSubtitleRevision >= lastCommittedSubtitleRevision else {
+        let resolvedCanonicalRevision =
+            canonicalSubtitleRevision ?? committedSubtitleRevision
+        if let resolvedCanonicalRevision {
+            guard resolvedCanonicalRevision >= lastCanonicalSubtitleRevision else {
                 return
             }
-            if committedSubtitleRevision > lastCommittedSubtitleRevision,
-               source != .committedPacket {
+        }
+        if let committedSubtitleRevision {
+            let canonicalRevisionAdvanced =
+                (resolvedCanonicalRevision ?? lastCanonicalSubtitleRevision)
+                > lastCanonicalSubtitleRevision
+            if source != .committedPacket,
+               canonicalRevisionAdvanced
+                    || isTransientSubtitlePresentation {
                 // A newly mounted host can legitimately receive the current
                 // SwiftUI document before it has observed a coordinator
-                // packet. Do not let an older canonical barrier govern that
-                // newer revision.
+                // packet. A timing/Voice draft is also legitimate at the same
+                // canonical revision. Neither may be governed by an older
+                // canonical barrier.
                 lastCommittedSubtitleSnapshot = nil
                 lastCommittedMutationID = ""
                 committedSnapshotNeedsSwiftUIReconciliation = false
             }
             lastCommittedSubtitleRevision = committedSubtitleRevision
+        }
+        if let resolvedCanonicalRevision {
+            lastCanonicalSubtitleRevision = resolvedCanonicalRevision
         }
 
         var effectiveSnapshot = snapshot
@@ -8713,9 +8758,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> SubtitleTimelineCommittedPresentationReceipt {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let previousRevision = lastCommittedSubtitleRevision
+        let previousRevision = lastCanonicalSubtitleRevision
         let previousSnapshot = lastSnapshot
-        guard packet.revision >= previousRevision,
+        guard packet.revision >= lastCanonicalSubtitleRevision,
               let frameInput = lastFrameInput else {
             return SubtitleTimelineCommittedPresentationReceipt(
                 applied: false,
@@ -8781,6 +8826,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             snapshot: presentationSnapshot,
             frameInput: frameInput,
             committedSubtitleRevision: packet.revision,
+            canonicalSubtitleRevision: packet.revision,
+            isTransientSubtitlePresentation: false,
             source: .committedPacket
         )
         isApplyingCommittedSubtitlePresentation = false
@@ -8792,6 +8839,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ? surfaceGeometryMatches(snapshot: packet.snapshot)
             : visibleNodeCount == 0 && visibilityOrderedSegments.isEmpty
         let applied = lastCommittedSubtitleRevision == packet.revision
+            && lastCanonicalSubtitleRevision == packet.revision
             && lastSnapshot?.documentVersion == packet.snapshot.documentVersion
             && canonicalGeometryMatches
         let previousSnapshotForDiagnostic = previousSnapshot ?? .empty

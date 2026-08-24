@@ -222,7 +222,6 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
     let allowsTimelineEditing: Bool
-    var zoomPercent: Int = 100
     let layerWidth: CGFloat
     let layerHeight: CGFloat
     let layerOriginX: CGFloat
@@ -241,8 +240,7 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
             hiddenSegmentIDs: hiddenSegmentIDs,
             usesWhiteMode: usesWhiteMode,
             showsBoundaryArrows: showsBoundaryArrows,
-            allowsTimelineEditing: allowsTimelineEditing,
-            zoomPercent: zoomPercent
+            allowsTimelineEditing: allowsTimelineEditing
         )
         .equatable()
         .frame(width: layerWidth, height: layerHeight)
@@ -265,7 +263,6 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
     let allowsTimelineEditing: Bool
-    var zoomPercent: Int = 100
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -346,19 +343,8 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         let fill: Color
         if style.visualLOD.mode == .line, !block.segment.isGap {
             fill = editorInterfaceSettings.palette.inactiveSegmentStroke
-        } else if SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
-            showsBoundaryArrows: showsBoundaryArrows,
-            allowsTimelineEditing: allowsTimelineEditing,
-            isGap: block.segment.isGap,
-            isMergePreview: mergePreviewCandidateSegmentIDs.contains(block.segment.id)
-        ) {
-            fill = editorInterfaceSettings.palette.lowZoomAggregatedSubtitleFill
         } else {
-            fill = SegmentTimelineLowZoomSubtitleShadingPolicy.color(
-                fill: style.fill,
-                stroke: editorInterfaceSettings.palette.inactiveSegmentStroke,
-                zoomPercent: zoomPercent
-            )
+            fill = style.fill
         }
         context.fill(path, with: .color(fill))
         if (!allowsTimelineEditing || style.visualLOD.mode == .line), !block.segment.isGap {

@@ -1,3 +1,33 @@
+# iPhone project missing-video recovery
+
+- [ ] `AV8I4Q2K7M` Fix the blank iPhone player when reopening the reported
+  AV1-origin project without changing clip reorder or completed editor behavior.
+  Build `00.01.65 (166)` device evidence and a direct project-container readback
+  prove the immediate failure is not an AV1 decode error: the validated FCPXML
+  timeline opens, but all three runtime assets are missing
+  (`media_exists=false`, `no_runtime_media`, `has_player=false`). The project
+  bundle contains no video, and its clip sources are stale absolute URLs for an
+  old Files-provider AppGroup and old app Documents containers. Persistent file
+  and folder bookmarks for those original grants still exist, but project-open
+  recovery only relocates stale app-Documents paths and never searches the
+  already-authorized companion folders by the exact media filename. Recover a
+  missing file source from those held folder grants only when the normalized
+  filename resolves to one unique readable file; fail closed for zero or
+  ambiguous matches, rewrite every same-source clip coherently, and let the
+  existing runtime registry persist the healed source. Add focused unique,
+  Unicode-normalized, ambiguous and missing-source tests. Keep source/build,
+  install/readback, app launch, runtime logs, physical AV1 playback/touch and
+  TestFlight status as separate evidence. Allowlist:
+  `ios/Taption/UI/Release/ContentViewModel+NLELocalSourceRecovery.swift`,
+  `ios/TaptionTests/UI/ProjectBrowserAutomationFixtureTests.swift`, `temp.md`,
+  and generated `ios/Reports/AV8I4Q2K7M-*` evidence only.
+  Source proof: focused project-source recovery tests `16/16` PASS, existing AV1
+  route and bundled AV1-to-HEVC integration tests `39/39` PASS, and generic iOS
+  `build-for-testing` PASS. Install/readback: only the unchanged `00.01.65 (166)`
+  failure candidate is installed, not this fix. App launch: old build only.
+  Runtime logs: old build proves `missing_runtime_asset`; no fixed-build log yet.
+  Physical touch/playback: pending. TestFlight: not uploaded or verified.
+
 # Compressed temporary-storage migration
 
 - [ ] `TC9M4Q2K7P` Inventory every app-owned temporary-storage class on the
@@ -697,6 +727,33 @@
   requested, preserve existing menu actions and theme behavior, and add iPad,
   compact, Dynamic Type and title-to-first-tab geometry regressions.
 
+# Borderless standard popup tab menu
+
+- [ ] `PM9K4Q2V7X` Use the Auto Caption popup's top tab menu as the single
+  standard menu style for Auto Caption, Settings and Subtitle Style, with no
+  outline surrounding the complete tab group. Current source already routes
+  all three through `CompactPopupSegmentedControl`; the visible enclosing line
+  is produced centrally by its final rounded-rectangle
+  `subtleControlStroke` overlay. Remove that group-level stroke from the shared
+  component rather than masking it independently in each popup, so the three
+  menus remain identical by construction.
+
+  Preserve the shared subtle menu background, selected-tab fill and text
+  treatment, corner radius, spacing, minimum hit targets, premium badges, Auto
+  Caption per-tab progress bars, accessibility identifiers and tab actions.
+  Do not remove the selected state, popup-panel outer chrome or borders that
+  belong to controls and cards inside a tab. Keep the separate title/tab
+  geometry work in `UI8S4Q2K7M` + `SG9M4Q2K7P` intact and execute these visual
+  items together where they touch the same popup surfaces.
+
+  Update focused shared-popup/source tests to prove all three popups consume
+  the same borderless control and that no per-screen replacement stroke is
+  added. Add rendered iPad/compact, light/dark/white-mode and Dynamic Type
+  comparisons for selected/unselected states, premium badge and Auto Caption
+  progress. Run the localization catalog check even though no new shipping
+  copy is expected, and classify physical touch/layout observation separately
+  from source and test evidence.
+
 # Unified Text, Border and Shadow subtitle-style menu
 
 - [ ] `SS9T4M2Q8A` Fold the current top-level Effect tab into the Text tab so
@@ -727,7 +784,47 @@
   tapping Add presents the system document browser, accepts a user-selected
   `.ttf` or `.otf`, immediately selects it, renders subtitle preview with its
   real PostScript face, and uses the same face in burned and subtitle-only
-  video output. This is not a net-new subsystem: current source already mounts
+  video output. The owner's duplicate physical failure report `FI9K4M2Q7V`
+  confirms the Add button is visible but the browser itself does not appear.
+  Current source does set `isCustomFontImporterPresented = true`, but mounts the
+  font importer as the second of two separate `.fileImporter` presentation
+  modifiers on the same outer subtitle-style popup, after the avatar importer;
+  current tests exercise the store and assert source text only, so they cannot
+  prove which presenter owns the real tap. Treat competing presentation hosts,
+  popup recreation/state loss and scene presenter availability as hypotheses:
+  on the physical failing device first record the button callback, importer
+  binding transition and attempted presentation, then use one explicit
+  popup-owned import route (shared typed importer state or a narrow system
+  document-picker presenter) if that distinguishes the collision. Do not add a
+  third presentation wrapper or keep source-only tests as proof of the fix.
+
+  The follow-up request `FP9K4M2Q7V` also requires every successfully imported
+  face to appear immediately in the font list and after relaunch, and requires
+  each font name to be drawn with that font itself: `Apple SD Gothic Neo` in
+  Apple SD Gothic Neo, every built-in family in its own face, and each imported
+  display name in its exact registered PostScript face. The current main and
+  speaker-prefix selectors use SwiftUI `Menu` string actions plus a parent
+  `.system` font, so all rows and the closed selected label render in the same
+  system typeface even though the underlying catalog already appends imported
+  faces. Replace only the font selector presentation with one shared,
+  theme-backed scrollable font-list popup whose row labels are real `Text`
+  views using `SubtitleStyleFontCatalog.presentationFontName`; a system `Menu`
+  action-title list cannot be accepted unless rendered evidence proves it
+  preserves a distinct font per row. Render `System` with the actual system
+  font, use the exact non-synthesized imported face for its row, show the closed
+  selector label in the selected face, and keep a plain localized accessibility
+  label/value independent of visual glyph support. Selection must not change
+  merely from opening/scrolling the list. Missing or failed registrations must
+  show the existing honest unavailable/error state instead of silently
+  previewing a fallback as if it were the named font. Add built-in/imported/
+  relaunch/order/deduplication, per-row face identity, selected-label, missing
+  glyph/registration failure, scrolling, compact layout and VoiceOver tests;
+  require physical iPhone/iPad proof that every visibly different test face is
+  both listed and rendered distinctly. Integrate the main and prefix selectors
+  through the closest shared font-row presentation owner without changing any
+  other subtitle-style menu.
+
+  This is not a net-new subsystem: current source already mounts
   `fileImporter`, copies a security-scoped URL into
   `Application Support/Taption/Fonts`, registers it with
   `CTFontManagerRegisterFontsForURL(..., .process, ...)`, persists
@@ -1324,6 +1421,96 @@
   worst p95 of `7.651 ms`. Surface/frame synchronization still reported pass,
   so classify this as intermittent physical presentation-budget failure rather
   than desynchronization and do not close the 240 Hz gate.
+
+# Build 166 iCloud subtitle-edit diagnostics
+
+- [ ] `LE9K4M2Q7V` Diagnose and fix the genuine subtitle-edit contract failures
+  in the newest iCloud package
+  `TaptionLogs-20260824-222622.txt.gz`. It was generated at 22:26 KST and is the
+  newest available package near the owner's reported 22:28 upload; no separate
+  22:28 package exists in the current iCloud log folder. The package is physical
+  iPadOS 26.6 evidence for
+  `00.01.65 (166)` at `047c8f24e923`; its MetricKit section is empty, so it
+  proves no crash or hang, and the app JSONL cannot prove SwiftUI/runtime-console
+  warnings. Current HEAD has no changes to the implicated owners relative to
+  that logged source, so these findings still apply to the current code.
+
+  Separate real failures from defensive or inconclusive diagnostics instead of
+  treating every non-`ok` word as a product error. The session contains `71`
+  `global_canvas_frame_sync/contract_15_violation` rows after a pinch, always
+  with an exact playhead but an exact `56`-frame viewport-box delta. Source
+  confirms the narrow-box path (`clampedWidth <= 2 × lineWidth`) stops insetting
+  the stroke yet reports its one-point painted outset as frame geometry; at
+  `76,074` total frames and a `1,366 pt` canvas, that one point is the measured
+  56-frame error. Keep the viewport box visible but make its painted endpoints
+  round-trip to the published start/end frames at every width, including the
+  2-4 pt transition and minimum-width clamp; never compensate by relaxing
+  Contract 15 or shifting the exact playhead.
+
+  The same session contains `27` `timeline_drag_surface_frame_sync/fail` rows.
+  Most show the subtitle frame track on a different render-clock instance from
+  the clip/waveform lanes and a nonzero translation span even when every lane
+  reports the same frame; one paused sample also compares a fresh video-preview
+  request one frame ahead of all retained lanes. Preserve the zero-offset and
+  paused zero-frame tolerances. Route all compared retained lanes through one
+  generation-qualified frame/geometry publication and close a seek-settle
+  window only after its preview and retained surfaces acknowledge the same
+  requested frame; do not hide the failures by rounding, widening tolerance or
+  excluding a genuinely fresh lane. Merge the single `6.066 ms` vector-budget
+  miss with the existing `LOG6P4N8Q2` performance gate rather than creating a
+  duplicate performance fix.
+
+  There are also `43` committed-presentation `consumer_rejected` rows from
+  `subtitle-r8` through `subtitle-r50`: two consumers were registered but only
+  one applied each revision, and the failure disappeared only after the
+  transcript/timeline hosts were torn down and re-registered. The current
+  summary omits the rejecting consumer and reason, so first add that bounded
+  evidence directly to the existing receipt/log path and reproduce the same
+  edit sequence. Distinguish an inactive or unconfigured transcript host from
+  a retained timeline host rejecting a stale revision or missing frame input,
+  then fix the proven registration/lifecycle owner. Do not count an inactive
+  surface as mounted, silently ignore a real mounted-surface rejection or defer
+  canonical publication beyond the input callback.
+
+  Source diagnosis and repair are complete for this mounted-consumer failure.
+  Voice/timing preview rows used a presentation fingerprint such as `7,000,023`,
+  while committed packets used the monotonic document revision `8`; the retained
+  timeline host compared both values in one ordering domain and therefore
+  rejected every otherwise-new packet through revision `50`. The presentation
+  identity and canonical document revision now travel separately through the
+  timeline context and retained host. Current same-document previews remain
+  admissible, pre-commit preview snapshots and older packets remain stale, and
+  a committed packet publishes synchronously. The focused retained-timeline,
+  context-equatability and source-contract run passed `165/165`, including the
+  exact transient-preview -> revision-8 commit -> stale-preview rejection
+  sequence. This source/test proof is separate from a new installed build,
+  device readback, app JSONL, console log and real touch/render reproduction.
+
+  Correct false error classifications without deleting useful guards. The
+  `23` `subtitle_editor_scroll_driver_foreign_attach_rejected` rows are the
+  sticky-driver protection working as designed; the `6` mode-store rejections
+  are fail-closed normal-mode session updates; and the `236`
+  `scroll_state_write_after_handoff/unproven_no_phase_coverage` rows explicitly
+  report `in_view_update=false` and `view_update_phase=none`, so they are not
+  proof of a SwiftUI-state mutation during view update. Keep their measurements
+  but classify successful protection/no-op and unproven coverage separately
+  from product errors. The `8` `overlapping_hosts_detected` rows are also a
+  lifecycle-probe false positive in this capture: each replacement had only one
+  window-resident host, while the logger flags any coexisting window even when
+  the host being evaluated is not yet attached or is already detached. Require
+  both the evaluated host and a coexisting host to be window-resident before
+  emitting an overlap failure; preserve exclusive-role handoff and immediate
+  old-host deactivation.
+
+  Add package geometry tests for exact 0/1/2/3/4 pt viewport widths and long
+  frame domains, shared-clock/offset and seek-acknowledgement tests, per-consumer
+  rejection-reason and register/unregister/replacement-host tests, and log
+  severity tests for the defensive cases. Then reproduce pinch, scrub,
+  selection, timing edit, text edit, Undo and host recreation on the same iPad
+  project. Report source/tests, installed version/SHA, app JSONL, console log
+  and physical visible/touch behavior as separate evidence, and require zero
+  genuine Contract 15, frame-sync and mounted-consumer failures before closing.
+
 - [ ] `FS9X4M2Q7P` The attached physical-iPad fullscreen screenshot shows the
   circular `x` dismiss control outside and below the rounded seek-control bar.
   Move that existing dismiss button into the same bottom `HStack` as the play
@@ -1773,6 +1960,72 @@
   source/build proof does not replace physical haptic, search-rate or microphone
   gain observation.
 
+- [ ] `CT9U4M2Q7V` Add a `Fully Custom Theme` (`완전 커스텀 테마`) entry at the
+  front of Settings -> Display -> Accent Theme, followed by one visible divider
+  before the existing built-in theme swatches. Give the custom entry an `Edit`
+  button. The current UI renders only three fixed built-in swatch rows and the
+  active preset name, while `EditorAccentTheme` resolves every value from one
+  immutable bundled schema-v2 palette catalog; there is no validated editable
+  palette model, per-color description catalog, draft editor or persistence
+  path. Do not mutate the bundled catalog or add raw color exceptions at UI
+  call sites.
+
+  Opening Edit must snapshot the currently resolved theme—built-in or already
+  custom—as the draft, then show its complete color table grouped in the
+  catalog's existing order: Surface, Text, Accent, Subtitle Editor, Timeline,
+  Boundary, Playhead, Global Canvas, Video Canvas and State. Show a localized
+  plain-language description of where each independently owned color is used,
+  its swatch and exact RGB/HEX value, and a standard color picker/direct
+  validated HEX input. Keep separate on-light/on-dark variants visible and
+  labelled where the schema owns both. Changes preview in the editor surface
+  without changing saved settings; Cancel restores the prior theme exactly,
+  while Apply atomically stores the complete custom palette and selects Fully
+  Custom Theme. Switching to a built-in preset must not destroy the last saved
+  custom palette, and reopening Edit from a built-in preset seeds a new draft
+  from that currently selected preset without overwriting the saved custom
+  palette until Apply.
+
+  Persist a versioned custom-palette value through the existing
+  `EditorInterfaceSettings` scope, consisting of the base theme identity,
+  appearance/split topology and validated overrides for every required leaf ID.
+  Older projects/settings without it must decode unchanged; when a future
+  catalog adds an ID, fill only the missing value from the saved base theme and
+  never silently remap existing user colors. Route the result through
+  `TaptionThemeKit` primitive -> semantic -> component resolution so every
+  existing surface updates from the same palette and preset-only constraints do
+  not accidentally rewrite a user's custom values. Show contrast/readability
+  warnings for unsafe combinations without silently altering a directly chosen
+  valid RGB value, and preserve semantic accessibility, Dynamic Type, compact
+  iPhone scrolling and iPad layout.
+
+  Factory Reset must delete the custom palette and select exact Obsidian Gold,
+  whose stable persisted ID is already `.blue`; integrate that assertion with
+  `IS8K4M2Q7P` rather than adding a second reset path. Load My Defaults and
+  project-open behavior retain their current ownership. Before implementation,
+  register custom-theme state, draft coordinator, runtime resolver and
+  persistence/migration owners in `FEATURE_BOUNDARIES.md` and `CODEMAP.md`.
+  Add focused catalog completeness/invalid HEX/missing-ID migration, Codable
+  compatibility, preset-to-draft/custom-to-draft, Cancel/Apply, preset switch,
+  factory reset, divider/order, every localized description, live preview,
+  contrast warning and all-theme resolver tests; run localization and
+  documentation checks, the ThemeKit package tests, a serialized generic iOS
+  build, and separate physical iPhone/iPad color-editing proof. Provisional
+  allowlist: `ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/` palette
+  schema/resolver owners and focused package tests,
+  `ios/Taption/UX/Common/EditorThemePaletteCatalog.swift`,
+  `ios/Taption/UX/Common/EditorChromePalette.swift`,
+  `ios/Taption/UX/Common/EditorInterfaceSettings.swift`,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift`,
+  the closest existing Settings popup coordinator only if required,
+  `ios/Taption/UI/Release/ContentViewModel+Settings.swift`,
+  `ios/Taption/Resources/FactoryDefaults.json`, `Language/screens/settings.json`,
+  `Language/screens/help.json`, generated localization resources, focused
+  existing theme/settings/factory-default tests,
+  `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`, `temp.md`, and generated
+  `ios/Reports/CT9U4M2Q7V-*` evidence only. Reconfirm and narrow the exact
+  package/app boundary before the first implementation edit.
+
 - [ ] `SP8K4M2Q7V` Make every speaker prefix align to the vertical center line
   of its caption text. In `Subtitle Style > Speaker > Prefix > Icon Style`,
   replace the generic caption sample with the selected speaker's actual current
@@ -1811,6 +2064,50 @@
   export applies the same resolved face with a centered CoreText baseline.
   Keep this item open for physical preview/fullscreen and both export proofs.
 
+- [ ] `PT9K4M2Q7V` Make the Prefix Style popup's menu typography exactly match
+  the equivalent Subtitle Style menu typography; the owner reports the current
+  prefix-popup text as visibly too large. The prefix editor currently assembles
+  its own title, speaker label, explanation, Done/Reset buttons, toggles and
+  nested controls with several direct `TaptionTypographyMetrics` choices, while
+  only its `controlRow`/`sliderRow` descendants inherit the main style editor's
+  presentation. Compare each prefix-only role to its exact Subtitle Style
+  counterpart and reuse that counterpart's semantic size, weight, foreground
+  and line behavior. Do not globally shrink `TaptionTypographyMetrics`, scale
+  the full popup, reduce touch targets or alter every other popup to compensate.
+  Preserve text content, draft/apply/reset behavior, scrolling, preview height,
+  Dynamic Type and VoiceOver. Add source and rendered role-by-role typography
+  parity tests at default and accessibility sizes on compact iPhone and iPad,
+  then require physical proof that Prefix Style no longer appears larger than
+  Subtitle Style. Integrate with `SP8K4M2Q7V`/`PR8K4M2Q7P` because all three own
+  `SubtitleStylePanelView+PrefixStyle.swift`, without changing their rendering
+  semantics. Allowlist:
+  `ios/Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift`, the closest
+  existing subtitle-style typography test owner, `temp.md`, and generated
+  `ios/Reports/PT9K4M2Q7V-*` evidence only.
+
+- [ ] `PB9K4M2Q7V` Move the Prefix Style popup's current top-right `Done`
+  action into a fixed bottom-right footer and rename its localized label to
+  `Save` / `저장`. The current header button only closes the inner popup by
+  clearing `activePrefixStyleSpeakerIndex`, while every prefix control already
+  edits the parent Subtitle Style draft; it is not a project-save boundary.
+  Preserve that transaction ownership exactly: the new footer Save retains the
+  current prefix values in the parent draft and closes only the Prefix Style
+  popup, while the main Subtitle Style Apply remains the sole project/Undo/
+  persistence commit and its Cancel still discards the draft. Keep outside-tap
+  dismissal behavior unchanged, do not create another Undo or dismiss the main
+  popup, and keep Reset at the bottom-left of the same footer. The scrollable
+  controls must clear the footer on compact iPhone and iPad, including Dynamic
+  Type and keyboard focus. Use existing semantic theme/button metrics, replace
+  the prefix-specific Done localization/accessibility identifier with a
+  prefix-specific Save equivalent, and add focused layout/order/copy/action
+  tests plus physical touch proof. Integrate serially with
+  `PT9K4M2Q7V`/`PG9K4M2Q7V`/`PR8K4M2Q7P`/`SP8K4M2Q7V` because they share the
+  Prefix Style owner. Allowlist:
+  `ios/Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift`,
+  `Language/screens/subtitle_style.json`, generated localization outputs, the
+  closest existing prefix-style tests, `temp.md`, and generated
+  `ios/Reports/PB9K4M2Q7V-*` evidence only.
+
 - [ ] `PR8K4M2Q7P` Increase the rendered horizontal distance between each
   speaker prefix and its following subtitle body to exactly `150%` of the
   current resolved edge-to-edge gap. Apply the same proportional result to
@@ -1833,37 +2130,89 @@
   otherwise unchanged; execute and physically verify these prefix items as one
   batch to avoid duplicate renderer edits.
 
+  Follow-up `PG9K4M2Q7V` replaces the fixed-only result with a per-speaker
+  `Prefix Spacing` slider inside Prefix Style. Preserve the already implemented
+  `1.5×` current effective gap as displayed/stored `0%`, so existing projects,
+  missing fields and Reset remain pixel-identical at zero. Store one signed
+  adjustment in each `SubtitlePrefixStyle`; use `-100%...+100%` in `5%` steps,
+  where `-100%` reaches exactly zero edge-to-edge gap without overlap and
+  `+100%` doubles the current effective gap. Apply the percentage to the one
+  canonical measured gap after font/background resolution, not to an ordinary
+  text space or one renderer's padding. Show the localized slider title and
+  signed percent value, publish draft preview changes immediately, and persist
+  only on the existing Subtitle Style Apply transaction. Cancel restores the
+  opening value, Reset returns to `0%`, and save/reopen, My Defaults and presets
+  retain each speaker's value. Keep main caption spacing, avatar-to-prefix
+  spacing, authored prefix/SRT text and alignment unchanged. Extend Codable
+  missing-field/clamp, all four speakers, min/zero/max, background on/off,
+  custom font, wrap/measurement and SwiftUI/CoreText/export parity tests, plus
+  physical slider and rendered-distance proof. Add
+  `ios/Taption/Core/Common/Models/SubtitlePrefixStyle.swift`,
+  `ios/Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift`,
+  `Language/screens/subtitle_style.json`, generated localization resources and
+  the focused prefix-style tests to this item's existing owner lane.
+
   Add deterministic 1.5-ratio tests across font sizes, custom fonts, scale
   factors and background on/off, plus preview/player/export pixel-metric parity,
   line-wrap boundary and unchanged serialized/SRT text tests. Physical proof
   must compare before/after edge distances at the same resolution and style on
   iPad and compact iPhone; source-only spacing assertions are insufficient.
 
-- [ ] `SP8K4M2Q7V` As timeline zoom approaches `0%`, progressively shade each
-  real subtitle segment with that segment's existing border color. Keep the
-  current segment identity, boundaries, selection, diamonds and hit targets;
-  this is paint-only visual LOD and must not change frame projection or input
-  behavior. The present low-zoom LOD switches between box, a border-colored
-  dense line and a filled-area primitive using width thresholds, while static
-  cache and live retained nodes resolve their fills separately. Extend the
-  existing `SegmentTimelineSubtitleVisualLODStyle` with one continuous shading
-  fraction derived from the canonical zoom/LOD input, and blend the normal fill
-  toward the segment's resolved stroke color monotonically as zoom decreases.
-  Apply the same fraction in the static cache, retained live surface and SwiftUI
-  fallback so pinch, release, playback and selection cannot flash or change
-  color. At normal zoom the fraction is zero; at the minimum `0%` endpoint the
-  border-color shading reaches its defined maximum while text and emphasized
-  selection chrome remain legible in every theme. Add monotonic endpoint,
-  static/live parity, cache-signature, pinch-transition and theme-contrast
-  tests, then verify the continuous transition on a physical 240 Hz timeline
-  without exceeding the existing synchronous input budget.
+- [ ] `ZF9K4M2Q7P` Reverse the completed low-zoom subtitle shading behavior:
+  zooming out must never
+  recolor a subtitle-segment background toward white or toward its border
+  color. Delete `SegmentTimelineLowZoomSubtitleShadingPolicy` and every call to
+  its zoom-dependent `fraction`/`color`/`uiColor` path. The direct cause is now
+  source-confirmed: below `50%` that policy interpolates both inactive and
+  selected fills toward their stroke colors, reaching the stroke color at
+  `0%`; a theme with a white/light segment stroke therefore turns the complete
+  segment background white. The policy currently feeds the retained vector
+  host configuration in `SubtitleFrameTrackView`, the rasterized static cache
+  in `SubtitleTimelineStaticSurfaceCache`, and the SwiftUI canvas fallback in
+  `SegmentTimelineChromeLayers`, so deleting only one renderer would leave a
+  pinch/release flash and inconsistent playback output.
 
-  Source and automated verification are complete for the paint path: the
-  canonical zoom percentage drives a monotonic fill-to-resolved-border blend
-  from normal zoom to 0%, and static cache, retained nodes and SwiftUI fallback
-  share the policy. Cache/preparation identity and the canvas layer's equality
-  now include zoom, with focused endpoint and invalidation regressions passing.
-  Keep this item open for the physical 240 Hz visual/performance gate.
+  Keep every normal state-owned fill exactly invariant across `0...100%` zoom:
+  inactive, active/selected, gap, merge-preview, overlap, trim/reorder and
+  white-mode/theme states retain their existing non-zoom semantic colors. Show
+  density only through the existing exact projected outline/line primitives:
+  preserve `SegmentTimelineSubtitleVisualLODPolicy` box/line/subpixel behavior,
+  per-segment borders and grouped-run `internalSeparatorXs`, so only pixels
+  where those lines actually overlap or converge become visibly denser through
+  normal compositing. Do not synthesize density by filling the block, blending
+  its background, changing alpha by zoom, widening unrelated borders or
+  changing segment geometry, frame projection, text, selection, hit targets or
+  edit availability.
+
+  Remove the now-unneeded zoom input from static fill preparation, canvas
+  equality and cache keys wherever it has no remaining non-color owner. Also
+  remove the older dormant low-zoom background mechanism instead of retaining
+  dead wrappers: `SegmentTimelineLowZoomVisibilityPolicy` currently always
+  returns false while both render paths still branch through it, and
+  `lowZoomAggregatedSubtitleFill` remains a palette role used only by those dead
+  branches. Preserve the independent low-zoom quantization/coalescing and
+  outline/line LOD performance paths.
+
+  Replace the obsolete monotonic-white-shading test with fill-invariance tests
+  at `0/25/50/100%` for all semantic states and themes across retained, static
+  and SwiftUI fallback paths. Add exact line-overlap/convergence, internal
+  separator, pinch/release parity, cache-key and no-flash regressions, then
+  physically screen-record a continuous `100% -> 0% -> 100%` pinch on iPhone
+  and iPad to prove that backgrounds never change while converging lines remain
+  visible. Provisional allowlist:
+  `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`,
+  `ios/Taption/UI/Release/SegmentTimelineChromeLayers.swift`,
+  `ios/Taption/UI/Release/SubtitleTimelineStaticSurfaceCache.swift`,
+  `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`,
+  `ios/Taption/UI/Release/SubtitleFrameTrackPreparationCache.swift`,
+  `ios/Taption/Core/Engine/Presentation/SegmentTimelineLowZoomVisibilityPolicy.swift`,
+  `ios/Taption/UX/Common/EditorChromePalette.swift`,
+  `ios/TaptionTests/UX/SegmentTimelineChromeStyleResolverTests.swift`,
+  `ios/TaptionTests/UX/SegmentTimelineLowZoomVisibilityPolicyTests.swift`,
+  `ios/TaptionTests/UX/SubtitleFrameTrackPreparationCacheTests.swift`,
+  `ios/TaptionTests/UX/TimelineSegmentSurfaceHostTests.swift`, `temp.md`, and
+  generated `ios/Reports/ZF9K4M2Q7P-*` evidence only. Reconfirm and narrow the
+  allowlist before the first implementation edit.
 
 # Auto Caption stage-handoff latency
 
@@ -2000,6 +2349,53 @@
   compact iPhone, and separately confirm preview/export carry the exact 0.5 s
   video dissolve and equal-power audio curve.
 
+- [ ] `TU9M4Q2K7P` Extend `CT8K4M2Q7P` without duplicating its popup chrome or
+  transition-default work: make every control inside the Clip Transition popup
+  use the exact Settings popup UI language. This includes the title and label
+  hierarchy, setting-card rows, effect segmented control, duration slider and
+  value/editor treatment, audio toggle, and the footer's secondary Cancel and
+  primary Apply buttons, with the same semantic theme colors, metrics, disabled
+  state, hit targets and accessibility behavior. Preserve the existing wording,
+  transition/effect semantics, duration and audio behavior, scrim-tap cancel,
+  frame-exact draft preview and one-time Apply commit. Do not copy another set
+  of visual literals: extract or reuse the narrow Settings-popup primitives in
+  `EditorSettingsPopupView+Common.swift` and
+  `EditorSettingsPopupComponents.swift`. The direct mismatch is that
+  `ClipTransitionEditor.swift` already uses the shared outer popup chrome but
+  still builds its title, Picker, Slider, Toggle and footer buttons from local
+  controls and metrics instead of the Settings popup components.
+
+  Make popup presentation mutually exclusive in the requested direction. If
+  any other editor popup or popup menu is requested while a Clip Transition
+  draft is open, synchronously call the existing
+  `cancelNLEClipTransitionEdit()` path before the new popup becomes visible.
+  This must restore the baseline transition, stop draft preview, avoid document,
+  Undo and save mutations, and never Apply or stack the transition popup behind
+  the new one. The direct cause of the current stacking risk is split ownership:
+  the transition overlay is model-owned at `ContentView`, while Settings,
+  subtitle style/export, Auto Caption, project, chapter/video info,
+  timing/split/merge and other editor popup routes are local to `EditorCanvas`.
+  Add one narrow callback/routing seam between those owners and route every
+  popup/menu presentation through it; do not add NotificationCenter or a
+  recurring coordination mechanism.
+
+  Focused validation: extend `ClipTransitionEditorTests` for shared component
+  and semantic-style parity, Cancel/Apply states and compact/Dynamic Type
+  layouts; extend popup routing/source tests for cancellation-before-publish
+  ordering across every opening route, preview restoration and zero
+  document/Undo/save mutation. Run localization and documentation checks only
+  if their owned files change, then verify the rendered popup and cross-popup
+  cancellation separately on iPhone and iPad. Provisional implementation
+  allowlist: `ClipTransitionEditor.swift`,
+  `EditorSettingsPopupView+Common.swift`,
+  `EditorSettingsPopupComponents.swift`, `EditorCanvasView.swift`,
+  `EditorCanvasView+Popups.swift`, `ContentView.swift`,
+  `ContentViewModel+NLEClipTransition.swift`,
+  `ClipTransitionEditorTests.swift`, `EditorTouchWidgetPopupZOrderTests.swift`,
+  `EditorCanvasPopupKeyboardCleanupSourceTests.swift`, `temp.md`, and generated
+  reports. Reconfirm and narrow this allowlist before the first implementation
+  edit.
+
 # Hardware volume buttons and volume widget synchronization
 
 - [ ] `VB8K4M2Q7P` Keep the device hardware Volume Up/Down buttons and Taption's
@@ -2123,3 +2519,502 @@
   JSONL sessions. Installed embedded-SHA readback and real owner-touch PV-007
   behavior remain open. TestFlight/App Store state is separately unproved and
   no upload was performed.
+
+- [ ] `CR9L4Q2K7M` Reopen only the failed thumbnail-swipe part of `PV-007` on
+  iPhone: while the Clip Reorder window is open, a horizontal drag that starts
+  on any clip thumbnail must scroll the filmstrip whether that clip is already
+  selected or becomes selected on touch-down. The current view attaches both a
+  zero-distance selection `DragGesture` and the delayed long-press/reorder drag
+  to every thumbnail; publishing selection also triggers an active-clip change
+  that programmatically recenters the strip. That overlapping ownership is the
+  current source-level cause candidate for the reported `select then stop`
+  behavior, and the existing policy tests do not exercise real ScrollView pan
+  arbitration. During implementation, distinguish it on-device, then keep
+  touch-down selection visual state without issuing selection-driven recentering
+  or retaining thumbnail drag ownership once horizontal movement claims scroll.
+  Preserve the fixed stationary `0.5`-second lift promotion; only after that
+  promotion may reorder drag disable scrolling. Preserve shared upper-region,
+  thumbnail-strip and seek-bar position, bounds, edge auto-scroll, Reset/Confirm
+  semantics, clip timing/order truth and the completed `CR8N5Q2K7M` behavior.
+  Add focused selected/unselected swipe-ownership, tap-selection and delayed-lift
+  regression coverage, then require physical iPhone slow/fast left/right swipe
+  proof before returning `PV-007` to PASS. Allowlist:
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`,
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`, `temp.md`, and
+  generated `ios/Reports/CR9L4Q2K7M-*` evidence only.
+
+- [ ] `CT9M4Q2K7P` Fix missing or late Clip Reorder thumbnails with an
+  actual-render-size decode path. The current thumbnail view always requests the
+  global `280x116pt` maximum multiplied by display scale—up to `840x348px`—even
+  when the compact iPhone card is much smaller. The non-lazy strip instantiates
+  every card, each cache miss creates its own asset/generator work, and there is
+  no visible-first concurrency bound; a decode failure is silently left as the
+  permanent placeholder for that request identity. These are the source-level
+  cause candidates to distinguish with first-paint, decode-count and failure
+  measurements on the reported physical project. Compute the pixel request from
+  each card's resolved on-screen size and live display scale, rounded into a
+  small stable cache bucket and never above the rendered pixel budget. Keep the
+  full strip layout needed for drag geometry, but admit only a bounded number of
+  visible and near-viewport decodes at once, prioritize the selected/visible
+  cards, cancel obsolete offscreen requests, coalesce identical in-flight work
+  and retain bounded decoded images by their source revision and pixel bucket.
+  Add one bounded fallback for a valid local frame that fails to generate and
+  record failure/latency without retry loops; Photos/iCloud-unavailable media
+  must remain distinguishable from scheduling delay. Do not upscale, decode the
+  entire source into memory, lower visible quality, alter aspect ratio, clip
+  order/timing, selection/drag behavior or the `0.5`-second lift contract. Add
+  focused actual-size/pixel-budget, priority/concurrency, cancellation,
+  coalescing, cache-revision and failure-fallback tests, then physically verify
+  first-visible paint, zero persistent blanks, fast scroll refill, memory and
+  213-clip responsiveness on iPhone. Integrate with `CR9L4Q2K7M` in one serial
+  owner lane because both touch the same view. Allowlist:
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`,
+  `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift`,
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`, `temp.md`, and
+  generated `ios/Reports/CT9M4Q2K7P-*` evidence only.
+
+- [ ] `RH9M4Q2K7P` Show an immediate red border when a long press has actually
+  promoted a clip into movement state in both the owner's clip-segment movement
+  flow and Clip Reorder. Keep ordinary selection in its existing selection
+  color; switch only the moving clip's visible border to the semantic
+  `destructiveAccent` in the same promotion callback, retain it through drag and
+  edge auto-scroll, and restore the normal selected/unselected border on drop,
+  cancel or recognizer loss. Current Clip Reorder source already assigns
+  `destructiveAccent` to its local dragged slot and lifted thumbnail, so first
+  distinguish on-device whether the reported surface never receives the moving
+  state, the lifted overlay is not the visible surface, or the theme token is
+  not visibly red. Current normal `NLEClipStripView` deliberately has no clip-body
+  long-press move recognizer and owns only selection/seek, so identify the exact
+  owner-named clip-segment movement surface before editing rather than restoring
+  the retired direct-strip reorder path. Reuse one movement-border state policy;
+  do not hard-code RGB values, change border thickness/layout, start movement
+  before the fixed hold threshold, recolor neighboring clips, or alter order,
+  timing, Undo/save, scrolling and `CR9L4Q2K7M`/`CT9M4Q2K7P` behavior. Add focused
+  idle/selected/armed/moving/drop/cancel state tests and physical iPhone proof
+  that red appears exactly at promotion on both named surfaces. Provisional
+  allowlist pending that surface distinction:
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`,
+  the closest existing clip-segment movement presentation owner confirmed from
+  live evidence, its focused test owner, `temp.md`, and generated
+  `ios/Reports/RH9M4Q2K7P-*` evidence only.
+
+- [ ] `CS9M4Q2K7P` Recompose the Clip Reorder widget so the clip cells begin
+  directly below the playback bar instead of below the current expanding empty
+  pan surface. Under every clip thumbnail, show that clip's first real subtitle
+  and let the read-only subtitle column use the remaining vertical space down to
+  the bottom filmstrip seeker bar. The current presentation descriptor contains
+  only clip image/name/frame data, while the document snapshot already carries
+  canonical subtitles and the reorder preview already precomputes clip-owned
+  subtitle placement; derive the first subtitle once at session entry from that
+  existing ownership truth instead of rescanning or remapping rows during drag.
+  Exclude gap/loading rows, use earliest clip-local source order with stable-ID
+  tie-breaking, carry the same text with its clip through preview/reset/confirm,
+  and reserve an aligned empty subtitle area for clips with no subtitle. Keep
+  thumbnail width and subtitle-column width identical, align text at the top,
+  preserve authored line breaks and clip overflow at the seeker boundary rather
+  than changing the widget's outer size. Horizontal swipes beginning on the
+  thumbnail or subtitle column must move the same bounded filmstrip; subtitle
+  text is not editable and must not steal selection, delayed lift or seeker
+  input. Keep long-press reorder promotion on the thumbnail, and make the lifted
+  visual and insertion geometry remain attached to the same stable clip while
+  its subtitle column follows the permutation. Preserve frame/subtitle truth,
+  first/last bounds, compact iPhone layout, accessibility, Reset/Confirm mutation
+  boundaries and `CR9L4Q2K7M`/`CT9M4Q2K7P`/`RH9M4Q2K7P` behavior. Add focused
+  first-subtitle ownership, split-boundary, no-subtitle, reset/permutation,
+  vertical-layout and shared-scroll hit-routing tests, then verify portrait and
+  landscape iPhone rendering and touch physically. Integrate in the same serial
+  Clip Reorder owner lane. Allowlist:
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift`,
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`,
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`,
+  `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift`, `temp.md`, and
+  generated `ios/Reports/CS9M4Q2K7P-*` evidence only.
+
+- [ ] `PW9M4Q2K7P` Add Settings -> Display -> `Main Playback Widget` with the
+  localized choices `Top` and `Bottom` (`메인 플레이백 위젯`, `상단`, `하단`).
+  The existing settings model already persists five detailed playback-widget
+  slots and `FactoryDefaults.json` already owns `topOfTouchpad`; the missing
+  pieces are a binary settings projection and a transient Clip Reorder override.
+  Preserve decoding of all five legacy positions and the existing five-guide
+  direct reposition gesture: the settings row displays each legacy slot by its
+  top/bottom lane, selecting Top writes exact `topOfTouchpad`, and selecting
+  Bottom writes exact `bottomOfTouchpad`. Factory reset and a new installation
+  must continue to resolve to Top. Define one pure effective-position policy:
+  while Clip Reorder is active, render and reserve layout using exact Top even
+  when the stored preference is Bottom; do not mutate settings, project data,
+  Undo, save state or My Defaults, and restore the stored Bottom immediately on
+  cancel/confirm/forced exit. Disable/ignore playback-widget reposition commits
+  during that forced-top session so the temporary override cannot be persisted.
+  Apply the same effective value to the transport, timeline lane reservation,
+  playhead/time-frame presentation and compact/landscape layout rather than
+  moving only the visible pill. Keep keyboard-edge and already-anchored phone
+  constraints authoritative where no alternative lane physically exists. Add
+  localized visible/accessibility/detail copy through the catalog, update the
+  matching Help contract, and add focused legacy migration, Top/Bottom menu,
+  factory reset, stored-Bottom -> reorder-Top -> exit-Bottom, cancel/confirm and
+  no-persistence tests plus physical iPad/iPhone layout proof. Integrate with the
+  serial Clip Reorder batch without changing its clip/subtitle behavior.
+  Allowlist: `ios/Taption/UX/Common/EditorInterfaceSettings.swift`,
+  `ios/Taption/ContentView.swift`,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift`,
+  `Language/screens/settings.json`, `Language/screens/help.json`, localization
+  pipeline outputs, `ios/TaptionTests/UX/EditorInterfaceSettingsTests.swift`,
+  `ios/TaptionTests/UX/BottomMenuPresentationTests.swift`, `temp.md`, and
+  generated `ios/Reports/PW9M4Q2K7P-*` evidence only.
+
+- [ ] `UR9K4M2Q7V` Extend the Special-button block downward and add dedicated
+  Undo and Redo icon buttons. The current `TrackpadSpecialTouchAreaView` has
+  three two-column script rows plus one Clip Reorder/transition row, divides a
+  fixed card height equally between them, and exposes no visible history count.
+  The app already owns one bounded, delta-based `SubtitleEditHistory(limit:
+  100)`, shared `undoSubtitleEdit`/`redoSubtitleEdit` actions, keyboard and
+  multi-finger routing, and localized `Undo`/`Redo` copy; reuse that owner rather
+  than creating a second snapshot stack or full-project copies per edit.
+
+  Treat one successfully registered undo transaction as one user-visible
+  snapshot. Start a new visible history session at zero when a project is
+  opened or created. Undo moves one count from Undo to Redo, Redo moves it back,
+  and a new edit after Undo clears Redo through the existing stack semantics.
+  Only a successful owner-initiated explicit Save establishes the next
+  checkpoint and clears both stacks/counts; autosave/recovery writes, failed or
+  cancelled saves and export-only actions must not erase edit history. Preserve
+  the existing close-video/close-subtitle restore points and include each
+  currently restorable close action in the exact Undo availability count so a
+  badge can never show zero while the button can still undo. Keep the stored
+  history bounded and delta-based, and retain synchronous post-cache publication
+  for every Undo/Redo action.
+
+  Show the number of currently undoable snapshots as a compact semantic red
+  notification badge with white text at the Undo icon's upper-right corner,
+  hidden at zero and visually capped at `99+` while VoiceOver exposes the exact
+  count. Disable Undo and Redo independently from the same live stack state;
+  the Redo button does not gain an unrequested badge. Use the existing localized
+  labels and add only the localized accessibility value/count copy required by
+  the badge. Extend the outer Special-control layout downward so existing row
+  hit targets are not compressed, and preserve keyboard-edit rows, Clip Reorder,
+  transition editing, control-column repositioning, compact iPhone/iPad bounds,
+  themes and Dynamic Type.
+
+  Before implementation, confirm whether the owner's phrase `아래 2줄` means
+  two additional full two-column rows or two new buttons in one additional row;
+  do not invent empty controls or change unrelated Special-button placement.
+  Then register the exact session/checkpoint and count ownership in
+  `FEATURE_BOUNDARIES.md`/`CODEMAP.md`, add focused open/new/save/autosave/failure,
+  close-restore, undo/redo/new-edit, limit/badge, localization/accessibility and
+  portrait/landscape layout tests, run localization/documentation checks and a
+  serialized generic iOS build, and keep physical iPhone/iPad touch/readability
+  proof separate. Provisional allowlist:
+  `ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift`,
+  `ios/Taption/UI/Release/TimelineContexts.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift`, the two
+  existing embedded/landscape Special-button call-site owners,
+  `ios/Taption/UI/Release/ContentViewModel.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`, the exact
+  project-open and explicit-save entry owners confirmed before editing,
+  `ios/Taption/UI/Release/ContentViewModel+CloseRestore.swift`,
+  `ios/Taption/UX/Release/SubtitleEditHistory.swift`, `Language/screens/common.json`,
+  generated localization resources, focused existing history/Special-button
+  tests, `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`, `temp.md`, and generated
+  `ios/Reports/UR9K4M2Q7V-*` evidence only.
+
+- [ ] `ON9K4M2Q7P` Replace the Help -> Open Source Notices topic's summary-card
+  presentation with an app-readable, verbatim third-party notice browser. The
+  current source has eight localized summaries in `Language/screens/help.json`
+  and the fallback `HelpContent.swift`; `HelpTopicDetailView` renders those as
+  numbered cards even though the complete source notices already live under
+  `ios/Taption/Resources/ThirdPartyNotices/`. There is no user-facing loader or
+  shipping-target-to-notice catalog, so the app says that complete texts are in
+  the bundle without letting the user read them and cannot mechanically prevent
+  a test-only, unused, missing or stale dependency notice from entering Help.
+
+  Add a dedicated Open Source Notices detail surface. At the top-left of its
+  content pane, show a leading-aligned, horizontally scrollable tab strip with
+  one stable tab per actually shipped third-party component or optional
+  downloaded resource. Selecting a tab shows that component's complete original
+  copyright, license, NOTICE/attribution and applicable patent-grant files,
+  unabridged and without translation or paraphrase; when one component has
+  several required files, render clearly labelled sections in source order in
+  the same tab. Preserve original line breaks in a selectable, vertically
+  scrollable text surface, restore each tab's readable position during the Help
+  session, and support compact iPhone, iPad, Dynamic Type, VoiceOver, keyboard
+  focus and all app themes. Localize only UI labels, tab accessibility labels,
+  empty/error states and navigation through `Language/screens/help.json`; legal
+  source text remains byte-for-byte repository-owned English/original text.
+
+  Build one immutable Help notice catalog from release-target truth rather than
+  treating every `Package.resolved` pin as shipped. Audit the Taption app target,
+  bundled static/XCFramework runtimes, embedded resources and user-selected
+  downloaded model assets; exclude Apple system frameworks, Taption first-party
+  packages, test/development-only packages, unused dependencies and explicitly
+  unbundled products such as VLC/FFmpeg. Each included entry must own component,
+  pinned version/revision, upstream source, SPDX/license identity, exact notice
+  file list, required attribution/modification/source-link metadata and a
+  recorded commercial-distribution compatibility decision. Fail closed when
+  provenance, commercial permission, attribution, NOTICE, patent grant or model
+  redistribution terms are unknown or incompatible; do not hide such a problem
+  by omitting its notice. MIT, BSD, Apache-2.0 and CC BY 4.0 entries remain
+  eligible only after their exact pinned artifact and obligations are verified,
+  and this mechanical audit is not represented as legal advice or a substitute
+  for the release owner's legal review.
+
+  Use established commercial-app acknowledgement practice as the benchmark,
+  adapted to the owner's requested tab UI: Firefox iOS keeps Settings ->
+  Licenses synchronized whenever a third-party package/resource changes
+  (`github.com/mozilla-mobile/firefox-ios`, README and `license_plist.yml`), and
+  Signal iOS generates `Settings.bundle/Acknowledgements.plist` from dependency
+  acknowledgements, groups identical source texts and retains in-repository
+  notices (`github.com/signalapp/Signal-iOS`, `Podfile`). Do not copy either
+  app's branding or license inventory.
+
+  Before implementation, register the notice catalog/runtime-free loader,
+  Help-local selected-tab state, no-persistence contract and focused tests in
+  `FEATURE_BOUNDARIES.md` and `CODEMAP.md`. Add deterministic validation that the
+  catalog equals the release target's distributable third-party set, every
+  catalog file is bundled and byte-identical, every bundled notice is reachable,
+  no test-only dependency appears, versions match their pins and the rendered
+  content is complete. Add Help UI tests for leading tab order/selection,
+  multi-file sections, independent scroll restoration, compact overflow,
+  localization/accessibility and missing-file fail-closed behavior; then run
+  localization/documentation validation, a serialized generic iOS build and
+  separate physical iPhone/iPad readability proof. Provisional allowlist:
+  `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`, a narrow new
+  Help notice catalog/loader under `ios/Taption/Core/Common/Help/`,
+  `ios/Taption/Resources/ThirdPartyNotices/`, `Language/screens/help.json`,
+  generated localization resources, the Xcode resource membership only if the
+  catalog requires it, `ios/Scripts/build_dependency_version_catalog.py`, its
+  focused script tests, `ios/Scripts/audit_software_codec_release_gate.py`,
+  `ios/TaptionTests/Core/Help/HelpContentTests.swift`,
+  `ios/TaptionTests/UI/HelpScreenViewTests.swift`,
+  `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`, `temp.md`, and generated
+  `ios/Reports/ON9K4M2Q7P-*` evidence only. Reconfirm and narrow the inventory
+  and allowlist before the first implementation edit.
+
+- [ ] `PP9K4M2Q7P` Replace Help -> Privacy Policy and the matching public web
+  privacy section with one standard, behavior-accurate privacy notice. The
+  current Help source has ten short numbered summaries and only a support email;
+  it does not identify the controller/seller and effective date, define data
+  categories and recipients, explain retention/deletion and consent revocation,
+  state user rights or separate local processing from user-initiated Apple and
+  third-party network services. Current source evidence also needs reconciliation:
+  `Info.plist` and entitlements contain a Taption iCloud ubiquity container,
+  diagnostics can be explicitly exported to iCloud Drive, PhotoKit permits
+  network retrieval of an iCloud-hosted selected asset, optional models download
+  from pinned external hosts, and `PrivacyPermissionCopy` distinguishes Apple
+  Speech processing while the current Help does not. No app-owned
+  `PrivacyInfo.xcprivacy` was found in the live tree; treat that as an audit fact,
+  not automatic proof of noncompliance. The hard-coded public support-page
+  generator separately claims `Data Not Collected`, so in-app Help, the public
+  URL candidate, App Store privacy answers and actual release behavior can drift.
+
+  Use a concise standard document with a table of contents and these explicit
+  sections: title, effective/last-updated date and version; scope; verified legal
+  controller/seller identity and privacy contact; plain-language local-first
+  summary; a data-handling table by category/source/purpose/storage/recipient/
+  retention/user control; user media, subtitle/project data, waveform/cache and
+  local settings; permissions; on-device speech/translation/ML processing;
+  user-initiated Apple services including Photos/iCloud Drive/Speech and App
+  Store purchasing; model/resource download hosts and the network metadata they
+  can receive; diagnostics and support attachments; advertising/analytics/
+  tracking and third-party SDK status; disclosures and service providers;
+  retention, deletion and backup consequences; security; children; international
+  transfers only where applicable; user rights and choices; changes; and
+  contact/complaint routes. State clearly which data Taption's developer can
+  access, which stays only on the device, which leaves only through an explicit
+  export/share/iCloud action, and which Apple or download-provider policy owns
+  after that action. Do not claim that local, exported and cloud copies are
+  deleted together, promise absolute security, imply Taption can delete data it
+  cannot access, or add irrelevant legal boilerplate.
+
+  Derive every statement from a release data-flow audit before writing copy:
+  app target and privacy manifests, entitlements, permission call sites,
+  URLSession/model endpoints, Apple Speech/Translation/Photos/iCloud paths,
+  diagnostics masking/export, support flow, StoreKit, linked SDKs, analytics/ad/
+  ATT absence, local caches and deletion controls. Re-evaluate `Data Not
+  Collected` using Apple's current definition and every integrated third-party
+  partner; preserve it only if the evidence supports it. A mismatch must block
+  the privacy-copy release and be reported separately instead of silently
+  changing app behavior, App Store Connect answers or external provider terms.
+
+  Use official requirements as the minimum template: Apple App Review Guideline
+  5.1.1 requires an easily accessible in-app and metadata policy that identifies
+  collection/how/use, third-party protection, retention/deletion and consent
+  revocation; App Store Connect requires current-version answers including
+  integrated third parties. For a Korean commercial release, apply Personal
+  Information Protection Act Article 30 and the PIPC 2025 privacy-policy writing
+  guide's applicable required/recommended fields; do not treat the April 2026
+  draft guide as final law. Add GDPR Article 13/14 or regional annex wording only
+  when distribution, controller establishment or actual processing makes it
+  applicable and after legal-owner review.
+
+  Benchmark form and clarity without copying another company's facts: Procreate's
+  official app policy separates its applications from its website and explains
+  local storage, login and permission behavior directly; Notability separates
+  local-only data from opted-in cloud data and uses a navigable standard section
+  structure; Adobe's policy provides the broader controller, category, purpose,
+  recipient, retention, rights and change-notice pattern. Taption must use only
+  its own audited facts, vendors and contact identity.
+
+  Keep `Language/screens/help.json` as the canonical English and authored Korean
+  policy source, and generate both the app resource/fallback consistency checks
+  and the self-contained public support-page privacy section from that same
+  structured source instead of maintaining two independent policies. Legal text
+  must not depend on runtime machine translation; unsupported locales may show
+  the reviewed English policy with a localized availability notice. Provide a
+  stable in-app Privacy Policy entry and stable web `#privacy` anchor, readable
+  section headings, selectable text, Dynamic Type/VoiceOver/keyboard support and
+  compact iPhone/iPad layout. Publishing the web page and changing App Store
+  Connect remain separate external writes requiring explicit approval and
+  separate evidence.
+
+  Before implementation, obtain the exact legal seller/controller name,
+  business address or legally sufficient contact, applicable jurisdictions and
+  effective date from the owner; do not invent them. Add deterministic tests
+  that every audited data flow maps to one policy row, no obsolete flow remains,
+  Help/fallback/web English and Korean agree, required sections and stable anchor
+  exist, the App Store metadata URLs still match, and privacy-label claims agree
+  with the release audit. Run localization/documentation validation, focused
+  Help/App Store/support-page tests, a serialized generic iOS build only if app
+  source or resources require it, and separate physical iPhone/iPad readability
+  proof. Provisional allowlist: `Language/screens/help.json`, generated
+  localization resources, `ios/Taption/Core/Common/Help/HelpContent.swift`,
+  `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`,
+  `ios/Scripts/write_app_store_support_page_artifact.py`,
+  `ios/Scripts/audit_app_store_support_page_artifact.py`, their focused tests,
+  `ios/Scripts/audit_paid_public_release_surface.py`,
+  `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`,
+  `ios/TaptionTests/Core/Help/HelpContentTests.swift`,
+  `ios/TaptionTests/UI/HelpScreenViewTests.swift`, focused App Store/privacy-copy
+  tests, the narrow current product/privacy contract only if its facts change,
+  `temp.md`, and generated `ios/Reports/PP9K4M2Q7P-*` evidence. Reconfirm and
+  narrow the allowlist before the first implementation edit, and integrate with
+  `ON9K4M2Q7P` only where both own the shared Help/legal surface.
+
+# Consent-gated problem-report email
+
+- [ ] `BR9K4M2Q7V` Change Settings -> System -> Report a Problem from the
+  current generic Mail/Messages/AirDrop share sheet to a consent-gated Mail
+  flow addressed to `builday365@gmail.com`, with the newly generated recent
+  diagnostics package attached automatically. Tapping the row must first open
+  the app's standard message popup. The popup identifies the destination only
+  as Taption Support, does not display the raw address, states the troubleshooting
+  purpose and exact attachment categories/covered time/size, and shows an
+  unchecked `I agree to attach and send recent diagnostic logs` checkbox. Keep
+  Send disabled until the user checks it; Cancel creates no mail and transmits
+  nothing. Never persist or preselect this consent, and do not treat opening the
+  popup as consent.
+
+  After consent, build one bounded external-report package from the most recent
+  available app/interaction/crash evidence, attach it with the correct gzip MIME
+  type, prefill the localized subject/body, place the support address in Bcc,
+  and present Apple's standard `MFMailComposeViewController`. The user must
+  still review and explicitly tap Send or Cancel in the system composer; do not
+  send silently, upload to a backend or report queued mail as delivered. Delete
+  the app-owned temporary attachment after the composer finishes and log only a
+  non-identifying prepared/presented/sent/cancelled/failed result.
+
+  The requested sender and recipient secrecy have platform limits that must be
+  kept honest. MessageUI uses a Mail account configured on the device, but the
+  app cannot discover or force the current iCloud email address; use the
+  composer-selected account and let the user select iCloud when more than one
+  account exists. Bcc keeps the support address out of the ordinary To field and
+  out of other recipients' delivered headers, but Apple owns the composer UI
+  and may expose its Bcc field when the user expands it. Do not modify or cover
+  the system view hierarchy to claim the address is absolutely invisible. If
+  `canSendMail()` is false, show localized Mail-configuration guidance and do
+  not create or transmit a package. Official platform contract:
+  `developer.apple.com/documentation/messageui/mfmailcomposeviewcontroller`.
+
+  Do not attach the current generic package unchanged. It embeds complete
+  automation/interaction log files, and its user-content masking is deliberately
+  disabled for internal/TestFlight channels, so those builds can contain exact
+  project/media names and paths. Create an external-report mode that forces
+  sanitization on every channel without weakening the separate internal-device
+  evidence logs: remove subtitle/free text, Apple ID/email, full paths, original
+  filenames/project names, security bookmarks/tokens and unsupported payloads;
+  retain only bounded event vocabulary, timing/frame counts, app/build/OS/device
+  class, masked stable correlation tokens, storage totals and minimal crash/hang
+  summaries required for support. Fail closed if sanitization, readback or
+  attachment creation cannot be verified. The consent popup must accurately
+  describe the resulting package rather than promise that logs are anonymous.
+
+  Integrate this collection/recipient/purpose/retention/deletion fact with the
+  `PP9K4M2Q7P` privacy-policy and App Store privacy-answer audit. Apple's current
+  App Privacy rules may permit optional-disclosure treatment only when every
+  criterion for infrequent, optional, clearly disclosed and affirmatively
+  submitted customer-support data is actually met; do not infer `Data Not
+  Collected` from the checkbox alone, and keep any App Store Connect publication
+  as a separate owner-authorized external write. Before implementation, register
+  consent state, external-package policy and Mail presentation ownership in
+  `FEATURE_BOUNDARIES.md`/`CODEMAP.md`.
+
+  Add focused unchecked/checked/cancel/reopen consent, no-package-before-consent,
+  Mail unavailable, recipient/Bcc, attachment MIME/readback, bounded recent
+  window, forced all-channel redaction, forbidden secret/user-content sweep,
+  composer result/temporary cleanup, localization/accessibility and compact
+  iPhone/iPad popup tests. Run localization/documentation validation, diagnostics
+  and MessageUI tests, a serialized generic iOS build, and separate physical
+  proof that consent, attachment, sender-account selection, Send and Cancel work
+  on iPhone/iPad; actual delivery/read receipt remains separate evidence.
+  Provisional allowlist:
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift`,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`,
+  `ios/Taption/UI/Release/BugReportShareSheetPresenter.swift` or its narrow
+  MessageUI replacement, `ios/Taption/Core/Common/Diagnostics/BugReportPackage.swift`,
+  `ios/Taption/Core/Common/Diagnostics/TaptionDiagnosticsLogPackage.swift`,
+  `ios/Taption/Core/Common/Diagnostics/DiagnosticsUserContentMask.swift`,
+  the existing root callback owner in `ios/Taption/ContentView.swift`,
+  `Language/screens/settings.json`, `Language/screens/help.json`, generated
+  localization resources, `ios/TaptionTests/UI/BugReportShareTests.swift`,
+  focused diagnostics masking/package tests, Xcode framework membership only if
+  MessageUI requires it, `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`, `temp.md`, and generated
+  `ios/Reports/BR9K4M2Q7V-*` evidence only. Reconfirm and narrow the privacy and
+  mail-presentation boundary before the first implementation edit.
+
+# Compact top-left menu layout
+
+- [ ] `MW9K4M2Q7V` Minimize the red-boxed menu's rendered horizontal and
+  vertical footprint to the smallest size required by its visible controls,
+  then align that compact menu to the top-left of its existing parent region.
+  Preserve every control, label, order, action, touch target, accessibility
+  frame and safe-area boundary; remove only unintended container expansion,
+  flexible spacers or max-width/max-height frames that make the menu occupy
+  unused space. The screenshot is the visual scope contract, but the supplied
+  path `/Users/u_mo_c/Downloads/스크린샷, 2026-08-24 오후 10.57.10.png` is not
+  present in the current workspace, so the exact menu, source owner, target
+  bounds and allowlist remain unresolved until the image is reattached or made
+  readable. Do not infer a different menu from nearby screenshots. After the
+  target is recovered, inspect the closest `CODEMAP` owner, use intrinsic
+  content sizing plus top-leading alignment without shrinking hit areas, and
+  add compact iPhone/iPad, Dynamic Type, localization, safe-area and physical
+  touch/layout proof. Provisional allowlist: the recovered menu's single
+  closest UI owner, its focused layout test, `temp.md`, and generated
+  `ios/Reports/MW9K4M2Q7V-*` evidence only.
+
+# Build 167 iPad physical validation
+
+- [ ] `IP9D4M2Q7T` Validate the implemented batch and its performance claims on
+  the connected 12.9-inch iPad Pro without treating build/install as touch
+  proof. The current changed source cannot be installed under build `166`, whose
+  label identifies an older source revision. Freeze the reviewed source as the
+  internal-only `00.01.66 (167)` candidate, validate and commit that exact
+  revision on the owner-authorized main lane, then dynamically resolve the
+  connected iPad and run the canonical signed build/install flow.
+
+  Record build/signing, install, installed version/build/SHA readback, launch,
+  current-session app log, console capture, exact physical-device automation
+  selectors and direct visible/touch observation separately. Run the existing
+  Clip Reorder device UI tests plus the smallest representative editor/NLE and
+  performance harness that covers the changed timeline, popup, history and
+  playback surfaces. Report p50/p95/max/count and threshold verdicts rather than
+  merging the 240 Hz input and 120 Hz presentation budgets. Keep missing media,
+  device lock, automation-mode failure and unimplemented owner-only interaction
+  as unmet preconditions instead of product failures.
+
+  This internal device cycle does not close `PV-007` iPhone compact-width or
+  owner-finger proof, does not publish unresolved privacy placeholders, and does
+  not authorize an archive, TestFlight upload or App Store Connect write.

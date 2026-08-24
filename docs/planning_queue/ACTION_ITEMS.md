@@ -148,11 +148,19 @@ item when its outcome is complete. Git retains completed history.
   and lower seek bar share one bounded filmstrip position; a clip lifts only
   after a fixed 0.5-second press; changed thumbnails show their original
   one-based position; and Reset restores the entry order without leaving or
-  committing the session.
+  committing the session. Thumbnail work is visible-first, concurrency-bounded
+  and decoded to stable actual-render-size buckets; every clip keeps its first
+  subtitle column; touch-down selection no longer recenters or owns the
+  following horizontal swipe; and an actively lifted clip uses the semantic red
+  movement border. Clip Reorder also forces the main playback widget to its
+  non-persisted Top position for the session.
 - On the same installed iPad and iPhone candidate, validate slow and fast
-  horizontal swipes on thumbnails and the upper region, stationary selection,
-  the exact lift threshold, seek tracking, direction reversal, first/last
-  bounds, edge auto-scroll, 213-clip responsiveness and compact-width layout.
+  horizontal swipes beginning on selected and unselected thumbnails, subtitle
+  columns and the upper region; stationary selection; the exact lift threshold
+  and red-border transition; seek tracking; direction reversal; first/last
+  bounds; edge auto-scroll; first-visible thumbnail latency and zero persistent
+  blanks; 213-clip responsiveness; first-subtitle alignment; compact-width
+  layout; and stored Bottom -> forced Top -> restored Bottom playback placement.
 - Confirm Reset is disabled before a change and during an active lift, restores
   the entry order and stable selection without document, Undo or save mutation,
   and leaves Confirm as the single commit. Installation or build success alone

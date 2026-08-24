@@ -47,23 +47,7 @@ extension EditorSettingsPopupView {
     }
 
     func settingCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Metrics.panelPadding)
-            .background(editorInterfaceSettings.palette.chromeWash(0.035))
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-            )
+        SettingsPopupCard(content: content)
     }
 
     func settingToggleRow(
@@ -294,33 +278,12 @@ extension EditorSettingsPopupView {
         isProminent: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .foregroundStyle(
-                    isProminent
-                        ? editorInterfaceSettings.palette.accentOnPrimary
-                        : editorInterfaceSettings.palette.chromeInk(0.8)
-                )
-                .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
-                .padding(
-                    .horizontal,
-                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
-                )
-                .background(
-                    isProminent
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : editorInterfaceSettings.palette.subtleControlFill
-                )
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(
-                        isProminent ? 0.16 : 0.14
-                    )
-                )
-        }
-        .buttonStyle(.plain)
-        .taptionButtonFamilyHitTarget(.touchWidgetAction)
-        .accessibilityIdentifier(accessibilityID)
+        SettingsPopupFooterActionButton(
+            title: title,
+            accessibilityID: accessibilityID,
+            isProminent: isProminent,
+            action: action
+        )
     }
 
     func settingsSegmentedControl<Value: Hashable>(
@@ -328,61 +291,11 @@ extension EditorSettingsPopupView {
         options: [SettingsSegmentedOption<Value>],
         accessibilityID: String
     ) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                let isSelected = selection.wrappedValue == option.value
-                let radius = TaptionDesignMetrics.controlCornerRadius
-                let optionShape = UnevenRoundedRectangle(
-                    topLeadingRadius: index == 0 ? radius : 0,
-                    bottomLeadingRadius: index == 0 ? radius : 0,
-                    bottomTrailingRadius: index == options.count - 1 ? radius : 0,
-                    topTrailingRadius: index == options.count - 1 ? radius : 0,
-                    style: .continuous
-                )
-                Button {
-                    selection.wrappedValue = option.value
-                } label: {
-                    Text(option.title)
-                        .font(.system(
-                            size: 12,
-                            weight: isSelected ? .semibold : .medium
-                        ))
-                        .foregroundStyle(
-                            isSelected
-                                ? editorInterfaceSettings.palette.primaryText
-                                : editorInterfaceSettings.palette.primaryText
-                        )
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 32)
-                        .background(
-                            optionShape.fill(
-                                isSelected
-                                    ? editorInterfaceSettings.palette.selectedControlFill
-                                    : editorInterfaceSettings.palette.subtleControlFill
-                            )
-                        )
-                        .overlay(
-                            optionShape
-                                .stroke(
-                                    isSelected
-                                        ? editorInterfaceSettings.palette.accentPrimaryBorder
-                                        : editorInterfaceSettings.palette.cardBorder,
-                                    lineWidth: 1
-                                )
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("\(accessibilityID).\(index)")
-            }
-        }
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
+        SettingsPopupSegmentedControl(
+            selection: selection,
+            options: options,
+            accessibilityID: accessibilityID
         )
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(accessibilityID)
     }
 
     func segmentedSettingRow<Value: Hashable>(

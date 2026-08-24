@@ -136,7 +136,7 @@ struct HelpScreenView: View {
 
             if let selectedTopic {
                 VStack(spacing: 0) {
-                    HelpTopicDetailView(topic: selectedTopic)
+                    detailView(for: selectedTopic)
                         .frame(maxHeight: .infinity)
 
                     HelpTopicNavigationControlView(
@@ -165,7 +165,7 @@ struct HelpScreenView: View {
 
             if let selectedTopic {
                 VStack(spacing: 0) {
-                    HelpTopicDetailView(topic: selectedTopic)
+                    detailView(for: selectedTopic)
                         .frame(maxHeight: .infinity)
 
                     HelpTopicNavigationControlView(
@@ -201,6 +201,18 @@ struct HelpScreenView: View {
                 target: language.localeLanguage
             )
             : nil
+    }
+
+    @ViewBuilder
+    private func detailView(for topic: HelpTopic) -> some View {
+        switch topic.id {
+        case "help-open-source-licenses":
+            HelpOpenSourceNoticesView(topic: topic)
+        case "help-privacy-policy":
+            HelpPrivacyPolicyView(topic: topic)
+        default:
+            HelpTopicDetailView(topic: topic)
+        }
     }
 
     private func translateHelpTopics(with session: TranslationSession) async {
@@ -717,7 +729,9 @@ private struct HelpTranslationEntry {
     let text: String
 
     static func entries(from topics: [HelpTopic]) -> [HelpTranslationEntry] {
-        topics.flatMap { topic in
+        topics
+            .filter { !HelpLegalTopicPolicy.requiresReviewedSource($0) }
+            .flatMap { topic in
             [
                 HelpTranslationEntry(id: topicTitleID(topic), text: topic.title),
                 HelpTranslationEntry(id: topicSummaryID(topic), text: topic.summary)
@@ -732,6 +746,9 @@ private struct HelpTranslationEntry {
         values: [String: String]
     ) -> [HelpTopic] {
         topics.map { topic in
+            guard !HelpLegalTopicPolicy.requiresReviewedSource(topic) else {
+                return topic
+            }
             return HelpTopic(
                 id: topic.id,
                 title: values[topicTitleID(topic)] ?? topic.title,

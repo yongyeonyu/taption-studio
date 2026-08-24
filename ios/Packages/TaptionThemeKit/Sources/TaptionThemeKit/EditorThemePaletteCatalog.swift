@@ -206,6 +206,20 @@ public struct EditorThemePaletteDefinition: Decodable, Equatable, Sendable {
     public let colorGroups: [String: EditorThemeColorNode]
     public let colors: [String: String]
 
+    public init(
+        id: String,
+        appearanceFamily: String,
+        splitArrangement: String?,
+        colorGroups: [String: EditorThemeColorNode],
+        colors: [String: String]
+    ) {
+        self.id = id
+        self.appearanceFamily = appearanceFamily
+        self.splitArrangement = splitArrangement
+        self.colorGroups = colorGroups
+        self.colors = colors
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, appearanceFamily, splitArrangement, colorGroups
     }

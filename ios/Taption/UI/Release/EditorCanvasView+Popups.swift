@@ -221,6 +221,7 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleSelectionAction(_ selection: SubtitleSegmentSelectionActionState) {
+        prepareNonTextPopupPresentation("subtitle_selection_action")
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
         onCancelSubtitleBoundaryDrag()
@@ -270,6 +271,7 @@ extension EditorCanvasView {
     func requestNLEClipMergeProposal(
         _ proposal: NLEMulticlipTimelinePlanner.ClipMergeProposal
     ) {
+        prepareNonTextPopupPresentation("nle_clip_merge_proposal")
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
         onCancelSubtitleBoundaryDrag()
@@ -800,6 +802,7 @@ extension EditorCanvasView {
 
     func prepareNonTextPopupPresentation(_ popupName: String) {
         let _ = logKeyboardLifecycleFunction()
+        onWillPresentPopup()
         releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
             reason: "non_text_popup_presentation:\(popupName)",
             source: "popup"
@@ -1167,6 +1170,7 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleTimeEdit(_ segment: SubtitleSegment) {
+        prepareNonTextPopupPresentation("subtitle_time_edit")
         onCancelSubtitleTimingPreview()
         cancelSubtitleSplitPopup()
         cancelSilencePlayheadAddPopup()
@@ -1234,50 +1238,50 @@ extension EditorCanvasView {
         }
     }
 
-    /// Offline 문제 신고: builds the same diagnostics package the iCloud upload
-    /// uses, prepends a short device header, and hands both to the system share
-    /// sheet. No network call is made by this path.
-    func shareBugReportPackage(anchor: CGRect) {
+    /// Consent has already been granted by Settings. Mail availability is
+    /// checked before the external-only package is created.
+    func shareBugReportPackage(anchor _: CGRect) {
+        guard BugReportMailPresenter.canSendMail() else {
+            diagnosticsLogExportErrorMessage = AppUIStrings.bugReportMailUnavailableMessage
+            isDiagnosticsLogExportErrorPresented = true
+            AutomationLogger.shared.log(
+                "bug_report_mail_result",
+                fields: ["status": .string(BugReportMailPresentationEvent.mailUnavailable.rawValue)]
+            )
+            return
+        }
         Task { @MainActor in
             do {
                 let packageURL = try await onPrepareBugReportLogPackage()
+                AutomationLogger.shared.log(
+                    "bug_report_mail_result",
+                    fields: ["status": .string("prepared")]
+                )
                 let headerText = BugReportHeaderBuilder.headerText(
                     BugReportEnvironment.current(packageFilename: packageURL.lastPathComponent),
                     subject: appUILocalization.text(AppUIStrings.bugReportShareSubject),
                     guidance: appUILocalization.text(AppUIStrings.bugReportScreenRecordingGuidance)
                 )
-                BugReportShareSheetPresenter.present(
-                    activityItems: [
-                        BugReportShareItemSource(
-                            headerText: headerText,
-                            subject: appUILocalization.text(AppUIStrings.bugReportShareSubject)
-                        ),
-                        packageURL
-                    ],
-                    anchor: anchor
-                ) { presented in
+                BugReportMailPresenter.present(
+                    subject: appUILocalization.text(AppUIStrings.bugReportShareSubject),
+                    body: headerText,
+                    packageURL: packageURL
+                ) { event in
                     AutomationLogger.shared.log(
-                        "bug_report_share_sheet_presented",
-                        fields: [
-                            "package_filename": .string(
-                                DiagnosticsUserContentMask.filename(packageURL.lastPathComponent)
-                            ),
-                            "anchor_width": .double(Double(anchor.width)),
-                            "anchor_height": .double(Double(anchor.height)),
-                            "status": .string(presented ? "ok" : "no_presenter")
-                        ]
+                        "bug_report_mail_result",
+                        fields: ["status": .string(event.rawValue)]
                     )
+                    if event == .presentationFailed || event == .mailUnavailable || event == .failed {
+                        diagnosticsLogExportErrorMessage = AppUIStrings.bugReportPreparationFailedMessage
+                        isDiagnosticsLogExportErrorPresented = true
+                    }
                 }
             } catch {
-                let reason = error.localizedDescription
-                diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
+                diagnosticsLogExportErrorMessage = AppUIStrings.bugReportPreparationFailedMessage
                 isDiagnosticsLogExportErrorPresented = true
                 AutomationLogger.shared.log(
-                    "bug_report_share_failed",
-                    fields: [
-                        "reason": .string(reason),
-                        "status": .string("failed")
-                    ]
+                    "bug_report_mail_result",
+                    fields: ["status": .string("failed")]
                 )
             }
         }
@@ -1449,6 +1453,8 @@ extension EditorCanvasView {
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
+                    onPreviewTheme: onPreviewEditorInterfaceSettings,
+                    onCommitTheme: onCommitPreviewedEditorInterfaceSettings,
                     onFactoryReset: onFactoryResetEditorSettings,
                     latestSettings: latestEditorInterfaceSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,

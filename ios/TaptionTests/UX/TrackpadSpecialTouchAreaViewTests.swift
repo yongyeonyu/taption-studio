@@ -5,6 +5,25 @@ import Testing
 @testable import Taption
 
 struct TrackpadSpecialTouchAreaViewTests {
+    @Test func historyButtonsUseOneExtendedRowAndExactUndoBadgeValue() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("rows.count + 2"))
+        #expect(source.contains("historyControlRow(rowHeight: rowHeight)"))
+        #expect(source.contains("button.trackpad.history.undo"))
+        #expect(source.contains("button.trackpad.history.redo"))
+        #expect(source.contains("badgeCount > 99 ? \"99+\""))
+        #expect(source.contains("AppUIStrings.undoAvailableCountAccessibilityValue"))
+        #expect(source.contains("palette.destructiveAccent"))
+    }
+
     @Test func redZoomButtonUsesCenteredTextWithoutTriangleDecoration() throws {
         let sourceRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -278,7 +297,7 @@ struct TrackpadSpecialTouchAreaViewTests {
             encoding: .utf8
         )
 
-        #expect(source.contains("let rowCount = max(rows.count + 1, 1)"))
+        #expect(source.contains("let rowCount = max(rows.count + 2, 1)"))
         #expect(source.contains("clipReorderControlRow(rowHeight: rowHeight)"))
         #expect(source.contains("button.trackpad.clip_reorder.begin"))
         #expect(source.contains("button.trackpad.clip_transition.edit"))
@@ -357,20 +376,22 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(touchpadSource.contains("ClipReorderDragActivationPolicy.minimumPressDuration"))
         #expect(touchpadSource.contains("static let minimumPressDuration: TimeInterval = 0.5"))
         #expect(touchpadSource.contains("maximumDistance: 12"))
-        #expect(touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
-        #expect(touchpadSource.contains("case .first(.first), .first(.second):"))
+        #expect(!touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
+        #expect(touchpadSource.contains(".sequenced("))
         #expect(touchpadSource.contains("endDragIfNeeded(selectAfterDrop: false)"))
-        #expect(touchpadSource.contains("@GestureState private var touchDownHighlightedClipID"))
-        #expect(touchpadSource.contains("ClipReorderSelectionHighlightPolicy.isHighlighted("))
-        #expect(touchpadSource.contains("immediateHighlightGesture(clipID: descriptor.id)"))
+        #expect(touchpadSource.contains("touchDownSelectionGesture(for: descriptor)"))
+        #expect(touchpadSource.contains("selectionScrollSuppressionClipID"))
         #expect(touchpadSource.contains("DragGesture(minimumDistance: 0)"))
-        #expect(touchpadSource.contains(".updating($touchDownHighlightedClipID)"))
+        #expect(!touchpadSource.contains(".onTapGesture"))
         #expect(touchpadSource.contains("TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity("))
         #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
         #expect(touchpadSource.contains(".scrollPosition($filmstripScrollPosition)"))
         #expect(touchpadSource.contains(".onScrollGeometryChange("))
-        #expect(touchpadSource.contains("filmstripPanSurface"))
+        #expect(!touchpadSource.contains("filmstripPanSurface"))
         #expect(touchpadSource.contains("filmstripSeekBar"))
+        #expect(touchpadSource.contains("descriptor.firstSubtitleText"))
+        #expect(touchpadSource.contains("onScrollVisibilityChange"))
+        #expect(touchpadSource.contains("ClipReorderThumbnailDecodeLimiter(limit: 3)"))
         #expect(touchpadSource.contains("title: AppUIStrings.clipReorderResetTitle"))
         #expect(touchpadSource.contains(
             "enabled: presentation.hasChanges && draggedClipID == nil"
@@ -407,16 +428,22 @@ struct TrackpadSpecialTouchAreaViewTests {
 
     @Test func clipReorderThumbnailDecodeMatchesTheRenderedPixelBudget() {
         #expect(
-            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: 2)
-                == CGSize(width: 560, height: 232)
+            ClipReorderThumbnailRenderPolicy.pixelSize(
+                displaySize: CGSize(width: 120, height: 54),
+                displayScale: 2
+            ) == CGSize(width: 240, height: 104)
         )
         #expect(
-            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: 3)
-                == CGSize(width: 840, height: 348)
+            ClipReorderThumbnailRenderPolicy.pixelSize(
+                displaySize: CGSize(width: 120, height: 54),
+                displayScale: 3
+            ) == CGSize(width: 360, height: 160)
         )
         #expect(
-            ClipReorderThumbnailRenderPolicy.maximumPixelSize(displayScale: .nan)
-                == CGSize(width: 560, height: 232)
+            ClipReorderThumbnailRenderPolicy.pixelSize(
+                displaySize: CGSize(width: 120, height: 54),
+                displayScale: .nan
+            ) == CGSize(width: 240, height: 104)
         )
     }
 

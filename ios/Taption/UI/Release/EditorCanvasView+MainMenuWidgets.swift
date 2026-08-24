@@ -262,6 +262,7 @@ extension EditorCanvasView {
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
             phoneAnchoredPillLift: phoneAnchoredPillLift,
             onCommitPlaybackWidgetPosition: { position in
+                guard !clipReorderModePresentation.isActive else { return }
                 onApplyEditorInterfaceSettings(
                     editorInterfaceSettings.updatingPlaybackWidgetPosition(position)
                 )
@@ -278,7 +279,7 @@ extension EditorCanvasView {
                 onExit()
             }
         )
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 
     func persistCurrentTimelineWorkspace() {

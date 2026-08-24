@@ -12,6 +12,8 @@ typealias EditorThemePaletteDefinition = TaptionThemeKit.EditorThemePaletteDefin
 typealias EditorThemeStateRules = TaptionThemeKit.EditorThemeStateRules
 typealias EditorThemePaletteCatalogError = TaptionThemeKit.EditorThemePaletteCatalogError
 typealias EditorThemePaletteCatalog = TaptionThemeKit.EditorThemePaletteCatalog
+typealias EditorThemeCustomPalette = TaptionThemeKit.EditorThemeCustomPalette
+typealias EditorThemeColorMath = TaptionThemeKit.EditorThemeColorMath
 
 extension Color {
     init(editorThemeRGB color: EditorThemeRGB) {

@@ -56,44 +56,17 @@ extension SubtitleStylePopupView {
         VStack(alignment: .leading, spacing: 6) {
             controlRow(title: uiText(AppUIStrings.subtitleStyleFontTitle)) {
                 HStack(spacing: 8) {
-                    Menu {
-                        ForEach(SubtitleStyleFontCatalog.families(in: customFontLibrarySnapshot), id: \.self) { family in
-                            Button(fontDisplayTitle(for: family)) {
-                                draft.fontFamily = family
-                            }
-                            .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(fontDisplayTitle(for: draft.fontFamily))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Image(systemName: "chevron.down")
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.metadataFontSize,
-                                    weight: .semibold
-                                ))
-                        }
-                        .font(.system(
-                            size: TaptionTypographyMetrics.bodyFontSize,
-                            weight: .medium
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                        .frame(
-                            width: horizontalSizeClass == .compact ? 112 : 168,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                        .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                        )
-                    }
-                    .accessibilityIdentifier("button.subtitle_style.font_menu")
+                    fontSelectorButton(
+                        target: .main,
+                        selectedFamily: draft.fontFamily,
+                        accessibilityID: "button.subtitle_style.font_menu",
+                        width: horizontalSizeClass == .compact ? 112 : 168
+                    )
 
                     if showsCustomFontImport {
                         Button {
                             customFontImportMessage = nil
-                            isCustomFontImporterPresented = true
+                            presentFileImporter(.customFont)
                         } label: {
                             Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
                                 .font(.system(
@@ -173,6 +146,36 @@ extension SubtitleStylePopupView {
         return fontTypes.isEmpty ? [.data] : fontTypes
     }
 
+    var activeFileImportContentTypes: [UTType] {
+        switch activeFileImportRoute {
+        case .avatar:
+            return [.png]
+        case .customFont:
+            return customFontImportContentTypes
+        case nil:
+            return [.data]
+        }
+    }
+
+    func presentFileImporter(_ route: SubtitleStyleFileImportRoute) {
+        activeFileImportRoute = route
+        isFileImporterPresented = true
+    }
+
+    func handleFileImportResult(_ result: Result<[URL], Error>) {
+        let route = activeFileImportRoute
+        activeFileImportRoute = nil
+        isFileImporterPresented = false
+        switch route {
+        case .avatar:
+            handleAvatarImportResult(result)
+        case .customFont:
+            handleCustomFontImportResult(result)
+        case nil:
+            break
+        }
+    }
+
     func fontDisplayTitle(for family: String) -> String {
         if let asset = customFontLibrarySnapshot.normalized.importedFonts.first(where: { font in
             font.postScriptName == family || font.familyName == family
@@ -202,7 +205,194 @@ extension SubtitleStylePopupView {
                 )
             }
         case .failure(let error):
-            customFontImportMessage = localizedFontImportFailedMessage(error.localizedDescription)
+            let nsError = error as NSError
+            guard nsError.code != NSUserCancelledError else { return }
+            customFontImportMessage = localizedFontImportFailedMessage(
+                uiText(AppUIStrings.subtitleStyleFontRegistrationFailedMessage)
+            )
+        }
+    }
+
+    func fontSelectorButton(
+        target: SubtitleStyleFontSelectionTarget,
+        selectedFamily: String,
+        accessibilityID: String,
+        width: CGFloat
+    ) -> some View {
+        Button {
+            activeFontSelectionTarget = target
+        } label: {
+            HStack(spacing: 6) {
+                fontNameText(
+                    fontDisplayTitle(for: selectedFamily),
+                    family: selectedFamily,
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .medium
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                Image(systemName: "chevron.down")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
+            .frame(width: width, height: TaptionControlMetrics.minimumTouchTargetHeight)
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.14)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleStyleFontTitle))
+        .accessibilityValue(fontDisplayTitle(for: selectedFamily))
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    func fontSelectionOverlay(target: SubtitleStyleFontSelectionTarget) -> some View {
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim
+                .ignoresSafeArea()
+                .onTapGesture { activeFontSelectionTarget = nil }
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text(uiText(AppUIStrings.subtitleStyleFontTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 6) {
+                        ForEach(
+                            SubtitleStyleFontCatalog.families(in: customFontLibrarySnapshot),
+                            id: \.self
+                        ) { family in
+                            fontSelectionRow(
+                                family: family,
+                                isSelected: selectedFontFamily(for: target) == family
+                            ) {
+                                applyFontSelection(family, to: target)
+                                activeFontSelectionTarget = nil
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                HStack {
+                    Spacer(minLength: 0)
+                    PrimaryEditorFooterActionButton(
+                        title: uiText(AppUIStrings.subtitleStyleCancelTitle),
+                        isProminent: false
+                    ) {
+                        activeFontSelectionTarget = nil
+                    }
+                    .accessibilityIdentifier("button.subtitle_style.font_list.cancel")
+                }
+            }
+            .padding(16)
+            .frame(
+                width: horizontalSizeClass == .compact ? 320 : 380,
+                height: horizontalSizeClass == .compact ? 360 : 420,
+                alignment: .topLeading
+            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .padding(.horizontal, 18)
+            .contentShape(Rectangle())
+            .onTapGesture {}
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.subtitle_style.font_list")
+    }
+
+    func fontSelectionRow(
+        family: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                fontNameText(
+                    fontDisplayTitle(for: family),
+                    family: family,
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .regular
+                )
+                .lineLimit(1)
+                Spacer(minLength: 8)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                }
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .background(
+                isSelected
+                    ? editorInterfaceSettings.palette.selectedControlFill
+                    : editorInterfaceSettings.palette.chromeWash(0.035)
+            )
+            .taptionSoftControlChrome(
+                border: isSelected
+                    ? editorInterfaceSettings.palette.accentPrimaryBorder
+                    : editorInterfaceSettings.palette.chromeOutline(0.12)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(fontDisplayTitle(for: family))
+        .accessibilityValue(
+            isSelected ? uiText(AppUIStrings.subtitleStyleFontSelectedAccessibilityValue) : ""
+        )
+        .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
+    }
+
+    @ViewBuilder
+    func fontNameText(
+        _ title: String,
+        family: String,
+        size: CGFloat,
+        weight: Font.Weight
+    ) -> some View {
+        if family == "System" {
+            Text(title).font(.system(size: size, weight: weight))
+        } else {
+            Text(title).font(.custom(
+                SubtitleStyleFontCatalog.presentationFontName(
+                    for: family,
+                    isBold: weight == .bold || weight == .semibold
+                ),
+                size: size
+            ))
+        }
+    }
+
+    func selectedFontFamily(for target: SubtitleStyleFontSelectionTarget) -> String {
+        switch target {
+        case .main:
+            return draft.fontFamily
+        case .speakerPrefix(let index):
+            return draft.speakerPrefixStyle(for: index).fontFamily
+        }
+    }
+
+    func applyFontSelection(
+        _ family: String,
+        to target: SubtitleStyleFontSelectionTarget
+    ) {
+        switch target {
+        case .main:
+            draft.fontFamily = family
+        case .speakerPrefix(let index):
+            var style = draft.speakerPrefixStyle(for: index)
+            style.fontFamily = family
+            draft.setSpeakerPrefixStyle(style, for: index)
         }
     }
     func reloadCustomFontLibrarySnapshot() {

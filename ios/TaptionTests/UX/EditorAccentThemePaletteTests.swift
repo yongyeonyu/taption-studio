@@ -377,6 +377,12 @@ struct EditorAccentThemePaletteTests {
         )
 
         #expect(source.contains("Text(uiText(accentThemeDisplayName(settings.accentTheme)))"))
+        #expect(source.contains("customThemePreviewSwatch"))
+        #expect(source.contains("settingsAccentThemeCustomTitle"))
+        #expect(source.contains("button.settings.accent_theme.custom.edit"))
+        #expect(source.contains("button.settings.accent_theme.custom.select"))
+        #expect(source.contains("Rectangle()"))
+        #expect(source.contains("editorInterfaceSettings.palette.divider"))
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.darkThemes)"))
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.lightThemes)"))
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.splitThemes)"))

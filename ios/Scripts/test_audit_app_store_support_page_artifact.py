@@ -17,11 +17,13 @@ SCRIPT = REPO_ROOT / "ios/Scripts/audit_app_store_support_page_artifact.py"
 
 def valid_page_source() -> str:
     required_copy = (
-        "Taption Help Support Auto Caption Privacy Data Not Collected paid upfront "
+        "Taption Help Support Auto Caption Privacy paid upfront "
         "iPad iPhone SRT on-device not uploaded Open Source Notices libfvad dav1d libwebm "
         "libvpx Opus BSD 2-Clause BSD 3-Clause WebRTC audio processing Abseil RNNoise "
         "patent notices WhisperKit Argmax OSS OpenAI Whisper first-party code "
-        "does not show advertising "
+        "does not show advertising How Taption handles local data and support. "
+        "Effective date and controller Effective date: 2026-08-25. Support diagnostics "
+        "The user explicitly exports or shares a support package to the destination they select. "
     )
     return textwrap.dedent(
         f"""\
@@ -47,12 +49,55 @@ def run_audit(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def write_canonical_help(root: Path, *, unresolved: bool = False) -> None:
+    help_path = root / "Language/screens/help.json"
+    help_path.parent.mkdir(parents=True, exist_ok=True)
+    legal_detail = (
+        "Effective date: pending legal owner confirmation."
+        if unresolved
+        else "Effective date: 2026-08-25."
+    )
+    payload = {
+        "screen": "help",
+        "entries": [
+            {
+                "kind": "helpTopicSummary",
+                "topicID": "help-privacy-policy",
+                "eng": "How Taption handles local data and support.",
+            },
+            {
+                "kind": "helpSlide",
+                "topicID": "help-privacy-policy",
+                "slideID": "help-privacy-policy-slide-1",
+                "slideOrder": 1,
+                "eng": f"Effective date and controller\n{legal_detail}",
+            },
+            {
+                "kind": "helpSlide",
+                "topicID": "help-privacy-policy",
+                "slideID": "help-privacy-policy-slide-2",
+                "slideOrder": 2,
+                "eng": "Support diagnostics\nThe user explicitly exports or shares a support package to the destination they select.",
+            },
+        ],
+    }
+    help_path.write_text(json.dumps(payload), encoding="utf-8")
+
+
 class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
     def test_valid_self_contained_candidate_passes(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
+            repo_root = Path(temp) / "repo"
+            write_canonical_help(repo_root)
             page = Path(temp) / "support.html"
             page.write_text(valid_page_source(), encoding="utf-8")
-            completed = run_audit("--page", str(page), "--require-pass")
+            completed = run_audit(
+                "--repo-root",
+                str(repo_root),
+                "--page",
+                str(page),
+                "--require-pass",
+            )
 
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
@@ -60,6 +105,42 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
         self.assertEqual(payload["findings"], [])
         self.assertEqual(payload["facts"]["remote_refs"], [])
         self.assertEqual(len(payload["facts"]["source_sha256"]), 64)
+
+    def test_data_not_collected_claim_fails_when_canonical_topic_has_user_share(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo_root = Path(temp) / "repo"
+            write_canonical_help(repo_root)
+            page = Path(temp) / "support.html"
+            page.write_text(valid_page_source() + " Data Not Collected", encoding="utf-8")
+            completed = run_audit(
+                "--repo-root",
+                str(repo_root),
+                "--page",
+                str(page),
+                "--require-pass",
+            )
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["data_not_collected_claim_is_not_auto_asserted"])
+
+    def test_unresolved_canonical_privacy_fields_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo_root = Path(temp) / "repo"
+            write_canonical_help(repo_root, unresolved=True)
+            page = Path(temp) / "support.html"
+            page.write_text(valid_page_source(), encoding="utf-8")
+            completed = run_audit(
+                "--repo-root",
+                str(repo_root),
+                "--page",
+                str(page),
+                "--require-pass",
+            )
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["canonical_privacy_has_no_unresolved_legal_placeholders"])
 
     def test_missing_auto_caption_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -35,6 +35,7 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
         case backgroundOpacityPercent
         case backgroundCornerRadius
         case backgroundMargin
+        case spacingAdjustmentPercent
     }
 
     var usesCustomFont: Bool
@@ -54,6 +55,7 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
     var backgroundOpacityPercent: Int
     var backgroundCornerRadius: Int
     var backgroundMargin: Int
+    var spacingAdjustmentPercent: Int
 
     init(
         usesCustomFont: Bool = false,
@@ -72,7 +74,8 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
         backgroundColorHex: String = "#000000",
         backgroundOpacityPercent: Int = 50,
         backgroundCornerRadius: Int = 10,
-        backgroundMargin: Int = 10
+        backgroundMargin: Int = 10,
+        spacingAdjustmentPercent: Int = 0
     ) {
         self.usesCustomFont = usesCustomFont
         self.fontFamily = fontFamily
@@ -91,6 +94,7 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
         self.backgroundOpacityPercent = backgroundOpacityPercent
         self.backgroundCornerRadius = backgroundCornerRadius
         self.backgroundMargin = backgroundMargin
+        self.spacingAdjustmentPercent = spacingAdjustmentPercent
     }
 
     /// The prefix drawn exactly as the caption body draws it today.
@@ -102,6 +106,10 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
     nonisolated static let supportedBackgroundOpacityRange = SubtitleStyleSettings.backgroundOpacityControl.range
     nonisolated static let supportedBackgroundCornerRadiusRange = SubtitleStyleSettings.backgroundCornerRadiusControl.range
     nonisolated static let supportedBackgroundMarginRange = SubtitleStyleSettings.backgroundMarginControl.range
+    nonisolated static let spacingAdjustmentControl = SubtitleStyleIntegerControlDescriptor(
+        range: -100...100,
+        step: 5
+    )
 
     nonisolated var normalized: SubtitlePrefixStyle {
         var copy = self
@@ -118,6 +126,9 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
         )
         copy.backgroundMargin = SubtitleStyleSettings.backgroundMarginControl.clamped(
             backgroundMargin
+        )
+        copy.spacingAdjustmentPercent = Self.spacingAdjustmentControl.clamped(
+            spacingAdjustmentPercent
         )
         copy.textColorHex = SubtitleStyleSettings.normalizedHex(textColorHex, fallback: "#FFFFFF")
         copy.borderColorHex = SubtitleStyleSettings.normalizedHex(borderColorHex, fallback: "#000000")
@@ -155,7 +166,11 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
             backgroundColorHex: try container.decodeIfPresent(String.self, forKey: .backgroundColorHex) ?? "#000000",
             backgroundOpacityPercent: try container.decodeIfPresent(Int.self, forKey: .backgroundOpacityPercent) ?? 50,
             backgroundCornerRadius: try container.decodeIfPresent(Int.self, forKey: .backgroundCornerRadius) ?? 10,
-            backgroundMargin: try container.decodeIfPresent(Int.self, forKey: .backgroundMargin) ?? 10
+            backgroundMargin: try container.decodeIfPresent(Int.self, forKey: .backgroundMargin) ?? 10,
+            spacingAdjustmentPercent: try container.decodeIfPresent(
+                Int.self,
+                forKey: .spacingAdjustmentPercent
+            ) ?? 0
         )
     }
 
@@ -178,6 +193,7 @@ nonisolated struct SubtitlePrefixStyle: Equatable, Codable, Sendable {
         try container.encode(backgroundOpacityPercent, forKey: .backgroundOpacityPercent)
         try container.encode(backgroundCornerRadius, forKey: .backgroundCornerRadius)
         try container.encode(backgroundMargin, forKey: .backgroundMargin)
+        try container.encode(spacingAdjustmentPercent, forKey: .spacingAdjustmentPercent)
     }
 }
 
@@ -210,11 +226,19 @@ nonisolated struct ResolvedSubtitlePrefixStyle: Equatable, Sendable {
     let backgroundOpacityPercent: Int
     let backgroundCornerRadius: Int
     let backgroundMargin: Int
+    let spacingAdjustmentPercent: Int
 }
 
 nonisolated enum SubtitlePrefixStylePresentation {
     nonisolated static let defaultFontScale = 0.8
     nonisolated static let prefixBodyGapScale: CGFloat = 1.5
+
+    nonisolated static func gapScale(adjustmentPercent: Int) -> CGFloat {
+        let clamped = SubtitlePrefixStyle.spacingAdjustmentControl.clamped(
+            adjustmentPercent
+        )
+        return prefixBodyGapScale * (1 + CGFloat(clamped) / 100)
+    }
 
     nonisolated static func defaultFontSize(captionFontSize: Int) -> Int {
         SubtitleStyleSettings.fontSizeControl.clamped(
@@ -256,7 +280,8 @@ nonisolated enum SubtitlePrefixStylePresentation {
             backgroundColorHex: style.backgroundColorHex,
             backgroundOpacityPercent: style.backgroundOpacityPercent,
             backgroundCornerRadius: style.backgroundCornerRadius,
-            backgroundMargin: style.backgroundMargin
+            backgroundMargin: style.backgroundMargin,
+            spacingAdjustmentPercent: style.spacingAdjustmentPercent
         )
     }
 

@@ -860,6 +860,21 @@
       "sourceLine": 212
     },
     {
+      "variable": "undo_available_count_accessibility_value",
+      "source": "Undo available: {count}",
+      "eng": "Undo available: {count}",
+      "kor": "실행 취소 가능: {count}개",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/Core/Common/Utilities/AppUIStrings.swift",
+      "sourceLine": 929
+    },
+    {
       "variable": "derived_specialbuttoncatalog_235_8a0a57db",
       "source": "\\u{8}",
       "eng": "\\u{8}",
@@ -2204,6 +2219,59 @@
       "hin": "अध्याय",
       "zho": "章节",
       "key": "youtube.chapters"
+    },
+    {
+      "variable": "commonCancelTitle",
+      "source": "Cancel",
+      "eng": "Cancel",
+      "kor": "취소",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "commonOnAccessibilityValue",
+      "source": "On",
+      "eng": "On",
+      "kor": "켬",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "commonOffAccessibilityValue",
+      "source": "Off",
+      "eng": "Off",
+      "kor": "끔",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "undoAvailableCountAccessibilityValue",
+      "source": "Undo available: {count}",
+      "eng": "Undo available: {count}",
+      "kor": "실행 취소 가능: {count}개",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
     }
   ]
 }

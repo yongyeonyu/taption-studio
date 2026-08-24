@@ -45,25 +45,6 @@ extension SubtitleStylePopupView {
                         .foregroundStyle(accentColor)
                 }
                 Spacer()
-                Button(uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleDoneTitle)) {
-                    activePrefixStyleSpeakerIndex = nil
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 12)
-                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .accessibilityIdentifier("button.subtitle_style.prefix_style.done")
             }
 
             Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleDetail))
@@ -78,7 +59,16 @@ extension SubtitleStylePopupView {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    prefixStyleFontSection(style)
+                    sliderRow(
+                        uiText(AppUIStrings.subtitleStyleSpeakerPrefixSpacingTitle),
+                        value: style.spacingAdjustmentPercent,
+                        range: SubtitlePrefixStyle.spacingAdjustmentControl.range,
+                        step: SubtitlePrefixStyle.spacingAdjustmentControl.step,
+                        valueLabel: { value in
+                            "\(value > 0 ? "+" : "")\(value)%"
+                        }
+                    )
+                    prefixStyleFontSection(style, speakerIndex: speakerIndex)
                     prefixStyleColorSection(style)
                     prefixStyleEffectSection(style)
                     prefixStyleBackgroundSection(style)
@@ -89,22 +79,24 @@ extension SubtitleStylePopupView {
             }
             .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
 
-            Button(uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle)) {
-                style.wrappedValue = .inherited
+            HStack(spacing: 12) {
+                PrimaryEditorFooterActionButton(
+                    title: uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle),
+                    isProminent: false
+                ) {
+                    style.wrappedValue = .inherited
+                }
+                .accessibilityIdentifier("button.subtitle_style.prefix_style.reset")
+
+                Spacer(minLength: 0)
+
+                PrimaryEditorFooterActionButton(
+                    title: uiText(AppUIStrings.subtitleStyleSaveTitle)
+                ) {
+                    activePrefixStyleSpeakerIndex = nil
+                }
+                .accessibilityIdentifier("button.subtitle_style.prefix_style.save")
             }
-            .buttonStyle(.plain)
-            .font(.system(
-                size: TaptionTypographyMetrics.buttonFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
-            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-            .padding(.horizontal, 12)
-            .background(editorInterfaceSettings.palette.chromeWash(0.045))
-            .taptionSoftControlChrome(
-                border: editorInterfaceSettings.palette.chromeOutline(0.14)
-            )
-            .accessibilityIdentifier("button.subtitle_style.prefix_style.reset")
         }
         .padding(16)
         .frame(
@@ -152,7 +144,10 @@ extension SubtitleStylePopupView {
     }
 
     @ViewBuilder
-    func prefixStyleFontSection(_ style: Binding<SubtitlePrefixStyle>) -> some View {
+    func prefixStyleFontSection(
+        _ style: Binding<SubtitlePrefixStyle>,
+        speakerIndex: Int
+    ) -> some View {
         Toggle(
             uiText(AppUIStrings.subtitleStyleSpeakerPrefixStyleCustomFontTitle),
             isOn: style.usesCustomFont
@@ -162,7 +157,7 @@ extension SubtitleStylePopupView {
         .accessibilityIdentifier("toggle.subtitle_style.prefix_style.custom_font")
 
         if style.wrappedValue.usesCustomFont {
-            prefixStyleFontRow(style)
+            prefixStyleFontRow(style, speakerIndex: speakerIndex)
             sliderRow(
                 uiText(AppUIStrings.subtitleStyleFontSizeTitle),
                 value: style.fontSize,
@@ -184,41 +179,17 @@ extension SubtitleStylePopupView {
         }
     }
 
-    func prefixStyleFontRow(_ style: Binding<SubtitlePrefixStyle>) -> some View {
+    func prefixStyleFontRow(
+        _ style: Binding<SubtitlePrefixStyle>,
+        speakerIndex: Int
+    ) -> some View {
         controlRow(title: uiText(AppUIStrings.subtitleStyleFontTitle)) {
-            Menu {
-                ForEach(SubtitleStyleFontCatalog.families(in: customFontLibrarySnapshot), id: \.self) { family in
-                    Button(fontDisplayTitle(for: family)) {
-                        style.wrappedValue.fontFamily = family
-                    }
-                    .accessibilityIdentifier("button.subtitle_style.prefix_style.font.\(fontIdentifier(for: family))")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(fontDisplayTitle(for: style.wrappedValue.fontFamily))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                    Image(systemName: "chevron.down")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .semibold
-                        ))
-                }
-                .font(.system(
-                    size: TaptionTypographyMetrics.bodyFontSize,
-                    weight: .medium
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                .frame(
-                    width: horizontalSizeClass == .compact ? 132 : 188,
-                    height: TaptionControlMetrics.minimumTouchTargetHeight
-                )
-                .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
-                )
-            }
-            .accessibilityIdentifier("button.subtitle_style.prefix_style.font_menu")
+            fontSelectorButton(
+                target: .speakerPrefix(speakerIndex),
+                selectedFamily: style.wrappedValue.fontFamily,
+                accessibilityID: "button.subtitle_style.prefix_style.font_menu",
+                width: horizontalSizeClass == .compact ? 132 : 188
+            )
         }
     }
 

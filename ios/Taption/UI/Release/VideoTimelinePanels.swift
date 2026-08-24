@@ -419,7 +419,8 @@ struct SubtitleSegmentsPanelView: View {
             gestureManager: gestureManager,
             trackHeight: metrics.trackHeight,
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-            accentTheme: editorInterfaceSettings.accentTheme
+            accentTheme: editorInterfaceSettings.accentTheme,
+            paletteIdentity: editorInterfaceSettings.paletteIdentity
         )
         // S1/A4: skip whole-track body re-evaluation when the regenerated
         // context is value-equal (per-tick playhead fields excluded).
@@ -437,6 +438,7 @@ struct SubtitleSegmentsPanelView: View {
             subtitles: context.subtitles,
             subtitlesRevision: context.subtitlesRevision,
             accentTheme: editorInterfaceSettings.accentTheme,
+            paletteIdentity: editorInterfaceSettings.paletteIdentity,
             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
             videoState: context.videoState,
             playTimePublisher: context.playTimePublisher,
@@ -643,10 +645,6 @@ struct SubtitleSegmentsPanelView: View {
         showsControlColumn: Bool = true,
         showsZoomToolbar: Bool = true
     ) -> some View {
-        let layout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: totalWidth, height: trackpadHeight),
-            stretchesSpecialArea: false
-        )
         let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let specialColumnHeight = min(
             trackpadHeight,
@@ -893,7 +891,16 @@ struct SubtitleSegmentsPanelView: View {
                     canEditSelectedClipTransition:
                         context.selectedNLEClipTransitionPair != nil,
                     onEditSelectedClipTransition:
-                        callbacks.onEditSelectedNLEClipTransition
+                        callbacks.onEditSelectedNLEClipTransition,
+                    canUndo: context.canUndoSubtitleEdit,
+                    undoCount: context.subtitleUndoCount,
+                    onUndo: {
+                        _ = callbacks.onTrackpadHistoryAction(.undo)
+                    },
+                    canRedo: context.canRedoSubtitleEdit,
+                    onRedo: {
+                        _ = callbacks.onTrackpadHistoryAction(.redo)
+                    }
                 )
             }
             .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
@@ -1163,7 +1170,16 @@ struct SubtitleSegmentsPanelView: View {
             canEditSelectedClipTransition:
                 context.selectedNLEClipTransitionPair != nil,
             onEditSelectedClipTransition:
-                callbacks.onEditSelectedNLEClipTransition
+                callbacks.onEditSelectedNLEClipTransition,
+            canUndo: context.canUndoSubtitleEdit,
+            undoCount: context.subtitleUndoCount,
+            onUndo: {
+                _ = callbacks.onTrackpadHistoryAction(.undo)
+            },
+            canRedo: context.canRedoSubtitleEdit,
+            onRedo: {
+                _ = callbacks.onTrackpadHistoryAction(.redo)
+            }
         )
         .frame(width: layout.specialAreaFrame.width, height: layout.specialAreaFrame.height)
 

@@ -1,4 +1,6 @@
 import SwiftUI
+import TaptionThemeKit
+import UIKit
 
 extension EditorSettingsPopupView {
     var trackpadDirectionToggle: some View {
@@ -136,12 +138,13 @@ extension EditorSettingsPopupView {
     var accentThemeRow: AnyView {
         AnyView(
             settingCard {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 10) {
                         settingHeader(
                             title: uiText(AppUIStrings.settingsAccentThemeTitle),
                             detail: uiText(AppUIStrings.settingsAccentThemeDetail)
                         )
+                        Spacer(minLength: 8)
                         Text(uiText(accentThemeDisplayName(settings.accentTheme)))
                             .font(.system(
                                 size: TaptionTypographyMetrics.metadataFontSize,
@@ -149,9 +152,46 @@ extension EditorSettingsPopupView {
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     }
-                    .frame(minWidth: 118, alignment: .leading)
 
-                    Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        customThemePreviewSwatch
+                        Text(uiText(AppUIStrings.settingsAccentThemeCustomTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: settings.accentTheme == .custom ? .semibold : .medium
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        Spacer(minLength: 8)
+                        if settings.customTheme != nil {
+                            Button {
+                                onChange(effectiveSettingsForSave.updatingAccentTheme(.custom))
+                            } label: {
+                                Text(uiText(AppUIStrings.settingsAccentThemeCustomSelectTitle))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.buttonFontSize,
+                                        weight: .semibold
+                                    ))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("button.settings.accent_theme.custom.select")
+                        }
+                        Button(action: openCustomThemeEditor) {
+                            Text(uiText(AppUIStrings.settingsAccentThemeCustomEditTitle))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.settings.accent_theme.custom.edit")
+                    }
+                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.divider)
+                        .frame(height: 1)
+                        .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 6) {
                         accentThemeSwatchRow(EditorAccentTheme.darkThemes)
@@ -179,7 +219,7 @@ extension EditorSettingsPopupView {
         let preview = theme.previewColors
         return AnyView(
             Button {
-                onChange(settings.updatingAccentTheme(theme))
+                onChange(effectiveSettingsForSave.updatingAccentTheme(theme))
             } label: {
                 ZStack {
                     VStack(spacing: 0) {
@@ -257,6 +297,7 @@ extension EditorSettingsPopupView {
 
     private func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {
         switch theme {
+        case .custom: return AppUIStrings.settingsAccentThemeCustomTitle
         case .blue: return AppUIStrings.settingsAccentThemeBlueTitle
         case .orange: return AppUIStrings.settingsAccentThemeOrangeTitle
         case .green: return AppUIStrings.settingsAccentThemeGreenTitle
@@ -279,6 +320,375 @@ extension EditorSettingsPopupView {
         case .pastelMonoLight: return AppUIStrings.settingsAccentThemePastelMonoLightTitle
         case .pastelSkySplit: return AppUIStrings.settingsAccentThemePastelSkySplitTitle
         }
+    }
+
+    private var customThemePreviewSwatch: some View {
+        let custom = settings.customTheme
+            ?? (try? EditorThemeCustomPalette(baseThemeID: settings.accentTheme == .custom ? "blue" : settings.accentTheme.rawValue))
+        let colors = custom?.colors ?? [:]
+        return ZStack {
+            VStack(spacing: 0) {
+                Rectangle().fill(customThemeColor(colors[EditorThemeColorID.surfaceApp] ?? "#1C1C1E"))
+                Rectangle().fill(customThemeColor(colors[EditorThemeColorID.surfacePanel] ?? "#2C2C2E"))
+            }
+            Circle()
+                .fill(customThemeColor(colors[EditorThemeColorID.accentSignature + ".onDark"] ?? "#C9A227"))
+                .frame(width: 11, height: 11)
+                .overlay(Circle().stroke(Color.white.opacity(0.78), lineWidth: 1))
+        }
+        .frame(width: 36, height: 24)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(
+                    editorInterfaceSettings.palette.primaryText,
+                    lineWidth: settings.accentTheme == .custom ? 2 : 0
+                )
+                .padding(-3)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .frame(width: 44, height: 36)
+        .accessibilityHidden(true)
+    }
+
+    var customThemeEditorOverlay: some View {
+        ZStack {
+            PrimaryEditorPopupScrim(
+                color: editorInterfaceSettings.palette.overlayScrim,
+                onDismiss: cancelCustomThemeEditor
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(uiText(AppUIStrings.settingsAccentThemeCustomEditorTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                if customThemeHasContrastWarning {
+                    Label(
+                        uiText(AppUIStrings.settingsAccentThemeCustomContrastWarning),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(EditorThemeColorGroupID.ordered, id: \.self) { group in
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(uiText(customThemeGroupTitle(group)))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.bodyFontSize,
+                                        weight: .semibold
+                                    ))
+                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                                ForEach(customThemeColorIDs(in: group), id: \.self) { colorID in
+                                    customThemeColorRow(colorID, group: group)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.trailing, 4)
+                }
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.commonCancelTitle),
+                        accessibilityID: "button.settings.custom_theme.cancel",
+                        isProminent: false,
+                        action: cancelCustomThemeEditor
+                    )
+                    Spacer(minLength: 0)
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.commonApplyTitle),
+                        accessibilityID: "button.settings.custom_theme.apply",
+                        isProminent: true,
+                        action: applyCustomThemeEditor
+                    )
+                    .disabled(customThemeDraft == nil || customThemeHasInvalidHex)
+                    .opacity(customThemeDraft == nil || customThemeHasInvalidHex ? 0.45 : 1)
+                }
+            }
+            .padding(TaptionDesignMetrics.standardPadding)
+            .frame(
+                width: horizontalSizeClass == .compact ? 360 : 620,
+                height: horizontalSizeClass == .compact ? 610 : 680,
+                alignment: .topLeading
+            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.settings.custom_theme")
+        }
+    }
+
+    private func customThemeColorRow(_ colorID: String, group: String) -> some View {
+        let rawHex = customThemeHexDrafts[colorID] ?? customThemeDraft?.colors[colorID] ?? ""
+        let valid = customThemeValidatedHex(rawHex) != nil
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
+                ColorPicker(
+                    "",
+                    selection: Binding(
+                        get: { customThemeColor(customThemeValidatedHex(rawHex) ?? "#000000") },
+                        set: { updateCustomThemeColor(colorID, color: $0) }
+                    ),
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .frame(width: TaptionControlMetrics.minimumTouchTargetHeight)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(colorID)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold,
+                            design: .monospaced
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    if let variant = customThemeVariantTitle(colorID) {
+                        Text(uiText(variant))
+                            .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    }
+                }
+                Spacer(minLength: 6)
+                TextField(
+                    uiText(AppUIStrings.settingsAccentThemeCustomHexPlaceholder),
+                    text: Binding(
+                        get: { rawHex },
+                        set: { updateCustomThemeHex(colorID, text: $0) }
+                    )
+                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .medium,
+                    design: .monospaced
+                ))
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 8)
+                .frame(width: 94, height: 32)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        valid ? editorInterfaceSettings.palette.cardBorder : editorInterfaceSettings.palette.destructiveAccent,
+                        lineWidth: 1
+                    )
+                )
+            }
+
+            Text(customThemeUsageDescription(colorID, group: group))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if valid {
+                Text(customThemeRGBDescription(rawHex))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+            } else {
+                Text(uiText(AppUIStrings.settingsAccentThemeCustomInvalidHex))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+            }
+        }
+        .padding(8)
+        .background(editorInterfaceSettings.palette.chromeWash(0.025))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("row.settings.custom_theme.\(colorID)")
+    }
+
+    func openCustomThemeEditor() {
+        let snapshot = effectiveSettingsForSave
+        let seed: EditorThemeCustomPalette?
+        if snapshot.accentTheme == .custom, let custom = snapshot.customTheme {
+            seed = custom
+        } else {
+            seed = try? EditorThemeCustomPalette(baseThemeID: snapshot.accentTheme.rawValue)
+        }
+        guard let seed else { return }
+        customThemeEditorSnapshot = snapshot
+        customThemeDraft = seed
+        customThemeHexDrafts = seed.colors
+        isCustomThemeEditorPresented = true
+    }
+
+    func cancelCustomThemeEditor() {
+        if let snapshot = customThemeEditorSnapshot {
+            onPreviewTheme(snapshot)
+        }
+        customThemeDraft = nil
+        customThemeHexDrafts = [:]
+        customThemeEditorSnapshot = nil
+        isCustomThemeEditorPresented = false
+    }
+
+    func applyCustomThemeEditor() {
+        guard !customThemeHasInvalidHex,
+              let customThemeDraft,
+              let snapshot = customThemeEditorSnapshot else { return }
+        let applied = snapshot.updatingCustomTheme(customThemeDraft)
+        onCommitTheme(applied)
+        if var baseline = originalSettingsSnapshot {
+            baseline.customTheme = customThemeDraft
+            baseline.accentTheme = .custom
+            originalSettingsSnapshot = baseline.normalized
+        }
+        self.customThemeDraft = nil
+        customThemeHexDrafts = [:]
+        customThemeEditorSnapshot = nil
+        isCustomThemeEditorPresented = false
+    }
+
+    func updateCustomThemeHex(_ colorID: String, text: String) {
+        customThemeHexDrafts[colorID] = text
+        guard let hex = customThemeValidatedHex(text), var draft = customThemeDraft else { return }
+        var colors = draft.colors
+        colors[colorID] = hex
+        guard let updated = try? EditorThemeCustomPalette(
+            schemaVersion: draft.schemaVersion,
+            baseThemeID: draft.baseThemeID,
+            appearanceFamily: draft.appearanceFamily,
+            splitArrangement: draft.splitArrangement,
+            colors: colors
+        ) else { return }
+        draft = updated
+        customThemeDraft = draft
+        customThemeHexDrafts[colorID] = draft.colors[colorID]
+        if let snapshot = customThemeEditorSnapshot {
+            onPreviewTheme(snapshot.updatingCustomTheme(draft))
+        }
+    }
+
+    func updateCustomThemeColor(_ colorID: String, color: Color) {
+        updateCustomThemeHex(colorID, text: customThemeHex(color))
+    }
+
+    private var customThemeHasInvalidHex: Bool {
+        guard let customThemeDraft else { return true }
+        return customThemeDraft.colors.keys.contains {
+            customThemeValidatedHex(customThemeHexDrafts[$0] ?? "") == nil
+        }
+    }
+
+    private var customThemeHasContrastWarning: Bool {
+        guard let customThemeDraft,
+              let definition = try? customThemeDraft.resolvedDefinition() else { return false }
+        let surface = customThemeQuantizedColor(
+            definition.rgb(EditorThemeColorID.surfaceApp)
+        )
+        let text = customThemeQuantizedColor(
+            definition.rgb(EditorThemeColorID.inkPrimary)
+        )
+        let accent = customThemeQuantizedColor(definition.pairedRGB(
+            EditorThemeColorID.accentSignature,
+            onLightSurface: customThemeDraft.appearanceFamily == "light"
+        ))
+        return EditorThemeColorMath.contrastRatio(of: text, on: surface) < 4.5
+            || EditorThemeColorMath.contrastRatio(of: accent, on: surface) < 3
+    }
+
+    private func customThemeQuantizedColor(
+        _ color: EditorThemeRGB
+    ) -> EditorThemeColorMath.QuantizedColor {
+        EditorThemeColorMath.QuantizedColor(
+            red: Int(color.red),
+            green: Int(color.green),
+            blue: Int(color.blue),
+            alpha: 1_000
+        )
+    }
+
+    private func customThemeColorIDs(in group: String) -> [String] {
+        EditorThemeColorID.requiredThemeIDs
+            .filter { $0 == group || $0.hasPrefix(group + ".") }
+            .sorted()
+    }
+
+    private func customThemeGroupTitle(_ group: String) -> String {
+        switch group {
+        case "surface": return AppUIStrings.settingsAccentThemeCustomSurfaceGroupTitle
+        case "ink": return AppUIStrings.settingsAccentThemeCustomTextGroupTitle
+        case "accent": return AppUIStrings.settingsAccentThemeCustomAccentGroupTitle
+        case "subtitleEditor": return AppUIStrings.settingsAccentThemeCustomSubtitleEditorGroupTitle
+        case "timeline": return AppUIStrings.settingsAccentThemeCustomTimelineGroupTitle
+        case "boundary": return AppUIStrings.settingsAccentThemeCustomBoundaryGroupTitle
+        case "playhead": return AppUIStrings.settingsAccentThemeCustomPlayheadGroupTitle
+        case "globalCanvas": return AppUIStrings.settingsAccentThemeCustomGlobalCanvasGroupTitle
+        case "videoCanvas": return AppUIStrings.settingsAccentThemeCustomVideoCanvasGroupTitle
+        default: return AppUIStrings.settingsAccentThemeCustomStateGroupTitle
+        }
+    }
+
+    private func customThemeVariantTitle(_ colorID: String) -> String? {
+        if colorID.hasSuffix(".onLight") {
+            return AppUIStrings.settingsAccentThemeCustomOnLightTitle
+        }
+        if colorID.hasSuffix(".onDark") {
+            return AppUIStrings.settingsAccentThemeCustomOnDarkTitle
+        }
+        return nil
+    }
+
+    private func customThemeUsageDescription(_ colorID: String, group: String) -> String {
+        uiText(AppUIStrings.settingsAccentThemeCustomColorUsageTemplate)
+            .replacingOccurrences(of: "{color}", with: colorID)
+            .replacingOccurrences(of: "{group}", with: uiText(customThemeGroupTitle(group)))
+    }
+
+    private func customThemeRGBDescription(_ hex: String) -> String {
+        guard let rgb = try? EditorThemeRGB(hex: customThemeValidatedHex(hex) ?? "") else { return "" }
+        return uiText(AppUIStrings.settingsAccentThemeCustomRGBTemplate)
+            .replacingOccurrences(of: "{red}", with: String(Int(rgb.red)))
+            .replacingOccurrences(of: "{green}", with: String(Int(rgb.green)))
+            .replacingOccurrences(of: "{blue}", with: String(Int(rgb.blue)))
+    }
+
+    private func customThemeValidatedHex(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let candidate = trimmed.hasPrefix("#") ? trimmed : "#" + trimmed
+        guard candidate.count == 7, (try? EditorThemeRGB(hex: candidate)) != nil else { return nil }
+        return candidate
+    }
+
+    private func customThemeColor(_ hex: String) -> Color {
+        guard let rgb = try? EditorThemeRGB(hex: hex) else { return .clear }
+        return Color(editorThemeRGB: rgb)
+    }
+
+    private func customThemeHex(_ color: Color) -> String {
+        let resolved = UIColor(color).resolvedColor(with: UITraitCollection.current)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return "#000000"
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            Int((red * 255).rounded()),
+            Int((green * 255).rounded()),
+            Int((blue * 255).rounded())
+        )
     }
 
     var zoomWindowDurationRow: some View {
@@ -318,6 +728,29 @@ extension EditorSettingsPopupView {
                 )
             ],
             accessibilityID: "picker.settings.portrait_keyboard_position",
+            maxControlWidth: 260
+        )
+    }
+
+    var mainPlaybackWidgetLocationRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsMainPlaybackWidgetTitle),
+            detail: uiText(AppUIStrings.settingsMainPlaybackWidgetDetail),
+            selection: Binding(
+                get: { settings.mainPlaybackWidgetLocation },
+                set: { onChange(settings.updatingMainPlaybackWidgetLocation($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .top,
+                    title: uiText(AppUIStrings.settingsMainPlaybackWidgetTopTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .bottom,
+                    title: uiText(AppUIStrings.settingsMainPlaybackWidgetBottomTitle)
+                )
+            ],
+            accessibilityID: "picker.settings.main_playback_widget",
             maxControlWidth: 260
         )
     }
@@ -624,10 +1057,8 @@ extension EditorSettingsPopupView {
         }
     }
 
-    /// Owner batch 2026-08-04 stage 1: offline 문제 신고. Builds the same log
-    /// package as Send Logs and hands it to the system share sheet, so a public
-    /// user can mail/AirDrop it without any backend. The detail line carries the
-    /// screen-recording guidance.
+    /// External support reports always begin at the non-persisted consent gate.
+    /// No package exists until the owner checks the box and opens Mail.
     var bugReportRow: some View {
         Group {
             if showsDiagnosticsLogExport {
@@ -637,7 +1068,9 @@ extension EditorSettingsPopupView {
                         + " " + uiText(AppUIStrings.bugReportScreenRecordingGuidance)
                 ) {
                     Button {
-                        onShareBugReport(bugReportShareAnchor)
+                        var session = bugReportConsentSession
+                        session.open()
+                        bugReportConsentSession = session
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "exclamationmark.bubble")
@@ -672,6 +1105,104 @@ extension EditorSettingsPopupView {
                 }
             }
         }
+    }
+
+    var bugReportConsentOverlay: some View {
+        ZStack {
+            PrimaryEditorPopupScrim(
+                color: editorInterfaceSettings.palette.overlayScrim,
+                onDismiss: cancelBugReportConsent
+            )
+
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+                Text(uiText(AppUIStrings.bugReportConsentTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                Text(uiText(AppUIStrings.bugReportConsentDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    var session = bugReportConsentSession
+                    session.toggleAgreement()
+                    bugReportConsentSession = session
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: bugReportConsentSession.isGranted ? "checkmark.square.fill" : "square")
+                            .font(.system(size: TaptionTypographyMetrics.standardIconSize, weight: .semibold))
+                            .foregroundStyle(
+                                bugReportConsentSession.isGranted
+                                    ? editorInterfaceSettings.palette.accentPrimaryStroke
+                                    : editorInterfaceSettings.palette.mutedText
+                            )
+                        Text(uiText(AppUIStrings.bugReportConsentCheckboxTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .medium
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("toggle.settings.report_problem.consent")
+                .accessibilityValue(
+                    bugReportConsentSession.isGranted
+                        ? uiText(AppUIStrings.commonOnAccessibilityValue)
+                        : uiText(AppUIStrings.commonOffAccessibilityValue)
+                )
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.commonCancelTitle),
+                        accessibilityID: "button.settings.report_problem.cancel",
+                        isProminent: false,
+                        action: cancelBugReportConsent
+                    )
+                    Spacer(minLength: 0)
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.bugReportOpenMailTitle),
+                        accessibilityID: "button.settings.report_problem.open_mail",
+                        isProminent: true,
+                        action: submitBugReportConsent
+                    )
+                    .disabled(!bugReportConsentSession.isGranted)
+                    .opacity(bugReportConsentSession.isGranted ? 1 : 0.45)
+                }
+            }
+            .padding(TaptionDesignMetrics.standardPadding)
+            .frame(
+                width: min(horizontalSizeClass == .compact ? 340 : 460, 460),
+                alignment: .leading
+            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.settings.report_problem.consent")
+        }
+    }
+
+    func cancelBugReportConsent() {
+        var session = bugReportConsentSession
+        session.cancel()
+        bugReportConsentSession = session
+    }
+
+    func submitBugReportConsent() {
+        var session = bugReportConsentSession
+        guard session.consumeSubmission() else { return }
+        let anchor = bugReportShareAnchor
+        bugReportConsentSession = session
+        onShareBugReport(anchor)
     }
 
     var subtitleLearningRow: some View {
@@ -894,6 +1425,7 @@ extension EditorSettingsPopupView {
     private var displayAppearanceSection: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             accentThemeRow
+            mainPlaybackWidgetLocationRow
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitleTimeFormatRow

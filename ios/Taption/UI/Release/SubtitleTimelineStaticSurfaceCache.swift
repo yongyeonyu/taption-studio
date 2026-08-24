@@ -818,10 +818,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         usesWhiteMode: Bool,
-        showsBoundaryArrows: Bool,
-        allowsTimelineEditing: Bool,
         palette: EditorChromePalette,
-        zoomPercent: Int = 100,
         displayScale: CGFloat = 1
     ) -> [SegmentTimelineStaticFillPrimitive] {
         let _ = overlappingSubtitleIDs
@@ -832,27 +829,13 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             .resolvedColor(with: traitCollection)
         let mergePreviewFillColor = UIColor(palette.accentPrimary.opacity(0.50))
             .resolvedColor(with: traitCollection)
-        // Owner (device, dark mode): zoomed out with many subtitles the
-        // blocks "disappeared" — this rasterized path baked the near-
-        // transparent inactive fill while the per-block fallback (which the
-        // test harness happens to hit) swaps to the high-contrast aggregated
-        // fill below the boundary-arrow zoom gate. Bake the same swap so
-        // both render paths agree; the fill signature already participates
-        // in the surface cache key, so crossing the gate re-rasterizes.
-        let aggregatedFillColor = UIColor(palette.lowZoomAggregatedSubtitleFill)
+        let plainInactiveFillColor = UIColor(palette.inactiveSegmentFill)
             .resolvedColor(with: traitCollection)
-        let plainInactiveFillColor = SegmentTimelineLowZoomSubtitleShadingPolicy.uiColor(
-            fill: palette.inactiveSegmentFill,
-            stroke: palette.inactiveSegmentStroke,
-            zoomPercent: zoomPercent,
-            traitCollection: traitCollection
-        )
         let denseLineColor = UIColor(palette.inactiveSegmentStroke)
             .resolvedColor(with: traitCollection)
         let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"
         let gapFillSignature = gapFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
-        let aggregatedFillSignature = aggregatedFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let plainInactiveFillSignature = plainInactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let denseLineFillSignature = denseLineColor.rgbaDiagnosticsSignature
             + signatureModeSuffix
@@ -883,16 +866,6 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             let fillColor: UIColor
             let fillColorSignature: String
             let isMergePreview = mergePreviewCandidateSegmentIDs.contains(block.id)
-            // One policy call per block with the REAL classification — the
-            // rasterized path and SegmentTimelineChromeLayers.draw(block:)
-            // must keep answering this identically or the two render paths
-            // diverge again (the low-zoom "blocks disappeared" family).
-            let usesAggregatedFill = SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
-                showsBoundaryArrows: showsBoundaryArrows,
-                allowsTimelineEditing: allowsTimelineEditing,
-                isGap: block.segment.isGap,
-                isMergePreview: isMergePreview
-            )
             let visualLOD = SegmentTimelineSubtitleVisualLODPolicy.style(
                 renderWidth: block.rect.width,
                 displayScale: displayScale,
@@ -918,9 +891,6 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             } else if visualLOD.mode == .line {
                 fillColor = denseLineColor
                 fillColorSignature = denseLineFillSignature
-            } else if usesAggregatedFill {
-                fillColor = aggregatedFillColor
-                fillColorSignature = aggregatedFillSignature
             } else {
                 fillColor = plainInactiveFillColor
                 fillColorSignature = plainInactiveFillSignature

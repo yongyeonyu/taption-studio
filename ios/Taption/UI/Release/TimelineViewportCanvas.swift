@@ -1079,6 +1079,8 @@ struct TimelineViewportCanvas<Content: View>: View {
     let spineClips: [TimelineSnapshot.Clip]
     let spineDocumentVersion: UInt64
     let spineCommittedSubtitleRevision: Int?
+    let spineCanonicalSubtitleRevision: Int?
+    let spineHasTransientSubtitlePresentation: Bool
     /// False only when the low-zoom density presentation intentionally owns
     /// the subtitle lane. A committed document still remains canonical while
     /// the vector block scene stays empty at that zoom.
@@ -1168,6 +1170,8 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineClips: [TimelineSnapshot.Clip] = [],
         spineDocumentVersion: UInt64 = 0,
         spineCommittedSubtitleRevision: Int? = nil,
+        spineCanonicalSubtitleRevision: Int? = nil,
+        spineHasTransientSubtitlePresentation: Bool = false,
         spineSubtitleBlocksPresented: Bool = true,
         committedSubtitlePresentationCoordinator:
             SubtitleTimelineCommittedPresentationCoordinator? = nil,
@@ -1238,6 +1242,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.spineClips = spineClips
         self.spineDocumentVersion = spineDocumentVersion
         self.spineCommittedSubtitleRevision = spineCommittedSubtitleRevision
+        self.spineCanonicalSubtitleRevision = spineCanonicalSubtitleRevision
+        self.spineHasTransientSubtitlePresentation =
+            spineHasTransientSubtitlePresentation
         self.spineSubtitleBlocksPresented = spineSubtitleBlocksPresented
         self.committedSubtitlePresentationCoordinator =
             committedSubtitlePresentationCoordinator
@@ -1530,6 +1537,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                         initialSnapshot: makeSpineSnapshot(),
                         initialCommittedSubtitleRevision:
                             spineCommittedSubtitleRevision,
+                        initialCanonicalSubtitleRevision:
+                            spineCanonicalSubtitleRevision,
+                        initialHasTransientSubtitlePresentation:
+                            spineHasTransientSubtitlePresentation,
                         subtitleBlocksPresented:
                             spineSubtitleBlocksPresented,
                         committedSubtitlePresentationCoordinator:

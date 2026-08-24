@@ -20,6 +20,7 @@ struct SubtitlePrefixStyleTests {
         #expect(style.borderWidth == 0)
         #expect(style.isShadowEnabled == false)
         #expect(style.isBackgroundEnabled == false)
+        #expect(style.spacingAdjustmentPercent == 0)
         #expect(style.isInherited)
     }
 
@@ -56,7 +57,8 @@ struct SubtitlePrefixStyleTests {
             backgroundColorHex: "#00b7ff",
             backgroundOpacityPercent: 400,
             backgroundCornerRadius: 900,
-            backgroundMargin: -8
+            backgroundMargin: -8,
+            spacingAdjustmentPercent: 93
         ).normalized
 
         #expect(style.fontFamily == SubtitleStyleFontCatalog.defaultFontFamily)
@@ -68,6 +70,7 @@ struct SubtitlePrefixStyleTests {
         #expect(style.backgroundOpacityPercent == 100)
         #expect(style.backgroundCornerRadius == 80)
         #expect(style.backgroundMargin == 0)
+        #expect(style.spacingAdjustmentPercent == 95)
         // Colors go through the same normalizer the caption body uses.
         #expect(style.textColorHex == "#39FF14")
         #expect(style.shadowColorHex == "#AABBCC")
@@ -95,7 +98,8 @@ struct SubtitlePrefixStyleTests {
                     backgroundColorHex: "#33445\(index)",
                     backgroundOpacityPercent: 40 + index,
                     backgroundCornerRadius: 6 + index,
-                    backgroundMargin: 8 + index
+                    backgroundMargin: 8 + index,
+                    spacingAdjustmentPercent: index * 5
                 ),
                 for: index
             )
@@ -111,6 +115,7 @@ struct SubtitlePrefixStyleTests {
             #expect(style.isBold == index.isMultiple(of: 2))
             #expect(style.textColorHex == "#11223\(index)")
             #expect(style.backgroundOpacityPercent == 40 + index)
+            #expect(style.spacingAdjustmentPercent == index * 5)
             #expect(style.isInherited == false)
         }
         #expect(decoded.speakerS4PrefixStyle.backgroundMargin == 11)
@@ -157,6 +162,7 @@ struct SubtitlePrefixStyleTests {
         #expect(style.backgroundOpacityPercent == 50)
         #expect(style.usesCustomFont == false)
         #expect(style.borderWidth == 0)
+        #expect(style.spacingAdjustmentPercent == 0)
     }
 
     // MARK: - Span resolution (what the overlay draws)
@@ -167,6 +173,7 @@ struct SubtitlePrefixStyleTests {
         settings.fontSize = 64
         settings.isBold = false
         settings.setSpeakerPrefix("Alice:", for: 1)
+        settings.setSpeakerPrefixStyle(.inherited, for: 1)
 
         let resolved = SubtitlePrefixStylePresentation.resolve(
             settings: settings,
@@ -220,7 +227,7 @@ struct SubtitlePrefixStyleTests {
         #expect(SubtitlePrefixStylePresentation.trailingGapText(for: resolved) == "")
         // The caption body is untouched.
         #expect(settings.fontFamily == "Apple SD Gothic Neo")
-        #expect(settings.fontSize == 40)
+        #expect(settings.fontSize == 42)
         #expect(settings.textColorHex == "#FFFFFF")
     }
 
@@ -268,6 +275,7 @@ struct SubtitlePrefixStyleTests {
     @Test func renderedCueCarriesTheStyledPrefixSpanForTheRasterizer() {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.setSpeakerPrefix("Alice:", for: 0)
+        settings.setSpeakerPrefixStyle(.inherited, for: 0)
         settings.setSpeakerPrefixStyle(
             SubtitlePrefixStyle(
                 usesCustomFont: true,
@@ -303,6 +311,7 @@ struct SubtitlePrefixStyleTests {
     @Test func inheritedPrefixCarriesTheDefaultResolvedStyleToTheRenderer() {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.setSpeakerPrefix("Alice:", for: 0)
+        settings.setSpeakerPrefixStyle(.inherited, for: 0)
         let segment = SubtitleSegment(
             index: 1,
             start: 0,
@@ -317,7 +326,7 @@ struct SubtitlePrefixStyleTests {
         #expect(cue.text == "Alice: Line one")
         #expect(style?.hasCustomFont == false)
         #expect(style?.appliesResolvedFont == true)
-        #expect(style?.fontSize == 34)
+        #expect(style?.fontSize == 32)
         #expect(style?.hasCustomTextColor == false)
         #expect(style?.textColorHex == settings.speakerColorHex(for: 0))
         #expect(style?.isBackgroundEnabled == false)
@@ -532,7 +541,8 @@ struct SubtitlePrefixStyleTests {
             "subtitleStyleBackgroundColorTitle",
             "subtitleStyleBackgroundOpacityTitle",
             "subtitleStyleBackgroundRadiusTitle",
-            "subtitleStyleBackgroundMarginTitle"
+            "subtitleStyleBackgroundMarginTitle",
+            "subtitleStyleSpeakerPrefixSpacingTitle"
         ] {
             #expect(source.contains(control), "Prefix style editor is missing \(control)")
         }
@@ -543,12 +553,15 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("subtitleStyleBackgroundWidthModeTitle") == false)
     }
 
-    @Test func prefixToCaptionGapIsFiftyPercentWiderInPreviewAndExport() throws {
+    @Test func prefixSpacingKeepsCurrentGapAtZeroAndScalesAcrossTheFullRange() throws {
         #expect(SubtitlePrefixStylePresentation.prefixBodyGapScale == 1.5)
+        #expect(SubtitlePrefixStylePresentation.gapScale(adjustmentPercent: -100) == 0)
+        #expect(SubtitlePrefixStylePresentation.gapScale(adjustmentPercent: 0) == 1.5)
+        #expect(SubtitlePrefixStylePresentation.gapScale(adjustmentPercent: 100) == 3)
         let preview = try Self.sourceFile("Taption/UI/Release/StyledSubtitleTextView.swift")
         let export = try Self.sourceFile("Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift")
-        #expect(preview.contains("SubtitlePrefixStylePresentation.prefixBodyGapScale - 1"))
-        #expect(export.contains("SubtitlePrefixStylePresentation.prefixBodyGapScale - 1"))
+        #expect(preview.contains("SubtitlePrefixStylePresentation.gapScale("))
+        #expect(export.contains("SubtitlePrefixStylePresentation.gapScale("))
         #expect(export.contains("separatorKern"))
     }
 

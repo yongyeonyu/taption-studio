@@ -2826,6 +2826,12 @@ struct NLEClipStripTimelineLayoutTests {
             "subtitleSourceRevision: subtitlePresentationRevision"
         ))
         #expect(editorCanvasSource.contains(
+            "canonicalSubtitleSourceRevision: model.subtitleSourceRevision"
+        ))
+        #expect(editorCanvasSource.contains(
+            "hasTransientSubtitlePresentation: hasTransientSubtitlePresentation"
+        ))
+        #expect(editorCanvasSource.contains(
             "?? model.nleClipTransitionResizePreviewTimelineCache"
         ))
         #expect(editorCanvasSource.contains("?? model.timelineDerivedState()"))

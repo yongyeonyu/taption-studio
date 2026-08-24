@@ -96,13 +96,6 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.subtleControlStroke, lineWidth: 1)
-        )
     }
 }
 

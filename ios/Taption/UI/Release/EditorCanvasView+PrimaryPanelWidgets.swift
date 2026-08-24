@@ -162,7 +162,7 @@ extension EditorCanvasView {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
             }
         }
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 
     /// Whether the video player's `?` badge shows. Owner: normal mode only,
@@ -280,6 +280,6 @@ extension EditorCanvasView {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
             }
         }
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 }

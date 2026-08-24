@@ -267,7 +267,7 @@ extension EditorCanvasView {
             )
         case .keyboardEditBar:
             KeyboardEditBarView()
-                .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+                .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
         }
     }
 

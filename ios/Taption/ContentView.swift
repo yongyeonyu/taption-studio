@@ -1109,6 +1109,9 @@ struct ContentView: View {
             presentedTimelineSubtitles = timelineSnapshot.timelineSubtitles
             presentedTimelineSubtitleFrameIndex = timelineSnapshot.timelineSubtitleFrameIndex
         }
+        let hasTransientSubtitlePresentation =
+            model.subtitleTimingPreviewTimelineCache != nil
+            || presentsVoiceTranscript
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
         let canonicalActiveSubtitleText = model.activeSubtitleText(
             using: timelineSnapshot,
@@ -1170,6 +1173,8 @@ struct ContentView: View {
             timelineSubtitles: presentedTimelineSubtitles,
             timelineSubtitleFrameIndex: presentedTimelineSubtitleFrameIndex,
             subtitleSourceRevision: subtitlePresentationRevision,
+            canonicalSubtitleSourceRevision: model.subtitleSourceRevision,
+            hasTransientSubtitlePresentation: hasTransientSubtitlePresentation,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
@@ -1359,10 +1364,12 @@ struct ContentView: View {
             },
             editorCanvasActions: EditorCanvasActions.make(router: model),
             canUndoSubtitleEdit: model.canUndoSubtitleEdit,
+            subtitleUndoCount: model.subtitleUndoCount,
             onUndoSubtitleEdit: {
                 model.undoSubtitleEdit()
             },
             canRedoSubtitleEdit: model.canRedoSubtitleEdit,
+            subtitleRedoCount: model.subtitleRedoCount,
             onRedoSubtitleEdit: {
                 model.redoSubtitleEdit()
             },
@@ -1430,6 +1437,9 @@ struct ContentView: View {
                         model.beginNLEClipReorderPreviewSession(from: snapshot)
                     }
                 }
+            },
+            onWillPresentPopup: {
+                model.cancelNLEClipTransitionEdit()
             },
             onEditNLEClipTransition: { pair in
                 model.beginNLEClipTransitionEdit(pair: pair)
@@ -1731,6 +1741,12 @@ struct ContentView: View {
             onApplyEditorInterfaceSettings: { settings in
                 model.applyEditorInterfaceSettings(settings)
             },
+            onPreviewEditorInterfaceSettings: { settings in
+                model.previewEditorInterfaceSettings(settings)
+            },
+            onCommitPreviewedEditorInterfaceSettings: { settings in
+                model.commitPreviewedEditorInterfaceSettings(settings)
+            },
             onFactoryResetEditorSettings: {
                 model.resetAllSettingsToFactoryDefaults()
             },
@@ -1779,7 +1795,7 @@ struct ContentView: View {
                 try await model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
             onPrepareBugReportLogPackage: {
-                try model.prepareDiagnosticsLogPackage()
+                try TaptionExternalBugReportPackageBuilder.makePackage()
             },
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },

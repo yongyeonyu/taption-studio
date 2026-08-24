@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
-
-
+import TaptionThemeKit
 
 struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static var factoryDefault: EditorInterfaceSettings {
@@ -65,6 +64,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         }
     }
 
+    enum MainPlaybackWidgetLocation: String, CaseIterable, Codable, Sendable, Hashable {
+        case top
+        case bottom
+    }
+
     enum PortraitKeyboardPosition: String, CaseIterable, Codable, Sendable {
         case belowTrackpad
         case aboveTrackpad
@@ -95,6 +99,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case trackpadHapticsEnabled
         case whiteModeEnabled
         case accentTheme
+        case customTheme
         case trackpadHorizontalSensitivityStep
         case fastSearchMaximumRate
         case textSizeStep
@@ -198,8 +203,18 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var invertsTrackpadDirection = true
     var trackpadHapticsEnabled = defaultTrackpadHapticsEnabled
-    var whiteModeEnabled: Bool { accentTheme.prefersLightAppearance }
+    var whiteModeEnabled: Bool {
+        guard accentTheme == .custom, let customTheme else {
+            return accentTheme.prefersLightAppearance
+        }
+        switch customTheme.splitArrangement {
+        case "lightUpperDarkLower": return true
+        case "darkUpperLightLower": return false
+        default: return customTheme.appearanceFamily == "light"
+        }
+    }
     var accentTheme: EditorAccentTheme = .blue
+    var customTheme: EditorThemeCustomPalette?
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var fastSearchMaximumRate = defaultFastSearchMaximumRate
     var textSizeStep = defaultTextSizeStep
@@ -355,7 +370,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         subtitleTimeDisplayFormat: SubtitleTimeDisplayFormat = .clock,
         specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements,
         specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings,
-        accentTheme: EditorAccentTheme = .blue
+        accentTheme: EditorAccentTheme = .blue,
+        customTheme: EditorThemeCustomPalette? = nil
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -394,6 +410,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             fastSearchMaximumRate
         )
         self.showsSubtitleEditLog = showsSubtitleEditLog
+        self.customTheme = Self.validatedCustomTheme(customTheme)
+        if self.accentTheme == .custom, self.customTheme == nil {
+            self.accentTheme = .blue
+        }
     }
 
     var normalized: EditorInterfaceSettings {
@@ -448,6 +468,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             max(Self.minimumSpeakerRecognitionMaximumSpeakerCount, speakerRecognitionMaximumSpeakerCount)
         )
         normalized.speakerLearningEnabled = speakerLearningEnabled
+        normalized.customTheme = Self.validatedCustomTheme(customTheme)
+        if normalized.accentTheme == .custom, normalized.customTheme == nil {
+            normalized.accentTheme = .blue
+        }
         return normalized
     }
 
@@ -465,7 +489,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     var palette: EditorChromePalette {
-        EditorChromePalette(isWhiteModeEnabled: whiteModeEnabled, accentTheme: accentTheme)
+        EditorChromePalette(
+            isWhiteModeEnabled: whiteModeEnabled,
+            accentTheme: accentTheme,
+            customTheme: customTheme
+        )
+    }
+
+    var paletteIdentity: String {
+        guard accentTheme == .custom, let customTheme else { return accentTheme.rawValue }
+        return "custom|\(customTheme.signature)"
     }
 
     var waveformFloorPercent: Int {
@@ -589,6 +622,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingCustomTheme(_ customTheme: EditorThemeCustomPalette) -> EditorInterfaceSettings {
+        var copy = self
+        copy.customTheme = customTheme
+        copy.accentTheme = .custom
+        return copy.normalized
+    }
+
     func updatingPlayheadSliceAction(_ action: TimelineSliceEditTarget) -> EditorInterfaceSettings {
         var copy = self
         copy.playheadSliceAction = action
@@ -617,6 +657,27 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var copy = self
         copy.playbackWidgetPosition = position
         return copy.normalized
+    }
+
+    var mainPlaybackWidgetLocation: MainPlaybackWidgetLocation {
+        playbackWidgetPosition.usesTopPlaybackLane ? .top : .bottom
+    }
+
+    func updatingMainPlaybackWidgetLocation(
+        _ location: MainPlaybackWidgetLocation
+    ) -> EditorInterfaceSettings {
+        updatingPlaybackWidgetPosition(
+            location == .top ? .topOfTouchpad : .bottomOfTouchpad
+        )
+    }
+
+    func applyingClipReorderPlaybackWidgetOverride(
+        isClipReorderModeActive: Bool
+    ) -> EditorInterfaceSettings {
+        guard isClipReorderModeActive else { return self }
+        var copy = self
+        copy.playbackWidgetPosition = .topOfTouchpad
+        return copy
     }
 
     func updatingPortraitKeyboardPosition(_ position: PortraitKeyboardPosition) -> EditorInterfaceSettings {
@@ -893,6 +954,15 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // the payload by falling back only this field to the stable blue theme.
         let rawAccentTheme = try container.decodeIfPresent(String.self, forKey: .accentTheme)
         let accentTheme = rawAccentTheme.flatMap(EditorAccentTheme.init(rawValue:)) ?? .blue
+        let customTheme: EditorThemeCustomPalette?
+        do {
+            customTheme = try container.decodeIfPresent(
+                EditorThemeCustomPalette.self,
+                forKey: .customTheme
+            )
+        } catch {
+            customTheme = nil
+        }
         let clipAnalysisEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .clipAnalysisEnabled
@@ -953,6 +1023,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         decoded.speakerRecognitionEnabled = speakerRecognitionEnabled
         decoded.speakerRecognitionMaximumSpeakerCount = speakerRecognitionMaximumSpeakerCount
         decoded.speakerLearningEnabled = speakerLearningEnabled
+        decoded.customTheme = Self.validatedCustomTheme(customTheme)
+        if decoded.accentTheme == .custom, decoded.customTheme == nil {
+            decoded.accentTheme = .blue
+        }
         self = decoded.normalized
     }
 
@@ -962,6 +1036,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.invertsTrackpadDirection, forKey: .invertsTrackpadDirection)
         try container.encode(normalized.trackpadHapticsEnabled, forKey: .trackpadHapticsEnabled)
         try container.encode(normalized.accentTheme, forKey: .accentTheme)
+        try container.encodeIfPresent(normalized.customTheme, forKey: .customTheme)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.fastSearchMaximumRate, forKey: .fastSearchMaximumRate)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)
@@ -1019,6 +1094,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             }
         }
         return result
+    }
+
+    private static func validatedCustomTheme(
+        _ customTheme: EditorThemeCustomPalette?
+    ) -> EditorThemeCustomPalette? {
+        guard let customTheme,
+              (try? customTheme.validate(in: EditorThemePaletteCatalog.bundled)) != nil else {
+            return nil
+        }
+        return customTheme
     }
 
     func updatingSpecialButtonPlacements(_ placements: [SpecialButtonCatalog]) -> EditorInterfaceSettings {

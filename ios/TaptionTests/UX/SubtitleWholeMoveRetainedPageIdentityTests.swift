@@ -471,6 +471,7 @@ struct SubtitleWholeMoveRetainedPageIdentityTests {
             SegmentTimelineBlockView(
                 block: block,
                 accentTheme: .blue,
+                paletteIdentity: EditorAccentTheme.blue.rawValue,
                 isActive: true,
                 isSelected: true,
                 isTextEditing: false,

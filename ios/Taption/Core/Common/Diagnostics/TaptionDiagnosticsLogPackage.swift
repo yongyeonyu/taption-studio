@@ -260,6 +260,323 @@ enum TaptionDiagnosticsLogPackageBuilder {
     }
 }
 
+enum TaptionExternalBugReportPolicy {
+    static let coveredTime: TimeInterval = 24 * 60 * 60
+    static let maximumUncompressedByteCount = 1_000_000
+    static let maximumSourceTailByteCount = 2_000_000
+    static let maximumRecordsPerStream = 100
+    static let maximumRecordByteCount = 4_096
+    static let attachmentMIMEType = "application/gzip"
+    static let supportBccAddress = "builday365@gmail.com"
+}
+
+enum TaptionExternalBugReportSanitizer {
+    private static let categoricalKeys: Set<String> = [
+        "action", "axis", "channel", "classification", "event_kind", "mode",
+        "operation", "outcome", "phase", "reason_code", "result", "route",
+        "source", "stage", "state", "status", "surface", "target", "type"
+    ]
+    private static let forbiddenKeyFragments = [
+        "apple_id", "bookmark", "credential", "email", "filename", "memo",
+        "name", "path", "secret", "subtitle", "text", "title", "token", "url"
+    ]
+
+    static func sanitizedJSONL(
+        at url: URL,
+        now: Date,
+        fileManager: FileManager = .default
+    ) throws -> [String] {
+        guard fileManager.fileExists(atPath: url.path) else { return [] }
+        let source = try Data(contentsOf: url, options: [.mappedIfSafe])
+        let tail = AutomationLogTailPolicy.tailData(
+            from: source,
+            retainingAtMost: TaptionExternalBugReportPolicy.maximumSourceTailByteCount
+        )
+        guard let text = String(data: tail, encoding: .utf8) else {
+            throw TaptionExternalBugReportPackageBuilder.PackageError.invalidSource
+        }
+        return text.split(separator: "\n")
+            .compactMap { sanitizedRecord(String($0), now: now) }
+            .suffix(TaptionExternalBugReportPolicy.maximumRecordsPerStream)
+            .map { $0 }
+    }
+
+    static func sanitizedRecord(_ line: String, now: Date) -> String? {
+        guard let data = line.data(using: .utf8),
+              data.count <= TaptionExternalBugReportPolicy.maximumRecordByteCount,
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let source = object as? [String: Any],
+              let event = source["event"] as? String,
+              isCodeToken(event),
+              let timestamp = source["timestamp"] as? String,
+              let date = parsedTimestamp(timestamp),
+              date <= now.addingTimeInterval(60),
+              date >= now.addingTimeInterval(-TaptionExternalBugReportPolicy.coveredTime) else {
+            return nil
+        }
+
+        var sanitized: [String: Any] = [
+            "event": event,
+            "timestamp": timestamp
+        ]
+        for key in source.keys.sorted() where key != "event" && key != "timestamp" {
+            guard isCodeKey(key), let value = source[key] else { continue }
+            if let bool = value as? Bool {
+                sanitized[key] = bool
+            } else if let number = value as? NSNumber {
+                sanitized[key] = number
+            } else if let string = value as? String {
+                sanitized[key] = sanitizedString(string, forKey: key)
+            }
+        }
+        guard JSONSerialization.isValidJSONObject(sanitized),
+              let output = try? JSONSerialization.data(
+                withJSONObject: sanitized,
+                options: [.sortedKeys]
+              ),
+              output.count <= TaptionExternalBugReportPolicy.maximumRecordByteCount else {
+            return nil
+        }
+        return String(decoding: output, as: UTF8.self)
+    }
+
+    static func sanitizedMetricSummary(_ line: String, now: Date) -> String? {
+        let allowedKeys: Set<String> = [
+            "schema", "kind", "begin", "end", "appVersion", "appBuild",
+            "crashCount", "hangCount", "cpuExceptionCount", "diskWriteExceptionCount",
+            "abnormalExitCount", "watchdogExitCount", "memoryLimitExitCount",
+            "crashSignatures"
+        ]
+        guard let data = line.data(using: .utf8),
+              data.count <= TaptionExternalBugReportPolicy.maximumRecordByteCount,
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let source = object as? [String: Any],
+              Set(source.keys).isSubset(of: allowedKeys),
+              let end = source["end"] as? String,
+              let endDate = parsedTimestamp(end),
+              endDate >= now.addingTimeInterval(-TaptionExternalBugReportPolicy.coveredTime),
+              endDate <= now.addingTimeInterval(60) else {
+            return nil
+        }
+        for key in ["schema", "kind", "begin", "end", "appVersion", "appBuild"] {
+            guard let value = source[key] as? String, isCodeToken(value) else { return nil }
+        }
+        if let signatures = source["crashSignatures"] as? [String],
+           !signatures.allSatisfy({ isCodeToken($0) }) {
+            return nil
+        }
+        guard let output = try? JSONSerialization.data(
+            withJSONObject: source,
+            options: [.sortedKeys]
+        ) else {
+            return nil
+        }
+        return String(decoding: output, as: UTF8.self)
+    }
+
+    private static func sanitizedString(_ value: String, forKey key: String) -> String {
+        let lowerKey = key.lowercased()
+        let mustRedact = forbiddenKeyFragments.contains { lowerKey.contains($0) }
+            || lowerKey.hasSuffix("_id")
+            || lowerKey == "id"
+        if !mustRedact, categoricalKeys.contains(lowerKey), isCodeToken(value) {
+            return value
+        }
+        return "len=\(value.count) h=\(DiagnosticsUserContentMask.token(value))"
+    }
+
+    private static func isCodeKey(_ value: String) -> Bool {
+        guard !value.isEmpty, value.count <= 80 else { return false }
+        return value.utf8.allSatisfy {
+            ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90)
+                || ($0 >= 97 && $0 <= 122) || $0 == 95
+        }
+    }
+
+    private static func isCodeToken(_ value: String) -> Bool {
+        guard !value.isEmpty, value.count <= 96 else { return false }
+        return value.utf8.allSatisfy {
+            ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90)
+                || ($0 >= 97 && $0 <= 122) || [43, 45, 46, 58, 95].contains($0)
+        }
+    }
+
+    private static func parsedTimestamp(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
+    }
+}
+
+@MainActor
+enum TaptionExternalBugReportPackageBuilder {
+    enum PackageError: Error {
+        case invalidSource
+        case sizeLimitExceeded
+        case compressionFailed
+        case readbackFailed
+    }
+
+    static func makePackage(
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil,
+        now: Date = Date(),
+        automationLogURL: URL? = nil,
+        interactionLogURL: URL? = nil,
+        metricSummaryLines: [String]? = nil
+    ) throws -> URL {
+        let automationURL = automationLogURL ?? AutomationLogger.shared.logURL
+        let interactionURL = interactionLogURL ?? InteractionDiagnosticsLogger.shared.logURL
+        AutomationLogger.shared.flush()
+        InteractionDiagnosticsLogger.shared.flush()
+
+        let automationLines = try TaptionExternalBugReportSanitizer.sanitizedJSONL(
+            at: automationURL,
+            now: now,
+            fileManager: fileManager
+        )
+        let interactionLines = try TaptionExternalBugReportSanitizer.sanitizedJSONL(
+            at: interactionURL,
+            now: now,
+            fileManager: fileManager
+        )
+        let metricLines = (metricSummaryLines ?? MetricKitDiagnosticsStore.storedSummaryLines(
+            fileManager: fileManager
+        )).compactMap {
+            TaptionExternalBugReportSanitizer.sanitizedMetricSummary($0, now: now)
+        }
+
+        let contents = packageContents(
+            now: now,
+            automationLines: automationLines,
+            interactionLines: interactionLines,
+            metricLines: metricLines,
+            fileManager: fileManager
+        )
+        let uncompressed = Data(contents.utf8)
+        guard uncompressed.count <= TaptionExternalBugReportPolicy.maximumUncompressedByteCount else {
+            throw PackageError.sizeLimitExceeded
+        }
+        guard let compressed = TaptionGzip.compressed(uncompressed),
+              TaptionGzip.decompressed(
+                compressed,
+                maximumOutputByteCount: TaptionExternalBugReportPolicy.maximumUncompressedByteCount
+              ) == uncompressed else {
+            throw PackageError.compressionFailed
+        }
+
+        let directory = TaptionTemporaryWorkspace
+            .diagnosticsDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
+            .appendingPathComponent("ExternalReports", isDirectory: true)
+        try TaptionTemporaryWorkspace.ensureDirectory(directory, fileManager: fileManager)
+        removeAbandonedPackages(in: directory, now: now, fileManager: fileManager)
+        let outputURL = directory.appendingPathComponent(
+            "TaptionSupport-\(filenameTimestamp(from: now)).txt.gz",
+            isDirectory: false
+        )
+        try compressed.write(to: outputURL, options: .atomic)
+        guard let readback = try? Data(contentsOf: outputURL),
+              readback == compressed,
+              TaptionGzip.decompressed(
+                readback,
+                maximumOutputByteCount: TaptionExternalBugReportPolicy.maximumUncompressedByteCount
+              ) == uncompressed else {
+            try? fileManager.removeItem(at: outputURL)
+            throw PackageError.readbackFailed
+        }
+        return outputURL
+    }
+
+    static func removePackage(_ url: URL, fileManager: FileManager = .default) {
+        try? fileManager.removeItem(at: url)
+    }
+
+    private static func packageContents(
+        now: Date,
+        automationLines: [String],
+        interactionLines: [String],
+        metricLines: [String],
+        fileManager: FileManager
+    ) -> String {
+        let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+        let containerBytes = documents.map {
+            directoryByteSize(at: $0.deletingLastPathComponent(), fileManager: fileManager)
+        }
+        var lines = [
+            "# Taption External Support Report",
+            "schema=taption.external-support.v1",
+            "generated_at=\(AutomationLogger.timestampString(from: now))",
+            "covered_seconds=\(Int(TaptionExternalBugReportPolicy.coveredTime))",
+            "app_version=\(AppVersion.bundleShortVersion)",
+            "build_number=\(AppVersion.bundleBuildNumber)",
+            "system_name=\(UIDevice.current.systemName)",
+            "system_version=\(UIDevice.current.systemVersion)",
+            "device_class=\(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")",
+            "locale=\(Locale.current.identifier)",
+            "free_disk_bytes=\(BugReportEnvironment.freeDiskBytes(fileManager: fileManager).map(String.init) ?? "unavailable")",
+            "container_total_bytes=\(containerBytes.map(String.init) ?? "unavailable")",
+            "redaction=forced",
+            ""
+        ]
+        appendSection("recent_app_events", lines: automationLines, to: &lines)
+        appendSection("recent_interaction_events", lines: interactionLines, to: &lines)
+        appendSection("recent_crash_hang_summaries", lines: metricLines, to: &lines)
+        return lines.joined(separator: "\n")
+    }
+
+    private static func appendSection(_ title: String, lines section: [String], to lines: inout [String]) {
+        lines.append("## \(title)")
+        lines.append("record_count=\(section.count)")
+        lines.append("```jsonl")
+        lines.append(contentsOf: section)
+        lines.append("```")
+        lines.append("")
+    }
+
+    private static func directoryByteSize(at url: URL, fileManager: FileManager) -> Int {
+        guard let enumerator = fileManager.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total = 0
+        for case let child as URL in enumerator {
+            let values = try? child.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+            total += values?.totalFileAllocatedSize ?? values?.fileSize ?? 0
+        }
+        return total
+    }
+
+    private static func removeAbandonedPackages(
+        in directory: URL,
+        now: Date,
+        fileManager: FileManager
+    ) {
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        for url in urls where url.lastPathComponent.hasPrefix("TaptionSupport-") {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            if now.timeIntervalSince(modified) > TaptionExternalBugReportPolicy.coveredTime {
+                try? fileManager.removeItem(at: url)
+            }
+        }
+    }
+
+    private static func filenameTimestamp(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter.string(from: date)
+    }
+}
+
 nonisolated enum TaptionDiagnosticsLogICloudExporter {
     static let containerIdentifier = "iCloud.com.taption.studio"
     static let folderName = "TaptionLogs"

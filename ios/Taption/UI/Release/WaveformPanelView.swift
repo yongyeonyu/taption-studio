@@ -162,7 +162,7 @@ struct WaveformPanelView: View {
             loadState: loadState,
             timelineTotalFrames: timelineTotalFrames,
             timelineDuration: authoritativeWaveformDuration,
-            paletteIdentity: editorInterfaceSettings.accentTheme.rawValue,
+            paletteIdentity: editorInterfaceSettings.paletteIdentity,
             usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
         )
         let showsTimelineBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
@@ -297,7 +297,7 @@ struct WaveformPanelView: View {
                                     .styleRevision(
                                         accentThemeRawValue:
                                             editorInterfaceSettings
-                                                .accentTheme.rawValue,
+                                                .paletteIdentity,
                                         waveformFloor:
                                             editorInterfaceSettings
                                                 .waveformFloor,

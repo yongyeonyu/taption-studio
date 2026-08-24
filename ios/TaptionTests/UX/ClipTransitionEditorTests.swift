@@ -323,9 +323,53 @@ struct ClipTransitionEditorTests {
         let source = try sourceText(
             "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
         )
-        #expect(source.contains(".onTapGesture(perform: onCancel)"))
+        #expect(source.contains("PrimaryEditorPopupScrim("))
+        #expect(source.contains("onDismiss: onCancel"))
         #expect(source.contains(".contentShape(Rectangle())"))
         #expect(source.contains(".onTapGesture {}"))
+    }
+
+    @Test func popupUsesTheSameSharedSettingsCardsControlsAndFooterButtons() throws {
+        let editorSource = try sourceText(
+            "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
+        )
+        let settingsSource = try sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        )
+
+        #expect(editorSource.contains("SettingsPopupCard"))
+        #expect(editorSource.contains("SettingsPopupSegmentedControl"))
+        #expect(editorSource.contains("SettingsPopupFooterActionButton"))
+        #expect(editorSource.contains(".toggleStyle(.taptionStandard)"))
+        #expect(editorSource.contains(".tint(editorInterfaceSettings.palette.accentPrimary)"))
+        #expect(settingsSource.contains("SettingsPopupCard(content: content)"))
+        #expect(settingsSource.contains("SettingsPopupSegmentedControl("))
+        #expect(settingsSource.contains("SettingsPopupFooterActionButton("))
+    }
+
+    @Test func editorPopupRoutingCancelsTransitionBeforePublishingTheNextPopup() throws {
+        let popupSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        let contentSource = try sourceText("Taption/ContentView.swift")
+
+        let prepareRange = try #require(
+            popupSource.range(of: "func prepareNonTextPopupPresentation")
+        )
+        let cancelRange = try #require(
+            popupSource.range(
+                of: "onWillPresentPopup()",
+                range: prepareRange.lowerBound..<popupSource.endIndex
+            )
+        )
+        let publishRange = try #require(
+            popupSource.range(
+                of: "releaseStaleTextEditingStateForNonTextInteractionIfNeeded",
+                range: prepareRange.lowerBound..<popupSource.endIndex
+            )
+        )
+        #expect(cancelRange.lowerBound < publishRange.lowerBound)
+        #expect(contentSource.contains("model.cancelNLEClipTransitionEdit()"))
     }
 
     @Test func clipCutIsDisabledAndRejectedInsideTheHalfOpenDissolveRange() throws {

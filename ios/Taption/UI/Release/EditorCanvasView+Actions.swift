@@ -1167,6 +1167,7 @@ extension EditorCanvasView {
     var playheadKnobMarkerTolerance: Int { 1 }
 
     func presentPlayheadKnobActionPopup() {
+        prepareNonTextPopupPresentation("playhead_knob_action")
         playheadKnobActionFrame = videoState.currentFrame
     }
 

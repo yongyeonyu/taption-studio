@@ -110,6 +110,9 @@ extension EditorCanvasView {
             subtitles: timelineSubtitles,
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             subtitlesRevision: subtitleSourceRevision,
+            canonicalSubtitlesRevision: canonicalSubtitleSourceRevision,
+            hasTransientSubtitlePresentation:
+                hasTransientSubtitlePresentation,
             videoState: videoState,
             playTimePublisher: playTimePublisher,
             committedSubtitlePresentationCoordinator:
@@ -128,6 +131,10 @@ extension EditorCanvasView {
             isPlaying: isPlaying,
             playbackClockIsPlaying: playbackClockIsPlaying,
             isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
+            canUndoSubtitleEdit: canUndoSubtitleEdit,
+            subtitleUndoCount: subtitleUndoCount,
+            canRedoSubtitleEdit: canRedoSubtitleEdit,
+            subtitleRedoCount: subtitleRedoCount,
             editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,

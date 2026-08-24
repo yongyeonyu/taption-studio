@@ -75,60 +75,62 @@ struct ClipTransitionEditorView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Color.black.opacity(0.48)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(true)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onCancel)
+                PrimaryEditorPopupScrim(
+                    color: editorInterfaceSettings.palette.overlayScrim,
+                    onDismiss: onCancel
+                )
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                    Text(appUILocalization.text(AppUIStrings.clipTransitionEditorTitle))
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                        Text(appUILocalization.text(AppUIStrings.clipTransitionEditorTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.screenTitleFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                    Picker(
-                    appUILocalization.text(AppUIStrings.clipTransitionEffectTitle),
-                    selection: Binding(
-                        get: { presentation.effect },
-                        set: onSetEffect
-                    )
-                ) {
-                    Text(appUILocalization.text(AppUIStrings.clipTransitionNoneTitle))
-                        .tag(ClipTransitionEffectSelection.none)
-                    ForEach(
-                        NLEClipTransitionEffectCatalog.allDefinitions,
-                        id: \.kind
-                    ) { definition in
-                        Text(effectTitle(for: definition.kind))
-                            .tag(
-                                ClipTransitionEffectSelection.effect(
-                                    definition.kind
+                        SettingsPopupCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                settingLabel(AppUIStrings.clipTransitionEffectTitle)
+                                SettingsPopupSegmentedControl(
+                                    selection: Binding(
+                                        get: { presentation.effect },
+                                        set: onSetEffect
+                                    ),
+                                    options: effectOptions,
+                                    accessibilityID: "control.clip_transition.effect"
                                 )
+                            }
+                        }
+
+                        Group {
+                            if presentation.effect.kind != nil {
+                                transitionControls
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(minHeight: 214, alignment: .top)
+
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            SettingsPopupFooterActionButton(
+                                title: appUILocalization.text(
+                                    AppUIStrings.deleteNLEClipCancelButtonTitle
+                                ),
+                                accessibilityID: "button.clip_transition.cancel",
+                                isProminent: false,
+                                action: onCancel
                             )
+                            SettingsPopupFooterActionButton(
+                                title: appUILocalization.text(AppUIStrings.videoCanvasApplyTitle),
+                                accessibilityID: "button.clip_transition.apply",
+                                isProminent: true,
+                                action: onApply
+                            )
+                            .disabled(!presentation.canApply)
+                        }
                     }
-                }
-                    .pickerStyle(.segmented)
-
-                    if presentation.effect.kind != nil {
-                        transitionControls
-                    }
-
-                    HStack(spacing: 10) {
-                        Spacer()
-                        popupButton(
-                            title: AppUIStrings.deleteNLEClipCancelButtonTitle,
-                            isPrimary: false,
-                            action: onCancel
-                        )
-                        popupButton(
-                            title: AppUIStrings.videoCanvasApplyTitle,
-                            isPrimary: true,
-                            action: onApply
-                        )
-                        .disabled(!presentation.canApply)
-                    }
-                }
                     .padding(22)
                 }
                 .frame(
@@ -158,47 +160,87 @@ struct ClipTransitionEditorView: View {
 
     @ViewBuilder
     private var transitionControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(appUILocalization.text(AppUIStrings.clipTransitionDurationTitle))
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Text(durationLabel)
-                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        settingLabel(AppUIStrings.clipTransitionDurationTitle)
+                        Spacer(minLength: 8)
+                        Text(durationLabel)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold,
+                                design: .monospaced
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .padding(.horizontal, 7)
+                            .frame(minHeight: EditorSettingsPopupView.Metrics.valueBadgeHeight)
+                            .background(editorInterfaceSettings.palette.badgeBackground)
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                    style: .continuous
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                    style: .continuous
+                                )
+                                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                            )
+                    }
+
+                    durationSlider
+                    advancedDurationRow
+
+                    if presentation.isAboveRecommendedRange {
+                        statusText(
+                            AppUIStrings.clipTransitionAboveRecommendedMessage,
+                            color: editorInterfaceSettings.palette.accentAlert
+                        )
+                    }
+                    if presentation.isDurationLimitedByMedia
+                        || presentation.maximumDurationSeconds < 0.1 {
+                        statusText(
+                            AppUIStrings.clipTransitionInsufficientMediaMessage,
+                            color: editorInterfaceSettings.palette.accentAlert
+                        )
+                    }
+                }
             }
-            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-            durationSlider
-            advancedDurationRow
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        settingLabel(AppUIStrings.clipTransitionAudioDissolveTitle)
+                        Spacer(minLength: 8)
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { presentation.audioMode == .equalPower },
+                                set: onSetAudioEnabled
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.taptionStandard)
+                        .disabled(!presentation.audioControlIsEnabled)
+                        .accessibilityLabel(
+                            appUILocalization.text(
+                                AppUIStrings.clipTransitionAudioDissolveTitle
+                            )
+                        )
+                        .accessibilityIdentifier("toggle.clip_transition.audio")
+                    }
 
-            if presentation.isAboveRecommendedRange {
-                Text(appUILocalization.text(AppUIStrings.clipTransitionAboveRecommendedMessage))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentAlert)
+                    if presentation.audioAvailabilityResolved, !presentation.hasAnyAudio {
+                        statusText(
+                            AppUIStrings.clipTransitionAudioUnavailableMessage,
+                            color: editorInterfaceSettings.palette.mutedText
+                        )
+                    }
+                }
             }
-            if presentation.isDurationLimitedByMedia
-                || presentation.maximumDurationSeconds < 0.1 {
-                Text(appUILocalization.text(AppUIStrings.clipTransitionInsufficientMediaMessage))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentAlert)
-            }
-        }
-
-        Toggle(
-            appUILocalization.text(AppUIStrings.clipTransitionAudioDissolveTitle),
-            isOn: Binding(
-                get: { presentation.audioMode == .equalPower },
-                set: onSetAudioEnabled
-            )
-        )
-        .toggleStyle(.taptionStandard)
-        .disabled(!presentation.audioControlIsEnabled)
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-        if presentation.audioAvailabilityResolved, !presentation.hasAnyAudio {
-            Text(appUILocalization.text(AppUIStrings.clipTransitionAudioUnavailableMessage))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         }
     }
 
@@ -214,7 +256,9 @@ struct ClipTransitionEditorView: View {
             set: onSetDurationSeconds
         )
         return Slider(value: binding, in: 0.1...upperBound, step: 0.1)
+            .tint(editorInterfaceSettings.palette.accentPrimary)
             .disabled(presentation.maximumDurationSeconds < 0.1)
+            .accessibilityIdentifier("slider.clip_transition.duration")
     }
 
     private var advancedDurationRow: some View {
@@ -225,9 +269,25 @@ struct ClipTransitionEditorView: View {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
             TextField(placeholder, text: $advancedDurationText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .keyboardType(.decimalPad)
                 .frame(width: 96)
+                .padding(.horizontal, 7)
+                .frame(minHeight: EditorSettingsPopupView.Metrics.valueBadgeHeight)
+                .background(editorInterfaceSettings.palette.badgeBackground)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                )
                 .focused($advancedDurationIsFocused)
                 .onChange(of: advancedDurationText) { _, value in
                     guard advancedDurationIsFocused else { return }
@@ -241,6 +301,38 @@ struct ClipTransitionEditorView: View {
                 .font(.system(size: 13, weight: .medium))
         }
         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+    }
+
+    private var effectOptions: [SettingsSegmentedOption<ClipTransitionEffectSelection>] {
+        [
+            SettingsSegmentedOption(
+                value: .none,
+                title: appUILocalization.text(AppUIStrings.clipTransitionNoneTitle),
+                id: "none"
+            )
+        ] + NLEClipTransitionEffectCatalog.allDefinitions.map { definition in
+            SettingsSegmentedOption(
+                value: .effect(definition.kind),
+                title: effectTitle(for: definition.kind),
+                id: definition.kind.rawValue
+            )
+        }
+    }
+
+    private func settingLabel(_ source: String) -> some View {
+        Text(appUILocalization.text(source))
+            .font(.system(
+                size: EditorSettingsPopupView.Metrics.titleFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+    }
+
+    private func statusText(_ source: String, color: Color) -> some View {
+        Text(appUILocalization.text(source))
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .medium))
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func commitAdvancedDuration() {
@@ -272,38 +364,4 @@ struct ClipTransitionEditorView: View {
         }
     }
 
-    private func popupButton(
-        title: String,
-        isPrimary: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(appUILocalization.text(title))
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(
-                    isPrimary
-                        ? editorInterfaceSettings.palette.accentOnPrimary
-                        : editorInterfaceSettings.palette.primaryText
-                )
-                .frame(minWidth: 88, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(
-                            isPrimary
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                : editorInterfaceSettings.palette.controlIslandBackground
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(
-                            isPrimary
-                                ? editorInterfaceSettings.palette.accentPrimaryBorder
-                                : editorInterfaceSettings.palette.controlIslandDivider,
-                            lineWidth: 1
-                        )
-                )
-        }
-        .buttonStyle(.plain)
-    }
 }

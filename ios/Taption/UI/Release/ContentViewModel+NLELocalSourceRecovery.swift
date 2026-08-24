@@ -21,6 +21,84 @@ extension ContentViewModel {
         return URL(fileURLWithPath: relocatedPath)
     }
 
+    /// Recovers a missing project source from access the user already granted.
+    /// The app-Documents relocation remains the first choice. Files-provider
+    /// sources then get one fail-closed fallback: an exact normalized filename
+    /// match in the currently held companion folders. Zero or multiple matches
+    /// stay unresolved so project open never guesses which media owns the clip.
+    func recoveredMissingNLEProjectSourceURL(for sourceURL: URL) -> URL? {
+        if let relocated = relocatedStaleApplicationContainerDocumentsURL(for: sourceURL) {
+            return relocated
+        }
+        let folderURLs = activeCompanionFolderAccesses.map(\.url)
+            + activeImportSecurityScopedURLs.compactMap(Self.directoryURL(from:))
+        guard let recovered = Self.uniqueAuthorizedProjectMediaURL(
+            for: sourceURL,
+            folderURLs: folderURLs
+        ) else {
+            return nil
+        }
+        logAutomation(
+            "nle_project_open_media_folder_relinked",
+            fields: fieldsWithProjectOpenTrace([
+                "source_filename": .string(AutomationLogger.pathTail(sourceURL)),
+                "resolved_filename": .string(AutomationLogger.pathTail(recovered)),
+                "status": .string("ok")
+            ], context: currentProjectOpenTraceContext())
+        )
+        return recovered
+    }
+
+    nonisolated static func uniqueAuthorizedProjectMediaURL(
+        for sourceURL: URL,
+        folderURLs: [URL],
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard sourceURL.isFileURL else { return nil }
+        guard !fileManager.fileExists(atPath: sourceURL.standardizedFileURL.path) else { return nil }
+        let filenameKey = sourceURL.lastPathComponent
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+        guard !filenameKey.isEmpty else { return nil }
+
+        var visitedFolders = Set<String>()
+        var matchesByPath: [String: URL] = [:]
+        for folderURL in folderURLs {
+            let folder = folderURL.standardizedFileURL
+            let folderKey = NLESourceAccessStore.sourceKey(for: folder)
+            guard visitedFolders.insert(folderKey).inserted else { continue }
+
+            let directCandidate = folder.appendingPathComponent(
+                sourceURL.lastPathComponent,
+                isDirectory: false
+            )
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: directCandidate.path, isDirectory: &isDirectory),
+               !isDirectory.boolValue,
+               fileManager.isReadableFile(atPath: directCandidate.path) {
+                let candidate = directCandidate.standardizedFileURL
+                matchesByPath[NLESourceAccessStore.sourceKey(for: candidate)] = candidate
+            }
+
+            let candidates = (try? fileManager.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for candidate in candidates where candidate.lastPathComponent
+                .precomposedStringWithCanonicalMapping
+                .lowercased() == filenameKey {
+                let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey])
+                guard values?.isRegularFile == true,
+                      fileManager.isReadableFile(atPath: candidate.path) else { continue }
+                let standardized = candidate.standardizedFileURL
+                matchesByPath[NLESourceAccessStore.sourceKey(for: standardized)] = standardized
+            }
+        }
+        guard matchesByPath.count == 1 else { return nil }
+        return matchesByPath.values.first
+    }
+
     /// rev431 atomic G — coherently heals every timeline clip whose stored source
     /// is a stale app-container `/Documents/` absolute path onto the current
     /// container's Documents file. Each unique source is resolved exactly once and
@@ -32,7 +110,7 @@ extension ContentViewModel {
         _ clips: [AISSProjectMappedClip]
     ) -> [AISSProjectMappedClip] {
         let result = Self.healingStaleApplicationContainerDocumentsClips(clips) { [weak self] sourceURL in
-            self?.relocatedStaleApplicationContainerDocumentsURL(for: sourceURL)
+            self?.recoveredMissingNLEProjectSourceURL(for: sourceURL)
         }
         guard result.healedClipCount > 0 else { return clips }
         logAutomation(

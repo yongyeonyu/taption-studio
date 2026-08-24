@@ -611,9 +611,32 @@ requires the same owner. Each extraction remains its own reviewed change.
   `TaptionButtonFamilyMetrics.swift` are compatibility bridges for existing
   call sites, not second numeric owners. New or modified shared UI consumes
   semantic or component tokens and never primitive values or repeated literals.
-- The existing settings owner persists only the selected theme identifier; the
-  package remains UI-free and has no independent lifecycle or storage.
+- The existing settings owner persists the selected built-in theme identifier
+  and, only for the custom choice, one complete validated palette payload. The
+  package remains UI-free and owns schema validation, resolution and palette
+  identity; the settings popup owns an in-memory draft and commits once on
+  Apply. Cancel never persists preview state, and Factory Reset removes the
+  custom payload before restoring Obsidian Gold.
 - Compact and regular responsive tokens may adapt non-editor layout gaps and
   card padding. Exact timeline, subtitle-frame, video-canvas and gesture hit
   geometry remains with its existing feature owner and cannot be changed by a
   visual-token update.
+
+## Consent-gated external problem-report boundary
+
+- `TaptionExternalBugReportPackageBuilder` owns the bounded recent-window,
+  all-channel redaction, gzip verification and temporary attachment lifecycle.
+  It reads existing diagnostics but never weakens or rewrites internal device
+  evidence logs, and fails closed on malformed or unsupported records.
+- `EditorSettingsPopupView` owns only ephemeral unchecked consent state. Opening
+  or cancelling the popup creates no package, consent is never persisted, and
+  the Mail action cannot run until the checkbox is selected.
+- `BugReportMailPresenter` owns `MFMailComposeViewController` presentation,
+  Bcc addressing, attachment MIME/readback, result classification and cleanup.
+  Apple Mail owns sender-account selection and the final Send/Cancel action;
+  Taption does not claim delivery and cannot force an iCloud sender.
+- The root `ContentView`/`EditorCanvasView` callbacks only request a freshly
+  sanitized package after consent. Focused proof starts with external-package
+  redaction/window/size tests and consent, Mail-unavailable, Bcc, MIME and
+  cleanup presentation tests, followed by separate physical iPhone/iPad Mail
+  composer evidence.

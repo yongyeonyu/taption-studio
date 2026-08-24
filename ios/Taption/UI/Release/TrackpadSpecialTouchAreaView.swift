@@ -289,6 +289,11 @@ struct TrackpadSpecialTouchAreaView: View {
     var onBeginClipReorderMode: () -> Void = {}
     var canEditSelectedClipTransition = false
     var onEditSelectedClipTransition: () -> Void = {}
+    var canUndo = false
+    var undoCount = 0
+    var onUndo: () -> Void = {}
+    var canRedo = false
+    var onRedo: () -> Void = {}
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isSpeakerAvatarExpressionPickerPresented = false
@@ -379,7 +384,7 @@ struct TrackpadSpecialTouchAreaView: View {
     private func specialGrid(isRecording: Bool) -> some View {
         let rows = scriptKeyRows(isRecording: isRecording)
         GeometryReader { proxy in
-            let rowCount = max(rows.count + 1, 1)
+            let rowCount = max(rows.count + 2, 1)
             let rowHeight = proxy.size.height / CGFloat(rowCount)
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -397,8 +402,88 @@ struct TrackpadSpecialTouchAreaView: View {
                     .frame(height: rowHeight)
                 }
                 clipReorderControlRow(rowHeight: rowHeight)
+                historyControlRow(rowHeight: rowHeight)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+        }
+    }
+
+    private func historyControlRow(rowHeight: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            historyControlButton(
+                systemName: "arrow.uturn.backward",
+                enabled: isEnabled && canUndo && !isClipReorderModeActive,
+                badgeCount: undoCount,
+                accessibilityID: "button.trackpad.history.undo",
+                accessibilityLabel: appUILocalization.text("Undo"),
+                diagnosticsAction: "history_undo",
+                action: onUndo
+            )
+            historyControlButton(
+                systemName: "arrow.uturn.forward",
+                enabled: isEnabled && canRedo && !isClipReorderModeActive,
+                badgeCount: 0,
+                accessibilityID: "button.trackpad.history.redo",
+                accessibilityLabel: appUILocalization.text("Redo"),
+                diagnosticsAction: "history_redo",
+                action: onRedo
+            )
+        }
+        .frame(height: rowHeight)
+    }
+
+    private func historyControlButton(
+        systemName: String,
+        enabled: Bool,
+        badgeCount: Int,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        diagnosticsAction: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        SpecialTouchAreaKeyboardPreservingButton(
+            enabled: enabled,
+            preservesKeyboardOnTouch: false,
+            endsPreservationOnTouchUp: true,
+            firesActionOnTouchDown: false,
+            editorInterfaceSettings: editorInterfaceSettings,
+            accentColor: accentColor,
+            iconColorOverride: nil,
+            backgroundFill: specialBackgroundFill,
+            accessibilityID: accessibilityID,
+            accessibilityLabel: accessibilityLabel,
+            accessibilityValue: badgeCount > 0
+                ? appUILocalization.text(
+                    AppUIStrings.undoAvailableCountAccessibilityValue,
+                    replacements: ["{count}": String(badgeCount)]
+                )
+                : nil,
+            diagnosticsAction: diagnosticsAction,
+            onPressBegan: {},
+            onPressEnded: {},
+            action: action
+        ) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: systemName)
+                    .font(.system(size: 16, weight: .bold))
+                    .scaleEffect(TrackpadSpecialTouchAreaStyle.glyphScale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if badgeCount > 0 {
+                    Text(badgeCount > 99 ? "99+" : String(badgeCount))
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(editorInterfaceSettings.palette.destructiveAccent)
+                        )
+                        .padding(4)
+                }
+            }
         }
     }
 
@@ -680,6 +765,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     let backgroundFill: Color
     let accessibilityID: String
     let accessibilityLabel: String
+    var accessibilityValue: String? = nil
     let diagnosticsAction: String
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
@@ -766,6 +852,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .disabled(!enabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(accessibilityValue ?? "")
             .accessibilityIdentifier(accessibilityID)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {
@@ -848,6 +935,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
             .disabled(!enabled)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(accessibilityValue ?? "")
             .accessibilityIdentifier(accessibilityID)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {

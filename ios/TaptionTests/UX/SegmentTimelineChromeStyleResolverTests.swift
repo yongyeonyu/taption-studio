@@ -5,29 +5,6 @@ import UIKit
 @testable import Taption
 
 struct SegmentTimelineChromeStyleResolverTests {
-    @Test func lowZoomSubtitleShadingProgressesFromFillToStroke() {
-        let palette = EditorInterfaceSettings().palette
-
-        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 100) == 0)
-        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 50) == 0)
-        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 25) == 0.5)
-        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 0) == 1)
-        #expect(
-            rgba(SegmentTimelineLowZoomSubtitleShadingPolicy.color(
-                fill: palette.inactiveSegmentFill,
-                stroke: palette.inactiveSegmentStroke,
-                zoomPercent: 50
-            )) == rgba(palette.inactiveSegmentFill)
-        )
-        #expect(
-            rgba(SegmentTimelineLowZoomSubtitleShadingPolicy.color(
-                fill: palette.inactiveSegmentFill,
-                stroke: palette.inactiveSegmentStroke,
-                zoomPercent: 0
-            )) == rgba(palette.inactiveSegmentStroke)
-        )
-    }
-
     @Test func selectedSegmentUsesHighContrastSelectedFill() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let palette = EditorInterfaceSettings().palette
@@ -219,8 +196,6 @@ struct SegmentTimelineChromeStyleResolverTests {
             longPressSelectedSegmentIDs: [subtitle.id],
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             usesWhiteMode: false,
-            showsBoundaryArrows: true,
-            allowsTimelineEditing: true,
             palette: palette
         )
         let primitiveByID = Dictionary(uniqueKeysWithValues: primitives.map { ($0.id, $0) })
@@ -248,11 +223,7 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(primitiveByID[gap.id]?.strokeWidth == 1)
     }
 
-    @Test func staticFillKeepsPlainInactiveFillBelowTheArrowGate() {
-        // Owner directive 2026-07-26: the low-zoom aggregated background is
-        // removed. Below the arrow/editing gate the subtitle block keeps the
-        // same plain inactive fill as normal zoom; only the boundary stroke
-        // distinguishes the low-zoom regime.
+    @Test func staticFillUsesTheSameInactiveColorAtEveryZoom() {
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
         let palette = EditorInterfaceSettings().palette
@@ -269,45 +240,26 @@ struct SegmentTimelineChromeStyleResolverTests {
             )
         ]
 
-        let lowZoom = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+        let primitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
             renderBlocks: renderBlocks,
             overlappingSubtitleIDs: [],
             boundaryDragAdjustedSegmentIDs: [],
             longPressSelectedSegmentIDs: [],
             mergePreviewCandidateSegmentIDs: [],
             usesWhiteMode: false,
-            showsBoundaryArrows: false,
-            allowsTimelineEditing: false,
             palette: palette
         )
-        let normalZoom = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
-            renderBlocks: renderBlocks,
-            overlappingSubtitleIDs: [],
-            boundaryDragAdjustedSegmentIDs: [],
-            longPressSelectedSegmentIDs: [],
-            mergePreviewCandidateSegmentIDs: [],
-            usesWhiteMode: false,
-            showsBoundaryArrows: true,
-            allowsTimelineEditing: true,
-            palette: palette
-        )
-        let lowZoomByID = Dictionary(uniqueKeysWithValues: lowZoom.map { ($0.id, $0) })
-        let normalByID = Dictionary(uniqueKeysWithValues: normalZoom.map { ($0.id, $0) })
-
-        // The subtitle block keeps the plain inactive fill in both regimes
-        // (no aggregated background); gap blocks keep their fill too.
+        let primitiveByID = Dictionary(uniqueKeysWithValues: primitives.map { ($0.id, $0) })
         #expect(
-            lowZoomByID[subtitle.id]?.fillColorSignature
-                == normalByID[subtitle.id]?.fillColorSignature
+            primitiveByID[subtitle.id]?.fillColorSignature
+                == staticFillSignature(
+                    for: subtitle,
+                    mergePreviewCandidateSegmentIDs: [],
+                    palette: palette
+                )
         )
-        #expect(
-            lowZoomByID[gap.id]?.fillColorSignature
-                == normalByID[gap.id]?.fillColorSignature
-        )
-        #expect(lowZoomByID[subtitle.id]?.strokeColorSignature != nil)
-        #expect(lowZoomByID[subtitle.id]?.strokeWidth == 1)
-        #expect(normalByID[subtitle.id]?.strokeColorSignature != nil)
-        #expect(normalByID[subtitle.id]?.strokeWidth == 1)
+        #expect(primitiveByID[subtitle.id]?.strokeColorSignature != nil)
+        #expect(primitiveByID[subtitle.id]?.strokeWidth == 1)
     }
 
     @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {

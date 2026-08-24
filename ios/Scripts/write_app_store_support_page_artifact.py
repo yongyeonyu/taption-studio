@@ -4,11 +4,32 @@
 from __future__ import annotations
 
 import argparse
+import html
+import json
 from pathlib import Path
+import sys
+from typing import Any
 
 
 DEFAULT_OUTPUT_PATH = Path(
     "ios/Reports/ValidationEvidence/taption_help_support_page_candidate.html"
+)
+PRIVACY_TOPIC_ID = "help-privacy-policy"
+LEGAL_PLACEHOLDER_MARKERS = (
+    "pending legal owner confirmation",
+    "pending owner confirmation",
+    "legal-owner placeholder",
+    "requires legal review",
+    "must be reconciled before release",
+    "must be confirmed before release",
+)
+USER_INITIATED_SHARE_MARKERS = (
+    "explicitly export or share",
+    "explicitly exports or shares",
+    "explicit exports or shares",
+    "support share",
+    "destination you select",
+    "recipient",
 )
 
 PAGE_SOURCE = """\
@@ -42,10 +63,7 @@ PAGE_SOURCE = """\
     <h2>Support</h2>
     <p>For support, contact support@taption.app. Include the Taption version and build, device model, iOS or iPadOS version, orientation, and a short description of the video and subtitle workflow.</p>
 
-    <h2 id="privacy">Privacy</h2>
-    <p>Taption does not create user accounts or a developer-operated cloud identity. User-selected subtitle and video files remain on the device unless the user explicitly exports or shares them through iOS.</p>
-    <p>The first public release is a paid upfront app with no in-app purchases, advertising surfaces, or ad tracking. It is prepared for the App Store privacy label Data Not Collected.</p>
-    <p>Photo Library, Speech Recognition, and Microphone permissions are requested only when the related feature is used. Local debug logs may be stored on the device for troubleshooting and are not transmitted by default.</p>
+    __CANONICAL_PRIVACY_SECTION__
 
     <h2>Open Source Notices</h2>
     <p>Taption bundles permissively licensed open-source components and the complete matching license files in the app.</p>
@@ -60,6 +78,84 @@ PAGE_SOURCE = """\
 """
 
 
+class PrivacySourceError(ValueError):
+    """The canonical privacy topic is missing or not release-ready."""
+
+
+def load_privacy_topic(repo_root: Path) -> dict[str, Any]:
+    source_path = repo_root / "Language/screens/help.json"
+    try:
+        payload = json.loads(source_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise PrivacySourceError(f"cannot read canonical Help source: {source_path}") from error
+
+    entries = [
+        entry
+        for entry in payload.get("entries", [])
+        if entry.get("topicID") == PRIVACY_TOPIC_ID
+    ]
+    if not entries:
+        raise PrivacySourceError(f"missing canonical topic: {PRIVACY_TOPIC_ID}")
+
+    summary_entries = [entry for entry in entries if entry.get("kind") == "helpTopicSummary"]
+    slide_entries = [entry for entry in entries if entry.get("kind") == "helpSlide"]
+    if len(summary_entries) != 1 or not slide_entries:
+        raise PrivacySourceError("canonical privacy topic must contain one summary and slides")
+
+    summary = summary_entries[0].get("eng")
+    slides = sorted(slide_entries, key=lambda entry: entry.get("slideOrder", 0))
+    if not isinstance(summary, str) or not summary.strip():
+        raise PrivacySourceError("canonical privacy summary is empty")
+    if any(not isinstance(entry.get("eng"), str) or not entry["eng"].strip() for entry in slides):
+        raise PrivacySourceError("canonical privacy English slide copy is incomplete")
+
+    return {"summary": summary.strip(), "slides": slides}
+
+
+def unresolved_privacy_fields(topic: dict[str, Any]) -> list[str]:
+    findings: list[str] = []
+    values = [topic["summary"]]
+    values.extend(entry["eng"] for entry in topic["slides"])
+    for value in values:
+        lowered = value.lower()
+        if any(marker in lowered for marker in LEGAL_PLACEHOLDER_MARKERS):
+            findings.append(value)
+    return findings
+
+
+def privacy_mentions_user_initiated_share(topic: dict[str, Any]) -> bool:
+    text = " ".join([topic["summary"], *(entry["eng"] for entry in topic["slides"])])
+    lowered = text.lower()
+    return any(marker in lowered for marker in USER_INITIATED_SHARE_MARKERS)
+
+
+def canonical_privacy_section(topic: dict[str, Any]) -> str:
+    parts = [
+        '<h2 id="privacy">Privacy</h2>',
+        f"<p>{html.escape(topic['summary'])}</p>",
+    ]
+    for entry in topic["slides"]:
+        heading, _, body = entry["eng"].partition("\n")
+        if not body:
+            raise PrivacySourceError(f"canonical privacy slide has no heading/body: {entry.get('slideID', '')}")
+        parts.append(f"<h3>{html.escape(heading)}</h3>")
+        parts.append(f"<p>{html.escape(body)}</p>")
+    return "\n    ".join(parts)
+
+
+def render_page(repo_root: Path) -> str:
+    topic = load_privacy_topic(repo_root)
+    unresolved = unresolved_privacy_fields(topic)
+    if unresolved:
+        raise PrivacySourceError(
+            "canonical privacy topic contains unresolved legal fields; "
+            "publication is blocked"
+        )
+    if "__CANONICAL_PRIVACY_SECTION__" not in PAGE_SOURCE:
+        raise PrivacySourceError("support page template is missing the privacy insertion point")
+    return PAGE_SOURCE.replace("__CANONICAL_PRIVACY_SECTION__", canonical_privacy_section(topic), 1)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
@@ -72,8 +168,13 @@ def main() -> int:
     output_path = Path(args.output)
     if not output_path.is_absolute():
         output_path = Path(args.repo_root) / output_path
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(PAGE_SOURCE, encoding="utf-8")
+    try:
+        page = render_page(Path(args.repo_root))
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(page, encoding="utf-8")
+    except PrivacySourceError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 5
     print(output_path)
     return 0
 

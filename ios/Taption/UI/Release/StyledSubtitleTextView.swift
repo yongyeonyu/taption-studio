@@ -238,10 +238,10 @@ struct StyledSubtitleTextView: View {
                     )
                 }
             }
-            .padding(.trailing, prefixBodyGapIncrease(style: style))
+            .padding(.trailing, prefixBodyGapAdjustment(style: style))
     }
 
-    private func prefixBodyGapIncrease(style: ResolvedSubtitlePrefixStyle) -> CGFloat {
+    private func prefixBodyGapAdjustment(style: ResolvedSubtitlePrefixStyle) -> CGFloat {
         let baseSpacing = resolvedInlineSpacing()
         let trailingSpaceWidth: CGFloat
         if style.isBackgroundEnabled {
@@ -252,10 +252,11 @@ struct StyledSubtitleTextView: View {
                 ?? UIFont.systemFont(ofSize: size, weight: style.isBold ? .bold : .regular)
             trailingSpaceWidth = (" " as NSString).size(withAttributes: [.font: uiFont]).width
         }
-        return SubtitleOverlayPresentationMetrics.roundedPixel(
-            (baseSpacing + trailingSpaceWidth)
-                * (SubtitlePrefixStylePresentation.prefixBodyGapScale - 1)
+        let currentGap = baseSpacing + trailingSpaceWidth
+        let targetGap = currentGap * SubtitlePrefixStylePresentation.gapScale(
+            adjustmentPercent: style.spacingAdjustmentPercent
         )
+        return SubtitleOverlayPresentationMetrics.roundedPixel(targetGap - currentGap)
     }
 
     private func prefixBackgroundPadding(

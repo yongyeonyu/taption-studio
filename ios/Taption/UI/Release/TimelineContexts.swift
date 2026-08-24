@@ -18,8 +18,16 @@ struct TimelinePresentationContext {
     /// special button and its expression picker.
     let subtitleStyleSettings: SubtitleStyleSettings
 
-    /// Monotonic token advanced whenever the subtitle source mutates.
+    /// Identity for the currently materialized subtitle rows. Timing and Voice
+    /// previews deliberately use a non-canonical fingerprint here.
     let subtitlesRevision: Int
+
+    /// Monotonic document revision used by synchronous committed packets.
+    let canonicalSubtitlesRevision: Int
+
+    /// Distinguishes a legitimate same-document preview from a stale SwiftUI
+    /// reconciliation captured before the committed packet was published.
+    let hasTransientSubtitlePresentation: Bool
 
     /// Current video presentation state containing timing and playback details
     let videoState: VideoPresentationState
@@ -72,6 +80,11 @@ struct TimelinePresentationContext {
 
     /// Flag indicating whether the loop playback mode for the selected subtitle is active
     let isSelectedSubtitleLoopPlaybackActive: Bool
+
+    let canUndoSubtitleEdit: Bool
+    let subtitleUndoCount: Int
+    let canRedoSubtitleEdit: Bool
+    let subtitleRedoCount: Int
 
     /// The UUID of the subtitle segment currently being text-edited on the timeline
     let editingSubtitleID: UUID?
@@ -280,10 +293,13 @@ extension TimelinePresentationContext: Equatable {
         _ lhs: TimelinePresentationContext,
         _ rhs: TimelinePresentationContext
     ) -> Bool {
-        // `subtitlesRevision` advances on every subtitle mutation
-        // (ContentViewModel.subtitles didSet), so it stands in for the
-        // O(N) array comparison.
+        // The materialization identity stands in for the O(N) row comparison;
+        // canonical revision and transient state keep its revision domain
+        // explicit for the retained packet consumer.
         lhs.subtitlesRevision == rhs.subtitlesRevision &&
+            lhs.canonicalSubtitlesRevision == rhs.canonicalSubtitlesRevision &&
+            lhs.hasTransientSubtitlePresentation ==
+                rhs.hasTransientSubtitlePresentation &&
             lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
             isPlaybackTickInsensitiveVideoStateEqual(lhs, rhs) &&
             lhs.playTimePublisher === rhs.playTimePublisher &&
@@ -376,6 +392,10 @@ extension TimelinePresentationContext: Equatable {
         lhs.isPlaying == rhs.isPlaying &&
             lhs.playbackClockIsPlaying == rhs.playbackClockIsPlaying &&
             lhs.isSelectedSubtitleLoopPlaybackActive == rhs.isSelectedSubtitleLoopPlaybackActive &&
+            lhs.canUndoSubtitleEdit == rhs.canUndoSubtitleEdit &&
+            lhs.subtitleUndoCount == rhs.subtitleUndoCount &&
+            lhs.canRedoSubtitleEdit == rhs.canRedoSubtitleEdit &&
+            lhs.subtitleRedoCount == rhs.subtitleRedoCount &&
             lhs.timelineMarkers == rhs.timelineMarkers &&
             lhs.zoomState.wrappedValue == rhs.zoomState.wrappedValue &&
             lhs.viewportState.wrappedValue == rhs.viewportState.wrappedValue

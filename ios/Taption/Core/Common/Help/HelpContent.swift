@@ -384,86 +384,58 @@ enum HelpContent {
         topic(
             id: "help-privacy-policy",
             title: "Privacy Policy",
-            summary: "How Taption handles files, purchases, permissions, and local app data.",
+            summary: "How Taption Studio handles local project data, Apple services, optional model downloads, diagnostics, and support.",
             slides: [
                 (
                     imageName: nil,
-                    description: "Taption is an iPad and iPhone subtitle editor. Both devices share the same editing workflows and project format; only the screen layout changes. This page explains how the app handles files, purchases, permissions, and local app data."
+                    description: "Effective date and controller\nEffective date: pending legal owner confirmation. Controller / seller: Yongyeon Yu. Privacy contact: builday365@gmail.com. Legal address and applicable jurisdiction: pending owner confirmation. This policy covers Taption Studio only; external encoder EH9K4M2Q7V is a separate product."
                 ),
                 (
                     imageName: nil,
-                    description: "1. What the app does: Taption lets you open subtitle and video files, edit subtitles on a frame-based timeline, and save results locally on your device."
+                    description: "Scope and local-first summary\nTaption Studio is a local-first subtitle editor for iPad and iPhone. This policy applies only to the Studio product and app. The app can open media and subtitle files, edit them, and save project data locally. The current app does not create a Taption account or sign-in profile."
                 ),
                 (
                     imageName: nil,
-                    description: "2. Accounts: The current version does not create user accounts, sign-in profiles, or cloud sync identities."
+                    description: "Project, media and derived data\nProject files, imported media, subtitle text, playback state, waveform data, and edit history are stored locally unless you explicitly export or share them. Files copied to another app, service, or recipient are then subject to that destination's policy."
                 ),
                 (
                     imageName: nil,
-                    description: "3. Files and content: Subtitle text, playback state, waveform data, and edit history remain on your device unless you explicitly export or share them."
+                    description: "Speech, VAD, speaker profiles and models\nOn-device STT, VAD, cut analysis, and speaker processing use the selected local engine. Apple Speech recognition may send audio or speech data to Apple's service when you choose that engine; review Apple's terms. Optional model files download only when you choose a model and can be removed from model storage. Learned voice and speaker profiles can be deleted in Settings."
                 ),
                 (
                     imageName: nil,
-                    description: "4. Purchases: Taption's first public release is a paid upfront app with no in-app purchases."
+                    description: "Apple services and network recipients\nPhotos or Files actions may retrieve an item from an Apple-managed location, including an iCloud-hosted asset, when you select it. Explicit exports or shares send the selected file or package to the app or recipient you choose. Taption does not control copies retained by Apple or that recipient."
                 ),
                 (
                     imageName: nil,
-                    description: "5. Advertising: Taption contains no advertising and no ad tracking. It integrates no advertising SDK and does not collect data for advertising."
+                    description: "Permissions\nPhoto Library, Speech Recognition, and Microphone access are requested only when the related feature is used. Denying a permission leaves unrelated local editing available, subject to the feature's requirements."
                 ),
                 (
                     imageName: nil,
-                    description: "6. Permissions: Photo Library, Speech Recognition, and Microphone access are requested only when the related feature is used."
+                    description: "Purchases, advertising and analytics\nTaption Studio is sold as a paid app. This release has no in-app purchase, subscription, advertising, ad SDK, or ATT/ad-consent flow. The App Store product, entitlement state, and any future premium behavior must match this statement before release."
                 ),
                 (
                     imageName: nil,
-                    description: "7. Auto Caption models: Downloaded model resources are local machine-learning resource files stored in the app container. They are not executable code and can be removed from the Auto Caption menu."
+                    description: "Diagnostics and support\nDiagnostics remain on the device by default. If you consent to email a problem report, the app creates a sanitized gzip attachment containing up to 1 MB before compression from the previous 24 hours and addresses it to Taption Support through Apple Mail. The app deletes its temporary attachment after the Mail composer closes and removes abandoned app-owned copies after 24 hours. After sending, the mail provider and recipient may retain copies under their policies. Privacy contact and deletion requests: builday365@gmail.com."
                 ),
                 (
                     imageName: nil,
-                    description: "8. Diagnostics: Local debug logs may be stored on device for troubleshooting and are not transmitted by default."
+                    description: "Retention, deletion and rights\nLocal project and model data remain until you delete them or clear the related app data. Learned voice and speaker profiles can be deleted from Settings. Deleting a local copy does not delete Apple, mail-provider, or recipient copies. Depending on where you live, applicable law may provide rights to access, correct, delete, or restrict developer-held personal information and to complain to a data-protection authority. Send requests to builday365@gmail.com."
                 ),
                 (
                     imageName: nil,
-                    description: "9. Contact: For privacy-related questions, contact support@taption.app."
+                    description: "Changes and contact\nMaterial policy changes will be published before they take effect, with the effective date updated in this notice. Contact builday365@gmail.com with privacy questions, rights requests, or complaints."
                 )
             ]
         ),
         topic(
             id: "help-open-source-licenses",
             title: "Open Source Notices",
-            summary: "Third-party open source components and license notices included with Taption.",
+            summary: "Read the complete third-party license, attribution, patent, and model notices bundled with Taption.",
             slides: [
                 (
                     imageName: nil,
-                    description: "Taption is built with open source software and on-device machine-learning resources."
-                ),
-                (
-                    imageName: nil,
-                    description: "dav1d 1.5.2 (BSD 2-Clause License and AOM Patent License 1.0) decodes AV1 only when the native Apple media path cannot decode the source."
-                ),
-                (
-                    imageName: nil,
-                    description: "libwebm 1.0.0.32 demuxes WebM, libvpx 1.15.2 decodes VP8/VP9, and Opus 1.5.2 decodes Opus audio under BSD 3-Clause terms and the applicable WebM patent grants."
-                ),
-                (
-                    imageName: nil,
-                    description: "AVFoundation, Core Media, and VideoToolbox create the HEVC/AAC compatibility output. Taption does not bundle VLC or FFmpeg."
-                ),
-                (
-                    imageName: nil,
-                    description: "WhisperKit from Argmax OSS 1.0.0 runs speech recognition under the MIT License. Its notices cover Apache 2.0 swift-transformers-derived code; downloaded OpenAI Whisper model code and weights are MIT-licensed."
-                ),
-                (
-                    imageName: nil,
-                    description: "libfvad provides WebRTC-derived voice activity detection under the BSD 3-Clause License. WebRTC audio processing, Abseil, RNNoise, and applicable patent notices are also included."
-                ),
-                (
-                    imageName: nil,
-                    description: "Speaker recognition offers two engines. The built-in acoustic engine is first-party code and downloads nothing. The optional Neural Speaker Model uses FluidAudio 0.15.5 under the Apache License 2.0; its bundled fastcluster code is BSD 2-Clause and VBx code is Apache License 2.0. Its CoreML speaker-diarization weights by FluidInference are CC BY 4.0, derived from pyannote and WeSpeaker, and download only when you choose that engine."
-                ),
-                (
-                    imageName: nil,
-                    description: "Complete third-party license and patent texts are included in the app bundle and enumerated by Taption-Third-Party-Notice-Index.txt."
+                    description: "Original notice browser\nChoose a bundled component to read every notice file included for that component. Only release-reviewed, commercially compatible components with all required files are shown. Release components: dav1d 1.5.2; libwebm 1.0.0.32; libvpx 1.15.2; Opus 1.5.2; Argmax OSS 1.0.0; FluidAudio 0.15.5. Apple frameworks, Taption code, test-only dependencies, and separate external encoder EH9K4M2Q7V are not listed here."
                 )
             ]
         )
