@@ -544,8 +544,7 @@ struct SubtitleSegmentsPanelView: View {
                 accentColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                 borderColor: editorInterfaceSettings.palette.timelineFitDurationAccent,
                 size: buttonSize,
-                fontSize: textFontSize,
-                showsRoundedTriangle: true
+                fontSize: textFontSize
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {

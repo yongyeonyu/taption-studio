@@ -162,7 +162,7 @@ enum AppUIStrings {
     static let settingsAccentThemePastelMonoLightTitle = "Pastel Mono"
     static let settingsAccentThemePastelSkySplitTitle = "Pastel Sky Split"
     static let settingsZoomWindowDurationTitle = "Zoom Window Duration"
-    static let settingsZoomWindowDurationDetail = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window."
+    static let settingsZoomWindowDurationDetail = "Choose how many seconds are visible when the red zoom button opens a zoomed timeline window."
     static let settingsPortraitKeyboardPositionTitle = "Portrait Keyboard Position"
     static let settingsPortraitKeyboardPositionDetail = "Swap the portrait edit touchpad between the area above or below the keyboard."
     static let settingsPortraitKeyboardBottomTitle = "Keyboard Bottom"

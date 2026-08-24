@@ -2456,9 +2456,9 @@
     },
     {
       "variable": "settingsZoomWindowDurationDetail",
-      "source": "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window.",
-      "eng": "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window.",
-      "kor": "삼각형 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.",
+      "source": "Choose how many seconds are visible when the red zoom button opens a zoomed timeline window.",
+      "eng": "Choose how many seconds are visible when the red zoom button opens a zoomed timeline window.",
+      "kor": "빨강색 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

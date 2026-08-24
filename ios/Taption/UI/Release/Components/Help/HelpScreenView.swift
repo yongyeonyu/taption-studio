@@ -440,7 +440,21 @@ private struct HelpVersionDetailsView: View {
 
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(entries) { entry in
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                            if entry.section != nil,
+                               index == 0 || entries[index - 1].section != entry.section {
+                                Text(sectionTitle(entry.section))
+                                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .bold))
+                                    .foregroundStyle(palette.secondaryText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 16)
+                                    .padding(.top, 14)
+                                    .padding(.bottom, 5)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier(
+                                        "heading.help.version_details.\(entry.section?.rawValue ?? "unknown")"
+                                    )
+                            }
                             HStack(alignment: .firstTextBaseline, spacing: 16) {
                                 Text(
                                     entry.titleKey.map {
@@ -477,6 +491,23 @@ private struct HelpVersionDetailsView: View {
 
     private func localized(_ key: String, _ source: String) -> String {
         appUILocalization.text(key: key, source: source)
+    }
+
+    private func sectionTitle(_ section: HelpVersionEntry.Section?) -> String {
+        switch section {
+        case .library:
+            return localized(
+                AppUIStrings.helpVersionLibrariesTitleKey,
+                AppUIStrings.helpVersionLibrariesTitle
+            )
+        case .package:
+            return localized(
+                AppUIStrings.helpVersionPackagesTitleKey,
+                AppUIStrings.helpVersionPackagesTitle
+            )
+        case nil:
+            return ""
+        }
     }
 }
 

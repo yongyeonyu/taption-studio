@@ -1,125 +1,149 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "entries": [
-    {
-      "id": "taptionavatarpolicy",
-      "name": "TaptionAvatarPolicy",
-      "version": "01.00.00"
-    },
-    {
-      "id": "taptionbottommenukit",
-      "name": "TaptionBottomMenuKit",
-      "version": "01.01.00"
-    },
-    {
-      "id": "taptioncoreengine",
-      "name": "TaptionCoreEngine",
-      "version": "01.21.00"
-    },
-    {
-      "id": "taptioncutanalysiskit",
-      "name": "TaptionCutAnalysisKit",
-      "version": "1.2.0"
-    },
-    {
-      "id": "taptioncutanalysisruntime",
-      "name": "TaptionCutAnalysisRuntime",
-      "version": "1.2.0"
-    },
-    {
-      "id": "taptiondav1d",
-      "name": "TaptionDav1d",
-      "version": "1.0.0"
-    },
-    {
-      "id": "taptionspeechpolicy",
-      "name": "TaptionSpeechPolicy",
-      "version": "01.02.00"
-    },
-    {
-      "id": "taptionsubtitlepolicy",
-      "name": "TaptionSubtitlePolicy",
-      "version": "01.02.00"
-    },
-    {
-      "id": "taptionthemekit",
-      "name": "TaptionThemeKit",
-      "version": "01.00.00"
-    },
-    {
-      "id": "taptionwebmcodecs",
-      "name": "TaptionWebMCodecs",
-      "version": "1.0.0"
-    },
-    {
-      "id": "taption-waveform-runtime",
-      "name": "TaptionWaveformRuntime",
-      "version": "01.09.00"
-    },
-    {
-      "id": "swift-package-argmax-oss-swift",
-      "name": "argmax-oss-swift",
-      "version": "1.0.0"
-    },
-    {
-      "id": "swift-package-fluidaudio",
-      "name": "FluidAudio",
-      "version": "0.15.5"
-    },
-    {
-      "id": "swift-package-swift-argument-parser",
-      "name": "swift-argument-parser",
-      "version": "1.8.2"
-    },
-    {
-      "id": "swift-package-swift-custom-dump",
-      "name": "swift-custom-dump",
-      "version": "1.6.1"
-    },
-    {
-      "id": "swift-package-swift-snapshot-testing",
-      "name": "swift-snapshot-testing",
-      "version": "1.19.2"
-    },
-    {
-      "id": "swift-package-swift-syntax",
-      "name": "swift-syntax",
-      "version": "603.0.2"
-    },
-    {
-      "id": "swift-package-xctest-dynamic-overlay",
-      "name": "xctest-dynamic-overlay",
-      "version": "1.11.0"
-    },
     {
       "id": "library-dav1d",
       "name": "dav1d",
-      "version": "1.5.2"
-    },
-    {
-      "id": "library-libwebm",
-      "name": "libwebm",
-      "version": "1.0.0.32"
-    },
-    {
-      "id": "library-libvpx",
-      "name": "libvpx",
-      "version": "1.15.2"
-    },
-    {
-      "id": "library-opus",
-      "name": "Opus",
-      "version": "1.5.2"
-    },
-    {
-      "id": "library-webrtc-apm",
-      "name": "WebRTC APM",
-      "version": "v2.1"
+      "version": "1.5.2",
+      "kind": "library"
     },
     {
       "id": "library-libfvad",
       "name": "libfvad",
-      "version": "v1.0-14-g532ab66"
+      "version": "v1.0-14-g532ab66",
+      "kind": "library"
+    },
+    {
+      "id": "library-libvpx",
+      "name": "libvpx",
+      "version": "1.15.2",
+      "kind": "library"
+    },
+    {
+      "id": "library-libwebm",
+      "name": "libwebm",
+      "version": "1.0.0.32",
+      "kind": "library"
+    },
+    {
+      "id": "library-opus",
+      "name": "Opus",
+      "version": "1.5.2",
+      "kind": "library"
+    },
+    {
+      "id": "taption-waveform-runtime",
+      "name": "TaptionWaveformRuntime",
+      "version": "01.09.00",
+      "kind": "library"
+    },
+    {
+      "id": "library-webrtc-apm",
+      "name": "WebRTC APM",
+      "version": "v2.1",
+      "kind": "library"
+    },
+    {
+      "id": "swift-package-argmax-oss-swift",
+      "name": "argmax-oss-swift",
+      "version": "1.0.0",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-fluidaudio",
+      "name": "FluidAudio",
+      "version": "0.15.5",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-swift-argument-parser",
+      "name": "swift-argument-parser",
+      "version": "1.8.2",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-swift-custom-dump",
+      "name": "swift-custom-dump",
+      "version": "1.6.1",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-swift-snapshot-testing",
+      "name": "swift-snapshot-testing",
+      "version": "1.19.2",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-swift-syntax",
+      "name": "swift-syntax",
+      "version": "603.0.2",
+      "kind": "package"
+    },
+    {
+      "id": "taptionavatarpolicy",
+      "name": "TaptionAvatarPolicy",
+      "version": "01.00.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptionbottommenukit",
+      "name": "TaptionBottomMenuKit",
+      "version": "01.01.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptioncoreengine",
+      "name": "TaptionCoreEngine",
+      "version": "01.21.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptioncutanalysiskit",
+      "name": "TaptionCutAnalysisKit",
+      "version": "1.2.0",
+      "kind": "package"
+    },
+    {
+      "id": "taptioncutanalysisruntime",
+      "name": "TaptionCutAnalysisRuntime",
+      "version": "1.2.0",
+      "kind": "package"
+    },
+    {
+      "id": "taptiondav1d",
+      "name": "TaptionDav1d",
+      "version": "1.0.0",
+      "kind": "package"
+    },
+    {
+      "id": "taptionspeechpolicy",
+      "name": "TaptionSpeechPolicy",
+      "version": "01.02.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptionsubtitlepolicy",
+      "name": "TaptionSubtitlePolicy",
+      "version": "01.02.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptionthemekit",
+      "name": "TaptionThemeKit",
+      "version": "01.00.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptionwebmcodecs",
+      "name": "TaptionWebMCodecs",
+      "version": "1.0.0",
+      "kind": "package"
+    },
+    {
+      "id": "swift-package-xctest-dynamic-overlay",
+      "name": "xctest-dynamic-overlay",
+      "version": "1.11.0",
+      "kind": "package"
     }
   ]
 }

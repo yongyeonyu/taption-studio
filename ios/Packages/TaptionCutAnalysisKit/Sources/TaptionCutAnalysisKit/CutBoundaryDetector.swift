@@ -148,19 +148,25 @@ enum CutBoundaryDetector {
 
     static func transitionDiagnostics(
         cache: CutAnalysisFeatureCache,
+        includesGradualTransitions: Bool = true,
         cancellationToken: CutAnalysisCancellationToken
     ) throws -> [CutAnalysisTransitionDiagnostic] {
         let metrics = cache.transitionMetrics
         try cancellationToken.throwIfCancelled()
-        let gradualScores = Dictionary(
-            uniqueKeysWithValues: try GradualTransitionDetector.detect(
-                in: cache.frames,
-                edgeFlowEvidence: cache.edgeFlowEvidence,
-                cancellationToken: cancellationToken
-            ).map {
-                ($0.midpointFrame, $0.score)
-            }
-        )
+        let gradualScores: [Int: Double]
+        if includesGradualTransitions {
+            gradualScores = Dictionary(
+                uniqueKeysWithValues: try GradualTransitionDetector.detect(
+                    in: cache.frames,
+                    edgeFlowEvidence: cache.edgeFlowEvidence,
+                    cancellationToken: cancellationToken
+                ).map {
+                    ($0.midpointFrame, $0.score)
+                }
+            )
+        } else {
+            gradualScores = [:]
+        }
         try cancellationToken.throwIfCancelled()
         return try metrics.enumerated().map { index, metric in
             if index.isMultiple(of: 120) {

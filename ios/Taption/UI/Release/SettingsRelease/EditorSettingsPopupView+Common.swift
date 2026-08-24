@@ -161,7 +161,7 @@ extension EditorSettingsPopupView {
         minLabel: String,
         maxLabel: String,
         accessibilityID: String,
-        valueWidth: CGFloat = 50
+        valueWidth: CGFloat = Metrics.sliderValueBadgeWidth
     ) -> some View {
         let decreaseAccessibilityLabel = title + ", "
             + appUILocalization.text(AppUIStrings.settingsSliderDecreaseAccessibilityTitle)
@@ -198,7 +198,7 @@ extension EditorSettingsPopupView {
                     .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityValue(valueText)
                     .accessibilityIdentifier(accessibilityID)
-                    .frame(maxWidth: 140)
+                    .frame(width: Metrics.sliderControlWidth)
 
                 Button {
                     value.wrappedValue = min(range.upperBound, value.wrappedValue + step)

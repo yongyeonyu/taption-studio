@@ -68,7 +68,7 @@ struct SegmentToolButton: View {
     let size: CGFloat
     let iconSizeOverride: CGFloat?
     let fontWeightOverride: Font.Weight?
-    /// Optional live value for a glyph button. The triangle zoom control uses
+    /// Optional live value for a glyph button. The red zoom control uses
     /// this to expose its configured window duration without replacing the
     /// established icon/hit target.
     let statusText: String?
@@ -149,7 +149,6 @@ struct SegmentTextToolButton: View {
     let borderColor: Color
     let size: CGFloat
     let fontSize: CGFloat
-    let showsRoundedTriangle: Bool
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -161,7 +160,6 @@ struct SegmentTextToolButton: View {
         borderColor: Color,
         size: CGFloat,
         fontSize: CGFloat,
-        showsRoundedTriangle: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -171,32 +169,16 @@ struct SegmentTextToolButton: View {
         self.borderColor = borderColor
         self.size = size
         self.fontSize = fontSize
-        self.showsRoundedTriangle = showsRoundedTriangle
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                if showsRoundedTriangle {
-                    SegmentRoundedTriangle()
-                        .stroke(
-                            borderColor,
-                            style: StrokeStyle(
-                                lineWidth: max(1.5, size * 0.065),
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                        )
-                        .frame(width: size * 0.78, height: size * 0.78)
-                        .offset(y: size * 0.025)
-                }
-
                 Text(title)
                     .font(.system(size: fontSize, weight: .bold, design: .monospaced))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    .offset(y: showsRoundedTriangle ? size * 0.06 : 0)
             }
         }
         .buttonStyle(SegmentToolButtonStyle(
@@ -209,25 +191,6 @@ struct SegmentTextToolButton: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(title)
         .accessibilityIdentifier(accessibilityID)
-    }
-}
-
-private struct SegmentRoundedTriangle: Shape {
-    func path(in rect: CGRect) -> Path {
-        let horizontalInset = max(2, rect.width * 0.08)
-        let verticalInset = max(2, rect.height * 0.08)
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY + verticalInset))
-        path.addLine(to: CGPoint(
-            x: rect.maxX - horizontalInset,
-            y: rect.maxY - verticalInset
-        ))
-        path.addLine(to: CGPoint(
-            x: rect.minX + horizontalInset,
-            y: rect.maxY - verticalInset
-        ))
-        path.closeSubpath()
-        return path
     }
 }
 

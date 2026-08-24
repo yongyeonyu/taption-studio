@@ -22,6 +22,14 @@
 "Chapters" = "Capítulos";
 
 /* Screen: help */
+"helpVersionLibrariesTitle" = "Libraries";
+"help.version.libraries" = "Libraries";
+"Libraries" = "Libraries";
+"helpVersionLibrariesTitleKey" = "Libraries";
+"helpVersionPackagesTitle" = "Packages";
+"help.version.packages" = "Packages";
+"Packages" = "Packages";
+"helpVersionPackagesTitleKey" = "Packages";
 "markerChapterFieldTitle" = "Capítulo";
 "Chapter" = "Capítulo";
 "markerChapterPlaceholder" = "Título do capítulo do YouTube";

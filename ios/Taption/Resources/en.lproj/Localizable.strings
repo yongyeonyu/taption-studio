@@ -553,6 +553,14 @@
 "help.version.details.title" = "Version Details";
 "Version Details" = "Version Details";
 "helpVersionDetailsTitleKey" = "help.version.details.title";
+"helpVersionLibrariesTitle" = "Libraries";
+"help.version.libraries" = "Libraries";
+"Libraries" = "Libraries";
+"helpVersionLibrariesTitleKey" = "help.version.libraries";
+"helpVersionPackagesTitle" = "Packages";
+"help.version.packages" = "Packages";
+"Packages" = "Packages";
+"helpVersionPackagesTitleKey" = "help.version.packages";
 "helpVersionFluidAudioPackageKey" = "help.version.fluidAudioPackage";
 "help.version.fluidAudioPackage" = "help.version.fluidAudioPackage";
 "helpVersionFluidAudioPackageTitle" = "FluidAudio Package";
@@ -1607,8 +1615,8 @@
 "settingsWaveformVADTitle" = "VAD";
 "settings.waveform_vad.title" = "VAD";
 "VAD" = "VAD";
-"settingsZoomWindowDurationDetail" = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window.";
-"Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window." = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window.";
+"settingsZoomWindowDurationDetail" = "Choose how many seconds are visible when the red zoom button opens a zoomed timeline window.";
+"Choose how many seconds are visible when the red zoom button opens a zoomed timeline window." = "Choose how many seconds are visible when the red zoom button opens a zoomed timeline window.";
 "settingsZoomWindowDurationTitle" = "Zoom Window Duration";
 "Zoom Window Duration" = "Zoom Window Duration";
 "settingsSliderDecreaseAccessibilityTitle" = "Decrease one step";

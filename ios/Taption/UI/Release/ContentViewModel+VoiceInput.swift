@@ -640,9 +640,6 @@ extension ContentViewModel {
                 localeIdentifier: effectiveVoiceInputLocaleIdentifier
             )
             voiceInputSpeechSessionState = session
-            if session.phase == .listening {
-                resetVoiceInputSpeechInactivityDeadline(for: session.segmentID)
-            }
         case let .microphoneLevel(level, isSpeechActive):
             let now = ProcessInfo.processInfo.systemUptime
             if isSpeechActive, session.phase == .listening {

@@ -22,16 +22,22 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct HelpVersionEntry: Identifiable, Equatable, Sendable {
+    enum Section: String, Equatable, Sendable {
+        case library
+        case package
+    }
+
     let id: String
     let titleKey: String?
     let fallbackTitle: String
     let value: String?
+    let section: Section?
 }
 
 enum HelpVersionCatalog {
     private static let dependencyResourceName = "DependencyVersions"
     private static let dependencyResourceExtension = "json"
-    private static let dependencySchemaVersion = 1
+    private static let dependencySchemaVersion = 2
 
     static var entries: [HelpVersionEntry] {
         let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
@@ -73,7 +79,8 @@ enum HelpVersionCatalog {
                     id: "dependency-catalog-unavailable",
                     titleKey: AppUIStrings.helpVersionDetailsTitleKey,
                     fallbackTitle: AppUIStrings.helpVersionDetailsTitle,
-                    value: nil
+                    value: nil,
+                    section: nil
                 )
             ]
         }
@@ -92,47 +99,13 @@ enum HelpVersionCatalog {
                   let version = normalizedValue(dependency.version) else {
                 throw DependencyManifestError.invalidEntry
             }
-            let localizedTitle = localizedTitle(for: dependency)
             return HelpVersionEntry(
                 id: "dependency-\(dependency.id)",
-                titleKey: localizedTitle?.key,
-                fallbackTitle: localizedTitle?.fallback ?? name,
-                value: version
+                titleKey: nil,
+                fallbackTitle: name,
+                value: version,
+                section: dependency.kind.section
             )
-        }
-    }
-
-    private static func localizedTitle(
-        for dependency: Dependency
-    ) -> (key: String, fallback: String)? {
-        switch dependency.id {
-        case "taptioncoreengine":
-            return (
-                AppUIStrings.helpVersionCoreEngineKey,
-                AppUIStrings.helpVersionCoreEngineTitle
-            )
-        case "taption-waveform-runtime":
-            return (
-                AppUIStrings.helpVersionWaveformRuntimeKey,
-                AppUIStrings.helpVersionWaveformRuntimeTitle
-            )
-        case "taptionsubtitlepolicy":
-            return (
-                AppUIStrings.helpVersionSubtitlePolicyKey,
-                AppUIStrings.helpVersionSubtitlePolicyTitle
-            )
-        case "swift-package-argmax-oss-swift":
-            return (
-                AppUIStrings.helpVersionArgmaxPackageKey,
-                AppUIStrings.helpVersionArgmaxPackageTitle
-            )
-        case "swift-package-fluidaudio":
-            return (
-                AppUIStrings.helpVersionFluidAudioPackageKey,
-                AppUIStrings.helpVersionFluidAudioPackageTitle
-            )
-        default:
-            return nil
         }
     }
 
@@ -146,7 +119,8 @@ enum HelpVersionCatalog {
             id: id,
             titleKey: titleKey,
             fallbackTitle: fallbackTitle,
-            value: normalizedValue(value)
+            value: normalizedValue(value),
+            section: nil
         )
     }
 
@@ -169,9 +143,22 @@ enum HelpVersionCatalog {
     }
 
     private struct Dependency: Decodable {
+        enum Kind: String, Decodable {
+            case library
+            case package
+
+            var section: HelpVersionEntry.Section {
+                switch self {
+                case .library: return .library
+                case .package: return .package
+                }
+            }
+        }
+
         let id: String
         let name: String
         let version: String
+        let kind: Kind
     }
 
     private enum DependencyManifestError: Error {

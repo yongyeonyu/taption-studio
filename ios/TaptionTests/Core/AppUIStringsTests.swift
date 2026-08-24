@@ -376,7 +376,7 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsTrackpadHorizontalSensitivityTitle == "Trackpad Horizontal Sensitivity")
         #expect(AppUIStrings.settingsTrackpadHorizontalSensitivityDetail.contains("0 is 1.00x"))
         #expect(AppUIStrings.settingsZoomWindowDurationTitle == "Zoom Window Duration")
-        #expect(AppUIStrings.settingsZoomWindowDurationDetail.contains("triangle zoom button"))
+        #expect(AppUIStrings.settingsZoomWindowDurationDetail.contains("red zoom button"))
         #expect(AppUIStrings.settingsTextSizeTitle == "Editing Screen Text Size")
         #expect(AppUIStrings.settingsFooterNote.contains("-5 to +5"))
         #expect(AppUIStrings.settingsRecordingQualityTitle == "Voice Recording Quality")

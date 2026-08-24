@@ -764,6 +764,24 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
+    @Test func controlSlidersShareOneTrackAndValueBadgeColumnWidth() throws {
+        let owner = try Self.sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+        )
+        let common = try Self.sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        )
+        let rows = try Self.sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
+        )
+
+        #expect(owner.contains("static let sliderControlWidth: CGFloat = 140"))
+        #expect(owner.contains("static let sliderValueBadgeWidth: CGFloat = 58"))
+        #expect(common.contains("width: Metrics.sliderControlWidth"))
+        #expect(common.contains("valueWidth: CGFloat = Metrics.sliderValueBadgeWidth"))
+        #expect(!rows.contains("valueWidth:"))
+    }
+
     @Test func selectedOrEngagedFastSearchGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def repo_root() -> Path:
@@ -92,10 +92,10 @@ def package_manifest_names(root: Path) -> set[str]:
     return names
 
 
-def entry(identifier: str, name: str, version: str) -> dict[str, str]:
-    if not identifier or not name or not version:
+def entry(identifier: str, name: str, version: str, kind: str) -> dict[str, str]:
+    if not identifier or not name or not version or kind not in {"library", "package"}:
         raise ValueError("dependency entries require id, name and version")
-    return {"id": identifier, "name": name, "version": version}
+    return {"id": identifier, "name": name, "version": version, "kind": kind}
 
 
 def validate_versioned_help_notices(
@@ -195,7 +195,12 @@ def build_catalog(root: Path) -> dict[str, object]:
         )
 
     entries = [
-        entry(name.lower(), name, package_versions[name])
+        entry(
+            name.lower(),
+            name,
+            package_versions[name],
+            "package",
+        )
         for name in sorted(package_versions)
     ]
     entries.append(
@@ -209,6 +214,7 @@ def build_catalog(root: Path) -> dict[str, object]:
                 "ios/Packages/TaptionCoreEngine/Binaries/"
                 "TaptionWaveformRuntime.lock.plist",
             ),
+            "library",
         )
     )
 
@@ -228,6 +234,7 @@ def build_catalog(root: Path) -> dict[str, object]:
                 f"swift-package-{identity}",
                 display_names.get(identity, identity),
                 version,
+                "package",
             )
         )
 
@@ -245,26 +252,31 @@ def build_catalog(root: Path) -> dict[str, object]:
                 "library-dav1d",
                 "dav1d",
                 require_match(dav1d_text, r"^# dav1d ([^ ]+) source", dav1d_source),
+                "library",
             ),
             entry(
                 "library-libwebm",
                 "libwebm",
                 require_match(webm_text, r"^- libwebm `([^`]+)`", webm_source),
+                "library",
             ),
             entry(
                 "library-libvpx",
                 "libvpx",
                 require_match(webm_text, r"^- libvpx `([^`]+)`", webm_source),
+                "library",
             ),
             entry(
                 "library-opus",
                 "Opus",
                 require_match(webm_text, r"^- Opus `([^`]+)`", webm_source),
+                "library",
             ),
             entry(
                 "library-webrtc-apm",
                 "WebRTC APM",
                 require_match(webrtc_text, r"^- Pinned tag: `([^`]+)`", webrtc_source),
+                "library",
             ),
             entry(
                 "library-libfvad",
@@ -274,10 +286,12 @@ def build_catalog(root: Path) -> dict[str, object]:
                     r"^- Upstream describe: `([^`]+)`",
                     libfvad_source,
                 ),
+                "library",
             ),
         ]
     )
 
+    entries.sort(key=lambda item: (0 if item["kind"] == "library" else 1, item["name"].lower()))
     identifiers = [item["id"] for item in entries]
     if len(identifiers) != len(set(identifiers)):
         raise ValueError("dependency catalog contains duplicate ids")

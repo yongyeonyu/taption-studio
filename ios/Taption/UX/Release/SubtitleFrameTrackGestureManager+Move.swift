@@ -652,7 +652,17 @@ extension SubtitleFrameTrackGestureManager {
         }
         var affectedSegmentIDs = finishedMove.affectedSegmentIDs
             .intersection(visibleSegmentIDs)
-        if suppressesGapCandidateAttachment {
+        if segmentMoveUsesFingerAnchoredGeometry && !isDiscreteMoveModePreview {
+            let fingerAnchoredStartFrame = min(
+                max(0, targetStartFrame),
+                max(0, totalFrames - durationFrames)
+            )
+            movedFrameRanges[segmentID] = SubtitleBoundaryFrameRange(
+                startFrame: fingerAnchoredStartFrame,
+                endFrame: fingerAnchoredStartFrame + durationFrames
+            )
+            affectedSegmentIDs.insert(segmentID)
+        } else if suppressesGapCandidateAttachment {
             movedFrameRanges[segmentID] = cursorRange
             affectedSegmentIDs.insert(segmentID)
         }

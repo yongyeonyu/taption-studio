@@ -1472,11 +1472,16 @@ extension ContentViewModelTests {
         model.startVoiceScriptAuthoring(preferredSegmentID: segment.id)
         model.toggleVoiceScriptRecording()
         transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        try await Task.sleep(nanoseconds: 650_000_000)
+        transcriber.emit(.microphoneLevel(0.02, isSpeechActive: false))
         transcriber.emit(.transcript("Immediate subtitle"))
 
         #expect(model.subtitles[0].text == "Original")
         #expect(model.canUndoSubtitleEdit == false)
-        try await Task.sleep(nanoseconds: 1_150_000_000)
+        // Neither an inactive microphone sample nor a recognition callback
+        // proves acoustic activity. Only active microphone VAD extends the
+        // one-second deadline.
+        try await Task.sleep(nanoseconds: 550_000_000)
 
         #expect(model.voiceInputSpeechSessionState == nil)
         #expect(model.subtitles[0].text == "Immediate subtitle")
@@ -1486,6 +1491,33 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
         #expect(model.undoSubtitleEdit())
         #expect(model.subtitles[0].text == "Original")
+    }
+
+    @Test func voiceInputActiveMicrophoneLevelExtendsOneSecondInactivityDeadline() async throws {
+        let transcriber = VoiceSegmentSpeechTranscriberProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            voiceSegmentSpeechTranscriber: transcriber
+        )
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Original")
+        model.subtitles = [segment]
+        model.startVoiceScriptAuthoring(preferredSegmentID: segment.id)
+        model.toggleVoiceScriptRecording()
+        transcriber.emit(.listening(sourceLabel: "Apple Speech Legacy (ko-KR)"))
+        transcriber.emit(.transcript("Extended by speech"))
+
+        try await Task.sleep(nanoseconds: 650_000_000)
+        transcriber.emit(.microphoneLevel(0.42, isSpeechActive: true))
+        try await Task.sleep(nanoseconds: 600_000_000)
+
+        #expect(model.voiceInputSpeechSessionState != nil)
+        #expect(model.subtitles[0].text == "Original")
+
+        try await Task.sleep(nanoseconds: 600_000_000)
+
+        #expect(model.voiceInputSpeechSessionState == nil)
+        #expect(model.subtitles[0].text == "Extended by speech")
+        #expect(model.canUndoSubtitleEdit)
     }
 
     @Test func voiceInputSpeechEmptyInactivityRestoresOriginalAndExits() async throws {

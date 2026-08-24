@@ -218,4 +218,22 @@ struct HelpScreenViewTests {
         #expect(resolved == "help_sample")
         #expect(lookedUp == ["help_sample"])
     }
+
+    @Test func detailedVersionSectionHeadingsExposeStableAccessibilityMetadata() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UI/Release/Components/Help/HelpScreenView.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        #expect(source.contains(".accessibilityAddTraits(.isHeader)"))
+        #expect(
+            source.contains(
+                "heading.help.version_details.\\(entry.section?.rawValue ?? \"unknown\")"
+            )
+        )
+    }
 }

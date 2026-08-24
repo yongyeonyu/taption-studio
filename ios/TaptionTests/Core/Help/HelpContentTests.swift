@@ -364,8 +364,32 @@ struct HelpContentTests {
         #expect(
             HelpVersionCatalog.dependencyEntries.first {
                 $0.id == "dependency-taptioncoreengine"
-            }?.titleKey == AppUIStrings.helpVersionCoreEngineKey
+            }?.fallbackTitle == "TaptionCoreEngine"
         )
+        #expect(HelpVersionCatalog.dependencyEntries.allSatisfy { $0.titleKey == nil })
+        let sections = HelpVersionCatalog.dependencyEntries.compactMap(\.section)
+        #expect(sections.count == HelpVersionCatalog.dependencyEntries.count)
+        let firstPackageIndex = sections.firstIndex(of: .package)
+        #expect(firstPackageIndex != nil)
+        if let firstPackageIndex {
+            #expect(sections[..<firstPackageIndex].allSatisfy { $0 == .library })
+            #expect(sections[firstPackageIndex...].allSatisfy { $0 == .package })
+        }
+        #expect(
+            HelpVersionCatalog.dependencyEntries.first {
+                $0.id == "dependency-taptioncutanalysisruntime"
+            }?.section == .package
+        )
+        for section in [HelpVersionEntry.Section.library, .package] {
+            let names = HelpVersionCatalog.dependencyEntries
+                .filter { $0.section == section }
+                .map(\.fallbackTitle)
+            #expect(
+                names == names.sorted {
+                    $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+                }
+            )
+        }
         #expect(entries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
         #expect(entries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
     }
@@ -378,14 +402,14 @@ struct HelpContentTests {
         #expect(missing[0].titleKey == AppUIStrings.helpVersionDetailsTitleKey)
 
         let invalidSchema = Data(
-            #"{"schemaVersion":2,"entries":[]}"#.utf8
+            #"{"schemaVersion":1,"entries":[]}"#.utf8
         )
         #expect(
             HelpVersionCatalog.dependencyEntries(from: invalidSchema)
                 == missing
         )
         let duplicate = Data(
-            #"{"schemaVersion":1,"entries":[{"id":"same","name":"A","version":"1"},{"id":"same","name":"B","version":"2"}]}"#.utf8
+            #"{"schemaVersion":2,"entries":[{"id":"same","name":"A","version":"1","kind":"library"},{"id":"same","name":"B","version":"2","kind":"package"}]}"#.utf8
         )
         #expect(
             HelpVersionCatalog.dependencyEntries(from: duplicate)

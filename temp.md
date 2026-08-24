@@ -200,6 +200,44 @@
   behavior as separate evidence, and deduplicate execution with
   `CF9R1M2Q7P` rather than sealing before that frame fix.
 
+# English library and package groups in Detailed Version
+
+- [ ] `HV9L4P2Q7E` In Help > Detailed Version, display every library and
+  package name in English regardless of the selected app language, and split
+  the dependency block into two visibly distinct sections in this exact order:
+  `Libraries` first, then `Packages`. The current generated catalog has only
+  `id`, `name` and `version`, emits local/Swift packages before native
+  libraries, and `HelpVersionCatalog.localizedTitle` replaces selected English
+  dependency names with Korean titles. That combination causes mixed-language
+  rows, prevents the view from grouping by an explicit type and produces the
+  reverse of the requested dependency order.
+
+  Give each generated dependency an explicit `library` or `package` kind at
+  its source owner instead of inferring presentation type from an ID prefix in
+  SwiftUI. Classify standalone native/binary runtime dependencies such as
+  `TaptionWaveformRuntime`, dav1d, libwebm, libvpx, Opus, WebRTC APM and libfvad
+  as libraries; classify every repository package manifest and every resolved
+  Swift Package dependency as a package, including packages that wrap a binary
+  target. Use the catalog's canonical English display name for every row and
+  do not pass dependency names through the app-language translation lookup.
+  Source the `Libraries` and `Packages` headings through
+  `Language/screens/help.json`, with the same English text authored for Korean
+  and every shipping locale, rather than hard-coding them in Swift. Keep the
+  app/build/commit/source and LoRA/DL rows, dependency versions, copyable value
+  behavior and unavailable-catalog handling unchanged. Within each section,
+  sort case-insensitively by canonical English name so generated order remains
+  deterministic, and render every catalog entry exactly once.
+
+  Coordinate the catalog edit with `CR9V4M2Q7W` when both touch the canonical
+  Cut Analysis row, without duplicating or renaming that runtime. Add generator
+  schema/type validation, complete category coverage, stable library-before-
+  package ordering, per-section alphabetical order, no-duplicate/version
+  preservation and Help rendering/accessibility tests. In particular, assert
+  that a Korean UI still shows both headings and all dependency names in
+  English while unrelated Detailed Version labels retain their normal app
+  localization; classify source/tests and the rendered physical-device result
+  as separate evidence.
+
 # Cut-analysis v1.3 performance, memory and accuracy program
 
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` Optimize and strengthen the canonical Cut Analysis library
@@ -883,7 +921,7 @@
 
 # Direct subtitle-preview option toggles
 
-- [ ] `PV9G4M2Q8F` Replace the two popup `Menu` controls in `Subtitle Style >
+- [ ] `PV9G4M2Q8F`, `PV9A4Q2K7M` Replace the two popup `Menu` controls in `Subtitle Style >
   Speaker` preview with direct one-tap toggle buttons and add Background Fit as
   a third direct toggle in the preview's top-leading control group. Render the
   live state exactly as `Icon Alignment: On/Off`, `SRT Color Tags: On/Off` and
@@ -917,6 +955,28 @@
   compact/iPad/RTL/Dynamic Type, accessibility and preview/export parity tests,
   then verify physical tap/state feedback separately from source/test and
   install/readback evidence.
+
+  `PV9A4Q2K7M` tightens the three-button geometry requested for the Speaker
+  preview. The current row gives every child an independent flexible width,
+  while each button combines a 30-point visible frame with a separate minimum
+  touch height; therefore one owner does not currently guarantee identical
+  visible width, visible height, hit frame or edge alignment. Lay out Icon
+  Alignment, SRT Color Tags and Background Fit in that exact order as one
+  non-wrapping row whose three buttons have the same visible width and height,
+  the same hit-frame height of at least the shared minimum touch target, and
+  equal gaps. Derive each width from the preview's usable width after its
+  existing content insets and two shared gaps instead of stacking competing
+  child `maxWidth` rules, and use a single button height rather than split
+  visible/minimum-height geometry. Fix the group origin to the preview frame's
+  physical top-left corner: localization may retain its normal text direction,
+  but RTL must not move the group to the right, recenter it or reverse the
+  requested control order. Keep each label on one line with the existing
+  scaling behavior; do not wrap, stack, scroll or cover the subtitle on compact
+  preview sizes. Preserve all toggle actions, semantic colors, disabled states,
+  Save/Cancel ownership and preview/export behavior. Add focused assertions for
+  equal button bounds and hit frames, equal inter-button gaps, exact physical
+  top-left origin and stable order across iPad/iPhone, compact width, Dynamic
+  Type and RTL, plus separate physical-device evidence for the rendered layout.
 
 # Clear clip reorder and transition-property icons
 
@@ -997,7 +1057,7 @@
 
 # Trackpad sensitivity multiplier-only display
 
-- [ ] `TS9M4Q2K7P` In Settings > Controls, keep the existing persisted
+- [ ] `TS9M4Q2K7P`, `TS9W4Q2K7A` In Settings > Controls, keep the existing persisted
   `-32...+32` sensitivity step domain and its piecewise mapping unchanged, but
   present only the effective multiplier. Replace the slider endpoint labels
   `-32` and `+32` with `x0.01` and `x10.00`, and replace the adjacent combined
@@ -1012,6 +1072,27 @@
   work. Reuse the current localized title/detail keys because no new prose is
   introduced, and add endpoint, default, intermediate, iPad/compact and
   accessibility formatting regressions.
+
+  `TS9W4Q2K7A` additionally aligns the Trackpad Horizontal Sensitivity slider
+  and its current-value badge with the other slider rows in the Controls tab.
+  The shared `sliderValueRow` currently gives every slider only
+  `maxWidth: 140`, while callers independently request value-badge widths of
+  50, 54, 58 or, for Trackpad Horizontal Sensitivity alone, 125 points. The
+  oversized 125-point badge changes the flexible row allocation and shifts the
+  trackpad slider's leading/trailing edges away from the vertical columns made
+  by adjacent sliders.
+
+  Establish one Controls-tab column metric for the slider width and one for the
+  current-value badge, using the existing adjacent-row geometry that can fit
+  the longest multiplier `x10.00`; apply those same exact widths to Magnet
+  Snapping Strength, Trackpad Horizontal Sensitivity, Trackpad Detail Search
+  Rate, Fast Search Maximum Rate and Zoom Window Duration. Do not solve the
+  alignment with row-specific padding, offsets or spacer changes. Keep the
+  min/max one-step buttons, labels, card bounds, value formatting, persistence,
+  gesture sensitivity and accessibility behavior unchanged. Add geometry tests
+  asserting identical slider and badge minX/maxX across all five vertically
+  stacked rows at regular and compact widths and Dynamic Type sizes, plus a
+  physical Settings-screen check separate from source/test evidence.
 
 # Slider endpoint one-step controls
 
@@ -1033,29 +1114,36 @@
   layout, Dynamic Type and VoiceOver; verify each tap publishes the displayed
   value before the callback returns.
 
-# Triangle identity for duration zoom button
+# Restore the red duration zoom button
 
-- [ ] `TW9R4M2Q7P` Give only the duration zoom preset button (shown as `8s` in
-  the supplied frame) a clearly recognizable rounded-triangle widget inside
-  its existing outer touch target, matching the blue hand-drawn reference,
-  with the duration text centered and scaled to fill the triangle as closely
-  as its safe insets allow. The current `SegmentTextToolButton` applies the
-  same circular text-button presentation to both the duration preset and the
-  percentage fit control, so the former has no visual triangle identity.
-  Introduce a code-native rounded-triangle label treatment for the duration
-  preset only, using the existing `timelineFitDurationAccent` theme color and
-  shared geometry across the trackpad toolbar, landscape editing controls and
-  phone zoom strip. Preserve the outer button size, hit target, action,
-  accessibility identifier/value, configured duration and all zoom/frame
-  behavior; do not alter the adjacent percentage button. Add focused visual
-  geometry, supported-duration text-fit, light/dark theme and compact/iPad
-  layout regressions plus physical touch confirmation.
+- [ ] `ZR9M4Q2K7P` Supersede and cancel the earlier rounded-triangle request
+  `TW9R4M2Q7P`. Restore the duration zoom preset button (shown as `8s`) to its
+  prior red-accent text-button appearance: remove the inner rounded-triangle
+  outline and vertically recenter the duration text inside the unchanged outer
+  button. Current source opts both `VideoTimelinePanels` and
+  `TimelineLandscapeEditingFrameControls` into `showsRoundedTriangle: true`,
+  while `SegmentTextToolButton` conditionally draws `SegmentRoundedTriangle`
+  and offsets its text downward. Remove those opt-ins and delete the triangle
+  parameter/shape only when the source search proves no remaining consumer;
+  do not add a replacement glyph or alter the adjacent percentage-fit button.
+  Apply the same restored presentation to iPad, compact/phone and landscape
+  surfaces while preserving button dimensions, hit target, red
+  `timelineFitDurationAccent`, duration value, action, accessibility identity
+  and all zoom/frame behavior. From this request onward, product discussion and
+  user-visible Help call this control the `red zoom button` / `빨강색 줌 버튼`.
+  Update `Language/screens/settings.json` through the localization pipeline so
+  the English/Korean duration-setting detail no longer says triangle; do not
+  mass-rename stable internal `triangleZoomScale`, test-probe or telemetry
+  identifiers because their mathematical/event meaning is unchanged. Update
+  the focused visual/help expectations to require centered duration text with
+  no inner triangle across supported values, themes and layouts, then confirm
+  the real red button and touch action separately on the physical device.
 
-# Stable subtitle-arrow visibility during triangle-zoom pan
+# Stable subtitle-arrow visibility during red-zoom pan
 
 - [ ] `AF9T4M2Q7P` The supplied 1.837-second screen recording is physical
   visual evidence that subtitle-segment boundary arrows flash while the
-  timeline is dragged horizontally at the triangle zoom preset; it does not
+  timeline is dragged horizontally at the red zoom preset; it does not
   by itself identify which render owner toggles them. Reproduce with the same
   project and distinguish (a) width-threshold recomputation, (b) visible-window
   node admission/culling and (c) SwiftUI/retained-vector ownership handoff.
@@ -1068,7 +1156,7 @@
   targets so no arrow disappears, duplicates or changes interactivity during
   left/right drag. Preserve exact pan, playhead, subtitle, selection and trim
   behavior. Add offset-invariance, viewport-edge admission, owner-parity and
-  triangle-threshold regressions, then verify a continuous physical drag at
+  duration-preset threshold regressions, then verify a continuous physical drag at
   120 Hz separately from source/test evidence.
 
 # Distinct front and rear playhead-knob colors
@@ -1322,7 +1410,8 @@
 # Finger-follow subtitle drag-and-drop
 
 - [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
-  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P`, `MS9G4M2Q7V`
+  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P`, `MS9G4M2Q7V`,
+  `MS9F4Q2K7P`
   Use the exact
   recording `/Users/u_mo_c/Downloads/ScreenRecording_08-23-2026
   15-43-02_1.MP4` (current size `16,632,454` bytes) and the newest matching
@@ -1367,6 +1456,43 @@
   finger-anchor, direction reversal, first/last drop, edge-scroll, cache-refresh,
   single-release commit, no-op/cancel and clip/subtitle UX-parity regressions,
   then repeat the owner-finger flow and read back the same-session iPad logs.
+  `MS9F4Q2K7P` further requires the directly touched moving subtitle to remain
+  attached to the exact original point under the fingertip before, while and
+  after crossing any silence segment. Current source already computes
+  `fingerAnchoredTargetStartFrame` from the live viewport touch coordinate and
+  the session's immutable `segmentMoveGrabOffsetFrames`, but
+  `resolveSegmentMove` then normally takes the moving row's visible range from
+  `resolvedFinishedWholeSegmentMove.changedRanges`. When the destination index
+  changes across a gap, that packed/reordered slot range can replace the raw
+  finger-anchored range; the current code only forces the moving row back to
+  `cursorRange` while `suppressesGapCandidateAttachment` is true or the row is
+  missing. This mixes two different truths and explains why the lifted subtitle
+  can jump away as the gesture enters or exits a silence row.
+
+  Keep three values separate for the full direct-touch session: the lifted
+  moving-block presentation range derived only from current finger X minus the
+  immutable grab offset; the insertion cursor/destination slot used to preview
+  ordering and snapping; and the release commit target. Always publish the
+  moving UUID at the finger-anchored presentation range on every input callback,
+  even when silence rows or neighboring subtitles are repacked around it and
+  even when the insertion cursor snaps elsewhere. Silence geometry may move or
+  split according to the existing reorder policy, but it must never retarget the
+  lifted block, reset the grab offset or replace the moving UUID. On release,
+  materialize the existing resolved slot once through the current document,
+  Undo and save transaction; cancel restores the source ranges. Preserve the
+  separate Special-button midpoint/playhead mode and do not force that
+  non-finger route into direct-touch geometry.
+
+  Add same-callback assertions that projected `fingerX`, moving-block local grab
+  point and the original touched offset remain identical through entry into,
+  traversal of and exit from leading/middle/trailing silence, with magnet on and
+  off, both directions, immediate reversal, short/long gaps, zoom changes and
+  edge auto-scroll. Log the raw finger target, grab offset, lifted range,
+  insertion cursor, destination index, crossed row kind and presentation
+  revision without rescanning the document. Test neighbor/silence preview,
+  stable UUID, first/last slots, cancel and one-release commit separately, then
+  confirm continuously on the physical iPad that the moving subtitle never
+  leaves the owner's fingertip.
 
 # Build 154 editor interaction physical gate
 
@@ -1389,7 +1515,7 @@
 
 # Clean main and TestFlight delivery
 
-- [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K` Resolve the candidate-160 physical
+- [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain
   install/readback, automated runtime, direct touch and App Store Connect as

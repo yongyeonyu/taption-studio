@@ -523,6 +523,14 @@
 "help.version.details.title" = "세부 버전";
 "Version Details" = "세부 버전";
 "helpVersionDetailsTitleKey" = "세부 버전";
+"helpVersionLibrariesTitle" = "Libraries";
+"help.version.libraries" = "Libraries";
+"Libraries" = "Libraries";
+"helpVersionLibrariesTitleKey" = "Libraries";
+"helpVersionPackagesTitle" = "Packages";
+"help.version.packages" = "Packages";
+"Packages" = "Packages";
+"helpVersionPackagesTitleKey" = "Packages";
 "helpVersionFluidAudioPackageKey" = "FluidAudio 패키지";
 "help.version.fluidAudioPackage" = "FluidAudio 패키지";
 "helpVersionFluidAudioPackageTitle" = "FluidAudio 패키지";
@@ -1480,8 +1488,8 @@
 "settingsWaveformVADTitle" = "VAD";
 "settings.waveform_vad.title" = "VAD";
 "VAD" = "VAD";
-"settingsZoomWindowDurationDetail" = "삼각형 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.";
-"Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window." = "삼각형 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.";
+"settingsZoomWindowDurationDetail" = "빨강색 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.";
+"Choose how many seconds are visible when the red zoom button opens a zoomed timeline window." = "빨강색 줌 버튼으로 타임라인을 확대했을 때 화면에 몇 초가 보일지 선택합니다.";
 "settingsZoomWindowDurationTitle" = "줌 구간 길이";
 "Zoom Window Duration" = "줌 구간 길이";
 "settingsSliderDecreaseAccessibilityTitle" = "한 단계 감소";

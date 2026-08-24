@@ -79,8 +79,7 @@ extension EditorSettingsPopupView {
                     for: EditorInterfaceSettings.maximumTrackpadHorizontalSensitivityStep
                 )
             ),
-            accessibilityID: "picker.settings.trackpad_horizontal_sensitivity",
-            valueWidth: 125
+            accessibilityID: "picker.settings.trackpad_horizontal_sensitivity"
         )
     }
 
@@ -100,8 +99,7 @@ extension EditorSettingsPopupView {
             valueText: TrackpadPreciseScrubRatePolicy.label(for: detailSearchRate),
             minLabel: "x0.1",
             maxLabel: "x1.0",
-            accessibilityID: "slider.settings.trackpad_detail_search_rate",
-            valueWidth: 58
+            accessibilityID: "slider.settings.trackpad_detail_search_rate"
         )
         .onAppear {
             detailSearchRate = TrackpadPreciseScrubRatePolicy.initialRate
@@ -130,8 +128,7 @@ extension EditorSettingsPopupView {
             valueText: "x\(settings.fastSearchMaximumRate)",
             minLabel: "x\(EditorInterfaceSettings.minimumFastSearchMaximumRate)",
             maxLabel: "x\(EditorInterfaceSettings.maximumFastSearchMaximumRate)",
-            accessibilityID: "slider.settings.fast_search_maximum_rate",
-            valueWidth: 58
+            accessibilityID: "slider.settings.fast_search_maximum_rate"
         )
     }
 
@@ -297,8 +294,7 @@ extension EditorSettingsPopupView {
             valueText: settings.zoomWindowDurationDisplayText,
             minLabel: "\(Int(EditorInterfaceSettings.minimumZoomWindowDurationSeconds))s",
             maxLabel: "\(Int(EditorInterfaceSettings.maximumZoomWindowDurationSeconds))s",
-            accessibilityID: "slider.settings.zoom_window_duration",
-            valueWidth: 54
+            accessibilityID: "slider.settings.zoom_window_duration"
         )
     }
 

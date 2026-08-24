@@ -16,6 +16,8 @@ struct EditorSettingsPopupView: View {
         static let stepButtonWidth: CGFloat = 32
         static let stepButtonHeight: CGFloat = 24
         static let valueBadgeHeight: CGFloat = 24
+        static let sliderControlWidth: CGFloat = 140
+        static let sliderValueBadgeWidth: CGFloat = 58
         static let footerButtonHeight: CGFloat = 29
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420

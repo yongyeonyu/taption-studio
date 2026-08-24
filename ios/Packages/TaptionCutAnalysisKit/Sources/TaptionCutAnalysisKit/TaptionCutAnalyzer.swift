@@ -81,6 +81,21 @@ public struct TaptionCutAnalyzer: Sendable {
         )
     }
 
+    @_spi(Tuning)
+    public func prepare(
+        source: CutAnalysisAssetSource,
+        level: CutAnalysisLevel,
+        progress: CutAnalysisProgressHandler? = nil,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) async throws -> CutAnalysisFeatureCache {
+        try await prepare(
+            source: source,
+            preparedLevel: level,
+            progress: progress,
+            cancellationToken: cancellationToken
+        )
+    }
+
     public func analyze(
         prepared cache: CutAnalysisFeatureCache,
         level: CutAnalysisLevel,
@@ -180,8 +195,22 @@ public struct TaptionCutAnalyzer: Sendable {
         prepared cache: CutAnalysisFeatureCache,
         cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
     ) throws -> [CutAnalysisTransitionDiagnostic] {
+        try transitionDiagnostics(
+            prepared: cache,
+            includesGradualTransitions: true,
+            cancellationToken: cancellationToken
+        )
+    }
+
+    @_spi(Tuning)
+    public func transitionDiagnostics(
+        prepared cache: CutAnalysisFeatureCache,
+        includesGradualTransitions: Bool,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) throws -> [CutAnalysisTransitionDiagnostic] {
         try CutBoundaryDetector.transitionDiagnostics(
             cache: cache,
+            includesGradualTransitions: includesGradualTransitions,
             cancellationToken: cancellationToken
         )
     }

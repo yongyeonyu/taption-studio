@@ -2884,6 +2884,89 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 121)
     }
 
+    @Test func directTouchSegmentMoveStaysFingerAnchoredAcrossSilenceAndInsertionSlots() {
+        let manager = SubtitleFrameTrackGestureManager()
+        var committedTargets: [Int] = []
+        manager.configureCallbacks(Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, frame in
+                committedTargets.append(frame)
+            }
+        ))
+        let moving = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Moving")
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 90,
+            endFrame: 150,
+            fps: 30,
+            index: 2
+        )
+        let trailing = SubtitleSegment(index: 3, start: 5.0, end: 6.0, text: "Trailing")
+        let rows = [moving, gap, trailing]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 7,
+            currentFrame: 0,
+            totalFrames: 210,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "finger-anchor-silence.mp4"
+        )
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: rows,
+            videoState: videoState,
+            inputRoute: "test",
+            dragScreenX: 70,
+            contentWidth: 210,
+            totalFrames: 210,
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
+        )
+
+        let silenceTarget = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 40,
+            targetFrame: nil,
+            subtitles: rows,
+            videoState: videoState,
+            totalFrames: 210,
+            enableMagnetSnapping: true,
+            contentOffsetX: 0
+        )
+        #expect(silenceTarget == 100)
+        #expect(manager.boundaryDragPreviewFrameRanges?[moving.id]?.startFrame == 100)
+        #expect(manager.boundaryDragPreviewFrameRanges?[moving.id]?.endFrame == 130)
+        #expect(
+            manager.segmentMoveInsertionCursorRange
+                != manager.boundaryDragPreviewFrameRanges?[moving.id]
+        )
+
+        let afterSilenceTarget = manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 90,
+            targetFrame: nil,
+            subtitles: rows,
+            videoState: videoState,
+            totalFrames: 210,
+            enableMagnetSnapping: true,
+            contentOffsetX: 0
+        )
+        #expect(afterSilenceTarget == 150)
+        #expect(manager.boundaryDragPreviewFrameRanges?[moving.id]?.startFrame == 150)
+        #expect(manager.boundaryDragPreviewFrameRanges?[moving.id]?.endFrame == 180)
+
+        manager.finishSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 90,
+            targetFrame: nil,
+            subtitles: rows,
+            videoState: videoState,
+            totalFrames: 210,
+            contentOffsetX: 0
+        )
+        #expect(committedTargets == [150])
+    }
+
     @Test func segmentMoveMovesCrossedRightSideGapWithInsertionCursor() {
         let manager = SubtitleFrameTrackGestureManager()
         let leadingSubtitle = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Leading")
@@ -3482,9 +3565,9 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(previewRanges[moving.id]?.startFrame == 60)
         #expect(manager.activeBoundarySnapFeedback?.candidateKind == "subtitle")
         #expect(manager.activeBoundarySnapFeedback?.edge == .end)
-        #expect(manager.activeBoundarySnapFeedback?.snapFrame == previewRanges[moving.id]?.endFrame)
-        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == previewRanges[moving.id]?.startFrame)
-        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == previewRanges[moving.id]?.endFrame)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 90)
+        #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 60)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 90)
     }
 
     @Test func boundaryMoveUsesTrailingInsertionCursorWhenEndHandleDragsRight() {

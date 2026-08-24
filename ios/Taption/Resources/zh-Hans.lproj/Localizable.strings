@@ -22,6 +22,14 @@
 "Chapters" = "章节";
 
 /* Screen: help */
+"helpVersionLibrariesTitle" = "Libraries";
+"help.version.libraries" = "Libraries";
+"Libraries" = "Libraries";
+"helpVersionLibrariesTitleKey" = "Libraries";
+"helpVersionPackagesTitle" = "Packages";
+"help.version.packages" = "Packages";
+"Packages" = "Packages";
+"helpVersionPackagesTitleKey" = "Packages";
 "markerChapterFieldTitle" = "章节";
 "Chapter" = "章节";
 "markerChapterPlaceholder" = "YouTube 章节标题";

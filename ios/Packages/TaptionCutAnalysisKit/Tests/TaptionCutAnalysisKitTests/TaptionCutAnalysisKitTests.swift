@@ -1,9 +1,32 @@
+import AVFoundation
 import XCTest
-@testable import TaptionCutAnalysisKit
+@_spi(Tuning) @testable import TaptionCutAnalysisKit
 
 final class TaptionCutAnalysisKitTests: XCTestCase {
     func testPackageContractVersionIsStable() {
         XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.2.0")
+    }
+
+    func testLevelQualifiedPreparationUsesTheExistingDecoderFailureContract() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let source = CutAnalysisAssetSource(
+            asset: AVMutableComposition(),
+            metadata: CutAnalysisSourceMetadata(
+                sourceFPS: 30,
+                totalFrames: 1,
+                durationSeconds: 1.0 / 30.0
+            )
+        )
+
+        do {
+            _ = try await analyzer.prepare(
+                source: source,
+                level: CutAnalysisLevel(validating: -10)
+            )
+            XCTFail("A source without a video track must fail closed.")
+        } catch {
+            XCTAssertNotNil(error as? CutAnalysisError)
+        }
     }
 
     func testLevelRangeIsExactlyMinusTenThroughPlusTen() throws {
@@ -160,6 +183,34 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
             )
         ) { error in
             XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+    }
+
+    func testRecoveryDiagnosticsCanSkipGradualScanWithoutChangingRecoveryEvidence() throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let cache = syntheticCache()
+        let full = try analyzer.transitionDiagnostics(prepared: cache)
+        let recovery = try analyzer.transitionDiagnostics(
+            prepared: cache,
+            includesGradualTransitions: false
+        )
+
+        XCTAssertEqual(recovery.count, full.count)
+        for (bounded, complete) in zip(recovery, full) {
+            XCTAssertEqual(bounded.frame, complete.frame)
+            XCTAssertEqual(bounded.hard, complete.hard)
+            XCTAssertEqual(bounded.structural, complete.structural)
+            XCTAssertEqual(bounded.localChange, complete.localChange)
+            XCTAssertEqual(bounded.edgeFlowImpulseScore, complete.edgeFlowImpulseScore)
+            XCTAssertEqual(
+                bounded.edgeFlowRegionalTopologySupport,
+                complete.edgeFlowRegionalTopologySupport
+            )
+            XCTAssertEqual(
+                bounded.edgeFlowRegionalTrajectorySupport,
+                complete.edgeFlowRegionalTrajectorySupport
+            )
+            XCTAssertEqual(bounded.gradualTransition, 0)
         }
     }
 

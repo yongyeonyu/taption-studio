@@ -82,6 +82,7 @@ struct SubtitleStylePopupView: View {
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
     @Environment(\.appUILocalization) var appUILocalization
+    @Environment(\.layoutDirection) var layoutDirection
 
     init(
         settings: SubtitleStyleSettings,
@@ -608,47 +609,64 @@ struct SubtitleStylePopupView: View {
     }
 
     private var speakerPreviewOutputOptions: some View {
-        HStack(spacing: 6) {
-            if Self.showsIconAlignmentRow(
+        GeometryReader { geometry in
+            let showsIconAlignmentButton = Self.showsIconAlignmentRow(
                 featureVisible: showsIconAlignment,
                 selectedTab: selectedTab
-            ) {
-                previewOptionButton(
-                    title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle),
-                    value: draft.iconAlignmentMode == .off
-                        ? uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)
-                        : uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle),
-                    isActive: draft.iconAlignmentMode != .off
-                ) {
-                    draft.iconAlignmentMode = draft.iconAlignmentMode == .off
-                        ? .longestLine
-                        : .off
+            )
+            let buttonCount = showsIconAlignmentButton ? 3 : 2
+            let buttonWidth = max(
+                0,
+                (geometry.size.width - CGFloat(buttonCount - 1) * 6)
+                    / CGFloat(buttonCount)
+            )
+
+            HStack(alignment: .top, spacing: 6) {
+                if showsIconAlignmentButton {
+                    previewOptionButton(
+                        title: uiText(AppUIStrings.subtitleStyleIconAlignmentTitle),
+                        value: draft.iconAlignmentMode == .off
+                            ? uiText(AppUIStrings.subtitleStyleIconAlignmentOffTitle)
+                            : uiText(AppUIStrings.subtitleStyleIconAlignmentLongestLineTitle),
+                        isActive: draft.iconAlignmentMode != .off
+                    ) {
+                        draft.iconAlignmentMode = draft.iconAlignmentMode == .off
+                            ? .longestLine
+                            : .off
+                    }
+                    .accessibilityIdentifier("button.subtitle_style.icon_alignment")
+                    .disabled(!draft.isSpeakerEnabled)
+                    .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+                    .frame(width: buttonWidth)
                 }
-                .accessibilityIdentifier("button.subtitle_style.icon_alignment")
+
+                previewOptionButton(
+                    title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle),
+                    value: draftSubtitleSaveFormat == .speakerColorTags
+                        ? uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)
+                        : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle),
+                    isActive: draftSubtitleSaveFormat == .speakerColorTags
+                ) {
+                    setSpeakerColorTagsEnabled(draftSubtitleSaveFormat != .speakerColorTags)
+                }
+                .accessibilityIdentifier("button.subtitle_style.srt_color_tags")
                 .disabled(!draft.isSpeakerEnabled)
                 .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
-                .frame(maxWidth: .infinity)
-            }
+                .frame(width: buttonWidth)
 
-            previewOptionButton(
-                title: uiText(AppUIStrings.subtitleStyleSRTColorTagsTitle),
-                value: draftSubtitleSaveFormat == .speakerColorTags
-                    ? uiText(AppUIStrings.subtitleStyleSRTColorTagsOnTitle)
-                    : uiText(AppUIStrings.subtitleStyleSRTColorTagsOffTitle),
-                isActive: draftSubtitleSaveFormat == .speakerColorTags
-            ) {
-                setSpeakerColorTagsEnabled(draftSubtitleSaveFormat != .speakerColorTags)
+                backgroundPreviewFitOption
+                    .disabled(!draft.isBackgroundEnabled)
+                    .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
+                    .frame(width: buttonWidth)
             }
-            .accessibilityIdentifier("button.subtitle_style.srt_color_tags")
-            .disabled(!draft.isSpeakerEnabled)
-            .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
-            .frame(maxWidth: .infinity)
-
-            backgroundPreviewFitOption
-                .disabled(!draft.isBackgroundEnabled)
-                .opacity(draft.isBackgroundEnabled ? 1 : 0.4)
-                .frame(maxWidth: .infinity)
+            .frame(
+                width: geometry.size.width,
+                height: TaptionControlMetrics.minimumTouchTargetHeight,
+                alignment: .topLeading
+            )
         }
+        .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var backgroundPreviewFitOption: some View {
@@ -696,15 +714,15 @@ struct SubtitleStylePopupView: View {
             ))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 30)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .taptionSoftControlChrome(
                 border: editorInterfaceSettings.palette.subtleControlStroke
             )
-            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .environment(\.layoutDirection, layoutDirection)
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .accessibilityHint(uiText(AppUIStrings.subtitleStylePreviewToggleAccessibilityHint))

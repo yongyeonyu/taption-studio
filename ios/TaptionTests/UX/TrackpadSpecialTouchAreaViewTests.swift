@@ -5,6 +5,32 @@ import Testing
 @testable import Taption
 
 struct TrackpadSpecialTouchAreaViewTests {
+    @Test func redZoomButtonUsesCenteredTextWithoutTriangleDecoration() throws {
+        let sourceRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/UI/Release")
+        let controlSource = try String(
+            contentsOf: sourceRoot.appendingPathComponent("TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+        let callSiteSource = try [
+            "VideoTimelinePanels.swift",
+            "TimelineLandscapeEditingFrameControls.swift"
+        ].map {
+            try String(
+                contentsOf: sourceRoot.appendingPathComponent($0),
+                encoding: .utf8
+            )
+        }.joined(separator: "\n")
+
+        #expect(!controlSource.contains("showsRoundedTriangle"))
+        #expect(!controlSource.contains("SegmentRoundedTriangle"))
+        #expect(callSiteSource.components(separatedBy: "button.trackpad.one_frame_scale").count == 3)
+        #expect(!callSiteSource.contains("showsRoundedTriangle"))
+    }
+
     @Test func expressionPickerProvidesTwentyFiveDistinctShortLabels() {
         let titles = (1...25).map {
             AppUIStrings.speakerAvatarExpressionTitleSource(for: $0)
