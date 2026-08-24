@@ -4,6 +4,9 @@ import SwiftUI
 
 
 struct EditorInterfaceSettings: Equatable, Codable, Sendable {
+    static var factoryDefault: EditorInterfaceSettings {
+        TaptionFactoryDefaults.current.editorInterface.normalized
+    }
     enum RecordingQuality: String, CaseIterable, Codable, Sendable {
         case low
         case standard
@@ -135,7 +138,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let displayedTextSizeBaselineOffset = 2
     static let minimumDisplayedTextSizeStep = -5
     static let maximumDisplayedTextSizeStep = 5
-    static let defaultTextSizeStep = -2
+    static let defaultTextSizeStep = -4
     static let minimumTextSizeStep = minimumDisplayedTextSizeStep - displayedTextSizeBaselineOffset
     // Keep the previous +4 stored value readable so existing users do not lose their actual text size.
     static let maximumTextSizeStep = 4
@@ -171,27 +174,27 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     nonisolated static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
     nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
-    nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
+    nonisolated static let defaultVoiceInputMicrophoneGainDecibels: Double = 5
     static let defaultAutoCaptionEnabled = true
     static let defaultAutoCaptionUsesLoRA = true
     static let defaultAutoCaptionUsesDL = true
     static let defaultWaveformVADEnabled = true
     static let defaultClipAnalysisEnabled = true
-    static let defaultWaveformVADNoiseSuppressionEnabled = false
+    static let defaultWaveformVADNoiseSuppressionEnabled = true
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
     static let defaultSpecialButtonPlacements: [SpecialButtonCatalog] = SpecialButtonCatalog.defaultPlacements
     static let defaultSpecialButtonKeyBindings: [SpecialButtonKeyBinding] = []
     /// All four merged Auto Caption functions default on for both new projects
     /// and projects saved before the gates existed. Each project persists its
     /// own choice after the first change.
-    static let defaultSpeakerRecognitionEnabled = true
+    static let defaultSpeakerRecognitionEnabled = false
     static let minimumSpeakerRecognitionMaximumSpeakerCount = 1
     static let maximumSpeakerRecognitionMaximumSpeakerCount = 4
-    static let defaultSpeakerRecognitionMaximumSpeakerCount = 4
+    static let defaultSpeakerRecognitionMaximumSpeakerCount = 2
     /// Owner gate for 화자학습. Off means speaker recognition still works but
     /// remembers nothing: no voice profile is read, written or matched, so the
     /// engine keeps its per-video-only behaviour.
-    static let defaultSpeakerLearningEnabled = false
+    static let defaultSpeakerLearningEnabled = true
 
     var invertsTrackpadDirection = true
     var trackpadHapticsEnabled = defaultTrackpadHapticsEnabled
@@ -200,7 +203,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var fastSearchMaximumRate = defaultFastSearchMaximumRate
     var textSizeStep = defaultTextSizeStep
-    var recordingQuality: RecordingQuality = .standard
+    var recordingQuality: RecordingQuality = .high
     var recordingFormat: RecordingFormat = .wav
     var voiceInputMicrophoneGainDecibels = defaultVoiceInputMicrophoneGainDecibels
     var videoExportFormat: VideoExportFormat = .mp4
@@ -324,7 +327,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         trackpadHorizontalSensitivityStep: Double = defaultTrackpadHorizontalSensitivityStep,
         fastSearchMaximumRate: Int = defaultFastSearchMaximumRate,
         textSizeStep: Int = defaultTextSizeStep,
-        recordingQuality: RecordingQuality = .standard,
+        recordingQuality: RecordingQuality = .high,
         recordingFormat: RecordingFormat = .wav,
         voiceInputMicrophoneGainDecibels: Double = defaultVoiceInputMicrophoneGainDecibels,
         videoExportFormat: VideoExportFormat = .mp4,
@@ -757,7 +760,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
 
     func resettingAutoCaptionFeatureGatesToDefaults() -> EditorInterfaceSettings {
-        applyingAutoCaptionFeatureGates(from: EditorInterfaceSettings())
+        applyingAutoCaptionFeatureGates(from: .factoryDefault)
     }
 
     func updatingWaveformVADNoiseSuppressionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
@@ -775,7 +778,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static func deviceLanguageDefault(
         deviceLocaleIdentifier: String? = nil
     ) -> EditorInterfaceSettings {
-        EditorInterfaceSettings(voiceInputLocaleIdentifier: deviceLocaleIdentifier)
+        var settings = factoryDefault
+        settings.voiceInputLocaleIdentifier = deviceLocaleIdentifier
+        return settings.normalized
     }
 
     func steppingSilenceRemovalThreshold(_ delta: Double) -> EditorInterfaceSettings {
@@ -819,7 +824,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             forKey: .fastSearchMaximumRate
         ) ?? Self.defaultFastSearchMaximumRate
         let textSizeStep = try container.decodeIfPresent(Int.self, forKey: .textSizeStep) ?? Self.defaultTextSizeStep
-        let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .standard
+        let recordingQuality = try container.decodeIfPresent(RecordingQuality.self, forKey: .recordingQuality) ?? .high
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .wav
         let voiceInputMicrophoneGainDecibels = try container.decodeIfPresent(Double.self, forKey: .voiceInputMicrophoneGainDecibels) ?? Self.defaultVoiceInputMicrophoneGainDecibels
         let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mp4
@@ -848,11 +853,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             Bool.self,
             forKey: .showsSubtitleEditLog
         ) ?? Self.defaultShowsSubtitleEditLog
-        // The two new keys are the migration marker for the merged four-gate
-        // menu. Projects saved before this build get the owner-selected all-ON
-        // baseline once; after the next save, explicit OFF choices persist.
-        let hasMergedAutoCaptionFeatureGates = container.contains(.autoCaptionEnabled)
-            && container.contains(.clipAnalysisEnabled)
         let autoCaptionEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .autoCaptionEnabled
@@ -865,13 +865,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             Bool.self,
             forKey: .autoCaptionUsesDL
         ) ?? Self.defaultAutoCaptionUsesDL
-        let decodedWaveformVADEnabled = try container.decodeIfPresent(
+        let waveformVADEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .waveformVADEnabled
         ) ?? Self.defaultWaveformVADEnabled
-        let waveformVADEnabled = hasMergedAutoCaptionFeatureGates
-            ? decodedWaveformVADEnabled
-            : Self.defaultWaveformVADEnabled
         let waveformVADNoiseSuppressionEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADNoiseSuppressionEnabled) ?? Self.defaultWaveformVADNoiseSuppressionEnabled
         // Settings written by shipped builds carry `waveformVADSelectionMode` (whose
         // "custom" case no longer exists) and `waveformVADCustomSettings`. Neither is
@@ -900,13 +897,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             Bool.self,
             forKey: .clipAnalysisEnabled
         ) ?? Self.defaultClipAnalysisEnabled
-        let decodedSpeakerRecognitionEnabled = try container.decodeIfPresent(
+        let speakerRecognitionEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .speakerRecognitionEnabled
         ) ?? Self.defaultSpeakerRecognitionEnabled
-        let speakerRecognitionEnabled = hasMergedAutoCaptionFeatureGates
-            ? decodedSpeakerRecognitionEnabled
-            : Self.defaultSpeakerRecognitionEnabled
         let speakerRecognitionMaximumSpeakerCount = try container.decodeIfPresent(
             Int.self,
             forKey: .speakerRecognitionMaximumSpeakerCount

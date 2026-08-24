@@ -32,7 +32,6 @@ struct WaveformVADRunPopupView: View {
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
     let hasLoadedMedia: Bool
-    let hasExistingClipSplits: Bool
     let precisionStep: Int
     let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
@@ -73,6 +72,7 @@ struct WaveformVADRunPopupView: View {
     let onSetSpeakerRecognitionEnabled: (Bool) -> Void
     let onSetSpeakerRecognitionMaximumSpeakerCount: (Int) -> Void
     let onSetSpeakerLearningEnabled: (Bool) -> Void
+    let onSetSpeakerDiarizationEngine: (SpeakerDiarizationEngineID) -> Void
     let onForgetLearnedSpeakerVoices: () -> Void
     let onDismiss: () -> Void
 
@@ -82,7 +82,6 @@ struct WaveformVADRunPopupView: View {
     @State private var selectedTab: Tab
     @State private var draftPresetLevel: Int
     @State private var draftNoiseSuppressionEnabled: Bool
-    @State private var draftStartFresh: Bool
     /// 화자 인식 engine picker. Device-global persisted preference, so it is
     /// read from and written to its own store rather than threaded through the
     /// document's settings pipeline.
@@ -100,7 +99,6 @@ struct WaveformVADRunPopupView: View {
         loadState: WaveformSpeechRegionLoadState,
         hasLoadedMedia: Bool = false,
         initialTab: Tab = .autoCaption,
-        hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
         subtitleAutoSnapEnabled: Bool = true,
         clipAnalysisProgress: Double? = nil,
@@ -130,6 +128,9 @@ struct WaveformVADRunPopupView: View {
         onSetSpeakerRecognitionEnabled: @escaping (Bool) -> Void = { _ in },
         onSetSpeakerRecognitionMaximumSpeakerCount: @escaping (Int) -> Void = { _ in },
         onSetSpeakerLearningEnabled: @escaping (Bool) -> Void = { _ in },
+        onSetSpeakerDiarizationEngine: @escaping (SpeakerDiarizationEngineID) -> Void = {
+            SpeakerDiarizationEngineSelectionStore.saveSelectedEngine($0)
+        },
         onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
@@ -137,7 +138,6 @@ struct WaveformVADRunPopupView: View {
         self.settings = normalized
         self.loadState = loadState
         self.hasLoadedMedia = hasLoadedMedia
-        self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
         self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
@@ -164,12 +164,12 @@ struct WaveformVADRunPopupView: View {
         self.onSetSpeakerRecognitionMaximumSpeakerCount =
             onSetSpeakerRecognitionMaximumSpeakerCount
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
+        self.onSetSpeakerDiarizationEngine = onSetSpeakerDiarizationEngine
         self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         self.onDismiss = onDismiss
         _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
         _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
-        _draftStartFresh = State(initialValue: hasExistingClipSplits)
     }
 
     private var isLoading: Bool {
@@ -440,7 +440,7 @@ struct WaveformVADRunPopupView: View {
         guard configuredRunStages.contains(.autoCaption) else {
             onStartCombinedRun(
                 appliedSettings,
-                hasExistingClipSplits && draftStartFresh,
+                true,
                 nil
             )
             return
@@ -451,7 +451,7 @@ struct WaveformVADRunPopupView: View {
         )
         onStartCombinedRun(
             appliedSettings,
-            hasExistingClipSplits && draftStartFresh,
+            true,
             authorization
         )
     }
@@ -712,28 +712,12 @@ struct WaveformVADRunPopupView: View {
                 onSetVADEnabled(!settings.waveformVADEnabled)
             }
             Group {
-                if hasExistingClipSplits {
-                    freshRow
-                }
                 presetRow
                 noiseSuppressionRow
                 vadFooter
             }
             .disabled(!settings.waveformVADEnabled)
             .opacity(settings.waveformVADEnabled ? 1 : 0.4)
-        }
-    }
-
-    private var freshRow: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.vadStartFreshTitle),
-            detail: draftStartFresh
-                ? uiText(AppUIStrings.vadStartFreshResetDetail)
-                : uiText(AppUIStrings.vadStartFreshKeepDetail),
-            isOn: draftStartFresh,
-            accessibilityID: "toggle.waveform_vad_run.start_fresh"
-        ) {
-            draftStartFresh.toggle()
         }
     }
 
@@ -835,7 +819,7 @@ struct WaveformVADRunPopupView: View {
                 isEnabled: canStartVAD
             ) {
                 guard canStartVAD else { return }
-                onStart(appliedSettings, hasExistingClipSplits && draftStartFresh)
+                onStart(appliedSettings, true)
             }
         }
     }
@@ -1214,7 +1198,7 @@ struct WaveformVADRunPopupView: View {
                     hasUpdate: false,
                     onSelect: {
                         selectedSpeakerEngine = descriptor.id
-                        SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(descriptor.id)
+                        onSetSpeakerDiarizationEngine(descriptor.id)
                         refreshSpeakerEngineInstallStates()
                     },
                     onDownload: { startSpeakerEngineDownload(descriptor.id) },

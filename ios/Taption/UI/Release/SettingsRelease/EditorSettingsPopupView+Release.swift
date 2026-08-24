@@ -944,7 +944,8 @@ extension EditorSettingsPopupView {
             speakerSettingsSection
             videoExportSettingsSection
             Button {
-                onChange(EditorInterfaceSettings())
+                onFactoryReset()
+                detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
             } label: {
                 Text(uiText(AppUIStrings.settingsFactoryResetTitle))
                     .font(.system(

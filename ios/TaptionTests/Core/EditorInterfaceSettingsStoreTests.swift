@@ -13,7 +13,7 @@ struct EditorInterfaceSettingsStoreTests {
         let second = store.loadOrCreate(defaultSettings: .deviceLanguageDefault(deviceLocaleIdentifier: "ja-JP"))
 
         #expect(first.voiceInputLocaleIdentifier == "ko-KR")
-        #expect(first.displayedTextSizeStep == 0)
+        #expect(first.displayedTextSizeStep == -2)
         #expect(first.textSizeStep == EditorInterfaceSettings.defaultTextSizeStep)
         #expect(second.voiceInputLocaleIdentifier == "ko-KR")
         #expect(store.hasSavedSettings)

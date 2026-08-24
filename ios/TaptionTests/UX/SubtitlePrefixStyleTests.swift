@@ -23,10 +23,18 @@ struct SubtitlePrefixStyleTests {
         #expect(style.isInherited)
     }
 
-    @Test func everySpeakerSlotStartsInherited() {
+    @Test func everySpeakerSlotStartsWithTheFactoryPrefixStyle() {
         let settings = SubtitleStyleSettings.desktopDefault
         for index in SpeakerPresentation.slots.indices {
-            #expect(settings.speakerPrefixStyle(for: index) == .inherited)
+            let prefix = settings.speakerPrefixStyle(for: index)
+            #expect(prefix.usesCustomFont)
+            #expect(prefix.fontFamily == "Apple SD Gothic Neo")
+            #expect(prefix.fontSize == 30)
+            #expect(prefix.isBold)
+            #expect(!prefix.usesCustomTextColor)
+            #expect(prefix.borderWidth == 0)
+            #expect(!prefix.isShadowEnabled)
+            #expect(!prefix.isBackgroundEnabled)
         }
     }
 
@@ -212,7 +220,7 @@ struct SubtitlePrefixStyleTests {
         #expect(SubtitlePrefixStylePresentation.trailingGapText(for: resolved) == "")
         // The caption body is untouched.
         #expect(settings.fontFamily == "Apple SD Gothic Neo")
-        #expect(settings.fontSize == 42)
+        #expect(settings.fontSize == 40)
         #expect(settings.textColorHex == "#FFFFFF")
     }
 
@@ -506,8 +514,8 @@ struct SubtitlePrefixStyleTests {
     @Test func prefixStyleEditorMirrorsTheSpanScopedStyleControls() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift")
 
-        #expect(source.contains("text: \" \""))
-        #expect(!source.contains("text: uiText(AppUIStrings.subtitleStylePreviewSpeaker1Sample)"))
+        #expect(source.contains("subtitleStyleSpeakerPrefixStylePreviewText"))
+        #expect(source.contains("previewSettings.setSpeakerPrefix(previewText"))
 
         for control in [
             "subtitleStyleFontTitle",
@@ -533,6 +541,15 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("subtitleStyleLineSpacingTitle") == false)
         #expect(source.contains("subtitleStyleVerticalPositionTitle") == false)
         #expect(source.contains("subtitleStyleBackgroundWidthModeTitle") == false)
+    }
+
+    @Test func prefixToCaptionGapIsFiftyPercentWiderInPreviewAndExport() throws {
+        #expect(SubtitlePrefixStylePresentation.prefixBodyGapScale == 1.5)
+        let preview = try Self.sourceFile("Taption/UI/Release/StyledSubtitleTextView.swift")
+        let export = try Self.sourceFile("Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift")
+        #expect(preview.contains("SubtitlePrefixStylePresentation.prefixBodyGapScale - 1"))
+        #expect(export.contains("SubtitlePrefixStylePresentation.prefixBodyGapScale - 1"))
+        #expect(export.contains("separatorKern"))
     }
 
     @Test func speakerTabEditsOneSlotAndTheScrollContentKeepsABottomInset() throws {

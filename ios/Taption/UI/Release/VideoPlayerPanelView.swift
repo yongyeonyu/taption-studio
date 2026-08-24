@@ -1379,6 +1379,9 @@ struct VideoPlayerPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
+    @State private var volumeObservationID: UUID?
+    @State private var lastRequestedSystemVolume: Float?
+    @State private var pendingHardwareVolume: Float?
     /// Phase 2 (batch 2026-08-04 #10): on iPhone the always-mounted volume
     /// rail becomes a corner speaker toggle; the existing slider overlay
     /// (VerticalVolumeSlider + VolumeSliderWindowOverlayManager) mounts only
@@ -1569,27 +1572,28 @@ struct VideoPlayerPanelView: View {
                             )
                         }
 
-                        VideoPlayerLocalizedSubtitleOverlay(
-                            sourceName: videoState.sourceName,
-                            isPlaying: isPlaying,
-                            // Committed-derived on purpose: the adjust gesture never
-                            // changes the presets that feed guideRect, and a live-preview
-                            // input re-laid the styled subtitle text out at 60Hz.
-                            videoContentRect: committedCanvasGuideRect,
-                            fullscreenReferenceVideoContentWidth: fullscreenReferenceVideoContentWidth,
-                            activeSubtitleText: activeSubtitleText,
-                            activeSubtitleSegment: activeSubtitleSegment,
-                            subtitleStyleSettings: subtitleStyleSettings,
-                            sourcePresentationSize: videoState.resolution,
-                            compact: compactOverlay,
-                            isPremiumActive: isPremiumActive,
-                            currentProjectFrame: videoState.currentFrame,
-                            fps: videoState.normalizedFPS,
-                            playTimePublisher: playTimePublisher,
-                            allowsAvatarEditing: allowsSpeakerAvatarEditing,
-                            onAvatarInteractionBegan: onPauseSpeakerAvatarInteraction,
-                            onAvatarEdit: onEditSpeakerAvatar
-                        )
+                        if player != nil {
+                            VideoPlayerLocalizedSubtitleOverlay(
+                                sourceName: videoState.sourceName,
+                                isPlaying: isPlaying,
+                                // Never mount a subtitle against provisional geometry while
+                                // a newly opened project's player is still being prepared.
+                                videoContentRect: committedCanvasGuideRect,
+                                fullscreenReferenceVideoContentWidth: fullscreenReferenceVideoContentWidth,
+                                activeSubtitleText: activeSubtitleText,
+                                activeSubtitleSegment: activeSubtitleSegment,
+                                subtitleStyleSettings: subtitleStyleSettings,
+                                sourcePresentationSize: videoState.resolution,
+                                compact: compactOverlay,
+                                isPremiumActive: isPremiumActive,
+                                currentProjectFrame: videoState.currentFrame,
+                                fps: videoState.normalizedFPS,
+                                playTimePublisher: playTimePublisher,
+                                allowsAvatarEditing: allowsSpeakerAvatarEditing,
+                                onAvatarInteractionBegan: onPauseSpeakerAvatarInteraction,
+                                onAvatarEdit: onEditSpeakerAvatar
+                            )
+                        }
 
                         if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                             VideoCanvasGuideOverlay(
@@ -1672,6 +1676,7 @@ struct VideoPlayerPanelView: View {
                         systemOutputVolume: newValue
                     )
                     if isVolumeInteracting {
+                        lastRequestedSystemVolume = clamped
                         SystemVolumeBridge.shared.setSystemVolume(clamped)
                         AutomationLogger.shared.log(
                             "video_panel_volume_binding_set_system_volume",
@@ -1706,20 +1711,39 @@ struct VideoPlayerPanelView: View {
                     volume = systemVolume
                     SystemVolumeBridge.shared.warmupIfNeeded()
 
-                    // Start observing system volume changes
-                    AudioSessionVolumeObserver.shared.onVolumeChanged = { newVolume in
-                        guard !isVolumeInteracting else { return }
+                    volumeObservationID = AudioSessionVolumeObserver.shared.addObserver { newVolume in
                         let clamped = VideoVolumeSynchronizationPolicy.displayedVolume(
                             systemOutputVolume: newVolume
                         )
+                        if isVolumeInteracting {
+                            if let requested = lastRequestedSystemVolume,
+                               abs(requested - clamped) <= 0.0001 {
+                                return
+                            }
+                            pendingHardwareVolume = clamped
+                            return
+                        }
                         volume = clamped
                         player?.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
                         player?.isMuted = false
                     }
-                    AudioSessionVolumeObserver.shared.startObserving()
                 }
                 .onDisappear {
-                    AudioSessionVolumeObserver.shared.stopObserving()
+                    if let volumeObservationID {
+                        AudioSessionVolumeObserver.shared.removeObserver(volumeObservationID)
+                        self.volumeObservationID = nil
+                    }
+                }
+                .onChange(of: isVolumeInteracting) { _, isInteracting in
+                    guard !isInteracting else {
+                        pendingHardwareVolume = nil
+                        return
+                    }
+                    lastRequestedSystemVolume = nil
+                    if let pendingHardwareVolume {
+                        self.pendingHardwareVolume = nil
+                        volume = pendingHardwareVolume
+                    }
                 }
                 .onChange(of: player) { _, newPlayer in
                     if isVolumeInteracting {

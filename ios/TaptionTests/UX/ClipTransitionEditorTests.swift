@@ -40,6 +40,40 @@ struct ClipTransitionEditorTests {
         #expect(!presentation.isAboveRecommendedRange)
     }
 
+    @Test func newHardCutDraftUsesFactoryDissolveDurationAndAudio() {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 59.94
+        model.nleTimelineClips = transitionClips
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+
+        #expect(model.nleClipTransitionEditPresentation?.effect == .dissolve)
+        #expect(model.nleClipTransitionEditPresentation?.durationFrames == 30)
+        #expect(model.nleClipTransitionEditPresentation?.audioMode == .equalPower)
+        #expect(model.nleClipTransitions.isEmpty)
+    }
+
+    @Test func unavailableAudioProbeDoesNotEraseAnExistingAudioMode() async {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.nleClipTransitions = [
+            NLEClipTransition(
+                leftClipID: pair.leftClipID,
+                rightClipID: pair.rightClipID,
+                audioMode: .equalPower,
+                durationFrames: 15
+            )
+        ]
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        await Task.yield()
+        await Task.yield()
+
+        #expect(model.nleClipTransitionEditPresentation?.audioMode == .equalPower)
+        #expect(model.nleClipTransitionEditPresentation?.audioAvailabilityResolved == false)
+    }
+
     @Test func draftDoesNotMutateDocumentAndApplyCreatesOneUndoableTransition() {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30

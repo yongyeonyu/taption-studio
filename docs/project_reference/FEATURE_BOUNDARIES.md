@@ -48,6 +48,26 @@ to `CODEMAP.md`. Select one owner for each required layer:
 Use only the layers the feature actually needs. A feature folder is an ownership
 boundary, not permission to create duplicate policy or storage.
 
+## Factory and project-settings boundary
+
+- `Resources/FactoryDefaults.json` is the single immutable factory-value
+  source. Its decoder fails closed when the bundled contract is absent or
+  malformed; Swift fallback literals must not duplicate the shipping values.
+- Existing preference stores own the most-recent and explicit My Defaults
+  layers. A saved value wins over the factory contract, and opening a managed
+  project publishes that project's complete versioned settings snapshot.
+- `TaptionProjectUserSettingsAsset` owns project encoding and migration.
+  `ContentViewModel` only captures or applies the immutable snapshot and marks
+  it dirty for the existing save owner.
+
+## Project-browser edit boundary
+
+- `LocalAISSProjectStore` owns title validation, managed-project rename,
+  bounded memo normalization, atomic metadata writes and rollback.
+- Browser views own only the trailing swipe action and edit draft. The memo is
+  presentation metadata stored inside the existing generated assets folder;
+  it does not alter subtitle, timeline or source-media truth.
+
 ## ContentViewModel boundary
 
 `ContentViewModel` may:

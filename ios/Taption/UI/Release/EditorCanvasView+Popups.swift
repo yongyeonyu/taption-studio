@@ -1449,6 +1449,7 @@ extension EditorCanvasView {
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
+                    onFactoryReset: onFactoryResetEditorSettings,
                     latestSettings: latestEditorInterfaceSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
                     onSaveUserDefault: onSaveEditorInterfaceUserSettings,
@@ -1537,9 +1538,6 @@ extension EditorCanvasView {
                     loadState: waveformSpeechRegionLoadState,
                     hasLoadedMedia: isVideoLoaded,
                     initialTab: autoCaptionMenuInitialTab,
-                    hasExistingClipSplits: nleTimelineClips.filter {
-                        $0.kind == .video || $0.timelineTrackType == "video"
-                    }.count > 1,
                     precisionStep: clipAnalysisPrecisionStep,
                     subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     clipAnalysisProgress: clipAnalysisProgress,
@@ -1668,6 +1666,7 @@ extension EditorCanvasView {
                             editorInterfaceSettings.updatingSpeakerLearningEnabled(enabled)
                         )
                     },
+                    onSetSpeakerDiarizationEngine: onSetSpeakerDiarizationEngine,
                     onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles,
                     onDismiss: dismissAutoCaptionMenu
                 )

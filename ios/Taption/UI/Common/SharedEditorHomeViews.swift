@@ -290,24 +290,24 @@ struct ProjectBrowserView: View {
     let onOpenProject: (RecentProjectEntry) -> Void
     let onDeleteProject: (RecentProjectEntry) -> Void
     // Owner V1: card long-press context menu — rename / duplicate / delete.
-    var onRenameProject: (RecentProjectEntry, String) -> Void = { _, _ in }
+    var onEditProject: (RecentProjectEntry, String, String) -> Void = { _, _, _ in }
     var onDuplicateProject: (RecentProjectEntry) -> Void = { _ in }
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var renameEntry: RecentProjectEntry?
-    @State private var renameText: String = ""
+    @State private var editEntry: RecentProjectEntry?
+    @State private var editTitle = ""
+    @State private var editMemo = ""
 
-    private func applyRename() {
+    private func applyEdit() {
         let _ = logKeyboardLifecycleFunction()
-        if let entry = renameEntry {
-            let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty, trimmed != entry.displayName {
-                onRenameProject(entry, trimmed)
-            }
+        if let entry = editEntry {
+            let trimmed = editTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            onEditProject(entry, trimmed, String(editMemo.prefix(500)))
         }
-        renameEntry = nil
+        editEntry = nil
     }
     @State private var deleteConfirmationEntry: RecentProjectEntry?
 
@@ -327,25 +327,7 @@ struct ProjectBrowserView: View {
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
-        .alert(
-            uiText(AppUIStrings.projectCardRenameAlertTitle),
-            isPresented: Binding(
-                get: { renameEntry != nil },
-                set: { if !$0 { renameEntry = nil } }
-            )
-        ) {
-            TextField(uiText(AppUIStrings.projectCardRenameAlertPlaceholder), text: $renameText)
-                .accessibilityIdentifier("field.project.rename")
-                // The software keyboard's return only dismisses an alert
-                // TextField; without onSubmit the rename never ran (owner bug).
-                .submitLabel(.done)
-                .onSubmit(applyRename)
-            Button(uiText(AppUIStrings.projectCardRenameConfirmTitle), action: applyRename)
-            .accessibilityIdentifier("button.project.rename_confirm")
-            Button(uiText(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
-                renameEntry = nil
-            }
-        }
+        .overlay { projectEditorOverlay }
         .confirmationDialog(
             uiText(AppUIStrings.projectCardDeleteConfirmTitle),
             isPresented: Binding(
@@ -480,14 +462,22 @@ struct ProjectBrowserView: View {
                     }
                     .tint(.red)
                 }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button {
+                        beginEditing(entry)
+                    } label: {
+                        Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
+                    }
+                    .tint(editorInterfaceSettings.palette.accentPrimary)
+                    .accessibilityIdentifier("button.project.edit")
+                }
                 .contextMenu {
                     Button {
-                        renameText = entry.displayName
-                        renameEntry = entry
+                        beginEditing(entry)
                     } label: {
-                        Label(uiText(AppUIStrings.projectCardRenameTitle), systemImage: "pencil")
+                        Label(uiText(AppUIStrings.projectCardEditTitle), systemImage: "pencil")
                     }
-                    .accessibilityIdentifier("menu.project.rename")
+                    .accessibilityIdentifier("menu.project.edit")
                     Button {
                         onDuplicateProject(entry)
                     } label: {
@@ -540,6 +530,19 @@ struct ProjectBrowserView: View {
                 title: AppUIStrings.projectBrowserVideoLocationTitle,
                 value: videoLocationText(for: entry)
             )
+
+            if let memo = entry.memo, !memo.isEmpty {
+                Text(memo)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .medium
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(
+                        "\(uiText(AppUIStrings.projectCardMemoTitle)): \(memo)"
+                    )
+            }
 
             if let temporarySaveText = entry.lastTemporarySaveDisplayText {
                 Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
@@ -603,6 +606,64 @@ struct ProjectBrowserView: View {
             return uiText(AppUIStrings.projectBrowserPhotosLocation)
         }
         return uiText(AppUIStrings.projectBrowserUnavailableLocation)
+    }
+
+    private func beginEditing(_ entry: RecentProjectEntry) {
+        editTitle = entry.displayName
+        editMemo = entry.memo ?? ""
+        editEntry = entry
+    }
+
+    @ViewBuilder
+    private var projectEditorOverlay: some View {
+        if editEntry != nil {
+            ZStack {
+                Color.black.opacity(0.48)
+                    .ignoresSafeArea()
+                    .onTapGesture { editEntry = nil }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(uiText(AppUIStrings.projectCardEditTitle))
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    TextField(
+                        uiText(AppUIStrings.projectCardRenameAlertPlaceholder),
+                        text: $editTitle
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("field.project.title")
+                    Text(uiText(AppUIStrings.projectCardMemoTitle))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    TextEditor(text: $editMemo)
+                        .frame(height: 120)
+                        .scrollContentBackground(.hidden)
+                        .padding(8)
+                        .background(editorInterfaceSettings.palette.controlIslandBackground)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .onChange(of: editMemo) { _, value in
+                            if value.count > 500 { editMemo = String(value.prefix(500)) }
+                        }
+                        .accessibilityIdentifier("field.project.memo")
+                    HStack {
+                        Spacer()
+                        Button(uiText(AppUIStrings.subtitleStyleCancelTitle)) {
+                            editEntry = nil
+                        }
+                        .buttonStyle(.bordered)
+                        Button(uiText(AppUIStrings.settingsSaveTitle), action: applyEdit)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(editTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .accessibilityIdentifier("button.project.edit_save")
+                    }
+                }
+                .padding(22)
+                .frame(maxWidth: 480)
+                .padding(.horizontal, 18)
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .onTapGesture {}
+            }
+        }
     }
 
     private func uiText(_ source: String) -> String {

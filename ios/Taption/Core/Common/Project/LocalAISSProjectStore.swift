@@ -70,6 +70,23 @@ struct LocalAISSProjectFile: Equatable, Sendable {
     let modifiedAt: Date
 }
 
+nonisolated struct TaptionProjectBrowserMetadata: Codable, Equatable, Sendable {
+    static let schema = "taption.project_browser_metadata.v1"
+
+    let schemaVersion: String
+    let memo: String
+
+    init(memo: String) {
+        schemaVersion = Self.schema
+        self.memo = String(memo.prefix(500))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case memo
+    }
+}
+
 nonisolated struct TaptionProjectExportSnapshot: Equatable, Sendable {
     let temporaryDirectoryURL: URL
     let projectArchiveURL: URL
@@ -838,6 +855,75 @@ nonisolated struct LocalAISSProjectStore {
             newStem: newStem
         )
         return destinationURL
+    }
+
+    func projectBrowserMemo(for url: URL) -> String? {
+        let metadataURL = projectBrowserMetadataURL(for: url)
+        guard let data = try? Data(contentsOf: metadataURL),
+              data.count <= 4_096,
+              let metadata = try? JSONDecoder().decode(TaptionProjectBrowserMetadata.self, from: data),
+              metadata.schemaVersion == TaptionProjectBrowserMetadata.schema else {
+            return nil
+        }
+        let normalized = normalizedProjectMemo(metadata.memo)
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    @discardableResult
+    func editProject(at url: URL, title: String, memo: String) throws -> URL? {
+        let projectURL = url.standardizedFileURL
+        guard isManagedProjectURL(projectURL) else { return nil }
+        let metadataURL = projectBrowserMetadataURL(for: projectURL)
+        let previousData = try? Data(contentsOf: metadataURL)
+        try saveProjectBrowserMemo(memo, for: projectURL)
+        do {
+            guard let editedURL = try renameProject(at: projectURL, to: title) else {
+                restoreProjectBrowserMetadata(previousData, at: metadataURL)
+                return nil
+            }
+            return editedURL
+        } catch {
+            restoreProjectBrowserMetadata(previousData, at: metadataURL)
+            throw error
+        }
+    }
+
+    private func restoreProjectBrowserMetadata(_ data: Data?, at url: URL) {
+        if let data {
+            try? data.write(to: url, options: .atomic)
+        } else {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    private func projectBrowserMetadataURL(for projectURL: URL) -> URL {
+        TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+            .appendingPathComponent("project-browser-metadata.json")
+    }
+
+    private func saveProjectBrowserMemo(_ memo: String, for projectURL: URL) throws {
+        let metadataURL = projectBrowserMetadataURL(for: projectURL)
+        let normalized = normalizedProjectMemo(memo)
+        try fileManager.createDirectory(
+            at: metadataURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        if normalized.isEmpty {
+            if fileManager.fileExists(atPath: metadataURL.path) {
+                try fileManager.removeItem(at: metadataURL)
+            }
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(TaptionProjectBrowserMetadata(memo: normalized))
+            .write(to: metadataURL, options: .atomic)
+    }
+
+    private func normalizedProjectMemo(_ memo: String) -> String {
+        let lineNormalized = memo.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        return String(lineNormalized.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
     }
 
     /// Owner V1: duplicates a managed project into a new lightweight project

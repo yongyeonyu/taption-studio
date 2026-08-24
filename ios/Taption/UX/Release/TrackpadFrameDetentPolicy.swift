@@ -138,6 +138,9 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     /// horizontal frame mapping.
     static let rates = TouchWidgetTrackpadPreciseScrubPolicy.rates
     static let defaultRate = TouchWidgetTrackpadPreciseScrubPolicy.defaultRate
+    static var factoryDefaultRate: CGFloat {
+        normalizedRate(CGFloat(TaptionFactoryDefaults.current.trackpadDetailSearchRate))
+    }
     /// The app-run playback search mode is an explicit x0.5 contract and must
     /// not inherit the user's legacy one-gesture detail-search setting.
     static let selectedModeRate = defaultRate
@@ -149,7 +152,7 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     /// change cannot perturb a detail drag already in flight.
     static var initialRate: CGFloat {
         guard UserDefaults.standard.object(forKey: settingsKey) != nil else {
-            return defaultRate
+            return factoryDefaultRate
         }
         return normalizedRate(
             CGFloat(UserDefaults.standard.double(forKey: settingsKey))

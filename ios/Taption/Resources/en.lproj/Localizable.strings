@@ -1206,6 +1206,9 @@
 "Preparing Taption project..." = "Preparing Taption project...";
 "taptionProjectExportReadyMessage" = "Taption project ready: {value1}";
 "Taption project ready: {value1}" = "Taption project ready: {value1}";
+"projectCardEditTitle" = "Edit Project";
+"Edit Project" = "Edit Project";
+"projectCardMemoTitle" = "Memo";
 
 /* Screen: settings */
 "bugReportScreenRecordingGuidance" = "Send a screen recording of the problem together with this report and it will be fixed much faster.";
@@ -1997,8 +2000,10 @@
 "Prefix follows the caption font and the speaker color." = "Prefix follows the caption font and the speaker color.";
 "subtitleStyleSpeakerPrefixStyleResetTitle" = "Reset";
 "Reset" = "Reset";
-"subtitleStyleSpeakerPrefixStyleTitle" = "Icon Style";
-"Icon Style" = "Icon Style";
+"subtitleStyleSpeakerPrefixStyleTitle" = "Prefix Style";
+"Prefix Style" = "Prefix Style";
+"subtitleStyleSpeakerPrefixStylePreviewText" = "Test subtitle";
+"Test subtitle" = "Test subtitle";
 "subtitleStyleSpeakerPrefixTitle" = "Prefix";
 "Prefix" = "Prefix";
 "subtitleStyleSpeakerTabTitle" = "Speaker";

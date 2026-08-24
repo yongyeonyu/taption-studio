@@ -255,7 +255,13 @@ extension ContentViewModelTests {
         #expect(model.projectOpenLoadSession.task == nil)
     }
 
-    @Test func projectOpenPreservesLiveSettingsAndRestoresProjectFeatureGates() async throws {
+    @Test func projectOpenRestoresTheCompleteProjectSettingsSnapshot() async throws {
+        let originalDetailSearchRate = TrackpadPreciseScrubRatePolicy.initialRate
+        let originalSpeakerEngine = SpeakerDiarizationEngineSelectionStore.loadSelectedEngine()
+        defer {
+            TrackpadPreciseScrubRatePolicy.setConfiguredRate(originalDetailSearchRate)
+            SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(originalSpeakerEngine)
+        }
         let fileManager = FileManager.default
         let directory = fileManager.temporaryDirectory
             .appendingPathComponent(
@@ -364,7 +370,10 @@ extension ContentViewModelTests {
             videoCanvasDisplaySettings: .default,
             clipAnalysisPrecisionStep: 2,
             autoCutBoundaryDuringVADEnabled: true,
-            subtitleAutoSnapToCutEnabled: false
+            subtitleAutoSnapToCutEnabled: false,
+            autoCaptionAlignsCutsAndGapsOnStart: false,
+            trackpadDetailSearchRate: 1.2,
+            speakerDiarizationEngineID: SpeakerDiarizationEngineID.acousticWindowClusterV2.rawValue
         )
         let projectURL = directory.appendingPathComponent(
             "HomeSettings.fcpxml"
@@ -391,24 +400,18 @@ extension ContentViewModelTests {
 
         #expect(model.loadFCPXMLProject(from: projectURL))
 
-        let expectedSettings = activeHomeSettings.applyingAutoCaptionFeatureGates(
-            from: persistedProjectSettings
-        )
-        #expect(model.editorInterfaceSettings == expectedSettings)
+        #expect(model.editorInterfaceSettings == persistedProjectSettings.normalized)
         #expect(model.editorInterfaceSettings.waveformVADEnabled)
-        #expect(model.editorInterfaceSettings.accentTheme == .amberShieldLight)
-        #expect(model.editorInterfaceSettings.whiteModeEnabled)
-        #expect(
-            model.editorInterfaceSettings.specialButtonPlacements
-                == activeHomeSettings.specialButtonPlacements
-        )
-        #expect(
-            model.editorInterfaceSettings.specialButtonKeyBindings
-                == activeHomeSettings.specialButtonKeyBindings
-        )
+        #expect(model.editorInterfaceSettings.accentTheme == .blue)
+        #expect(!model.editorInterfaceSettings.whiteModeEnabled)
+        #expect(model.editorInterfaceSettings.specialButtonPlacements == persistedProjectSettings.specialButtonPlacements)
+        #expect(model.editorInterfaceSettings.specialButtonKeyBindings == persistedProjectSettings.specialButtonKeyBindings)
         #expect(model.clipAnalysisPrecisionStep == 2)
         #expect(model.autoCutBoundaryDuringVADEnabled)
         #expect(!model.subtitleAutoSnapToCutEnabled)
+        #expect(!model.autoCaptionAlignsCutsAndGapsOnStart)
+        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 1.2)
+        #expect(model.selectedSpeakerDiarizationEngine == .acousticWindowClusterV2)
 
         let resolution = try #require(
             recorder.events.last {
@@ -417,7 +420,7 @@ extension ContentViewModelTests {
         )
         #expect(
             resolution.1["accent_theme"]
-                == .string(EditorAccentTheme.amberShieldLight.rawValue)
+                == .string(EditorAccentTheme.blue.rawValue)
         )
         #expect(
             resolution.1["project_accent_theme"]
@@ -428,13 +431,14 @@ extension ContentViewModelTests {
         #expect(
             resolution.1["special_button_placements"]
                 == .string(
-                    "microphone,saveProject,editMode,stepFrames,"
-                        + "spellCorrection,translateEnglish"
+                    persistedProjectSettings.specialButtonPlacements
+                        .map(\.rawValue)
+                        .joined(separator: ",")
                 )
         )
         #expect(
             resolution.1["special_button_key_bindings"]
-                == .string("microphone=⌘⇧M")
+                == .string("")
         )
     }
 

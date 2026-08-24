@@ -20,6 +20,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     let videoPath: String?
     let thumbnailFrame: Int?
     let photoLibraryVideoIdentifier: String?
+    let memo: String?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -34,6 +35,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         case videoPath
         case thumbnailFrame
         case photoLibraryVideoIdentifier
+        case memo
     }
 
     init(
@@ -48,7 +50,8 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         subtitlePath: String? = nil,
         videoPath: String? = nil,
         thumbnailFrame: Int? = nil,
-        photoLibraryVideoIdentifier: String? = nil
+        photoLibraryVideoIdentifier: String? = nil,
+        memo: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -62,6 +65,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         self.videoPath = videoPath
         self.thumbnailFrame = thumbnailFrame
         self.photoLibraryVideoIdentifier = photoLibraryVideoIdentifier
+        self.memo = memo
     }
 
     init(from decoder: Decoder) throws {
@@ -78,6 +82,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
         thumbnailFrame = try container.decodeIfPresent(Int.self, forKey: .thumbnailFrame)
         photoLibraryVideoIdentifier = try container.decodeIfPresent(String.self, forKey: .photoLibraryVideoIdentifier)
+        memo = try container.decodeIfPresent(String.self, forKey: .memo)
     }
 
     var folderDisplayName: String {

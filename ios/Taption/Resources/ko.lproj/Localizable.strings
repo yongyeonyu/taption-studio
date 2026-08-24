@@ -1079,6 +1079,9 @@
 "Preparing Taption project..." = "Taption 프로젝트를 준비하는 중...";
 "taptionProjectExportReadyMessage" = "Taption 프로젝트 준비 완료: {value1}";
 "Taption project ready: {value1}" = "Taption 프로젝트 준비 완료: {value1}";
+"projectCardEditTitle" = "프로젝트 편집";
+"Edit Project" = "프로젝트 편집";
+"projectCardMemoTitle" = "메모";
 
 /* Screen: settings */
 "bugReportScreenRecordingGuidance" = "문제가 보이는 화면 녹화를 함께 보내주시면 해결이 빨라집니다.";
@@ -1836,8 +1839,10 @@
 "subtitleStyleSpeakerPrefixStyleDoneTitle" = "완료";
 "subtitleStyleSpeakerPrefixStyleResetTitle" = "재설정";
 "Reset" = "재설정";
-"subtitleStyleSpeakerPrefixStyleTitle" = "아이콘 스타일";
-"Icon Style" = "아이콘 스타일";
+"subtitleStyleSpeakerPrefixStyleTitle" = "접두어 스타일";
+"Prefix Style" = "접두어 스타일";
+"subtitleStyleSpeakerPrefixStylePreviewText" = "테스트 자막입니다";
+"Test subtitle" = "테스트 자막입니다";
 "subtitleStyleSpeakerPrefixTitle" = "접두어";
 "Prefix" = "접두어";
 "subtitleStyleSpeakerTabTitle" = "화자";

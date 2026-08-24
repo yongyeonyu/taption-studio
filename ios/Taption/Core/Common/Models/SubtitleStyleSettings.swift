@@ -430,7 +430,9 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.speakerAvatarProjectConfiguration = speakerAvatarProjectConfiguration.normalized
     }
 
-    nonisolated static let desktopDefault = SubtitleStyleSettings()
+    nonisolated static var desktopDefault: SubtitleStyleSettings {
+        TaptionFactoryDefaults.current.subtitleStyle.normalized
+    }
     nonisolated static let fontSizeControl = SubtitleStyleIntegerControlDescriptor(
         range: 10...100,
         step: 1

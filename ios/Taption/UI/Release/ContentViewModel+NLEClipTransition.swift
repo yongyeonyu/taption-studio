@@ -64,11 +64,20 @@ extension ContentViewModel {
         let existing = nleClipTransitions.first { $0.pair == pair }
         guard existing?.kind.isKnown != false else { return }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        let defaultFrames = max(1, FrameClockSync.frame(for: 0.5, fps: fps))
+        let factoryDefaults = TaptionFactoryDefaults.current
+        let defaultFrames = max(
+            1,
+            FrameClockSync.frame(
+                for: factoryDefaults.clipTransitionDurationSeconds,
+                fps: fps
+            )
+        )
         let requested = existing ?? NLEClipTransition(
             leftClipID: pair.leftClipID,
             rightClipID: pair.rightClipID,
-            audioMode: .none,
+            audioMode: factoryDefaults.clipTransitionAudioDissolveEnabled
+                ? .equalPower
+                : .none,
             durationFrames: defaultFrames
         )
         let mutation = NLEClipTransitionEngineAdapter.mutation(
@@ -89,11 +98,11 @@ extension ContentViewModel {
         )
         let presentation = ClipTransitionEditPresentation(
             pair: pair,
-            effect: existing.map { .effect($0.kind) } ?? .none,
+            effect: existing.map { .effect($0.kind) } ?? .dissolve,
             durationFrames: durationFrames,
             maximumDurationFrames: mutation.maximumDurationFrames,
             timelineFPS: fps,
-            audioMode: existing?.audioMode ?? .none,
+            audioMode: existing?.audioMode ?? requested.audioMode,
             leftHasAudio: false,
             rightHasAudio: false,
             audioAvailabilityResolved: false,
@@ -608,15 +617,19 @@ extension ContentViewModel {
         topologyRevision: Int,
         transitionRevision: Int
     ) async {
-        let leftHasAudio = await nleClipHasAudio(id: pair.leftClipID)
-        let rightHasAudio = await nleClipHasAudio(id: pair.rightClipID)
+        let leftAudioState = await nleClipHasAudio(id: pair.leftClipID)
+        let rightAudioState = await nleClipHasAudio(id: pair.rightClipID)
         guard var presentation = nleClipTransitionEditPresentation,
               presentation.pair == pair,
               nleClipTransitionEditSession?.id == sessionID,
               nleTimelineClipsRevision == topologyRevision,
               nleClipTransitionsRevision == transitionRevision else { return }
-        presentation.leftHasAudio = leftHasAudio
-        presentation.rightHasAudio = rightHasAudio
+        let hasKnownAudio = leftAudioState == true || rightAudioState == true
+        guard hasKnownAudio || (leftAudioState != nil && rightAudioState != nil) else {
+            return
+        }
+        presentation.leftHasAudio = leftAudioState == true
+        presentation.rightHasAudio = rightAudioState == true
         presentation.audioAvailabilityResolved = true
         if !presentation.hasAnyAudio {
             presentation.audioMode = .none
@@ -625,9 +638,9 @@ extension ContentViewModel {
         publishNLEClipTransitionDraftPreview()
     }
 
-    private func nleClipHasAudio(id: String) async -> Bool {
+    private func nleClipHasAudio(id: String) async -> Bool? {
         guard let clip = nleTimelineClips.first(where: { $0.id == id }) else {
-            return false
+            return nil
         }
         let asset: AVAsset
         if let runtimeAsset = nleRuntimeAssetByClipID[id] {
@@ -635,9 +648,13 @@ extension ContentViewModel {
         } else if let url = resolvedFileBackedRuntimeURL(for: clip) {
             asset = AVURLAsset(url: url)
         } else {
-            return false
+            return nil
         }
-        return ((try? await asset.loadTracks(withMediaType: .audio))?.isEmpty == false)
+        do {
+            return try await asset.loadTracks(withMediaType: .audio).isEmpty == false
+        } catch {
+            return nil
+        }
     }
 
     private func logNLEClipTransitionMutation(

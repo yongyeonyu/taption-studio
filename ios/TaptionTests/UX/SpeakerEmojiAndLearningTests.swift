@@ -148,9 +148,9 @@ struct SpeakerEmojiAndLearningTests {
 
     // MARK: - Settings gate
 
-    @Test func speakerLearningDefaultsOffRequiresRecognitionAndRoundTrips() throws {
-        #expect(!EditorInterfaceSettings().speakerLearningEnabled)
-        #expect(!EditorInterfaceSettings.defaultSpeakerLearningEnabled)
+    @Test func speakerLearningDefaultsOnRequiresRecognitionAndRoundTrips() throws {
+        #expect(EditorInterfaceSettings().speakerLearningEnabled)
+        #expect(EditorInterfaceSettings.defaultSpeakerLearningEnabled)
 
         // Learning on with recognition off is inert, not half-on.
         let learningOnly = EditorInterfaceSettings()
@@ -174,7 +174,7 @@ struct SpeakerEmojiAndLearningTests {
             from: Data(#"{"speakerRecognitionEnabled":true}"#.utf8)
         )
         #expect(legacy.speakerRecognitionEnabled)
-        #expect(!legacy.speakerLearningEnabled)
+        #expect(legacy.speakerLearningEnabled)
     }
 
     @Test func viewModelLearningGateFollowsBothSwitches() {

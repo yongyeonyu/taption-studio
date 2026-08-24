@@ -127,7 +127,7 @@ extension SubtitleStylePopupView {
         var previewSettings = draft.normalized
         previewSettings.setSpeakerPrefix(previewText, for: speakerIndex)
         return StyledSubtitleTextView(
-            text: " ",
+            text: uiText(AppUIStrings.subtitleStyleSpeakerPrefixStylePreviewText),
             settings: previewSettings,
             compact: true,
             speaker: slot.id,

@@ -70,6 +70,7 @@ struct EditorSettingsPopupView: View {
     // 자동 자막 menu's 화자 인식 tab, so Settings no longer routes it.
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
+    var onFactoryReset: () -> Void = {}
     /// Call-time read of the model's settings (stale-prop immunity for
     /// save/dismiss). nil falls back to the view prop.
     var latestSettings: (() -> EditorInterfaceSettings)? = nil
@@ -93,7 +94,7 @@ struct EditorSettingsPopupView: View {
     @State var isSaveConfirmationPresented = false
     // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
     // only the slider's immediate SwiftUI presentation value.
-    @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.defaultRate
+    @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.factoryDefaultRate
     @State var bugReportShareAnchor: CGRect = .zero
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false

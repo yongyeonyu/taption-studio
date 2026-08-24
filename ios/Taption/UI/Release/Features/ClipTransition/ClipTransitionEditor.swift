@@ -73,19 +73,21 @@ struct ClipTransitionEditorView: View {
     @FocusState private var advancedDurationIsFocused: Bool
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.48)
-                .ignoresSafeArea()
-                .allowsHitTesting(true)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onCancel)
+        GeometryReader { proxy in
+            ZStack {
+                Color.black.opacity(0.48)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(true)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onCancel)
 
-            VStack(alignment: .leading, spacing: 16) {
-                Text(appUILocalization.text(AppUIStrings.clipTransitionEditorTitle))
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                    Text(appUILocalization.text(AppUIStrings.clipTransitionEditorTitle))
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                Picker(
+                    Picker(
                     appUILocalization.text(AppUIStrings.clipTransitionEffectTitle),
                     selection: Binding(
                         get: { presentation.effect },
@@ -106,43 +108,39 @@ struct ClipTransitionEditorView: View {
                             )
                     }
                 }
-                .pickerStyle(.segmented)
+                    .pickerStyle(.segmented)
 
-                if presentation.effect.kind != nil {
-                    transitionControls
-                }
+                    if presentation.effect.kind != nil {
+                        transitionControls
+                    }
 
-                HStack(spacing: 10) {
-                    Spacer()
-                    popupButton(
-                        title: AppUIStrings.deleteNLEClipCancelButtonTitle,
-                        isPrimary: false,
-                        action: onCancel
-                    )
-                    popupButton(
-                        title: AppUIStrings.videoCanvasApplyTitle,
-                        isPrimary: true,
-                        action: onApply
-                    )
-                    .disabled(!presentation.canApply)
+                    HStack(spacing: 10) {
+                        Spacer()
+                        popupButton(
+                            title: AppUIStrings.deleteNLEClipCancelButtonTitle,
+                            isPrimary: false,
+                            action: onCancel
+                        )
+                        popupButton(
+                            title: AppUIStrings.videoCanvasApplyTitle,
+                            isPrimary: true,
+                            action: onApply
+                        )
+                        .disabled(!presentation.canApply)
+                    }
                 }
+                    .padding(22)
+                }
+                .frame(
+                    width: min(480, max(240, proxy.size.width - 48)),
+                    height: min(430, max(240, proxy.size.height - 48))
+                )
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .contentShape(Rectangle())
+                // Consume otherwise-empty card taps so only the surrounding scrim
+                // follows the cancel path.
+                .onTapGesture {}
             }
-            .padding(22)
-            .frame(maxWidth: 480)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(editorInterfaceSettings.palette.popupBackground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.45), radius: 24, y: 10)
-            .padding(24)
-            .contentShape(Rectangle())
-            // Consume otherwise-empty card taps so only the surrounding scrim
-            // follows the cancel path.
-            .onTapGesture {}
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.clip_transition.editor")

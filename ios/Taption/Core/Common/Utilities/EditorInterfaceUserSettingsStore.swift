@@ -25,7 +25,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         }
     }
 
-    func load(defaultSettings: EditorInterfaceSettings = EditorInterfaceSettings()) -> EditorInterfaceSettings {
+    func load(defaultSettings: EditorInterfaceSettings = .factoryDefault) -> EditorInterfaceSettings {
         loadSavedSettings() ?? defaultSettings.normalized
     }
 
@@ -35,6 +35,11 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(settings.normalized)
         try data.write(to: settingsURL, options: .atomic)
+    }
+
+    func removeSavedSettings() throws {
+        guard hasSavedSettings else { return }
+        try FileManager.default.removeItem(at: settingsURL)
     }
 
     private static func defaultBaseDirectoryURL() -> URL {

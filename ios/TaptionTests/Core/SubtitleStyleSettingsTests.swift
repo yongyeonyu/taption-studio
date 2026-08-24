@@ -8,7 +8,7 @@ struct SubtitleStyleSettingsTests {
         let style = SubtitleStyleSettings.desktopDefault
 
         #expect(style.fontFamily == "Apple SD Gothic Neo")
-        #expect(style.fontSize == 42)
+        #expect(style.fontSize == 40)
         #expect(style.alignment == .center)
         #expect(style.iconAlignmentMode == .off)
         #expect(style.usesSpeakerColorTags == false)
@@ -17,11 +17,11 @@ struct SubtitleStyleSettingsTests {
         #expect(style.isBold == true)
         #expect(style.textColorHex == "#FFFFFF")
         #expect(style.borderColorHex == "#000000")
-        #expect(style.borderWidth == 1)
+        #expect(style.borderWidth == 0)
         #expect(style.isShadowEnabled == false)
         #expect(style.shadowColorHex == "#000000")
-        #expect(style.shadowOffsetX == 3)
-        #expect(style.shadowOffsetY == 3)
+        #expect(style.shadowOffsetX == 0)
+        #expect(style.shadowOffsetY == 0)
         #expect(style.isBackgroundEnabled == true)
         #expect(style.backgroundColorHex == "#000000")
         #expect(style.backgroundOpacityPercent == 50)

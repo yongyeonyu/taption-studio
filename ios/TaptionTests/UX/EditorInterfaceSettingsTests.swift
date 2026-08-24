@@ -66,9 +66,9 @@ struct EditorInterfaceSettingsTests {
         let large = EditorInterfaceSettings(textSizeStep: 99)
         let small = EditorInterfaceSettings(textSizeStep: -99)
 
-        #expect(defaultSettings.textSizeStep == -2)
-        #expect(defaultSettings.displayedTextSizeStep == 0)
-        #expect(defaultSettings.textScaleFactor == 0.9)
+        #expect(defaultSettings.textSizeStep == -4)
+        #expect(defaultSettings.displayedTextSizeStep == -2)
+        #expect(defaultSettings.textScaleFactor == 0.8)
         #expect(currentMinusTwo.displayedTextSizeStep == 0)
         #expect(large.textSizeStep == 4)
         #expect(small.textSizeStep == -7)
@@ -89,10 +89,10 @@ struct EditorInterfaceSettingsTests {
         #expect(minimum.textSizeStep == -7)
         #expect(maximum.displayedTextSizeStep == 5)
         #expect(maximum.textSizeStep == 3)
-        #expect(increased.displayedTextSizeStep == 1)
-        #expect(increased.textSizeStep == -1)
-        #expect(decreased.displayedTextSizeStep == -1)
-        #expect(decreased.textSizeStep == -3)
+        #expect(increased.displayedTextSizeStep == -1)
+        #expect(increased.textSizeStep == -3)
+        #expect(decreased.displayedTextSizeStep == -3)
+        #expect(decreased.textSizeStep == -5)
     }
 
     @Test func voiceInputTranscriptFontSizeFollowsEditorTextScale() {
@@ -100,8 +100,8 @@ struct EditorInterfaceSettingsTests {
         let large = EditorInterfaceSettings(textSizeStep: 4)
         let small = EditorInterfaceSettings(textSizeStep: -4)
 
-        #expect(abs(EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: base) - 12.6) < 0.0001)
-        #expect(abs(EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: base) - 10.8) < 0.0001)
+        #expect(abs(EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: base) - 11.2) < 0.0001)
+        #expect(abs(EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: base) - 9.6) < 0.0001)
         #expect(abs(EditorTextScaleMetrics.voiceInputTranscriptFontSize(for: large) - 16.8) < 0.0001)
         #expect(abs(EditorTextScaleMetrics.voiceInputCompactTranscriptFontSize(for: small) - 9.6) < 0.0001)
     }
@@ -114,8 +114,8 @@ struct EditorInterfaceSettingsTests {
         let reducedHeight = base.steppingWaveformHeightScale(-9)
         let fasterTrackpad = base.steppingTrackpadHorizontalSensitivity(0.5)
 
-        #expect(increased.displayedTextSizeStep == 1)
-        #expect(decreased.displayedTextSizeStep == -1)
+        #expect(increased.displayedTextSizeStep == -1)
+        #expect(decreased.displayedTextSizeStep == -3)
         #expect(base.toggledTrackpadDirection().invertsTrackpadDirection != base.invertsTrackpadDirection)
         #expect(fasterTrackpad.trackpadHorizontalSensitivityStep == 0.5)
         #expect(base.updatingTrackpadToolColumnSide(.left).trackpadToolColumnSide == .left)
@@ -146,12 +146,12 @@ struct EditorInterfaceSettingsTests {
         #expect(jsonObject["whiteModeEnabled"] == nil)
     }
 
-    @Test func recordingSettingsDefaultToWAVStandardMP4AndPointTwoSecondSilenceThreshold() {
+    @Test func recordingSettingsDefaultToWAVHighMP4FiveDBAndPointTwoSecondSilenceThreshold() {
         let settings = EditorInterfaceSettings()
 
-        #expect(settings.recordingQuality == .standard)
+        #expect(settings.recordingQuality == .high)
         #expect(settings.recordingFormat == .wav)
-        #expect(settings.voiceInputMicrophoneGainDecibels == 0)
+        #expect(settings.voiceInputMicrophoneGainDecibels == 5)
         #expect(settings.videoExportFormat == .mp4)
         #expect(abs(settings.waveformFloor - 0.15) < 0.0001)
         #expect(settings.waveformHeightScale == 1)
@@ -171,7 +171,7 @@ struct EditorInterfaceSettingsTests {
         #expect(quietBoost.voiceInputMicrophoneGainDecibels == 6)
         #expect(tooQuiet.voiceInputMicrophoneGainDecibels == -12)
         #expect(tooLoud.voiceInputMicrophoneGainDecibels == 12)
-        #expect(invalid.voiceInputMicrophoneGainDecibels == 0)
+        #expect(invalid.voiceInputMicrophoneGainDecibels == 5)
         #expect(stepped.voiceInputMicrophoneGainDecibels == 12)
         #expect(decoded.voiceInputMicrophoneGainDecibels == 6)
     }
@@ -574,20 +574,20 @@ struct EditorInterfaceSettingsTests {
         let noiseSuppressionEnabled = base.updatingWaveformVADNoiseSuppressionEnabled(true)
 
         #expect(base.waveformVADEnabled == true)
-        #expect(base.waveformVADNoiseSuppressionEnabled == false)
+        #expect(base.waveformVADNoiseSuppressionEnabled == true)
         #expect(disabled.waveformVADEnabled == false)
         #expect(enabled.waveformVADEnabled == true)
         #expect(noiseSuppressionEnabled.waveformVADNoiseSuppressionEnabled == true)
     }
 
-    @Test func mergedAutoCaptionFeatureGatesDefaultOnAndPersistPerProject() throws {
+    @Test func mergedAutoCaptionFeatureGatesUseFactoryValuesAndPersistPerProject() throws {
         let defaults = EditorInterfaceSettings()
         #expect(defaults.autoCaptionEnabled)
         #expect(defaults.autoCaptionUsesLoRA)
         #expect(defaults.autoCaptionUsesDL)
         #expect(defaults.waveformVADEnabled)
         #expect(defaults.clipAnalysisEnabled)
-        #expect(defaults.speakerRecognitionEnabled)
+        #expect(!defaults.speakerRecognitionEnabled)
 
         let disabled = defaults
             .updatingAutoCaptionEnabled(false)
@@ -609,7 +609,7 @@ struct EditorInterfaceSettingsTests {
         #expect(!decoded.speakerRecognitionEnabled)
     }
 
-    @Test func legacyProjectsMigrateAllFourFeatureGatesToOn() throws {
+    @Test func legacyProjectsPreserveExplicitGatesAndUseFactoryForMissingGates() throws {
         let legacyData = try #require(
             #"{"waveformVADEnabled":false,"speakerRecognitionEnabled":false}"#
                 .data(using: .utf8)
@@ -622,9 +622,9 @@ struct EditorInterfaceSettingsTests {
         #expect(migrated.autoCaptionEnabled)
         #expect(migrated.autoCaptionUsesLoRA)
         #expect(migrated.autoCaptionUsesDL)
-        #expect(migrated.waveformVADEnabled)
+        #expect(!migrated.waveformVADEnabled)
         #expect(migrated.clipAnalysisEnabled)
-        #expect(migrated.speakerRecognitionEnabled)
+        #expect(!migrated.speakerRecognitionEnabled)
     }
 
     @Test func projectFeatureGateRestorePreservesEveryOtherLiveSetting() {

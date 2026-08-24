@@ -6,7 +6,9 @@ import Foundation
 enum ClipAnalysisSettingsStore {
     static let minimumPrecisionStep = -10
     static let maximumPrecisionStep = 10
-    static let defaultPrecisionStep = 0
+    static var defaultPrecisionStep: Int {
+        TaptionFactoryDefaults.current.clipAnalysisPrecisionStep
+    }
 
     private static let precisionKey = "taption.clipAnalysis.precisionStep"
     private static let autoCutKey = "taption.clipAnalysis.autoCutDuringVAD"
@@ -27,7 +29,11 @@ enum ClipAnalysisSettingsStore {
     }
 
     static func loadAutoCutEnabled() -> Bool {
-        UserDefaults.standard.bool(forKey: autoCutKey)
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: autoCutKey) != nil else {
+            return TaptionFactoryDefaults.current.autoCutBoundaryDuringVADEnabled
+        }
+        return defaults.bool(forKey: autoCutKey)
     }
 
     static func saveAutoCutEnabled(_ value: Bool) {
@@ -38,7 +44,9 @@ enum ClipAnalysisSettingsStore {
     /// Default ON — a subtitle edge near a new cut aligns onto the boundary.
     static func loadSubtitleAutoSnapEnabled() -> Bool {
         let defaults = UserDefaults.standard
-        guard defaults.object(forKey: subtitleAutoSnapKey) != nil else { return true }
+        guard defaults.object(forKey: subtitleAutoSnapKey) != nil else {
+            return TaptionFactoryDefaults.current.subtitleAutoSnapToCutEnabled
+        }
         return defaults.bool(forKey: subtitleAutoSnapKey)
     }
 

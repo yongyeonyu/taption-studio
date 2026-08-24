@@ -664,6 +664,8 @@ enum SubtitleVideoExportRenderer {
         let boxPaddingX: CGFloat
         let boxPaddingY: CGFloat
         let boxCornerRadius: CGFloat
+        nonisolated(unsafe) let separatorFont: CTFont
+        let separatorKern: CGFloat
     }
 
     private struct RenderedLineLayout {
@@ -1548,6 +1550,23 @@ enum SubtitleVideoExportRenderer {
             containerHeight: style.metricsContainerHeight,
             referenceWidth: style.metricsReferenceWidth
         )
+        let separatorFont = boxColor == nil ? (font ?? style.font) : style.font
+        var spaceCharacter: UniChar = 32
+        var spaceGlyph: CGGlyph = 0
+        CTFontGetGlyphsForCharacters(separatorFont, &spaceCharacter, &spaceGlyph, 1)
+        var spaceAdvance = CGSize.zero
+        CTFontGetAdvancesForGlyphs(separatorFont, .horizontal, &spaceGlyph, &spaceAdvance, 1)
+        let inlineSpacing = SubtitleOverlayPresentationMetrics.roundedPixel(
+            8 * SubtitleOverlayPresentationMetrics.presentationScale(
+                containerWidth: style.metricsContainerWidth,
+                containerHeight: style.metricsContainerHeight,
+                referenceWidth: style.metricsReferenceWidth
+            )
+        )
+        let currentGap = inlineSpacing + (boxColor == nil ? spaceAdvance.width : 0)
+        let targetGap = SubtitleOverlayPresentationMetrics.roundedPixel(
+            currentGap * SubtitlePrefixStylePresentation.prefixBodyGapScale
+        )
         return PrefixSpanPlan(
             range: NSRange(location: 0, length: prefixLength),
             font: font,
@@ -1569,7 +1588,11 @@ enum SubtitleVideoExportRenderer {
                         containerHeight: style.metricsContainerHeight,
                         referenceWidth: style.metricsReferenceWidth
                     ) * 0.6
-                )
+                ),
+            separatorFont: separatorFont,
+            separatorKern: SubtitleOverlayPresentationMetrics.roundedPixel(
+                targetGap - spaceAdvance.width
+            )
         )
     }
 
@@ -1621,6 +1644,21 @@ enum SubtitleVideoExportRenderer {
                 )
             )
         }
+        let separatorLocation = prefixSpan.range.location + prefixSpan.range.length
+        if separatorLocation < string.length {
+            string.addAttribute(
+                NSAttributedString.Key(kCTFontAttributeName as String),
+                value: prefixSpan.separatorFont,
+                range: NSRange(location: separatorLocation, length: 1)
+            )
+        }
+        if prefixSpan.separatorKern != 0, separatorLocation < string.length {
+            string.addAttribute(
+                NSAttributedString.Key(kCTKernAttributeName as String),
+                value: prefixSpan.separatorKern,
+                range: NSRange(location: separatorLocation, length: 1)
+            )
+        }
         return string
     }
 
@@ -1644,7 +1682,9 @@ enum SubtitleVideoExportRenderer {
                     boxColor: nil,
                     boxPaddingX: 0,
                     boxPaddingY: 0,
-                    boxCornerRadius: 0
+                    boxCornerRadius: 0,
+                    separatorFont: prefixSpan.separatorFont,
+                    separatorKern: 0
                 ),
                 appliesTextColor: true
             ),

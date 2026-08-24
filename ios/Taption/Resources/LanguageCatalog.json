@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "1cf4a12f9b273c9d81717f9a",
+  "signature": "fc798b1c2010b5c0ff1bb6a3",
   "languageFields": [
     "eng",
     "kor",
@@ -9366,6 +9366,34 @@
       "screen": "projects"
     },
     {
+      "variable": "projectCardEditTitle",
+      "source": "Edit Project",
+      "eng": "Edit Project",
+      "kor": "프로젝트 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "projects"
+    },
+    {
+      "variable": "projectCardMemoTitle",
+      "source": "Memo",
+      "eng": "Memo",
+      "kor": "메모",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "projects"
+    },
+    {
       "variable": "bugReportScreenRecordingGuidance",
       "source": "Send a screen recording of the problem together with this report and it will be fixed much faster.",
       "eng": "Send a screen recording of the problem together with this report and it will be fixed much faster.",
@@ -14839,9 +14867,23 @@
     },
     {
       "variable": "subtitleStyleSpeakerPrefixStyleTitle",
-      "source": "Icon Style",
-      "eng": "Icon Style",
-      "kor": "아이콘 스타일",
+      "source": "Prefix Style",
+      "eng": "Prefix Style",
+      "kor": "접두어 스타일",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitle_style"
+    },
+    {
+      "variable": "subtitleStyleSpeakerPrefixStylePreviewText",
+      "source": "Test subtitle",
+      "eng": "Test subtitle",
+      "kor": "테스트 자막입니다",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

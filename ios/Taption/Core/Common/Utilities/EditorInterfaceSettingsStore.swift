@@ -18,7 +18,7 @@ struct EditorInterfaceSettingsStore {
         defaults.data(forKey: storageKey) != nil
     }
 
-    func load(defaultSettings: EditorInterfaceSettings = EditorInterfaceSettings()) -> EditorInterfaceSettings {
+    func load(defaultSettings: EditorInterfaceSettings = .factoryDefault) -> EditorInterfaceSettings {
         guard let data = defaults.data(forKey: storageKey),
               let decoded = try? decoder.decode(EditorInterfaceSettings.self, from: data) else {
             return defaultSettings.normalized

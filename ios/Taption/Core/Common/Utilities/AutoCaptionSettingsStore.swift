@@ -9,12 +9,13 @@ import Foundation
 enum AutoCaptionSettingsStore {
     private static let cutGapAlignmentKey = "taption.autoCaption.alignCutsAndGapsOnStart"
 
-    /// Default OFF: the alignment used to require an explicit tap, so a stored
-    /// preference is the only thing that may arm it.
     static func loadCutGapAlignmentEnabled(
         defaults: UserDefaults = .standard
     ) -> Bool {
-        defaults.bool(forKey: cutGapAlignmentKey)
+        guard defaults.object(forKey: cutGapAlignmentKey) != nil else {
+            return TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart
+        }
+        return defaults.bool(forKey: cutGapAlignmentKey)
     }
 
     static func saveCutGapAlignmentEnabled(

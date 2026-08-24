@@ -15,7 +15,7 @@ final class SystemVolumeBridge {
     private let maxVolumeSetAttempts = 18
     private let volumeSetBaseDelay: TimeInterval = 0.12
     private let volumeSetMaxDelay: TimeInterval = 1.0
-    private var queuedVolumeSetRequests = [(id: String, volume: Float)]()
+    private var latestVolumeSetRequest: (id: String, volume: Float)?
     private let maxWarmupAttempts = 12
     private var warmupInFlight = false
 
@@ -42,12 +42,12 @@ final class SystemVolumeBridge {
             return
         }
         let requestID = UUID().uuidString
-        queuedVolumeSetRequests.append((id: requestID, volume: clamped))
+        latestVolumeSetRequest = (id: requestID, volume: clamped)
         AutomationLogger.shared.log(
             "system_volume_bridge_request_received",
             fields: [
                 "requested_volume": .double(Double(clamped)),
-                "pending_requests": .int(queuedVolumeSetRequests.count),
+                "pending_requests": .int(1),
                 "request_id": .string(requestID)
             ]
         )
@@ -107,10 +107,10 @@ final class SystemVolumeBridge {
 
     @MainActor
     private func setSystemVolume(attempt: Int, requestID: String) {
-        guard let request = queuedVolumeSetRequests.last(where: { $0.id == requestID }) else { return }
+        guard let request = latestVolumeSetRequest, request.id == requestID else { return }
         let requestedVolume = request.volume
         if let slider = ensureVolumeSlider() {
-            queuedVolumeSetRequests.removeAll(where: { $0.id == requestID })
+            latestVolumeSetRequest = nil
             let previous = slider.value
             slider.value = requestedVolume
             slider.sendActions(for: .valueChanged)
@@ -119,26 +119,25 @@ final class SystemVolumeBridge {
                 fields: [
                     "requested_volume": .double(Double(requestedVolume)),
                     "attempt": .int(attempt),
-                    "pending_requests": .int(queuedVolumeSetRequests.count),
+                    "pending_requests": .int(0),
                     "slider_attached": .bool(cachedSystemVolumeSlider != nil),
                     "previous": .double(Double(previous)),
                     "request_id": .string(requestID)
                 ]
             )
             videoPlayerPanelLogger.debug(
-                "system_volume_bridge_set request: \(requestedVolume, privacy: .public) before: \(previous, privacy: .public) remaining: \(self.queuedVolumeSetRequests.count, privacy: .public)"
+                "system_volume_bridge_set request: \(requestedVolume, privacy: .public) before: \(previous, privacy: .public) remaining: 0"
             )
             return
         }
 
-        let cachedRequestCount = queuedVolumeSetRequests.count
         AutomationLogger.shared.log(
             "system_volume_bridge_slider_missing",
             fields: [
                 "requested_volume": .double(Double(requestedVolume)),
                 "attempt": .int(attempt),
                 "max_attempts": .int(maxVolumeSetAttempts),
-                "pending_requests": .int(cachedRequestCount),
+                "pending_requests": .int(1),
                 "request_id": .string(requestID)
             ]
         )
@@ -147,7 +146,7 @@ final class SystemVolumeBridge {
         )
 
         guard attempt < maxVolumeSetAttempts else {
-            queuedVolumeSetRequests.removeAll(where: { $0.id == requestID })
+            latestVolumeSetRequest = nil
             AutomationLogger.shared.log(
                 "system_volume_bridge_set_dropped",
                 fields: [

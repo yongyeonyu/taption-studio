@@ -28,8 +28,6 @@ extension ContentViewModel {
         let clipTransitions = assetState?.clipTransitions ?? plan.clipTransitions
         let projectUserSettings = plan.projectUserSettings
         let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
-        let projectAutoCaptionFeatureSettings =
-            projectUserSettings?.editorInterfaceSettings ?? EditorInterfaceSettings()
         let totalFrames = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
             transitions: clipTransitions
@@ -114,6 +112,19 @@ extension ContentViewModel {
                     projectUserSettings.autoCutBoundaryDuringVADEnabled
                 subtitleAutoSnapToCutEnabled =
                     projectUserSettings.subtitleAutoSnapToCutEnabled
+                autoCaptionAlignsCutsAndGapsOnStart =
+                    projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
+                AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(
+                    projectUserSettings.autoCaptionAlignsCutsAndGapsOnStart
+                )
+                TrackpadPreciseScrubRatePolicy.setConfiguredRate(
+                    CGFloat(projectUserSettings.trackpadDetailSearchRate)
+                )
+                SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
+                    SpeakerDiarizationEngineID.normalized(
+                        projectUserSettings.speakerDiarizationEngineID
+                    ) ?? .fallback
+                )
             } else {
                 // Backward compatibility for projects saved before the dedicated
                 // project-settings asset existed.
@@ -124,11 +135,9 @@ extension ContentViewModel {
                 projectURL: plan.persistsSourceProject ? url : nil
             )
         }
-        // Home and normal mode share one active interface-settings owner. Only
-        // the four merged Auto Caption feature gates are project-owned; every
-        // other theme, control and speech preference keeps the live Home value.
-        let resolvedEditorInterfaceSettings = activeEditorInterfaceSettings
-            .applyingAutoCaptionFeatureGates(from: projectAutoCaptionFeatureSettings)
+        let resolvedEditorInterfaceSettings =
+            projectUserSettings?.editorInterfaceSettings.normalized
+            ?? activeEditorInterfaceSettings
         if editorInterfaceSettings != resolvedEditorInterfaceSettings {
             editorInterfaceSettings = resolvedEditorInterfaceSettings
         }
@@ -137,7 +146,7 @@ extension ContentViewModel {
             status: "ok"
         )
         settingsResolutionFields["source"] =
-            .string("active_application_settings")
+            .string(projectUserSettings == nil ? "active_application_settings" : "project_settings")
         settingsResolutionFields["settings_preserved"] =
             .bool(editorInterfaceSettings == resolvedEditorInterfaceSettings)
         settingsResolutionFields["project_settings_present"] =

@@ -142,6 +142,7 @@ extension ContentViewModel {
         func applySubtitleStyleSettings(_ settings: SubtitleStyleSettings) {
             let normalized = settings.normalized
             subtitleStyleSettings = normalized
+            try? subtitleStyleUserSettingsStore.saveRecent(normalized)
             analyzeCurrentSpeakerAvatarPerformancesIfNeeded()
             refreshSubtitleUnsavedChanges()
             statusMessage = AppUIStrings.subtitleStyleAppliedMessage
@@ -247,9 +248,7 @@ extension ContentViewModel {
             if autoCaptionFeatureGatesChanged {
                 clearCombinedAutoCaptionMenuRunSummary(reason: "feature_gates_changed")
             }
-            if loadedAISSProjectURL == nil && !isVideoLoaded {
-                editorInterfaceSettingsStore.save(normalized)
-            }
+            editorInterfaceSettingsStore.save(normalized)
             refreshProjectUserSettingsUnsavedChanges()
             if previousVADEnabled != normalized.waveformVADEnabled
                 || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
@@ -276,18 +275,14 @@ extension ContentViewModel {
             let normalized = min(10, max(-10, step))
             guard clipAnalysisPrecisionStep != normalized else { return }
             clipAnalysisPrecisionStep = normalized
-            if loadedAISSProjectURL == nil && !isVideoLoaded {
-                ClipAnalysisSettingsStore.savePrecisionStep(normalized)
-            }
+            ClipAnalysisSettingsStore.savePrecisionStep(normalized)
             refreshProjectUserSettingsUnsavedChanges()
         }
 
         func updateAutoCutBoundaryDuringVADEnabled(_ enabled: Bool) {
             guard autoCutBoundaryDuringVADEnabled != enabled else { return }
             autoCutBoundaryDuringVADEnabled = enabled
-            if loadedAISSProjectURL == nil && !isVideoLoaded {
-                ClipAnalysisSettingsStore.saveAutoCutEnabled(enabled)
-            }
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(enabled)
             refreshProjectUserSettingsUnsavedChanges()
         }
 
@@ -311,9 +306,7 @@ extension ContentViewModel {
         func updateSubtitleAutoSnapToCutEnabled(_ enabled: Bool) {
             guard subtitleAutoSnapToCutEnabled != enabled else { return }
             subtitleAutoSnapToCutEnabled = enabled
-            if loadedAISSProjectURL == nil && !isVideoLoaded {
-                ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled)
-            }
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(enabled)
             refreshProjectUserSettingsUnsavedChanges()
         }
 
@@ -321,14 +314,37 @@ extension ContentViewModel {
             subtitleStyleSettings = subtitleStyleUserSettingsStore
                 .load(defaultSettings: .desktopDefault)
                 .normalized
-            // Editor-interface settings are application/session state except
-            // for the four project-owned Auto Caption feature gates restored
-            // by `applyOpenedFCPXMLProject` after these defaults are installed.
-            videoCanvasDisplaySettings = .default
+            // The newest saved values seed a new project. Opening an existing
+            // project replaces them with that project's complete snapshot.
+            videoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
             clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
             autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
             subtitleAutoSnapToCutEnabled =
                 ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled()
+        }
+
+        func resetAllSettingsToFactoryDefaults() {
+            let defaults = TaptionFactoryDefaults.current
+            try? editorInterfaceUserSettingsStore.removeSavedSettings()
+            try? subtitleStyleUserSettingsStore.resetToFactory()
+            editorInterfaceSettingsStore.save(defaults.editorInterface)
+            ClipAnalysisSettingsStore.savePrecisionStep(defaults.clipAnalysisPrecisionStep)
+            ClipAnalysisSettingsStore.saveAutoCutEnabled(defaults.autoCutBoundaryDuringVADEnabled)
+            ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(defaults.subtitleAutoSnapToCutEnabled)
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(defaults.autoCaptionAlignsCutsAndGapsOnStart)
+            TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(defaults.trackpadDetailSearchRate))
+            SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(
+                SpeakerDiarizationEngineID.normalized(defaults.speakerDiarizationEngineID)
+                    ?? .fallback
+            )
+            subtitleStyleSettings = defaults.subtitleStyle.normalized
+            videoCanvasDisplaySettings = defaults.videoCanvasDisplay
+            clipAnalysisPrecisionStep = defaults.clipAnalysisPrecisionStep
+            autoCutBoundaryDuringVADEnabled = defaults.autoCutBoundaryDuringVADEnabled
+            subtitleAutoSnapToCutEnabled = defaults.subtitleAutoSnapToCutEnabled
+            autoCaptionAlignsCutsAndGapsOnStart = defaults.autoCaptionAlignsCutsAndGapsOnStart
+            applyEditorInterfaceSettings(defaults.editorInterface)
+            refreshSubtitleUnsavedChanges()
         }
     
 

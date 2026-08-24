@@ -7,13 +7,13 @@ extension SubtitleStylePopupView {
     var textControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             fontRow
+            alignmentRow
             sliderRow(
                 uiText(AppUIStrings.subtitleStyleFontSizeTitle),
                 value: $draft.fontSize,
                 range: SubtitleStyleSettings.fontSizeControl.range,
                 step: SubtitleStyleSettings.fontSizeControl.step
             )
-            alignmentRow
             sliderRow(
                 uiText(AppUIStrings.subtitleStyleLineSpacingTitle),
                 value: $draft.lineSpacing,

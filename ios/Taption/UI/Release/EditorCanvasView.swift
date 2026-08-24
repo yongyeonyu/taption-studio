@@ -149,6 +149,7 @@ struct EditorCanvasView: View {
     /// Owner forget button for remembered speaker voices (화자학습). Defaulted so
     /// preview and test construction sites stay unchanged.
     var onResetLearnedSpeakerProfiles: () -> Void = {}
+    var onSetSpeakerDiarizationEngine: (SpeakerDiarizationEngineID) -> Void = { _ in }
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
@@ -337,6 +338,7 @@ struct EditorCanvasView: View {
     let onLoadSubtitleStyleUserSettings: () -> SubtitleStyleSettings
     let onSaveSubtitleStyleUserSettings: (SubtitleStyleSettings) -> Void
     let onApplyEditorInterfaceSettings: (EditorInterfaceSettings) -> Void
+    let onFactoryResetEditorSettings: () -> Void
     /// Call-time read of the model's settings — stale-snapshot immunity for
     /// write paths that must rebase on the latest value (popup save/dismiss).
     var latestEditorInterfaceSettings: (() -> EditorInterfaceSettings)? = nil

@@ -210,14 +210,13 @@ nonisolated enum SpeechRecognitionInstalledModelResolution {
         var stt1: WhisperRecognitionModelID? { orderedModelIDs.first }
     }
 
-    /// Downloadable models in the order a launch default prefers them. Small
-    /// leads because it is the documented progressive default route; the Apple
-    /// engine is not in this list because it is never "installed", it is
-    /// available or it is not.
+    /// Downloadable models in descending STT1 quality. The Apple engine is not
+    /// in this list because it is never "installed"; it is the fallback when
+    /// no valid downloaded STT1 model exists.
     static let downloadedModelPreferenceOrder: [WhisperRecognitionModelID] = [
-        .smallMultilingual,
-        .mediumMultilingual,
         .largeMultilingual,
+        .mediumMultilingual,
+        .smallMultilingual,
         .largeV3TurboSTT2
     ]
 

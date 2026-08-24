@@ -214,6 +214,7 @@ nonisolated struct ResolvedSubtitlePrefixStyle: Equatable, Sendable {
 
 nonisolated enum SubtitlePrefixStylePresentation {
     nonisolated static let defaultFontScale = 0.8
+    nonisolated static let prefixBodyGapScale: CGFloat = 1.5
 
     nonisolated static func defaultFontSize(captionFontSize: Int) -> Int {
         SubtitleStyleSettings.fontSizeControl.clamped(

@@ -623,6 +623,31 @@ struct VideoPlayerPanelViewportPolicyTests {
         #expect(abs((unknown.width / unknown.height) - (16.0 / 9.0)) <= 0.0001)
     }
 
+    @Test func volumeObservationIsMultiOwnerAndReconcilesHardwareDuringDrag() throws {
+        let observer = try sourceText("Taption/Core/Release/Media/AudioSessionVolumeObserver.swift")
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let bridge = try sourceText("Taption/UI/Release/VideoPlayerPanelVolume.swift")
+
+        #expect(observer.contains("private var handlers: [UUID: (Float) -> Void]"))
+        #expect(observer.contains("func addObserver("))
+        #expect(observer.contains("func removeObserver("))
+        #expect(panel.contains("pendingHardwareVolume = clamped"))
+        #expect(panel.contains("if let pendingHardwareVolume"))
+        #expect(panel.contains("lastRequestedSystemVolume"))
+        #expect(bridge.contains("private var latestVolumeSetRequest"))
+        #expect(bridge.contains("request.id == requestID"))
+        #expect(!bridge.contains("queuedVolumeSetRequests"))
+    }
+
+    @Test func projectOpenDoesNotMountSubtitleOverlayBeforePlayerExists() throws {
+        let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let start = try #require(panel.range(of: "if player != nil {")?.lowerBound)
+        let overlay = try #require(
+            panel[start...].range(of: "VideoPlayerLocalizedSubtitleOverlay(")?.lowerBound
+        )
+        #expect(start < overlay)
+    }
+
     private func sourceText(_ relativePath: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

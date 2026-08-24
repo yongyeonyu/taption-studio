@@ -288,8 +288,8 @@ struct ContentView: View {
             onDeleteProject: { entry in
                 model.deleteProjectBrowserEntry(entry)
             },
-            onRenameProject: { entry, newName in
-                model.renameProjectBrowserEntry(entry, to: newName)
+            onEditProject: { entry, newName, memo in
+                model.editProjectBrowserEntry(entry, title: newName, memo: memo)
             },
             onDuplicateProject: { entry in
                 model.duplicateProjectBrowserEntry(entry)
@@ -1296,6 +1296,9 @@ struct ContentView: View {
             onResetLearnedSpeakerProfiles: {
                 model.resetLearnedSpeakerVoiceProfiles()
             },
+            onSetSpeakerDiarizationEngine: { engine in
+                _ = model.setSelectedSpeakerDiarizationEngine(engine)
+            },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },
@@ -1709,6 +1712,9 @@ struct ContentView: View {
             },
             onApplyEditorInterfaceSettings: { settings in
                 model.applyEditorInterfaceSettings(settings)
+            },
+            onFactoryResetEditorSettings: {
+                model.resetAllSettingsToFactoryDefaults()
             },
             latestEditorInterfaceSettings: { model.editorInterfaceSettings },
             onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },

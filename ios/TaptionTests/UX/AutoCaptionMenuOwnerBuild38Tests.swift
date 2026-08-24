@@ -57,6 +57,16 @@ struct AutoCaptionMenuOwnerBuild38Tests {
                 appleSpeechEnabled: true
             ) == [.mediumMultilingual]
         )
+        #expect(
+            SpeechRecognitionInstalledModelResolution.launchDefaultOrder(
+                installedModelIDs: [
+                    .smallMultilingual,
+                    .mediumMultilingual,
+                    .largeMultilingual
+                ],
+                appleSpeechEnabled: true
+            ) == [.largeMultilingual]
+        )
 
         // Selected Small that was deleted -> Apple, with the bounded reason.
         let deleted = SpeechRecognitionInstalledModelResolution.resolving(

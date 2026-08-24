@@ -238,6 +238,24 @@ struct StyledSubtitleTextView: View {
                     )
                 }
             }
+            .padding(.trailing, prefixBodyGapIncrease(style: style))
+    }
+
+    private func prefixBodyGapIncrease(style: ResolvedSubtitlePrefixStyle) -> CGFloat {
+        let baseSpacing = resolvedInlineSpacing()
+        let trailingSpaceWidth: CGFloat
+        if style.isBackgroundEnabled {
+            trailingSpaceWidth = 0
+        } else {
+            let size = overlayFontSize(baseFontSize: style.fontSize)
+            let uiFont = UIFont(name: style.fontFamily, size: size)
+                ?? UIFont.systemFont(ofSize: size, weight: style.isBold ? .bold : .regular)
+            trailingSpaceWidth = (" " as NSString).size(withAttributes: [.font: uiFont]).width
+        }
+        return SubtitleOverlayPresentationMetrics.roundedPixel(
+            (baseSpacing + trailingSpaceWidth)
+                * (SubtitlePrefixStylePresentation.prefixBodyGapScale - 1)
+        )
     }
 
     private func prefixBackgroundPadding(

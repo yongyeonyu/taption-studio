@@ -2095,6 +2095,32 @@
       "hin": "N/A",
       "zho": "N/A",
       "template": true
+    },
+    {
+      "variable": "projectCardEditTitle",
+      "source": "Edit Project",
+      "eng": "Edit Project",
+      "kor": "프로젝트 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "projectCardMemoTitle",
+      "source": "Memo",
+      "eng": "Memo",
+      "kor": "메모",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

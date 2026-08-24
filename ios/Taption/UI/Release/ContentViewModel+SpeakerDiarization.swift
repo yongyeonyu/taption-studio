@@ -81,6 +81,7 @@ extension ContentViewModel {
     @discardableResult
     func setSelectedSpeakerDiarizationEngine(_ engine: SpeakerDiarizationEngineID) -> Bool {
         SpeakerDiarizationEngineSelectionStore.saveSelectedEngine(engine)
+        refreshProjectUserSettingsUnsavedChanges()
         let readiness = speakerDiarizationEngineReadiness(for: engine)
         if case let .unavailable(reason) = readiness {
             statusMessage = AppUIStrings.speakerEngineUnavailableDetail

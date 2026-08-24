@@ -210,4 +210,33 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         #expect(FileManager.default.fileExists(atPath: first.path))
         #expect(FileManager.default.fileExists(atPath: second.path))
     }
+
+    @Test func editRenamesProjectAndPersistsNormalizedMemo() throws {
+        let directory = makeTempProjectDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = try writeProject(stem: "Original", in: directory)
+
+        let edited = try #require(try store.editProject(
+            at: original,
+            title: "Edited",
+            memo: "  First line\r\nSecond line  "
+        ))
+
+        #expect(edited.lastPathComponent == "Edited.fcpxml")
+        #expect(store.projectBrowserMemo(for: edited) == "First line\nSecond line")
+        #expect(store.projectBrowserMemo(for: original) == nil)
+    }
+
+    @Test func duplicateCarriesProjectBrowserMemo() throws {
+        let directory = makeTempProjectDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let store = LocalAISSProjectStore(projectDirectoryURL: directory)
+        let original = try writeProject(stem: "Original", in: directory)
+        _ = try store.editProject(at: original, title: "Original", memo: "Keep this memo")
+
+        let duplicate = try #require(try store.duplicateProject(at: original))
+
+        #expect(store.projectBrowserMemo(for: duplicate) == "Keep this memo")
+    }
 }

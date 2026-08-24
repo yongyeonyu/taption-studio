@@ -1762,13 +1762,13 @@ final class ContentViewModel: ObservableObject {
         self.subtitleTimingEditPreviewDraft = nil
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
-        self.videoCanvasDisplaySettings = .default
+        self.videoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
         self.savedNLETimelineClips = []
         self.savedNLEClipTransitions = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.savedCutBoundaries = []
-        self.savedVideoCanvasDisplaySettings = .default
+        self.savedVideoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.featureAccessSnapshot = resolvedProductManager.featureAccessSnapshot
         self.internalBuildConfiguration = resolvedProductManager.internalBuildConfiguration
@@ -2907,7 +2907,8 @@ final class ContentViewModel: ObservableObject {
                 lastTemporarySaveAt: temporarySaveAt,
                 videoPath: mediaDescriptor.videoPath,
                 thumbnailFrame: mediaDescriptor.posterFrame,
-                photoLibraryVideoIdentifier: mediaDescriptor.photoLibraryIdentifier
+                photoLibraryVideoIdentifier: mediaDescriptor.photoLibraryIdentifier,
+                memo: localProjectStore.projectBrowserMemo(for: standardizedURL)
             )
         }
     }
@@ -3012,6 +3013,43 @@ final class ContentViewModel: ObservableObject {
             statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
             logAutomation(
                 "project_browser_project_rename_failed",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func editProjectBrowserEntry(_ entry: RecentProjectEntry, title: String, memo: String) {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { return }
+        if projectBrowserPrefetchEntryID == entry.id {
+            projectBrowserPrefetchTask?.cancel()
+            projectBrowserPrefetchTask = nil
+            projectBrowserPrefetchEntryID = nil
+            projectBrowserPrefetchModifiedAt = nil
+            projectBrowserPrefetchedResult = nil
+        }
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        do {
+            guard let newURL = try localProjectStore.editProject(
+                at: projectURL,
+                title: trimmedTitle,
+                memo: memo
+            ) else {
+                statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
+                return
+            }
+            recentProjects = recentProjectStore.removeProjects(path: entry.path)
+            statusMessage = AppUIStrings.projectRenamedMessage(
+                newURL.deletingPathExtension().lastPathComponent
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectBrowserRenameFailedMessage
+            logAutomation(
+                "project_browser_project_edit_failed",
                 fields: [
                     "filename": .string(projectURL.lastPathComponent),
                     "status": .string("error"),

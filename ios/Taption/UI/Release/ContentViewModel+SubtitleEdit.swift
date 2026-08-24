@@ -572,7 +572,10 @@ extension ContentViewModel {
             videoCanvasDisplaySettings: videoCanvasDisplaySettings,
             clipAnalysisPrecisionStep: clipAnalysisPrecisionStep,
             autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
-            subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled
+            subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
+            autoCaptionAlignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
+            trackpadDetailSearchRate: Double(TrackpadPreciseScrubRatePolicy.initialRate),
+            speakerDiarizationEngineID: selectedSpeakerDiarizationEngine.rawValue
         )
     }
 

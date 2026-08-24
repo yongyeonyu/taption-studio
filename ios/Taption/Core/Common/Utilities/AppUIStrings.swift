@@ -376,6 +376,8 @@ enum AppUIStrings {
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
     static let projectCardRenameTitle = "Rename"
+    static let projectCardEditTitle = "Edit Project"
+    static let projectCardMemoTitle = "Memo"
     static let projectCardDuplicateTitle = "Duplicate"
     static let projectCardRenameAlertTitle = "Rename Project"
     static let projectCardRenameAlertPlaceholder = "Project name"
@@ -648,10 +650,8 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
     static let subtitleStyleSpeakerPrefixTitle = "Prefix"
     static let subtitleStyleSpeakerPrefixStyleButtonTitle = "Style"
-    /// Owner (build 39): the per-speaker style editor is named for what the
-    /// owner styles with it — the leading speaker badge — not for the field it
-    /// is reached from.
-    static let subtitleStyleSpeakerPrefixStyleTitle = "Icon Style"
+    static let subtitleStyleSpeakerPrefixStyleTitle = "Prefix Style"
+    static let subtitleStyleSpeakerPrefixStylePreviewText = "Test subtitle"
     static let subtitleStyleSpeakerPrefixStyleDetail = "These settings apply to the prefix text only, not to the caption body."
     static let subtitleStyleSpeakerPrefixStyleCustomFontTitle = "Custom Font"
     static let subtitleStyleSpeakerPrefixStyleCustomTextColorTitle = "Custom Text Color"

@@ -1,7 +1,7 @@
 import SwiftUI
 
 private struct EditorInterfaceSettingsEnvironmentKey: EnvironmentKey {
-    static let defaultValue = EditorInterfaceSettings()
+    static let defaultValue = EditorInterfaceSettings.factoryDefault
 }
 
 extension EnvironmentValues {

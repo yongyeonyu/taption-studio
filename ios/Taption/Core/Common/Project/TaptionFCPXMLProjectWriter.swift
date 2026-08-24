@@ -340,11 +340,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
 
             let resolvedProjectUserSettings = projectUserSettings ?? TaptionProjectUserSettingsAsset(
                 subtitleStyle: styleSettings,
-                editorInterfaceSettings: EditorInterfaceSettings(),
+                editorInterfaceSettings: .factoryDefault,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,
-                clipAnalysisPrecisionStep: 0,
-                autoCutBoundaryDuringVADEnabled: false,
-                subtitleAutoSnapToCutEnabled: true
+                clipAnalysisPrecisionStep: TaptionFactoryDefaults.current.clipAnalysisPrecisionStep,
+                autoCutBoundaryDuringVADEnabled: TaptionFactoryDefaults.current.autoCutBoundaryDuringVADEnabled,
+                subtitleAutoSnapToCutEnabled: TaptionFactoryDefaults.current.subtitleAutoSnapToCutEnabled
             )
             try Self.sortedJSONEncoder.encode(resolvedProjectUserSettings)
                 .write(to: projectUserSettingsURL, options: .atomic)
@@ -613,14 +613,19 @@ enum TaptionFCPXMLProjectWriteTransactionError: LocalizedError {
 }
 
 nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable {
-    static let schema = "taption.project_user_settings.v1"
+    static let schema = "taption.project_user_settings.v3"
+    static let previousSchema = "taption.project_user_settings.v2"
+    static let legacySchema = "taption.project_user_settings.v1"
     static let `default` = TaptionProjectUserSettingsAsset(
         subtitleStyle: .desktopDefault,
-        editorInterfaceSettings: EditorInterfaceSettings(),
-        videoCanvasDisplaySettings: .default,
-        clipAnalysisPrecisionStep: 0,
-        autoCutBoundaryDuringVADEnabled: false,
-        subtitleAutoSnapToCutEnabled: true
+        editorInterfaceSettings: .factoryDefault,
+        videoCanvasDisplaySettings: TaptionFactoryDefaults.current.videoCanvasDisplay,
+        clipAnalysisPrecisionStep: TaptionFactoryDefaults.current.clipAnalysisPrecisionStep,
+        autoCutBoundaryDuringVADEnabled: TaptionFactoryDefaults.current.autoCutBoundaryDuringVADEnabled,
+        subtitleAutoSnapToCutEnabled: TaptionFactoryDefaults.current.subtitleAutoSnapToCutEnabled,
+        autoCaptionAlignsCutsAndGapsOnStart: TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
+        trackpadDetailSearchRate: TaptionFactoryDefaults.current.trackpadDetailSearchRate,
+        speakerDiarizationEngineID: TaptionFactoryDefaults.current.speakerDiarizationEngineID
     )
 
     let schemaVersion: String
@@ -630,6 +635,9 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
     let clipAnalysisPrecisionStep: Int
     let autoCutBoundaryDuringVADEnabled: Bool
     let subtitleAutoSnapToCutEnabled: Bool
+    let autoCaptionAlignsCutsAndGapsOnStart: Bool
+    let trackpadDetailSearchRate: Double
+    let speakerDiarizationEngineID: String
 
     init(
         subtitleStyle: SubtitleStyleSettings,
@@ -637,7 +645,10 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings,
         clipAnalysisPrecisionStep: Int,
         autoCutBoundaryDuringVADEnabled: Bool,
-        subtitleAutoSnapToCutEnabled: Bool
+        subtitleAutoSnapToCutEnabled: Bool,
+        autoCaptionAlignsCutsAndGapsOnStart: Bool = TaptionFactoryDefaults.current.autoCaptionAlignsCutsAndGapsOnStart,
+        trackpadDetailSearchRate: Double = TaptionFactoryDefaults.current.trackpadDetailSearchRate,
+        speakerDiarizationEngineID: String = TaptionFactoryDefaults.current.speakerDiarizationEngineID
     ) {
         self.schemaVersion = Self.schema
         self.subtitleStyle = subtitleStyle.normalized
@@ -646,6 +657,9 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         self.clipAnalysisPrecisionStep = min(10, max(-10, clipAnalysisPrecisionStep))
         self.autoCutBoundaryDuringVADEnabled = autoCutBoundaryDuringVADEnabled
         self.subtitleAutoSnapToCutEnabled = subtitleAutoSnapToCutEnabled
+        self.autoCaptionAlignsCutsAndGapsOnStart = autoCaptionAlignsCutsAndGapsOnStart
+        self.trackpadDetailSearchRate = trackpadDetailSearchRate
+        self.speakerDiarizationEngineID = speakerDiarizationEngineID
     }
 
     enum CodingKeys: String, CodingKey {
@@ -656,6 +670,62 @@ nonisolated struct TaptionProjectUserSettingsAsset: Codable, Equatable, Sendable
         case clipAnalysisPrecisionStep = "clip_analysis_precision_step"
         case autoCutBoundaryDuringVADEnabled = "auto_cut_boundary_during_vad_enabled"
         case subtitleAutoSnapToCutEnabled = "subtitle_auto_snap_to_cut_enabled"
+        case autoCaptionAlignsCutsAndGapsOnStart = "auto_caption_aligns_cuts_and_gaps_on_start"
+        case trackpadDetailSearchRate = "trackpad_detail_search_rate"
+        case speakerDiarizationEngineID = "speaker_diarization_engine_id"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedSchema = try container.decodeIfPresent(String.self, forKey: .schemaVersion)
+            ?? Self.legacySchema
+        guard decodedSchema == Self.schema
+            || decodedSchema == Self.previousSchema
+            || decodedSchema == Self.legacySchema else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schemaVersion,
+                in: container,
+                debugDescription: "Unsupported project settings schema"
+            )
+        }
+        let subtitleStyle = try container.decode(SubtitleStyleSettings.self, forKey: .subtitleStyle)
+        let editorInterfaceSettings = try container.decode(
+            EditorInterfaceSettings.self,
+            forKey: .editorInterfaceSettings
+        )
+        let videoCanvasDisplaySettings = try container.decode(
+            VideoCanvasDisplaySettings.self,
+            forKey: .videoCanvasDisplaySettings
+        )
+        let clipAnalysisPrecisionStep = try container.decode(
+            Int.self,
+            forKey: .clipAnalysisPrecisionStep
+        )
+        let autoCutBoundaryDuringVADEnabled = try container.decode(
+            Bool.self,
+            forKey: .autoCutBoundaryDuringVADEnabled
+        )
+        let subtitleAutoSnapToCutEnabled = try container.decode(
+            Bool.self,
+            forKey: .subtitleAutoSnapToCutEnabled
+        )
+        self.init(
+            subtitleStyle: subtitleStyle,
+            editorInterfaceSettings: editorInterfaceSettings,
+            videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+            clipAnalysisPrecisionStep: clipAnalysisPrecisionStep,
+            autoCutBoundaryDuringVADEnabled: autoCutBoundaryDuringVADEnabled,
+            subtitleAutoSnapToCutEnabled: subtitleAutoSnapToCutEnabled,
+            autoCaptionAlignsCutsAndGapsOnStart: decodedSchema == Self.legacySchema
+                ? false
+                : try container.decode(Bool.self, forKey: .autoCaptionAlignsCutsAndGapsOnStart),
+            trackpadDetailSearchRate: decodedSchema == Self.legacySchema
+                ? 0.5
+                : try container.decode(Double.self, forKey: .trackpadDetailSearchRate),
+            speakerDiarizationEngineID: decodedSchema == Self.schema
+                ? try container.decode(String.self, forKey: .speakerDiarizationEngineID)
+                : TaptionFactoryDefaults.current.speakerDiarizationEngineID
+        )
     }
 }
 
