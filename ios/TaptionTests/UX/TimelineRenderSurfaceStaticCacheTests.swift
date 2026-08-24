@@ -530,7 +530,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
             boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
             longPressSelectedSegmentIDs: Set<UUID> = [],
             showsBoundaryArrows: Bool = true,
-            allowsTimelineEditing: Bool = true
+            allowsTimelineEditing: Bool = true,
+            zoomPercent: Int = 100
         ) -> SubtitleSegmentTrackCanvasLayer {
             SubtitleSegmentTrackCanvasLayer(
                 renderBlocks: [block],
@@ -544,7 +545,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 mergePreviewCandidateSegmentIDs: [],
                 usesWhiteMode: false,
                 showsBoundaryArrows: showsBoundaryArrows,
-                allowsTimelineEditing: allowsTimelineEditing
+                allowsTimelineEditing: allowsTimelineEditing,
+                zoomPercent: zoomPercent
             )
         }
         let baseSurfaces = [surface(id: "0:a", cacheKey: "a")]
@@ -558,6 +560,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
         // Stroke-state ID sets and both aggregated-fill gates are draw inputs too.
         #expect(base != layer(surfaces: baseSurfaces, overlappingSubtitleIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, boundaryDragAdjustedSegmentIDs: [segment.id]))
+        #expect(base != layer(surfaces: baseSurfaces, zoomPercent: 25))
         #expect(base != layer(surfaces: baseSurfaces, longPressSelectedSegmentIDs: [segment.id]))
         #expect(base != layer(surfaces: baseSurfaces, showsBoundaryArrows: false))
         #expect(base != layer(surfaces: baseSurfaces, allowsTimelineEditing: false))

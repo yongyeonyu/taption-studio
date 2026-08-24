@@ -193,6 +193,7 @@ nonisolated struct ResolvedSubtitlePrefixStyle: Equatable, Sendable {
     /// overrides nothing until the user asks for it — no legacy export frame
     /// changes by a single pixel.
     let hasCustomFont: Bool
+    let appliesResolvedFont: Bool
     let hasCustomTextColor: Bool
     let fontFamily: String
     let fontSize: Int
@@ -212,6 +213,14 @@ nonisolated struct ResolvedSubtitlePrefixStyle: Equatable, Sendable {
 }
 
 nonisolated enum SubtitlePrefixStylePresentation {
+    nonisolated static let defaultFontScale = 0.8
+
+    nonisolated static func defaultFontSize(captionFontSize: Int) -> Int {
+        SubtitleStyleSettings.fontSizeControl.clamped(
+            Int((Double(captionFontSize) * defaultFontScale).rounded())
+        )
+    }
+
     /// Resolves the span values for one speaker.
     ///
     /// An untouched style resolves to the body font and the speaker color, i.e.
@@ -228,9 +237,12 @@ nonisolated enum SubtitlePrefixStylePresentation {
             ?? SpeakerPresentation.slot(for: speakerID).colorHex
         return ResolvedSubtitlePrefixStyle(
             hasCustomFont: style.usesCustomFont,
+            appliesResolvedFont: true,
             hasCustomTextColor: style.usesCustomTextColor,
             fontFamily: style.usesCustomFont ? style.fontFamily : normalizedSettings.fontFamily,
-            fontSize: style.usesCustomFont ? style.fontSize : normalizedSettings.fontSize,
+            fontSize: style.usesCustomFont
+                ? style.fontSize
+                : defaultFontSize(captionFontSize: normalizedSettings.fontSize),
             isBold: style.usesCustomFont ? style.isBold : normalizedSettings.isBold,
             textColorHex: style.usesCustomTextColor ? style.textColorHex : speakerColorHex,
             borderWidth: style.borderWidth,

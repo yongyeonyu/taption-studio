@@ -821,6 +821,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         showsBoundaryArrows: Bool,
         allowsTimelineEditing: Bool,
         palette: EditorChromePalette,
+        zoomPercent: Int = 100,
         displayScale: CGFloat = 1
     ) -> [SegmentTimelineStaticFillPrimitive] {
         let _ = overlappingSubtitleIDs
@@ -840,8 +841,12 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         // in the surface cache key, so crossing the gate re-rasterizes.
         let aggregatedFillColor = UIColor(palette.lowZoomAggregatedSubtitleFill)
             .resolvedColor(with: traitCollection)
-        let plainInactiveFillColor = UIColor(palette.inactiveSegmentFill)
-            .resolvedColor(with: traitCollection)
+        let plainInactiveFillColor = SegmentTimelineLowZoomSubtitleShadingPolicy.uiColor(
+            fill: palette.inactiveSegmentFill,
+            stroke: palette.inactiveSegmentStroke,
+            zoomPercent: zoomPercent,
+            traitCollection: traitCollection
+        )
         let denseLineColor = UIColor(palette.inactiveSegmentStroke)
             .resolvedColor(with: traitCollection)
         let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"

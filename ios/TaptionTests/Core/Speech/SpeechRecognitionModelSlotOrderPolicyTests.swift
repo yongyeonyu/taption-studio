@@ -438,7 +438,6 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
             fullComparisonRequested: paired.usesFullSTT2Comparison,
             internalBuild: true,
             profile: eligibleIPad,
-            batteryState: "charging",
             memoryPressureStage: "normal"
         )
         #expect(armed.mode == .fullComparison)
@@ -454,7 +453,6 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
             fullComparisonRequested: singlePick.usesFullSTT2Comparison,
             internalBuild: true,
             profile: eligibleIPad,
-            batteryState: "charging",
             memoryPressureStage: "normal"
         )
         #expect(off.mode == .off)

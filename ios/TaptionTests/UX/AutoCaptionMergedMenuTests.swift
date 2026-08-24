@@ -139,20 +139,26 @@ struct AutoCaptionMergedMenuTests {
         #expect(!run.contains("Detector"))
     }
 
-    @Test func autoCaptionStartRequiresPowerAuthorizationAndClampsBatteryCutPrecision() throws {
+    @Test func recognitionStartsWithoutPowerPromptAndCutAnalysisOwnsThePowerGate() throws {
         let menu = try sourceFile(Self.menuPath)
         let panel = try sourceFile(Self.panelPath)
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         let cut = try sourceFile("Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift")
 
         #expect(menu.contains("requestAuthorizedCombinedRunStart()"))
-        #expect(menu.contains("configuredRunStages.contains(.autoCaption)"))
-        #expect(menu.contains("pendingCombinedPowerAuthorization = authorization"))
+        #expect(!menu.contains("pendingCombinedPowerAuthorization"))
+        #expect(menu.contains("onStartCombinedRun("))
         #expect(panel.contains("requestAuthorizedRecognitionStart()"))
-        #expect(panel.contains("guidance = .batteryAuthorization(authorization)"))
-        #expect(panel.contains("case .continueOnBattery(let authorization):"))
+        #expect(panel.contains("onStartRecognition(authorization)"))
+        #expect(!panel.contains("guidance = .batteryAuthorization(authorization)"))
         #expect(run.contains("precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep"))
         #expect(cut.contains("precisionStepOverride ?? requestedPrecisionStep"))
+        #expect(cut.contains("guard powerAuthorization.allowsCutAnalysis else"))
+        #expect(cut.contains("\"external_power_required\""))
+        #expect(
+            cut.range(of: "guard powerAuthorization.allowsCutAnalysis else")!.lowerBound
+                < cut.range(of: "cancelBackgroundCutBoundaryDetection(reason: \"clip_analysis_started\")")!.lowerBound
+        )
         #expect(!cut.contains("clipAnalysisPrecisionStep = precisionStep"))
     }
 

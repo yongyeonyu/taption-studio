@@ -22,30 +22,35 @@ public struct AutoCaptionPowerRunAuthorization: Equatable, Sendable {
     }
 
     public var requiresConfirmation: Bool {
-        route != .externalPower
+        false
     }
 
     public var didClampCutPrecision: Bool {
         effectiveCutPrecisionStep != requestedCutPrecisionStep
     }
+
+    public var allowsCutAnalysis: Bool {
+        route == .externalPower
+    }
+
+    public var cutAnalysisBlockReason: String? {
+        allowsCutAnalysis ? nil : "external_power_required"
+    }
 }
 
 public enum AutoCaptionPowerRunPolicy {
-    /// Battery and unknown routes may run recognition, but positive Cut Analysis
-    /// precision is a powered-only mode. This is a one-run override: the stored
-    /// preference remains untouched for the next externally powered run.
+    /// Recognition, including STT2, is independent of battery state. Cut
+    /// Analysis consumes `allowsCutAnalysis` at its own start boundary and is
+    /// admitted only on external power. The stored precision is never changed.
     public static func authorization(
         route: AutoCaptionPowerRoute,
         requestedCutPrecisionStep: Int
     ) -> AutoCaptionPowerRunAuthorization {
         let requested = min(max(requestedCutPrecisionStep, -10), 10)
-        let effective = route == .externalPower
-            ? requested
-            : min(requested, 0)
         return AutoCaptionPowerRunAuthorization(
             route: route,
             requestedCutPrecisionStep: requested,
-            effectiveCutPrecisionStep: effective
+            effectiveCutPrecisionStep: requested
         )
     }
 }

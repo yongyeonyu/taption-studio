@@ -3125,6 +3125,8 @@
 "autoCaptionPowerContinueButtonTitle" = "Continue on Battery";
 "Continue on Battery" = "Continue on Battery";
 "autoCaptionPowerCancelButtonTitle" = "Cancel";
+"cutAnalysisExternalPowerRequiredMessage" = "Connect this device to a charger before starting Cut Analysis.";
+"Connect this device to a charger before starting Cut Analysis." = "Connect this device to a charger before starting Cut Analysis.";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

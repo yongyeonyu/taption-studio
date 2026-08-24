@@ -70,7 +70,7 @@
   do not globally relax detection thresholds. Establish competing hypotheses
   from the device evidence, fix only the proven speech/cut owners, and add this
   exact fixture as focused frame-gold regressions before repeating both flows on
-  the same iPad. Deduplicate execution with `EN8V5Q2K7P` and `CA8M4Q2K7P` while
+  the same iPad. Deduplicate execution with `EN8V5Q2K7P` while
   retaining this fixture-specific acceptance evidence. `CF9R1M2Q7P` narrows
   the red-to-green failure: decoded source truth changes on frame `90`
   (`3.000000 s`), while the physical-iPad sealed-v1.1 run missed the primary
@@ -81,93 +81,6 @@
   `180`. Normalize only the proven recovery owner to the first changed source
   frame, add adjacent-frame `89/90/91` gold assertions, and require the iPad
   clip split plus persisted cut boundary to read back as frame `90`.
-
-# Physical iPad cut-analysis launch regression
-
-- [ ] `CA8M4Q2K7P`, `CL9F4M2Q7P` On the freshly installed physical-iPad candidate
-  `00.01.56 (157)` at `55e7a2d7f8c9`, reproduce Cut Analysis starting from the
-  current project. The reported symptom is that the full screen changes color
-  but analysis never starts or completes. Capture the exact tap sequence,
-  current app-container and console logs, job/progress state, resource and power
-  gates, model availability, media preflight, overlay ownership and cancellation
-  state. Distinguish a blocked precondition, invisible running job, stuck modal
-  overlay and runtime failure; fix only the proven owner, then run focused
-  simulator tests and repeat the same physical-device flow with visible progress
-  and generated cut results.
-
-  **`CL9F4M2Q7P` iCloud failure evidence and root cause**
-
-  1. Preserve the latest package
-     `TaptionLogs-20260824-023333.txt.gz` with SHA-256
-     `e3d309ece9e6f23ca9b64458b97237a90860c4502b86ac67c5e6b9872ff0b176`.
-     It is physical-iPad evidence from app `00.01.58 (159)`, commit
-     `ea2d79753a0274959bca85ebae07c4f60107f204-dirty` and sealed Cut Analysis
-     v1.1, not evidence from the current v1.2 runtime or current candidate.
-     Keep this source/build identity separate from the earlier candidate-157
-     symptom above and from any later install/readback.
-  2. In run `9C7CBF77-9B22-42F7-A69C-E058CF7EC9FB`, the 1,269.168-second,
-     76,074-frame, 59.94005994-fps source reached boundary publication. All 135
-     progressive boundary/split events succeeded (`114` hard, `18` structural,
-     `3` local-change; frames `329...74828`). The run then remained `running`
-     at progress `0.9`, emitted no completed/failed/cancelled terminal event,
-     and the app relaunched approximately 64 seconds later. Therefore this is
-     a post-result diagnostics failure, not a failure to start or detect cuts.
-  3. The old app commit unconditionally called
-     `transitionDiagnostics(prepared:)` after publishing the result. In v1.1,
-     that call always entered gradual-transition detection, whose photometric
-     path materialized every 32x18 `UInt8` detail grid as a nested `[Double]`
-     copy. For 76,074 frames the raw duplicate alone is 350,548,992 bytes
-     (334.31 MiB), before array overhead. The device resident size rose from
-     788,512,768 to 1,180,614,656 bytes at that phase, a 392,101,888-byte
-     (373.94-MiB) increase that closely matches this allocation. Treat that
-     whole-source conversion as the proven primary code cause.
-  4. MetricKit reported one crash after relaunch but zero hang, watchdog,
-     memory-limit-exit and abnormal-exit counts. The process termination is
-     consistent with a kill, but the exact OS kill policy is not proven; do not
-     label it jetsam or watchdog without an `.ips`/OS termination record.
-
-  **Fix and verification plan**
-
-  1. First rerun the identical 76,074-frame source on an installed/read-back
-     app that demonstrably embeds v1.2. Its bounded photometric workspace no
-     longer builds the whole-source `[Double]` duplicate, so this physical run
-     decides whether the primary failure is already fixed; do not rewrite the
-     detector merely from the old v1.1 log.
-  2. Retain the v1.2 bounded normalization and add package regressions at
-     76,074 and 120,000 frames that prohibit source-length-proportional
-     `Double` materialization, cover cancellation during the gradual phase and
-     enforce a bounded diagnostics workspace. On this physical source, require
-     the post-analysis diagnostics resident delta to remain at or below 64 MiB
-     above its pre-diagnostics baseline.
-  3. Complete, rather than duplicate, `CO9P4M2Q7X` Phase 1: add one narrow
-     analyzer-owned diagnostics mode that returns only the hard, structural,
-     local, persistent and flow evidence consumed by app recovery. Use it from
-     `ContentViewModel+ManualMediaAnalysis.swift` so the app does not perform an
-     unconditional gradual scan after results. Do not add a coordinator or
-     generic wrapper. When the selected analysis level genuinely needs gradual
-     detection, keep it in the main bounded analysis with cancellation and
-     real progress from `0.90` through completion.
-  4. Preserve all recovery decisions and exact boundary frames while comparing
-     v1.1/v1.2 across all 21 levels. Add focused assertions that the app's
-     recovery output is identical with gradual diagnostics omitted, progress is
-     monotonic beyond `0.9`, and every run emits exactly one completed,
-     cancelled or failed terminal event. Coalesce the observed 2,058 progress
-     log records without reducing visible progress; log volume is secondary and
-     is not the diagnosed crash cause.
-  5. Do not rewrite timeline splitting: all 135 progressive mutations reported
-     success. Instead inspect the saved project after interruption and define
-     whether a cancelled/crashed run commits or rolls back those mutations. If
-     exact rollback requires a timeline-owner change outside the eventual
-     allowlist, obtain owner approval before editing that owner.
-  6. Acceptance on the same iPad and source requires no relaunch/crash, a
-     terminal `completed` event and visible 100% completion, the protected 135
-     boundary frames and persisted splits reading back unchanged, bounded
-     diagnostics memory, and successful cancellation under the existing
-     focused cancellation gate. Record source/build, runtime seal,
-     install/readback, launch/logs and actual Cut Analysis touch behavior as
-     separate evidence. If the v1.2 same-media run passes every gate, close this
-     old-v1.1 failure without another detector rewrite and retain only the
-     independent v1.3 optimization work in `CO9P4M2Q7X`.
 
 # Canonical cut-analysis runtime package and version
 
@@ -243,10 +156,10 @@
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` Optimize and strengthen the canonical Cut Analysis library
   without modifying or rebuilding the sealed `TaptionCutAnalysisRuntime 1.2.0`
   artifact. This item owns a future source candidate, benchmark and adoption
-  program; it does not duplicate the physical launch investigation
-  `CA8M4Q2K7P`, the attached-fixture subtitle/cut proof `VC9M4Q2K7P`, the exact
-  red-to-green frame-90 correction `CF9R1M2Q7P`, or the remaining v1.2
-  distribution closeout in `CR9V4M2Q7W`. Treat all four as protected inputs and
+  program; it does not duplicate the attached-fixture subtitle/cut proof
+  `VC9M4Q2K7P`, the exact red-to-green frame-90 correction `CF9R1M2Q7P`, or the
+  remaining v1.2 distribution closeout in `CR9V4M2Q7W`. Treat those three and
+  the completed 76,074-frame v1.2 physical baseline as protected inputs and
   execute this item only after their current evidence has been reconciled.
 
   **Measured starting point and cause analysis**
@@ -519,7 +432,7 @@
      Inspect cancellation checks around decode, Vision, gradual loops, callbacks
      and app recovery; ordered awaited publication; progress units and terminal
      events; task expiration; cache/scratch ownership; integer size calculations
-     and the 120,000-frame cap. Include the `CL9F4M2Q7P` 76,074-frame failure so
+     and the 120,000-frame cap. Include the physical v1.1 76,074-frame failure so
      no diagnostics phase may allocate another whole-source representation.
   9. Review the app seam independently. Compare level-qualified versus all-level
      preparation, library results versus zero/partial-candidate recovery,
@@ -1322,6 +1235,52 @@
 
 # Auto Caption power physical gate
 
+- [ ] `BA8K4M2Q7W` Replace the current shared recognition/run power rule with
+  stage-specific policy. `STT2 Cross-validation` has no battery or charger
+  gate: do not show a battery prompt, disable its control, downgrade it or
+  reject execution from `UIDevice.batteryState`, battery level or external
+  power. Remove the current iPad `charging/full` requirement from both the menu
+  availability reason and `WhisperRecognitionSTT2ExecutionPolicy`; keep its
+  independent device-tier, memory and thermal safety gates. Battery state may
+  remain an observational diagnostic only when the run already records a
+  resource snapshot, and must not affect the STT2 decision or result.
+
+  `Cut Analysis`/cut-boundary analysis must instead perform the power preflight
+  before creating its scan task and may start only when the device reports
+  `.charging` or `.full` (the existing `externalPower` route). `.unplugged`,
+  `.unknown` and unknown future states are fail-closed: show localized guidance
+  to connect a charger, create no cut-analysis job, do not clear existing cut
+  boundaries or progress, and offer no Continue-on-Battery path. Apply the same
+  gate to standalone Cut Analysis, the Cut Analysis stage inside the combined
+  Auto Caption menu and automatic cut-boundary analysis invoked alongside
+  STT1/STT2. In a combined run, recognition stages remain allowed; record Cut
+  Analysis as not started with the explicit `external_power_required` reason
+  instead of cancelling or misreporting the recognition result. Device-test
+  automation may inject an explicit power snapshot, but production code must
+  read the live route at the start boundary and recheck before a deferred scan
+  begins.
+
+  The existing `AutoCaptionPowerRunPolicy` currently allows recognition on
+  battery after confirmation and merely clamps positive cut precision to zero,
+  while the STT2 policy independently requires external power. That is the
+  inverse of this contract. Split the decisions at their existing stage owners
+  rather than adding a second global coordinator: STT2 selection/execution owns
+  only STT2 resource eligibility, and `startVideoClipAnalysisDetection` owns
+  the cut-analysis external-power authorization consumed by all callers. Add
+  policy and UI tests for charging/full, unplugged, unknown, combined-stage
+  continuation, zero-job refusal, unchanged boundaries/settings and removal of
+  the STT2 power reason. Physically verify STT2 Cross-validation starts on
+  battery without a power prompt, while every Cut Analysis entry refuses on
+  battery/unknown and starts only after the charger is connected.
+
+  Source and automated verification are complete for this contract: STT2 no
+  longer consumes battery or charger state, every production Cut Analysis
+  entry rechecks live external power before task creation, refusal preserves
+  existing progress/boundaries, and combined recognition records
+  `external_power_required` without cancelling recognition. Policy, direct
+  owner, combined-run and UI regressions pass. Keep this item open only for the
+  named physical battery/charger interaction gate.
+
 - [ ] `VAD18MID50` and `VAD18DLMID` source work is complete: the completed STT1
   preview and final publication now use a verified DL boundary inside the two
   VAD lines first, otherwise their canonical integer-frame midpoint (`50:50`).
@@ -1336,16 +1295,12 @@
   approved install, verify the 8-second English `Welcome to Taption` fixture in
   Automatic with English first in iPad Languages, an explicit Korean override,
   stop/immediate restart, and a final cue that never exceeds the media end.
-- [ ] `AC18POWER0` Implementation and focused source/simulator tests are
-  complete. After an approved install, verify the localized prompt appears
-  before Auto Caption creates a job on battery and unknown power, Continue on
-  Battery starts a cancellable run, Cancel creates no job, and charging/full
-  starts without the battery prompt.
-- [ ] `AC18CUTZER` Implementation and policy tests are complete. On the same
-  physical run, verify configured `+1...+10` is shown and logged as effective
-  `0` on battery/unknown, `-10...0` is unchanged, external power retains the
-  configured value, and the stored preference plus existing cut boundaries are
-  unchanged after completion.
+- [ ] `AC18POWER0` and `AC18CUTZER` are superseded by `BA8K4M2Q7W` before their
+  pending physical gate: do not admit the earlier Continue-on-Battery or
+  precision-clamp behavior. Re-run their focused coverage against the new
+  no-battery-gate STT2 contract and external-power-only Cut Analysis contract,
+  while keeping stored precision and existing cut boundaries unchanged on a
+  refused start.
 
 # Remaining physical-device interaction gate
 
@@ -1361,6 +1316,14 @@
   container afterward and verify projected/canonical cut frames, transition
   input source/topology revision, subtitle timing commit, retained-presentation
   revision and drag-direction events separately from build/install evidence.
+  Candidate-162 physical input logs keep the performance portion open: of `25`
+  pinch budget summaries, `21` passed and `4` failed the `4.167 ms` target;
+  worst GPU transform and geometry-surface times were `16.914 ms` and
+  `9.338 ms`. One of `22` vector-surface summaries also failed at `9.329 ms`,
+  and `4` of `169` trackpad drag summaries exceeded `4.167 ms` at p95, with a
+  worst p95 of `7.651 ms`. Surface/frame synchronization still reported pass,
+  so classify this as intermittent physical presentation-budget failure rather
+  than desynchronization and do not close the 240 Hz gate.
 - [ ] `FS9X4M2Q7P` The attached physical-iPad fullscreen screenshot shows the
   circular `x` dismiss control outside and below the rounded seek-control bar.
   Move that existing dismiss button into the same bottom `HStack` as the play
@@ -1515,6 +1478,16 @@
 
 # Clean main and TestFlight delivery
 
+- [ ] `TF8Q4M2K7P` Freeze the approved source batch on direct `main`, cut
+  `00.01.62 (163)`, push the exact candidate commit, archive and export that
+  same SHA, upload it to TestFlight, and return the worktree to clean. The
+  owner explicitly authorized distribution despite the unavailable physical
+  devices and missing future Cut v1.3 corpus; these remain unproved gates and
+  must not be promoted from upload acceptance to physical PASS. Keep source,
+  archive/export, upload/processing, install/readback and direct interaction as
+  separate evidence. Remove this temporary item only after the Git and upload
+  actions complete or leave its exact blocker recorded on failure.
+
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain
@@ -1536,10 +1509,15 @@
   passed signature and entitlement readback and App Store Connect processed it
   as internal TestFlight `VALID` under delivery UUID
   `b898ecd2-5520-4bd9-a9be-e1bd615dae2b`. This closes only the build, exact-SHA
-  archive, upload and processing gates. Tester visibility, installation,
-  bundle readback, launch, direct touch, Cut Analysis, subtitle-only alpha
-  export and returned iCloud-log gates remain open for the owner's company
-  test; do not remove this queue item until those results are classified.
+  archive, upload and processing gates. The returned physical-iPad package
+  `TaptionLogs-20260824-155223.txt.gz` (SHA-256
+  `c3b00e229cb1d7fbed021ddd109e0417a8ea06ed2bd4fc783f3307697ca1089b`)
+  independently binds the running app to the same version, build and full SHA,
+  so candidate installation, launch and returned-log identity are complete.
+  This app-generated package is not a separate bundle readback and cannot prove
+  visible touch/UI behavior. Bundle readback, direct touch, subtitle-only alpha
+  export and the remaining physical gates stay open; do not remove this queue
+  item until those results are classified.
 
   The owner screenshot captured at `2026-08-24 09:15 KST` now adds direct
   physical-screen evidence for the open alpha lane: in the visible
@@ -1599,3 +1577,162 @@
   its non-alpha artifact. Record actual Files save completion separately from
   renderer completion, and deduplicate this proof with `SE8M3Q7K2R` and the
   alpha lane in `ENC7H3M9Q2` rather than running a third export matrix.
+
+# Prefix default style and low-zoom subtitle shading
+
+- [ ] `SP8K4M2Q7V` Make every speaker prefix align to the vertical center line
+  of its caption text. In `Subtitle Style > Speaker > Prefix > Icon Style`,
+  replace the generic caption sample with the selected speaker's actual current
+  prefix and render it through the same resolved prefix-style path used by the
+  main subtitle preview, player and video export.
+
+  The current model calls `.inherited` the default, so it inherits the full
+  caption font size even though the requested default is the same font at 80%
+  size. The SwiftUI preview currently injects the prefix into a generic sample
+  sentence, while the CoreText export builds a separate prefix span only when
+  it detects customization. A smaller inline prefix would therefore sit on the
+  caption baseline and the preview/player/export paths could disagree. Treat
+  the requested default as a real resolved prefix contract: speaker color,
+  caption font family and weight, font size `caption size × 0.8`, no border, no
+  shadow and no background. Center the smaller prefix vertically against the
+  caption line using one computed baseline offset in both SwiftUI/attributed
+  preview and CoreText export; do not reposition the complete caption block.
+  `Reset` must restore exactly this contract for the selected speaker. Preserve
+  explicitly customized saved prefix styles, and migrate legacy untouched
+  inherited values to the new default without converting them into fixed font
+  sizes that stop following later caption-font changes.
+
+  The Icon Style preview must show the selected speaker's stored prefix text;
+  when it is empty, show only the existing localized prefix placeholder as an
+  editor affordance, never persist that placeholder. Use the selected
+  speaker's resolved color and current caption font/size so changes and Reset
+  publish immediately. Validate all four speaker slots, multiline caption
+  alignment, preview/player/fullscreen, transparent subtitle export and
+  burned-video export at multiple output resolutions. Add model
+  normalization/migration/reset, 80%-scale, baseline-offset and preview/export
+  parity tests.
+
+  Source and automated verification are complete: inherited/reset prefix style
+  resolves to the caption face at 80% with speaker color and no effects, the
+  Icon Style preview consumes the selected speaker's actual prefix, and video
+  export applies the same resolved face with a centered CoreText baseline.
+  Keep this item open for physical preview/fullscreen and both export proofs.
+
+- [ ] `SP8K4M2Q7V` As timeline zoom approaches `0%`, progressively shade each
+  real subtitle segment with that segment's existing border color. Keep the
+  current segment identity, boundaries, selection, diamonds and hit targets;
+  this is paint-only visual LOD and must not change frame projection or input
+  behavior. The present low-zoom LOD switches between box, a border-colored
+  dense line and a filled-area primitive using width thresholds, while static
+  cache and live retained nodes resolve their fills separately. Extend the
+  existing `SegmentTimelineSubtitleVisualLODStyle` with one continuous shading
+  fraction derived from the canonical zoom/LOD input, and blend the normal fill
+  toward the segment's resolved stroke color monotonically as zoom decreases.
+  Apply the same fraction in the static cache, retained live surface and SwiftUI
+  fallback so pinch, release, playback and selection cannot flash or change
+  color. At normal zoom the fraction is zero; at the minimum `0%` endpoint the
+  border-color shading reaches its defined maximum while text and emphasized
+  selection chrome remain legible in every theme. Add monotonic endpoint,
+  static/live parity, cache-signature, pinch-transition and theme-contrast
+  tests, then verify the continuous transition on a physical 240 Hz timeline
+  without exceeding the existing synchronous input budget.
+
+  Source and automated verification are complete for the paint path: the
+  canonical zoom percentage drives a monotonic fill-to-resolved-border blend
+  from normal zoom to 0%, and static cache, retained nodes and SwiftUI fallback
+  share the policy. Cache/preparation identity and the canvas layer's equality
+  now include zoom, with focused endpoint and invalidation regressions passing.
+  Keep this item open for the physical 240 Hz visual/performance gate.
+
+# Auto Caption stage-handoff latency
+
+- [ ] `AP8K4M2Q7X` Reduce the visible and real handoff delay from Auto Caption
+  to Cut Analysis and from Cut Analysis to Speaker Recognition, with priority
+  on the long Cut Analysis finishing tail. Preserve the required order and do
+  not start Speaker Recognition against subtitles that have not received the
+  final validated cut alignment.
+
+  Current source exposes three distinct delay owners that must be measured
+  separately before changing behavior. The combined-run coordinator polls each
+  stage every `80 ms` and treats the stage as unfinished while either its
+  public progress/state or its underlying task remains non-nil. The Whisper
+  path keeps its task alive after the final subtitle packet while it prewarms
+  the timeline, refreshes the model checksum, releases runtime caches, builds
+  diagnostics, refreshes lint, promotes source subtitles and schedules
+  remainder recognition. The Cut Analysis path reserves its last 10% for
+  diagnostics/recovery, calls transition diagnostics after every sealed-runtime
+  analysis, may run a second precise recovery pass, then performs candidate
+  merge, duplicate-safe split reconciliation, subtitle alignment, Undo/save
+  and media finalization plus per-boundary logging on the main actor before it
+  clears `cutBoundaryDetectionTask`. The next stage cannot begin until all of
+  that tail completes, even when the canonical result needed by the next stage
+  is already available.
+
+  The physical-iPad candidate-162 package
+  `TaptionLogs-20260824-155223.txt.gz` now distinguishes the dominant delay.
+  On the 76,074-frame Audi source, sealed v1.2 plus recovery completed in
+  `3,559.934 s`. The bounded log still spent `175.354 s` moving from
+  `97.674%` to `100%`, including `81.194 s` from `99%` to `100%`. By contrast,
+  scan completion to Speaker Recognition start was `290 ms`, and the published
+  cut-stage terminal event to Speaker Recognition start was only `25 ms`;
+  diarization then completed in `8.925 s`. All four combined stages ended
+  `ok`. MetricKit for build 162 reports one CPU exception but zero crash, hang,
+  watchdog, memory-limit exit and abnormal exit. Therefore this run rules out
+  the coordinator handoff itself as the reported multi-minute delay and makes
+  the analyzer/recovery finishing tail the first optimization owner. Keep the
+  coordinator rewrite conditional on a separately measured Auto Caption
+  handoff regression.
+
+  Add timestamps to the existing run/stage logs for: last Auto Caption result
+  publish, required correction/alignment commit, recognition state terminal,
+  recognition task terminal, Cut Analysis request/start, analyzer result,
+  transition-diagnostics start/end, recovery start/end, last boundary publish,
+  final edit commit, cut task terminal, speaker request and speaker task start.
+  Report actual processing time separately from coordinator-only handoff time,
+  main-actor time and optional maintenance time. Reproduce on the same long Audi
+  source, device, build, charger, thermal state and Cut Analysis level before
+  choosing the slow owner; an `80 ms` polling ceiling alone must not be claimed
+  as the multi-second cause without those measurements.
+
+  In the existing combined-run owner, replace task-lifetime polling with an
+  explicit generation-qualified terminal result from each stage. Auto Caption
+  becomes handoff-ready immediately after the final canonical subtitle packet,
+  requested word corrections and required timing publication are committed;
+  checksum refresh, cache release, lint, source-domain promotion and other
+  non-blocking maintenance continue outside the next-stage dependency. Cut
+  Analysis becomes handoff-ready only after its validated final frames,
+  required recovery, candidate merge, split reconciliation, subtitle snap and
+  single Undo/document/save commit are synchronously visible. Move only
+  diagnostics serialization, per-boundary completion logging, cache cleanup and
+  media work proven not to affect those canonical results off the critical
+  handoff path. Cancellation, media revision changes and late callbacks must
+  invalidate the generation and may never advance a new run.
+
+  Optimize the Cut Analysis tail at its measured source. Do not run a full
+  transition-diagnostics pass merely for logging when the accepted result
+  already makes recovery unnecessary; request the minimum cached or
+  level-qualified diagnostics needed by the recovery decision. When recovery
+  is required, constrain it to unexplained transition peaks and reuse prepared
+  frames/features instead of reopening or rescanning the complete asset. Batch
+  final candidate merge and one edit transaction, and keep large diagnostic
+  field assembly and file logging off the main actor. Do not skip refinement,
+  weaken the exact-frame validator, drop zero-candidate recovery, start speaker
+  recognition early, or trade cut accuracy for a faster progress bar.
+
+  Reuse the completed Auto Caption audio artifact for Speaker Recognition only
+  when its source revision, sample format and full requested range match the
+  diarization extractor contract; otherwise keep the current extractor. A
+  bounded model/audio prewarm may overlap non-CPU-heavy cut finalization only
+  when memory and thermal budgets allow, but actual diarization starts after
+  the cut/subtitle commit. Publish the next stage label/progress in the same
+  main-actor turn as the preceding stage terminal result so the UI never sits
+  at a completed stage with no active successor.
+
+  Add deterministic stage-generation, cancellation, late-callback,
+  canonical-result-before-handoff, optional-maintenance non-blocking,
+  diagnostics/recovery routing, single-commit and shared-audio eligibility
+  tests. On device, require coordinator-only handoff p95 at or below `100 ms`
+  for both transitions, quantify the Cut Analysis post-analyzer tail before and
+  after, and accept the optimization only with identical detected frames,
+  split topology, subtitle timing/speaker input, saved project, diagnostics
+  classification and no higher peak RSS or thermal regression.

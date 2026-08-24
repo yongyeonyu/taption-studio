@@ -153,7 +153,7 @@ struct SubtitlePrefixStyleTests {
 
     // MARK: - Span resolution (what the overlay draws)
 
-    @Test func inheritedPrefixResolvesToBodyFontAndSpeakerColor() {
+    @Test func inheritedPrefixResolvesToEightyPercentBodyFontAndSpeakerColor() {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.fontFamily = "Courier New"
         settings.fontSize = 64
@@ -166,8 +166,9 @@ struct SubtitlePrefixStyleTests {
         )
 
         #expect(resolved.fontFamily == "Courier New")
-        #expect(resolved.fontSize == 64)
+        #expect(resolved.fontSize == 51)
         #expect(resolved.isBold == false)
+        #expect(resolved.appliesResolvedFont)
         #expect(resolved.textColorHex == settings.speakerColorHex(for: 1))
         #expect(resolved.isBackgroundEnabled == false)
         #expect(resolved.borderWidth == 0)
@@ -291,9 +292,7 @@ struct SubtitlePrefixStyleTests {
         #expect(cue.renderSignature.contains("Alice:"))
     }
 
-    /// An untouched prefix reports no customization, which is what keeps every
-    /// legacy exported frame byte-identical.
-    @Test func inheritedPrefixReportsNoCustomizationToTheRenderer() {
+    @Test func inheritedPrefixCarriesTheDefaultResolvedStyleToTheRenderer() {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.setSpeakerPrefix("Alice:", for: 0)
         let segment = SubtitleSegment(
@@ -309,7 +308,10 @@ struct SubtitlePrefixStyleTests {
 
         #expect(cue.text == "Alice: Line one")
         #expect(style?.hasCustomFont == false)
+        #expect(style?.appliesResolvedFont == true)
+        #expect(style?.fontSize == 34)
         #expect(style?.hasCustomTextColor == false)
+        #expect(style?.textColorHex == settings.speakerColorHex(for: 0))
         #expect(style?.isBackgroundEnabled == false)
     }
 
@@ -503,6 +505,9 @@ struct SubtitlePrefixStyleTests {
 
     @Test func prefixStyleEditorMirrorsTheSpanScopedStyleControls() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift")
+
+        #expect(source.contains("text: \" \""))
+        #expect(!source.contains("text: uiText(AppUIStrings.subtitleStylePreviewSpeaker1Sample)"))
 
         for control in [
             "subtitleStyleFontTitle",

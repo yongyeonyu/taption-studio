@@ -326,7 +326,8 @@ extension SubtitleSegmentTrackCanvasLayer: Equatable {
             lhs.boundaryDragAdjustedSegmentIDs == rhs.boundaryDragAdjustedSegmentIDs &&
             lhs.longPressSelectedSegmentIDs == rhs.longPressSelectedSegmentIDs &&
             lhs.showsBoundaryArrows == rhs.showsBoundaryArrows &&
-            lhs.allowsTimelineEditing == rhs.allowsTimelineEditing
+            lhs.allowsTimelineEditing == rhs.allowsTimelineEditing &&
+            lhs.zoomPercent == rhs.zoomPercent
     }
 }
 

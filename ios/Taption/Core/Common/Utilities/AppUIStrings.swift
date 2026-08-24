@@ -299,6 +299,8 @@ enum AppUIStrings {
     static let vadSectionDetail = "Finds where speech actually occurs in the audio, so subtitles and cut boundaries follow real speech instead of silence."
     static let cutAnalysisSectionTitle = "Video Cut Analysis (Clip Split)"
     static let cutAnalysisSectionDetail = "Independently of speech VAD, finds scene changes with 1-frame precision and splits clips."
+    static let cutAnalysisExternalPowerRequiredMessage =
+        "Connect this device to a charger before starting Cut Analysis."
     static let cutAnalysisPrecisionTitle = "Precision"
     static let cutAnalysisPrecisionDetail = "Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)"
     static let cutAnalysisAnalyzingTitle = "Analyzing…"

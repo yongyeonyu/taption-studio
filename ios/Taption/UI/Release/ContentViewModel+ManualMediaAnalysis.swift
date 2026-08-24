@@ -533,6 +533,11 @@ extension ContentViewModel {
             let precisionStep = ClipAnalysisSettingsStore.clampedPrecisionStep(
                 precisionStepOverride ?? requestedPrecisionStep
             )
+            let resolvedPowerRoute = powerRoute ?? AutoCaptionPowerDeviceSnapshot.currentRoute()
+            let powerAuthorization = AutoCaptionPowerRunPolicy.authorization(
+                route: resolvedPowerRoute,
+                requestedCutPrecisionStep: precisionStep
+            )
             let effectiveRoute = intent.usesSealedRuntime
                 ? "sealed_runtime"
                 : "legacy_precise_detector"
@@ -558,10 +563,31 @@ extension ContentViewModel {
                     "restart_active_scan": .bool(restartActiveScan),
                     "requested_precision_step": .int(requestedPrecisionStep),
                     "effective_precision_step": .int(precisionStep),
-                    "power_route": .string(powerRoute?.rawValue ?? "not_applicable"),
+                    "power_route": .string(resolvedPowerRoute.rawValue),
                     "lifecycle": .string("requested")
                 ]
             )
+            guard powerAuthorization.allowsCutAnalysis else {
+                statusMessage = AppUIStrings.cutAnalysisExternalPowerRequiredMessage
+                logAutomation(
+                    "clip_analysis_scan_refused",
+                    fields: [
+                        "source": .string(detectionSource),
+                        "run_id": .string(analysisRunID.uuidString),
+                        "requested_route": .string(requestedRoute),
+                        "effective_route": .string(effectiveRoute),
+                        "source_revision": .string(sourceRevision),
+                        "power_route": .string(resolvedPowerRoute.rawValue),
+                        "reason": .string(
+                            powerAuthorization.cutAnalysisBlockReason
+                                ?? "external_power_required"
+                        ),
+                        "status": .string("not_started"),
+                        "lifecycle": .string("refused")
+                    ]
+                )
+                return false
+            }
             if hadActiveScan && !restartActiveScan {
                 logAutomation(
                     "clip_analysis_scan_reused",
@@ -634,7 +660,7 @@ extension ContentViewModel {
                     "precision_step": .int(precisionStep),
                     "requested_precision_step": .int(requestedPrecisionStep),
                     "effective_precision_step": .int(precisionStep),
-                    "power_route": .string(powerRoute?.rawValue ?? "not_applicable"),
+                    "power_route": .string(resolvedPowerRoute.rawValue),
                     "run_intent": .string(intent.rawValue),
                     "analysis_engine": .string(
                         intent.usesSealedRuntime

@@ -243,7 +243,7 @@ extension ContentViewModel {
                 intent: .automaticConcurrent,
                 restartActiveScan: true,
                 precisionStepOverride: authorization.effectiveCutPrecisionStep,
-                powerRoute: authorization.route
+                powerRoute: nil
             )
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
@@ -269,7 +269,7 @@ extension ContentViewModel {
                 "cut_analysis_requested": .bool(cutAnalysisRequested),
                 "cut_analysis_active": .bool(concurrentCutAnalysisActive),
                 "lifecycle": .string(cutAnalysisLifecycle),
-                "power_route": .string(authorization.route.rawValue),
+                "power_route": .string("live_rechecked_at_cut_start"),
                 "requested_cut_precision_step": .int(authorization.requestedCutPrecisionStep),
                 "effective_cut_precision_step": .int(authorization.effectiveCutPrecisionStep)
             ]
@@ -1710,7 +1710,6 @@ extension ContentViewModel {
             fullComparisonRequested: whisperRecognitionMenuState.usesFullSTT2Comparison,
             internalBuild: showsWhisperSTT2CandidateControls,
             profile: profile,
-            batteryState: battery.state,
             memoryPressureStage: memoryPressure
         )
         var fields: [String: AutomationLogValue] = [

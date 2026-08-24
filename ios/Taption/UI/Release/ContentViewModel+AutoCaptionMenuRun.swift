@@ -19,6 +19,7 @@ nonisolated enum AutoCaptionMenuRunStage: String, CaseIterable, Codable, Hashabl
 
 nonisolated enum AutoCaptionMenuRunFailureReason: String, Codable, Sendable {
     case unavailable
+    case externalPowerRequired = "external_power_required"
     case failed
     case cancelled
 }
@@ -95,6 +96,7 @@ extension ContentViewModel {
             return
         }
         let resolvedPowerAuthorization = stages.contains(.autoCaption)
+            || stages.contains(.cutAnalysis)
             ? (powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
                 route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
                 requestedCutPrecisionStep: clipAnalysisPrecisionStep
@@ -277,8 +279,18 @@ extension ContentViewModel {
                 intent: .combinedExplicitStage,
                 restartActiveScan: true,
                 precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep,
-                powerRoute: powerAuthorization?.route
+                powerRoute: nil
             ) else {
+                let authorization = AutoCaptionPowerRunPolicy.authorization(
+                    route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
+                    requestedCutPrecisionStep: clipAnalysisPrecisionStep
+                )
+                if !authorization.allowsCutAnalysis {
+                    return .failed(
+                        .externalPowerRequired,
+                        AppUIStrings.cutAnalysisExternalPowerRequiredMessage
+                    )
+                }
                 return .failed(.unavailable, statusMessage)
             }
             while clipAnalysisProgress != nil || cutBoundaryDetectionTask != nil {

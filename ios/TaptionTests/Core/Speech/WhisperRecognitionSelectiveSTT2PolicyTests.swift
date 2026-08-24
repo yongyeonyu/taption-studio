@@ -65,7 +65,6 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             fullComparisonRequested: false,
             internalBuild: false,
             profile: phone,
-            batteryState: "charging",
             memoryPressureStage: "normal"
         )
         let internalDecision = WhisperRecognitionSTT2ExecutionPolicy.decision(
@@ -73,7 +72,6 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             fullComparisonRequested: true,
             internalBuild: true,
             profile: phone,
-            batteryState: "charging",
             memoryPressureStage: "normal"
         )
 
@@ -83,7 +81,7 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(internalDecision.reason == "iphone_full_comparison_disabled_selective_only")
     }
 
-    @Test func fullComparisonRequiresHighTierChargingNominalIPad() {
+    @Test func fullComparisonRequiresHighTierNominalIPadButNotExternalPower() {
         let eligible = profile(idiom: .pad, memory: 12_000_000_000, thermal: .nominal)
         let warm = profile(idiom: .pad, memory: 12_000_000_000, thermal: .fair)
 
@@ -92,15 +90,13 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             fullComparisonRequested: true,
             internalBuild: true,
             profile: eligible,
-            batteryState: "charging",
             memoryPressureStage: "normal"
         )
-        let unplugged = WhisperRecognitionSTT2ExecutionPolicy.decision(
+        let sameDecisionOnBattery = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: true,
             fullComparisonRequested: true,
             internalBuild: true,
             profile: eligible,
-            batteryState: "unplugged",
             memoryPressureStage: "normal"
         )
         let thermal = WhisperRecognitionSTT2ExecutionPolicy.decision(
@@ -108,12 +104,11 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             fullComparisonRequested: false,
             internalBuild: true,
             profile: warm,
-            batteryState: "full",
             memoryPressureStage: "normal"
         )
 
         #expect(allowed.mode == .fullComparison)
-        #expect(unplugged.reason == "ipad_external_power_gate")
+        #expect(sameDecisionOnBattery == allowed)
         #expect(thermal.reason == "ipad_nominal_thermal_gate")
     }
 

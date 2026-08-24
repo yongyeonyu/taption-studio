@@ -1460,6 +1460,19 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "cutAnalysisExternalPowerRequiredMessage",
+      "source": "Connect this device to a charger before starting Cut Analysis.",
+      "eng": "Connect this device to a charger before starting Cut Analysis.",
+      "kor": "컷 분석을 시작하기 전에 기기를 충전기에 연결해 주세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

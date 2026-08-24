@@ -1008,11 +1008,7 @@ struct STTRecognitionPopupView: View {
             route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
             requestedCutPrecisionStep: cutAnalysisPrecisionStep
         )
-        if authorization.requiresConfirmation {
-            guidance = .batteryAuthorization(authorization)
-        } else {
-            onStartRecognition(authorization)
-        }
+        onStartRecognition(authorization)
     }
 
     /// Owner 2026-08-04 item 4: the one-shot "align now" command became a
@@ -1119,14 +1115,7 @@ struct STTRecognitionPopupView: View {
         if profile.thermalState != .nominal {
             return AppUIStrings.sttSTT2CrossValidationThermalReason
         }
-        switch UIDevice.current.batteryState {
-        case .charging, .full:
-            return nil
-        case .unknown, .unplugged:
-            return AppUIStrings.sttSTT2CrossValidationPowerReason
-        @unknown default:
-            return AppUIStrings.sttSTT2CrossValidationPowerReason
-        }
+        return nil
     }
 
     private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {

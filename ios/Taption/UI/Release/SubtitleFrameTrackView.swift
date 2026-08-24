@@ -2201,12 +2201,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gapFillColor: UIColor(
                     editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56)
                 ).resolvedColor(with: traitCollection),
-                subtitleFillColor: UIColor(
-                    editorInterfaceSettings.palette.inactiveSegmentFill
-                ).resolvedColor(with: traitCollection),
-                selectedFillColor: UIColor(
-                    editorInterfaceSettings.palette.selectedSubtitleSegmentFill
-                ).resolvedColor(with: traitCollection),
+                subtitleFillColor: SegmentTimelineLowZoomSubtitleShadingPolicy.uiColor(
+                    fill: editorInterfaceSettings.palette.inactiveSegmentFill,
+                    stroke: editorInterfaceSettings.palette.inactiveSegmentStroke,
+                    zoomPercent: zoomPercent,
+                    traitCollection: traitCollection
+                ),
+                selectedFillColor: SegmentTimelineLowZoomSubtitleShadingPolicy.uiColor(
+                    fill: editorInterfaceSettings.palette.selectedSubtitleSegmentFill,
+                    stroke: editorInterfaceSettings.palette.selectedSubtitleSegmentStroke,
+                    zoomPercent: zoomPercent,
+                    traitCollection: traitCollection
+                ),
                 selectedGapFillColor: UIColor(
                     editorInterfaceSettings.palette.selectedGapFill
                 ).resolvedColor(with: traitCollection),
@@ -2843,7 +2849,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: staticLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                    zoomPercent: zoomPercent
                 )
             ) {
                 let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
@@ -2900,6 +2907,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     showsBoundaryArrows: showsSegmentBoundaryArrows,
                     allowsTimelineEditing: allowsTimelineEditing,
                     palette: editorInterfaceSettings.palette,
+                    zoomPercent: zoomPercent,
                     displayScale: displayScale
                 )
                 return SubtitleFrameTrackStaticRenderPreparationPayload(
@@ -3723,6 +3731,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                         showsBoundaryArrows: showsSegmentBoundaryArrows,
                         allowsTimelineEditing: allowsTimelineEditing,
+                        zoomPercent: zoomPercent,
                         layerWidth: viewportLayerWidth,
                         layerHeight: size.height,
                         layerOriginX: viewportLayerOriginX

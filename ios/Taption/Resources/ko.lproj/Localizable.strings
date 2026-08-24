@@ -2872,6 +2872,8 @@
 "autoCaptionPowerContinueButtonTitle" = "배터리로 계속";
 "Continue on Battery" = "배터리로 계속";
 "autoCaptionPowerCancelButtonTitle" = "취소";
+"cutAnalysisExternalPowerRequiredMessage" = "컷 분석을 시작하기 전에 기기를 충전기에 연결해 주세요.";
+"Connect this device to a charger before starting Cut Analysis." = "컷 분석을 시작하기 전에 기기를 충전기에 연결해 주세요.";
 
 /* Screen: voice */
 "voiceInputLiveVADCancelledMessage" = "음성 캡처를 취소했습니다.";

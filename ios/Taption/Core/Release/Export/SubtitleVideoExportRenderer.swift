@@ -658,6 +658,7 @@ enum SubtitleVideoExportRenderer {
     private struct PrefixSpanPlan {
         let range: NSRange
         nonisolated(unsafe) let font: CTFont?
+        let baselineOffset: CGFloat
         let textColor: CGColor?
         let boxColor: CGColor?
         let boxPaddingX: CGFloat
@@ -1492,9 +1493,7 @@ enum SubtitleVideoExportRenderer {
 
     /// Resolves the styled prefix span for one rendered line.
     ///
-    /// Returns `nil` — and therefore changes nothing — whenever the line has no
-    /// prefix or its style is still inherited, so every legacy cue renders
-    /// exactly as it did before per-speaker prefix styling existed.
+    /// Returns `nil` only when the line has no prefix or resolved prefix style.
     private nonisolated static func prefixSpanPlan(
         for line: SubtitleVideoExportRenderedLine,
         style: RenderStyle
@@ -1510,13 +1509,8 @@ enum SubtitleVideoExportRenderer {
         guard prefixLength > 0, (line.text as NSString).length >= prefixLength else {
             return nil
         }
-        let carriesCustomization = prefixStyle.hasCustomFont
-            || prefixStyle.hasCustomTextColor
-            || prefixStyle.isBackgroundEnabled
-        guard carriesCustomization else { return nil }
-
         let font: CTFont?
-        if prefixStyle.hasCustomFont {
+        if prefixStyle.appliesResolvedFont {
             let size = SubtitleOverlayPresentationMetrics.fontSize(
                 baseFontSize: prefixStyle.fontSize,
                 containerWidth: style.metricsContainerWidth,
@@ -1530,6 +1524,16 @@ enum SubtitleVideoExportRenderer {
             )
         } else {
             font = nil
+        }
+        let baselineOffset: CGFloat
+        if let font {
+            let bodyCenter = (CTFontGetAscent(style.font) - CTFontGetDescent(style.font)) / 2
+            let prefixCenter = (CTFontGetAscent(font) - CTFontGetDescent(font)) / 2
+            baselineOffset = SubtitleOverlayPresentationMetrics.roundedPixel(
+                bodyCenter - prefixCenter
+            )
+        } else {
+            baselineOffset = 0
         }
 
         let boxColor = prefixStyle.isBackgroundEnabled
@@ -1547,9 +1551,8 @@ enum SubtitleVideoExportRenderer {
         return PrefixSpanPlan(
             range: NSRange(location: 0, length: prefixLength),
             font: font,
-            textColor: prefixStyle.hasCustomTextColor
-                ? color(from: prefixStyle.textColorHex, alpha: 1)
-                : nil,
+            baselineOffset: baselineOffset,
+            textColor: color(from: prefixStyle.textColorHex, alpha: 1),
             boxColor: boxColor,
             boxPaddingX: boxColor == nil
                 ? 0
@@ -1591,6 +1594,13 @@ enum SubtitleVideoExportRenderer {
                 range: prefixSpan.range
             )
         }
+        if prefixSpan.baselineOffset != 0 {
+            string.addAttribute(
+                NSAttributedString.Key(kCTBaselineOffsetAttributeName as String),
+                value: prefixSpan.baselineOffset,
+                range: prefixSpan.range
+            )
+        }
         if appliesTextColor, let textColor = prefixSpan.textColor {
             string.addAttribute(
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String),
@@ -1629,6 +1639,7 @@ enum SubtitleVideoExportRenderer {
                 prefixSpan: PrefixSpanPlan(
                     range: NSRange(location: 0, length: (prefixText as NSString).length),
                     font: prefixSpan.font,
+                    baselineOffset: prefixSpan.baselineOffset,
                     textColor: prefixSpan.textColor,
                     boxColor: nil,
                     boxPaddingX: 0,

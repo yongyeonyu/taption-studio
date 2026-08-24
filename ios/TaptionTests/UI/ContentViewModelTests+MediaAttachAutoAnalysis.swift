@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import TaptionSpeechPolicy
 import Testing
 @testable import Taption
 
@@ -205,7 +206,10 @@ struct MediaAttachAutoAnalysisTests {
             sourceName: "explicit_clip_analysis.mp4"
         )
 
-        model.startVideoClipAnalysisDetection(intent: .standaloneManual)
+        model.startVideoClipAnalysisDetection(
+            intent: .standaloneManual,
+            powerRoute: .externalPower
+        )
 
         // The explicit 클립 분석 run is not severed: it engages synchronously.
         #expect(model.cutBoundaryDetectionLastStatus == "clip_analysis_started")
@@ -213,6 +217,30 @@ struct MediaAttachAutoAnalysisTests {
 
         model.cancelBackgroundCutBoundaryDetection(reason: "test_cleanup")
         model.cancelWaveformLoad(resetState: true)
+    }
+
+    @Test func cutAnalysisPowerRefusalStartsNoJobAndPreservesExistingState() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [12, 42], totalFrames: 60)
+        model.clipAnalysisProgress = 0.5
+
+        let started = model.startVideoClipAnalysisDetection(
+            intent: .standaloneManual,
+            powerRoute: .unknown
+        )
+
+        #expect(!started)
+        #expect(model.cutBoundaryDetectionTask == nil)
+        #expect(model.clipAnalysisProgress == 0.5)
+        #expect(model.timelineCutBoundaryCandidates.exactFrames == [12, 42])
+        #expect(model.statusMessage == AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
+        let refusal = recorder.events.last { $0.0 == "clip_analysis_scan_refused" }
+        #expect(refusal?.1["reason"] == .string("external_power_required"))
+        #expect(refusal?.1["status"] == .string("not_started"))
     }
 
     @Test func backgroundCutPrescanMissingAssetFailsClosedAndLogsSkip() {

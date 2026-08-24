@@ -5,6 +5,29 @@ import UIKit
 @testable import Taption
 
 struct SegmentTimelineChromeStyleResolverTests {
+    @Test func lowZoomSubtitleShadingProgressesFromFillToStroke() {
+        let palette = EditorInterfaceSettings().palette
+
+        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 100) == 0)
+        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 50) == 0)
+        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 25) == 0.5)
+        #expect(SegmentTimelineLowZoomSubtitleShadingPolicy.fraction(zoomPercent: 0) == 1)
+        #expect(
+            rgba(SegmentTimelineLowZoomSubtitleShadingPolicy.color(
+                fill: palette.inactiveSegmentFill,
+                stroke: palette.inactiveSegmentStroke,
+                zoomPercent: 50
+            )) == rgba(palette.inactiveSegmentFill)
+        )
+        #expect(
+            rgba(SegmentTimelineLowZoomSubtitleShadingPolicy.color(
+                fill: palette.inactiveSegmentFill,
+                stroke: palette.inactiveSegmentStroke,
+                zoomPercent: 0
+            )) == rgba(palette.inactiveSegmentStroke)
+        )
+    }
+
     @Test func selectedSegmentUsesHighContrastSelectedFill() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let palette = EditorInterfaceSettings().palette

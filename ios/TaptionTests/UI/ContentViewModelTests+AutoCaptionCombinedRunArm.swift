@@ -26,7 +26,7 @@ struct AutoCaptionCombinedRunLifecycleTests {
         let start = recorder.events.first { $0.0 == "auto_caption_menu_combined_run_started" }
         #expect(start?.1["power_route"] == .string("battery"))
         #expect(start?.1["requested_cut_precision_step"] == .int(7))
-        #expect(start?.1["effective_cut_precision_step"] == .int(0))
+        #expect(start?.1["effective_cut_precision_step"] == .int(7))
         model.stopCombinedAutoCaptionMenuRun(reason: "unit_test")
     }
 
@@ -63,6 +63,10 @@ struct AutoCaptionCombinedRunLifecycleTests {
         #expect(
             model.autoCaptionMenuRunState.failures.map(\.stage)
                 == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
+        )
+        #expect(
+            model.autoCaptionMenuRunState.failures.first { $0.stage == .cutAnalysis }?.reason
+                == .externalPowerRequired
         )
         let failedStages = recorder.events
             .filter { $0.0 == "auto_caption_menu_stage_failed" }

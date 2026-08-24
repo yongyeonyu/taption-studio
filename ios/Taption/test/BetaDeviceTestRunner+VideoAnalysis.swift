@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechPolicy
 
 #if DEBUG
 import CoreGraphics
@@ -189,7 +190,7 @@ extension ContentViewModel {
 
         updateClipAnalysisPrecisionStep(10)
         let highPrecisionApplied = clipAnalysisPrecisionStep == 10
-        startVideoClipAnalysisDetection(intent: .deviceValidation)
+        startVideoClipAnalysisDetection(intent: .deviceValidation, powerRoute: .externalPower)
         try? await Task.sleep(nanoseconds: 120_000_000)
         let progressWasVisible = clipAnalysisProgress != nil
         await captureBetaDeviceTestVisualSnapshot(
@@ -205,7 +206,7 @@ extension ContentViewModel {
         let highPrecisionClipCount = betaDeviceTestVideoClipCount
         let highPrecisionFrames = timelineCutBoundaryCandidates.exactFrames
 
-        startVideoClipAnalysisDetection(intent: .deviceValidation)
+        startVideoClipAnalysisDetection(intent: .deviceValidation, powerRoute: .externalPower)
         let rerunCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
             timeout: 180
@@ -224,7 +225,7 @@ extension ContentViewModel {
 
         updateClipAnalysisPrecisionStep(-10)
         let lowPrecisionApplied = clipAnalysisPrecisionStep == -10
-        startVideoClipAnalysisDetection(intent: .deviceValidation)
+        startVideoClipAnalysisDetection(intent: .deviceValidation, powerRoute: .externalPower)
         let lowPrecisionCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
             timeout: 180

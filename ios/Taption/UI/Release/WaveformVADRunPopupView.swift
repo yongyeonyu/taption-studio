@@ -94,7 +94,6 @@ struct WaveformVADRunPopupView: View {
     @State private var speakerEngineDownloadTask: Task<Void, Never>?
     @State private var speakerEngineDownloadProgress: Double?
     @State private var speakerEngineErrorText: String?
-    @State private var pendingCombinedPowerAuthorization: AutoCaptionPowerRunAuthorization?
 
     init(
         settings: EditorInterfaceSettings,
@@ -293,28 +292,6 @@ struct WaveformVADRunPopupView: View {
         .onAppear {
             UIDevice.current.isBatteryMonitoringEnabled = true
         }
-        .alert(
-            uiText(AppUIStrings.autoCaptionPowerPromptTitle),
-            isPresented: Binding(
-                get: { pendingCombinedPowerAuthorization != nil },
-                set: { if !$0 { pendingCombinedPowerAuthorization = nil } }
-            ),
-            presenting: pendingCombinedPowerAuthorization
-        ) { authorization in
-            Button(uiText(AppUIStrings.autoCaptionPowerContinueButtonTitle)) {
-                onStartCombinedRun(
-                    appliedSettings,
-                    hasExistingClipSplits && draftStartFresh,
-                    authorization
-                )
-                pendingCombinedPowerAuthorization = nil
-            }
-            Button(uiText(AppUIStrings.autoCaptionPowerCancelButtonTitle), role: .cancel) {
-                pendingCombinedPowerAuthorization = nil
-            }
-        } message: { authorization in
-            Text(powerPromptMessage(for: authorization))
-        }
         .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestVideoAnalysisTabRequested)) { notification in
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "video_analysis",
                   let rawTab = notification.userInfo?["tab"] as? String,
@@ -472,30 +449,11 @@ struct WaveformVADRunPopupView: View {
             route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
             requestedCutPrecisionStep: precisionStep
         )
-        if authorization.requiresConfirmation {
-            pendingCombinedPowerAuthorization = authorization
-        } else {
-            onStartCombinedRun(
-                appliedSettings,
-                hasExistingClipSplits && draftStartFresh,
-                authorization
-            )
-        }
-    }
-
-    private func powerPromptMessage(
-        for authorization: AutoCaptionPowerRunAuthorization
-    ) -> String {
-        if authorization.didClampCutPrecision {
-            return appUILocalization.text(
-                AppUIStrings.autoCaptionPowerBatteryClampMessageTemplate,
-                replacements: [
-                    "{value1}": "+\(authorization.requestedCutPrecisionStep)",
-                    "{value2}": "\(authorization.effectiveCutPrecisionStep)"
-                ]
-            )
-        }
-        return uiText(AppUIStrings.autoCaptionPowerBatteryMessage)
+        onStartCombinedRun(
+            appliedSettings,
+            hasExistingClipSplits && draftStartFresh,
+            authorization
+        )
     }
 
     private var configuredRunStages: [AutoCaptionMenuRunStage] {
@@ -694,6 +652,8 @@ struct WaveformVADRunPopupView: View {
         switch reason {
         case .unavailable:
             return uiText(AppUIStrings.autoCaptionRunUnavailableReason)
+        case .externalPowerRequired:
+            return uiText(AppUIStrings.cutAnalysisExternalPowerRequiredMessage)
         case .failed:
             return uiText(AppUIStrings.autoCaptionRunFailedReason)
         case .cancelled:

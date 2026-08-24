@@ -65,7 +65,7 @@ extension ContentViewModel {
                 intent: .automaticConcurrent,
                 restartActiveScan: true,
                 precisionStepOverride: powerAuthorization.effectiveCutPrecisionStep,
-                powerRoute: powerAuthorization.route
+                powerRoute: nil
             )
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
@@ -91,7 +91,7 @@ extension ContentViewModel {
                 "cut_analysis_requested": .bool(cutAnalysisRequested),
                 "cut_analysis_active": .bool(concurrentCutAnalysisActive),
                 "lifecycle": .string(cutAnalysisLifecycle),
-                "power_route": .string(powerAuthorization.route.rawValue),
+                "power_route": .string("live_rechecked_at_cut_start"),
                 "requested_cut_precision_step": .int(powerAuthorization.requestedCutPrecisionStep),
                 "effective_cut_precision_step": .int(powerAuthorization.effectiveCutPrecisionStep)
             ]
