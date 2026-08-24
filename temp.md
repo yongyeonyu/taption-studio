@@ -1478,16 +1478,6 @@
 
 # Clean main and TestFlight delivery
 
-- [ ] `TF8Q4M2K7P` Freeze the approved source batch on direct `main`, cut
-  `00.01.62 (163)`, push the exact candidate commit, archive and export that
-  same SHA, upload it to TestFlight, and return the worktree to clean. The
-  owner explicitly authorized distribution despite the unavailable physical
-  devices and missing future Cut v1.3 corpus; these remain unproved gates and
-  must not be promoted from upload acceptance to physical PASS. Keep source,
-  archive/export, upload/processing, install/readback and direct interaction as
-  separate evidence. Remove this temporary item only after the Git and upload
-  actions complete or leave its exact blocker recorded on failure.
-
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain

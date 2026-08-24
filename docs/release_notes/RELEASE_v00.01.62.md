@@ -23,14 +23,17 @@
 ## Evidence status
 
 - Source implementation commit `d0eda1616` is frozen beneath this version cut.
+- The exact distribution candidate is
+  `69c9e48ce4b02a7c7a8b5e49df1ff314e571aa62`; archive provenance records that
+  full SHA and `main@69c9e48ce4b0`.
 - Focused app tests pass `153 / 153 / 0 / 0`; direct power-policy tests pass
   `10 / 10 / 0 / 0`; TaptionSpeechPolicy passes `10 / 10 / 0 / 0`; and
   TaptionCutAnalysisKit passes `115 / 115 / 0 / 0`.
 - The fresh serialized broad regression executed `6,878` tests: `6,853` passed,
   `23` failed and `2` skipped. No new failure identifier was added against the
   previous candidate baseline; two prior failures no longer reproduce.
-- Version consistency, localization generation, documentation validation and
-  diff checks must pass before archive creation.
+- Version consistency, the release checkpoint (`1 / 1 / 0 / 0`), localization
+  generation, documentation validation and diff checks pass.
 - Both registered iOS devices are unavailable. Install/readback, launch,
   battery/charger interaction, prefix rendering/export and physical 240 Hz
   low-zoom behavior remain unproved.
@@ -38,3 +41,11 @@
   adopted. This candidate continues to ship immutable runtime `1.2.0`.
 - The owner explicitly authorized direct `main` push and TestFlight upload on
   `2026-08-24`. Upload or processing acceptance is not physical-device PASS.
+- The matching `49,071,020`-byte IPA has SHA-256
+  `c388e5a8196096767bddd5325f8d3fc82c4609fe007e91c3a2d8a7d3f62fb961`.
+  Its distribution signature is valid, `get-task-allow` is false,
+  `beta-reports-active` is true and the iCloud environment is Production.
+- App Store Connect accepted and processed build `163` as `VALID` for the
+  internal TestFlight audience. Delivery UUID:
+  `292801e8-ebbb-4288-b561-b1cea2de53c9`. Tester visibility, installation and
+  physical behavior remain separate, unproved gates.
