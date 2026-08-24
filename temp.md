@@ -1570,6 +1570,209 @@
 
 # Prefix default style and low-zoom subtitle shading
 
+# Project-open subtitle size flash
+
+- [ ] `SF8K4M2Q7P` When a saved video/subtitle project opens, never present the
+  oversized provisional subtitle shown in attached `사진 1.jpg`; the first
+  visible subtitle frame must already use the project's configured style and
+  must remain geometrically identical when the video and raster surface settle
+  into the state shown in `사진 2.jpg`. The screenshots establish a real
+  transition: while the player is still absent and the panel displays `Video
+  loaded.`, the active subtitle is mounted at a much larger font/background;
+  after the video frame appears, the same cue is rendered at its saved size.
+
+  Current source mounts `VideoPlayerLocalizedSubtitleOverlay` even while
+  `player == nil`, and `RasterizedVideoSubtitleOverlayView` deliberately falls
+  back to `VideoPlayerStyledSubtitleFallbackView` until its asynchronous Core
+  Graphics raster exists. Project open also publishes source size, committed
+  canvas geometry, active-scene fullscreen reference width and project-owned
+  subtitle style through separate state owners. Existing parity tests exercise
+  only already-stable geometry; they do not cover the observed open sequence.
+  Competing hypotheses are therefore: the styled fallback and canonical raster
+  differ for this exact 4K/project style, or the fallback is rendered once with
+  provisional geometry/style before the saved values are committed. Instrument
+  the first overlay generations with source identity, style signature/font
+  size, source size, committed video rect, fullscreen reference width,
+  fallback/raster route and publication time to distinguish them before
+  changing behavior.
+
+  Fix the proven owner without delaying or altering saved style application.
+  Build one generation-qualified committed overlay input from the saved project
+  style and final presentation geometry, rasterize that exact input, and
+  publish it atomically for the new media source. Never display the generic
+  styled fallback with provisional default values. While a replacement raster
+  is pending, retain the previous raster only for the same source/style
+  identity; on a different project show no subtitle rather than a wrong-sized
+  one, and reject late results from the superseded generation. Do not move
+  project style ownership into the player or make raster work synchronous on
+  the main input path.
+
+  Add deterministic project-open tests covering `player nil -> ready`, source
+  size `zero -> 3840x2160`, fullscreen reference `nil -> measured`, default
+  style versus saved project style, fast/slow FCPXML paths, immediate second
+  project open and cancelled/late raster completion. Assert the first visible
+  subtitle uses the final style signature and its text/background bounds match
+  the settled raster within the existing parity tolerance. Physically repeat
+  the exact Audi `3840x2160 / 59.94fps` project with a screen recording and
+  compare the first visible subtitle frame with the settled frame; installation
+  and screen-observed no-flash behavior remain separate evidence.
+
+# Subtitle Style factory defaults and prefix preview
+
+- [ ] `SD8K4M2Q7P` Replace the single canonical Subtitle Style factory/reset
+  value with the following contract. Main Text uses `Apple SD Gothic Neo`, size
+  `40`, center alignment, line spacing `10`, text height/vertical offset `0`,
+  bold on and `#FFFFFF`. Border width is `0` with `#000000`. Shadow is off with
+  X/Y `0` and `#000000`. Background is on with `#000000`, opacity `50`, corner
+  radius `10`, margin `10`, height `0`, width `0` and manual fit. Speaker
+  presentation defaults to Icon Alignment off, SRT Color Tags off and
+  Background Fit manual.
+
+  All S1-S4 slots share the same factory contract: no avatar, Talking playback
+  mode, circular shape, transparent/no avatar background, the existing four
+  SRT speaker colors unchanged, and a solid avatar border at `2 px`. Prefix
+  Style uses a custom `Apple SD Gothic Neo` face at size `30`, bold on, custom
+  text color off so each slot resolves to its S1-S4 color, border width `0`,
+  shadow off and background off. Keep the actual prefix strings unchanged and
+  empty by default. Treat the owner's `재생 - 말하기` as the existing
+  `.automatic`/`Talking` mode rather than introducing another playback enum.
+
+  Current `.desktopDefault` already matches most colors, alignment, background
+  and speaker toggles, but it is size `42`, border `1`, shadow offsets `3/3`,
+  and empty avatar configuration normalizes each slot to Fixed/representative
+  playback. The existing prefix default is inherited at 80% of the caption
+  size, not the requested explicit custom size `30`. Update these values at
+  their existing model owners and make the factory Reset consume that one
+  value; do not overwrite saved user defaults or project-owned styles merely
+  because the app updates. Missing fields in legacy projects must retain their
+  compatibility decode behavior unless the owner explicitly presses Reset.
+
+  In `Subtitle Style > Text`, reorder the controls to Font, Alignment, Text
+  Size, Line Spacing, Text Height, Bold and Text Color, preserving bindings,
+  slider descriptors and accessibility identifiers. Rename the S1-S4 popup
+  title from localized `Icon Style` to `Prefix Style` (`접두어 스타일`) through
+  `Language/screens/subtitle_style.json`; do not hard-code the new shipping
+  copy. Its preview must render one real composed subtitle line using the
+  selected slot's actual prefix followed by localized `Test subtitle` / `테스트
+  자막입니다`, through the same resolved prefix span and main caption style as
+  player/export. When the stored prefix is empty, use the existing localized
+  prefix placeholder only as a preview affordance and never persist it.
+
+  Add model/default/reset/decode tests for every listed scalar and all four
+  slots, including custom prefix face/size, speaker-color inheritance, Talking
+  mode, absent avatar, circle/no background and solid 2 px border. Add source
+  and rendered UI tests for Text control ordering, localized popup title,
+  actual-prefix-plus-test-caption composition and preview/player/export style
+  parity. Physically verify factory Reset separately from Load My Defaults and
+  from reopening an existing styled project on both iPad and compact iPhone.
+
+# Auto Caption factory defaults and unconditional fresh run
+
+- [ ] `AD8K4M2Q7P` Make the single canonical Auto Caption factory/reset contract:
+  Subtitle Segmentation on, Timing on, Align Cuts & Gaps on, STT2 Cross
+  Validation off, VAD on, preset `10`, Noise Reduction on, Cut Analysis on,
+  precision `-5`, Subtitle Auto Snap on, Speaker Recognition off, maximum
+  speakers `2`, Speaker Learning on, and Built-in Acoustic Clustering selected.
+  Remove the Start Fresh menu and always begin every Auto Caption/VAD run from
+  a fresh analysis state. These are factory/reset and missing-preference
+  defaults only: preserve explicit saved user/project choices during an app
+  update, and do not silently rewrite an existing project merely by opening it.
+
+  Current source already defaults Segmentation/LoRA, Timing/DL, VAD, Cut
+  Analysis, preset `10`, Subtitle Auto Snap and STT2 Cross Validation as
+  requested. It currently defaults Noise Reduction off, Align Cuts & Gaps off,
+  Cut precision `0`, Speaker Recognition on, maximum speakers `4`, and Speaker
+  Learning off. The built-in acoustic engine is already the fallback when the
+  engine preference is absent. `freshRow` is conditionally exposed when clip
+  splits exist and threads `draftStartFresh` through the run callbacks, so
+  merely hiding the row would leave a resumable execution path. Change the
+  closest existing setting/store owners and reset construction rather than
+  adding another defaults wrapper.
+
+  At first launch or after Factory Reset, choose STT1 deterministically from
+  the highest-quality downloaded model that is valid for the selected language
+  and executable on the current device. Use the existing catalog quality order
+  with Large ahead of Medium ahead of Small; do not download a model or select
+  an incomplete/corrupt artifact as a side effect. If no eligible downloaded
+  model exists, select Apple Speech when its local runtime and language are
+  available; otherwise leave STT1 honestly unavailable and show the existing
+  localized guidance. The current launch preference is Small-first, so this
+  ranking is a real policy change. STT2 must remain unselected and full cross
+  validation off by default; preserve the established rule that STT2 has no
+  battery gate.
+
+  Delete the localized Start Fresh row, accessibility target and redundant
+  draft/callback state, then make both the VAD-only Start and combined Auto
+  Caption Start call the existing reset transaction unconditionally before new
+  analysis begins. Clear only regenerable prior VAD regions, cut-analysis
+  results, partial captions and derived clip splits owned by that run; preserve
+  source media, manually authored captions and unrelated project edits. Keep
+  Stop/cancel rollback and one document/Undo/save commit semantics intact, and
+  reject late callbacks from the discarded generation. Cut Analysis still may
+  start only while external power is connected; defaulting it on must not
+  weaken that physical gate. Store Speaker Learning as on while Speaker
+  Recognition is off, but keep effective learning disabled until recognition
+  is enabled. Select `.acousticWindowClusterV2` as the factory engine without
+  downloading the optional neural engine.
+
+  Add focused tests for new/missing versus explicitly persisted preferences,
+  Factory Reset, all listed values, precision clamping, and the raw-learning-on
+  / effective-learning-off combination. Add a model-selection matrix for every
+  installed subset, quality order, language/device incompatibility, corrupt or
+  incomplete artifacts, Apple fallback and no available engine. Prove both
+  start buttons always reset exactly once, no resume UI/state remains, manual
+  captions survive, cancellation and late callbacks cannot restore old
+  analysis, and the Cut external-power gate plus STT2 battery independence are
+  unchanged. Run localization/source checks for removal of Start Fresh, then
+  separately verify Factory Reset, model choice, repeated-run replacement and
+  combined-stage execution on physical iPad and compact iPhone.
+
+# Settings factory defaults
+
+- [ ] `IS8K4M2Q7P` Make Settings Factory Reset and first-run/missing-field
+  construction resolve to one canonical contract. Control: Trackpad Direction
+  Inversion on, Touch Widget Haptics on, Magnet Snapping on, displayed Magnet
+  Strength `5`, Trackpad Sensitivity `x1.0`, Detail Search Rate `x0.8`, Fast
+  Search Maximum `x6`, and Zoom Window Duration `8 s`. Display: Obsidian Gold,
+  portrait Keyboard Below Trackpad, Time/Frame Widget at Playhead displaying
+  Time, Subtitle Preview on, Subtitle Log on, Subtitle Start Time on, Subtitle
+  End Time on, and displayed Text Size `-2`. Speech: Waveform Floor `15%`,
+  Waveform Height `100%`, Voice Recording Quality High, WAV, and microphone
+  gain `+5 dB`. System: Language Automatic, plain subtitle save format and MP4
+  video output. Interpret the owner's `재생해드. 시간` as the existing
+  Playhead widget location plus `.clock` time display, without adding a new
+  setting.
+
+  Current `EditorInterfaceSettings()` already matches inversion, haptics,
+  snapping, displayed magnet `5` (stored step `0` plus its display offset),
+  sensitivity `x1.0`, fast search `x6`, zoom `8 s`, Obsidian Gold (persisted
+  `.blue` palette ID), keyboard below, playhead/time, all requested visibility
+  switches, displayed text size `-2`, waveform `15/100`, WAV, automatic
+  language, plain subtitles and MP4. It currently differs at recording quality
+  Standard and microphone gain `0 dB`. Detail Search is independently stored
+  in `TrackpadPreciseScrubRatePolicy`, currently defaults to `x0.5`, and the
+  Factory Reset button only replaces `EditorInterfaceSettings`; therefore it
+  neither supplies the requested `x0.8` default nor resets an explicit stored
+  detail-search value. Update the existing nearest owners; do not duplicate the
+  external preference inside the Codable settings model solely for reset.
+
+  Preserve explicit saved user/project settings across app updates. New or
+  missing Codable fields use the contract above, while Factory Reset must reset
+  both `EditorInterfaceSettings` and the existing detail-search preference in
+  one visible action. Keep Load My Defaults and project-owned settings separate
+  from Factory Reset. Publish the post-reset settings synchronously before the
+  button callback returns, and ensure the slider/value labels immediately show
+  `x1.0`, `x0.8`, `x6`, `15%`, `100%` and `+5 dB` without reopening Settings.
+
+  Add default/init, missing-field decode, explicit-value preservation,
+  normalization and Factory Reset tests for every listed setting, including
+  the stored/displayed magnet and text-size offsets. Add focused coverage that
+  the independent detail-search key defaults and resets to `0.8` while an
+  existing explicit value survives a normal app launch. Verify reset UI state
+  and actual trackpad/voice behavior separately on iPad and compact iPhone;
+  source/build proof does not replace physical haptic, search-rate or microphone
+  gain observation.
+
 - [ ] `SP8K4M2Q7V` Make every speaker prefix align to the vertical center line
   of its caption text. In `Subtitle Style > Speaker > Prefix > Icon Style`,
   replace the generic caption sample with the selected speaker's actual current
@@ -1607,6 +1810,34 @@
   Icon Style preview consumes the selected speaker's actual prefix, and video
   export applies the same resolved face with a centered CoreText baseline.
   Keep this item open for physical preview/fullscreen and both export proofs.
+
+- [ ] `PR8K4M2Q7P` Increase the rendered horizontal distance between each
+  speaker prefix and its following subtitle body to exactly `150%` of the
+  current resolved edge-to-edge gap. Apply the same proportional result to
+  inherited and custom prefix styles, prefixes with or without their own
+  background, all S1-S4 colors, multiline first-speaker decorations, compact
+  preview, fullscreen player, transparent subtitle export and burned-video
+  export. Do not modify the stored prefix string, add visible whitespace to an
+  SRT, or change avatar-to-prefix spacing.
+
+  Current SwiftUI composition combines `resolvedInlineSpacing()` with an
+  additional legacy trailing space when the prefix has no background, while
+  CoreText export constructs `"prefix body"` and separately kerns a prefix
+  background. Therefore multiplying only one literal or appending another
+  ordinary space would not produce a stable 50% increase and would diverge by
+  font/background/render route. Extend the closest shared prefix presentation
+  plan with one scaled edge-gap metric derived from the current measured gap,
+  use it exactly once between prefix and body in both SwiftUI and CoreText, and
+  include it in line measurement/wrapping and background bounds. Keep the
+  vertical-centering/default-style work in `SP8K4M2Q7V` and `SD8K4M2Q7P`
+  otherwise unchanged; execute and physically verify these prefix items as one
+  batch to avoid duplicate renderer edits.
+
+  Add deterministic 1.5-ratio tests across font sizes, custom fonts, scale
+  factors and background on/off, plus preview/player/export pixel-metric parity,
+  line-wrap boundary and unchanged serialized/SRT text tests. Physical proof
+  must compare before/after edge distances at the same resolution and style on
+  iPad and compact iPhone; source-only spacing assertions are insufficient.
 
 - [ ] `SP8K4M2Q7V` As timeline zoom approaches `0%`, progressively shade each
   real subtitle segment with that segment's existing border color. Keep the
@@ -1726,3 +1957,150 @@
   after, and accept the optimization only with identical detected frames,
   split topology, subtitle timing/speaker input, saved project, diagnostics
   classification and no higher peak RSS or thermal regression.
+
+# Clip Transition popup chrome, fixed size and defaults
+
+- [ ] `CT8K4M2Q7P` Apply the app's canonical in-app popup chrome and semantic
+  theme colors to the Clip Transition popup. Replace its locally assembled
+  background, border, radius and shadow with the existing
+  `taptionMainScreenPopupChrome` contract and use the shared control/button
+  metrics where equivalent behavior already exists; keep the scrim tap-to-
+  cancel and interior tap consumption unchanged. Every accent theme must resolve
+  through `TaptionThemeKit` adapters, with no new raw color or duplicated popup
+  constants.
+
+  Fix the outer popup to the full Dissolve-control dimensions so switching
+  between None and Dissolve never changes its width or height. Use the current
+  expanded Dissolve layout as the size contract, reserve the conditional
+  control/message region, and put overflow inside the card when compact iPhone,
+  Dynamic Type or short safe-area height cannot fit it; do not scale text below
+  accessibility requirements or let the card exceed safe-area margins. The
+  current view uses `maxWidth: 480` with content-driven height and hides all
+  transition controls for None, so the card visibly resizes and bypasses the
+  shared popup modifier.
+
+  For a new hard-cut pair, initialize the draft as Dissolve, duration exactly
+  `0.5 s` quantized once to the project FPS, and Audio Dissolve on. The current
+  duration is already `0.5 s`, but the new draft begins as None with audio mode
+  `.none`. Resolve audio availability asynchronously without flashing the
+  toggle: retain the requested-on draft while probing, then use equal-power
+  audio when at least one adjacent clip has supported audio; if both sides are
+  silent or the effect does not support audio, show the existing disabled/off
+  effective state. Opening an existing transition must preserve its stored
+  effect, exact duration frames and audio mode rather than applying new
+  defaults. Cancel remains non-mutating and Apply remains one document/Undo/save
+  commit with exact frame and export parity.
+
+  Add focused source/rendered tests for shared popup chrome, semantic colors in
+  every theme, identical None/Dissolve card bounds, safe-area/compact/Dynamic
+  Type containment and unchanged scrim behavior. Add new-versus-existing draft
+  tests at 23.976, 29.97, 59.94 and integer FPS, plus delayed audio discovery,
+  one-sided audio, both-silent, unsupported/unknown effect, cancel/apply and
+  reopen persistence. Physically verify popup geometry and colors on iPad and
+  compact iPhone, and separately confirm preview/export carry the exact 0.5 s
+  video dissolve and equal-power audio curve.
+
+# Hardware volume buttons and volume widget synchronization
+
+- [ ] `VB8K4M2Q7P` Keep the device hardware Volume Up/Down buttons and Taption's
+  video volume widget bidirectionally synchronized through the system output
+  volume as the single authority. A hardware-button change must immediately
+  update the widget fill, speaker/mute glyph, accessibility percentage and the
+  iPhone corner-button state; a widget drag or mute tap must change system
+  output volume, and the next hardware press must continue from that same
+  value. When the iPhone widget is hidden, retain the newest hardware value so
+  opening it never flashes or restores a stale level. Do not introduce a
+  separate AVPlayer gain curve: keep player volume normalized and system output
+  as the audible owner.
+
+  Current source already intends this contract: widget changes call
+  `SystemVolumeBridge`, and `AudioSessionVolumeObserver` observes
+  `AVAudioSession.outputVolume` for hardware/Control Center changes. The
+  observer is a process singleton with one replaceable callback and one global
+  `startObserving`/`stopObserving` lifetime, while video-panel instances can
+  coexist during layout/fullscreen transitions. One disappearing instance can
+  therefore stop observation or leave a callback owned by a stale panel.
+  Additionally, updates are discarded while `isVolumeInteracting`, so a final
+  system acknowledgement racing the interaction end can leave the displayed
+  value stale. Reproduce first with logs that identify panel/observer owner,
+  hardware event value, widget binding value, interaction phase and system
+  readback; distinguish lifecycle ownership, callback replacement and
+  acknowledgement-race hypotheses before editing.
+
+  Fix the measured closest owner with explicit subscriber/owner identity and a
+  latest-value snapshot; do not add another volume coordinator. A stale panel
+  may unsubscribe only itself and may not stop a live panel's observation.
+  During a widget drag, ignore only echo updates that match the in-flight
+  request; queue a genuinely different hardware value and reconcile once the
+  drag ends. Publish the reconciled widget state on the main actor in the same
+  callback, preserve mute restore volume, keyboard retention and exclusive
+  slider gestures, and handle audio-route/background/foreground changes by
+  reading the current system output rather than cached player state.
+
+  Add deterministic multi-panel subscribe/unsubscribe, stale-owner teardown,
+  hardware-during-drag, delayed bridge acknowledgement, mute/restore, hidden
+  iPhone widget, fullscreen/layout transition and route-change tests. On real
+  iPad and iPhone, verify repeated hardware Up/Down, widget drag, widget mute,
+  Control Center and wired/Bluetooth route changes while stopped and playing;
+  record system readback separately from the visible widget and audible output.
+
+# Project Browser swipe edit, title and memo
+
+- [ ] `PO8K4M2Q7P` In Project Open, a right-to-left swipe on a project card must
+  reveal a trailing Edit action with a pencil icon. Tapping Edit opens one
+  app-styled editor for both Project Title and an optional multiline Memo;
+  saving applies both values together. Keep the existing row tap-to-open,
+  long-press actions and destructive delete behavior, and disable full-swipe
+  execution so an ordinary horizontal gesture cannot mutate metadata. The
+  current browser exposes only a leading-edge Delete swipe and keeps Rename in
+  a long-press menu/one-field system alert, so the requested discoverable edit
+  path and memo do not exist.
+
+  Continue treating title editing as the existing managed-project rename: use
+  the validated filename stem, rename the folder/FCPXML/generated assets
+  atomically, preserve external source references, and surface duplicate-name
+  resolution through the final displayed title. Add a small versioned project-
+  browser metadata sidecar in the managed project folder for the memo rather
+  than inserting Taption-only data into standard FCPXML. `LocalAISSProjectStore`
+  owns atomic sidecar read/write and rename/duplicate/delete/archive movement;
+  `RecentProjectEntry` carries the decoded display value; `ProjectBrowserView`
+  owns only draft/edit presentation. Define these state/runtime/persistence
+  owners in `FEATURE_BOUNDARIES.md` before implementation. Preserve old projects
+  with no sidecar as an empty memo, reject corrupt/oversized sidecars safely,
+  and never alter the project modification date merely by listing it.
+
+  Show a non-empty memo immediately below Video Location in the project card.
+  Use a distinct semantic theme color such as the current palette accent text,
+  not a hard-coded RGB value, while keeping readable contrast in every theme;
+  allow the memo to wrap instead of middle-truncating it like a path. Use a
+  localized Memo label, editor title, placeholder, Save/Cancel and accessibility
+  copy from `Language/screens/projects.json`. Normalize surrounding whitespace
+  and line endings; unless the execution interview changes it, use a bounded
+  `500`-character multiline memo and treat an empty saved value as sidecar-field
+  removal. Cancel leaves both title and memo untouched, and a partial rename or
+  memo-write failure rolls the complete edit back.
+
+  Add gesture/source tests for trailing right-to-left Edit disclosure, no full
+  swipe, row-open isolation and retained long-press/delete actions. Add store
+  tests for legacy empty memo, Unicode/multiline normalization, bounds, corrupt
+  sidecar, atomic rollback, rename, duplicate, delete, export/import and title
+  collision handling. Add rendered/localization/accessibility tests for the
+  combined editor and memo placement/color/wrapping. Physically verify touch
+  and trackpad swipes, keyboard Save/Cancel, reopen persistence and card layout
+  on iPad and compact iPhone; file mutation proof and visible swipe behavior
+  remain separate evidence.
+# TP8K4M2Q7P execution status (2026-08-24)
+
+- Source implementation is frozen in `167e30c28`: bundled JSON factory
+  defaults, saved/recent/project precedence, Auto Caption defaults, project
+  title/memo editing, hardware-volume synchronization, clip-transition defaults
+  and popup containment, prefix preview/export parity, and load-time subtitle
+  flash suppression are implemented.
+- Generic iOS `build-for-testing`, localization generation, JSON validation and
+  diff checks pass. No simulator was launched and no test suite was executed,
+  per the owner instruction.
+- Keep `SF8K4M2Q7P`, `SD8K4M2Q7P`, `AD8K4M2Q7P`, `IS8K4M2Q7P`,
+  `PR8K4M2Q7P`, `CT8K4M2Q7P`, `VB8K4M2Q7P` and `PO8K4M2Q7P` open only for
+  fresh iPad/iPhone install/readback and real touch/render/runtime proof. Delete
+  each item after that named physical evidence passes.
+- Cut v1.3 remains corpus-gated planning work. Runtime `1.2.0` is unchanged.
