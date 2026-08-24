@@ -2117,8 +2117,9 @@
   older `00.01.62 (163)` installs. Therefore build 165 cannot identify the live
   HEAD and must not be reinstalled as its candidate. The owner authorized the
   next patch/build cut and candidate commit from the unchanged Clip Reorder
-  implementation. Validate and commit that candidate, then build/install/read
-  back and launch it on the connected iPad and iPhone. Keep
-  install, version/SHA readback, launch, current-session logs, real owner-touch
-  behavior and TestFlight/App Store state as separate evidence. Do not upload
-  to TestFlight without a separate explicit upload request.
+  implementation. Candidate `047c8f24e`, `00.01.65 (166)`, now has a passing
+  serialized Release build, successful installs and version/build readback on
+  both connected devices, successful separate launches and matching fresh app
+  JSONL sessions. Installed embedded-SHA readback and real owner-touch PV-007
+  behavior remain open. TestFlight/App Store state is separately unproved and
+  no upload was performed.

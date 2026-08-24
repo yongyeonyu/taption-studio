@@ -35,9 +35,17 @@
 - Localization and documentation checks, the focused TaptionCoreEngine lane
   (`9 / 9 / 0 / 0`) and a serialized generic-iOS `build-for-testing` pass for
   that source. Existing physical results from older candidates are not reused.
-- Install/readback, launch, real touch, hardware-volume behavior, Files UI,
-  rendered subtitle/prefix parity and physical export remain unproved until the
-  owner tests this build and uploads fresh device logs.
+- Candidate commit `047c8f24e` passed a serialized Release iOS build. The exact
+  built app carries local embedded provenance SHA
+  `047c8f24e92330c8a03d0060114707ac703c51d9`.
+- The same signed app was installed on the connected iPad and iPhone; independent
+  bundle readback reports `00.01.65 (166)` on both, separate launch commands
+  succeeded, and fresh app JSONL sessions report matching version/build.
+- Installed embedded-SHA readback, representative real touch, hardware-volume
+  behavior, Files UI, rendered subtitle/prefix parity and physical export remain
+  unproved until their matching device evidence is captured.
+- Bounded startup console attachment captured process launch/termination only;
+  it is not unified `os_log` evidence and does not establish a no-warning gate.
 - PV-007 Clip Reorder scrolling, the exact delayed lift, Reset/Confirm mutation
   boundaries, 213-clip responsiveness and compact layout remain physical iPad
   and iPhone gates.
