@@ -142,6 +142,14 @@ private nonisolated struct VideoClipAnalysisZeroCandidateDiagnostics: Sendable {
     }
 }
 
+private nonisolated struct VideoClipAnalysisTiming: Sendable {
+    let analyzerResultUptime: TimeInterval
+    let diagnosticsStartedUptime: TimeInterval
+    let diagnosticsEndedUptime: TimeInterval
+    let recoveryStartedUptime: TimeInterval
+    let recoveryEndedUptime: TimeInterval
+}
+
 nonisolated enum VideoClipAnalysisProgressMapper {
     static func overallFraction(for progress: CutAnalysisProgress) -> Double {
         let localFraction = progress.fractionCompleted
@@ -642,6 +650,7 @@ extension ContentViewModel {
             let mediaRequestID = metadataRequestID
             let detectionRequestID = analysisRunID
             cutBoundaryDetectionRequestID = detectionRequestID
+            cutBoundaryDetectionLastTerminalRequestID = nil
             cutBoundaryDetectionLastStatus = "clip_analysis_started"
             cutBoundaryDetectionLastSampleCount = 0
             logAutomation(
@@ -798,6 +807,16 @@ extension ContentViewModel {
                         self.completeProgressiveClipAnalysisEditBatch(
                             focusFrame: confirmedFrames.last
                         )
+                        let finalCommitUptime = ProcessInfo.processInfo.systemUptime
+                        self.logAutomation(
+                            "clip_analysis_final_commit",
+                            fields: [
+                                "run_id": .string(analysisRunID.uuidString),
+                                "request_id": .string(detectionRequestID.uuidString),
+                                "uptime_ms": .double(finalCommitUptime * 1_000),
+                                "status": .string("committed")
+                            ]
+                        )
                         let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
                         for (index, frame) in confirmedFrames.enumerated() {
                             self.logAutomation(
@@ -820,6 +839,7 @@ extension ContentViewModel {
                         }
                         let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
+                        self.cutBoundaryDetectionLastTerminalRequestID = detectionRequestID
                         self.cutBoundaryDetectionLastSampleCount = result.sampleCount
                         let completionMessage = confirmedFrames.isEmpty
                             ? AppUIStrings.clipAnalysisNoCutsFoundMessage
@@ -907,7 +927,7 @@ extension ContentViewModel {
                             )
                         }
                     }
-                    let (result, zeroCandidateDiagnostics, diagnostics) = try await withTaskCancellationHandler {
+                    let (result, zeroCandidateDiagnostics, diagnostics, timing) = try await withTaskCancellationHandler {
                         let cache = try await analyzer.prepare(
                             source: source,
                             progress: publishProgress,
@@ -980,6 +1000,22 @@ extension ContentViewModel {
                             },
                             cancellationToken: cancellationToken
                         )
+                        let analyzerResultUptime = ProcessInfo.processInfo.systemUptime
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.logAutomation(
+                                "clip_analysis_analyzer_result_ready",
+                                fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "request_id": .string(detectionRequestID.uuidString),
+                                    "uptime_ms": .double(analyzerResultUptime * 1_000),
+                                    "candidate_count": .int(result.candidateCount),
+                                    "status": .string("ready")
+                                ]
+                            )
+                        }
                         if result.candidateCount == 0 {
                             await MainActor.run {
                                 guard let self = owner.value,
@@ -1007,14 +1043,68 @@ extension ContentViewModel {
                                 )
                             }
                         }
-                        let diagnostics = try analyzer.transitionDiagnostics(
-                            prepared: cache,
-                            cancellationToken: cancellationToken
-                        )
+                        let diagnosticsStartedUptime = ProcessInfo.processInfo.systemUptime
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.logAutomation(
+                                "clip_analysis_diagnostics_started",
+                                fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "request_id": .string(detectionRequestID.uuidString),
+                                    "uptime_ms": .double(diagnosticsStartedUptime * 1_000),
+                                    "mode": .string("recovery_full_runtime_v1_2"),
+                                    "includes_gradual_transitions": .bool(true),
+                                    "status": .string("started")
+                                ]
+                            )
+                        }
+                        // The shipping 1.2 runtime exposes only the frozen,
+                        // full diagnostics entry point. Keep its synchronous
+                        // CPU work off the main actor; 1.3 adoption can switch
+                        // this call to the gradual-disabled tuning overload.
+                        let diagnostics = try await Task.detached(
+                            priority: analysisPriority
+                        ) {
+                            try analyzer.transitionDiagnostics(
+                                prepared: cache,
+                                cancellationToken: cancellationToken
+                            )
+                        }.value
+                        let diagnosticsEndedUptime = ProcessInfo.processInfo.systemUptime
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.logAutomation(
+                                "clip_analysis_diagnostics_ended",
+                                fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "request_id": .string(detectionRequestID.uuidString),
+                                    "uptime_ms": .double(diagnosticsEndedUptime * 1_000),
+                                    "elapsed_ms": .double(
+                                        max(0, diagnosticsEndedUptime - diagnosticsStartedUptime) * 1_000
+                                    ),
+                                    "mode": .string("recovery_full_runtime_v1_2"),
+                                    "includes_gradual_transitions": .bool(true),
+                                    "status": .string("completed")
+                                ]
+                            )
+                        }
+                        let recoveryStartedUptime = diagnosticsEndedUptime
+                        let recoveryEndedUptime = diagnosticsEndedUptime
                         return (
                             result,
                             VideoClipAnalysisZeroCandidateDiagnostics(diagnostics),
-                            diagnostics
+                            diagnostics,
+                            VideoClipAnalysisTiming(
+                                analyzerResultUptime: analyzerResultUptime,
+                                diagnosticsStartedUptime: diagnosticsStartedUptime,
+                                diagnosticsEndedUptime: diagnosticsEndedUptime,
+                                recoveryStartedUptime: recoveryStartedUptime,
+                                recoveryEndedUptime: recoveryEndedUptime
+                            )
                         )
                     } onCancel: {
                         cancellationToken.cancel()
@@ -1081,12 +1171,30 @@ extension ContentViewModel {
                             totalFrames: totalFrames
                         )
                     let zeroCandidateRecovery: VideoCutBoundaryDetectionResult?
+                    var recoveryStartedUptime = timing.recoveryStartedUptime
+                    var recoveryEndedUptime = timing.recoveryEndedUptime
                     if VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRun(
                         candidateCount: result.candidateCount,
                         decodedFrameCount: result.decodedFrameCount,
                         totalFrames: result.totalFrames,
                         unexplainedTransitionPeakCount: unexplainedTransitionPeakFrames.count
                     ), !Task.isCancelled {
+                        recoveryStartedUptime = ProcessInfo.processInfo.systemUptime
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.logAutomation(
+                                "clip_analysis_recovery_started",
+                                fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "request_id": .string(detectionRequestID.uuidString),
+                                    "uptime_ms": .double(recoveryStartedUptime * 1_000),
+                                    "seed_count": .int(unexplainedTransitionPeakFrames.count),
+                                    "status": .string("started")
+                                ]
+                            )
+                        }
                         zeroCandidateRecovery = await VideoCutBoundaryBackgroundDetector
                             .detectPreciseClipCuts(
                                 in: asset,
@@ -1177,8 +1285,27 @@ extension ContentViewModel {
                                     }
                                 }
                             )
+                        recoveryEndedUptime = ProcessInfo.processInfo.systemUptime
+                        await MainActor.run {
+                            guard let self = owner.value,
+                                  self.cutBoundaryDetectionRequestID == detectionRequestID,
+                                  self.metadataRequestID == mediaRequestID else { return }
+                            self.logAutomation(
+                                "clip_analysis_recovery_ended",
+                                fields: [
+                                    "run_id": .string(analysisRunID.uuidString),
+                                    "request_id": .string(detectionRequestID.uuidString),
+                                    "uptime_ms": .double(recoveryEndedUptime * 1_000),
+                                    "elapsed_ms": .double(
+                                        max(0, recoveryEndedUptime - recoveryStartedUptime) * 1_000
+                                    ),
+                                    "status": .string("completed")
+                                ]
+                            )
+                        }
                     } else {
                         zeroCandidateRecovery = nil
+                        recoveryEndedUptime = recoveryStartedUptime
                     }
                     let runtimeIdentity = VideoClipAnalysisRuntimeIdentity.current
                     await MainActor.run {
@@ -1224,6 +1351,16 @@ extension ContentViewModel {
                         )
                         self.completeProgressiveClipAnalysisEditBatch(
                             focusFrame: confirmedFrames.last
+                        )
+                        let finalCommitUptime = ProcessInfo.processInfo.systemUptime
+                        self.logAutomation(
+                            "clip_analysis_final_commit",
+                            fields: [
+                                "run_id": .string(analysisRunID.uuidString),
+                                "request_id": .string(detectionRequestID.uuidString),
+                                "uptime_ms": .double(finalCommitUptime * 1_000),
+                                "status": .string("committed")
+                            ]
                         )
                         let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
                         for (index, boundary) in result.boundaries.enumerated() {
@@ -1277,6 +1414,7 @@ extension ContentViewModel {
                         }
                         let status = confirmedFrames.isEmpty ? "empty_no_cuts" : "ok"
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
+                        self.cutBoundaryDetectionLastTerminalRequestID = detectionRequestID
                         self.cutBoundaryDetectionLastSampleCount = result.decodedFrameCount
                             + (zeroCandidateRecovery?.sampleCount ?? 0)
                         let completionMessage = confirmedFrames.isEmpty
@@ -1366,8 +1504,30 @@ extension ContentViewModel {
                                     result.totalSeconds
                                         + (zeroCandidateRecovery?.durationSeconds ?? 0)
                                 ),
+                                "analyzer_result_uptime_ms": .double(timing.analyzerResultUptime * 1_000),
+                                "diagnostics_started_uptime_ms": .double(timing.diagnosticsStartedUptime * 1_000),
+                                "diagnostics_ended_uptime_ms": .double(timing.diagnosticsEndedUptime * 1_000),
+                                "diagnostics_elapsed_ms": .double(
+                                    max(0, timing.diagnosticsEndedUptime - timing.diagnosticsStartedUptime) * 1_000
+                                ),
+                                "recovery_started_uptime_ms": .double(recoveryStartedUptime * 1_000),
+                                "recovery_ended_uptime_ms": .double(recoveryEndedUptime * 1_000),
+                                "recovery_elapsed_ms": .double(
+                                    max(0, recoveryEndedUptime - recoveryStartedUptime) * 1_000
+                                ),
+                                "final_commit_uptime_ms": .double(finalCommitUptime * 1_000),
                                 "status": .string(status),
                                 "lifecycle": .string("completed")
+                            ]
+                        )
+                        let taskTerminalUptime = ProcessInfo.processInfo.systemUptime
+                        self.logAutomation(
+                            "clip_analysis_task_terminal",
+                            fields: [
+                                "run_id": .string(analysisRunID.uuidString),
+                                "request_id": .string(detectionRequestID.uuidString),
+                                "uptime_ms": .double(taskTerminalUptime * 1_000),
+                                "status": .string("terminal")
                             ]
                         )
                         self.cutBoundaryDetectionRequestID = nil

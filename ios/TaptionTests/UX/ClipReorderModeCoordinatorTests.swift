@@ -514,6 +514,56 @@ struct ClipReorderModeCoordinatorTests {
         }
     }
 
+    @Test func touchpadLayoutReservesFooterAndClampsSpecialLineInset() {
+        let zero = ClipReorderTouchpadLayout.resolve(
+            containerHeight: 0,
+            requestedTopInset: 40
+        )
+        #expect(zero == ClipReorderTouchpadLayout(
+            topInset: 0,
+            filmstripHeight: 0,
+            thumbnailHeight: 0,
+            columnHeight: 0
+        ))
+
+        let short = ClipReorderTouchpadLayout.resolve(
+            containerHeight: 80,
+            requestedTopInset: 40
+        )
+        #expect(short.topInset == 22)
+        #expect(short.filmstripHeight == 0)
+        #expect(short.thumbnailHeight == 0)
+        #expect(short.columnHeight == 0)
+
+        let regular = ClipReorderTouchpadLayout.resolve(
+            containerHeight: 360,
+            requestedTopInset: 72
+        )
+        #expect(regular.topInset == 72)
+        #expect(regular.filmstripHeight == 230)
+        #expect(regular.columnHeight == regular.filmstripHeight)
+        #expect(regular.thumbnailHeight == 69)
+        #expect(
+            regular.topInset + regular.filmstripHeight
+                + ClipReorderTouchpadLayout.footerHeight
+                + ClipReorderTouchpadLayout.stackSpacing
+                + ClipReorderTouchpadLayout.bottomPadding
+            == 360
+        )
+    }
+
+    @Test func touchpadThumbnailDisplaySizeCanCollapseWhenNoFilmstripSpaceRemains() {
+        #expect(ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: 0,
+            aspectRatio: 16.0 / 9.0
+        ) == .zero)
+        let shortSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: 20,
+            aspectRatio: 16.0 / 9.0
+        )
+        #expect(shortSize.height <= 20)
+    }
+
     @Test func selectedThumbnailEnablesOnlyAvailableArrowMoves() {
         #expect(ClipReorderSelectionMoveAvailability.resolve(
             selectedIndex: 0,

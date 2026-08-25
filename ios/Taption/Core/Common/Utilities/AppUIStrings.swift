@@ -164,7 +164,7 @@ enum AppUIStrings {
     static let settingsAccentThemeBlueprintDarkTitle = "Blueprint"
     static let settingsAccentThemePastelMonoLightTitle = "Pastel Mono"
     static let settingsAccentThemePastelSkySplitTitle = "Pastel Sky Split"
-    static let settingsAccentThemeCustomTitle = "Fully Custom Theme"
+    static let settingsAccentThemeCustomTitle = "Custom Theme"
     static let settingsAccentThemeCustomEditTitle = "Edit"
     static let settingsAccentThemeCustomSelectTitle = "Select"
     static let settingsAccentThemeCustomEditorTitle = "Custom Theme Colors"
@@ -245,7 +245,6 @@ enum AppUIStrings {
     static let speakerRecognitionDisabledMessage = "Speaker recognition is turned off in Settings."
     static let settingsSpeakerLearningTitle = "Speaker Learning"
     static let settingsSpeakerLearningDetail = "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded."
-    static let settingsSpeakerLearningResetTitle = "Forget"
     static let speakerLearningResetMessage = "Remembered speaker voices were deleted."
     static func speakerLearningResetFailedMessage(_ reason: String) -> String {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -377,7 +376,7 @@ enum AppUIStrings {
     static let settingsDefaultTitle = "Default"
     static let settingsSaveTitle = "Save"
     static let settingsMainPlaybackWidgetTitle = "Main Playback Widget"
-    static let settingsMainPlaybackWidgetDetail = "Choose the playback widget's normal vertical lane. Clip Reorder temporarily uses Top."
+    static let settingsMainPlaybackWidgetDetail = "Choose the playback widget's normal vertical lane. Clip Reorder hides the widget temporarily."
     static let settingsMainPlaybackWidgetTopTitle = "Top"
     static let settingsMainPlaybackWidgetBottomTitle = "Bottom"
     static let settingsLoadTitle = "Load"

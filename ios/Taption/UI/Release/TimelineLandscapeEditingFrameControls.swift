@@ -8,6 +8,10 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let controlColumnLayout = TimelineTrackpadSurfaceLayout(
+                totalSize: proxy.size,
+                stretchesSpecialArea: false
+            )
             ZStack(alignment: .topLeading) {
                 TimelineTrackpadView(
                     videoState: context.videoState,
@@ -62,6 +66,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
 
                 if context.clipReorderModePresentation.isActive {
                     ClipReorderTouchpadView(
+                        filmstripTopInset: controlColumnLayout.specialAreaFrame.minY,
                         onSelect: callbacks.onSelectNLEClipReorderThumbnail,
                         onMove: callbacks.onMoveNLEClipReorderThumbnail,
                         onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,

@@ -265,8 +265,8 @@ struct SubtitleSegmentsPanelView: View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
-                let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition
-                    .usesTopPlaybackLane
+                let isPlaybackWidgetAtTop = !context.clipReorderModePresentation.isActive
+                    && editorInterfaceSettings.playbackWidgetPosition.usesTopPlaybackLane
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 // Phase 2 (batch 2026-08-04 #10): on restructured phone
@@ -771,6 +771,9 @@ struct SubtitleSegmentsPanelView: View {
 
             if context.clipReorderModePresentation.isActive {
                 ClipReorderTouchpadView(
+                    filmstripTopInset: showsControlColumn
+                        ? specialColumnLayout.specialAreaFrame.minY
+                        : 0,
                     onSelect: callbacks.onSelectNLEClipReorderThumbnail,
                     onMove: callbacks.onMoveNLEClipReorderThumbnail,
                     onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,

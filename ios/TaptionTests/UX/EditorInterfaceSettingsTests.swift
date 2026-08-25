@@ -240,7 +240,7 @@ struct EditorInterfaceSettingsTests {
         #expect(!EditorInterfaceSettings.PlaybackWidgetPosition.bottomOfTouchpad.usesTopPlaybackLane)
     }
 
-    @Test func mainPlaybackWidgetProjectsLegacySlotsAndClipReorderForcesTopTransiently() {
+    @Test func mainPlaybackWidgetProjectsLegacySlotsWithoutMutatingStoredPosition() {
         let legacyTop = EditorInterfaceSettings(
             playbackWidgetPosition: .topOfTouchpadHalfStepDown
         )
@@ -258,17 +258,7 @@ struct EditorInterfaceSettingsTests {
             legacyTop.updatingMainPlaybackWidgetLocation(.bottom).playbackWidgetPosition
                 == .bottomOfTouchpad
         )
-
-        let forced = legacyBottom.applyingClipReorderPlaybackWidgetOverride(
-            isClipReorderModeActive: true
-        )
-        #expect(forced.playbackWidgetPosition == .topOfTouchpad)
         #expect(legacyBottom.playbackWidgetPosition == .bottomOfTouchpadHalfStepUp)
-        #expect(
-            legacyBottom.applyingClipReorderPlaybackWidgetOverride(
-                isClipReorderModeActive: false
-            ) == legacyBottom
-        )
     }
 
     @Test func portraitKeyboardPositionDefaultPersistsAndToggles() throws {

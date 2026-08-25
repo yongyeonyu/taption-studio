@@ -27,7 +27,18 @@ struct TaptionApp: App {
                         "removed_logical_byte_count": .int(Int(removed.byteCount)),
                         "removed_allocated_byte_count": .int(Int(removed.allocatedByteCount)),
                         "removed_file_count": .int(removed.fileCount),
-                        "status": .string("ok")
+                        "status": .string(removed.e5rtPurgeDeferred ? "deferred" : "ok")
+                    ]
+                )
+            } catch let error as TaptionE5RTPurgeFailure {
+                AutomationLogger.shared.log(
+                    "e5rt_cache_cold_launch_purge_completed",
+                    fields: [
+                        "removed_logical_byte_count": .int(Int(error.removedUsage.byteCount)),
+                        "removed_allocated_byte_count": .int(Int(error.removedUsage.allocatedByteCount)),
+                        "removed_file_count": .int(error.removedUsage.fileCount),
+                        "reason": .string(error.reason),
+                        "status": .string("failed")
                     ]
                 )
             } catch {
@@ -35,7 +46,7 @@ struct TaptionApp: App {
                     "e5rt_cache_cold_launch_purge_completed",
                     fields: [
                         "reason": .string(error.localizedDescription),
-                        "status": .string("deferred")
+                        "status": .string("failed")
                     ]
                 )
             }

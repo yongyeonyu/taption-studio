@@ -220,6 +220,7 @@ struct BottomMenuBarView: View {
     /// Phase 2 (batch 2026-08-04 #10): the phone portrait pill's anchored lift
     /// from `PhoneTransportPillPlacement`. iPad ignores it.
     var phoneAnchoredPillLift: CGFloat? = nil
+    var isMainPlaybackWidgetVisible = true
     /// `nil` disables reposition mode entirely for this bar.
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
@@ -278,6 +279,7 @@ struct BottomMenuBarView: View {
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
+                    isMainPlaybackWidgetVisible: isMainPlaybackWidgetVisible,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID,
@@ -325,6 +327,7 @@ struct BottomMenuBarView: View {
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     phoneAnchoredPillLift: phoneAnchoredPillLift,
+                    isMainPlaybackWidgetVisible: isMainPlaybackWidgetVisible,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID

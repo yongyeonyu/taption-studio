@@ -637,6 +637,7 @@ private struct SubtitleGlobalCanvasViewportOverlay: UIViewRepresentable {
 @MainActor
 private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
     TimelinePinchDynamicOverlayParticipant {
+    private let viewportMinimumWidthIndicatorLayer = CAShapeLayer()
     private let viewportLayer = CAShapeLayer()
     private let playheadLayer = CAShapeLayer()
     private var totalFrames = 1
@@ -653,17 +654,24 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
         backgroundColor = .clear
         isOpaque = false
         isUserInteractionEnabled = false
+        viewportMinimumWidthIndicatorLayer.fillColor = nil
+        viewportMinimumWidthIndicatorLayer.lineCap = .butt
         viewportLayer.fillColor = nil
-        viewportLayer.lineWidth =
-            SubtitleGlobalCanvasFrameGeometry.viewportBoxLineWidth
+        viewportLayer.lineCap = .butt
+        viewportLayer.lineJoin = .miter
         playheadLayer.fillColor = nil
         playheadLayer.lineWidth =
             SubtitleGlobalCanvasFrameGeometry.playheadLineWidth
-        for shapeLayer in [viewportLayer, playheadLayer] {
+        for shapeLayer in [
+            viewportMinimumWidthIndicatorLayer,
+            viewportLayer,
+            playheadLayer
+        ] {
             shapeLayer.actions = [
                 "path": NSNull(),
                 "position": NSNull(),
                 "bounds": NSNull(),
+                "lineWidth": NSNull(),
                 "strokeColor": NSNull(),
                 "hidden": NSNull()
             ]
@@ -715,6 +723,7 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
                 appliedPinchScaleX = 1
             }
         }
+        viewportMinimumWidthIndicatorLayer.strokeColor = viewportColor.cgColor
         viewportLayer.strokeColor = viewportColor.cgColor
         playheadLayer.strokeColor = playheadColor.cgColor
         updatePaths()
@@ -785,12 +794,56 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
+        let endpointStrokeWidth = min(
+            SubtitleGlobalCanvasFrameGeometry.viewportBoxLineWidth,
+            max(0, box.baseMaxX - box.baseMinX)
+        )
         viewportLayer.frame = bounds
-        viewportLayer.path = UIBezierPath(rect: viewportRect).cgPath
+        viewportLayer.lineWidth = endpointStrokeWidth
+        if endpointStrokeWidth > 0 {
+            if viewportRect.width > 0 {
+                viewportLayer.path = UIBezierPath(rect: viewportRect).cgPath
+            } else {
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: viewportRect.midX, y: viewportRect.minY))
+                path.addLine(to: CGPoint(x: viewportRect.midX, y: viewportRect.maxY))
+                viewportLayer.path = path.cgPath
+            }
+        } else {
+            viewportLayer.path = nil
+        }
+        viewportMinimumWidthIndicatorLayer.frame = bounds
+        if box.isMinimumWidthClamped {
+            let indicatorWidth = min(
+                SubtitleGlobalCanvasFrameGeometry.minimumViewportBoxWidth,
+                bounds.width
+            )
+            let indicatorHalfWidth = indicatorWidth / 2
+            let indicatorCenterX = min(
+                max(
+                    bounds.minX + indicatorHalfWidth,
+                    (box.baseMinX + box.baseMaxX) / 2
+                ),
+                bounds.maxX - indicatorHalfWidth
+            )
+            let indicatorPath = UIBezierPath()
+            indicatorPath.move(
+                to: CGPoint(x: indicatorCenterX, y: viewportRect.minY)
+            )
+            indicatorPath.addLine(
+                to: CGPoint(x: indicatorCenterX, y: viewportRect.maxY)
+            )
+            viewportMinimumWidthIndicatorLayer.lineWidth = indicatorWidth
+            viewportMinimumWidthIndicatorLayer.path = indicatorPath.cgPath
+            viewportMinimumWidthIndicatorLayer.isHidden = false
+        } else {
+            viewportMinimumWidthIndicatorLayer.path = nil
+            viewportMinimumWidthIndicatorLayer.isHidden = true
+        }
         playheadLayer.frame = bounds
         playheadLayer.isHidden = !showsPlayhead
         var drawnPlayheadX: CGFloat?
-        if showsPlayhead, viewportRect.width > 0, viewportRect.height > 0 {
+        if showsPlayhead, viewportRect.height > 0 {
             // Contract 15-2: the red line is positioned by the playhead frame
             // alone. It must not inherit the box's minimum-width clamp or its
             // inward stroke alignment.
@@ -843,10 +896,7 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
             canvasBounds: bounds,
             totalFrames: totalFrames
         )
-        // The sub-pixel visibility floor is the one sanctioned source of a
-        // non-zero box delta; it is reported but never counted as a violation.
-        let isViolation = playheadDelta != 0
-            || (boxDelta != 0 && !box.isMinimumWidthClamped)
+        let isViolation = playheadDelta != 0 || boxDelta != 0
         let now = CACurrentMediaTime()
         guard SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
             isViolation: isViolation,

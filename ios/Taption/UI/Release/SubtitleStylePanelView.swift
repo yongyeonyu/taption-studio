@@ -21,9 +21,67 @@ struct SpeakerAvatarReferenceTemplateDocument: FileDocument {
     }
 }
 
-enum SubtitleStyleFileImportRoute: Equatable {
+enum SubtitleStyleFileImportRoute: String, Identifiable, Equatable {
     case avatar
     case customFont
+
+    var id: String { rawValue }
+}
+
+private struct SubtitleStyleDocumentPicker: UIViewControllerRepresentable {
+    let allowedContentTypes: [UTType]
+    let allowsMultipleSelection: Bool
+    let onCompletion: (Result<[URL], Error>) -> Void
+    let onCancellation: () -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: allowedContentTypes,
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = allowsMultipleSelection
+        picker.view.accessibilityIdentifier = "picker.subtitle_style.files"
+        return picker
+    }
+
+    func updateUIViewController(
+        _ uiViewController: UIDocumentPickerViewController,
+        context: Context
+    ) {
+        uiViewController.allowsMultipleSelection = allowsMultipleSelection
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            onCompletion: onCompletion,
+            onCancellation: onCancellation
+        )
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onCompletion: (Result<[URL], Error>) -> Void
+        let onCancellation: () -> Void
+
+        init(
+            onCompletion: @escaping (Result<[URL], Error>) -> Void,
+            onCancellation: @escaping () -> Void
+        ) {
+            self.onCompletion = onCompletion
+            self.onCancellation = onCancellation
+        }
+
+        func documentPicker(
+            _ controller: UIDocumentPickerViewController,
+            didPickDocumentsAt urls: [URL]
+        ) {
+            onCompletion(.success(urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCancellation()
+        }
+    }
 }
 
 enum SubtitleStyleFontSelectionTarget: Equatable {
@@ -44,14 +102,19 @@ struct SubtitleStylePopupView: View {
     let onApply: (SubtitleStyleSettings) -> Void
     let onLoadUserDefault: () -> SubtitleStyleSettings
     let onSaveUserDefault: (SubtitleStyleSettings) -> Void
-    /// The speaker tab owns subtitle presentation only. Recognition and voice
-    /// learning live in the merged Auto Caption menu; this value is the one
-    /// export appearance setting that belongs beside the speaker style.
+    /// The speaker tab owns subtitle presentation and the detailed voice-profile
+    /// deletion action; recognition execution and its learning toggle remain in
+    /// the merged Auto Caption menu.
     let onSetSubtitleSaveFormat: (EditorInterfaceSettings.SubtitleSaveFormat) -> Void
     /// Opening value used by the popup's shared save/cancel transaction. The
     /// SRT color-tag choice must not escape independently when every other
     /// style change is still only a draft.
     let subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat
+    /// Voice-profile deletion remains owned by ContentViewModel, while the
+    /// detailed speaker-style surface owns the destructive action's placement.
+    let isSpeakerRecognitionEnabled: Bool
+    let isSpeakerLearningEnabled: Bool
+    let onForgetLearnedSpeakerVoices: () -> Void
     let keyboardHeight: CGFloat
 
     @State var draft: SubtitleStyleSettings
@@ -78,10 +141,10 @@ struct SubtitleStylePopupView: View {
     @State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
         pngData: Data()
     )
+    @State var pendingAvatarReferenceTemplateExportID: UUID?
     @State var isAvatarReferenceTemplateExporterPresented = false
     @State var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
     @State var activeFileImportRoute: SubtitleStyleFileImportRoute?
-    @State var isFileImporterPresented = false
     @State var activeFontSelectionTarget: SubtitleStyleFontSelectionTarget?
     @State var customFontImportMessage: String?
     @State var isSaveConfirmationPresented = false
@@ -110,6 +173,9 @@ struct SubtitleStylePopupView: View {
         onSaveUserDefault: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         subtitleSaveFormat: EditorInterfaceSettings.SubtitleSaveFormat = .plain,
         onSetSubtitleSaveFormat: @escaping (EditorInterfaceSettings.SubtitleSaveFormat) -> Void = { _ in },
+        isSpeakerRecognitionEnabled: Bool = true,
+        isSpeakerLearningEnabled: Bool = true,
+        onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
         keyboardHeight: CGFloat = 0
     ) {
         self.settings = settings
@@ -130,6 +196,9 @@ struct SubtitleStylePopupView: View {
         self.onSaveUserDefault = onSaveUserDefault
         self.onSetSubtitleSaveFormat = onSetSubtitleSaveFormat
         self.subtitleSaveFormat = subtitleSaveFormat
+        self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
+        self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
+        self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         self.keyboardHeight = keyboardHeight
         _draft = State(initialValue: settings.normalized)
         _draftSubtitleSaveFormat = State(
@@ -431,12 +500,26 @@ struct SubtitleStylePopupView: View {
             guard !items.isEmpty else { return }
             handleAvatarPhotoSelection(items)
         }
-        .fileImporter(
-            isPresented: $isFileImporterPresented,
-            allowedContentTypes: activeFileImportContentTypes,
-            allowsMultipleSelection: activeFileImportRoute == .avatar,
-            onCompletion: handleFileImportResult
-        )
+        .sheet(item: $activeFileImportRoute) { route in
+            SubtitleStyleDocumentPicker(
+                allowedContentTypes: fileImportContentTypes(for: route),
+                allowsMultipleSelection: route == .avatar,
+                onCompletion: { result in
+                    handleFileImportResult(route: route, result)
+                },
+                onCancellation: {
+                    activeFileImportRoute = nil
+                    if route == .avatar {
+                        pendingAvatarImportSpeakerIndex = nil
+                    }
+                }
+            )
+            .ignoresSafeArea()
+        }
+        .onChange(of: pendingAvatarReferenceTemplateExportID) { _, requestID in
+            guard requestID != nil else { return }
+            isAvatarReferenceTemplateExporterPresented = true
+        }
         .fileExporter(
             isPresented: $isAvatarReferenceTemplateExporterPresented,
             document: avatarReferenceTemplateDocument,
@@ -681,7 +764,9 @@ struct SubtitleStylePopupView: View {
     }
 
     private var backgroundPreviewFitOption: some View {
-        let usesAutomaticFit = draft.backgroundWidthMode == .fit
+        // Persistence predates the labels: `.manual` is the content-fit path,
+        // while `.fit` owns the fixed-percentage width controls.
+        let usesAutomaticFit = draft.backgroundWidthMode == .manual
         return previewOptionButton(
             title: uiText(AppUIStrings.subtitleStyleBackgroundFitModeTitle),
             value: usesAutomaticFit
@@ -689,7 +774,7 @@ struct SubtitleStylePopupView: View {
                 : uiText(AppUIStrings.subtitleStyleBackgroundFitManualTitle),
             isActive: usesAutomaticFit
         ) {
-            draft.backgroundWidthMode = usesAutomaticFit ? .manual : .fit
+            draft.backgroundWidthMode = usesAutomaticFit ? .fit : .manual
         }
         .accessibilityIdentifier("button.subtitle_style.background_fit")
     }

@@ -156,6 +156,7 @@ extension EditorCanvasView {
         bottomMenuFrame: CGRect?,
         containerHeight: CGFloat
     ) -> CGFloat {
+        guard !clipReorderModePresentation.isActive else { return 0 }
         if usesLandscapeKeyboardEditingDensity(
             bottomMenuFrame: bottomMenuFrame,
             containerHeight: containerHeight
@@ -185,6 +186,7 @@ extension EditorCanvasView {
         bottomMenuFrame: CGRect?,
         containerHeight: CGFloat
     ) -> CGFloat {
+        guard !clipReorderModePresentation.isActive else { return 0 }
         if usesLandscapeKeyboardEditingDensity(
             bottomMenuFrame: bottomMenuFrame,
             containerHeight: containerHeight

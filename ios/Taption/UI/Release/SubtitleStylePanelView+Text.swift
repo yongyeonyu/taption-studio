@@ -146,33 +146,29 @@ extension SubtitleStylePopupView {
         return fontTypes.isEmpty ? [.data] : fontTypes
     }
 
-    var activeFileImportContentTypes: [UTType] {
-        switch activeFileImportRoute {
+    func fileImportContentTypes(for route: SubtitleStyleFileImportRoute) -> [UTType] {
+        switch route {
         case .avatar:
             return [.png]
         case .customFont:
             return customFontImportContentTypes
-        case nil:
-            return [.data]
         }
     }
 
     func presentFileImporter(_ route: SubtitleStyleFileImportRoute) {
         activeFileImportRoute = route
-        isFileImporterPresented = true
     }
 
-    func handleFileImportResult(_ result: Result<[URL], Error>) {
-        let route = activeFileImportRoute
+    func handleFileImportResult(
+        route: SubtitleStyleFileImportRoute,
+        _ result: Result<[URL], Error>
+    ) {
         activeFileImportRoute = nil
-        isFileImporterPresented = false
         switch route {
         case .avatar:
             handleAvatarImportResult(result)
         case .customFont:
             handleCustomFontImportResult(result)
-        case nil:
-            break
         }
     }
 

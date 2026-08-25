@@ -1531,6 +1531,9 @@ extension EditorCanvasView {
                             editorInterfaceSettings.updatingSubtitleSaveFormat(format)
                         )
                     },
+                    isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
+                    isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
+                    onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles,
                     keyboardHeight: layoutKeyboardHeight
                 )
             }
@@ -1673,7 +1676,6 @@ extension EditorCanvasView {
                         )
                     },
                     onSetSpeakerDiarizationEngine: onSetSpeakerDiarizationEngine,
-                    onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles,
                     onDismiss: dismissAutoCaptionMenu
                 )
             }

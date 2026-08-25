@@ -62,21 +62,88 @@ nonisolated enum ClipReorderThumbnailLayoutPolicy {
         aspectRatio: CGFloat
     ) -> CGSize {
         let maximumSize = ClipReorderThumbnailRenderPolicy.maximumDisplaySize
-        let safeHeight = proposedHeight.isFinite && proposedHeight > 0
-            ? min(maximumSize.height, max(fallbackDisplayHeight, proposedHeight))
+        if proposedHeight == 0 {
+            return .zero
+        }
+        let hasUsableHeight = proposedHeight.isFinite && proposedHeight > 0
+        let safeHeight = hasUsableHeight
+            ? min(maximumSize.height, proposedHeight)
             : fallbackDisplayHeight
         let safeAspectRatio = isUsable(aspectRatio: aspectRatio)
             ? aspectRatio
             : fallbackAspectRatio
         let proposedWidth = safeHeight * safeAspectRatio
         let width = proposedWidth.isFinite
-            ? min(maximumSize.width, max(minimumDisplayWidth, proposedWidth))
+            ? min(
+                maximumSize.width,
+                max(
+                    hasUsableHeight
+                        ? minimumDisplayHeight * safeAspectRatio
+                        : minimumDisplayWidth,
+                    proposedWidth
+                )
+            )
             : maximumSize.width
         let proposedResolvedHeight = width / safeAspectRatio
         let height = proposedResolvedHeight.isFinite && proposedResolvedHeight > 0
-            ? min(maximumSize.height, max(minimumDisplayHeight, proposedResolvedHeight))
+            ? min(
+                maximumSize.height,
+                max(
+                    minimumDisplayHeight,
+                    hasUsableHeight
+                        ? min(safeHeight, proposedResolvedHeight)
+                        : proposedResolvedHeight
+                )
+            )
             : safeHeight
         return CGSize(width: width, height: height)
+    }
+}
+
+nonisolated struct ClipReorderTouchpadLayout: Equatable {
+    static let footerHeight: CGFloat = 38
+    static let stackSpacing: CGFloat = 8
+    static let bottomPadding: CGFloat = 12
+    static let thumbnailFraction: CGFloat = 0.30
+    static let maximumThumbnailHeight: CGFloat = 116
+    static let minimumThumbnailHeight: CGFloat = 54
+
+    let topInset: CGFloat
+    let filmstripHeight: CGFloat
+    let thumbnailHeight: CGFloat
+    let columnHeight: CGFloat
+
+    static func resolve(
+        containerHeight: CGFloat,
+        requestedTopInset: CGFloat
+    ) -> Self {
+        let safeContainerHeight = containerHeight.isFinite
+            ? max(0, containerHeight)
+            : 0
+        let availableHeight = max(0, safeContainerHeight - (
+            footerHeight + stackSpacing + bottomPadding
+        ))
+        let safeRequestedTopInset = requestedTopInset.isFinite
+            ? max(0, requestedTopInset)
+            : 0
+        let topInset = min(safeRequestedTopInset, availableHeight)
+        let filmstripHeight = max(0, availableHeight - topInset)
+        let thumbnailHeight = min(
+            filmstripHeight,
+            max(
+                0,
+                min(
+                    maximumThumbnailHeight,
+                    max(minimumThumbnailHeight, filmstripHeight * thumbnailFraction)
+                )
+            )
+        )
+        return Self(
+            topInset: topInset,
+            filmstripHeight: filmstripHeight,
+            thumbnailHeight: thumbnailHeight,
+            columnHeight: filmstripHeight
+        )
     }
 }
 
@@ -666,6 +733,7 @@ nonisolated enum ClipReorderTargetIndexResolver {
 }
 
 struct ClipReorderTouchpadView: View {
+    var filmstripTopInset: CGFloat = 0
     let onSelect: (String) -> Void
     let onMove: (String, Int) -> Bool
     let onDragEnded: () -> Void
@@ -714,13 +782,9 @@ struct ClipReorderTouchpadView: View {
         )
         GeometryReader { proxy in
             let horizontalPadding: CGFloat = proxy.size.width < 600 ? 10 : 14
-            let thumbnailHeight = min(
-                116,
-                max(54, min(proxy.size.height * 0.30, proxy.size.height - 96))
-            )
-            let clipColumnHeight = max(
-                thumbnailHeight + 28,
-                proxy.size.height - 64
+            let layout = ClipReorderTouchpadLayout.resolve(
+                containerHeight: proxy.size.height,
+                requestedTopInset: filmstripTopInset
             )
 
             ZStack(alignment: .bottom) {
@@ -729,10 +793,11 @@ struct ClipReorderTouchpadView: View {
 
                 VStack(spacing: 8) {
                     filmstrip(
-                        thumbnailHeight: thumbnailHeight,
-                        columnHeight: clipColumnHeight
+                        thumbnailHeight: layout.thumbnailHeight,
+                        columnHeight: layout.columnHeight
                     )
-                    .frame(maxHeight: .infinity)
+                    .frame(height: layout.filmstripHeight)
+                    .padding(.top, layout.topInset)
 
                     HStack(spacing: proxy.size.width < 600 ? 6 : 8) {
                         VStack(alignment: .leading, spacing: 0) {

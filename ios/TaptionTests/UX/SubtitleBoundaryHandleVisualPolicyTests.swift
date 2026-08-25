@@ -34,6 +34,27 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         }
     }
 
+    @Test func customBoundaryColorsUseTheValidatedPaletteAndMissingPayloadFallsBack() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        var customColors = seed.colors
+        customColors[Self.key(EditorThemeColorID.boundaryArrowSelected, onLight: false)] = "#123456"
+        let custom = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: customColors
+        )
+
+        let resolved = EditorAccentTheme.custom.boundaryHandleColors(customPalette: custom)
+        let expected = Self.handle(try EditorThemeRGB(hex: "#123456"))
+
+        #expect(resolved.arrowSelected == expected)
+        #expect(
+            EditorAccentTheme.custom.boundaryHandleColors(customPalette: nil)
+                == EditorAccentTheme.blue.boundaryHandleColors
+        )
+    }
+
     @Test func arrowMetricsUseSquareVisibleGeometry() {
         #expect(SubtitleBoundaryArrowMetrics.visibleWidth == 24)
         #expect(SubtitleBoundaryArrowMetrics.visibleHeight == 24)

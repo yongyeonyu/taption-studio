@@ -211,6 +211,7 @@ extension EditorSettingsPopupView {
                 accentThemeSwatch(theme)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
@@ -487,6 +488,7 @@ extension EditorSettingsPopupView {
                         lineWidth: 1
                     )
                 )
+                .accessibilityIdentifier("field.settings.custom_theme.\(colorID)")
             }
 
             Text(customThemeUsageDescription(colorID, group: group))
@@ -522,7 +524,10 @@ extension EditorSettingsPopupView {
         if snapshot.accentTheme == .custom, let custom = snapshot.customTheme {
             seed = custom
         } else {
-            seed = try? EditorThemeCustomPalette(baseThemeID: snapshot.accentTheme.rawValue)
+            let baseThemeID = snapshot.accentTheme == .custom
+                ? EditorThemeCustomPalette.factorySeedThemeID
+                : snapshot.accentTheme.rawValue
+            seed = try? EditorThemeCustomPalette(baseThemeID: baseThemeID)
         }
         guard let seed else { return }
         customThemeEditorSnapshot = snapshot

@@ -1,5 +1,6 @@
 import Testing
 import SwiftUI
+import TaptionThemeKit
 @testable import Taption
 
 /// Semantic editor palettes. These fence the wiring
@@ -386,8 +387,38 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.darkThemes)"))
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.lightThemes)"))
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.splitThemes)"))
+        #expect(source.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
+        #expect(source.contains("field.settings.custom_theme.\\(colorID)"))
         #expect(!source.contains("settingsAccentThemeDarkGroupTitle"))
         #expect(!source.contains("settingsAccentThemeLightGroupTitle"))
         #expect(!source.contains("settingsAccentThemeSplitGroupTitle"))
+    }
+
+    @Test func runtimeSnapshotResolvesCustomAppearanceFromItsOwnPayload() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        let light = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: EditorAccentTheme.AppearanceFamily.light.rawValue,
+            colors: seed.colors
+        )
+        let split = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: EditorAccentTheme.AppearanceFamily.split.rawValue,
+            splitArrangement: EditorAccentTheme.SplitArrangement.lightUpperDarkLower.rawValue,
+            colors: seed.colors
+        )
+
+        #expect(!EditorAccentThemeRuntime.Snapshot(
+            theme: .custom,
+            customPalette: seed
+        ).prefersLightAppearance)
+        #expect(EditorAccentThemeRuntime.Snapshot(
+            theme: .custom,
+            customPalette: light
+        ).prefersLightAppearance)
+        #expect(EditorAccentThemeRuntime.Snapshot(
+            theme: .custom,
+            customPalette: split
+        ).prefersLightAppearance)
     }
 }

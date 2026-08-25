@@ -73,7 +73,6 @@ struct WaveformVADRunPopupView: View {
     let onSetSpeakerRecognitionMaximumSpeakerCount: (Int) -> Void
     let onSetSpeakerLearningEnabled: (Bool) -> Void
     let onSetSpeakerDiarizationEngine: (SpeakerDiarizationEngineID) -> Void
-    let onForgetLearnedSpeakerVoices: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -131,7 +130,6 @@ struct WaveformVADRunPopupView: View {
         onSetSpeakerDiarizationEngine: @escaping (SpeakerDiarizationEngineID) -> Void = {
             SpeakerDiarizationEngineSelectionStore.saveSelectedEngine($0)
         },
-        onForgetLearnedSpeakerVoices: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -165,7 +163,6 @@ struct WaveformVADRunPopupView: View {
             onSetSpeakerRecognitionMaximumSpeakerCount
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
         self.onSetSpeakerDiarizationEngine = onSetSpeakerDiarizationEngine
-        self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         self.onDismiss = onDismiss
         _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
@@ -1082,7 +1079,6 @@ struct WaveformVADRunPopupView: View {
             .disabled(!isSpeakerRecognitionEnabled)
             .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
 
-            speakerLearningResetRow
         }
     }
 
@@ -1329,36 +1325,6 @@ struct WaveformVADRunPopupView: View {
             )
             .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
-    }
-
-    private var speakerLearningResetRow: some View {
-        Button(action: onForgetLearnedSpeakerVoices) {
-            Text(uiText(AppUIStrings.settingsSpeakerLearningResetTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-        }
-        .buttonStyle(.plain)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
-        .accessibilityIdentifier("button.settings.speaker_learning.reset")
     }
 
     // MARK: - Shared controls

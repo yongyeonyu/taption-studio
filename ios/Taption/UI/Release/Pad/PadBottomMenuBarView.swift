@@ -269,6 +269,7 @@ struct PadBottomMenuBarView: View {
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    var isMainPlaybackWidgetVisible = true
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -284,30 +285,31 @@ struct PadBottomMenuBarView: View {
     private let transportIconSize: CGFloat = 44 * 0.7
     // Widened for the 7th transport button (scissors); was 430 (6 buttons).
     private let transportReservedWidth: CGFloat = 646 * 0.7 // 9 buttons incl. pencil + eraser (was 574/8-btn)
-    private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9
     private let menuBottomPadding: CGFloat = 4 + 12
 
     var body: some View {
         GeometryReader { proxy in
-            let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
             let playbackWidgetPosition = editorInterfaceSettings.playbackWidgetPosition
             let isAtTop = playbackWidgetPosition.usesTopPlaybackLane
                 && !locksPlaybackTransportToKeyboardEdge
             let transportScale = locksPlaybackTransportToKeyboardEdge
                 ? landscapeKeyboardEditingTransportScale
                 : 1
-            // Owner 07-29 reposition: both lane offsets, so the dashed guide can
-            // mark every destination from either side. The three new offsets
-            // are exact half/full rendered-widget-height steps.
-            let bottomLaneOffsetY = -(transportVerticalLift + max(0, safeBottomInset - 2))
             let resolvedTopLiftAdjustment = prospectiveTopTransportLiftAdjustment > 0
                 ? prospectiveTopTransportLiftAdjustment
                 : transportLiftAdjustment
             let topLaneOffsetY = -(resolvedTopLiftAdjustment - 6)
             let playbackWidgetHeight = WidgetRepositionGesturePolicy.playbackWidgetHeight(
                 buttonSize: transportButtonSize
+            )
+            // The bottom lane lives inside the touchpad. Its trailing edge uses
+            // the same 10 pt surface inset as the top lane's authored lift.
+            let bottomLaneOffsetY = -(
+                proxy.size.height / 2
+                    + playbackWidgetHeight / 2
+                    + TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
             )
             let absolutePositionOffsets = Dictionary(uniqueKeysWithValues:
                 EditorInterfaceSettings.PlaybackWidgetPosition.allCases.map { position in
@@ -434,38 +436,40 @@ struct PadBottomMenuBarView: View {
                     )
                 }
 
-                FooterVideoTransportControlsView(
-                    isVideoLoaded: isVideoLoaded,
-                    isPlaying: isPlaying,
-                    isClipEditTargetActive: isClipEditTargetActive,
-                    compact: false,
-                    size: transportButtonSize,
-                    iconFontSize: transportIconSize,
-                    buttonSpacing: transportHorizontalSpacing,
-                    onJumpBackward: onJumpBackward,
-                    onStepBackwardFrame: onStepBackwardFrame,
-                    onTogglePlayback: onTogglePlayback,
-                    onTabTiming: onTabTiming,
-                    onStepForwardFrame: onStepForwardFrame,
-                    onJumpForward: onJumpForward,
-                    onSlice: onSlice,
-                    isSliceEnabled: isSliceEnabled,
-                    isSliceMergeAction: isSliceMergeAction,
-                    onToggleSliceTarget: onToggleSliceTarget,
-                    isEditActionEnabled: isEditActionEnabled,
-                    isEditModeActive: isEditModeActive,
-                    onToggleEditMode: onToggleEditMode,
-                    isEraseClipActionEnabled: isEraseClipActionEnabled,
-                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
-                    onEraseClipSegment: onEraseClipSegment,
-                    onEraseSubtitleSegment: onEraseSubtitleSegment,
-                    onEraserTargetChanged: onEraserTargetChanged,
-                    shuttleGuidePlacement: isAtTop ? .below : .above,
-                    repositionPlan: repositionPlan
-                )
-                .scaleEffect(transportScale)
-                .frame(width: transportReservedWidth * transportScale, alignment: .center)
-                .offset(y: transportOffsetY)
+                if isMainPlaybackWidgetVisible {
+                    FooterVideoTransportControlsView(
+                        isVideoLoaded: isVideoLoaded,
+                        isPlaying: isPlaying,
+                        isClipEditTargetActive: isClipEditTargetActive,
+                        compact: false,
+                        size: transportButtonSize,
+                        iconFontSize: transportIconSize,
+                        buttonSpacing: transportHorizontalSpacing,
+                        onJumpBackward: onJumpBackward,
+                        onStepBackwardFrame: onStepBackwardFrame,
+                        onTogglePlayback: onTogglePlayback,
+                        onTabTiming: onTabTiming,
+                        onStepForwardFrame: onStepForwardFrame,
+                        onJumpForward: onJumpForward,
+                        onSlice: onSlice,
+                        isSliceEnabled: isSliceEnabled,
+                        isSliceMergeAction: isSliceMergeAction,
+                        onToggleSliceTarget: onToggleSliceTarget,
+                        isEditActionEnabled: isEditActionEnabled,
+                        isEditModeActive: isEditModeActive,
+                        onToggleEditMode: onToggleEditMode,
+                        isEraseClipActionEnabled: isEraseClipActionEnabled,
+                        isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                        onEraseClipSegment: onEraseClipSegment,
+                        onEraseSubtitleSegment: onEraseSubtitleSegment,
+                        onEraserTargetChanged: onEraserTargetChanged,
+                        shuttleGuidePlacement: isAtTop ? .below : .above,
+                        repositionPlan: repositionPlan
+                    )
+                    .scaleEffect(transportScale)
+                    .frame(width: transportReservedWidth * transportScale, alignment: .center)
+                    .offset(y: transportOffsetY)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(chromeStyle.bottomMenuBackground)

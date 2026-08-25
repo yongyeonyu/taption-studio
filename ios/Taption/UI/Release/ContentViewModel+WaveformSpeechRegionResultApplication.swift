@@ -9,6 +9,10 @@ extension ContentViewModel {
             reason: String,
             clearsProgressiveDocumentState: Bool = true
         ) {
+            // Invalidate the merged-run generation before replacing any
+            // project-owned speech state. Existing stage callbacks may ignore
+            // cancellation, but they must never advance a new project run.
+            stopCombinedAutoCaptionMenuRun(reason: "speech_project_transition")
             if voiceInputSpeechSessionState != nil {
                 let statusBeforeCancellation = statusMessage
                 cancelVoiceInputSpeechSession()

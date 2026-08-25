@@ -443,6 +443,34 @@ struct ContentViewModelClearCacheTests {
         await proofTask.value
         model.whisperDeviceProofTask = nil
     }
+
+    @Test func e5rtCacheReclaimSafetyIncludesLaunchHydrationTask() async throws {
+        let suiteName = "ContentViewModelClearCacheTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        var clearEventFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            automationLogger: { event, fields in
+                if event == "temporary_workspace_cleared" {
+                    clearEventFields = fields
+                }
+            }
+        )
+        let hydrationTask = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(30))
+        }
+        model.whisperMenuLaunchHydrationTask = hydrationTask
+
+        await model.clearTemporaryWorkspace()
+
+        #expect(model.whisperMenuLaunchHydrationTask != nil)
+        #expect(clearEventFields["e5rt_cache_reclaim_safe"] == .bool(false))
+        hydrationTask.cancel()
+        await hydrationTask.value
+        model.whisperMenuLaunchHydrationTask = nil
+    }
 }
 
 extension ContentViewModelTests {

@@ -62,6 +62,7 @@ struct PhoneBottomMenuBarView: View {
     /// anchored placement (reposition disabled); nil keeps the legacy lane
     /// math untouched (phone landscape, missing frames).
     var phoneAnchoredPillLift: CGFloat? = nil
+    var isMainPlaybackWidgetVisible = true
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -128,8 +129,13 @@ struct PhoneBottomMenuBarView: View {
                 resolvedTopLiftAdjustment
                     - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
             )
-            let bottomLaneLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
-                + max(0, safeBottomInset - 2)
+            let bottomLaneLift = max(
+                (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
+                    + max(0, safeBottomInset - 2),
+                proxy.size.height
+                    - barBottomPadding
+                    + TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
+            )
             let playbackWidgetHeight = WidgetRepositionGesturePolicy.playbackWidgetHeight(
                 buttonSize: transportButtonSize
             )
@@ -200,38 +206,40 @@ struct PhoneBottomMenuBarView: View {
                     .padding(.bottom, menuBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
 
-                FooterVideoTransportControlsView(
-                    isVideoLoaded: isVideoLoaded,
-                    isPlaying: isPlaying,
-                    isClipEditTargetActive: isClipEditTargetActive,
-                    compact: compact,
-                    size: transportButtonSize,
-                    iconFontSize: transportIconSize,
-                    buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
-                    onJumpBackward: onJumpBackward,
-                    onStepBackwardFrame: onStepBackwardFrame,
-                    onTogglePlayback: onTogglePlayback,
-                    onTabTiming: onTabTiming,
-                    onStepForwardFrame: onStepForwardFrame,
-                    onJumpForward: onJumpForward,
-                    onSlice: onSlice,
-                    isSliceEnabled: isSliceEnabled,
-                    isSliceMergeAction: isSliceMergeAction,
-                    onToggleSliceTarget: onToggleSliceTarget,
-                    isEditActionEnabled: isEditActionEnabled,
-                    isEditModeActive: isEditModeActive,
-                    onToggleEditMode: onToggleEditMode,
-                    isEraseClipActionEnabled: isEraseClipActionEnabled,
-                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
-                    onEraseClipSegment: onEraseClipSegment,
-                    onEraseSubtitleSegment: onEraseSubtitleSegment,
-                    onEraserTargetChanged: onEraserTargetChanged,
-                    shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
-                    repositionPlan: repositionPlan
-                )
-                .frame(width: transportReservedWidth, alignment: .center)
-                .offset(y: -transportVerticalLift)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                if isMainPlaybackWidgetVisible {
+                    FooterVideoTransportControlsView(
+                        isVideoLoaded: isVideoLoaded,
+                        isPlaying: isPlaying,
+                        isClipEditTargetActive: isClipEditTargetActive,
+                        compact: compact,
+                        size: transportButtonSize,
+                        iconFontSize: transportIconSize,
+                        buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
+                        onJumpBackward: onJumpBackward,
+                        onStepBackwardFrame: onStepBackwardFrame,
+                        onTogglePlayback: onTogglePlayback,
+                        onTabTiming: onTabTiming,
+                        onStepForwardFrame: onStepForwardFrame,
+                        onJumpForward: onJumpForward,
+                        onSlice: onSlice,
+                        isSliceEnabled: isSliceEnabled,
+                        isSliceMergeAction: isSliceMergeAction,
+                        onToggleSliceTarget: onToggleSliceTarget,
+                        isEditActionEnabled: isEditActionEnabled,
+                        isEditModeActive: isEditModeActive,
+                        onToggleEditMode: onToggleEditMode,
+                        isEraseClipActionEnabled: isEraseClipActionEnabled,
+                        isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                        onEraseClipSegment: onEraseClipSegment,
+                        onEraseSubtitleSegment: onEraseSubtitleSegment,
+                        onEraserTargetChanged: onEraserTargetChanged,
+                        shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
+                        repositionPlan: repositionPlan
+                    )
+                    .frame(width: transportReservedWidth, alignment: .center)
+                    .offset(y: -transportVerticalLift)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
             }
             .padding(.horizontal, compact ? 14 : 28)
             .padding(.top, barVerticalPadding)

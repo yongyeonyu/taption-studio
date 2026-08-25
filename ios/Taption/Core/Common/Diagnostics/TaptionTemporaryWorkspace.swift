@@ -305,6 +305,15 @@ nonisolated enum TaptionManagedCacheBudgetPolicy {
         2 * 1_024 * 1_024 * 1_024
 }
 
+struct TaptionE5RTPurgeFailure: LocalizedError, Sendable {
+    let removedUsage: TaptionTemporaryWorkspaceUsage
+    let reason: String
+
+    var errorDescription: String? {
+        "E5RT purge failed: \(reason)"
+    }
+}
+
 enum TaptionManagedCacheWorkspace {
     nonisolated static let betaDeviceTestFolderName = "TaptionBetaDeviceTest"
     nonisolated static let applicationCacheFolderName = "com.taption.studio"
@@ -405,11 +414,47 @@ enum TaptionManagedCacheWorkspace {
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
         )
-        let removed = directoryUsage(cache, fileManager: fileManager)
-        if fileManager.fileExists(atPath: cache.path) {
-            try fileManager.removeItem(at: cache)
+        let before = directoryUsage(cache, fileManager: fileManager)
+        let blocked = removeContentsPreservingActive(
+            of: cache,
+            fileManager: fileManager
+        )
+        let after = directoryUsage(cache, fileManager: fileManager)
+        let removed = TaptionTemporaryWorkspaceUsage(
+            byteCount: max(0, before.byteCount - after.byteCount),
+            fileCount: max(0, before.fileCount - after.fileCount),
+            allocatedByteCount: max(
+                0,
+                before.allocatedByteCount - after.allocatedByteCount
+            ),
+            reclaimableByteCount: max(
+                0,
+                before.reclaimableByteCount - after.reclaimableByteCount
+            )
+        )
+        guard !blocked else {
+            if containsActiveStorage(in: cache, fileManager: fileManager) {
+                return TaptionTemporaryWorkspaceUsage(
+                    byteCount: removed.byteCount,
+                    fileCount: removed.fileCount,
+                    allocatedByteCount: removed.allocatedByteCount,
+                    reclaimableByteCount: removed.reclaimableByteCount,
+                    e5rtPurgeDeferred: true
+                )
+            }
+            throw TaptionE5RTPurgeFailure(
+                removedUsage: removed,
+                reason: "cache_contents_remove_failed"
+            )
         }
-        try fileManager.removeItem(at: marker)
+        do {
+            try fileManager.removeItem(at: marker)
+        } catch {
+            throw TaptionE5RTPurgeFailure(
+                removedUsage: removed,
+                reason: "purge_marker_remove_failed: \(error.localizedDescription)"
+            )
+        }
         return removed
     }
 
@@ -875,20 +920,38 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager
             )
         )
+        var e5rtClearBlocked = false
         if includesE5RT {
             let e5rt = e5rtCacheDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
             if fileManager.fileExists(atPath: e5rt.path) {
-                removed = removed.adding(directoryUsage(e5rt, fileManager: fileManager))
-                try fileManager.removeItem(at: e5rt)
+                let before = directoryUsage(e5rt, fileManager: fileManager)
+                e5rtClearBlocked = removeContentsPreservingActive(
+                    of: e5rt,
+                    fileManager: fileManager
+                )
+                let after = directoryUsage(e5rt, fileManager: fileManager)
+                removed = removed.adding(TaptionTemporaryWorkspaceUsage(
+                    byteCount: max(0, before.byteCount - after.byteCount),
+                    fileCount: max(0, before.fileCount - after.fileCount),
+                    allocatedByteCount: max(
+                        0,
+                        before.allocatedByteCount - after.allocatedByteCount
+                    ),
+                    reclaimableByteCount: max(
+                        0,
+                        before.reclaimableByteCount - after.reclaimableByteCount
+                    )
+                ))
             }
             let marker = e5rtPurgeMarkerURL(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )
-            if fileManager.fileExists(atPath: marker.path) {
+            if !e5rtClearBlocked,
+               fileManager.fileExists(atPath: marker.path) {
                 try fileManager.removeItem(at: marker)
             }
         }
@@ -1242,21 +1305,28 @@ enum TaptionManagedCacheWorkspace {
         if TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
             return true
         }
+        guard fileManager.fileExists(atPath: url.path) else { return false }
         guard let values = try? url.resourceValues(forKeys: [
             .isDirectoryKey,
             .isSymbolicLinkKey
-        ]), values.isSymbolicLink != true else {
-            return false
+        ]) else {
+            return true
+        }
+        if values.isSymbolicLink == true {
+            try? fileManager.removeItem(at: url)
+            return fileManager.fileExists(atPath: url.path)
         }
         guard values.isDirectory == true else {
             try? fileManager.removeItem(at: url)
-            return false
+            return fileManager.fileExists(atPath: url.path)
         }
         guard let entries = try? fileManager.contentsOfDirectory(
             at: url,
             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: []
-        ) else { return true }
+        ) else {
+            return true
+        }
         var blocked = false
         for entry in entries {
             blocked = removeContentsPreservingActive(
@@ -1264,10 +1334,36 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager
             ) || blocked
         }
-        if !blocked {
-            try? fileManager.removeItem(at: url)
+        if blocked {
+            return true
         }
-        return blocked
+        try? fileManager.removeItem(at: url)
+        if fileManager.fileExists(atPath: url.path) {
+            return true
+        }
+        return false
+    }
+
+    private nonisolated static func containsActiveStorage(
+        in url: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        guard fileManager.fileExists(atPath: url.path) else { return false }
+        if TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
+            return true
+        }
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+              values.isDirectory == true,
+              let entries = try? fileManager.contentsOfDirectory(
+                  at: url,
+                  includingPropertiesForKeys: [.isDirectoryKey],
+                  options: []
+              ) else {
+            return false
+        }
+        return entries.contains {
+            containsActiveStorage(in: $0, fileManager: fileManager)
+        }
     }
 
     private nonisolated static func resolvedCachesDirectory(

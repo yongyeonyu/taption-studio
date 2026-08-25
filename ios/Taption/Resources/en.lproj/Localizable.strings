@@ -1290,8 +1290,8 @@
 "Pastel Sky Split" = "Pastel Sky Split";
 "settingsAccentThemeBlueTitle" = "Obsidian Gold";
 "Obsidian Gold" = "Obsidian Gold";
-"settingsAccentThemeCustomTitle" = "Fully Custom Theme";
-"Fully Custom Theme" = "Fully Custom Theme";
+"settingsAccentThemeCustomTitle" = "Custom Theme";
+"Custom Theme" = "Custom Theme";
 "settingsAccentThemeCustomEditTitle" = "Edit";
 "Edit" = "Edit";
 "settingsAccentThemeCustomSelectTitle" = "Select";
@@ -1488,8 +1488,8 @@
 "Settings save failed: {reason}" = "Settings save failed: {reason}";
 "settingsMainPlaybackWidgetTitle" = "Main Playback Widget";
 "Main Playback Widget" = "Main Playback Widget";
-"settingsMainPlaybackWidgetDetail" = "Choose the playback widget's normal vertical lane. Clip Reorder temporarily uses Top.";
-"Choose the playback widget's normal vertical lane. Clip Reorder temporarily uses Top." = "Choose the playback widget's normal vertical lane. Clip Reorder temporarily uses Top.";
+"settingsMainPlaybackWidgetDetail" = "Choose the playback widget's normal vertical lane. Clip Reorder hides the widget temporarily.";
+"Choose the playback widget's normal vertical lane. Clip Reorder hides the widget temporarily." = "Choose the playback widget's normal vertical lane. Clip Reorder hides the widget temporarily.";
 "settingsMainPlaybackWidgetTopTitle" = "Top";
 "Top" = "Top";
 "settingsMainPlaybackWidgetBottomTitle" = "Bottom";
@@ -1503,8 +1503,6 @@
 "Silence Removal" = "Silence Removal";
 "settingsSpeakerLearningDetail" = "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.";
 "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded." = "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded.";
-"settingsSpeakerLearningResetTitle" = "Forget";
-"Forget" = "Forget";
 "settingsSpeakerLearningTitle" = "Speaker Learning";
 "Speaker Learning" = "Speaker Learning";
 "settingsSpeakerRecognitionDetail" = "Let Video Analysis group voices into speakers on this device. Off runs no speaker analysis at all.";

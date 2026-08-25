@@ -114,8 +114,11 @@ enum EditorAccentTheme: String, Codable, Sendable {
     nonisolated var appearanceFamily: AppearanceFamily {
         switch self {
         case .custom:
+            let snapshot = EditorAccentThemeRuntime.currentSnapshot
             return AppearanceFamily(
-                rawValue: EditorAccentThemeRuntime.currentCustomPalette?.appearanceFamily ?? "dark"
+                rawValue: snapshot.theme == .custom
+                    ? snapshot.customPalette?.appearanceFamily ?? "dark"
+                    : "dark"
             ) ?? .dark
         case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark:
             return .dark
@@ -135,7 +138,9 @@ enum EditorAccentTheme: String, Codable, Sendable {
     nonisolated var splitArrangement: SplitArrangement? {
         switch self {
         case .custom:
-            guard let rawValue = EditorAccentThemeRuntime.currentCustomPalette?.splitArrangement else {
+            let snapshot = EditorAccentThemeRuntime.currentSnapshot
+            guard snapshot.theme == .custom,
+                  let rawValue = snapshot.customPalette?.splitArrangement else {
                 return nil
             }
             return SplitArrangement(rawValue: rawValue)
@@ -204,8 +209,9 @@ enum EditorAccentTheme: String, Codable, Sendable {
 
     /// Complete palette definition loaded from the one bundled JSON source.
     private var catalogDefinition: EditorThemePaletteDefinition {
-        if self == .custom,
-           let custom = EditorAccentThemeRuntime.currentCustomPalette,
+        let snapshot = EditorAccentThemeRuntime.currentSnapshot
+        if self == .custom, snapshot.theme == .custom,
+           let custom = snapshot.customPalette,
            let definition = try? custom.resolvedDefinition() {
             return definition
         }
@@ -446,11 +452,71 @@ nonisolated enum LowBlueChromeContract {
 
 /// Process-wide mirror of the active accent theme for static tint contexts
 /// (NLEClipStripVisualStyle, ScissorsTintPolicy) that cannot read the SwiftUI
-/// environment. Written only from the main actor when editor settings load or
-/// apply; reads are benign (word-sized enum) UI tinting.
+/// environment. The palette contains a dictionary, so the active theme and its
+/// custom payload are published and copied under one lock.
 nonisolated enum EditorAccentThemeRuntime {
-    nonisolated(unsafe) static var currentTheme: EditorAccentTheme = .blue
-    nonisolated(unsafe) static var currentCustomPalette: EditorThemeCustomPalette?
+    struct Snapshot: Sendable {
+        let theme: EditorAccentTheme
+        let customPalette: EditorThemeCustomPalette?
+
+        var prefersLightAppearance: Bool {
+            guard theme == .custom, let customPalette else {
+                return theme.prefersLightAppearance
+            }
+            switch customPalette.splitArrangement {
+            case EditorAccentTheme.SplitArrangement.lightUpperDarkLower.rawValue:
+                return true
+            case EditorAccentTheme.SplitArrangement.darkUpperLightLower.rawValue:
+                return false
+            default:
+                return customPalette.appearanceFamily
+                    == EditorAccentTheme.AppearanceFamily.light.rawValue
+            }
+        }
+    }
+
+    private final class Storage: @unchecked Sendable {
+        private let lock = NSLock()
+        private var theme: EditorAccentTheme = .blue
+        private var customPalette: EditorThemeCustomPalette?
+
+        func snapshot() -> Snapshot {
+            lock.lock()
+            defer { lock.unlock() }
+            return Snapshot(theme: theme, customPalette: customPalette)
+        }
+
+        func update(
+            theme: EditorAccentTheme,
+            customPalette: EditorThemeCustomPalette?
+        ) {
+            lock.lock()
+            self.theme = theme
+            self.customPalette = customPalette
+            lock.unlock()
+        }
+    }
+
+    private static let storage = Storage()
+
+    static var currentTheme: EditorAccentTheme {
+        storage.snapshot().theme
+    }
+
+    static var currentCustomPalette: EditorThemeCustomPalette? {
+        storage.snapshot().customPalette
+    }
+
+    static var currentSnapshot: Snapshot {
+        storage.snapshot()
+    }
+
+    static func update(
+        theme: EditorAccentTheme,
+        customPalette: EditorThemeCustomPalette?
+    ) {
+        storage.update(theme: theme, customPalette: customPalette)
+    }
 }
 
 struct EditorChromePalette {
@@ -484,11 +550,11 @@ struct EditorChromePalette {
     /// `makeBody`. `whiteModeEnabled == accentTheme.prefersLightAppearance`
     /// (see `EditorInterfaceSettings`), so the mirror is sufficient.
     static var runtimeMirror: EditorChromePalette {
-        let theme = EditorAccentThemeRuntime.currentTheme
+        let snapshot = EditorAccentThemeRuntime.currentSnapshot
         return EditorChromePalette(
-            isWhiteModeEnabled: theme.prefersLightAppearance,
-            accentTheme: theme,
-            customTheme: EditorAccentThemeRuntime.currentCustomPalette
+            isWhiteModeEnabled: snapshot.prefersLightAppearance,
+            accentTheme: snapshot.theme,
+            customTheme: snapshot.customPalette
         )
     }
 
@@ -537,7 +603,7 @@ struct EditorChromePalette {
     private var darkAccent: Color {
         roleColor(
             EditorThemeRoleID.selection,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -625,7 +691,7 @@ struct EditorChromePalette {
     var accentSecondary: Color {
         roleColor(
             EditorThemeRoleID.secondaryAction,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -699,7 +765,7 @@ struct EditorChromePalette {
     var accentWarning: Color {
         stateColor(
             EditorThemeColorID.stateWarning,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -711,7 +777,7 @@ struct EditorChromePalette {
     var infoAccentColor: Color {
         roleColor(
             EditorThemeRoleID.information,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -719,28 +785,28 @@ struct EditorChromePalette {
     var clipEmphasisAccent: Color {
         roleColor(
             EditorThemeRoleID.timelineEmphasis,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
     var accentAlert: Color {
         stateColor(
             EditorThemeColorID.stateAlert,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
     var destructiveAccent: Color {
         stateColor(
             EditorThemeColorID.stateDestructive,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
     var menuSelectionAccent: Color {
         roleColor(
             EditorThemeRoleID.selection,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -784,21 +850,21 @@ struct EditorChromePalette {
     var timingEditAccent: Color {
         roleColor(
             EditorThemeRoleID.timelineEdit,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
     var playheadRestingAccent: Color {
         itemColor(
             EditorThemeColorID.playheadTail,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
     var playheadMovingAccent: Color {
         itemColor(
             EditorThemeColorID.playheadTail,
-            onLightSurface: accentTheme.prefersLightAppearance
+            onLightSurface: isWhiteModeEnabled
         )
     }
 
@@ -928,7 +994,7 @@ struct EditorChromePalette {
 
     var accentOnPrimary: Color {
         if accentTheme == .pastelMonoLight { return Color(white: 0.94) }
-        let key = "\(EditorThemeColorID.accentA).\(accentTheme.prefersLightAppearance ? "onLight" : "onDark")"
+        let key = "\(EditorThemeColorID.accentA).\(isWhiteModeEnabled ? "onLight" : "onDark")"
         return themeDefinition.rgb(key).relativeLuminance > 0.179
             ? Color.black
             : Color.white

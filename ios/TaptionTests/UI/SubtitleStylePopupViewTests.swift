@@ -32,6 +32,14 @@ struct SubtitleStylePopupViewTests {
                 .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView.swift"),
             encoding: .utf8
         )
+        let speaker = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"),
+            encoding: .utf8
+        )
         let preview = try #require(source.range(of: "                preview\n"))
         let slots = try #require(
             source.range(
@@ -60,8 +68,8 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains("button.subtitle_style.icon_alignment"))
         #expect(source.contains("button.subtitle_style.srt_color_tags"))
         #expect(source.contains("button.subtitle_style.background_fit"))
-        #expect(source.contains("draft.backgroundWidthMode == .fit"))
-        #expect(source.contains("usesAutomaticFit ? .manual : .fit"))
+        #expect(source.contains("draft.backgroundWidthMode == .manual"))
+        #expect(source.contains("usesAutomaticFit ? .fit : .manual"))
         #expect(source.contains(".accessibilityHint(uiText(AppUIStrings.subtitleStylePreviewToggleAccessibilityHint))"))
         #expect(source.contains(".accessibilityAddTraits(isActive ? [.isSelected] : [])"))
         #expect(source.contains(".frame(height: TaptionControlMetrics.minimumTouchTargetHeight)"))
@@ -85,13 +93,16 @@ struct SubtitleStylePopupViewTests {
                 "@State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument("
             )
         )
+        #expect(source.contains("@State var pendingAvatarReferenceTemplateExportID: UUID?"))
+        #expect(source.contains(".onChange(of: pendingAvatarReferenceTemplateExportID)"))
+        #expect(speaker.contains("pendingAvatarReferenceTemplateExportID = UUID()"))
         #expect(!source.contains("SpeakerAvatarReferenceTemplateDocument?"))
         #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
         #expect(source.contains("viewport: placement.availableRect.size"))
         #expect(source.contains(".offset(y: -placement.sanitizedKeyboardHeight / 2)"))
     }
 
-    @Test func speakerRecognitionAndLearningExistOnlyInAutoCaption() throws {
+    @Test func speakerRecognitionAndLearningToggleRemainInAutoCaption() throws {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -114,11 +125,26 @@ struct SubtitleStylePopupViewTests {
             ),
             encoding: .utf8
         )
-        #expect(!popup.contains("isSpeakerLearningEnabled"))
+        #expect(popup.contains("isSpeakerLearningEnabled"))
         #expect(!speaker.contains("speakerVoiceLearningSection"))
         #expect(autoCaption.contains("toggle.auto_caption_menu.speaker_recognition"))
         #expect(autoCaption.contains("toggle.settings.speaker_learning_enabled"))
-        #expect(autoCaption.contains("button.settings.speaker_learning.reset"))
+        #expect(!autoCaption.contains("button.settings.speaker_learning.reset"))
+        #expect(speaker.contains("button.subtitle_style.speaker_learning.forget"))
+        #expect(speaker.contains("onForgetLearnedSpeakerVoices"))
+        #expect(speaker.contains("isSpeakerLearningEnabled"))
+        #expect(speaker.contains(".foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)"))
+        #expect(!speaker.contains(".disabled(!isSpeakerRecognitionEnabled)"))
+        let disabledSpeakerStyle = try #require(
+            speaker.range(of: ".disabled(!draft.isSpeakerEnabled)")
+        )
+        let learningManagement = try #require(
+            speaker.range(
+                of: "                    speakerLearningManagement\n",
+                range: disabledSpeakerStyle.upperBound..<speaker.endIndex
+            )
+        )
+        #expect(disabledSpeakerStyle.lowerBound < learningManagement.lowerBound)
     }
 
     @Test func speakerAvatarModeButtonsExposeSelectionAndMinimumTouchHeight() throws {
@@ -313,5 +339,105 @@ struct SubtitleStylePopupViewTests {
         #expect(!source.contains(".frame(height: 30)"))
         #expect(!source.contains("private var speakerPreviewOutputOptionsMenu"))
         #expect(!source.contains("private func previewOptionMenu"))
+    }
+
+    @Test func textBorderAndShadowShareOneInnerNavigationOwner() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let panel = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView.swift"
+            ),
+            encoding: .utf8
+        )
+        let effect = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView+Effect.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(panel.contains("case text\n    case background\n    case speaker"))
+        #expect(!panel.contains("case effect"))
+        #expect(panel.contains("raw == \"effect\" ? .text : StyleTab(rawValue: raw)"))
+        #expect(panel.contains("_selectedEffectTab = State(initialValue: .border)"))
+        #expect(effect.contains("items: SubtitleStyleEffectTab.allCases"))
+        #expect(effect.contains("case .text:"))
+        #expect(effect.contains("case .border:"))
+        #expect(effect.contains("case .shadow:"))
+    }
+
+    @Test func primaryPopupTitlesAndTabsUseTheSameStackOwner() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let subtitleStyle = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView.swift"
+            ),
+            encoding: .utf8
+        )
+        let settings = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+        let autoCaption = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/WaveformVADRunPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(subtitleStyle.contains("VStack(\n                alignment: .leading,\n                spacing: layout.stackSpacing"))
+        #expect(settings.contains("VStack(alignment: .leading, spacing: popupLayout.stackSpacing)"))
+        #expect(autoCaption.contains("VStack(alignment: .leading, spacing: layout.stackSpacing)"))
+        #expect(subtitleStyle.contains("header\n                styleTabs"))
+        #expect(settings.contains("header\n\n                    CompactPopupSegmentedControl("))
+        #expect(autoCaption.contains("header\n                    tabBar"))
+        #expect(autoCaption.contains("private var header: some View"))
+        #expect(!autoCaption.contains("private var headerDetail"))
+    }
+
+    @Test func allPopupTabsConsumeTheBorderlessSharedControl() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let shared = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Common/SharedEditorPopupViews.swift"
+            ),
+            encoding: .utf8
+        )
+        let subtitleStyle = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView.swift"
+            ),
+            encoding: .utf8
+        )
+        let settings = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+        let autoCaption = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/WaveformVADRunPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(shared.contains("struct CompactPopupSegmentedControl"))
+        #expect(shared.contains(".background(editorInterfaceSettings.palette.subtleControlFill)"))
+        #expect(!shared.contains("subtleControlStroke"))
+        #expect(subtitleStyle.contains("CompactPopupSegmentedControl("))
+        #expect(settings.contains("CompactPopupSegmentedControl("))
+        #expect(autoCaption.contains("CompactPopupSegmentedControl("))
     }
 }

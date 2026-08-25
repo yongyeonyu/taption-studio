@@ -2,6 +2,22 @@ import Foundation
 import Testing
 @testable import Taption
 
+private final class E5RTMarkerRemovalFailingFileManager: FileManager {
+    let markerURL: URL
+
+    init(markerURL: URL) {
+        self.markerURL = markerURL.standardizedFileURL
+        super.init()
+    }
+
+    override func removeItem(at URL: URL) throws {
+        if URL.standardizedFileURL == markerURL {
+            throw NSError(domain: "E5RTTest", code: 1)
+        }
+        try super.removeItem(at: URL)
+    }
+}
+
 struct TaptionTemporaryWorkspaceTests {
     @Test func managedCacheBudgetKeepsAggregateAtTwoGiB() {
         let gibibyte: Int64 = 1_024 * 1_024 * 1_024
@@ -299,6 +315,128 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(
             cachesDirectoryURL: caches
         ))
+    }
+
+    @Test func e5rtClearPreservesActiveFilesAndRetriesDeferredPurge() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let active = e5rt.appendingPathComponent("active.bin")
+        let idle = e5rt.appendingPathComponent("idle.bin")
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 13).write(to: active)
+        try Data(repeating: 2, count: 17).write(to: idle)
+
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        var activeLease = true
+        defer {
+            if activeLease {
+                TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+            }
+        }
+
+        let removed = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: true,
+            cachesDirectoryURL: caches
+        )
+        #expect(removed.byteCount == 17)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        #expect(!FileManager.default.fileExists(atPath: idle.path))
+
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(
+            cachesDirectoryURL: caches
+        )
+        let deferred = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded(
+            cachesDirectoryURL: caches
+        )
+        #expect(deferred.byteCount == 0)
+        #expect(deferred.e5rtPurgeDeferred)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        #expect(TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(
+            cachesDirectoryURL: caches
+        ))
+
+        TaptionManagedCacheTransactionCoordinator.endActiveStorage(active)
+        activeLease = false
+        let retried = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded(
+            cachesDirectoryURL: caches
+        )
+        #expect(retried.byteCount == 13)
+        #expect(!FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(!TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(
+            cachesDirectoryURL: caches
+        ))
+    }
+
+    @Test func deferredE5RTPurgePreservesPartialRemovalAndReportsDeferred() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let active = e5rt.appendingPathComponent("active.bin")
+        let idle = e5rt.appendingPathComponent("idle.bin")
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 13).write(to: active)
+        try Data(repeating: 2, count: 17).write(to: idle)
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(
+            cachesDirectoryURL: caches
+        )
+
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(active)
+        defer { TaptionManagedCacheTransactionCoordinator.endActiveStorage(active) }
+        let result = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded(
+            cachesDirectoryURL: caches
+        )
+
+        #expect(result.byteCount == 17)
+        #expect(result.fileCount == 1)
+        #expect(result.e5rtPurgeDeferred)
+        #expect(FileManager.default.fileExists(atPath: active.path))
+        #expect(!FileManager.default.fileExists(atPath: idle.path))
+        #expect(TaptionManagedCacheWorkspace.isE5RTPurgeDeferred(
+            cachesDirectoryURL: caches
+        ))
+    }
+
+    @Test func coldLaunchE5RTPurgePreservesPartialRemovalAndReportsFailure() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let marker = TaptionManagedCacheWorkspace.e5rtPurgeMarkerURL(
+            cachesDirectoryURL: caches
+        )
+        let fileManager = E5RTMarkerRemovalFailingFileManager(markerURL: marker)
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: caches
+        )
+        try fileManager.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try Data(repeating: 4, count: 29).write(
+            to: e5rt.appendingPathComponent("compiled.bin")
+        )
+        try TaptionManagedCacheWorkspace.requestDeferredE5RTPurge(
+            fileManager: fileManager,
+            cachesDirectoryURL: caches
+        )
+
+        do {
+            _ = try TaptionManagedCacheWorkspace.purgeDeferredE5RTIfNeeded(
+                fileManager: fileManager,
+                cachesDirectoryURL: caches
+            )
+            Issue.record("expected marker removal failure")
+        } catch let error as TaptionE5RTPurgeFailure {
+            #expect(error.removedUsage.byteCount == 29)
+            #expect(error.removedUsage.fileCount == 1)
+            #expect(error.reason.hasPrefix("purge_marker_remove_failed"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: e5rt.path))
+        #expect(fileManager.fileExists(atPath: marker.path))
     }
 
     @Test func managedCacheClearRemovesOnlyStaleCoverageProfileDirectories() throws {

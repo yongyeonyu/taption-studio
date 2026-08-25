@@ -350,6 +350,7 @@ struct TrackpadSpecialTouchAreaViewTests {
 
         for source in [standardSource, landscapeControlsSource] {
             #expect(source.contains("ClipReorderTouchpadView("))
+            #expect(source.contains("filmstripTopInset:"))
             #expect(source.contains(".allowsHitTesting(!context.clipReorderModePresentation.isActive)"))
             #expect(source.contains("return .popupPresented"))
             #expect(source.contains("onSelect: callbacks.onSelectNLEClipReorderThumbnail"))
@@ -373,6 +374,8 @@ struct TrackpadSpecialTouchAreaViewTests {
             "@EnvironmentObject private var clipReorderModeCoordinator"
         ))
         #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
+        #expect(touchpadSource.contains("var filmstripTopInset: CGFloat = 0"))
+        #expect(touchpadSource.contains(".padding(.top, layout.topInset)"))
         #expect(touchpadSource.contains("ClipReorderDragActivationPolicy.minimumPressDuration"))
         #expect(touchpadSource.contains("static let minimumPressDuration: TimeInterval = 0.5"))
         #expect(touchpadSource.contains("maximumDistance: 12"))

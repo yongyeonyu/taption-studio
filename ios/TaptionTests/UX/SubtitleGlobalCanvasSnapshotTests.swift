@@ -168,7 +168,7 @@ struct SubtitleGlobalCanvasSnapshotTests {
         )
     }
 
-    @Test func subPixelViewportBoxKeepsVisibilityFloorWithoutMovingPlayhead() {
+    @Test func subPixelViewportBoxSeparatesFrameExactStrokeFromVisibilityFloor() {
         let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 28)
         let totalFrames = 54_000
         let startFrame = 27_000
@@ -181,12 +181,20 @@ struct SubtitleGlobalCanvasSnapshotTests {
         )
 
         #expect(box.isMinimumWidthClamped)
+        #expect(box.pathRect.width == 0)
+        #expect(abs(box.paintedMinX - box.baseMinX) < 0.000_001)
+        #expect(abs(box.paintedMaxX - box.baseMaxX) < 0.000_001)
         #expect(
-            box.pathRect.width
-                == SubtitleGlobalCanvasFrameGeometry.minimumViewportBoxWidth
+            SubtitleGlobalCanvasFrameGeometry.viewportBoxDeltaFrames(
+                box: box,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            ) == 0
         )
-        // The clamp is a visibility floor for the box only: the playhead keeps
-        // its frame-exact X and a zero delta.
+        // The separate cosmetic floor does not move the playhead or the frame-
+        // exact stroke endpoints.
         #expect(
             SubtitleGlobalCanvasFrameGeometry.playheadDeltaFrames(
                 drawnX: SubtitleGlobalCanvasFrameGeometry.playheadX(

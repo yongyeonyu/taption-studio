@@ -30,6 +30,11 @@ nonisolated struct AutoCaptionMenuRunFailure: Equatable, Codable, Sendable {
     let detail: String?
 }
 
+nonisolated struct AutoCaptionMenuRunCanonicalTerminal: Equatable, Sendable {
+    let requestID: UUID
+    let uptime: TimeInterval
+}
+
 nonisolated struct AutoCaptionMenuRunState: Equatable, Sendable {
     var plannedStages: [AutoCaptionMenuRunStage] = []
     var completedStages: [AutoCaptionMenuRunStage] = []
@@ -95,6 +100,8 @@ extension ContentViewModel {
             autoCaptionMenuRunState = .idle
             return
         }
+        let generationID = UUID()
+        combinedAutoCaptionMenuRunGenerationID = generationID
         let resolvedPowerAuthorization = stages.contains(.autoCaption)
             || stages.contains(.cutAnalysis)
             ? (powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
@@ -119,6 +126,7 @@ extension ContentViewModel {
                 "effective_cut_precision_step": .int(
                     resolvedPowerAuthorization?.effectiveCutPrecisionStep ?? clipAnalysisPrecisionStep
                 ),
+                "run_generation": .string(generationID.uuidString),
                 "status": .string("started")
             ]
         )
@@ -126,20 +134,27 @@ extension ContentViewModel {
         combinedAutoCaptionMenuRunTask = Task { @MainActor [weak self] in
             guard let self else { return }
             for stage in stages {
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled,
+                      self.combinedAutoCaptionMenuRunGenerationID == generationID else { break }
                 self.autoCaptionMenuRunState.activeStage = stage
                 let outcome = await self.runCombinedAutoCaptionMenuStage(
                     stage,
-                    powerAuthorization: resolvedPowerAuthorization
+                    powerAuthorization: resolvedPowerAuthorization,
+                    generationID: generationID
                 )
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled,
+                      self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
                 switch outcome {
-                case .completed:
+                case .completed(let terminal):
                     self.autoCaptionMenuRunState.completedStages.append(stage)
                     self.logAutomation(
                         "auto_caption_menu_stage_completed",
                         fields: [
                             "stage": .string(stage.rawValue),
+                            "run_generation": .string(generationID.uuidString),
+                            "request_id": .string(terminal.requestID.uuidString),
+                            "processing_ms": .int(terminal.processingMilliseconds),
+                            "coordinator_handoff_ms": .int(terminal.coordinatorHandoffMilliseconds),
                             "status": .string("ok")
                         ]
                     )
@@ -166,9 +181,11 @@ extension ContentViewModel {
             // `stopCombinedAutoCaptionMenuRun` publishes the terminal state
             // synchronously. A cancelled coordinator must not wake later and
             // overwrite a freshly started run or log a false completion.
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled,
+                  self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
             self.autoCaptionMenuRunState.activeStage = nil
             self.combinedAutoCaptionMenuRunTask = nil
+            self.combinedAutoCaptionMenuRunGenerationID = nil
             self.logAutomation(
                 "auto_caption_menu_combined_run_completed",
                 fields: [
@@ -187,6 +204,7 @@ extension ContentViewModel {
         let hadRun = combinedAutoCaptionMenuRunTask != nil || activeStage != nil
         combinedAutoCaptionMenuRunTask?.cancel()
         combinedAutoCaptionMenuRunTask = nil
+        invalidateCombinedAutoCaptionMenuRunGeneration()
         autoCaptionMenuRunState.activeStage = nil
 
         switch activeStage {
@@ -218,33 +236,83 @@ extension ContentViewModel {
     }
 
     private enum CombinedStageOutcome {
-        case completed
+        case completed(CombinedStageTerminal)
         case failed(AutoCaptionMenuRunFailureReason, String?)
+    }
+
+    private struct CombinedStageRequest {
+        let generationID: UUID
+        let stage: AutoCaptionMenuRunStage
+        let requestID: UUID
+        let startedAt: TimeInterval
+    }
+
+    private struct CombinedStageTerminal {
+        let requestID: UUID
+        let processingMilliseconds: Int
+        let coordinatorHandoffMilliseconds: Int
     }
 
     private func runCombinedAutoCaptionMenuStage(
         _ stage: AutoCaptionMenuRunStage,
-        powerAuthorization: AutoCaptionPowerRunAuthorization?
+        powerAuthorization: AutoCaptionPowerRunAuthorization?,
+        generationID: UUID
     ) async -> CombinedStageOutcome {
         switch stage {
         case .vad:
-            startManualWaveformSpeechRegionDetection(reason: .settingsChange)
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            // A combined run is an explicit recognition preflight. Do not
+            // inherit the settings-change debounce; it only adds latency to
+            // the first stage and is not needed for this run-scoped request.
+            startManualWaveformSpeechRegionDetection(reason: .recognitionPreflight)
             guard case .loading = waveformSpeechRegionLoadState else {
                 return .failed(.unavailable, statusMessage)
             }
-            while case .loading = waveformSpeechRegionLoadState {
-                guard await waitForCombinedAutoCaptionMenuStageTick() else {
-                    return .failed(.cancelled, nil)
-                }
+            let requestID = waveformSpeechRegionSession.requestID
+            let request = CombinedStageRequest(
+                generationID: generationID,
+                stage: stage,
+                requestID: requestID,
+                startedAt: startedAt
+            )
+            // The deferred task owns the request handoff when a loader was
+            // scheduled. Await it first, then await the loader's terminal
+            // result. Both tasks are request-qualified by the existing session
+            // guard, so a late result cannot advance a newer run.
+            if let deferredTask = waveformSpeechRegionSession.deferredStartTask {
+                await deferredTask.value
             }
+            guard let terminalTask = waveformSpeechRegionSession.terminalTask else {
+                return Task.isCancelled
+                    ? .failed(.cancelled, nil)
+                    : .failed(.failed, statusMessage)
+            }
+            let terminalRequestID = await terminalTask.value
+            guard !Task.isCancelled else {
+                return .failed(.cancelled, nil)
+            }
+            guard combinedAutoCaptionMenuRunGenerationID == request.generationID else {
+                return .failed(.cancelled, nil)
+            }
+            guard terminalRequestID == request.requestID else {
+                return .failed(.failed, statusMessage)
+            }
+            let terminalUptime = ProcessInfo.processInfo.systemUptime
             switch waveformSpeechRegionLoadState {
             case .loaded, .empty:
-                return .completed
+                break
             case .cancelled:
                 return .failed(.cancelled, nil)
             case .idle, .loading:
-                return .failed(.failed, nil)
+                return .failed(.failed, statusMessage)
             }
+            return .completed(
+                logCombinedAutoCaptionMenuStageHandoff(
+                    request,
+                    terminalUptime: terminalUptime,
+                    completionSource: "load_task_terminal"
+                )
+            )
 
         case .autoCaption:
             guard STTRecognitionPopupInteractionPolicy.startTap(
@@ -252,29 +320,50 @@ extension ContentViewModel {
             ) == .startRecognition else {
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
             }
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            let canonicalTerminalTask = prepareCombinedAutoCaptionMenuCanonicalTerminalWaiter()
             startWhisperRecognition(powerAuthorization: powerAuthorization)
             guard whisperRecognitionMenuState.isRecognitionRunning
                     || whisperUserRecognitionTask != nil else {
+                cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
             }
-            while whisperRecognitionMenuState.isRecognitionRunning
-                    || whisperUserRecognitionTask != nil {
-                guard await waitForCombinedAutoCaptionMenuStageTick() else {
-                    return .failed(.cancelled, nil)
-                }
-            }
-            switch whisperRecognitionMenuState.phase {
-            case .installed:
-                return .completed
-            case .cancelled:
-                return .failed(.cancelled, whisperRecognitionMenuState.detailText)
-            case .failed:
-                return .failed(.failed, whisperRecognitionMenuState.detailText)
-            case .idle, .downloading, .recognizing, .deleting:
+            guard let requestID = whisperRecognitionRequestID,
+                  let recognitionTask = whisperUserRecognitionTask else {
+                cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
                 return .failed(.failed, whisperRecognitionMenuState.detailText)
             }
+            let request = CombinedStageRequest(
+                generationID: generationID,
+                stage: stage,
+                requestID: requestID,
+                startedAt: startedAt
+            )
+            let canonicalTerminal = await canonicalTerminalTask.value
+            guard !Task.isCancelled else {
+                return .failed(.cancelled, nil)
+            }
+            guard combinedAutoCaptionMenuRunGenerationID == request.generationID else {
+                return .failed(.cancelled, nil)
+            }
+            guard let canonicalTerminal,
+                  canonicalTerminal.requestID == request.requestID else {
+                await recognitionTask.value
+                return .failed(
+                    whisperRecognitionMenuState.phase == .cancelled ? .cancelled : .failed,
+                    whisperRecognitionMenuState.detailText
+                )
+            }
+            return .completed(
+                logCombinedAutoCaptionMenuStageHandoff(
+                    request,
+                    terminalUptime: canonicalTerminal.uptime,
+                    completionSource: "canonical_subtitle_publish"
+                )
+            )
 
         case .cutAnalysis:
+            let startedAt = ProcessInfo.processInfo.systemUptime
             guard startVideoClipAnalysisDetection(
                 intent: .combinedExplicitStage,
                 restartActiveScan: true,
@@ -293,14 +382,37 @@ extension ContentViewModel {
                 }
                 return .failed(.unavailable, statusMessage)
             }
-            while clipAnalysisProgress != nil || cutBoundaryDetectionTask != nil {
-                guard await waitForCombinedAutoCaptionMenuStageTick() else {
-                    return .failed(.cancelled, nil)
-                }
+            guard let cutTask = cutBoundaryDetectionTask else {
+                return .failed(.failed, statusMessage)
+            }
+            guard let requestID = cutBoundaryDetectionRequestID else {
+                return .failed(.failed, statusMessage)
+            }
+            let request = CombinedStageRequest(
+                generationID: generationID,
+                stage: stage,
+                requestID: requestID,
+                startedAt: startedAt
+            )
+            await cutTask.value
+            guard !Task.isCancelled else {
+                return .failed(.cancelled, nil)
+            }
+            guard combinedAutoCaptionMenuRunGenerationID == request.generationID else {
+                return .failed(.cancelled, nil)
+            }
+            guard cutBoundaryDetectionLastTerminalRequestID == request.requestID else {
+                return .failed(.failed, cutBoundaryDetectionLastStatus)
             }
             if cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
                 || cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty") {
-                return .completed
+                return .completed(
+                    logCombinedAutoCaptionMenuStageHandoff(
+                        request,
+                        terminalUptime: ProcessInfo.processInfo.systemUptime,
+                        completionSource: "cut_task_terminal"
+                    )
+                )
             }
             return .failed(
                 .failed,
@@ -308,18 +420,40 @@ extension ContentViewModel {
             )
 
         case .speakerRecognition:
+            let startedAt = ProcessInfo.processInfo.systemUptime
             speakerDiarizationLastRunSucceeded = nil
             speakerDiarizationLastRunFailureDetail = nil
             guard startSpeakerDiarization() else {
                 return .failed(.unavailable, statusMessage)
             }
-            while speakerDiarizationProgress != nil || speakerDiarizationTask != nil {
-                guard await waitForCombinedAutoCaptionMenuStageTick() else {
-                    return .failed(.cancelled, nil)
-                }
+            guard let requestID = speakerDiarizationRequestID,
+                  let speakerTask = speakerDiarizationTask else {
+                return .failed(.failed, statusMessage)
+            }
+            let request = CombinedStageRequest(
+                generationID: generationID,
+                stage: stage,
+                requestID: requestID,
+                startedAt: startedAt
+            )
+            await speakerTask.value
+            guard !Task.isCancelled else {
+                return .failed(.cancelled, nil)
+            }
+            guard combinedAutoCaptionMenuRunGenerationID == request.generationID else {
+                return .failed(.cancelled, nil)
+            }
+            guard speakerDiarizationLastTerminalRequestID == request.requestID else {
+                return .failed(.failed, speakerDiarizationLastRunFailureDetail)
             }
             if speakerDiarizationLastRunSucceeded == true {
-                return .completed
+                return .completed(
+                    logCombinedAutoCaptionMenuStageHandoff(
+                        request,
+                        terminalUptime: ProcessInfo.processInfo.systemUptime,
+                        completionSource: "speaker_task_terminal"
+                    )
+                )
             }
             return .failed(
                 speakerDiarizationLastRunFailureDetail == AppUIStrings.speakerRecognitionCancelledMessage
@@ -330,13 +464,75 @@ extension ContentViewModel {
         }
     }
 
-    private func waitForCombinedAutoCaptionMenuStageTick() async -> Bool {
-        do {
-            try await Task<Never, Never>.sleep(nanoseconds: 80_000_000)
-            return !Task.isCancelled
-        } catch {
-            return false
+    @discardableResult
+    private func logCombinedAutoCaptionMenuStageHandoff(
+        _ request: CombinedStageRequest,
+        terminalUptime: TimeInterval,
+        completionSource: String
+    ) -> CombinedStageTerminal {
+        let handoffUptime = ProcessInfo.processInfo.systemUptime
+        let processingMilliseconds = max(
+            0,
+            Int(((terminalUptime - request.startedAt) * 1_000).rounded())
+        )
+        let coordinatorHandoffMilliseconds = max(
+            0,
+            Int(((handoffUptime - terminalUptime) * 1_000).rounded())
+        )
+        logAutomation(
+            "auto_caption_menu_stage_handoff_ready",
+            fields: [
+                "stage": .string(request.stage.rawValue),
+                "run_generation": .string(request.generationID.uuidString),
+                "request_id": .string(request.requestID.uuidString),
+                "processing_ms": .int(processingMilliseconds),
+                "coordinator_handoff_ms": .int(coordinatorHandoffMilliseconds),
+                "completion_source": .string(completionSource),
+                "status": .string("ready")
+            ]
+        )
+        return CombinedStageTerminal(
+            requestID: request.requestID,
+            processingMilliseconds: processingMilliseconds,
+            coordinatorHandoffMilliseconds: coordinatorHandoffMilliseconds
+        )
+    }
+
+    func prepareCombinedAutoCaptionMenuCanonicalTerminalWaiter() -> Task<AutoCaptionMenuRunCanonicalTerminal?, Never> {
+        var continuation: AsyncStream<AutoCaptionMenuRunCanonicalTerminal?>.Continuation!
+        let stream = AsyncStream<AutoCaptionMenuRunCanonicalTerminal?> { continuation = $0 }
+        combinedAutoCaptionMenuRunCanonicalTerminalContinuation = continuation
+        return Task { @MainActor in
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next() ?? nil
         }
+    }
+
+    func signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: UUID?) {
+        guard let continuation = combinedAutoCaptionMenuRunCanonicalTerminalContinuation else {
+            return
+        }
+        if let requestID {
+            continuation.yield(
+                AutoCaptionMenuRunCanonicalTerminal(
+                    requestID: requestID,
+                    uptime: ProcessInfo.processInfo.systemUptime
+                )
+            )
+        } else {
+            continuation.yield(nil)
+        }
+        continuation.finish()
+        combinedAutoCaptionMenuRunCanonicalTerminalContinuation = nil
+    }
+
+    func cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter() {
+        signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: nil)
+    }
+
+    func invalidateCombinedAutoCaptionMenuRunGeneration() {
+        combinedAutoCaptionMenuRunGenerationID = nil
+        cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
     }
 
     /// A completed summary belongs to the feature-gate plan that produced it.
@@ -362,23 +558,5 @@ extension ContentViewModel {
             finishWaveformVADContinuedAnalysis(success: false)
         }
         return hadSpeechRegionWork
-    }
-
-    // Kept for old recognition teardown paths. The sequential coordinator no
-    // longer arms speaker recognition inside Auto Caption.
-    func disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: String) {
-        guard autoCaptionRunStartsSpeakerRecognition else { return }
-        autoCaptionRunStartsSpeakerRecognition = false
-        logAutomation(
-            "auto_caption_menu_combined_run_speaker_disarmed",
-            fields: ["reason": .string(reason), "status": .string("disarmed")]
-        )
-    }
-
-    @discardableResult
-    func startSpeakerRecognitionIfArmedByCombinedRun() -> Bool {
-        guard autoCaptionRunStartsSpeakerRecognition else { return false }
-        autoCaptionRunStartsSpeakerRecognition = false
-        return startSpeakerDiarization()
     }
 }

@@ -232,16 +232,20 @@ struct CustomFontLibraryStoreTests {
         #expect(importHandler.contains("registeredSnapshot(\n                    forceReload: true"))
     }
 
-    @Test func subtitleStyleUsesOneTypedImporterAndOneRealFontRowPopup() throws {
+    @Test func subtitleStyleUsesPopupOwnedDocumentPickerAndOneRealFontRowPopup() throws {
         let popupSource = try sourceText("Taption/UI/Release/SubtitleStylePanelView.swift")
         let textSource = try sourceText("Taption/UI/Release/SubtitleStylePanelView+Text.swift")
         let prefixSource = try sourceText(
             "Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift"
         )
 
-        #expect(popupSource.components(separatedBy: ".fileImporter(").count == 2)
+        #expect(!popupSource.contains(".fileImporter("))
+        #expect(popupSource.contains("SubtitleStyleDocumentPicker"))
+        #expect(popupSource.contains("UIDocumentPickerViewController"))
+        #expect(popupSource.contains(".sheet(item: $activeFileImportRoute)"))
         #expect(popupSource.contains("activeFileImportRoute"))
         #expect(popupSource.contains("handleFileImportResult"))
+        #expect(!popupSource.contains("isFileImporterPresented"))
         #expect(!popupSource.contains("isCustomFontImporterPresented"))
         #expect(!popupSource.contains("isAvatarImporterPresented"))
         #expect(textSource.contains("LazyVStack"))

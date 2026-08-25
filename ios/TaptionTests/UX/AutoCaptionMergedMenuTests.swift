@@ -102,12 +102,14 @@ struct AutoCaptionMergedMenuTests {
     @Test func combinedRunUsesTheOwnerOrderAndContinuesAfterAStageFailure() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains("func startCombinedAutoCaptionMenuRun("))
+        var allEnabled = EditorInterfaceSettings()
+        allEnabled.speakerRecognitionEnabled = true
         #expect(
-            AutoCaptionMenuRunStage.plan(for: EditorInterfaceSettings())
+            AutoCaptionMenuRunStage.plan(for: allEnabled)
                 == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
         )
 
-        var selected = EditorInterfaceSettings()
+        var selected = allEnabled
         selected.autoCaptionEnabled = false
         selected.clipAnalysisEnabled = false
         #expect(AutoCaptionMenuRunStage.plan(for: selected) == [.vad, .speakerRecognition])
@@ -137,6 +139,63 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("waveformSpeechRegionLoadState = .cancelled(requestID: requestID)"))
         // The coordinator owns sequencing only; no new detector was introduced.
         #expect(!run.contains("Detector"))
+    }
+
+    @Test func combinedRunAwaitsGenerationQualifiedStageTasksInsteadOfPolling() throws {
+        let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
+
+        #expect(run.contains("await deferredTask.value"))
+        #expect(run.contains("await terminalTask.value"))
+        #expect(run.contains("await recognitionTask.value"))
+        #expect(run.contains("await cutTask.value"))
+        #expect(run.contains("await speakerTask.value"))
+        #expect(run.contains("auto_caption_menu_stage_handoff_ready"))
+        #expect(run.contains("completion_source"))
+        #expect(!run.contains("waitForCombinedAutoCaptionMenuStageTick"))
+        #expect(!run.contains("80_000_000"))
+    }
+
+    @Test func combinedRunRejectsLateGenerationAndPublishesCanonicalTerminalBeforeMaintenance() throws {
+        let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
+        #expect(run.contains("let generationID = UUID()"))
+        #expect(run.contains("combinedAutoCaptionMenuRunGenerationID == generationID"))
+        #expect(run.contains("canonical_subtitle_publish"))
+        #expect(run.contains("invalidateCombinedAutoCaptionMenuRunGeneration()"))
+        #expect(run.contains("terminalRequestID == request.requestID"))
+        #expect(run.contains("cutBoundaryDetectionLastTerminalRequestID == request.requestID"))
+        #expect(run.contains("speakerDiarizationLastTerminalRequestID == request.requestID"))
+        #expect(run.contains("processing_ms"))
+        #expect(run.contains("coordinator_handoff_ms"))
+
+        let recognition = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        let canonicalSignal = try #require(
+            recognition.range(of: "signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: requestID)")?.lowerBound
+        )
+        let maintenance = try #require(
+            recognition.range(of: "prewarmWhisperPostRecognitionPlaybackTimelineCache")?.lowerBound
+        )
+        #expect(canonicalSignal < maintenance)
+        #expect(recognition.contains("await Task.yield()"))
+    }
+
+    @Test func cutDiagnosticsRoutesRecoveryAndPublishesTimingStages() throws {
+        let analysis = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        #expect(analysis.contains("recovery_full_runtime_v1_2"))
+        #expect(analysis.contains("includes_gradual_transitions"))
+        #expect(analysis.contains(".bool(true)"))
+        #expect(analysis.contains("clip_analysis_analyzer_result_ready"))
+        #expect(analysis.contains("clip_analysis_diagnostics_started"))
+        #expect(analysis.contains("clip_analysis_recovery_started"))
+        #expect(analysis.contains("final_commit_uptime_ms"))
+        #expect(analysis.contains("clip_analysis_task_terminal"))
+        #expect(countOccurrences(
+            of: "completeProgressiveClipAnalysisEditBatch(",
+            in: analysis
+        ) == 2) // legacy and sealed owners each commit once.
     }
 
     @Test func recognitionStartsWithoutPowerPromptAndCutAnalysisOwnsThePowerGate() throws {
@@ -183,7 +242,9 @@ struct AutoCaptionMergedMenuTests {
             STTRecognitionPopupInteractionPolicy.startTap(state: ready) == .startRecognition
         )
         #expect(
-            AutoCaptionMenuRunStage.plan(for: EditorInterfaceSettings())
+            AutoCaptionMenuRunStage.plan(
+                for: EditorInterfaceSettings().updatingSpeakerRecognitionEnabled(true)
+            )
                 == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
         )
     }
@@ -257,8 +318,8 @@ struct AutoCaptionMergedMenuTests {
             "Taption/UI/Release/ContentViewModel+LoadedMediaSession.swift"
         )
 
-        #expect(projectApply.contains("applyingAutoCaptionFeatureGates("))
-        #expect(projectApply.contains("projectUserSettings?.editorInterfaceSettings"))
+        #expect(projectApply.contains("projectUserSettings?.editorInterfaceSettings.normalized"))
+        #expect(projectApply.contains("editorInterfaceSettings = resolvedEditorInterfaceSettings"))
         #expect(mediaOpen.contains("resettingAutoCaptionFeatureGatesToDefaults()"))
         let canvas = try sourceFile(Self.canvasPopupsPath)
         #expect(canvas.contains("editorInterfaceSettings.autoCaptionUsesLoRA"))
@@ -272,7 +333,7 @@ struct AutoCaptionMergedMenuTests {
             "Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift"
         )
         #expect(run.contains("stopCombinedAutoCaptionMenuRun(reason: reason)"))
-        #expect(run.contains("guard !Task.isCancelled else { return }"))
+        #expect(run.contains("self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }"))
 
         let projectOpen = try sourceFile(
             "Taption/UI/Release/ContentViewModel+FCPXMLProjectApply.swift"
@@ -361,7 +422,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("value.speaker_recognition.limit"))
         #expect(menu.contains("onSetSpeakerRecognitionMaximumSpeakerCount"))
         #expect(menu.contains("toggle.settings.speaker_learning_enabled"))
-        #expect(menu.contains("button.settings.speaker_learning.reset"))
+        #expect(!menu.contains("button.settings.speaker_learning.reset"))
         #expect(menu.contains("AppUIStrings.speakerRecognitionSectionTitle"))
         #expect(menu.contains("AppUIStrings.settingsSpeakerLearningTitle"))
         // VAD sensitivity/noise controls already lived in the VAD tab.

@@ -210,17 +210,6 @@ extension ContentViewModel {
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
-        // Consume-or-clear, same contract as the WhisperKit lane: a completed
-        // pass consumed the arm through
-        // `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only fires on
-        // cancellation, failure or a refused speech permission.
-        defer {
-            if isCurrentWhisperRecognitionRequest(requestID) {
-                disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
-                    reason: "recognition_teardown"
-                )
-            }
-        }
         var temporaryAudioURLs: [URL] = []
         defer {
             for url in temporaryAudioURLs {
@@ -387,9 +376,8 @@ extension ContentViewModel {
             // The common final packet path already ran DL -> cut magnet ->
             // publish. Consume the arm without a second timing mutation.
             let cutBoundaryMagnetWasArmed = consumeAutoCaptionCutBoundaryMagnetArm()
-            // Menu merge: a combined 시작 finishes with speaker recognition,
-            // which needs the captions this pass just produced.
-            let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
+            signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: requestID)
+            await Task.yield()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: .appleSpeechTranscriber,
                 snapshotCount: 1
@@ -457,7 +445,7 @@ extension ContentViewModel {
                 "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
                 "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
                 "auto_caption_word_vad_refinement": .bool(true),
-                "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
+                "combined_run_speaker_started": .bool(false),
                 "status": .string("ok")
             ]
             fields.merge(

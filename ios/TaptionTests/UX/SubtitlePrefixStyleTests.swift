@@ -553,6 +553,14 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("subtitleStyleBackgroundWidthModeTitle") == false)
     }
 
+    @Test func prefixStylePopupUsesSubtitleStyleTypographyRoles() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift")
+
+        #expect(source.contains("size: TaptionTypographyMetrics.screenTitleFontSize"))
+        #expect(source.contains("size: TaptionTypographyMetrics.metadataFontSize"))
+        #expect(source.contains("size: TaptionTypographyMetrics.bodyFontSize") == false)
+    }
+
     @Test func prefixSpacingKeepsCurrentGapAtZeroAndScalesAcrossTheFullRange() throws {
         #expect(SubtitlePrefixStylePresentation.prefixBodyGapScale == 1.5)
         #expect(SubtitlePrefixStylePresentation.gapScale(adjustmentPercent: -100) == 0)

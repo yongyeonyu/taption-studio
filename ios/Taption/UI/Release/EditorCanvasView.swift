@@ -250,9 +250,7 @@ struct EditorCanvasView: View {
     let showsSTT2CandidateControls: Bool
     let editorInterfaceSettings: EditorInterfaceSettings
     var effectiveEditorInterfaceSettings: EditorInterfaceSettings {
-        editorInterfaceSettings.applyingClipReorderPlaybackWidgetOverride(
-            isClipReorderModeActive: clipReorderModePresentation.isActive
-        )
+        editorInterfaceSettings
     }
     let isVideoLoaded: Bool
     let isSubtitleVideoExportInProgress: Bool

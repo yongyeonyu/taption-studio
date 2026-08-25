@@ -10,9 +10,8 @@ import TaptionCoreEngine
 /// transaction and Undo snapshot.
 nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
     private let sourceClips: [AISSProjectMappedClip]
-    private let sourceVideoIDs: [String]
-    private let sourceVideoIDSet: Set<String>
-    private let videoByID: [String: AISSProjectMappedClip]
+    private let sourceVideoClips: [AISSProjectMappedClip]
+    private let sourceVideoIndexByID: [String: Int]
     private let slotOrders: [Int]
     private let slotGaps: [Int]
     private let firstTimelineStartFrame: Int
@@ -40,9 +39,10 @@ nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
         }
         let ids = orderedVideo.map(\.id)
         sourceClips = clips
-        sourceVideoIDs = ids
-        sourceVideoIDSet = Set(ids)
-        videoByID = Dictionary(uniqueKeysWithValues: orderedVideo.map { ($0.id, $0) })
+        sourceVideoClips = orderedVideo
+        sourceVideoIndexByID = Dictionary(
+            uniqueKeysWithValues: ids.enumerated().map { ($0.element, $0.offset) }
+        )
         slotOrders = orderedVideo.map(\.order)
         slotGaps = zip(orderedVideo, orderedVideo.dropFirst()).map { previous, next in
             max(0, next.timelineStartFrame - previous.timelineEndFrame)
@@ -53,15 +53,21 @@ nonisolated struct NLEClipReorderPreviewLayoutPlan: Sendable {
     }
 
     func reorderedClips(orderedClipIDs: [String]) -> [AISSProjectMappedClip]? {
-        guard orderedClipIDs.count == sourceVideoIDs.count,
-              Set(orderedClipIDs) == sourceVideoIDSet else {
+        guard orderedClipIDs.count == sourceVideoClips.count else {
             return nil
         }
         var reordered: [AISSProjectMappedClip] = []
         reordered.reserveCapacity(orderedClipIDs.count)
+        var usedSourceOffsets = Array(
+            repeating: false,
+            count: sourceVideoClips.count
+        )
         var cursor = firstTimelineStartFrame
         for (index, clipID) in orderedClipIDs.enumerated() {
-            guard let clip = videoByID[clipID] else { return nil }
+            guard let sourceOffset = sourceVideoIndexByID[clipID],
+                  !usedSourceOffsets[sourceOffset] else { return nil }
+            usedSourceOffsets[sourceOffset] = true
+            let clip = sourceVideoClips[sourceOffset]
             let frameCount = max(1, clip.timelineEndFrame - clip.timelineStartFrame)
             let (endFrame, endOverflow) = cursor.addingReportingOverflow(frameCount)
             guard !endOverflow else { return nil }

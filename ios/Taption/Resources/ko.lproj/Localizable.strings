@@ -1163,8 +1163,8 @@
 "Pastel Sky Split" = "파스텔 스카이 반반";
 "settingsAccentThemeBlueTitle" = "옵시디언 골드";
 "Obsidian Gold" = "옵시디언 골드";
-"settingsAccentThemeCustomTitle" = "완전 커스텀 테마";
-"Fully Custom Theme" = "완전 커스텀 테마";
+"settingsAccentThemeCustomTitle" = "커스텀 테마";
+"Custom Theme" = "커스텀 테마";
 "settingsAccentThemeCustomEditTitle" = "편집";
 "Edit" = "편집";
 "settingsAccentThemeCustomSelectTitle" = "선택";
@@ -1361,8 +1361,8 @@
 "Settings save failed: {reason}" = "설정 저장 실패: {reason}";
 "settingsMainPlaybackWidgetTitle" = "메인 플레이백 위젯";
 "Main Playback Widget" = "메인 플레이백 위젯";
-"settingsMainPlaybackWidgetDetail" = "플레이백 위젯의 기본 세로 위치를 선택합니다. 클립 순서 변경 중에는 일시적으로 상단에 표시됩니다.";
-"Choose the playback widget's normal vertical lane. Clip Reorder temporarily uses Top." = "플레이백 위젯의 기본 세로 위치를 선택합니다. 클립 순서 변경 중에는 일시적으로 상단에 표시됩니다.";
+"settingsMainPlaybackWidgetDetail" = "플레이백 위젯의 기본 세로 위치를 선택합니다. 클립 순서 변경 중에는 위젯이 일시적으로 숨겨집니다.";
+"Choose the playback widget's normal vertical lane. Clip Reorder hides the widget temporarily." = "플레이백 위젯의 기본 세로 위치를 선택합니다. 클립 순서 변경 중에는 위젯이 일시적으로 숨겨집니다.";
 "settingsMainPlaybackWidgetTopTitle" = "상단";
 "Top" = "상단";
 "settingsMainPlaybackWidgetBottomTitle" = "하단";
@@ -1376,8 +1376,6 @@
 "Silence Removal" = "무음 제거";
 "settingsSpeakerLearningDetail" = "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.";
 "Remember voice characteristics on this device to improve later matching. Visible speaker numbers still follow first-appearance order. Nothing is uploaded." = "목소리 특성을 이 기기에 기억해 이후 분석의 매칭을 개선합니다. 화면의 화자 번호는 계속 최초 등장 순서를 따르며 외부로 업로드하지 않습니다.";
-"settingsSpeakerLearningResetTitle" = "초기화";
-"Forget" = "초기화";
 "settingsSpeakerLearningTitle" = "화자 학습";
 "Speaker Learning" = "화자 학습";
 "settingsSpeakerRecognitionDetail" = "영상 분석이 기기 안에서 목소리를 화자별로 묶도록 합니다. 끄면 화자 분석을 전혀 실행하지 않습니다.";

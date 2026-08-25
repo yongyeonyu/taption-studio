@@ -671,15 +671,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
     }
 
-    func applyingClipReorderPlaybackWidgetOverride(
-        isClipReorderModeActive: Bool
-    ) -> EditorInterfaceSettings {
-        guard isClipReorderModeActive else { return self }
-        var copy = self
-        copy.playbackWidgetPosition = .topOfTouchpad
-        return copy
-    }
-
     func updatingPortraitKeyboardPosition(_ position: PortraitKeyboardPosition) -> EditorInterfaceSettings {
         var copy = self
         copy.portraitKeyboardPosition = position

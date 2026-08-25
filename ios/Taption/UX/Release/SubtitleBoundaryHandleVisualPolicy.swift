@@ -54,6 +54,27 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
         error = .init(packaged.error)
     }
 
+    fileprivate init(
+        definition: EditorThemePaletteDefinition,
+        onLightSurface: Bool
+    ) {
+        func handle(_ id: String) -> SubtitleBoundaryHandleRGB {
+            let rgb = definition.pairedRGB(id, onLightSurface: onLightSurface)
+            return SubtitleBoundaryHandleRGB(
+                red: Double(rgb.red) / 255,
+                green: Double(rgb.green) / 255,
+                blue: Double(rgb.blue) / 255
+            )
+        }
+        arrowIdle = handle(EditorThemeColorID.boundaryArrowIdle)
+        diamondIdle = handle(EditorThemeColorID.boundaryDiamondIdle)
+        arrowSelected = handle(EditorThemeColorID.boundaryArrowSelected)
+        diamondSelected = handle(EditorThemeColorID.boundaryDiamondSelected)
+        mergePreview = handle(EditorThemeColorID.boundaryMergePreview)
+        moving = handle(EditorThemeColorID.boundaryMoving)
+        error = handle(EditorThemeColorID.boundaryError)
+    }
+
     fileprivate var packaged: TaptionThemeKit.PackagedSubtitleBoundaryHandleColorPalette {
         .init(
             arrowIdle: .init(
@@ -131,10 +152,39 @@ enum SubtitleBoundaryArrowMetrics {
 
 extension EditorAccentTheme {
     nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
-        SubtitleBoundaryHandleColorPalette(
+        let snapshot = EditorAccentThemeRuntime.currentSnapshot
+        return boundaryHandleColors(
+            customPalette: self == .custom && snapshot.theme == .custom
+                ? snapshot.customPalette
+                : nil
+        )
+    }
+
+    nonisolated func boundaryHandleColors(
+        customPalette: EditorThemeCustomPalette?
+    ) -> SubtitleBoundaryHandleColorPalette {
+        if self == .custom,
+           let customPalette,
+           let definition = try? customPalette.resolvedDefinition() {
+            let onLightSurface: Bool
+            switch customPalette.splitArrangement {
+            case SplitArrangement.lightUpperDarkLower.rawValue:
+                onLightSurface = true
+            case SplitArrangement.darkUpperLightLower.rawValue:
+                onLightSurface = false
+            default:
+                onLightSurface = customPalette.appearanceFamily == AppearanceFamily.light.rawValue
+            }
+            return SubtitleBoundaryHandleColorPalette(
+                definition: definition,
+                onLightSurface: onLightSurface
+            )
+        }
+        let fallbackTheme = self == .custom ? EditorAccentTheme.blue : self
+        return SubtitleBoundaryHandleColorPalette(
             EditorThemePaletteCatalog.bundled.subtitleBoundaryHandleColors(
-                themeID: rawValue,
-                onLightSurface: prefersLightAppearance
+                themeID: fallbackTheme.rawValue,
+                onLightSurface: fallbackTheme.prefersLightAppearance
             )
         )
     }
@@ -153,13 +203,16 @@ nonisolated struct SubtitleBoundaryHandleVisualState: Equatable, Sendable {
         isErrorSegment: Bool = false,
         isMovingMode: Bool = false
     ) -> Self {
+        let snapshot = EditorAccentThemeRuntime.currentSnapshot
         let packaged = TaptionThemeKit.PackagedSubtitleBoundaryHandleVisualState.resolve(
             kind: kind.packaged,
             isSelected: isSelected,
             isMergePreviewActive: isMergePreviewActive,
             isErrorSegment: isErrorSegment,
             isMovingMode: isMovingMode,
-            colors: EditorAccentThemeRuntime.currentTheme.boundaryHandleColors.packaged
+            colors: snapshot.theme.boundaryHandleColors(
+                customPalette: snapshot.theme == .custom ? snapshot.customPalette : nil
+            ).packaged
         )
         let accessibilityValue: String
         switch packaged.emphasis {

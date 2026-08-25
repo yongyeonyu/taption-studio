@@ -121,9 +121,68 @@ extension SubtitleStylePopupView {
                     }
                     .disabled(!draft.isSpeakerEnabled)
                     .opacity(draft.isSpeakerEnabled ? 1 : 0.4)
+
+                    speakerLearningManagement
                 }
             }
         }
+    }
+
+    private var speakerLearningManagement: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+
+            Text(uiText(
+                isSpeakerLearningEnabled
+                    ? AppUIStrings.subtitleStyleSpeakerLearningDetail
+                    : AppUIStrings.subtitleStyleSpeakerLearningRequiresRecognitionDetail
+            ))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.64))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: onForgetLearnedSpeakerVoices) {
+                Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningForgetTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+            }
+            .buttonStyle(.plain)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
+            .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.chromeWash(0.015))
+        .taptionSoftCardChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.06)
+        )
+        .accessibilityIdentifier("section.subtitle_style.speaker_learning")
     }
 
     var speakerEnabledToggle: some View {
@@ -888,7 +947,6 @@ extension SubtitleStylePopupView {
     func speakerAvatarLibraryOverlay(for speakerIndex: Int) -> some View {
         let slot = SpeakerPresentation.slots[speakerIndex]
         let accentColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: speakerIndex))
-        let selectedToken = speakerImage(for: speakerIndex)
         let maleTokens = builtInSpeakerAvatarTokens(in: .male)
         let femaleTokens = builtInSpeakerAvatarTokens(in: .female)
         let characterTokens = builtInSpeakerAvatarTokens(in: .character)
@@ -1436,14 +1494,21 @@ extension SubtitleStylePopupView {
         avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
             pngData: pngData
         )
-        isAvatarReferenceTemplateExporterPresented = true
+        pendingAvatarReferenceTemplateExportID = UUID()
     }
 
     func handleAvatarReferenceTemplateExportResult(_ result: Result<URL, Error>) {
+        pendingAvatarReferenceTemplateExportID = nil
         switch result {
         case .success:
             avatarImportMessage = nil
         case .failure(let error):
+            let nsError = error as NSError
+            guard nsError.domain != NSCocoaErrorDomain
+                    || nsError.code != CocoaError.userCancelled.rawValue else {
+                avatarImportMessage = nil
+                return
+            }
             avatarImportMessage = appUILocalization.text(
                 AppUIStrings.subtitleStyleSpeakerAvatarTemplateExportFailedTemplate,
                 replacements: ["{reason}": appUILocalization.text(error.localizedDescription)]

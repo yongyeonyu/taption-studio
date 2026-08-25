@@ -308,6 +308,11 @@ final class ContentViewModel: ObservableObject {
     struct WaveformSpeechRegionLoadSession {
         private(set) var requestID = UUID()
         private(set) var loadTask: Task<WaveformSpeechRegionLoadResult, Never>?
+        /// The request-qualified task that includes applying the loader result
+        /// to the published speech-region state. Awaiting `loadTask` alone is
+        /// too early for a stage handoff because its MainActor apply callback
+        /// is scheduled separately.
+        private(set) var terminalTask: Task<UUID?, Never>?
         private(set) var deferredStartTask: Task<Void, Never>?
         private(set) var continuedAnalysisLease: ContinuedAnalysisTaskLease?
 
@@ -324,6 +329,11 @@ final class ContentViewModel: ObservableObject {
 
         mutating func replaceLoadTask(_ task: Task<WaveformSpeechRegionLoadResult, Never>) {
             loadTask = task
+        }
+
+        mutating func replaceTerminalTask(_ task: Task<UUID?, Never>?) {
+            terminalTask?.cancel()
+            terminalTask = task
         }
 
         mutating func replaceDeferredStartTask(_ task: Task<Void, Never>?) {
@@ -344,6 +354,7 @@ final class ContentViewModel: ObservableObject {
         mutating func finishRequest(_ completedRequestID: UUID) -> Bool {
             guard requestID == completedRequestID else { return false }
             loadTask = nil
+            terminalTask = nil
             return true
         }
 
@@ -352,6 +363,8 @@ final class ContentViewModel: ObservableObject {
             deferredStartTask = nil
             loadTask?.cancel()
             loadTask = nil
+            terminalTask?.cancel()
+            terminalTask = nil
             if resetRequestID {
                 requestID = UUID()
             }
@@ -497,27 +510,37 @@ final class ContentViewModel: ObservableObject {
     @Published var selectedSrtURL: URL?
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
-            guard nleTimelineClips != oldValue else { return }
+            if !isApplyingNLEClipReorderTransientPreview {
+                guard nleTimelineClips != oldValue else { return }
+            }
             nleTimelineClipsRevision = nleTimelineClipsRevision == Int.max
                 ? 1
                 : nleTimelineClipsRevision + 1
-            let transitionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
-                clips: nleTimelineClips,
-                transitions: nleClipTransitions,
-                topologyRevision: nleTimelineClipsRevision,
-                transitionRevision: nleClipTransitionsRevision,
-                cached: nleClipTransitionProjectionSnapshot
-            )
             var coordinator = nleClipTransitionCoordinator
-            coordinator.projectionSnapshot = transitionSnapshot
-            nleClipTransitionCoordinator = coordinator
             if nleClipTransitions.isEmpty {
-                // Keep the established hard-cut geometry and avoid allocating a
-                // transition projection on every reorder preview frame.
+                // A hard-cut timeline has no transition projection to refresh.
+                // In particular, clip-reorder previews must not fingerprint and
+                // rebuild all clips on every display sample merely to cache an
+                // empty transition result. Every projection consumer already
+                // resolves from the current topology revision when needed.
+                if coordinator.projectionSnapshot != nil {
+                    coordinator.projectionSnapshot = nil
+                    nleClipTransitionCoordinator = coordinator
+                }
                 nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
                     $0 = max($0, $1.timelineEndFrame)
                 }
             } else {
+                let transitionSnapshot =
+                    NLEClipTransitionProjectionSnapshotResolver.resolve(
+                        clips: nleTimelineClips,
+                        transitions: nleClipTransitions,
+                        topologyRevision: nleTimelineClipsRevision,
+                        transitionRevision: nleClipTransitionsRevision,
+                        cached: nleClipTransitionProjectionSnapshot
+                    )
+                coordinator.projectionSnapshot = transitionSnapshot
+                nleClipTransitionCoordinator = coordinator
                 let transitionProjection = transitionSnapshot.projection
                 nleTimelineTotalFramesCache = transitionProjection.totalFrames
                 if transitionProjection.retainedTransitions != nleClipTransitions,
@@ -967,8 +990,10 @@ final class ContentViewModel: ObservableObject {
         didSet {
             // Mirror for static tint contexts (clip strip / scissors) that
             // cannot read the SwiftUI environment.
-            EditorAccentThemeRuntime.currentTheme = editorInterfaceSettings.accentTheme
-            EditorAccentThemeRuntime.currentCustomPalette = editorInterfaceSettings.customTheme
+            EditorAccentThemeRuntime.update(
+                theme: editorInterfaceSettings.accentTheme,
+                customPalette: editorInterfaceSettings.customTheme
+            )
             // Owner 10-step items 7+8: one row per real theme / white-mode
             // change naming the pencil inks the rules resolved for it. Deduped
             // inside the writer, so the other ~40 settings that publish here
@@ -1099,11 +1124,10 @@ final class ContentViewModel: ObservableObject {
     /// finalization reads this stable value before its single publish pass;
     /// flipping the persisted switch mid-pass must not change the active run.
     var autoCaptionRunAlignsCutsAndGaps = false
-    /// Armed by the merged 자동 자막 menu's combined 시작. Speaker recognition
-    /// needs finished captions, so the run consumes this flag once, after the
-    /// recognition pass completes.
-    var autoCaptionRunStartsSpeakerRecognition = false
     var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
+    var combinedAutoCaptionMenuRunGenerationID: UUID?
+    var combinedAutoCaptionMenuRunCanonicalTerminalContinuation:
+        AsyncStream<AutoCaptionMenuRunCanonicalTerminal?>.Continuation?
     var speakerDiarizationLastRunSucceeded: Bool?
     var speakerDiarizationLastRunFailureDetail: String?
     var speakerDiarizationLastRunEvidence: SpeakerDiarizationRunEvidence?
@@ -1495,9 +1519,11 @@ final class ContentViewModel: ObservableObject {
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var cutBoundaryDetectionRequestID: UUID?
+    var cutBoundaryDetectionLastTerminalRequestID: UUID?
     var videoCutAnalysisContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var speakerDiarizationTask: Task<Void, Never>?
     var speakerDiarizationRequestID: UUID?
+    var speakerDiarizationLastTerminalRequestID: UUID?
     var speakerDiarizationContinuedAnalysisLease: ContinuedAnalysisTaskLease?
     var cutBoundaryWaveformReadinessWaiter: (
         id: UUID,
@@ -1795,8 +1821,10 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: shouldLoadEditorInterfaceUserSettings
         )
         self.editorInterfaceSettings = initialEditorInterfaceSettings
-        EditorAccentThemeRuntime.currentTheme = initialEditorInterfaceSettings.accentTheme
-        EditorAccentThemeRuntime.currentCustomPalette = initialEditorInterfaceSettings.customTheme
+        EditorAccentThemeRuntime.update(
+            theme: initialEditorInterfaceSettings.accentTheme,
+            customPalette: initialEditorInterfaceSettings.customTheme
+        )
         // `didSet` does not run for the initializer's own assignment, so the
         // launch theme would otherwise never be reported.
         EditorThemeInkDiagnostics.shared.recordThemeApplied(
@@ -3432,6 +3460,7 @@ final class ContentViewModel: ObservableObject {
             && whisperDeviceProofTask == nil
             && whisperProgressiveProofTask == nil
             && whisperModelPrewarmTask == nil
+            && whisperMenuLaunchHydrationTask == nil
             && Self.isModelDownloadCacheReclaimSafe(
                 downloadTaskActive: whisperModelDownloadTask != nil,
                 phaseDownloading: whisperRecognitionMenuState.phase == .downloading

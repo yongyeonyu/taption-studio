@@ -66,11 +66,12 @@ extension ContentViewModel {
             filename: String
         ) {
             waveformSpeechRegionSession.replaceLoadTask(task)
-            Task { [weak self] in
+            let terminalTask: Task<UUID?, Never> = Task { @MainActor [weak self] in
                 let result = await task.value
-                await MainActor.run { [weak self] in
-                    self?.applyWaveformSpeechRegionLoadResult(result, filename: filename)
-                }
+                guard !Task.isCancelled else { return nil }
+                self?.applyWaveformSpeechRegionLoadResult(result, filename: filename)
+                return result.requestID
             }
+            waveformSpeechRegionSession.replaceTerminalTask(terminalTask)
         }
 }

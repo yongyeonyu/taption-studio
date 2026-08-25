@@ -152,15 +152,24 @@ item when its outcome is complete. Git retains completed history.
   and decoded to stable actual-render-size buckets; every clip keeps its first
   subtitle column; touch-down selection no longer recenters or owns the
   following horizontal swipe; and an actively lifted clip uses the semantic red
-  movement border. Clip Reorder also forces the main playback widget to its
-  non-persisted Top position for the session.
+  movement border. Clip Reorder hides the main playback widget for the full mode
+  lifetime without changing the stored Top/Bottom setting; normal Bottom
+  playback remains inside the touchpad with its mirrored 10pt margin, and the
+  filmstrip top aligns to the special-buttons start line.
 - On the same installed iPad and iPhone candidate, validate slow and fast
   horizontal swipes beginning on selected and unselected thumbnails, subtitle
   columns and the upper region; stationary selection; the exact lift threshold
   and red-border transition; seek tracking; direction reversal; first/last
   bounds; edge auto-scroll; first-visible thumbnail latency and zero persistent
   blanks; 213-clip responsiveness; first-subtitle alignment; compact-width
-  layout; and stored Bottom -> forced Top -> restored Bottom playback placement.
+  layout.
+- Playback evidence: while Clip Reorder is active, confirm the main playback
+  widget stays hidden for the entire mode and the stored Top/Bottom setting is
+  unchanged; after exit, confirm normal Bottom playback is inside the touchpad
+  with the mirrored 10pt margin.
+- Filmstrip geometry evidence: confirm the thumbnail top edge aligns with the
+  special-buttons start line on both device classes while preserving the
+  existing seek, lift, scroll and Reset/Confirm behavior.
 - Confirm Reset is disabled before a change and during an active lift, restores
   the entry order and stable selection without document, Undo or save mutation,
   and leaves Confirm as the single commit. Installation or build success alone

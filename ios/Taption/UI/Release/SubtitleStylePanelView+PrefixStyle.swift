@@ -39,8 +39,8 @@ extension SubtitleStylePopupView {
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(displaySpeakerName(for: speakerIndex, slot: slot))
                         .font(.system(
-                            size: TaptionTypographyMetrics.bodyFontSize,
-                            weight: .semibold
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
                         ))
                         .foregroundStyle(accentColor)
                 }

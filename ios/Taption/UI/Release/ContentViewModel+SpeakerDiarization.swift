@@ -176,6 +176,7 @@ extension ContentViewModel {
         speakerDiarizationLastRunSucceeded = nil
         speakerDiarizationLastRunFailureDetail = nil
         speakerDiarizationLastRunEvidence = nil
+        speakerDiarizationLastTerminalRequestID = nil
         guard isSpeakerRecognitionEnabled else {
             statusMessage = AppUIStrings.speakerRecognitionDisabledMessage
             logAutomation(
@@ -506,6 +507,7 @@ extension ContentViewModel {
     ) {
         let before = subtitles
         speakerDiarizationLastRunEvidence = SpeakerDiarizationRunEvidence(result: result)
+        speakerDiarizationLastTerminalRequestID = requestID
         guard SpeakerDiarizationResultCommitPolicy.shouldApply(result) else {
             speakerDiarizationTask = nil
             speakerDiarizationRequestID = nil

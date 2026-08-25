@@ -35,25 +35,31 @@ extension EditorCanvasView {
             from: renderedSpecs,
             topReservedHeight: topReservedHeight
         )
-        let playbackTransportLiftAdjustment = transportLiftAdjustment(
-            subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
-            bottomMenuFrame: bottomMenuCanvasFrame,
-            containerHeight: containerHeight
-        )
+        let isMainPlaybackWidgetVisible = !clipReorderModePresentation.isActive
+        let playbackTransportLiftAdjustment = isMainPlaybackWidgetVisible
+            ? transportLiftAdjustment(
+                subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
+                bottomMenuFrame: bottomMenuCanvasFrame,
+                containerHeight: containerHeight
+            )
+            : 0
         // Owner 07-29: the reposition guide needs the top lane's lift even while
         // the transport sits in the bottom lane.
-        let prospectiveTopPlaybackTransportLiftAdjustment = prospectiveTopTransportLiftAdjustment(
-            subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
-            bottomMenuFrame: bottomMenuCanvasFrame,
-            containerHeight: containerHeight
-        )
+        let prospectiveTopPlaybackTransportLiftAdjustment = isMainPlaybackWidgetVisible
+            ? prospectiveTopTransportLiftAdjustment(
+                subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
+                bottomMenuFrame: bottomMenuCanvasFrame,
+                containerHeight: containerHeight
+            )
+            : 0
         // Phase 2 (batch 2026-08-04 #10): iPhone portrait anchors the ONE
         // floating transport pill above the timeline stack. The branch lives
         // HERE at the call site — the trackpad-derived transportLiftAdjustment
         // math above is an iPad contract and must keep returning 0 for the
         // bottom lane (PhoneBottomMenuBarView infers the lane from that zero).
         let phoneAnchoredPillLift: CGFloat? = {
-            guard PhoneTransportPillPlacement.isActive(
+            guard isMainPlaybackWidgetVisible,
+                  PhoneTransportPillPlacement.isActive(
                 isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
                 editorUIMode: editorUIMode
             ) else { return nil }
@@ -261,6 +267,7 @@ extension EditorCanvasView {
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
             phoneAnchoredPillLift: phoneAnchoredPillLift,
+            isMainPlaybackWidgetVisible: isMainPlaybackWidgetVisible,
             onCommitPlaybackWidgetPosition: { position in
                 guard !clipReorderModePresentation.isActive else { return }
                 onApplyEditorInterfaceSettings(

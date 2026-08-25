@@ -183,6 +183,13 @@
 
 # Cut-analysis v1.3 performance, memory and accuracy program
 
+Current status (2026-08-25): sealed `TaptionCutAnalysisRuntime 1.2.0` remains
+the v1.2 full-diagnostics-off-main baseline. The v1.3 long Cut tail is blocked
+on corpus admission and physical gates; private ignored evidence at
+`ios/Reports/CO9P4M2Q7X-corpus` contains `60 / 60` unique samples (`48` tune,
+`12` holdout), but labels have not begun and no seal/tag exists. Keep this
+item unchecked.
+
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` Optimize and strengthen the canonical Cut Analysis library
   without modifying or rebuilding the sealed `TaptionCutAnalysisRuntime 1.2.0`
   artifact. This item owns a future source candidate, benchmark and adoption
@@ -2221,6 +2228,11 @@
   on the long Cut Analysis finishing tail. Preserve the required order and do
   not start Speaker Recognition against subtitles that have not received the
   final validated cut alignment.
+
+  Current status (2026-08-25): generation-qualified terminal handoff and
+  instrumentation are in place, and sealed v1.2 full diagnostics run off-main.
+  The remaining long v1.3 Cut tail is blocked on corpus admission and physical
+  gates; keep this item unchecked.
 
   Current source exposes three distinct delay owners that must be measured
   separately before changing behavior. The combined-run coordinator polls each

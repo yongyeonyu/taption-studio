@@ -86,6 +86,10 @@ extension ContentViewModel {
 
     func finishWhisperRecognitionRequest(_ requestID: UUID) {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
+        // A combined run may be waiting for a canonical terminal result. A
+        // nil result closes the waiter on failure/cancellation; successful
+        // canonical publication already consumed it below.
+        signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: nil)
         whisperRecognitionRequestID = nil
         whisperUserRecognitionTask = nil
     }
@@ -142,7 +146,6 @@ extension ContentViewModel {
         whisperProgressiveInteractiveEditActiveUntilUptime = nil
 
         guard hadActiveRecognition else { return }
-        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: reason)
         finishAutoCaptionContinuedAnalysis(success: false)
         let stt2Status: WhisperRecognitionEnsembleLaneStatus =
             whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
@@ -690,11 +693,6 @@ extension ContentViewModel {
     }
 
     func stopWhisperRecognition() {
-        // A stopped head pass never reaches the speaker stage. Cancellation is
-        // asynchronous, so the teardown disarm inside the run body would leave
-        // the flag live until the task actually unwinds; this also covers the
-        // "not running" return below.
-        disarmCombinedAutoCaptionMenuRunSpeakerRecognition(reason: "recognition_stopped")
         // The user's stop applies to background source recognition too; the
         // persisted partial coverage lets a later trigger resume seamlessly.
         cancelSourceSubtitleRecognition()
@@ -763,18 +761,6 @@ extension ContentViewModel {
         let mediaURL = recognitionSource.mediaURL
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
-        // Consume-or-clear: a completed pass already consumed the arm on its way
-        // through `startSpeakerRecognitionIfArmedByCombinedRun()`, so this only
-        // fires on cancellation, failure, permission refusal or abandonment. The
-        // model-runtime fallback below recurses and returns, and the inner call
-        // settles the arm first, so this stays a no-op for a retried run.
-        defer {
-            if isCurrentWhisperRecognitionRequest(requestID) {
-                disarmCombinedAutoCaptionMenuRunSpeakerRecognition(
-                    reason: "recognition_teardown"
-                )
-            }
-        }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
@@ -1111,9 +1097,8 @@ extension ContentViewModel {
             // The final progressive packet already ran DL -> cut magnet ->
             // publish. Consume the run-scoped arm without mutating timing again.
             let cutBoundaryMagnetWasArmed = consumeAutoCaptionCutBoundaryMagnetArm()
-            // Menu merge: a combined 시작 finishes with speaker recognition,
-            // which needs the captions this pass just produced.
-            let combinedRunSpeakerStarted = startSpeakerRecognitionIfArmedByCombinedRun()
+            signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: requestID)
+            await Task.yield()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,
                 snapshotCount: snapshotCount
@@ -1160,7 +1145,7 @@ extension ContentViewModel {
                 "auto_caption_policy_version": .string(LanguageSubtitlePolicyLibrary.policyVersion),
                 "auto_caption_policy_sha256": .string(LanguageSubtitlePolicyLibrary.bundleSHA256),
                 "auto_caption_word_vad_refinement": .bool(true),
-                "combined_run_speaker_started": .bool(combinedRunSpeakerStarted),
+                "combined_run_speaker_started": .bool(false),
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })

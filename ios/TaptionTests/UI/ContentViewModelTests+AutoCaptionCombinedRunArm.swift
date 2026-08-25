@@ -32,6 +32,8 @@ struct AutoCaptionCombinedRunLifecycleTests {
 
     @Test func startPublishesTheOwnerOrderedPlanBeforeAsyncWork() {
         let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSpeakerRecognitionEnabled(true)
 
         model.startCombinedAutoCaptionMenuRun()
 
@@ -52,6 +54,8 @@ struct AutoCaptionCombinedRunLifecycleTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSpeakerRecognitionEnabled(true)
 
         model.startCombinedAutoCaptionMenuRun()
         await waitForViewModelTasks(until: {

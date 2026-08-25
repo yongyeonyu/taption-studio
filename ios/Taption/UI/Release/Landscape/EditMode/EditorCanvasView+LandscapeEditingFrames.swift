@@ -142,7 +142,9 @@ extension EditorCanvasView {
                     // exhaustive over `EditorFrameKind`.
                     EmptyView()
                 case .mainPlayback:
-                    landscapeEditingMainPlaybackFrameView(layout: layout)
+                    if !clipReorderModePresentation.isActive {
+                        landscapeEditingMainPlaybackFrameView(layout: layout)
+                    }
                 case .videoPlayer:
                     widgetView(
                         for: .videoPlayer,
