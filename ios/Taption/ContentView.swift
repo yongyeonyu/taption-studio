@@ -79,10 +79,12 @@ struct ContentView: View {
 
     /// Runs at most once per display refresh. The immediate input callback has
     /// already published the latest thumbnail permutation; this stage carries
-    /// that newest order into clips, subtitles and waveform state without
-    /// allowing a 240 Hz pointer stream to queue whole-document remaps.
+    /// that newest order into the transient clip array. Subtitle and waveform
+    /// state materialize once when the lift settles, so a 240 Hz pointer stream
+    /// cannot queue whole-document remaps.
     private func applyScheduledNLEClipReorderPreview(
-        _ plan: NLEClipEditSessionEngineAdapter.PreviewPlan
+        orderedClipIDs: [String],
+        activeClipID: String?
     ) {
         guard clipReorderModeCoordinator.presentation.isActive,
               let snapshot = clipReorderModeCoordinator.documentSnapshot else {
@@ -96,7 +98,33 @@ struct ContentView: View {
             cancelNLEClipReorderModeIfNeeded()
             return
         }
-        guard model.previewNLEClipEdit(plan, from: snapshot) else {
+        guard model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: orderedClipIDs,
+            activeClipID: activeClipID
+        ) else {
+            cancelNLEClipReorderModeIfNeeded()
+            return
+        }
+        clipReorderModeCoordinator.recordExpectedTimelineRevision(
+            model.nleTimelineClipsRevision
+        )
+        clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+            model.subtitleSourceRevision
+        )
+    }
+
+    private func applyScheduledNLEClipReorderPreview(
+        _ plan: NLEClipEditSessionEngineAdapter.PreviewPlan
+    ) {
+        guard clipReorderModeCoordinator.presentation.isActive,
+              let snapshot = clipReorderModeCoordinator.documentSnapshot,
+              !clipReorderModeCoordinator.hasDocumentConflict(
+                  currentDocumentIdentity: model.nleClipReorderDocumentIdentity(),
+                  timelineRevision: model.nleTimelineClipsRevision,
+                  subtitleSourceRevision: model.subtitleSourceRevision
+              ),
+              model.previewNLEClipEdit(plan, from: snapshot) else {
             cancelNLEClipReorderModeIfNeeded()
             return
         }
@@ -1419,9 +1447,13 @@ struct ContentView: View {
                     documentSnapshot: model.makeNLEClipReorderDocumentSnapshot(),
                     clips: model.nleTimelineClips,
                     preferredClipID: preferredClipID,
-                    resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID()
+                    resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
+                    projectionCache: model.nleClipEditProjectionCache
                 )
                 if didBegin {
+                    model.recordNLEClipEditProjectionCacheUse(
+                        used: clipReorderModeCoordinator.usedProjectionCache
+                    )
                     isClipReorderModeActive = true
                     clipReorderModeCoordinator.recordExpectedTimelineRevision(
                         model.nleTimelineClipsRevision
@@ -1464,8 +1496,13 @@ struct ContentView: View {
                 ) else {
                     return false
                 }
-                clipReorderModeCoordinator.scheduleCurrentDocumentPreview { plan in
-                    applyScheduledNLEClipReorderPreview(plan)
+                clipReorderModeCoordinator.scheduleCurrentDocumentOrderPreview {
+                    orderedClipIDs,
+                    activeClipID in
+                    applyScheduledNLEClipReorderPreview(
+                        orderedClipIDs: orderedClipIDs,
+                        activeClipID: activeClipID
+                    )
                 }
                 return true
             },

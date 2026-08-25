@@ -79,11 +79,11 @@ public struct NLEClipEditSessionSnapshot: Equatable, Sendable {
     fileprivate let sourceTransitions: [NLEClipTransition]
     fileprivate let sourceSelectedClipID: String?
     fileprivate let timelineFPS: Double
-    fileprivate var baseClips: [NLETimelineClip]
-    fileprivate var baseSubtitles: [NLEClipEditSubtitleSlice]
-    fileprivate var baseTransitions: [NLEClipTransition]
+    fileprivate let sourceProjectionCache: NLEClipEditProjectionCache
+    fileprivate var baseProjectionCache: NLEClipEditProjectionCache
     fileprivate var reorderSnapshot: NLEClipReorderModeSnapshot
 
+    public let usedPreparedProjectionCache: Bool
     public fileprivate(set) var selectedClipID: String?
     public fileprivate(set) var focusFrame: Int
     public fileprivate(set) var deletedClipIDs: Set<String>
@@ -96,7 +96,7 @@ public struct NLEClipEditSessionSnapshot: Equatable, Sendable {
     }
     public var hasChanges: Bool {
         !deletedClipIDs.isEmpty
-            || orderedClipIDs != sourceClips.filter(\.isVideo).map(\.id)
+            || orderedClipIDs != sourceProjectionCache.sourceClipIDs
     }
 }
 
@@ -106,23 +106,27 @@ public enum NLEClipEditSessionPolicy {
         subtitles: [NLEClipEditSubtitleSlice],
         transitions: [NLEClipTransition],
         selectedClipID: String?,
-        timelineFPS: Double
+        timelineFPS: Double,
+        projectionCache: NLEClipEditProjectionCache? = nil
     ) -> Result<NLEClipEditSessionSnapshot, NLEClipEditSessionFailure> {
-        let orderedClips = clips.filter(\.isVideo).sorted(by: timelineOrder)
-        guard orderedClips.count > 1,
-              Set(clips.map(\.id)).count == clips.count,
-              let first = orderedClips.first,
-              orderedClips.allSatisfy({ clip in
-                  clip.trackIdentity == first.trackIdentity
-                      && clip.timelineStartFrame >= 0
-                      && clip.timelineEndFrame > clip.timelineStartFrame
-              }),
-              zip(orderedClips, orderedClips.dropFirst()).allSatisfy({ pair in
-                  pair.0.timelineEndFrame <= pair.1.timelineStartFrame
-              }),
-              subtitles.allSatisfy({ $0.startFrame >= 0 && $0.endFrame > $0.startFrame }),
+        let normalizedFPS = timelineFPS.isFinite && timelineFPS > 0 ? timelineFPS : 30
+        let usesPreparedCache = projectionCache?.matches(
+            clips: clips,
+            subtitles: subtitles,
+            transitions: transitions,
+            timelineFPS: normalizedFPS
+        ) == true
+        guard let preparedProjection = usesPreparedCache
+                ? projectionCache
+                : NLEClipEditProjectionCache(
+                    clips: clips,
+                    subtitles: subtitles,
+                    transitions: transitions,
+                    timelineFPS: normalizedFPS
+                ),
+              preparedProjection.clipCount > 1,
               case let .success(reorderSnapshot) = NLEClipReorderModePolicy.begin(
-                  clipIDs: orderedClips.map(\.id)
+                  clipIDs: preparedProjection.sourceClipIDs
               ) else {
             return .failure(
                 subtitles.contains(where: { $0.startFrame < 0 || $0.endFrame <= $0.startFrame })
@@ -130,23 +134,32 @@ public enum NLEClipEditSessionPolicy {
                     : .invalidClipSet
             )
         }
+        let orderedClipsByID = Dictionary(
+            uniqueKeysWithValues: clips.filter(\.isVideo).map { ($0.id, $0) }
+        )
+        let orderedClips = preparedProjection.sourceClipIDs.compactMap {
+            orderedClipsByID[$0]
+        }
+        guard orderedClips.count == preparedProjection.clipCount else {
+            return .failure(.invalidClipSet)
+        }
         let normalizedSelection = selectedClipID.flatMap { id in
             orderedClips.contains(where: { $0.id == id }) ? id : nil
         } ?? orderedClips.first?.id
         let focusFrame = normalizedSelection.flatMap { id in
             orderedClips.first(where: { $0.id == id })?.timelineStartFrame
         } ?? 0
-        let normalizedSubtitles = normalizeIdentities(subtitles)
+        let normalizedSubtitles = preparedProjection.normalizedSourceSubtitles
         return .success(NLEClipEditSessionSnapshot(
             sourceClips: clips,
             sourceSubtitles: normalizedSubtitles,
             sourceTransitions: transitions,
             sourceSelectedClipID: normalizedSelection,
-            timelineFPS: timelineFPS.isFinite && timelineFPS > 0 ? timelineFPS : 30,
-            baseClips: clips,
-            baseSubtitles: normalizedSubtitles,
-            baseTransitions: transitions,
+            timelineFPS: normalizedFPS,
+            sourceProjectionCache: preparedProjection,
+            baseProjectionCache: preparedProjection,
             reorderSnapshot: reorderSnapshot,
+            usedPreparedProjectionCache: usesPreparedCache,
             selectedClipID: normalizedSelection,
             focusFrame: focusFrame,
             deletedClipIDs: [],
@@ -168,10 +181,10 @@ public enum NLEClipEditSessionPolicy {
         guard snapshot.selectedClipID != clipID else { return .success(snapshot) }
         var updated = snapshot
         updated.selectedClipID = clipID
-        if let materialized = materializedClips(in: updated) {
-            updated.focusFrame = materialized.first(where: { $0.id == clipID })?
-                .timelineStartFrame ?? updated.focusFrame
-        }
+        updated.focusFrame = updated.baseProjectionCache.timelineStartFrame(
+            for: clipID,
+            orderedClipIDs: updated.orderedClipIDs
+        ) ?? updated.focusFrame
         updated.revision = nextRevision(updated.revision)
         return .success(updated)
     }
@@ -237,16 +250,13 @@ public enum NLEClipEditSessionPolicy {
         guard snapshot.orderedClipIDs.count > 1 else {
             return .failure(.cannotDeleteLastClip)
         }
-        guard let materializedClips = materializedClips(in: snapshot),
-              let deletedClip = materializedClips.first(where: { $0.id == selectedClipID }),
-              let remappedSubtitles = remapSubtitles(
-                  snapshot.baseSubtitles,
-                  from: snapshot.baseClips,
-                  to: materializedClips
+        guard case let .success(materialized) = snapshot.baseProjectionCache.materialize(
+                  orderedClipIDs: snapshot.orderedClipIDs
               ),
+              let deletedClip = materialized.clips.first(where: { $0.id == selectedClipID }),
               case let .success(.deleted(deleteResult)) = NLESingleVideoTrackEngine.apply(
                   .delete(clipID: selectedClipID),
-                  to: materializedClips,
+                  to: materialized.clips,
                   timelineFPS: snapshot.timelineFPS
               ),
               case let .success(reorderSnapshot) = NLEClipReorderModePolicy.begin(
@@ -257,16 +267,22 @@ public enum NLEClipEditSessionPolicy {
 
         let subtitlesAfterDelete = deleting(
             interval: deletedClip.timelineStartFrame..<deletedClip.timelineEndFrame,
-            from: remappedSubtitles
+            from: materialized.subtitles
         )
         let retainedTransitions = NLEClipTransitionPlanner.retainingValidTransitions(
             afterReorderingTo: reorderSnapshot.orderedClipIDs,
-            transitions: snapshot.baseTransitions
+            transitions: materialized.transitions
         )
+        guard let projectionCache = NLEClipEditProjectionCache(
+            clips: deleteResult.clips,
+            subtitles: subtitlesAfterDelete,
+            transitions: retainedTransitions,
+            timelineFPS: snapshot.timelineFPS
+        ) else {
+            return .failure(.materializationFailed)
+        }
         var updated = snapshot
-        updated.baseClips = deleteResult.clips
-        updated.baseSubtitles = subtitlesAfterDelete
-        updated.baseTransitions = retainedTransitions
+        updated.baseProjectionCache = projectionCache
         updated.reorderSnapshot = reorderSnapshot
         updated.selectedClipID = deleteResult.focusedClipID
         updated.focusFrame = deleteResult.focusFrame
@@ -283,7 +299,8 @@ public enum NLEClipEditSessionPolicy {
             subtitles: snapshot.sourceSubtitles,
             transitions: snapshot.sourceTransitions,
             selectedClipID: snapshot.sourceSelectedClipID,
-            timelineFPS: snapshot.timelineFPS
+            timelineFPS: snapshot.timelineFPS,
+            projectionCache: snapshot.sourceProjectionCache
         ) else {
             return snapshot
         }
@@ -303,19 +320,14 @@ public enum NLEClipEditSessionPolicy {
     public static func confirm(
         _ snapshot: NLEClipEditSessionSnapshot
     ) -> Result<NLEClipEditCommitPlan, NLEClipEditSessionFailure> {
-        guard let clips = materializedClips(in: snapshot),
-              let subtitles = remapSubtitles(
-                  snapshot.baseSubtitles,
-                  from: snapshot.baseClips,
-                  to: clips
-              ) else {
+        guard case let .success(materialized) = snapshot.baseProjectionCache.materialize(
+            orderedClipIDs: snapshot.orderedClipIDs
+        ) else {
             return .failure(.materializationFailed)
         }
-        let orderedIDs = clips.filter(\.isVideo).sorted(by: timelineOrder).map(\.id)
-        let transitions = NLEClipTransitionPlanner.retainingValidTransitions(
-            afterReorderingTo: orderedIDs,
-            transitions: snapshot.baseTransitions
-        )
+        let clips = materialized.clips
+        let subtitles = materialized.subtitles
+        let transitions = materialized.transitions
         let retainedPairs = Set(transitions.map(\.pair))
         let removedTransitions = snapshot.sourceTransitions.filter {
             !retainedPairs.contains($0.pair)
@@ -328,7 +340,7 @@ public enum NLEClipEditSessionPolicy {
         } ?? 0
         return .success(NLEClipEditCommitPlan(
             clips: clips,
-            subtitles: normalizeIdentities(subtitles),
+            subtitles: subtitles,
             transitions: transitions,
             selectedClipID: selectedClipID,
             focusFrame: focusFrame,
@@ -336,113 +348,6 @@ public enum NLEClipEditSessionPolicy {
             removedTransitions: removedTransitions,
             hasChanges: snapshot.hasChanges
         ))
-    }
-
-    private static func materializedClips(
-        in snapshot: NLEClipEditSessionSnapshot
-    ) -> [NLETimelineClip]? {
-        var clips = snapshot.baseClips
-        for (targetIndex, clipID) in snapshot.orderedClipIDs.enumerated() {
-            let currentIDs = clips.filter(\.isVideo).sorted(by: timelineOrder).map(\.id)
-            guard let currentIndex = currentIDs.firstIndex(of: clipID) else { return nil }
-            guard currentIndex != targetIndex else { continue }
-            guard case let .success(.moved(result)) = NLESingleVideoTrackEngine.apply(
-                .moveToIndex(clipID: clipID, sameTrackIndex: targetIndex),
-                to: clips,
-                timelineFPS: snapshot.timelineFPS
-            ) else {
-                return nil
-            }
-            clips = result.clips
-        }
-        return clips
-    }
-
-    private struct OwnedSubtitlePiece {
-        let slice: NLEClipEditSubtitleSlice
-        let clipID: String?
-        let localStartFrame: Int
-        let localEndFrame: Int
-    }
-
-    private static func remapSubtitles(
-        _ subtitles: [NLEClipEditSubtitleSlice],
-        from previousClips: [NLETimelineClip],
-        to updatedClips: [NLETimelineClip]
-    ) -> [NLEClipEditSubtitleSlice]? {
-        let previous = previousClips.filter(\.isVideo).sorted(by: timelineOrder)
-        let updatedByID = Dictionary(
-            updatedClips.filter(\.isVideo).map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        guard previous.count == updatedByID.count,
-              previous.allSatisfy({ updatedByID[$0.id] != nil }) else {
-            return nil
-        }
-
-        var output: [NLEClipEditSubtitleSlice] = []
-        for subtitle in subtitles {
-            var pieces: [OwnedSubtitlePiece] = []
-            var cursor = subtitle.startFrame
-            for clip in previous where clip.timelineStartFrame < subtitle.endFrame {
-                guard clip.timelineEndFrame > subtitle.startFrame else { continue }
-                if cursor < min(subtitle.endFrame, clip.timelineStartFrame) {
-                    pieces.append(OwnedSubtitlePiece(
-                        slice: subtitle,
-                        clipID: nil,
-                        localStartFrame: cursor,
-                        localEndFrame: min(subtitle.endFrame, clip.timelineStartFrame)
-                    ))
-                }
-                let overlapStart = max(subtitle.startFrame, clip.timelineStartFrame)
-                let overlapEnd = min(subtitle.endFrame, clip.timelineEndFrame)
-                if overlapEnd > overlapStart {
-                    pieces.append(OwnedSubtitlePiece(
-                        slice: subtitle,
-                        clipID: clip.id,
-                        localStartFrame: overlapStart - clip.timelineStartFrame,
-                        localEndFrame: overlapEnd - clip.timelineStartFrame
-                    ))
-                    cursor = max(cursor, overlapEnd)
-                }
-            }
-            if cursor < subtitle.endFrame {
-                pieces.append(OwnedSubtitlePiece(
-                    slice: subtitle,
-                    clipID: nil,
-                    localStartFrame: cursor,
-                    localEndFrame: subtitle.endFrame
-                ))
-            }
-            if pieces.isEmpty {
-                output.append(subtitle)
-                continue
-            }
-            for (pieceIndex, piece) in pieces.enumerated() {
-                let start: Int
-                let end: Int
-                if let clipID = piece.clipID, let updated = updatedByID[clipID] {
-                    start = updated.timelineStartFrame + piece.localStartFrame
-                    end = updated.timelineStartFrame + piece.localEndFrame
-                } else {
-                    start = piece.localStartFrame
-                    end = piece.localEndFrame
-                }
-                guard end > start else { continue }
-                output.append(NLEClipEditSubtitleSlice(
-                    id: pieceIndex == 0
-                        ? piece.slice.id
-                        : derivedIdentity(
-                            from: piece.slice.id,
-                            ordinal: pieceIndex
-                        ),
-                    sourceSubtitleID: subtitle.sourceSubtitleID,
-                    startFrame: start,
-                    endFrame: end
-                ))
-            }
-        }
-        return normalizeIdentities(output)
     }
 
     private static func deleting(
@@ -482,59 +387,7 @@ public enum NLEClipEditSessionPolicy {
                 ))
             }
         }
-        return normalizeIdentities(output)
-    }
-
-    private static func normalizeIdentities(
-        _ subtitles: [NLEClipEditSubtitleSlice]
-    ) -> [NLEClipEditSubtitleSlice] {
-        let ordered = subtitles.filter { $0.endFrame > $0.startFrame }.sorted {
-            if $0.startFrame != $1.startFrame { return $0.startFrame < $1.startFrame }
-            if $0.endFrame != $1.endFrame { return $0.endFrame < $1.endFrame }
-            return $0.id.uuidString < $1.id.uuidString
-        }
-        var usedIDs = Set<UUID>()
-        var duplicateOrdinals: [UUID: Int] = [:]
-        return ordered.map { subtitle in
-            var identity = subtitle.id
-            while usedIDs.contains(identity) {
-                let ordinal = duplicateOrdinals[subtitle.id, default: 0] + 1
-                duplicateOrdinals[subtitle.id] = ordinal
-                identity = derivedIdentity(from: subtitle.id, ordinal: ordinal)
-            }
-            usedIDs.insert(identity)
-            return NLEClipEditSubtitleSlice(
-                id: identity,
-                sourceSubtitleID: subtitle.sourceSubtitleID,
-                startFrame: subtitle.startFrame,
-                endFrame: subtitle.endFrame
-            )
-        }
-    }
-
-    private static func derivedIdentity(from sourceID: UUID, ordinal: Int) -> UUID {
-        let input = Array("\(sourceID.uuidString)#\(ordinal)".utf8)
-        func fnv1a(seed: UInt64) -> UInt64 {
-            input.reduce(seed) { partial, byte in
-                (partial ^ UInt64(byte)) &* 1_099_511_628_211
-            }
-        }
-        let high = fnv1a(seed: 14_695_981_039_346_656_037)
-        let low = fnv1a(seed: 7_803_984_229_866_677_507)
-        var bytes = Array(repeating: UInt8.zero, count: 16)
-        for index in 0..<8 {
-            let shift = UInt64((7 - index) * 8)
-            bytes[index] = UInt8(truncatingIfNeeded: high >> shift)
-            bytes[index + 8] = UInt8(truncatingIfNeeded: low >> shift)
-        }
-        bytes[6] = (bytes[6] & 0x0F) | 0x50
-        bytes[8] = (bytes[8] & 0x3F) | 0x80
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3],
-            bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11],
-            bytes[12], bytes[13], bytes[14], bytes[15]
-        ))
+        return NLEClipEditProjectionCache.normalizeIdentities(output)
     }
 
     private static func timelineOrder(_ lhs: NLETimelineClip, _ rhs: NLETimelineClip) -> Bool {

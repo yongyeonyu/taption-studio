@@ -510,12 +510,19 @@ final class ContentViewModel: ObservableObject {
     @Published var selectedSrtURL: URL?
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
-            if !isApplyingNLEClipReorderTransientPreview {
-                guard nleTimelineClips != oldValue else { return }
-            }
+            guard nleTimelineClips != oldValue else { return }
             nleTimelineClipsRevision = nleTimelineClipsRevision == Int.max
                 ? 1
                 : nleTimelineClipsRevision + 1
+            if isApplyingNLEClipReorderTransientPreview {
+                nleSyncedClipIndex = nil
+                nleLastPlaybackClipDiagnosticID = nil
+                playbackBoundaryNavigationCache = nil
+                invalidatePlayheadSnapCandidateCache(
+                    defersDuringActivePlayback: true
+                )
+                return
+            }
             var coordinator = nleClipTransitionCoordinator
             if nleClipTransitions.isEmpty {
                 // A hard-cut timeline has no transition projection to refresh.
@@ -552,12 +559,10 @@ final class ContentViewModel: ObservableObject {
             nleSyncedClipIndex = nil
             nleLastPlaybackClipDiagnosticID = nil
             playbackBoundaryNavigationCache = nil
-            if !isApplyingNLEClipReorderTransientPreview {
-                invalidateTimelineCache(
-                    defersPlaybackSnapshotDuringActivePlayback: true,
-                    reason: .clipTimelineChanged
-                )
-            }
+            invalidateTimelineCache(
+                defersPlaybackSnapshotDuringActivePlayback: true,
+                reason: .clipTimelineChanged
+            )
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
@@ -1650,14 +1655,16 @@ final class ContentViewModel: ObservableObject {
     /// confirm/cancel transaction. Durable writers and unrelated autosave work
     /// must stay suspended until that transient session ends.
     var isNLEClipReorderPreviewSessionActive = false
-    /// Display-cadence clip reorder keeps its recomputed captions pending.
-    /// The canonical subtitle array, retained transcript and frame indexes are
-    /// updated once when the drag settles or the mode is confirmed. The
-    /// retained timeline lane receives frame-only overrides while dragging so
-    /// its visible captions never desynchronize from the clip preview.
+    /// Clip-dependent captions are materialized once at lift/confirm. Pointer
+    /// and display callbacks update only the transient clip permutation.
     var nleClipReorderPendingSubtitles: [SubtitleSegment]?
     var nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
     var nleClipReorderPendingSubtitleSourceRevision: Int?
+    var isApplyingNLEClipReorderTransientPreview = false
+    var nleClipReorderPreviewDocumentSnapshot: ClipReorderDocumentSnapshot?
+    var nleClipReorderDependentsAreSettled = true
+    // Legacy live-row packet storage remains nil in the project-cache path.
+    // It is retained only for fail-closed compatibility with an older helper.
     var nleClipReorderCanonicalTimelineRowIDs: [UUID] = []
     var nleClipReorderCanonicalTimelineRowIndexByID: [UUID: Int] = [:]
     var nleClipReorderCanonicalTimelineGapIDs: [UUID] = []
@@ -1665,11 +1672,12 @@ final class ContentViewModel: ObservableObject {
     var nleClipReorderTimelinePreviewFrameRate: FrameTimeRate?
     var nleClipReorderTimelinePreviewTotalFrames = 0
     var nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
-    var isApplyingNLEClipReorderTransientPreview = false
     var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?
     var nleClipReorderSubtitlePreviewPlan: NLESubtitleTrimSync.ClipReorderPlan?
     var nleClipReorderSpeechPreviewPlan: NLEClipReorderSpeechPreviewPlan?
     var nleClipReorderSpeechRegionRequestID: UUID?
+    var nleClipEditProjectionCache: NLEClipEditProjectionCache?
+    var nleClipEditProjectionCacheHydrationTask: Task<Void, Never>?
     // Owner B3: serialize the instant durable autosave so writes never overlap;
     // edits arriving mid-save coalesce into one pending re-run (see the state
     // machine for the guarantee).

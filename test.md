@@ -47,6 +47,53 @@ screenshot alone.
   - Device comparison: record 12.9-inch iPad Pro and compact-width iPhone results
     independently. The iPad cycle does not close the iPhone or owner-finger gate.
 
+## Clip Edit NLE project-cache and 240 Hz matrix
+
+- [ ] `CN8L4E2Q7V` Validate the first explicitly admitted candidate containing
+  the source-complete Clip Edit projection-cache pipeline. Build `00.01.69
+  (170)`, source `0b0f080d107ef38d17fa625a9170dbc3bdddf457`, remains the
+  pre-fix iPad baseline: its bound session contained `234` video clips and `505`
+  subtitles, with repeated composition work of about `415-864 ms` and one
+  player-ready interval near `1.3 s`. It is not post-fix device proof.
+
+  - TestFlight visibility: record the admitted build's client visibility on the
+    12.9-inch iPad Pro and compact-width iPhone separately.
+  - Install/readback: independently record bundle ID, version, build and full
+    embedded source SHA on each device; do not infer installation from upload or
+    TestFlight visibility.
+  - Launch: record one clean launch on each installed identity as its own gate.
+  - Cache artifact: run combined Auto Caption through final Cut Analysis, save
+    the project, and prove the manifest plus gzip payload exist under that
+    project's managed `.assets/` directory. Reopen the saved project and bind
+    `nle_clip_edit_projection_cache_saved`, `hydrated` and `consumed` events to a
+    validated project-asset hit; a stale/corrupt asset must log a canonical
+    rebuild without damaging FCPXML/SRT.
+  - Current-session logs: capture app JSONL and console logs separately. During
+    sustained dragging require `nle_clip_edit_input_latency` and
+    `nle_clip_edit_presentation_latency` p50/p95/max/count, input p95 and max at
+    or below `4.167 ms`, presentation p95 and max at or below the device's
+    visible-frame budget, zero timeline/composition rebuilds inside pointer
+    callbacks, and no more than one player rebuild after each settled lift.
+  - Direct touch/frame truth: on the representative iPad project and a compact
+    iPhone project, verify select-to-playhead, continuous middle-to-last and
+    last-to-middle-to-last moves, subtitle/waveform materialization on lift,
+    reset, cancel, confirm, Undo and save/reopen. For a caption crossing a
+    deleted clip, verify exact clip-boundary splitting, deletion of the owned
+    piece and frame-exact retained pieces on both sides.
+  - Device comparison: report iPad and iPhone cache hit, drag metrics, touch
+    behavior, frame results, memory and thermal state independently. Simulator
+    and generic-build PASS do not close either physical lane.
+
+  Source/Simulator admission is complete: TaptionCoreEngine Clip Edit tests are
+  `12/12` PASS and the full package is `205/205` PASS; hosted Simulator tests are
+  `44/44` PASS at
+  `ios/Reports/CN8L4E2Q7V-simulator/focused-tests-r6.xcresult`, including
+  `300` clips / `1,000` subtitles with input p95/max `0.147/0.167 ms` and
+  display-work p95/max `0.186/0.205 ms`; generic iOS build-for-testing is PASS.
+  Direct Simulator launch of `com.taption.studio` also succeeded, with settled
+  render and console evidence under `ios/Reports/CN8L4E2Q7V-simulator/`. These
+  facts admit, but do not replace, the post-fix physical matrix above.
+
 ## Fixed-build project recovery
 
 - [ ] `AV8I4Q2K7M` Install and read back a candidate containing the completed
@@ -66,6 +113,18 @@ screenshot alone.
 - [ ] `BA8K4M2Q7W`, `VAD18MID50`, `VAD18DLMID`, `AC18LOGBUG`,
   `AC18POWER0`, `AC18CUTZER` Run one admitted-candidate Auto Caption matrix on
   physical iPad and compact iPhone.
+
+  Current partial evidence for `CN8L4E2Q7V`: on iPad Pro 12.9-inch (6th
+  generation), installed `00.01.69 (170)` from source
+  `0b0f080d107ef38d17fa625a9170dbc3bdddf457`, the owner observed one combined
+  Auto Caption run finish normally. The bound app log at
+  `ios/Reports/CN8L4E2Q7V-20260825T150628Z/20260826-000628-CN8L4E2Q7V-ipad170-latest.jsonl`
+  records run `3EFE4404-3CD2-4D6A-94D1-2864DF978628`: VAD `ok` in `1,070 ms`,
+  Auto Caption `ok` in `227,813 ms` with `59` subtitles and both STT stages
+  complete, Cut Analysis `ok` in `172,004 ms`, and terminal status `ok` with
+  `3` completed / `0` failed stages. This closes only that one charging-iPad
+  app-log/owner-observation lane; there is no bound console log, compact-iPhone
+  result or remaining power/VAD/language/restart matrix proof.
 
   - Power: prove STT2 Cross-validation starts on battery without a battery
     prompt, while standalone, combined and automatic Cut Analysis refuse on

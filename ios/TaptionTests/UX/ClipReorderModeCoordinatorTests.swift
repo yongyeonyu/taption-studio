@@ -164,6 +164,80 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func productionCoordinatorConsumesValidatedProjectionCache() throws {
+        let clips = (0..<3).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let snapshot = Self.documentSnapshot(clips: clips)
+        let projectionCache = try #require(
+            NLEClipEditSessionEngineAdapter.makeProjectionCache(
+                clips: clips,
+                subtitles: [],
+                transitions: [],
+                timelineFPS: 30
+            )
+        )
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: snapshot,
+            clips: clips,
+            preferredClipID: "clip_1",
+            projectionCache: projectionCache
+        ))
+        #expect(coordinator.usedProjectionCache)
+        #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 2))
+        #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
+            "clip_0", "clip_2", "clip_1"
+        ])
+        coordinator.finish()
+    }
+
+    @MainActor
+    @Test func duplicateSubtitleIdentityFailsClosedWithoutDictionaryTrap() {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let duplicateID = UUID()
+        let subtitles = [
+            SubtitleSegment(
+                id: duplicateID,
+                index: 1,
+                start: 0,
+                end: 0.5,
+                text: "first"
+            ),
+            SubtitleSegment(
+                id: duplicateID,
+                index: 2,
+                start: 0.5,
+                end: 1,
+                text: "second"
+            )
+        ]
+        #expect(NLEClipEditSessionEngineAdapter.makeProjectionCache(
+            clips: clips,
+            subtitles: subtitles,
+            transitions: [],
+            timelineFPS: 30
+        ) == nil)
+        #expect(NLEClipEditSessionEngineAdapter.begin(
+            clips: clips,
+            subtitles: subtitles,
+            transitions: [],
+            selectedClipID: clips[0].id,
+            timelineFPS: 30
+        ) == nil)
+    }
+
+    @MainActor
     @Test func oneDragCanMoveMiddleThenContinueToFinalSlot() {
         let clips = (0..<4).map {
             Self.clip(
@@ -273,15 +347,15 @@ struct ClipReorderModeCoordinatorTests {
             preferredClipID: "clip_1"
         ))
         #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 2))
-        coordinator.scheduleCurrentDocumentPreview { _ in
+        coordinator.scheduleCurrentDocumentOrderPreview { _, _ in
             Issue.record("Superseded preview must not run")
         }
         #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 3))
         var consumedOrder: [String] = []
         var consumedActiveID: String?
-        coordinator.scheduleCurrentDocumentPreview { plan in
-            consumedOrder = plan.clips.map(\.id)
-            consumedActiveID = plan.selectedClipID
+        coordinator.scheduleCurrentDocumentOrderPreview { orderedClipIDs, activeClipID in
+            consumedOrder = orderedClipIDs
+            consumedActiveID = activeClipID
         }
 
         refreshCoordinator.displayLinkTickForTesting()
@@ -619,6 +693,22 @@ struct ClipReorderModeCoordinatorTests {
         #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0.5)
     }
 
+    @MainActor
+    @Test func inputLatencyRecorderReportsBoundedPercentilesAndResets() {
+        let recorder = ClipReorderLatencyRecorder()
+        recorder.begin()
+        [1.0, 3.0, 2.0, 4.0].forEach {
+            recorder.record(milliseconds: $0)
+        }
+        let summary = recorder.finish()
+        #expect(summary.sampleCount == 4)
+        #expect(summary.retainedSampleCount == 4)
+        #expect(summary.p50Milliseconds == 2)
+        #expect(summary.p95Milliseconds == 4)
+        #expect(summary.maximumMilliseconds == 4)
+        #expect(recorder.finish().sampleCount == 0)
+    }
+
     @Test func cancelledLongPressEndsStaleLocalDragState() {
         #expect(ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
             previousGestureClipID: "b",
@@ -769,7 +859,7 @@ struct ClipReorderModeCoordinatorTests {
         ))
         let coldStartedAt = ProcessInfo.processInfo.systemUptime
         #expect(coordinator.moveForLivePreview(clipID: "clip_150", to: 0))
-        coordinator.scheduleCurrentDocumentPreview { _ in }
+        coordinator.scheduleCurrentDocumentOrderPreview { _, _ in }
         let coldMilliseconds = (
             ProcessInfo.processInfo.systemUptime - coldStartedAt
         ) * 1_000
@@ -786,7 +876,7 @@ struct ClipReorderModeCoordinatorTests {
                 clipID: "clip_150",
                 to: target
             )
-            coordinator.scheduleCurrentDocumentPreview { _ in }
+            coordinator.scheduleCurrentDocumentOrderPreview { _, _ in }
             samples.append(
                 (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
             )
@@ -804,12 +894,14 @@ struct ClipReorderModeCoordinatorTests {
                 + " p50_ms=\(sorted[sorted.count / 2])"
                 + " p95_ms=\(sorted[p95Index])"
                 + " max_ms=\(sorted.last ?? 0)"
+                + " count=\(samples.count)"
         )
         #expect(sorted[p95Index] <= 4.167)
+        #expect((sorted.last ?? .infinity) <= 4.167)
     }
 
     @MainActor
-    @Test func coalescedDocumentPreviewWorkFitsTwoHundredFortyHertzBudget() throws {
+    @Test func coalescedClipOrderPreviewFitsTwoHundredFortyHertzBudget() throws {
         let clipCount = 300
         let clips = (0..<clipCount).map {
             Self.clip(
@@ -898,6 +990,7 @@ struct ClipReorderModeCoordinatorTests {
             refreshCoordinator.displayLinkTickForTesting()
         }
         let entrySubtitleRevision = model.subtitleSourceRevision
+        let entrySpeechRanges = model.waveformSpeechRanges
         var timelineCacheBuildCount = 0
         model.betaDeviceTimelineBuildProfileRecorder = { _ in
             timelineCacheBuildCount += 1
@@ -971,16 +1064,19 @@ struct ClipReorderModeCoordinatorTests {
                 + "\(sortedDensitySamples[sortedDensitySamples.count / 2])"
                 + " density_p95_ms=\(sortedDensitySamples[densityP95Index])"
                 + " density_max_ms=\(sortedDensitySamples.last ?? 0)"
+                + " count=\(samples.count)"
                 + " retained_consumer=\(_isDebugAssertConfiguration() ? 0 : 1)"
         )
         #expect(timelineCacheBuildCount == 0)
         #expect(model.subtitleSourceRevision == entrySubtitleRevision)
-        #expect(model.nleClipReorderPendingSubtitles != nil)
-        #expect(probe.livePacketCount == 124)
-        #expect(probe.allLivePacketsChanged)
-        #expect(probe.lastFrameRangeCount >= subtitles.count)
+        #expect(model.subtitles == subtitles)
+        #expect(model.waveformSpeechRanges == entrySpeechRanges)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(probe.livePacketCount == 0)
         #expect(sorted[p95Index] <= 4.167)
         #expect(sortedDensitySamples[densityP95Index] <= 4.167)
+        #expect((sorted.last ?? .infinity) <= 4.167)
+        #expect((sortedDensitySamples.last ?? .infinity) <= 4.167)
     }
 
     @MainActor
@@ -1016,28 +1112,8 @@ struct ClipReorderModeCoordinatorTests {
         ))
         #expect(model.subtitles.map(\.text) == ["first", "second"])
         #expect(model.subtitleSourceRevision == entryRevision)
-        let pending = try #require(model.nleClipReorderPendingSubtitles)
-        #expect(pending.map(\.text) == ["second", "first"])
-        #expect(probe.livePackets.count == 1)
-        let livePacket = try #require(probe.livePackets.last)
-        #expect(livePacket.phase == .changed)
-        #expect(livePacket.visualKind == .none)
-        #expect(livePacket.replacesAllFrameRanges)
-        #expect(livePacket.effectiveFrameRangeCount > pending.count)
-        #expect(
-            livePacket.presentationOrderRowOffsets.count
-                == livePacket.effectiveFrameRangeCount
-        )
-        #expect(
-            livePacket.presentationPrefixMaximumEndFrames.count
-                == livePacket.effectiveFrameRangeCount
-        )
-        #expect(
-            Set(livePacket.presentationOrderRowOffsets).count
-                == livePacket.effectiveFrameRangeCount
-        )
-        #expect(livePacket.frameRange(for: pending[0].id)?.startFrame == 3)
-        #expect(livePacket.frameRange(for: pending[1].id)?.startFrame == 33)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(probe.livePackets.isEmpty)
 
         model.settleNLEClipReorderPreview(from: snapshot)
 
@@ -1129,24 +1205,25 @@ struct ClipReorderModeCoordinatorTests {
             orderedClipIDs: ["clip_1", "clip_0"],
             activeClipID: "clip_1"
         ))
-        let pending = try #require(model.nleClipReorderPendingSubtitles)
-        let livePacket = try #require(probe.livePackets.last)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(probe.livePackets.isEmpty)
+        #expect(model.subtitles == snapshot.subtitles)
+
+        model.settleNLEClipReorderPreview(from: snapshot)
+
         let movedSecond = try #require(
-            pending.first(where: { $0.text == "second" })
+            model.subtitles.first(where: { $0.text == "second" })
         )
         let movedFirst = try #require(
-            pending.first(where: { $0.text == "first" })
+            model.subtitles.first(where: { $0.text == "first" })
         )
-        #expect(livePacket.replacesAllFrameRanges)
-        #expect(livePacket.effectiveFrameRangeCount == 6)
-        #expect(livePacket.presentationOrderRowOffsets.count == 6)
-        #expect(livePacket.presentationPrefixMaximumEndFrames.count == 6)
-        #expect(Set(livePacket.presentationOrderRowOffsets).count == 6)
-        #expect(!livePacket.presentationSubtitleFrameRuns.isEmpty)
-        #expect(livePacket.frameRange(for: explicitGapID)?.startFrame == 12)
-        #expect(livePacket.frameRange(for: explicitGapID)?.endFrame == 18)
-        #expect(livePacket.frameRange(for: movedSecond.id)?.startFrame == 3)
-        #expect(livePacket.frameRange(for: movedFirst.id)?.startFrame == 33)
+        let explicitGap = try #require(
+            model.subtitles.first(where: { $0.id == explicitGapID })
+        )
+        #expect(FrameClockSync.frame(for: explicitGap.start, fps: 30) == 12)
+        #expect(FrameClockSync.frame(for: explicitGap.end, fps: 30) == 18)
+        #expect(FrameClockSync.frame(for: movedSecond.start, fps: 30) == 3)
+        #expect(FrameClockSync.frame(for: movedFirst.start, fps: 30) == 33)
     }
 
     @MainActor
@@ -1185,7 +1262,7 @@ struct ClipReorderModeCoordinatorTests {
         #expect(model.subtitles.map(\.text) == ["first", "second"])
         #expect(model.subtitleSourceRevision == entryRevision)
         #expect(model.nleClipReorderPendingSubtitles == nil)
-        #expect(probe.livePackets.map(\.phase) == [.changed, .cancelled])
+        #expect(probe.livePackets.isEmpty)
     }
 
     @MainActor
@@ -1222,8 +1299,7 @@ struct ClipReorderModeCoordinatorTests {
 
         #expect(model.subtitles.map(\.text) == ["second", "first"])
         #expect(model.subtitleSourceRevision == entryRevision + 1)
-        #expect(probe.livePackets.count == 1)
-        #expect(probe.livePackets.last?.phase == .changed)
+        #expect(probe.livePackets.isEmpty)
         #expect(probe.committedPackets.count == 1)
         #expect(model.nleClipReorderPendingSubtitles == nil)
     }

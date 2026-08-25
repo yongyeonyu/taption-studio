@@ -379,6 +379,24 @@ extension ContentViewModel {
         } else {
             frameSidecarHydrated = false
         }
+        if plan.persistsSourceProject {
+            let cacheTotalFrames = max(
+                nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+                FrameClockSync.maxUpperFrame(for: subtitles, fps: fps)
+            )
+            scheduleProjectNLEClipEditCacheHydration(
+                projectURL: url,
+                canonicalSubtitles: subtitles,
+                canonicalClips: nleTimelineClips,
+                transitions: nleClipTransitions,
+                fps: fps,
+                totalFrames: cacheTotalFrames
+            )
+        } else {
+            nleClipEditProjectionCacheHydrationTask?.cancel()
+            nleClipEditProjectionCacheHydrationTask = nil
+            nleClipEditProjectionCache = nil
+        }
         // The degraded-open notice must survive to the end of the load —
         // stamping it at validation time got overwritten by this loaded
         // message before the user could read it (Dex device run).

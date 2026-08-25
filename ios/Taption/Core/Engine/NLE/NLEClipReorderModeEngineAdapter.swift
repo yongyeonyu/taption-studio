@@ -79,21 +79,19 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
     nonisolated struct Snapshot: Equatable, Sendable {
         fileprivate var packaged: NLEClipEditSessionSnapshot
         fileprivate let sourceClips: [AISSProjectMappedClip]
+        fileprivate let sourceVideoClipIDs: [String]
         fileprivate let sourceSubtitlesByID: [UUID: SubtitleSegment]
         fileprivate let timelineFPS: Double
 
         var orderedClipIDs: [String] { packaged.orderedClipIDs }
-        var sourceClipIDs: [String] {
-            sourceClips.filter(\.isVideoTimelineClip)
-                .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
-                .map(\.id)
-        }
+        var sourceClipIDs: [String] { sourceVideoClipIDs }
         var selectedClipID: String? { packaged.selectedClipID }
         var focusFrame: Int { packaged.focusFrame }
         var canReorder: Bool { packaged.clipCount > 1 }
         var canDeleteSelection: Bool { packaged.canDeleteSelection }
         var hasChanges: Bool { packaged.hasChanges }
         var revision: Int { packaged.revision }
+        var usedProjectionCache: Bool { packaged.usedPreparedProjectionCache }
 
         mutating func select(clipID: String) -> Bool {
             switch NLEClipEditSessionPolicy.select(
@@ -185,10 +183,14 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         subtitles: [SubtitleSegment],
         transitions: [NLEClipTransition],
         selectedClipID: String?,
-        timelineFPS: Double
+        timelineFPS: Double,
+        projectionCache: NLEClipEditProjectionCache? = nil
     ) -> Snapshot? {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let realSubtitles = subtitles.filter { !$0.isGap }
+        guard Set(realSubtitles.map(\.id)).count == realSubtitles.count else {
+            return nil
+        }
         let packagedSubtitles = realSubtitles.map { subtitle in
             let startFrame = max(0, FrameClockSync.frame(for: subtitle.start, fps: fps))
             return NLEClipEditSubtitleSlice(
@@ -200,22 +202,72 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
                 )
             )
         }
+        let packagedClips = clips.map(packageClip)
         guard case let .success(packaged) = NLEClipEditSessionPolicy.begin(
-            clips: clips.map(packageClip),
+            clips: packagedClips,
             subtitles: packagedSubtitles,
             transitions: transitions,
             selectedClipID: selectedClipID,
-            timelineFPS: fps
+            timelineFPS: fps,
+            projectionCache: projectionCache
         ) else {
             return nil
         }
         return Snapshot(
             packaged: packaged,
             sourceClips: clips,
+            sourceVideoClipIDs: packagedClips
+                .filter(\.isVideo)
+                .sorted(by: packageTimelineOrder)
+                .map(\.id),
             sourceSubtitlesByID: Dictionary(
                 uniqueKeysWithValues: realSubtitles.map { ($0.id, $0) }
             ),
             timelineFPS: fps
         )
+    }
+
+    static func makeProjectionCache(
+        clips: [AISSProjectMappedClip],
+        subtitles: [SubtitleSegment],
+        transitions: [NLEClipTransition],
+        timelineFPS: Double
+    ) -> NLEClipEditProjectionCache? {
+        let fps = FrameClockSync.normalizeFPS(timelineFPS)
+        let realSubtitles = subtitles.filter { !$0.isGap }
+        guard Set(realSubtitles.map(\.id)).count == realSubtitles.count else {
+            return nil
+        }
+        let packagedSubtitles = realSubtitles.map { subtitle in
+            let startFrame = max(0, FrameClockSync.frame(for: subtitle.start, fps: fps))
+            return NLEClipEditSubtitleSlice(
+                id: subtitle.id,
+                startFrame: startFrame,
+                endFrame: max(
+                    startFrame + 1,
+                    FrameClockSync.frame(for: subtitle.end, fps: fps)
+                )
+            )
+        }
+        return NLEClipEditProjectionCache(
+            clips: clips.map(packageClip),
+            subtitles: packagedSubtitles,
+            transitions: transitions,
+            timelineFPS: fps
+        )
+    }
+
+    private static func packageTimelineOrder(
+        _ lhs: NLETimelineClip,
+        _ rhs: NLETimelineClip
+    ) -> Bool {
+        if lhs.trackOrder != rhs.trackOrder { return lhs.trackOrder < rhs.trackOrder }
+        if lhs.timelineStartFrame != rhs.timelineStartFrame {
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        if lhs.timelineEndFrame != rhs.timelineEndFrame {
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        return lhs.id < rhs.id
     }
 }

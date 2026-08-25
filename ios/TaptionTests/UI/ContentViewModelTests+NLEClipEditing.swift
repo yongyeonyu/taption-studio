@@ -2878,7 +2878,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() {
+    @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -2905,8 +2905,15 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit == false)
 
         model.completeProgressiveClipAnalysisEditBatch(focusFrame: 75)
+        await model.nleClipEditProjectionCacheHydrationTask?.value
 
         #expect(model.canUndoSubtitleEdit == true)
+        #expect(model.nleClipEditProjectionCache?.clipCount == 3)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_edit_projection_cache_prepared"
+                && fields["reason"] == .string("cut_analysis_final_commit")
+                && fields["status"] == .string("ok")
+        })
         // rev430: a batch of pure same-source splits keeps the single direct-loaded
         // source, so it takes the zero-rebuild route — no composition rebuild is
         // started, and the batch reports the media output as unchanged.
