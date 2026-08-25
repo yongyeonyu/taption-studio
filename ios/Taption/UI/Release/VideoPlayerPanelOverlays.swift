@@ -445,7 +445,7 @@ struct VideoPlayerLocalizedSubtitleOverlay: View {
     let videoContentRect: CGRect
     /// Fullscreen video-content width in the active scene. The normal editor
     /// supplies its scene width; fullscreen supplies its own content width.
-    var fullscreenReferenceVideoContentWidth: CGFloat? = nil
+    let fullscreenReferenceVideoContentWidth: CGFloat
     let activeSubtitleText: String
     let activeSubtitleSegment: SubtitleSegment?
     let subtitleStyleSettings: SubtitleStyleSettings

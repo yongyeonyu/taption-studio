@@ -1357,45 +1357,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "vadStartFreshKeepDetail",
-      "source": "Keeps existing cut splits and only adds new boundaries.",
-      "eng": "Keeps existing cut splits and only adds new boundaries.",
-      "kor": "기존 컷 분할을 유지하고 새 경계만 추가합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "vadStartFreshResetDetail",
-      "source": "Clears existing cut splits and re-detects from scratch.",
-      "eng": "Clears existing cut splits and re-detects from scratch.",
-      "kor": "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "vadStartFreshTitle",
-      "source": "Start Fresh (Full Reset)",
-      "eng": "Start Fresh (Full Reset)",
-      "kor": "새로 시작 (전체 초기화)",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "autoCaptionPowerPromptTitle",
       "source": "Connect to Power",
       "eng": "Connect to Power",

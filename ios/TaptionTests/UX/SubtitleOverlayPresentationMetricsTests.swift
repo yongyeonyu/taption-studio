@@ -101,6 +101,59 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(rendererSource.contains("referenceVideoWidth"))
     }
 
+    @Test func projectOpenWaitsForTheFullscreenReferenceBeforeShowingSubtitle() throws {
+        let authoredSize = 40
+        let displayedWidth: CGFloat = 640
+        let fullscreenWidth: CGFloat = 1366
+        let provisionalSize = SubtitleOverlayPresentationMetrics.fontSize(
+            baseFontSize: authoredSize,
+            containerWidth: displayedWidth,
+            referenceWidth: displayedWidth
+        )
+        let resolvedSize = SubtitleOverlayPresentationMetrics.fontSize(
+            baseFontSize: authoredSize,
+            containerWidth: displayedWidth,
+            referenceWidth: fullscreenWidth
+        )
+
+        #expect(provisionalSize == 40)
+        #expect(resolvedSize == 19)
+        #expect(provisionalSize > resolvedSize * 2)
+
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let panelSource = try String(
+            contentsOf: repositoryRoot
+                .appendingPathComponent("ios/Taption/UI/Release/VideoPlayerPanelView.swift"),
+            encoding: .utf8
+        )
+        let overlaySource = try String(
+            contentsOf: repositoryRoot
+                .appendingPathComponent("ios/Taption/UI/Release/VideoPlayerPanelOverlays.swift"),
+            encoding: .utf8
+        )
+
+        #expect(
+            panelSource.range(
+                of: #"if\s+player\s*!=\s*nil,\s*let\s+fullscreenReferenceVideoContentWidth\s*\{"#,
+                options: .regularExpression
+            ) != nil
+        )
+        #expect(
+            overlaySource.contains(
+                "let fullscreenReferenceVideoContentWidth: CGFloat"
+            )
+        )
+        #expect(
+            !overlaySource.contains(
+                "fullscreenReferenceVideoContentWidth: CGFloat?"
+            )
+        )
+    }
+
     @Test func authoredMetricsRoundAgainstThe4KReferenceWidth() {
         let canvases: [(CGFloat, CGFloat, CGFloat)] = [
             (3840, 2160, 40),

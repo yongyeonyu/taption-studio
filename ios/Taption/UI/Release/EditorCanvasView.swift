@@ -133,7 +133,7 @@ struct EditorCanvasView: View {
     /// The merged menu's 적용: commits the whole menu's configuration in one
     /// action and records it. Defaulted so preview and test construction sites
     /// stay unchanged.
-    var onApplyAutoCaptionMenuSettings: (Bool) -> Void = { _ in }
+    var onApplyAutoCaptionMenuSettings: () -> Void = {}
     /// Saves the merged menu's project-owned and environment-owned controls as
     /// the defaults used by the next project.
     var onSaveAutoCaptionMenuUserSettings: (EditorInterfaceSettings, Int, Bool) -> Void = {

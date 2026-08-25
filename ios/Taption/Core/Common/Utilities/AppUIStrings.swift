@@ -293,9 +293,6 @@ enum AppUIStrings {
             ? "Speaker recognition failed."
             : "Speaker recognition failed: \(trimmed)"
     }
-    static let vadStartFreshTitle = "Start Fresh (Full Reset)"
-    static let vadStartFreshResetDetail = "Clears existing cut splits and re-detects from scratch."
-    static let vadStartFreshKeepDetail = "Keeps existing cut splits and only adds new boundaries."
     static let vadAutoCutTitle = "Auto Cut Boundaries"
     static let vadAutoCutOnDetail = "A VAD run also detects video cut boundaries and splits clips."
     static let vadAutoCutOffDetail = "VAD detects speech regions only."

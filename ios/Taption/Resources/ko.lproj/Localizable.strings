@@ -2918,12 +2918,6 @@
 "Speech Region Detection (VAD)" = "음성 구간 검출 (VAD)";
 "vadStartButtonTitle" = "VAD 시작";
 "Start VAD" = "VAD 시작";
-"vadStartFreshKeepDetail" = "기존 컷 분할을 유지하고 새 경계만 추가합니다.";
-"Keeps existing cut splits and only adds new boundaries." = "기존 컷 분할을 유지하고 새 경계만 추가합니다.";
-"vadStartFreshResetDetail" = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
-"Clears existing cut splits and re-detects from scratch." = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
-"vadStartFreshTitle" = "새로 시작 (전체 초기화)";
-"Start Fresh (Full Reset)" = "새로 시작 (전체 초기화)";
 "autoCaptionPowerPromptTitle" = "전원에 연결";
 "Connect to Power" = "전원에 연결";
 "autoCaptionPowerBatteryMessage" = "자동 자막을 위해 기기를 전원에 연결해 주세요. 배터리로도 계속할 수 있습니다.";

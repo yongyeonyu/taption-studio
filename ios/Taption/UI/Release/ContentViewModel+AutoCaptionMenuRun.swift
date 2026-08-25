@@ -59,7 +59,7 @@ nonisolated struct AutoCaptionMenuRunState: Equatable, Sendable {
 
 extension ContentViewModel {
     /// Applies the menu-wide draft without starting an analysis pass.
-    func applyAutoCaptionMenuSettings(resetTimelineForFreshVAD: Bool) {
+    func applyAutoCaptionMenuSettings() {
         resolveWhisperRecognitionSelectionForInstalledModels(reason: "settings_applied")
         let menuState = whisperRecognitionMenuState
         let settings = editorInterfaceSettings
@@ -82,7 +82,6 @@ extension ContentViewModel {
                 "speaker_recognition": .bool(settings.speakerRecognitionEnabled),
                 "speaker_learning": .bool(isSpeakerLearningEnabled),
                 "speaker_engine": .string(selectedSpeakerDiarizationEngine.rawValue),
-                "timeline_reset_for_fresh_vad": .bool(resetTimelineForFreshVAD),
                 "status": .string("applied")
             ]
         )

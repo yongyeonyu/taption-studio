@@ -1572,7 +1572,8 @@ struct VideoPlayerPanelView: View {
                             )
                         }
 
-                        if player != nil {
+                        if player != nil,
+                           let fullscreenReferenceVideoContentWidth {
                             VideoPlayerLocalizedSubtitleOverlay(
                                 sourceName: videoState.sourceName,
                                 isPlaying: isPlaying,

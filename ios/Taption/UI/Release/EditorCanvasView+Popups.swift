@@ -1595,6 +1595,7 @@ extension EditorCanvasView {
                         onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
                         cutAnalysisPrecisionStep: clipAnalysisPrecisionStep,
                         onStartRecognition: { authorization in
+                            onResetNLETimelineForFreshVAD()
                             onStartWhisperRecognition(authorization)
                             dismissAutoCaptionMenu()
                         }
@@ -1605,7 +1606,7 @@ extension EditorCanvasView {
                     // an explicit Start action.
                     onApply: { settings in
                         onApplyEditorInterfaceSettings(settings)
-                        onApplyAutoCaptionMenuSettings(false)
+                        onApplyAutoCaptionMenuSettings()
                     },
                     onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in
                         onSaveAutoCaptionMenuUserSettings(
@@ -1614,25 +1615,19 @@ extension EditorCanvasView {
                             subtitleAutoSnapEnabled
                         )
                     },
-                    onStart: { settings, startFresh in
+                    onStart: { settings in
                         onApplyEditorInterfaceSettings(settings)
-                        // vad-fresh-reset: "새로 시작" collapses the existing clip
-                        // splits back to one clip before re-detecting from scratch.
-                        if startFresh {
-                            onResetNLETimelineForFreshVAD()
-                        }
+                        onResetNLETimelineForFreshVAD()
                         onStartWaveformVADDetection()
                         dismissAutoCaptionMenu()
                     },
-                    onStartCombinedRun: { settings, startFresh, authorization in
+                    onStartCombinedRun: { settings, authorization in
                         // The combined run applies all four tabs' configured
                         // settings: the VAD draft lands here, and the cut,
                         // speaker and Auto Caption settings are already
                         // persisted by their own controls.
                         onApplyEditorInterfaceSettings(settings)
-                        if startFresh {
-                            onResetNLETimelineForFreshVAD()
-                        }
+                        onResetNLETimelineForFreshVAD()
                         onStartCombinedAutoCaptionRun(authorization)
                     },
                     onStopRun: onStopCombinedAutoCaptionRun,

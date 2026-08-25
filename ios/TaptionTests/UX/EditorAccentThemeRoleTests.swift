@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TaptionThemeKit
 import Testing
 @testable import Taption
 
@@ -8,6 +9,7 @@ import Testing
 /// the single accent — with complementary pairing inside each theme. The
 /// persisted `.blue` slot is the migration-safe default, now rendered as
 /// Obsidian Gold chrome.
+@Suite(.serialized)
 struct EditorAccentThemeRoleTests {
     @Test func blueDefaultUsesObsidianGoldRoleColors() {
         let blue = EditorAccentTheme.blue
@@ -77,6 +79,41 @@ struct EditorAccentThemeRoleTests {
         #expect(EditorAccentThemeRuntime.currentTheme == .blue)
     }
 
+    @Test func playheadAccentResolvesCustomPaletteAndMissingPayloadFallback() throws {
+        let original = EditorAccentThemeRuntime.currentSnapshot
+        defer {
+            EditorAccentThemeRuntime.update(
+                theme: original.theme,
+                customPalette: original.customPalette
+            )
+        }
+
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        var colors = seed.colors
+        colors[EditorThemeColorID.playheadTail + ".onDark"] = "#123456"
+        let custom = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: seed.appearanceFamily,
+            splitArrangement: seed.splitArrangement,
+            colors: colors
+        )
+
+        EditorAccentThemeRuntime.update(theme: .custom, customPalette: custom)
+        let customExpected = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .custom,
+            customTheme: custom
+        ).playheadRestingAccent
+        #expect(Color.playheadAccent(for: .normal) == customExpected)
+        #expect(customExpected != EditorAccentTheme.blue.playheadRestingAccent)
+
+        EditorAccentThemeRuntime.update(theme: .custom, customPalette: nil)
+        #expect(
+            Color.playheadAccent(for: .normal)
+                == EditorAccentTheme.blue.playheadRestingAccent
+        )
+    }
+
     @Test func playheadWidgetsUsePaletteRolesInsteadOfLegacyBlackAndCyan() throws {
         let source = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
         let colorSource = try sourceText("Taption/UI/Release/PlayheadVisualColor.swift")
@@ -89,7 +126,9 @@ struct EditorAccentThemeRoleTests {
         #expect(!source.contains(".foregroundStyle(Color.cyan)"))
         #expect(!source.contains(".background(Color.black.opacity(0.72))"))
         #expect(!source.contains(".background(Color.black.opacity(0.85))"))
-        #expect(colorSource.contains("EditorThemeColorID.playheadTail"))
+        #expect(colorSource.contains("EditorChromePalette.runtimeMirror.playheadRestingAccent"))
+        #expect(!colorSource.contains("EditorThemePaletteCatalog.bundled"))
+        #expect(!colorSource.contains("currentTheme.rawValue"))
         #expect(!colorSource.contains("EditorChromePalette(isWhiteModeEnabled: true)"))
     }
 

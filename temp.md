@@ -1777,41 +1777,24 @@ does not seal v1.3 or convert these quality gates to PASS.
   loaded.`, the active subtitle is mounted at a much larger font/background;
   after the video frame appears, the same cue is rendered at its saved size.
 
-  Current source mounts `VideoPlayerLocalizedSubtitleOverlay` even while
-  `player == nil`, and `RasterizedVideoSubtitleOverlayView` deliberately falls
-  back to `VideoPlayerStyledSubtitleFallbackView` until its asynchronous Core
-  Graphics raster exists. Project open also publishes source size, committed
-  canvas geometry, active-scene fullscreen reference width and project-owned
-  subtitle style through separate state owners. Existing parity tests exercise
-  only already-stable geometry; they do not cover the observed open sequence.
-  Competing hypotheses are therefore: the styled fallback and canonical raster
-  differ for this exact 4K/project style, or the fallback is rendered once with
-  provisional geometry/style before the saved values are committed. Instrument
-  the first overlay generations with source identity, style signature/font
-  size, source size, committed video rect, fullscreen reference width,
-  fallback/raster route and publication time to distinguish them before
-  changing behavior.
+  Root cause is confirmed: the active-scene fullscreen reference width starts
+  as `nil`, so the initial raster substitutes the displayed player width. A
+  `40 pt` subtitle at a `640 pt` player therefore first renders as `40 pt`;
+  after the `1366 pt` scene reference arrives it resolves to `19 pt` (about
+  `2.13x` smaller). Timeline drag is only the visible refresh trigger.
 
-  Fix the proven owner without delaying or altering saved style application.
-  Build one generation-qualified committed overlay input from the saved project
-  style and final presentation geometry, rasterize that exact input, and
-  publish it atomically for the new media source. Never display the generic
-  styled fallback with provisional default values. While a replacement raster
-  is pending, retain the previous raster only for the same source/style
-  identity; on a different project show no subtitle rather than a wrong-sized
-  one, and reject late results from the superseded generation. Do not move
-  project style ownership into the player or make raster work synchronous on
-  the main input path.
+  Source correction is complete. The normal player now waits for both the
+  player and the resolved fullscreen reference before mounting the subtitle,
+  and `VideoPlayerLocalizedSubtitleOverlay` requires that reference as a
+  non-optional input. Saved style, timing, raster/cache ownership and fullscreen
+  behavior are unchanged. The deterministic project-open regression plus
+  player/export parity suites are 27/27 PASS in
+  `ios/Reports/SF8K4M2Q7P-project-open-focused.xcresult`; XCUITest was not run.
 
-  Add deterministic project-open tests covering `player nil -> ready`, source
-  size `zero -> 3840x2160`, fullscreen reference `nil -> measured`, default
-  style versus saved project style, fast/slow FCPXML paths, immediate second
-  project open and cancelled/late raster completion. Assert the first visible
-  subtitle uses the final style signature and its text/background bounds match
-  the settled raster within the existing parity tolerance. Physically repeat
-  the exact Audi `3840x2160 / 59.94fps` project with a screen recording and
-  compare the first visible subtitle frame with the settled frame; installation
-  and screen-observed no-flash behavior remain separate evidence.
+  Physically repeat the exact Audi `3840x2160 / 59.94fps` project with a screen
+  recording and compare the first visible subtitle frame with the settled
+  frame. Installation and screen-observed no-flash behavior remain separate
+  evidence; do not version-bump, archive or upload in this source-only cycle.
 
 # Subtitle Style factory defaults and prefix preview
 
@@ -1874,12 +1857,12 @@ does not seal v1.3 or convert these quality gates to PASS.
   defaults only: preserve explicit saved user/project choices during an app
   update, and do not silently rewrite an existing project merely by opening it.
 
-  Current source already defaults Segmentation/LoRA, Timing/DL, VAD, Cut
+  Before this execution, source already defaulted Segmentation/LoRA, Timing/DL, VAD, Cut
   Analysis, preset `10`, Subtitle Auto Snap and STT2 Cross Validation as
-  requested. It currently defaults Noise Reduction off, Align Cuts & Gaps off,
+  requested. It instead defaulted Noise Reduction off, Align Cuts & Gaps off,
   Cut precision `0`, Speaker Recognition on, maximum speakers `4`, and Speaker
   Learning off. The built-in acoustic engine is already the fallback when the
-  engine preference is absent. `freshRow` is conditionally exposed when clip
+  engine preference is absent. `freshRow` was conditionally exposed when clip
   splits exist and threads `draftStartFresh` through the run callbacks, so
   merely hiding the row would leave a resumable execution path. Change the
   closest existing setting/store owners and reset construction rather than
@@ -1922,6 +1905,18 @@ does not seal v1.3 or convert these quality gates to PASS.
   unchanged. Run localization/source checks for removal of Start Fresh, then
   separately verify Factory Reset, model choice, repeated-run replacement and
   combined-stage execution on physical iPad and compact iPhone.
+
+  Source completion status (2026-08-25): the bundled factory contract and
+  installed-model resolution already contain the requested values and quality
+  order. The redundant Start Fresh copy/state/callback path is now removed;
+  STT-only, VAD-only and combined Start each invoke the existing guarded fresh-
+  analysis reset exactly once before starting. Save remains settings-only.
+  Generated localization is current, the localization/source check passes, and
+  `AutoCaptionMenuOwnerBuild38Tests`, `AutoCaptionMergedMenuTests` and
+  `FactoryDefaultsTests` are 33/33 PASS in
+  `ios/Reports/AD8K4M2Q7P-focused-r2.xcresult`. Keep this item open for the
+  named repeated-run/reset/model-selection checks on physical iPad and compact
+  iPhone; no XCUITest, version bump, archive, upload or installation was run.
 
 # Settings factory defaults
 
@@ -2518,6 +2513,24 @@ does not seal v1.3 or convert these quality gates to PASS.
   because build 164 had already been cut and pushed, the corrected distribution
   candidate is `00.01.64 (165)`.
 
+# QA9M4Q2K7P current-tree source audit (2026-08-25)
+
+- Do not reopen `SP9G4M2Q7R`, `DV9G4M2Q7T`, `SL9T4M2Q7P`,
+  `AF9T4M2Q7P` or `ZF9K4M2Q7P` as source tasks. Current source already owns the
+  shared top-rail gap, body-only divider geometry, clamped one-step slider-end
+  buttons, pan-invariant subtitle-arrow resolution and zoom-invariant segment
+  fills. Their unchecked state is physical render/touch acceptance only.
+- The nearest current-tree layout, arrow, fill and Settings suites are 189/189
+  PASS in `ios/Reports/QE9M4Q2K7P-source-complete-audit-r4.xcresult`. A broader
+  233-test audit exposed one unrelated existing keyboard-layout expectation
+  (`landscapeKeyboardEditingFramesKeepTouchWidgetSpaceWhenSegmentsLiftAsWholePanel`)
+  and otherwise passed 232 tests; this batch did not change that owner or hide
+  the failure.
+- `LE9K4M2Q7V` already contains the exact viewport-box and presentation-identity
+  repairs, but remains open for same-project current-candidate frame-sync/log
+  reproduction and the named physical interaction proof. Do not infer a new
+  source failure from the older build-166 package alone.
+
 # PV-007 continuation
 
 The Clip Reorder implementation requests listed below (`CR9L4Q2K7M`,
@@ -3036,3 +3049,65 @@ remaining gate.
   This iPad cycle does not close `PV-007` iPhone compact-width or owner-finger
   proof. Archive/upload/App Store Connect writes are already complete and are
   not to be repeated by this validation item.
+
+# Custom theme project-editor crash
+
+- [ ] `CT8R5N2Q9V` Fix the physical-iPad crash reproduced in exact TestFlight
+  candidate `cc72f7ad20e513d0243ffd903271491a625a91a0`, `00.01.67 (168)`, after
+  opening a project and applying the saved custom theme. The home screen does
+  not mount the timeline, while the editor resolves `PlayheadVisualColor`;
+  that consumer passes the sentinel theme id `custom` into the bundled-only
+  `EditorThemePaletteCatalog`, whose missing-theme precondition terminates the
+  app. Route only this playhead-tail lookup through the existing runtime custom
+  palette adapter, preserving its validated custom payload and built-in blue
+  fallback. Do not weaken the package catalog precondition or reopen the wider
+  `CT9U4M2Q7V` theme implementation.
+
+  Add focused regression proof for a custom `playhead.tail` color and for a
+  missing custom payload falling back safely, plus a source-boundary assertion
+  that this consumer cannot return to a direct bundled lookup. The narrow
+  source correction and both regression boundaries are complete; focused
+  `EditorAccentThemeRoleTests` + `TaptionThemeKitBoundaryTests` are 11/11 PASS
+  in `ios/Reports/CT8R5N2Q9V-playhead-focused.xcresult`. A broader 45-test
+  sample produced 44 PASS and one unrelated pre-existing source-string failure
+  in `settingsSegmentsRoundOnlyTheirOuterCorners`; do not widen this fix into
+  that settings-layout owner. Physical fixed-build no-crash proof remains open
+  while both registered devices are unavailable; do not bump, rebuild, upload,
+  install or run XCUITest in this source-only step. Allowlist:
+  `ios/Taption/UI/Release/PlayheadVisualColor.swift`,
+  `ios/TaptionTests/UX/EditorAccentThemeRoleTests.swift`,
+  `ios/TaptionTests/UX/TaptionThemeKitBoundaryTests.swift`, `temp.md`, and
+  generated `ios/Reports/CT8R5N2Q9V-*` evidence only.
+
+# Auto Caption false system-failure banner
+
+- [ ] `AN8F3K7Q2M` Source diagnosis and correction are complete for the build
+  `168` case where all four Auto Caption stages completed but iOS displayed
+  `Auto Caption / 작업 실패`. The app started analysis immediately while a
+  `.queue` continued-processing request could remain detached and later report
+  failure after the successful foreground session ended. Submission now uses
+  `.fail`, so an immediately unattached system request falls back to the
+  existing finite background task instead of outliving successful work.
+
+  `ContinuedAnalysisTaskCoordinatorTests` are 6/6 PASS in
+  `ios/Reports/AN8F3K7Q2M-focused-r2.xcresult`, and the source/log diagnosis is
+  `ios/Reports/AN8F3K7Q2M-false-failure-diagnosis.md`. On the next owner-approved
+  physical candidate, run the same four-stage Auto Caption flow and record
+  generated subtitles, each stage result, final app log and absence of the
+  contradictory iOS banner separately. Do not bump, archive, upload, install
+  or run XCUITest while physical validation remains on hold.
+
+# Build 169 main and TestFlight delivery
+
+- [ ] `TF9B4M2Q7K` Freeze the current approved fixes, cut `00.01.68 (169)`,
+  commit and push the exact candidate on `main`, then archive, export and upload
+  that same SHA to TestFlight. Candidate 168 cannot contain the post-cut Auto
+  Caption false-failure correction, custom-theme editor crash correction,
+  project-open subtitle-scale correction or unconditional fresh-analysis
+  cleanup. Re-run the changed-owner tests and candidate build gate before the
+  version cut; update all version owners and replace the sole active release
+  note. Read back archive and IPA version/build/embedded SHA plus distribution
+  signature before upload, then record delivery acceptance, processing status,
+  Internal-group association and tester count separately. Do not install on a
+  device or run XCUITest; existing iPad/iPhone touch, launch and current-log
+  gates remain open.

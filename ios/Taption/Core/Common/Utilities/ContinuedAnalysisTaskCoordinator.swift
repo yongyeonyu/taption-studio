@@ -140,7 +140,10 @@ final class ContinuedAnalysisTaskCoordinator {
                 title: displayTitle,
                 subtitle: "Preparing analysis"
             )
-            request.strategy = .queue
+            // App work starts immediately. Never leave a detached queued
+            // system task that can outlive a successful foreground run and
+            // later report that completed work as failed.
+            request.strategy = .fail
             request.requiredResources = []
             do {
                 try BGTaskScheduler.shared.submit(request)

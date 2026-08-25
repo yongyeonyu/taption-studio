@@ -53,12 +53,11 @@ struct WaveformVADRunPopupView: View {
     /// defaults moved out of this project-settings footer.
     let onSaveUserDefault: (EditorInterfaceSettings, Int, Bool) -> Void
     /// Apply settings and start the VAD run.
-    let onStart: (EditorInterfaceSettings, Bool) -> Void
+    let onStart: (EditorInterfaceSettings) -> Void
     /// Apply the VAD tab's settings and start the COMBINED run across
     /// 자동 자막 + VAD + 컷 분석 + 화자 인식.
     let onStartCombinedRun: (
         EditorInterfaceSettings,
-        Bool,
         AutoCaptionPowerRunAuthorization?
     ) -> Void
     /// Stops whatever is running, from any tab.
@@ -111,12 +110,11 @@ struct WaveformVADRunPopupView: View {
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
         onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
-        onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
+        onStart: @escaping (EditorInterfaceSettings) -> Void,
         onStartCombinedRun: @escaping (
             EditorInterfaceSettings,
-            Bool,
             AutoCaptionPowerRunAuthorization?
-        ) -> Void = { _, _, _ in },
+        ) -> Void = { _, _ in },
         onStopRun: @escaping () -> Void = {},
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
@@ -437,7 +435,6 @@ struct WaveformVADRunPopupView: View {
         guard configuredRunStages.contains(.autoCaption) else {
             onStartCombinedRun(
                 appliedSettings,
-                true,
                 nil
             )
             return
@@ -448,7 +445,6 @@ struct WaveformVADRunPopupView: View {
         )
         onStartCombinedRun(
             appliedSettings,
-            true,
             authorization
         )
     }
@@ -816,7 +812,7 @@ struct WaveformVADRunPopupView: View {
                 isEnabled: canStartVAD
             ) {
                 guard canStartVAD else { return }
-                onStart(appliedSettings, true)
+                onStart(appliedSettings)
             }
         }
     }

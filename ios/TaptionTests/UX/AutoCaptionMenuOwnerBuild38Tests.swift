@@ -296,16 +296,43 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         let popups = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let applyClosure = try sourceSlice(
             popups,
-            from: "onApply: { settings in",
-            to: "onStart: { settings, startFresh in"
+            from: "// Save commits only this project's menu settings and keeps",
+            to: "onSaveUserDefault: { settings, precisionStep, subtitleAutoSnapEnabled in"
         )
         #expect(applyClosure.contains("onApplyEditorInterfaceSettings(settings)"))
         #expect(!applyClosure.contains("onResetNLETimelineForFreshVAD()"))
-        #expect(applyClosure.contains("onApplyAutoCaptionMenuSettings(false)"))
+        #expect(applyClosure.contains("onApplyAutoCaptionMenuSettings()"))
+
+        #expect(!menu.contains("startFresh"))
+        #expect(!popups.contains("startFresh"))
+        #expect(
+            popups.components(
+                separatedBy: "onResetNLETimelineForFreshVAD()"
+            ).count - 1 == 3
+        )
+
+        let sttStart = try sourceSlice(
+            popups,
+            from: "onStartRecognition: { authorization in",
+            to: "whisperRecognitionMenuState: whisperRecognitionMenuState"
+        )
+        let vadStart = try sourceSlice(
+            popups,
+            from: "onStart: { settings in",
+            to: "onStartCombinedRun: { settings, authorization in"
+        )
+        let combinedStart = try sourceSlice(
+            popups,
+            from: "onStartCombinedRun: { settings, authorization in",
+            to: "onStopRun: onStopCombinedAutoCaptionRun"
+        )
+        #expect(sttStart.contains("onResetNLETimelineForFreshVAD()"))
+        #expect(vadStart.contains("onResetNLETimelineForFreshVAD()"))
+        #expect(combinedStart.contains("onResetNLETimelineForFreshVAD()"))
 
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains(
-            "func applyAutoCaptionMenuSettings(resetTimelineForFreshVAD: Bool)"
+            "func applyAutoCaptionMenuSettings()"
         ))
         #expect(run.contains("\"auto_caption_settings_applied\""))
         #expect(run.contains(
@@ -331,7 +358,7 @@ struct AutoCaptionMenuOwnerBuild38Tests {
         }
 
         let contentView = try sourceFile("Taption/ContentView.swift")
-        #expect(contentView.contains("model.applyAutoCaptionMenuSettings("))
+        #expect(contentView.contains("model.applyAutoCaptionMenuSettings()"))
     }
 
     /// Save commits pending state; it never becomes a second run control.

@@ -1259,10 +1259,8 @@ struct ContentView: View {
             onStopCombinedAutoCaptionRun: {
                 model.stopCombinedAutoCaptionMenuRun()
             },
-            onApplyAutoCaptionMenuSettings: { resetTimelineForFreshVAD in
-                model.applyAutoCaptionMenuSettings(
-                    resetTimelineForFreshVAD: resetTimelineForFreshVAD
-                )
+            onApplyAutoCaptionMenuSettings: {
+                model.applyAutoCaptionMenuSettings()
             },
             onSaveAutoCaptionMenuUserSettings: { settings, precisionStep, subtitleAutoSnapEnabled in
                 model.saveAutoCaptionMenuUserSettings(

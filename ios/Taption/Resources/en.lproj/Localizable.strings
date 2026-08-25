@@ -3171,12 +3171,6 @@
 "Speech Region Detection (VAD)" = "Speech Region Detection (VAD)";
 "vadStartButtonTitle" = "Start VAD";
 "Start VAD" = "Start VAD";
-"vadStartFreshKeepDetail" = "Keeps existing cut splits and only adds new boundaries.";
-"Keeps existing cut splits and only adds new boundaries." = "Keeps existing cut splits and only adds new boundaries.";
-"vadStartFreshResetDetail" = "Clears existing cut splits and re-detects from scratch.";
-"Clears existing cut splits and re-detects from scratch." = "Clears existing cut splits and re-detects from scratch.";
-"vadStartFreshTitle" = "Start Fresh (Full Reset)";
-"Start Fresh (Full Reset)" = "Start Fresh (Full Reset)";
 "autoCaptionPowerPromptTitle" = "Connect to Power";
 "Connect to Power" = "Connect to Power";
 "autoCaptionPowerBatteryMessage" = "Connect this device to power for Auto Caption. You can continue on battery.";

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -33,6 +34,27 @@ struct ContinuedAnalysisTaskCoordinatorTests {
             ContinuedAnalysisExpirationDisposition.resolve(applicationIsBackgrounded: true)
                 == .cancelBackgroundRuntime
         )
+    }
+
+    @Test func foregroundAnalysisDoesNotQueueADetachedSystemTask() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let requestStart = try #require(
+            source.range(of: "let request = BGContinuedProcessingTaskRequest(")?.lowerBound
+        )
+        let requestEnd = try #require(
+            source[requestStart...].range(of: "request.requiredResources = []")?.upperBound
+        )
+        let requestConfiguration = source[requestStart..<requestEnd]
+
+        #expect(requestConfiguration.contains("request.strategy = .fail"))
+        #expect(!requestConfiguration.contains("request.strategy = .queue"))
     }
 
     @Test @MainActor func ownerLeasePreventsStaleOrCrossOperationCompletion() {
