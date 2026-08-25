@@ -94,6 +94,20 @@ screenshot alone.
   render and console evidence under `ios/Reports/CN8L4E2Q7V-simulator/`. These
   facts admit, but do not replace, the post-fix physical matrix above.
 
+  Partial post-fix iPad admission is complete for `00.01.70 (171)`, source
+  `b4ca3004422529290bfe7959cc32843cf2bb41dc`, on the 12.9-inch iPad Pro
+  (6th generation), iPadOS `26.6 (23G71)`. The serialized Release build and
+  development signature pass; install, independent bundle/version/build
+  readback, launch and running PID `20488` pass. The current app session
+  `EE73A7B1-8F39-49EA-88B6-91420A36EC64` is captured under
+  `handoff/00.01.70-171-20260825T165853Z/`. Automatic project restoration
+  emitted one frame-sync failure with an open seek-settle window at
+  `2026-08-25T17:12:08.768Z`, recovered to `pass` about `0.4 s` later and
+  remained aligned in the later sample. Console capture, post-fix cache
+  creation/hydration, owner-finger Clip Edit behavior, sustained drag metrics,
+  frame-truth and every compact-iPhone result remain unproved, so this item
+  stays open. XCUITest was not run.
+
 ## Fixed-build project recovery
 
 - [ ] `AV8I4Q2K7M` Install and read back a candidate containing the completed

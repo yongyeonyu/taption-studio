@@ -39,9 +39,18 @@
 - Generic iOS build-for-testing and direct Simulator install/launch/render pass
   for the source-complete implementation. These do not prove a physical-device
   install or touch behavior.
-- Candidate version/document agreement, serialized device build/signing,
-  physical iPad install, installed identity readback, launch and current-session
-  log are required for this cut and must be recorded as separate facts.
+- Version/document agreement and documentation validation pass. The serialized
+  Release build and development signature pass for exact candidate
+  `b4ca3004422529290bfe7959cc32843cf2bb41dc`; the 12.9-inch iPad install,
+  independent `com.taption.studio` / `00.01.70` / `171` readback, launch and
+  running-process readback also pass. The current-session app log is bound at
+  `handoff/00.01.70-171-20260825T165853Z/20260826-021231-MH8Q4N2V7P-ipad171-latest.jsonl`.
+- During automatic project restoration that app session emitted one
+  `timeline_drag_surface_frame_sync` failure while its seek-settle window was
+  still open, then recovered to `pass` about `0.4 s` later and remained aligned
+  at the later sample. This is classified as a transient launch diagnostic, not
+  direct Clip Edit touch proof; no source change or rebuilt candidate follows
+  from it without same-candidate reproduction.
 - Physical Clip Edit cache creation/hydration, sustained owner-finger drag,
   frame-truth, memory and thermal proof remain open on iPad and iPhone until
   directly observed. XCUITest remains canceled and must not be run without
