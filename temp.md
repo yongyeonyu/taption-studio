@@ -1680,6 +1680,19 @@ candidate after its open Cut v1.3 and physical-device limitations were stated.
 Keep upload acceptance, App Store Connect processing, tester visibility,
 installation/readback, launch/log and actual touch as separate evidence.
 
+Candidate `cc72f7ad20e513d0243ffd903271491a625a91a0` archived and exported
+successfully. Independent IPA readback verified `00.01.67 (168)`, the same full
+SHA, Apple Distribution signing and SHA-256
+`4b0272c622af6a46cae7bc4ffa293e20aa278887e61df51632aac9cdb8dc646b`.
+App Store Connect accepted delivery `f61750a7-544c-4f18-8339-248b98055097`
+and processed it as `VALID` with `INTERNAL_ONLY` audience. Its official API
+group relationship contains build `168` in `Internal`; that all-build group has
+one tester. Archive/export/readback, upload acceptance, processing and internal
+group association are therefore complete. TestFlight-client display,
+installation/readback, app launch, current-device logs and actual touch remain
+unverified; the owner-canceled XCUITest was not run, and the open Cut v1.3
+annotation/seal limitation remains unchanged.
+
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain

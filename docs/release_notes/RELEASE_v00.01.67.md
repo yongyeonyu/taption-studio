@@ -59,6 +59,16 @@
   stated, the owner explicitly authorized this clean `168` source for an
   internal TestFlight archive and upload. That authorization accepts the gaps
   as known internal-test limitations; it does not mark human annotation,
-  adjudication, installation, launch, logs or physical behavior as PASS.
-  Archive, export, upload acceptance, processing, tester visibility,
-  installation and physical behavior remain separate evidence.
+  adjudication, installation, launch, logs or physical behavior as PASS. The
+  exact candidate source is
+  `cc72f7ad20e513d0243ffd903271491a625a91a0`; archive, distribution export,
+  embedded version/build/SHA readback and distribution-signature verification
+  passed. The exported IPA SHA-256 is
+  `4b0272c622af6a46cae7bc4ffa293e20aa278887e61df51632aac9cdb8dc646b`.
+- App Store Connect accepted delivery
+  `f61750a7-544c-4f18-8339-248b98055097` and processed build `168` as `VALID`
+  with `INTERNAL_ONLY` audience. The official API also returns build `168` in
+  the `Internal` beta group, whose all-build access is enabled and which has one
+  tester. This closes upload, processing and App Store Connect internal-group
+  association only. TestFlight-client display, installation/readback, launch,
+  current-device logs and actual touch remain unverified physical gates.
