@@ -188,7 +188,9 @@ the v1.2 full-diagnostics-off-main baseline. The v1.3 long Cut tail is blocked
 on corpus admission and physical gates; private ignored evidence at
 `ios/Reports/CO9P4M2Q7X-corpus` contains `60 / 60` unique samples (`48` tune,
 `12` holdout), but labels have not begun and no seal/tag exists. Keep this
-item unchecked.
+item unchecked. The owner separately authorized internal TestFlight delivery
+of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
+does not seal v1.3 or convert these quality gates to PASS.
 
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` Optimize and strengthen the canonical Cut Analysis library
   without modifying or rebuilding the sealed `TaptionCutAnalysisRuntime 1.2.0`
@@ -1671,6 +1673,12 @@ item unchecked.
   progress/cancel/error behavior and both resulting files.
 
 # Clean main and TestFlight delivery
+
+Current distribution request (2026-08-25): `TF9R4M2K8P` explicitly authorizes
+archive, export and internal TestFlight upload of the clean `00.01.67 (168)`
+candidate after its open Cut v1.3 and physical-device limitations were stated.
+Keep upload acceptance, App Store Connect processing, tester visibility,
+installation/readback, launch/log and actual touch as separate evidence.
 
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at

@@ -55,8 +55,10 @@
   installed, read back, launched, logged or touch-tested; an older `168` device
   snapshot does not prove the current source. The owner canceled XCUITest, so
   no XCUITest result is claimed or run.
-- The current source is not archived, uploaded, TestFlight-processed or
-  installed. TestFlight remains blocked until Cut Analysis 1.3 has two
-  independent human annotations, owner adjudication and the required physical
-  gates. Upload acceptance, processing, tester visibility, installation and
-  physical behavior remain separate facts.
+- On `2026-08-25`, after the open Cut Analysis 1.3 and physical-device gaps were
+  stated, the owner explicitly authorized this clean `168` source for an
+  internal TestFlight archive and upload. That authorization accepts the gaps
+  as known internal-test limitations; it does not mark human annotation,
+  adjudication, installation, launch, logs or physical behavior as PASS.
+  Archive, export, upload acceptance, processing, tester visibility,
+  installation and physical behavior remain separate evidence.
