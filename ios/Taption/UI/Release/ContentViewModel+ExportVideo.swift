@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import AVFoundation
+import TaptionVideoOutputKit
 import UIKit
 
 // MARK: - Export Video Helper Types

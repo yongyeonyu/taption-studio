@@ -176,7 +176,7 @@ struct EditorThemeCustomPaletteTests {
             colorID: EditorThemeColorID.accentA,
             onLightSurface: false
         ) == expectedAccent)
-        #expect(bundled.themes.count == 21)
+        #expect(bundled.themes.count == 27)
         #expect(bundled.theme(id: "blue").colors == seed.colors)
     }
 

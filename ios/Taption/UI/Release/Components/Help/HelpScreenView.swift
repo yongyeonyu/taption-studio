@@ -839,7 +839,24 @@ struct HelpTopicDetailView: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 0) {
-                            if let slideImage {
+                            if topic.id == "help-touch-widget" {
+                                HelpTouchWidgetGestureIllustration(
+                                    slideID: slide.id
+                                )
+                                .padding(.bottom, 12)
+
+                                Text(slide.description)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(
+                                        editorInterfaceSettings.palette
+                                            .chromeInk(0.92)
+                                    )
+                                    .lineSpacing(5)
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
+                            } else if let slideImage {
                                 // Image Card Layout — only reached when the asset
                                 // actually exists (see `resolvedImage(for:)`).
                                 Image(uiImage: slideImage)

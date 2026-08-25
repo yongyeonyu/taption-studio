@@ -8,7 +8,7 @@ import TaptionThemeKit
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func twentyOneEditorPalettesInStableMigrationSafeOrder() {
+    @Test func twentySevenEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow, .violetNoir,
@@ -16,14 +16,16 @@ struct EditorAccentThemePaletteTests {
                 .auroraContrast, .fluorescentSplit, .neonSplit,
                 .monoContrast, .cobaltSplit, .watercolorSplit,
                 .amberShieldLight, .amberShieldDark,
-                .blueprintDark, .pastelMonoLight, .pastelSkySplit
+                .blueprintDark, .electricLimeDark, .neonPulseDark,
+                .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight,
+                .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 21)
+        #expect(EditorAccentTheme.allCases.count == 27)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
-        #expect(EditorAccentTheme.darkThemes.count == 7)
-        #expect(EditorAccentTheme.lightThemes.count == 7)
-        #expect(EditorAccentTheme.splitThemes.count == 7)
+        #expect(EditorAccentTheme.darkThemes.count == 9)
+        #expect(EditorAccentTheme.lightThemes.count == 9)
+        #expect(EditorAccentTheme.splitThemes.count == 9)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
@@ -38,7 +40,7 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow, .violetNoir].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog].allSatisfy { $0.appearanceFamily == .light })
         #expect(EditorAccentTheme.splitThemes.allSatisfy { $0.appearanceFamily == .split })
-        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 4)
+        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 6)
         #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 3)
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
@@ -48,6 +50,12 @@ struct EditorAccentThemePaletteTests {
         #expect(EditorAccentTheme.pastelMonoLight.appearanceFamily == .light)
         #expect(EditorAccentTheme.pastelSkySplit.appearanceFamily == .split)
         #expect(EditorAccentTheme.pastelSkySplit.usesDarkTouchWidgetAppearance)
+        #expect(EditorAccentTheme.electricLimeDark.appearanceFamily == .dark)
+        #expect(EditorAccentTheme.neonPulseDark.appearanceFamily == .dark)
+        #expect(EditorAccentTheme.hanjiWarmLight.appearanceFamily == .light)
+        #expect(EditorAccentTheme.forestCanopyLight.appearanceFamily == .light)
+        #expect(EditorAccentTheme.moonlitSeaSplit.usesDarkTouchWidgetAppearance)
+        #expect(EditorAccentTheme.desertSunSplit.usesDarkTouchWidgetAppearance)
     }
 
     @Test func finalWhiteModeChoicesKeepOneWarmWhiteHierarchy() {
@@ -285,7 +293,10 @@ struct EditorAccentThemePaletteTests {
     @Test func splitThemesKeepBothUpperLowerPolarities() {
         let lightUpper = EditorAccentTheme.splitThemes.filter(\.prefersLightAppearance)
         let darkUpper = EditorAccentTheme.splitThemes.filter { !$0.prefersLightAppearance }
-        #expect(lightUpper == [.auroraContrast, .fluorescentSplit, .neonSplit, .pastelSkySplit])
+        #expect(lightUpper == [
+            .auroraContrast, .fluorescentSplit, .neonSplit,
+            .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
+        ])
         #expect(darkUpper == [.monoContrast, .cobaltSplit, .watercolorSplit])
 
         for theme in lightUpper {
@@ -389,9 +400,36 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.splitThemes)"))
         #expect(source.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
         #expect(source.contains("field.settings.custom_theme.\\(colorID)"))
+        #expect(source.contains(".foregroundStyle(customThemeHexFieldForeground)"))
         #expect(!source.contains("settingsAccentThemeDarkGroupTitle"))
         #expect(!source.contains("settingsAccentThemeLightGroupTitle"))
         #expect(!source.contains("settingsAccentThemeSplitGroupTitle"))
+    }
+
+    @Test func customHexFieldContrastFollowsTheLiveDraftAppearance() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        let light = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: "light",
+            colors: seed.colors
+        )
+        let dark = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: "dark",
+            colors: seed.colors
+        )
+        let lightUpperSplit = try EditorThemeCustomPalette(
+            baseThemeID: seed.baseThemeID,
+            appearanceFamily: "split",
+            splitArrangement: "lightUpperDarkLower",
+            colors: seed.colors
+        )
+
+        #expect(CustomThemeHexFieldContrastPolicy.prefersLightAppearance(for: light))
+        #expect(!CustomThemeHexFieldContrastPolicy.prefersLightAppearance(for: dark))
+        #expect(CustomThemeHexFieldContrastPolicy.prefersLightAppearance(
+            for: lightUpperSplit
+        ))
     }
 
     @Test func runtimeSnapshotResolvesCustomAppearanceFromItsOwnPayload() throws {

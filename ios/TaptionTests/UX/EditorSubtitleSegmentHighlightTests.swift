@@ -26,7 +26,9 @@ struct EditorSubtitleSegmentHighlightTests {
                 .monoContrast,
                 .cobaltSplit,
                 .watercolorSplit,
-                .pastelSkySplit
+                .moonlitSeaSplit,
+                .pastelSkySplit,
+                .desertSunSplit
             ]
         )
     }

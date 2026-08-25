@@ -96,6 +96,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertTrue(result["gates"]["notice_manifest_covers_source_directory"])
         self.assertTrue(result["gates"]["notice_index_complete"])
         self.assertTrue(result["gates"]["no_vlc_or_ffmpeg_runtime"])
+        self.assertTrue(result["gates"]["app_help_notice_present"])
+        self.assertEqual(result["facts"]["missing_catalog_notice_files"], [])
         self.assertEqual(result["facts"]["forbidden_graph_tokens"], [])
         for notice_name in [
             "WebRTCAPM-LICENSE.txt",

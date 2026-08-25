@@ -552,7 +552,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
     }
 
     @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
-        #expect(EditorAccentTheme.allCases.count == 21)
+        #expect(EditorAccentTheme.allCases.count == 27)
         #expect(EditorAccentTheme(rawValue: "violet-noir") == .violetNoir)
         #expect(EditorAccentTheme(rawValue: "lavender-fog") == .lavenderFog)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
@@ -561,6 +561,12 @@ struct EditorChromePaletteWhiteModeContrastTests {
         #expect(EditorAccentTheme(rawValue: "blueprint-dark") == .blueprintDark)
         #expect(EditorAccentTheme(rawValue: "pastel-mono-light") == .pastelMonoLight)
         #expect(EditorAccentTheme(rawValue: "pastel-sky-split") == .pastelSkySplit)
+        #expect(EditorAccentTheme(rawValue: "electric-lime-dark") == .electricLimeDark)
+        #expect(EditorAccentTheme(rawValue: "neon-pulse-dark") == .neonPulseDark)
+        #expect(EditorAccentTheme(rawValue: "hanji-warm-light") == .hanjiWarmLight)
+        #expect(EditorAccentTheme(rawValue: "forest-canopy-light") == .forestCanopyLight)
+        #expect(EditorAccentTheme(rawValue: "moonlit-sea-split") == .moonlitSeaSplit)
+        #expect(EditorAccentTheme(rawValue: "desert-sun-split") == .desertSunSplit)
         // The three retired split palettes decode to nil, which the settings
         // decoder already resolves to the `.blue` default — no migration code.
         #expect(EditorAccentTheme(rawValue: "rose-split") == nil)
@@ -669,7 +675,9 @@ struct EditorChromePaletteWhiteModeContrastTests {
             .auroraContrast,
             .fluorescentSplit,
             .neonSplit,
-            .pastelSkySplit
+            .moonlitSeaSplit,
+            .pastelSkySplit,
+            .desertSunSplit
         ]
         #expect(
             EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance)
@@ -925,7 +933,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
         )
         let rows = try Self.packedSourceText(
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
         )
         let autoCaption = try Self.packedSourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"

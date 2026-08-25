@@ -72,7 +72,8 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                         onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
                         onReset: callbacks.onResetNLEClipReorderMode,
                         onCancel: callbacks.onCancelNLEClipReorderMode,
-                        onConfirm: callbacks.onConfirmNLEClipReorderMode
+                        onConfirm: callbacks.onConfirmNLEClipReorderMode,
+                        onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode
                     )
                     .zIndex(20)
                 }

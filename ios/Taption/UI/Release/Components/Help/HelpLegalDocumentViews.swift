@@ -102,39 +102,32 @@ struct HelpOpenSourceNoticesView: View {
 
     private func noticeDocument(_ component: HelpNoticeComponent) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(component.sections) { section in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(section.fileName)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(palette.accentPrimary)
-                            .textSelection(.enabled)
-
-                        Text(section.text)
-                            .font(.system(size: 12, weight: .regular, design: .monospaced))
-                            .foregroundStyle(palette.chromeInk(0.92))
-                            .lineSpacing(2)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(palette.chromeWash(0.025))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(palette.chromeInk(0.10), lineWidth: 1)
-                    )
-                    .accessibilityIdentifier(
-                        "text.help.notice.\(component.id).\(section.fileName)"
-                    )
-                }
-            }
+            Text(noticeText(component))
+                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .foregroundStyle(palette.chromeInk(0.92))
+                .lineSpacing(2)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(palette.chromeWash(0.025))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(palette.chromeInk(0.10), lineWidth: 1)
+                )
+                .accessibilityIdentifier("text.help.notice.\(component.id)")
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
         }
         .accessibilityIdentifier("document.help.notice.\(component.id)")
+    }
+
+    private func noticeText(_ component: HelpNoticeComponent) -> String {
+        component.sections.map { section in
+            "\(section.fileName)\n\n\(section.text)"
+        }.joined(separator: "\n\n────────────────────────\n\n")
     }
 
     private func noticeDocuments(selectedComponentID: String) -> some View {
@@ -188,56 +181,30 @@ struct HelpPrivacyPolicyView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(topic.summary)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(palette.chromeInk(0.72))
-                    .lineSpacing(4)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 14)
-                    .padding(.bottom, 6)
-
-                ForEach(topic.slides) { slide in
-                    let parts = split(slide.description)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(parts.heading)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(palette.accentPrimary)
-                            .accessibilityAddTraits(.isHeader)
-
-                        Text(parts.body)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(palette.chromeInk(0.92))
-                            .lineSpacing(5)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(palette.accentPrimary.opacity(0.07))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(palette.chromeInk(0.08), lineWidth: 1)
-                    )
-                    .padding(.horizontal, 24)
-                    .accessibilityIdentifier("panel.help.privacy.\(slide.id)")
-                }
-            }
-            .padding(.bottom, 24)
+            Text(policyText)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.chromeInk(0.92))
+                .lineSpacing(5)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(palette.accentPrimary.opacity(0.07))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(palette.chromeInk(0.08), lineWidth: 1)
+                )
+                .padding(24)
+                .accessibilityIdentifier("text.help.privacy_policy")
         }
         .background(palette.scrollSurface(replacingDark: palette.appBackground))
         .accessibilityIdentifier("panel.help.privacy_policy")
     }
 
-    private func split(_ value: String) -> (heading: String, body: String) {
-        guard let newline = value.firstIndex(of: "\n") else {
-            return (value, value)
-        }
-        return (
-            String(value[..<newline]),
-            String(value[value.index(after: newline)...])
-        )
+    private var policyText: String {
+        ([topic.summary] + topic.slides.map(\.description))
+            .joined(separator: "\n\n")
     }
 }

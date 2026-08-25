@@ -153,6 +153,9 @@ enum HelpNoticeCatalog {
         ) ?? bundle.url(
             forResource: "ThirdPartyNotices/\(fileName)",
             withExtension: nil
+        ) ?? bundle.url(
+            forResource: fileName,
+            withExtension: nil
         )
     }
 }

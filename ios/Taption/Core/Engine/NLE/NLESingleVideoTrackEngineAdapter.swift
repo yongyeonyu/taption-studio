@@ -122,7 +122,7 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
         }
     }
 
-    private nonisolated static func rebuild(
+    nonisolated static func rebuild(
         _ packagedClips: [NLETimelineClip],
         originals: [AISSProjectMappedClip],
         splitTemplateID: String,
@@ -217,7 +217,7 @@ nonisolated struct NLETimelineIndexAdapter: Equatable, Sendable {
     }
 }
 
-private nonisolated func packageClip(_ clip: AISSProjectMappedClip) -> NLETimelineClip {
+nonisolated func packageClip(_ clip: AISSProjectMappedClip) -> NLETimelineClip {
     NLETimelineClip(
         id: clip.id,
         trackID: clip.timelineTrackID,

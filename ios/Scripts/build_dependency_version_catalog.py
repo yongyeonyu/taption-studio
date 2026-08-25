@@ -180,6 +180,11 @@ def build_catalog(root: Path) -> dict[str, object]:
             "ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/"
             "TaptionThemeKitVersion.swift",
         ),
+        "TaptionVideoOutputKit": swift_current(
+            root,
+            "ios/Packages/TaptionVideoOutputKit/Sources/TaptionVideoOutputKit/"
+            "TaptionVideoOutputKitVersion.swift",
+        ),
         "TaptionWebMCodecs": framework_version(
             root,
             "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",

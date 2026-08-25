@@ -180,8 +180,95 @@ nonisolated struct ClipReorderSelectionMoveAvailability: Equatable {
 
 nonisolated enum ClipReorderSelectionHighlightPolicy {
     static let previousSelectionLineWidth: CGFloat = 2
-    static let selectionLineWidth: CGFloat = previousSelectionLineWidth * 2
-    static let draggingLineWidth: CGFloat = 6
+    static let selectionLineWidth: CGFloat = 3
+    static let draggingLineWidth: CGFloat = 5
+}
+
+private struct ClipEditSubtitleViewport: View {
+    let clipID: String
+    let texts: [String]
+    let onSelect: () -> Void
+    let onHorizontalPan: (CGFloat) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var panAxis: Axis?
+    @State private var previousHorizontalTranslation: CGFloat = 0
+
+    private static let rowHeight: CGFloat = 20
+    static let viewportHeight: CGFloat = rowHeight * 3
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: texts.count > 3) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(texts.enumerated()), id: \.offset) { _, text in
+                    Text(text)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+                }
+            }
+        }
+        .scrollIndicators(texts.count > 3 ? .visible : .hidden)
+        .frame(height: Self.viewportHeight, alignment: .top)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { value in
+                    if panAxis == nil {
+                        panAxis = abs(value.translation.width) > abs(value.translation.height)
+                            ? .horizontal
+                            : .vertical
+                    }
+                    guard panAxis == .horizontal else { return }
+                    let delta = value.translation.width - previousHorizontalTranslation
+                    previousHorizontalTranslation = value.translation.width
+                    onHorizontalPan(delta)
+                }
+                .onEnded { _ in
+                    panAxis = nil
+                    previousHorizontalTranslation = 0
+                }
+        )
+        .onTapGesture(perform: onSelect)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("list.trackpad.clip_edit.subtitles.\(clipID)")
+    }
+}
+
+private struct ClipEditHorizontalPanLane: View {
+    let clipID: String
+    let onHorizontalPan: (CGFloat) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var previousHorizontalTranslation: CGFloat = 0
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(editorInterfaceSettings.palette.subtleControlFill)
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(
+                        editorInterfaceSettings.palette.controlIslandDivider,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { value in
+                        let delta = value.translation.width
+                            - previousHorizontalTranslation
+                        previousHorizontalTranslation = value.translation.width
+                        onHorizontalPan(delta)
+                    }
+                    .onEnded { _ in
+                        previousHorizontalTranslation = 0
+                    }
+            )
+            .accessibilityIdentifier("trackpad.clip_edit.horizontal_pan.\(clipID)")
+    }
 }
 
 nonisolated enum ClipReorderDragActivationPolicy {
@@ -740,6 +827,7 @@ struct ClipReorderTouchpadView: View {
     let onReset: () -> Void
     let onCancel: () -> Void
     let onConfirm: () -> Void
+    let onDelete: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -763,8 +851,8 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestRevision = 0
     @State private var filmstripScrollPosition = ScrollPosition()
     @State private var filmstripScrollMetrics = ClipReorderFilmstripScrollMetrics.zero
-    @State private var touchDownSelectionClipID: String?
     @State private var selectionScrollSuppressionClipID: String?
+    @State private var lastQualifiedDragEnd: (clipID: String, uptime: TimeInterval)?
     // Keep the 240 Hz pointer publisher out of this parent view's observation
     // graph. Only the lifted-thumbnail child subscribes to it.
     @State private var dragPointerState = ClipReorderDragPointerState()
@@ -784,7 +872,7 @@ struct ClipReorderTouchpadView: View {
             let horizontalPadding: CGFloat = proxy.size.width < 600 ? 10 : 14
             let layout = ClipReorderTouchpadLayout.resolve(
                 containerHeight: proxy.size.height,
-                requestedTopInset: filmstripTopInset
+                requestedTopInset: filmstripTopInset + 12
             )
 
             ZStack(alignment: .bottom) {
@@ -850,6 +938,9 @@ struct ClipReorderTouchpadView: View {
                             compact: proxy.size.width < 600,
                             action: onConfirm
                         )
+
+                        deleteButton
+                            .frame(width: 44, height: 44)
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -1019,6 +1110,10 @@ struct ClipReorderTouchpadView: View {
         let showsInsertionGuide = draggedClipID != nil
             && insertionTargetIndex == index
             && !isDragging
+        let subtitleViewportHeight = min(
+            ClipEditSubtitleViewport.viewportHeight,
+            max(0, columnHeight - thumbnailSize.height - 6)
+        )
         return VStack(alignment: .leading, spacing: 6) {
             thumbnailArtwork(
                 descriptor,
@@ -1027,20 +1122,33 @@ struct ClipReorderTouchpadView: View {
                 isDragging: isDragging,
                 isSelected: isSelected
             )
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                thumbnailGesture(
+                    descriptor: descriptor,
+                    viewportWidth: viewportWidth
+                )
+            )
+            .onTapGesture { selectFromTap(descriptor.id) }
 
-            Group {
-                if let firstSubtitleText = descriptor.firstSubtitleText {
-                    Text(firstSubtitleText)
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .multilineTextAlignment(.leading)
-                } else {
-                    Color.clear
+            ClipEditSubtitleViewport(
+                clipID: descriptor.id,
+                texts: descriptor.subtitleTexts,
+                onSelect: { selectFromTap(descriptor.id) },
+                onHorizontalPan: { delta in
+                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX - delta)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            )
+            .frame(height: subtitleViewportHeight, alignment: .top)
             .clipped()
-            .allowsHitTesting(false)
+
+            ClipEditHorizontalPanLane(
+                clipID: descriptor.id,
+                onHorizontalPan: { delta in
+                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX - delta)
+                }
+            )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: thumbnailSize.width, height: columnHeight, alignment: .top)
         // Measure the layout slot before the drag transform. When the HStack
@@ -1069,14 +1177,6 @@ struct ClipReorderTouchpadView: View {
         }
         .opacity(isDragging ? 0 : 1)
         .zIndex(isDragging ? 10 : 0)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            thumbnailGesture(
-                descriptor: descriptor,
-                viewportWidth: viewportWidth
-            )
-        )
-        .simultaneousGesture(touchDownSelectionGesture(for: descriptor))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(descriptor.displayName)
         .accessibilityValue("\(index + 1)")
@@ -1126,14 +1226,19 @@ struct ClipReorderTouchpadView: View {
                 isDragging: true,
                 isSelected: true
             )
-            if let firstSubtitleText = descriptor.firstSubtitleText {
-                Text(firstSubtitleText)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .clipped()
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(descriptor.subtitleTexts.prefix(3).enumerated()), id: \.offset) {
+                    _, text in
+                    Text(text)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
         }
         .frame(width: thumbnailSize.width, height: columnHeight, alignment: .top)
         .shadow(color: Color.black.opacity(0.60), radius: 12)
@@ -1252,25 +1357,6 @@ struct ClipReorderTouchpadView: View {
             }
     }
 
-    private func touchDownSelectionGesture(
-        for descriptor: ClipReorderThumbnailDescriptor
-    ) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard draggedClipID == nil,
-                      touchDownSelectionClipID != descriptor.id else {
-                    return
-                }
-                touchDownSelectionClipID = descriptor.id
-                guard presentation.activeClipID != descriptor.id else { return }
-                selectionScrollSuppressionClipID = descriptor.id
-                onSelect(descriptor.id)
-            }
-            .onEnded { _ in
-                touchDownSelectionClipID = nil
-            }
-    }
-
     private func beginDragIfNeeded(clipID: String) {
         guard draggedClipID != clipID else { return }
         draggedClipID = clipID
@@ -1378,11 +1464,28 @@ struct ClipReorderTouchpadView: View {
 
     private func endDragIfNeeded(selectAfterDrop: Bool) {
         guard let droppedClipID = resetLocalDragState() else { return }
+        lastQualifiedDragEnd = (
+            clipID: droppedClipID,
+            uptime: ProcessInfo.processInfo.systemUptime
+        )
         onDragEnded()
         if selectAfterDrop {
             onSelect(droppedClipID)
             requestScroll(to: droppedClipID, anchor: .center, animated: false)
         }
+    }
+
+    private func selectFromTap(_ clipID: String) {
+        guard draggedClipID == nil else { return }
+        if let lastQualifiedDragEnd,
+           lastQualifiedDragEnd.clipID == clipID,
+           ProcessInfo.processInfo.systemUptime - lastQualifiedDragEnd.uptime < 0.25 {
+            self.lastQualifiedDragEnd = nil
+            return
+        }
+        lastQualifiedDragEnd = nil
+        selectionScrollSuppressionClipID = clipID
+        onSelect(clipID)
     }
 
     @discardableResult
@@ -1582,6 +1685,30 @@ struct ClipReorderTouchpadView: View {
         guard presentation.hasChanges, draggedClipID == nil else { return }
         onReset()
         requestScroll(to: presentation.activeClipID, anchor: .center)
+    }
+
+    private var deleteButton: some View {
+        let isVisible = presentation.canDeleteSelection && draggedClipID == nil
+        return Button(action: onDelete) {
+            Image(systemName: "trash")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                .frame(width: 44, height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(editorInterfaceSettings.palette.controlIslandBackground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(editorInterfaceSettings.palette.controlIslandDivider, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .accessibilityHidden(!isVisible)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.deleteNLEClipButtonTitle))
+        .accessibilityIdentifier("button.trackpad.clip_edit.delete")
     }
 
     private func moveButton(

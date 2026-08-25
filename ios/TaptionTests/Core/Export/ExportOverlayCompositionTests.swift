@@ -1,4 +1,5 @@
 import CoreGraphics
+import TaptionVideoOutputKit
 import Testing
 @testable import Taption
 

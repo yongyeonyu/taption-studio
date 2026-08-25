@@ -3,6 +3,54 @@ import Testing
 @testable import TaptionSubtitlePolicy
 
 struct SubtitleRenderingTests {
+    @Test func presentationGeometryOwnsReferenceScaleAndAspectFit() {
+        #expect(SubtitlePresentationGeometry.referenceVideoWidth == 3840)
+        #expect(SubtitlePresentationGeometry.referenceVideoHeight == 2160)
+        #expect(SubtitlePresentationGeometry.widthScale(for: 1920) == 0.5)
+        #expect(SubtitlePresentationGeometry.heightScale(for: 1080) == 0.5)
+
+        let fitted = SubtitlePresentationGeometry.aspectFitRect(
+            contentSize: CGSize(width: 1920, height: 1080),
+            in: CGRect(x: 0, y: 0, width: 1000, height: 1000)
+        )
+        #expect(abs(fitted.width - 1000) < 0.0001)
+        #expect(abs(fitted.height - 562.5) < 0.0001)
+        #expect(abs(fitted.midY - 500) < 0.0001)
+    }
+
+    @Test func packagedOverlayLayoutOwnsStripFullCanvasAndSourceAspect() {
+        let style = SubtitleRenderStyle(
+            fontSize: 96,
+            backgroundEnabled: true,
+            backgroundMargin: 20,
+            backgroundHeight: 40
+        )
+        let landscape = PackagedSubtitleOverlayLayoutPlan.make(
+            style: style,
+            renderWidth: 3840,
+            sourceVideoWidth: 3840,
+            sourceVideoHeight: 2160
+        )
+        let portrait = PackagedSubtitleOverlayLayoutPlan.make(
+            style: style,
+            renderWidth: 1080,
+            sourceVideoWidth: 1080,
+            sourceVideoHeight: 1920
+        )
+        let full = PackagedSubtitleOverlayLayoutPlan.fullCanvas(
+            renderWidth: 1919,
+            renderHeight: 1079
+        )
+
+        #expect(landscape.referenceVideoHeight == 2160)
+        #expect(landscape.renderHeight < landscape.referenceVideoHeight)
+        #expect(landscape.renderHeight.isMultiple(of: 2))
+        #expect(portrait.referenceVideoHeight == 1920)
+        #expect(full.renderWidth == 1920)
+        #expect(full.renderHeight == 1080)
+        #expect(full.referenceVideoHeight == 1080)
+    }
+
     @Test func everySurfaceUsesOneWidthDrivenPlan() {
         let style = SubtitleRenderStyle(
             fontSize: 42,

@@ -564,17 +564,23 @@ extension ContentViewModelTests {
         #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
 
         let progressRecorder = BurnedExportProgressRecorder()
-        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-            source: exportSource,
-            subtitles: exportSubtitles,
-            settings: .desktopDefault,
-            outputFormat: .mov,
-            fallbackBaseName: model.subtitleVideoExportBaseName,
-            fps: model.videoState.normalizedFPS,
-            reportProgress: { progress in
-                await progressRecorder.append(progress)
-            }
-        )
+        let render = {
+            try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                source: exportSource,
+                subtitles: exportSubtitles,
+                settings: .desktopDefault,
+                outputFormat: .mov,
+                fallbackBaseName: model.subtitleVideoExportBaseName,
+                fps: model.videoState.normalizedFPS,
+                reportProgress: { progress in
+                    await progressRecorder.append(progress)
+                }
+            )
+        }
+        #if targetEnvironment(simulator)
+        await expectSimulatorBurnedExportHardwareRejection(render)
+        #else
+        let (outputURL, plan) = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
@@ -591,6 +597,7 @@ extension ContentViewModelTests {
         // Export filenames are composed from the source stem (extension dropped).
         #expect(plan.outputFilename == "second_자막입힘.mov")
         #expect(await progressRecorder.hasSamples())
+        #endif
         // Tolerance compare: the gap-close shift leaves FP residue on the range.
         #expect(model.waveformSpeechRanges.count == 1)
         let shiftedRange = try #require(model.waveformSpeechRanges.first)
@@ -1948,17 +1955,23 @@ extension ContentViewModelTests {
 
         let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
         let progressRecorder = BurnedExportProgressRecorder()
-        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
-            source: .runtimeAsset(runtimeAsset),
-            subtitles: exportSubtitles,
-            settings: .desktopDefault,
-            outputFormat: .mov,
-            fallbackBaseName: model.subtitleVideoExportBaseName,
-            fps: model.videoState.normalizedFPS,
-            reportProgress: { progress in
-                await progressRecorder.append(progress)
-            }
-        )
+        let render = {
+            try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+                source: .runtimeAsset(runtimeAsset),
+                subtitles: exportSubtitles,
+                settings: .desktopDefault,
+                outputFormat: .mov,
+                fallbackBaseName: model.subtitleVideoExportBaseName,
+                fps: model.videoState.normalizedFPS,
+                reportProgress: { progress in
+                    await progressRecorder.append(progress)
+                }
+            )
+        }
+        #if targetEnvironment(simulator)
+        await expectSimulatorBurnedExportHardwareRejection(render)
+        #else
+        let (outputURL, plan) = try await render()
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
@@ -1969,6 +1982,7 @@ extension ContentViewModelTests {
         #expect(abs(renderedDuration - (50.0 / 30.0)) < 0.25)
         #expect(abs(plan.duration - (50.0 / 30.0)) < 0.05)
         #expect(await progressRecorder.hasSamples())
+        #endif
 
         let result = try #require(
             model.saveCurrentLocalProjectSnapshot(reason: "nle_gap_snap_roundtrip_test", updatesStatus: false)
@@ -3728,6 +3742,23 @@ extension ContentViewModelTests {
         model.sourceSubtitleKeyByClipIDOverride = sourceKeys
         model.subtitles = subtitlesBefore
         return (model, sourceKeys, subtitlesBefore, model.nleTimelineClips)
+    }
+
+    private func expectSimulatorBurnedExportHardwareRejection<Value>(
+        _ operation: () async throws -> Value
+    ) async {
+        do {
+            _ = try await operation()
+            Issue.record("Simulator must not create burned video through software encoding.")
+        } catch let error as BurnedSubtitleVideoExportRenderError {
+            guard case .hardwareEncoderUnavailable(let reason) = error,
+                  !reason.isEmpty else {
+                Issue.record("Unexpected burned-video error: \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected burned-video error: \(error)")
+        }
     }
 
 }

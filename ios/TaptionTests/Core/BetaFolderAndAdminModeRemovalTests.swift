@@ -60,22 +60,23 @@ struct BetaFolderAndAdminModeRemovalTests {
         }
     }
 
-    /// The burned exporter carries three hard-won device findings in its own
-    /// source. Moving the file must not have dropped any of them:
-    ///   - drain video/audio interleaved (a video-then-audio pass deadlocks
-    ///     around ~49 frames),
-    ///   - the Simulator has no HEVC encoder, so probe it and fall back to
-    ///     H.264,
-    ///   - the writer drain loop is bounded so a stalled writer throws instead
-    ///     of hanging.
+    /// Package extraction keeps the hard-won encoder findings explicit:
+    /// audio drains concurrently with video, Simulator fails closed instead of
+    /// falling back to software, and the hardware callback pipeline is bounded.
     @Test func burnedExportKeepsItsThreeDeviceFindings() throws {
-        let source = try sourceFile("Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift")
-        #expect(source.contains("INTERLEAVE"))
-        #expect(source.contains("deadlock"))
-        #expect(source.contains("VTCompressionSessionCreate"))
-        #expect(source.contains("targetEnvironment(simulator)"))
-        #expect(source.contains("Bounded"))
-        #expect(source.contains("writer stalled"))
+        let renderer = try sourceFile(
+            "Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift"
+        )
+        let encoder = try sourceFile(
+            "Packages/TaptionVideoOutputKit/Sources/TaptionVideoOutputKit/HardwareVideoEncoder.swift"
+        )
+        #expect(renderer.contains("async let audioPump"))
+        #expect(renderer.contains("HardwareVideoEncoder"))
+        #expect(renderer.contains("HardwareVideoCompositor"))
+        #expect(encoder.contains("VTCompressionSessionCreate"))
+        #expect(encoder.contains("#if !targetEnvironment(simulator)"))
+        #expect(encoder.contains("required hardware encoder pipeline is full"))
+        #expect(!renderer.contains("AVAssetExportSession"))
     }
 
     // MARK: - 2. Admin mode is gone

@@ -94,7 +94,7 @@
     {
       "id": "taptioncoreengine",
       "name": "TaptionCoreEngine",
-      "version": "01.21.00",
+      "version": "01.22.00",
       "kind": "package"
     },
     {
@@ -130,6 +130,12 @@
     {
       "id": "taptionthemekit",
       "name": "TaptionThemeKit",
+      "version": "01.00.00",
+      "kind": "package"
+    },
+    {
+      "id": "taptionvideooutputkit",
+      "name": "TaptionVideoOutputKit",
       "version": "01.00.00",
       "kind": "package"
     },

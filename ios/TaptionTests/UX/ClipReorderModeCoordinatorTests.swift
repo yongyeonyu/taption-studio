@@ -273,15 +273,15 @@ struct ClipReorderModeCoordinatorTests {
             preferredClipID: "clip_1"
         ))
         #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 2))
-        coordinator.scheduleCurrentDocumentPreview { _, _ in
+        coordinator.scheduleCurrentDocumentPreview { _ in
             Issue.record("Superseded preview must not run")
         }
         #expect(coordinator.moveForLivePreview(clipID: "clip_1", to: 3))
         var consumedOrder: [String] = []
         var consumedActiveID: String?
-        coordinator.scheduleCurrentDocumentPreview { orderedIDs, activeID in
-            consumedOrder = orderedIDs
-            consumedActiveID = activeID
+        coordinator.scheduleCurrentDocumentPreview { plan in
+            consumedOrder = plan.clips.map(\.id)
+            consumedActiveID = plan.selectedClipID
         }
 
         refreshCoordinator.displayLinkTickForTesting()
@@ -308,10 +308,10 @@ struct ClipReorderModeCoordinatorTests {
         #expect(coordinator.presentation.sourceClipIDs == [
             "clip_0", "clip_1", "clip_2", "clip_3"
         ])
-        #expect(!coordinator.reset())
+        #expect(coordinator.reset() == nil)
         #expect(coordinator.move(clipID: "clip_2", to: 0) != nil)
 
-        #expect(coordinator.reset())
+        #expect(coordinator.reset() != nil)
         #expect(coordinator.presentation.isActive)
         #expect(coordinator.presentation.activeClipID == "clip_2")
         #expect(coordinator.presentation.orderedThumbnails.map(\.id) == [
@@ -319,7 +319,7 @@ struct ClipReorderModeCoordinatorTests {
         ])
         #expect(!coordinator.presentation.hasChanges)
         #expect(coordinator.presentation.draggedClipID == nil)
-        #expect(!coordinator.reset())
+        #expect(coordinator.reset() == nil)
     }
 
     @Test func filmstripSeekPolicyClampsBothEndsAndReflectsViewportRatio() {
@@ -642,7 +642,7 @@ struct ClipReorderModeCoordinatorTests {
         ))
     }
 
-    @Test func firstRealSubtitleUsesTimelineOverlapAndStableOrdering() throws {
+    @Test func overlappingSubtitlesUseTimelineOverlapAndStableOrdering() throws {
         let clip = Self.clip(
             id: "subtitle-owner",
             order: 0,
@@ -656,10 +656,10 @@ struct ClipReorderModeCoordinatorTests {
             SubtitleSegment(index: 0, start: 0, end: 0.1, text: "", isGap: true)
         ]
 
-        #expect(
-            ClipReorderFirstSubtitlePolicy.text(for: clip, subtitles: subtitles)
-                == "First\nline"
-        )
+        #expect(ClipEditSubtitlePreviewPolicy.texts(
+            for: clip,
+            subtitles: subtitles
+        ) == ["First\nline", "Second"])
     }
 
     @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {
@@ -769,7 +769,7 @@ struct ClipReorderModeCoordinatorTests {
         ))
         let coldStartedAt = ProcessInfo.processInfo.systemUptime
         #expect(coordinator.moveForLivePreview(clipID: "clip_150", to: 0))
-        coordinator.scheduleCurrentDocumentPreview { _, _ in }
+        coordinator.scheduleCurrentDocumentPreview { _ in }
         let coldMilliseconds = (
             ProcessInfo.processInfo.systemUptime - coldStartedAt
         ) * 1_000
@@ -786,7 +786,7 @@ struct ClipReorderModeCoordinatorTests {
                 clipID: "clip_150",
                 to: target
             )
-            coordinator.scheduleCurrentDocumentPreview { _, _ in }
+            coordinator.scheduleCurrentDocumentPreview { _ in }
             samples.append(
                 (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
             )
@@ -1046,6 +1046,46 @@ struct ClipReorderModeCoordinatorTests {
         #expect(model.subtitleSourceRevision == entryRevision + 1)
         #expect(probe.committedPackets.count == 1)
         #expect(probe.committedPackets.last?.revision == model.subtitleSourceRevision)
+    }
+
+    @MainActor
+    @Test func resetToEntryOrderMaterializesOriginalSubtitlesAfterSettledMove() throws {
+        let clips = (0..<2).map {
+            Self.clip(
+                id: "clip_\($0)",
+                order: $0,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "first"),
+            SubtitleSegment(index: 2, start: 1.1, end: 1.2, text: "second")
+        ]
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        defer { model.endNLEClipReorderPreviewSession() }
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1", "clip_0"],
+            activeClipID: "clip_1"
+        ))
+        model.settleNLEClipReorderPreview(from: snapshot)
+        #expect(model.subtitles.map(\.text) == ["second", "first"])
+
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_0", "clip_1"],
+            activeClipID: "clip_0"
+        ))
+        model.settleNLEClipReorderPreview(from: snapshot)
+
+        #expect(model.nleTimelineClips == snapshot.timeline.nleTimelineClips)
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(model.subtitles.map(\.text) == ["first", "second"])
     }
 
     @MainActor

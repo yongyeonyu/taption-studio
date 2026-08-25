@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.21.00`. Its tag and frozen XCFramework are
+The current source contract is `01.22.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -71,6 +71,12 @@ performance improvements do not require a version bump.
   stable-ID reorder sessions with an immutable convenience API plus a uniquely
   owned in-place permutation path for high-frequency input. Document preview,
   mutation, Undo and persistence remain in the app coordinator.
+- `NLEClipEditSessionSnapshot`, `NLEClipEditSessionPolicy`,
+  `NLEClipEditSubtitleSlice`, `NLEClipEditCommitPlan` and failure values:
+  immutable select, reorder, staged delete, exact boundary slicing,
+  neighboring focus, reset/cancel and final one-transaction diff decisions.
+  Thumbnails, gestures, scrolling, app models and document effects remain in
+  app adapters.
 - `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
   budget calculations.
 - `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,
@@ -109,6 +115,17 @@ performance improvements do not require a version bump.
   reorder, split, merge, overwrite, delete, silence-add and cancel inventory,
   including visible-update, release-commit, confirmation and silence-support
   obligations. App adapters execute document, Undo and save effects.
+- `PackagedSubtitleSegmentUXSession`,
+  `PackagedSubtitleSegmentUXPresentationDelta`,
+  `PackagedSubtitleSegmentUXCommitPlan` and
+  `PackagedSubtitleSegmentUXController`: frame-native interaction phase,
+  transient presentation and release-commit decisions. Native coordinates,
+  haptics, popup mounting and app mutation remain in app adapters.
+- `PackagedSubtitleEditModeInput`, `PackagedSubtitleEditModeSegment`,
+  `PackagedSubtitleEditModePlan`, `PackagedSubtitleEditModeDecisionPolicy` and
+  related trigger, scene, surface, action and commit values: pencil/F2 entry,
+  target and terminal-exit decisions with pause, zoom, recenter and commit
+  intent. Keyboard/responder and actual mutations remain in the app.
 - `PackagedSubtitleOutsideDismissTouchState` and
   `PackagedSubtitleSegmentVisualPolicy`: duplicate-safe first-contact outside
   cancellation and palette-free real/silence highlight-role resolution.

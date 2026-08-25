@@ -355,6 +355,9 @@ struct TrackpadSpecialTouchAreaViewTests {
             #expect(source.contains("return .popupPresented"))
             #expect(source.contains("onSelect: callbacks.onSelectNLEClipReorderThumbnail"))
             #expect(source.contains("onReset: callbacks.onResetNLEClipReorderMode"))
+            #expect(source.contains(
+                "onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode"
+            ))
             #expect(source.contains("onCancel: callbacks.onCancelNLEClipReorderMode"))
             #expect(source.contains("onConfirm: callbacks.onConfirmNLEClipReorderMode"))
         }
@@ -382,17 +385,21 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(!touchpadSource.contains(".exclusively(before: SpatialTapGesture())"))
         #expect(touchpadSource.contains(".sequenced("))
         #expect(touchpadSource.contains("endDragIfNeeded(selectAfterDrop: false)"))
-        #expect(touchpadSource.contains("touchDownSelectionGesture(for: descriptor)"))
         #expect(touchpadSource.contains("selectionScrollSuppressionClipID"))
-        #expect(touchpadSource.contains("DragGesture(minimumDistance: 0)"))
-        #expect(!touchpadSource.contains(".onTapGesture"))
+        #expect(!touchpadSource.contains("touchDownSelectionGesture(for: descriptor)"))
+        #expect(touchpadSource.contains(".onTapGesture"))
         #expect(touchpadSource.contains("TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity("))
         #expect(touchpadSource.contains("requestScroll(to: descriptor.id, anchor: .center)"))
         #expect(touchpadSource.contains(".scrollPosition($filmstripScrollPosition)"))
         #expect(touchpadSource.contains(".onScrollGeometryChange("))
         #expect(!touchpadSource.contains("filmstripPanSurface"))
         #expect(touchpadSource.contains("filmstripSeekBar"))
-        #expect(touchpadSource.contains("descriptor.firstSubtitleText"))
+        #expect(touchpadSource.contains("descriptor.subtitleTexts"))
+        #expect(touchpadSource.contains("ClipEditSubtitleViewport("))
+        #expect(touchpadSource.contains("ClipEditHorizontalPanLane("))
+        #expect(touchpadSource.contains(
+            "accessibilityIdentifier(\"trackpad.clip_edit.horizontal_pan.\\(clipID)\")"
+        ))
         #expect(touchpadSource.contains("onScrollVisibilityChange"))
         #expect(touchpadSource.contains("ClipReorderThumbnailDecodeLimiter(limit: 3)"))
         #expect(touchpadSource.contains("title: AppUIStrings.clipReorderResetTitle"))

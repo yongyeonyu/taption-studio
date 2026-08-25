@@ -44,6 +44,10 @@ struct TaptionArchitectureBoundaryTests {
         "UX/Common/EditorChromePalette.swift",
         "UX/Release/BottomMenuPresentation.swift",
         "UX/Release/HomeRecentProjectTrackpadRoutingPolicy.swift",
+        "UX/Release/SubtitleSegmentInteraction/SubtitleOverwriteSweepResolver.swift",
+        "UX/Release/SubtitleSegmentInteraction/SubtitleSegmentUXController.swift",
+        "UX/Release/SubtitleSegmentInteraction/SubtitleSegmentUXPresentationDelta.swift",
+        "UX/Release/SubtitleSegmentInteraction/SubtitleSegmentUXSession.swift",
         "UX/Release/SubtitleSplitTrackpadHandleRoutingPolicy.swift",
         "UX/Release/TimelineTrackpadDotPattern.swift",
         "UX/Release/TimelineTrackpadGesturePolicy.swift",
@@ -171,7 +175,7 @@ struct TaptionArchitectureBoundaryTests {
         )
     }
 
-    @Test("clip reorder reaches its package policy through the NLE adapter")
+    @Test("clip edit reaches its package policy through the NLE adapter")
     func clipReorderUsesTheEngineAdapter() throws {
         let adapter = try String(
             contentsOf: Self.iosRootURL.appendingPathComponent(
@@ -187,10 +191,11 @@ struct TaptionArchitectureBoundaryTests {
         )
 
         #expect(adapter.contains("import TaptionCoreEngine"))
-        #expect(adapter.contains("NLEClipReorderModePolicy.begin("))
-        #expect(adapter.contains("NLEClipReorderModePolicy.moving("))
+        #expect(adapter.contains("NLEClipEditSessionPolicy.begin("))
+        #expect(adapter.contains("NLEClipEditSessionPolicy.select("))
+        #expect(adapter.contains("NLEClipEditSessionPolicy.stageDelete("))
         #expect(!coordinator.contains("import TaptionCoreEngine"))
-        #expect(coordinator.contains("NLEClipReorderModeEngineAdapter"))
+        #expect(coordinator.contains("NLEClipEditSessionEngineAdapter"))
     }
 
     @Test("full engine binary distribution stays separate from app integration")

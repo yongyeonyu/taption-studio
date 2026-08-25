@@ -5,6 +5,7 @@ import Foundation
 import ImageIO
 import OSLog
 import TaptionSubtitlePolicy
+import TaptionVideoOutputKit
 import UIKit
 import VideoToolbox
 
@@ -536,7 +537,7 @@ enum SubtitleVideoExportRenderer {
             )
         }
 
-        let encoder: BurnedSubtitleVideoDirectEncoder
+        let encoder: HardwareVideoEncoder
         do {
             encoder = try makeHardwareAlphaEncoder(plan: plan)
         } catch {
@@ -575,7 +576,7 @@ enum SubtitleVideoExportRenderer {
 
     private nonisolated static func makeHardwareAlphaEncoder(
         plan: SubtitleVideoExportPlan
-    ) throws -> BurnedSubtitleVideoDirectEncoder {
+    ) throws -> HardwareVideoEncoder {
         var attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(
             width: plan.renderWidth,
             height: plan.renderHeight
@@ -588,7 +589,7 @@ enum SubtitleVideoExportRenderer {
             tier: .high,
             isHDR: false
         )
-        let encoder = try BurnedSubtitleVideoDirectEncoder(
+        let encoder = try HardwareVideoEncoder(
             codec: kCMVideoCodecType_HEVCWithAlpha,
             width: plan.renderWidth,
             height: plan.renderHeight,
@@ -725,7 +726,7 @@ enum SubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings,
         outputURL: URL,
         fileType: AVFileType,
-        encoder: BurnedSubtitleVideoDirectEncoder,
+        encoder: HardwareVideoEncoder,
         reportProgress: @escaping @Sendable (Double) async -> Void
     ) async throws {
         logger.debug("render entry")

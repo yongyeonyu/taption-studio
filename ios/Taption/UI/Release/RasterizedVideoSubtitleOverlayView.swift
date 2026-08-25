@@ -1,6 +1,7 @@
 import CoreGraphics
 import OSLog
 import SwiftUI
+import TaptionSubtitlePolicy
 
 struct VideoPlayerSubtitleRasterizedFrame {
     let image: CGImage

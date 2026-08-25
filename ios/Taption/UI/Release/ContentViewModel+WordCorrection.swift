@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 // MARK: - Word correction note application (자막학습 companion A)
 //

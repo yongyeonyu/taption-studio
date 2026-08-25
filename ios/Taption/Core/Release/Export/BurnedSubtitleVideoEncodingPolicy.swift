@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionVideoOutputKit
 
 struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
     let codec: String?

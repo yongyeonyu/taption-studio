@@ -183,15 +183,13 @@ struct HelpContentTests {
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         )
         let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(englishText.contains("press and hold"))
-        #expect(englishText.contains("slow search"))
-        #expect(englishText.contains("fast search starts when you double-tap"))
-        #expect(englishText.contains("keep the second touch down"))
-        #expect(englishText.contains("fast search"))
+        #expect(english.slides.count == 10)
+        #expect(english.slides.allSatisfy { $0.description.contains(" — ") })
+        #expect(englishText.contains("touch and hold for about 0.2 seconds"))
+        #expect(englishText.contains("double tap and hold"))
         #expect(englishText.contains("two-finger double tap"))
-        #expect(!englishText.contains("i button"))
-        #expect(!englishText.contains("double tap adds a marker"))
-        #expect(englishText.contains("touch widget haptics"))
+        #expect(englishText.contains("two-finger tap"))
+        #expect(englishText.contains("three-finger tap"))
 
         let korean = try #require(
             HelpLanguage.korean
@@ -199,14 +197,13 @@ struct HelpContentTests {
                 .first(where: { $0.id == "help-touch-widget" })
         )
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
-        #expect(koreanText.contains("길게 누른"))
-        #expect(koreanText.contains("저속 탐색"))
-        #expect(koreanText.contains("두 번 탭하고 두 번째 터치를 유지"))
-        #expect(koreanText.contains("빠른 탐색"))
+        #expect(korean.slides.count == 10)
+        #expect(korean.slides.allSatisfy { $0.description.contains(" — ") })
+        #expect(koreanText.contains("약 0.2초 길게 누른 뒤"))
+        #expect(koreanText.contains("더블 탭 후 길게 누른 채"))
         #expect(koreanText.contains("두 손가락 더블 탭"))
-        #expect(!koreanText.contains("I 버튼"))
-        #expect(!koreanText.contains("더블 탭하면 마커를 추가"))
-        #expect(koreanText.contains("터치 위젯 탭틱"))
+        #expect(koreanText.contains("두 손가락 탭"))
+        #expect(koreanText.contains("세 손가락 탭"))
     }
 
     /// Build 34: the trackpad badge is the widget's complete gesture reference.
@@ -223,35 +220,35 @@ struct HelpContentTests {
 
         // TrackpadFrameDetentPolicy — one-finger travel settles exactly on the
         // selected frame.
-        #expect(koreanText.contains("한 손가락으로 문지르면 플레이헤드"))
+        #expect(koreanText.contains("플레이헤드 이동"))
         #expect(koreanText.contains("정확히 멈춥니다"))
-        // Long press owns slow search; a held double tap owns the 1x…6x ladder.
-        #expect(koreanText.contains("저속 탐색"))
-        #expect(koreanText.contains("빠른 탐색"))
+        // Touch-and-hold owns frame search; a held double tap owns the 1x…6x ladder.
+        #expect(koreanText.contains("프레임 단위 탐색"))
+        #expect(koreanText.contains("빠르게 탐색"))
         #expect(koreanText.contains("6배속"))
         // TimelineTrackpadGesturePolicy — two-finger pinch and vertical slice.
         #expect(koreanText.contains("확대·축소"))
         #expect(koreanText.contains("50% 지점"))
         // EditorMultiFingerUndoRedoGestureLayer — 2 = undo, 3 = redo.
-        #expect(koreanText.contains("두 손가락 탭은 실행 취소"))
-        #expect(koreanText.contains("세 손가락 탭은 다시 실행"))
+        #expect(koreanText.contains("실행 취소 — 두 손가락 탭"))
+        #expect(koreanText.contains("다시 실행 — 세 손가락 탭"))
         // SubtitleSplitTrackpadHandleRoutingPolicy — drag moves the handle and
         // the dialog's primary button is the app-standard confirm.
-        #expect(koreanText.contains("분할 손잡이"))
-        #expect(koreanText.contains("확인"))
+        #expect(koreanText.contains("분할 위치 이동"))
+        #expect(koreanText.contains("분할 적용"))
         #expect(!koreanText.contains("반반"))
         // preservesKeyboardOnTouch — the keyboard survives a pad touch.
-        #expect(koreanText.contains("키보드가 사라지지 않습니다"))
+        #expect(koreanText.contains("키보드를 닫지 않고 다른 프레임 확인"))
 
         let englishText = try #require(
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         ).slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(englishText.contains("slow search"))
-        #expect(englishText.contains("fast search"))
-        #expect(englishText.contains("drag with one finger"))
+        #expect(englishText.contains("search frame by frame"))
+        #expect(englishText.contains("search quickly"))
+        #expect(englishText.contains("one-finger horizontal drag"))
         #expect(englishText.contains("exact frame"))
         #expect(englishText.contains("three-finger tap"))
-        #expect(englishText.contains("split handle"))
+        #expect(englishText.contains("move the split point"))
     }
 
     @Test func helpSubtitleEditingMentionsColorsHandlesAndShortcuts() async throws {
@@ -337,6 +334,7 @@ struct HelpContentTests {
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
             "dependency-taptionthemekit": "01.00.00",
+            "dependency-taptionvideooutputkit": "01.00.00",
             "dependency-taptionwebmcodecs": "1.0.0",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
@@ -359,7 +357,7 @@ struct HelpContentTests {
         #expect(ids.contains("commit"))
         #expect(ids.contains("lora"))
         #expect(ids.contains("dl"))
-        #expect(HelpVersionCatalog.dependencyEntries.count == 24)
+        #expect(HelpVersionCatalog.dependencyEntries.count == 25)
         #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
             HelpVersionCatalog.dependencyEntries.first {
@@ -434,8 +432,10 @@ struct HelpContentTests {
         #expect(englishText.contains("builday365@gmail.com"))
         #expect(englishText.contains("previous 24 hours"))
         #expect(englishText.contains("mail composer closes"))
-        #expect(englishText.contains("eh9k4m2q7v"))
-        #expect(englishText.contains("pending legal owner confirmation"))
+        #expect(englishText.contains("first released publicly on the app store"))
+        #expect(englishText.contains("offered worldwide"))
+        #expect(englishText.contains("no separate public-facing business address"))
+        #expect(!englishText.contains("pending legal owner confirmation"))
         #expect(korean.slides.count == english.slides.count)
         #expect(koreanText.contains("Yongyeon Yu"))
         #expect(koreanText.contains("builday365@gmail.com"))
@@ -457,7 +457,7 @@ struct HelpContentTests {
         #expect(englishTopic?.slides.count == 1)
         #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스") || text.contains("고지"))
         #expect(englishText.contains("commercially compatible"))
-        #expect(englishText.contains("eh9k4m2q7v"))
+        #expect(englishText.contains("every notice file"))
         #expect(HelpNoticeCatalog.definitions.count == 10)
         #expect(Set(HelpNoticeCatalog.definitions.map(\.id)).count == HelpNoticeCatalog.definitions.count)
         #expect(
@@ -493,6 +493,14 @@ struct HelpContentTests {
             )
             #expect(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+    }
+
+    @Test func appBundleLoadsEveryThirdPartyNotice() {
+        let catalog = HelpNoticeCatalog.load(bundle: .main)
+
+        #expect(catalog.isComplete)
+        #expect(catalog.missingFiles.isEmpty)
+        #expect(catalog.components.count == HelpNoticeCatalog.definitions.count)
     }
 
     private func topicText(_ id: String) -> String {

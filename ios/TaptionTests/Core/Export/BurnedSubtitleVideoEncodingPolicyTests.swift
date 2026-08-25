@@ -1,4 +1,5 @@
 import AVFoundation
+import TaptionVideoOutputKit
 import Testing
 @testable import Taption
 

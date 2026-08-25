@@ -200,9 +200,11 @@ final class ContinuedAnalysisTaskCoordinator {
             progressByOwnerByComponent[component] = nil
             pendingComponents.remove(component)
         }
-        publishProgress()
-        guard pendingComponents.isEmpty else { return }
-        completeSession(success: componentFailures.isEmpty)
+        if pendingComponents.isEmpty {
+            completeSession(success: componentFailures.isEmpty)
+        } else {
+            publishProgress()
+        }
     }
 
     #if os(iOS)

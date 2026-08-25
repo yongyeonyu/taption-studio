@@ -169,6 +169,7 @@ struct BottomMenuBarView: View {
     /// merged menu button blue like Auto Caption does while recognizing
     /// (owner request).
     var isVideoAnalysisRunning = false
+    var isClipAnalysisRunStageActive = false
     /// Determinate 0…1 progress for clip (video) analysis; `nil` = idle. Drives
     /// the thin bar under the merged Auto Caption menu button, mirroring the
     /// recognition bar (owner request).
@@ -244,6 +245,7 @@ struct BottomMenuBarView: View {
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
+                    isClipAnalysisRunStageActive: isClipAnalysisRunStageActive,
                     clipAnalysisProgress: clipAnalysisProgress,
                     onVoice: onVoice,
                     onSettings: onSettings,
@@ -705,6 +707,7 @@ struct STTRecognitionMenuButton: View {
     let selectedMenuID: BottomMenuItemID?
     var compact = false
     var showsInlineProgress = true
+    var isClipAnalysisRunning = false
     /// Determinate clip (cut) analysis progress. The merged menu starts cut
     /// analysis too, so this entry shows it exactly the way the retired
     /// 영상 분석 button did when recognition itself is not the active lane.
@@ -728,6 +731,7 @@ struct STTRecognitionMenuButton: View {
         // the bar while it runs; otherwise a cut-analysis run started from the
         // same merged menu keeps the bar it had under 영상 분석.
         guard showsInlineProgress else { return nil }
+        if isClipAnalysisRunning { return clipAnalysisProgress ?? 0 }
         if isRecognizing { return state.progressFraction }
         return clipAnalysisProgress
     }

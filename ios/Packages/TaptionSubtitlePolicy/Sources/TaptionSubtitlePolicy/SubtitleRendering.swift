@@ -131,6 +131,224 @@ public struct SubtitleRenderCanvas: Equatable, Codable, Sendable {
     }
 }
 
+/// Framework-free geometry shared by every app and output adapter.
+public enum SubtitlePresentationGeometry {
+    public static let referenceVideoWidth: CGFloat = 3840
+    public static let referenceVideoHeight: CGFloat = 2160
+
+    public static func roundedPixel(
+        _ value: CGFloat,
+        minimum: CGFloat? = nil
+    ) -> CGFloat {
+        guard value.isFinite else { return minimum ?? 0 }
+        let rounded = value.rounded()
+        return minimum.map { max($0, rounded) } ?? rounded
+    }
+
+    public static func widthScale(
+        for containerWidth: CGFloat,
+        referenceWidth: CGFloat = referenceVideoWidth
+    ) -> CGFloat {
+        guard containerWidth.isFinite,
+              containerWidth > 0,
+              referenceWidth.isFinite,
+              referenceWidth > 0 else { return 1 }
+        return containerWidth / referenceWidth
+    }
+
+    public static func heightScale(for containerHeight: CGFloat) -> CGFloat {
+        guard containerHeight.isFinite, containerHeight > 0 else { return 1 }
+        return containerHeight / referenceVideoHeight
+    }
+
+    public static func aspectFitRect(
+        contentSize: CGSize,
+        in bounds: CGRect
+    ) -> CGRect {
+        guard bounds.width.isFinite,
+              bounds.height.isFinite,
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return .zero
+        }
+        guard contentSize.width.isFinite,
+              contentSize.height.isFinite,
+              contentSize.width > 0,
+              contentSize.height > 0 else {
+            return bounds
+        }
+        let scale = min(
+            bounds.width / contentSize.width,
+            bounds.height / contentSize.height
+        )
+        let fittedSize = CGSize(
+            width: contentSize.width * scale,
+            height: contentSize.height * scale
+        )
+        return CGRect(
+            x: bounds.midX - fittedSize.width / 2,
+            y: bounds.midY - fittedSize.height / 2,
+            width: fittedSize.width,
+            height: fittedSize.height
+        )
+    }
+
+    public static func outerHorizontalInset(
+        containerWidth: CGFloat,
+        referenceWidth: CGFloat = referenceVideoWidth
+    ) -> CGFloat {
+        roundedPixel(
+            26 * widthScale(
+                for: containerWidth,
+                referenceWidth: referenceWidth
+            ),
+            minimum: 1
+        )
+    }
+
+    public static func textHorizontalMargin(containerWidth: CGFloat) -> CGFloat {
+        max(0, (0.04 * containerWidth).rounded())
+    }
+
+    public static func bottomAlignedTextOriginY(
+        renderHeight: CGFloat,
+        textHeight: CGFloat,
+        backgroundMargin: CGFloat,
+        verticalOffset: CGFloat
+    ) -> CGFloat {
+        let marginY = max(4, roundedPixel(backgroundMargin / 2))
+        return renderHeight - textHeight - marginY - verticalOffset
+    }
+
+    public static func safeDimension(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return 2 }
+        let rounded = max(2, value.rounded())
+        guard rounded < CGFloat(Int.max) else { return Int.max - 1 }
+        return Int(rounded)
+    }
+
+    public static func safeEvenDimension(_ value: Int) -> Int {
+        evenDimension(max(2, value))
+    }
+
+    public static func evenDimension(_ value: Int) -> Int {
+        let safeValue = max(2, min(value, Int.max - 1))
+        return safeValue.isMultiple(of: 2) ? safeValue : safeValue + 1
+    }
+
+    public static func resolvedReferenceVideoHeight(
+        renderWidth: Int,
+        sourceVideoWidth: Int?,
+        sourceVideoHeight: Int?
+    ) -> Int {
+        let sourceWidth = sourceVideoWidth ?? 0
+        let sourceHeight = sourceVideoHeight ?? 0
+        let derivedHeight = sourceWidth > 0 && sourceHeight > 0
+            ? Double(renderWidth) * Double(sourceHeight) / Double(sourceWidth)
+            : Double(renderWidth) * 9 / 16
+        return evenDimension(safeRoundedInt(derivedHeight))
+    }
+
+    private static func safeRoundedInt(_ value: Double) -> Int {
+        guard value.isFinite else { return Int.max - 1 }
+        let rounded = value.rounded()
+        guard rounded < Double(Int.max) else { return Int.max - 1 }
+        return max(2, Int(rounded))
+    }
+}
+
+/// Canonical full-canvas and alpha-strip dimensions for subtitle rendering.
+public struct PackagedSubtitleOverlayLayoutPlan: Equatable, Sendable {
+    public let renderWidth: Int
+    public let referenceVideoHeight: Int
+    public let renderHeight: Int
+
+    public init(
+        renderWidth: Int,
+        referenceVideoHeight: Int,
+        renderHeight: Int
+    ) {
+        self.renderWidth = renderWidth
+        self.referenceVideoHeight = referenceVideoHeight
+        self.renderHeight = renderHeight
+    }
+
+    public var renderSize: CGSize {
+        CGSize(width: renderWidth, height: renderHeight)
+    }
+
+    public static func make(
+        style: SubtitleRenderStyle,
+        renderWidth: Int,
+        sourceVideoWidth: Int?,
+        sourceVideoHeight: Int?,
+        presentationReferenceWidth: CGFloat = SubtitlePresentationGeometry.referenceVideoWidth
+    ) -> Self {
+        let safeWidth = SubtitlePresentationGeometry.safeEvenDimension(renderWidth)
+        let referenceHeight = SubtitlePresentationGeometry.resolvedReferenceVideoHeight(
+            renderWidth: safeWidth,
+            sourceVideoWidth: sourceVideoWidth,
+            sourceVideoHeight: sourceVideoHeight
+        )
+        let renderPlan = SubtitleRenderPlan(
+            style: style,
+            canvas: SubtitleRenderCanvas(
+                width: safeWidth,
+                height: referenceHeight,
+                referenceWidth: SubtitlePresentationGeometry.safeDimension(
+                    presentationReferenceWidth
+                ),
+                referenceHeight: SubtitlePresentationGeometry.safeDimension(
+                    SubtitlePresentationGeometry.referenceVideoHeight
+                )
+            ),
+            surface: .subtitleVideo
+        )
+        let stripHeight = SubtitlePresentationGeometry.evenDimension(
+            renderPlan.rasterHeight(
+                for: renderPlan.fontSize * 3.5,
+                lineCount: 2
+            )
+        )
+        return Self(
+            renderWidth: safeWidth,
+            referenceVideoHeight: referenceHeight,
+            renderHeight: min(referenceHeight, stripHeight)
+        )
+    }
+
+    public static func fallback(
+        renderWidth: Int,
+        renderHeight: Int
+    ) -> Self {
+        let safeWidth = SubtitlePresentationGeometry.safeEvenDimension(renderWidth)
+        let safeHeight = SubtitlePresentationGeometry.safeEvenDimension(renderHeight)
+        let referenceHeight = SubtitlePresentationGeometry.resolvedReferenceVideoHeight(
+            renderWidth: safeWidth,
+            sourceVideoWidth: nil,
+            sourceVideoHeight: nil
+        )
+        return Self(
+            renderWidth: safeWidth,
+            referenceVideoHeight: max(safeHeight, referenceHeight),
+            renderHeight: safeHeight
+        )
+    }
+
+    public static func fullCanvas(
+        renderWidth: Int,
+        renderHeight: Int
+    ) -> Self {
+        let safeWidth = SubtitlePresentationGeometry.safeEvenDimension(renderWidth)
+        let safeHeight = SubtitlePresentationGeometry.safeEvenDimension(renderHeight)
+        return Self(
+            renderWidth: safeWidth,
+            referenceVideoHeight: safeHeight,
+            renderHeight: safeHeight
+        )
+    }
+}
+
 /// One immutable geometry calculation shared by preview, player and export.
 public struct SubtitleRenderPlan: Equatable, Sendable {
     /// Subtitle vertical-position values are authored on Taption's historical
@@ -166,7 +384,10 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
         self.surface = surface
         self.canvas = canvas
         self.alignment = style.alignment
-        self.scale = Self.widthScale(canvas.width, referenceWidth: canvas.referenceWidth)
+        self.scale = SubtitlePresentationGeometry.widthScale(
+            for: CGFloat(canvas.width),
+            referenceWidth: CGFloat(canvas.referenceWidth)
+        )
         self.fontSize = Self.scaled(style.fontSize, scale: scale, minimum: 1)
         self.lineSpacing = Self.scaled(style.lineSpacing, scale: scale)
         self.borderWidth = Self.scaled(style.borderWidth, scale: scale)
@@ -288,11 +509,6 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
 
     private var horizontalMargin: CGFloat {
         max(1, (CGFloat(canvas.width) * 0.04).rounded())
-    }
-
-    private static func widthScale(_ width: Int, referenceWidth: Int) -> CGFloat {
-        guard width > 0, referenceWidth > 0 else { return 1 }
-        return CGFloat(width) / CGFloat(referenceWidth)
     }
 
     private static func scaled(

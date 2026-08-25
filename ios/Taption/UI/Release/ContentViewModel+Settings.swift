@@ -279,7 +279,14 @@ extension ContentViewModel {
 
         func commitPreviewedEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
-            guard normalized.accentTheme == .custom, normalized.customTheme != nil else { return }
+            guard normalized.accentTheme == .custom,
+                  let customTheme = normalized.customTheme else { return }
+            do {
+                try editorInterfaceUserSettingsStore.saveCustomTheme(customTheme)
+            } catch {
+                statusMessage = AppUIStrings.settingsSaveFailed(error.localizedDescription)
+                return
+            }
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
             refreshProjectUserSettingsUnsavedChanges()

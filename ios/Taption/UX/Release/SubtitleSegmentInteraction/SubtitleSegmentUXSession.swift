@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 enum SubtitleSegmentUXPhase: String, Equatable, Sendable {
     case trim
@@ -9,13 +10,11 @@ enum SubtitleSegmentUXPhase: String, Equatable, Sendable {
 }
 
 struct SubtitleSegmentUXSession: Equatable, Sendable {
-    let id: UUID
-    let segmentID: UUID
-    let phase: SubtitleSegmentUXPhase
-    let sourceRevision: UInt64
-    let sourceRange: SubtitleBoundaryFrameRange
-    let sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange]
-    let overwriteIndex: SubtitleOverwriteSweepIndex
+    let packaged: PackagedSubtitleSegmentUXSession
+
+    var id: UUID { packaged.id }
+    var segmentID: UUID { packaged.segmentID }
+    var sourceRevision: UInt64 { packaged.sourceRevision }
 
     init(
         id: UUID = UUID(),
@@ -25,17 +24,32 @@ struct SubtitleSegmentUXSession: Equatable, Sendable {
         sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange],
         source: [SubtitleSegment]
     ) {
-        self.id = id
-        self.segmentID = segmentID
-        self.phase = phase
-        self.sourceRange = sourceRange
-        self.sourceFrameRanges = sourceFrameRanges
         let overwriteIndex = SubtitleOverwriteSweepIndex(
             source: source,
             segmentID: segmentID,
             sourceFrameRanges: sourceFrameRanges
         )
-        self.overwriteIndex = overwriteIndex
-        sourceRevision = overwriteIndex.sourceRevision
+        packaged = PackagedSubtitleSegmentUXSession(
+            id: id,
+            segmentID: segmentID,
+            phase: phase.packaged,
+            sourceRange: SubtitleOverwriteSweepEngineIndex.packagedRange(sourceRange),
+            sourceFrameRanges: sourceFrameRanges.mapValues(
+                SubtitleOverwriteSweepEngineIndex.packagedRange
+            ),
+            overwriteIndex: overwriteIndex.packaged
+        )
+    }
+}
+
+private extension SubtitleSegmentUXPhase {
+    var packaged: PackagedSubtitleSegmentUXPhase {
+        switch self {
+        case .trim: .trim
+        case .diamondMove: .diamondMove
+        case .segmentMove: .segmentMove
+        case .overwriteSweep: .overwriteSweep
+        case .overwriteConfirmation: .overwriteConfirmation
+        }
     }
 }

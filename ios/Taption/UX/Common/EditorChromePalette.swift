@@ -79,8 +79,14 @@ enum EditorAccentTheme: String, Codable, Sendable {
     case amberShieldLight = "amber-shield-light"
     case amberShieldDark = "amber-shield-dark"
     case blueprintDark = "blueprint-dark"
+    case electricLimeDark = "electric-lime-dark"
+    case neonPulseDark = "neon-pulse-dark"
     case pastelMonoLight = "pastel-mono-light"
+    case hanjiWarmLight = "hanji-warm-light"
+    case forestCanopyLight = "forest-canopy-light"
+    case moonlitSeaSplit = "moonlit-sea-split"
     case pastelSkySplit = "pastel-sky-split"
+    case desertSunSplit = "desert-sun-split"
 
     /// Built-in catalog order only. The custom sentinel is rendered as its own
     /// leading settings row and never participates in bundled-palette audits.
@@ -89,7 +95,9 @@ enum EditorAccentTheme: String, Codable, Sendable {
         .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
         .auroraContrast, .fluorescentSplit, .neonSplit, .monoContrast,
         .cobaltSplit, .watercolorSplit, .amberShieldLight, .amberShieldDark,
-        .blueprintDark, .pastelMonoLight, .pastelSkySplit
+        .blueprintDark, .electricLimeDark, .neonPulseDark,
+        .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight,
+        .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
     ]
 
     // Theme-slot references are visual starting points, not persisted names.
@@ -120,13 +128,15 @@ enum EditorAccentTheme: String, Codable, Sendable {
                     ? snapshot.customPalette?.appearanceFamily ?? "dark"
                     : "dark"
             ) ?? .dark
-        case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark:
+        case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark,
+             .electricLimeDark, .neonPulseDark:
             return .dark
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
-             .pastelMonoLight:
+             .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight:
             return .light
         case .auroraContrast, .fluorescentSplit, .neonSplit,
-             .monoContrast, .cobaltSplit, .watercolorSplit, .pastelSkySplit:
+             .monoContrast, .cobaltSplit, .watercolorSplit, .moonlitSeaSplit,
+             .pastelSkySplit, .desertSunSplit:
             return .split
         case .amberShieldLight:
             return .light
@@ -144,7 +154,8 @@ enum EditorAccentTheme: String, Codable, Sendable {
                 return nil
             }
             return SplitArrangement(rawValue: rawValue)
-        case .auroraContrast, .fluorescentSplit, .neonSplit, .pastelSkySplit:
+        case .auroraContrast, .fluorescentSplit, .neonSplit,
+             .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit:
             return .lightUpperDarkLower
         case .monoContrast, .cobaltSplit, .watercolorSplit:
             return .darkUpperLightLower
@@ -638,7 +649,7 @@ struct EditorChromePalette {
     var border: Color {
         if accentTheme == .pastelMonoLight { return Color(white: 0.40) }
         return isWhiteModeEnabled
-            ? Color(red: 0.420, green: 0.451, blue: 0.502) // #6B7380
+            ? Color(red: 0.400, green: 0.439, blue: 0.502) // #667080
             : Color.white.opacity(0.48)
     }
 

@@ -135,19 +135,24 @@ A net-new feature is not ready to merge until:
 6. source FPS, frames, subtitle timing, project data and export truth remain
    unchanged unless the owner explicitly approved that product-contract change.
 
-## Clip reorder touch-widget mode boundary
+## Clip Edit touch-widget mode boundary
 
-- `UI/Release/Features/ClipReorderMode/` owns one transient session: its source
-  snapshot, stable clip order, dragged thumbnail, media-aspect presentation,
+- `UI/Release/Features/ClipReorderMode/` owns the SwiftUI presentation for one
+  transient Clip Edit session: thumbnails, one tap-or-qualified-lift gesture
+  lifecycle, scrolling subtitle rows, lower horizontal touchpad lane, footer,
   interruption handling and the `begin -> preview -> confirm/cancel` lifecycle.
-- `Packages/TaptionCoreEngine/NLE/NLEClipReorderModePolicy.swift` owns UI-free
-  stable-ID validation and permutation. It never imports UI frameworks, decodes
-  media or mutates a project.
+- `Packages/TaptionCoreEngine/NLE/NLEClipEditSessionPolicy.swift` owns UI-free
+  stable-ID selection, permutation, staged deletion, neighboring focus,
+  exact-boundary subtitle slicing, transition-removal requests, reset/cancel
+  and the final immutable diff. `NLEClipReorderModePolicy.swift` remains its
+  allocation-aware permutation primitive. Neither imports UI frameworks,
+  decodes media or mutates a project.
 - `Core/Engine/NLE/NLEClipReorderModeEngineAdapter.swift` is the app-facing
   conversion seam. It forwards packaged snapshots and revision-checked moves
   without duplicating permutation policy.
-- `ContentViewModel+NLEClipReorderMode.swift` converts a session order into the
-  existing single-video-track NLE result. Each changed drop target publishes
+- `ContentViewModel+NLEClipReorderMode.swift` converts a confirmed session diff
+  into the existing single-video-track NLE result. The ordinary immediate clip
+  deletion route is unchanged. Each accepted selection, drop or staged delete publishes
   its thumbnail permutation before the input callback returns; a scene-shared
   display-refresh consumer coalesces pending document work to the newest order
   and publishes the matching clip/subtitle/waveform preview at most once per
@@ -155,7 +160,9 @@ A net-new feature is not ready to merge until:
   and VAD range ownership are prepared at mode entry, so the live consumer does
   not repeat durable-command validation, source projection or range-by-clip
   scans. Player-composition rebuilding never runs in the pointer path and
-  occurs once when the drag settles. Confirm registers
+  occurs once when the drag settles. A staged delete slices boundary-crossing
+  subtitles in the transient snapshot, removes only the deleted interval and
+  ripples right survivors while keeping distinct surviving slices. Confirm registers
   document, Undo and unsaved state exactly once; cancel restores the source
   snapshot without history or persistence side effects. Autosave,
   project/subtitle writers and media/third-party exporters reject the transient
@@ -164,7 +171,7 @@ A net-new feature is not ready to merge until:
   coordinator's expected revision is preserved while the transient permutation
   is projected back to the source clip order, then the mode is cancelled. A
   replaced document likewise never receives the old snapshot.
-- `NLEClipStripView.swift` limits clip-body input to selection and seek. Only
+- `NLEClipStripView.swift` limits ordinary clip-body input to selection and seek. Only
   the lower-left control in the last `TrackpadSpecialTouchAreaView.swift` row
   may enter reorder mode. Thumbnail drag/drop is owned entirely by the touch-widget
   overlay in `VideoTimelinePanels.swift`; all other touch-widget input is
@@ -182,10 +189,50 @@ A net-new feature is not ready to merge until:
   save/reopen continue through the existing NLE engine, subtitle projection,
   `TaptionFCPXMLProjectWriter` and timeline-frame sidecar owners. The feature
   adds no project schema or migration.
-- Focused proof starts with package permutation tests, coordinator lifecycle
-  tests, one-transaction ContentViewModel tests, touch-widget suppression and
-  layout tests, input-callback visibility tests, then physical portrait and
-  landscape special-button entry, drag, cancel, confirm and save/reopen verification.
+- Focused proof starts with package session/permutation/slicing tests,
+  coordinator gesture and scrolling tests, one-transaction ContentViewModel
+  tests, touch-widget suppression/layout and input-callback visibility tests,
+  then Simulator and physical portrait/landscape selection, seek, scroll,
+  drag, delete, reset, cancel, confirm and save/reopen verification.
+
+## Editing package extraction boundary
+
+- `Packages/TaptionCoreEngine/SubtitleEditing/` owns the immutable UI-free
+  subtitle interaction session, presentation delta, overwrite resolution,
+  shared-seam decision and commit plan. Inputs and outputs are frame-native and
+  `Sendable`; app subtitle models and native pointer coordinates do not cross
+  this boundary.
+- `PackagedSubtitleEditModeDecisionPolicy` owns only pencil/F2 edit-entry
+  decisions and declares playback, zoom, recenter and commit intent. Keyboard
+  prewarming, responder acquisition, Pencil touch filtering, SwiftUI mounting,
+  diagnostics, document mutation, Undo and autosave remain in the app.
+- The app engine adapter converts package DTOs once. It may forward a package
+  result but must not retain a second executable copy of the state transition
+  or overwrite policy.
+- Focused proof starts with package session/controller and edit-entry tests,
+  then app conversion, stale-revision, input-scene and callback-publication
+  tests.
+
+## Subtitle video-output package boundary
+
+- `Packages/TaptionSubtitlePolicy/` owns the sole immutable render/canvas plan
+  for style preview, player, fullscreen, transparent subtitle video and burned
+  video. App and output adapters may rasterize the plan but may not calculate
+  independent font size, placement, background, avatar or safety margins.
+- Source package `Packages/TaptionVideoOutputKit/` owns app-independent DTOs,
+  ordered half-open overlay layers, frame append/buffer bounds, source-fidelity
+  encoding decisions, thermal scheduling and the required-hardware
+  AVFoundation/Core Image/Metal/VideoToolbox runtime. It depends on
+  `TaptionSubtitlePolicy` and never imports the app, SwiftUI, app settings,
+  project stores or localized copy.
+- App export bridges own menus, security-scoped URLs, project snapshot
+  conversion, progress/status publication, Photos/share delivery and cleanup.
+  Unsupported output fails before a destination file is created; no software
+  encoder or export-session fallback is permitted.
+- Focused proof starts with SubtitlePolicy geometry parity, then package
+  overlay/append/encoding/thermal/hardware tests, public consumer and import
+  boundaries, app export adapters, serialized generic build and separate
+  physical H.264/HEVC/alpha parity.
 
 ## Subtitle move-mode boundary
 

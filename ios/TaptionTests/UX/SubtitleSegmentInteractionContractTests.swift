@@ -520,8 +520,11 @@ struct SubtitleSegmentInteractionContractTests {
         let controller = try sourceText(
             "Taption/UX/Release/SubtitleSegmentInteraction/SubtitleSegmentUXController.swift"
         )
-        #expect(controller.contains("SubtitleOverwriteSweepResolver.update("))
-        #expect(controller.contains("SubtitleOverwriteSweepResolver.finish("))
+        #expect(controller.contains("packaged.updateOverwriteSweep("))
+        #expect(controller.contains("packaged.endOverwriteSweep("))
+        #expect(controller.contains("SubtitleOverwriteSweepResolver.map("))
+        #expect(!controller.contains("SubtitleOverwriteSweepResolver.update("))
+        #expect(!controller.contains("SubtitleOverwriteSweepResolver.finish("))
         #expect(!controller.contains("SubtitleOverwriteSweepResolver.resolve("))
         #expect(!controller.contains("source: [SubtitleSegment]"))
 

@@ -279,7 +279,7 @@ struct EditorKeyboardExitContractSourceTests {
             from: "func handleEditModeTogglePressed(",
             to: "private func beginPencilEditingTarget("
         )
-        #expect(requestBody.contains("trigger == .f2, resolvedInputScene.isEditing"))
+        #expect(requestBody.contains("case .noOp(reason: .f2PreservesActiveSession):"))
         #expect(requestBody.contains("f2_ignored_editing_preserved"))
 
         let keyboardSource = try sourceFile(

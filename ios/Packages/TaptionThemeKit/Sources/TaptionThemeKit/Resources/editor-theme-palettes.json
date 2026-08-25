@@ -5214,6 +5214,552 @@
       }
     },
     {
+      "id": "electric-lime-dark",
+      "appearanceFamily": "dark",
+      "splitArrangement": null,
+      "colorGroups": {
+        "surface": {
+          "app": "#0B0E0A",
+          "panel": "#151A13",
+          "elevated": "#20271D",
+          "recessed": "#070A06",
+          "toolbar": "#1B2218",
+          "topRail": "#11150F",
+          "scroll": "#181F16",
+          "touchWidget": "#12170F"
+        },
+        "ink": {
+          "primary": "#F4FFE8",
+          "secondary": "#CBD8BF",
+          "muted": "#A8B69B"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#486300",
+            "onDark": "#C6FF00"
+          },
+          "a": {
+            "onLight": "#08743E",
+            "onDark": "#39FF88"
+          },
+          "b": {
+            "onLight": "#006B5F",
+            "onDark": "#5CFFD9"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#B52336",
+              "onDark": "#FF6072"
+            },
+            "inactive": {
+              "onLight": "#7B1825",
+              "onDark": "#8C353F"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#486300",
+              "onDark": "#C6FF00"
+            },
+            "stroke": {
+              "onLight": "#486300",
+              "onDark": "#C6FF00"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#08743E",
+            "onDark": "#A8FF5E"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#486300",
+                "onDark": "#C6FF00"
+              },
+              "stroke": {
+                "onLight": "#486300",
+                "onDark": "#C6FF00"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#B52336",
+                "onDark": "#FF6072"
+              },
+              "stroke": {
+                "onLight": "#B52336",
+                "onDark": "#FF6072"
+              }
+            },
+            "add": {
+              "onLight": "#B52336",
+              "onDark": "#FF6072"
+            },
+            "addInactive": {
+              "onLight": "#7B1825",
+              "onDark": "#8C353F"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#B52336",
+            "onDark": "#FF6072"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#08743E",
+                "onDark": "#39FF88"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F0F6FB"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E51",
+                  "onDark": "#61E59D"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F5C",
+                  "onDark": "#E561AA"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E51",
+                  "onDark": "#61E59D"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F5C",
+                  "onDark": "#E561AA"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#08743E",
+                "onDark": "#39FF88"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#A1C739",
+                "onDark": "#CAE886"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#8E1F5C",
+                "onDark": "#E561AA"
+              },
+              "inactive": {
+                "onLight": "#1F8E51",
+                "onDark": "#61E59D"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#08743E",
+                "onDark": "#39FF88"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#93ABC0",
+              "onDark": "#93ABC0"
+            },
+            "selected": {
+              "onLight": "#486300",
+              "onDark": "#C6FF00"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#C7D8E8",
+              "onDark": "#C7D8E8"
+            },
+            "selected": {
+              "onLight": "#B52336",
+              "onDark": "#FF6072"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#B52336",
+            "onDark": "#FF6072"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#486300",
+            "onDark": "#F4F1F5"
+          },
+          "frontKnob": {
+            "onLight": "#486300",
+            "onDark": "#C6FF00"
+          },
+          "rearKnob": {
+            "onLight": "#0D0F13",
+            "onDark": "#F4F1F5"
+          }
+        },
+        "globalCanvas": {
+          "background": "#070A06",
+          "clipSegment": {
+            "onLight": "#486300",
+            "onDark": "#C6FF00"
+          },
+          "subtitleSegment": {
+            "onLight": "#08743E",
+            "onDark": "#39FF88"
+          },
+          "silenceSegment": {
+            "onLight": "#A21D42",
+            "onDark": "#FF6B8A"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
+      "id": "neon-pulse-dark",
+      "appearanceFamily": "dark",
+      "splitArrangement": null,
+      "colorGroups": {
+        "surface": {
+          "app": "#0A0F1E",
+          "panel": "#17142A",
+          "elevated": "#211C38",
+          "recessed": "#050812",
+          "toolbar": "#1D1833",
+          "topRail": "#0D1224",
+          "scroll": "#14182A",
+          "touchWidget": "#111527"
+        },
+        "ink": {
+          "primary": "#F4F1FF",
+          "secondary": "#D0C8E8",
+          "muted": "#A9A3C1"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#A00065",
+            "onDark": "#FF2DAA"
+          },
+          "a": {
+            "onLight": "#006D7A",
+            "onDark": "#00E5FF"
+          },
+          "b": {
+            "onLight": "#6230A3",
+            "onDark": "#B98AFF"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#B51F42",
+              "onDark": "#FF5B77"
+            },
+            "inactive": {
+              "onLight": "#7B152D",
+              "onDark": "#8C3241"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#A00065",
+              "onDark": "#FF2DAA"
+            },
+            "stroke": {
+              "onLight": "#A00065",
+              "onDark": "#FF2DAA"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#006D7A",
+            "onDark": "#00E5FF"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#A00065",
+                "onDark": "#FF2DAA"
+              },
+              "stroke": {
+                "onLight": "#A00065",
+                "onDark": "#FF2DAA"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#B51F42",
+                "onDark": "#FF5B77"
+              },
+              "stroke": {
+                "onLight": "#B51F42",
+                "onDark": "#FF5B77"
+              }
+            },
+            "add": {
+              "onLight": "#B51F42",
+              "onDark": "#FF5B77"
+            },
+            "addInactive": {
+              "onLight": "#7B152D",
+              "onDark": "#8C3241"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#B51F42",
+            "onDark": "#FF5B77"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#006D7A",
+                "onDark": "#00E5FF"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#232323",
+                "onDark": "#F1F3F5"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E42",
+                  "onDark": "#61E58B"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F6B",
+                  "onDark": "#E561BC"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E42",
+                  "onDark": "#61E58B"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F6B",
+                  "onDark": "#E561BC"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#006D7A",
+                "onDark": "#00E5FF"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#72102A",
+                "onDark": "#CC4878"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#8E1F6B",
+                "onDark": "#E561BC"
+              },
+              "inactive": {
+                "onLight": "#1F8E42",
+                "onDark": "#61E58B"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#006D7A",
+                "onDark": "#00E5FF"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#AAB3BE",
+              "onDark": "#AAB3BE"
+            },
+            "selected": {
+              "onLight": "#A00065",
+              "onDark": "#FF2DAA"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#D4D9DF",
+              "onDark": "#D4D9DF"
+            },
+            "selected": {
+              "onLight": "#B51F42",
+              "onDark": "#FF5B77"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#B51F42",
+            "onDark": "#FF5B77"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#A00065",
+            "onDark": "#F5F0E1"
+          },
+          "frontKnob": {
+            "onLight": "#A00065",
+            "onDark": "#FF2DAA"
+          },
+          "rearKnob": {
+            "onLight": "#0D0F13",
+            "onDark": "#F5F0E1"
+          }
+        },
+        "globalCanvas": {
+          "background": "#050812",
+          "clipSegment": {
+            "onLight": "#A00065",
+            "onDark": "#FF2DAA"
+          },
+          "subtitleSegment": {
+            "onLight": "#006D7A",
+            "onDark": "#00E5FF"
+          },
+          "silenceSegment": {
+            "onLight": "#7A5600",
+            "onDark": "#FFD166"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
       "id": "pastel-mono-light",
       "appearanceFamily": "light",
       "splitArrangement": null,
@@ -5487,6 +6033,825 @@
       }
     },
     {
+      "id": "hanji-warm-light",
+      "appearanceFamily": "light",
+      "splitArrangement": null,
+      "colorGroups": {
+        "surface": {
+          "app": "#F7F0E3",
+          "panel": "#F1E5D3",
+          "elevated": "#FBF5EA",
+          "recessed": "#E6D8C3",
+          "toolbar": "#EBDDC8",
+          "topRail": "#F3E8D8",
+          "scroll": "#F8F1E6",
+          "touchWidget": "#F8F1E6"
+        },
+        "ink": {
+          "primary": "#332B24",
+          "secondary": "#54473B",
+          "muted": "#6C5B4B"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#9B5E24",
+            "onDark": "#E6B06C"
+          },
+          "a": {
+            "onLight": "#7D5629",
+            "onDark": "#C59A62"
+          },
+          "b": {
+            "onLight": "#5D6B45",
+            "onDark": "#A7BC82"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#A83228",
+              "onDark": "#F56A5B"
+            },
+            "inactive": {
+              "onLight": "#72221B",
+              "onDark": "#873A32"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#9B5E24",
+              "onDark": "#E6B06C"
+            },
+            "stroke": {
+              "onLight": "#9B5E24",
+              "onDark": "#E6B06C"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#7D5629",
+            "onDark": "#C59A62"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#9B5E24",
+                "onDark": "#E6B06C"
+              },
+              "stroke": {
+                "onLight": "#9B5E24",
+                "onDark": "#E6B06C"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#A83228",
+                "onDark": "#F56A5B"
+              },
+              "stroke": {
+                "onLight": "#A83228",
+                "onDark": "#F56A5B"
+              }
+            },
+            "add": {
+              "onLight": "#A83228",
+              "onDark": "#F56A5B"
+            },
+            "addInactive": {
+              "onLight": "#72221B",
+              "onDark": "#873A32"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#A83228",
+            "onDark": "#F56A5B"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#7D5629",
+                "onDark": "#C59A62"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#202327",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E69",
+                  "onDark": "#61E5B9"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F45",
+                  "onDark": "#E5618E"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#426341",
+                "onDark": "#98C08E"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#97682B",
+                "onDark": "#DEB174"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#8E1F45",
+                "onDark": "#E5618E"
+              },
+              "inactive": {
+                "onLight": "#1F8E69",
+                "onDark": "#61E5B9"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#7D5629",
+                "onDark": "#C59A62"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#62686F",
+              "onDark": "#62686F"
+            },
+            "selected": {
+              "onLight": "#9B5E24",
+              "onDark": "#E6B06C"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#464B51",
+              "onDark": "#464B51"
+            },
+            "selected": {
+              "onLight": "#A83228",
+              "onDark": "#F56A5B"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#A83228",
+            "onDark": "#F56A5B"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#080F1C",
+            "onDark": "#E6B06C"
+          },
+          "frontKnob": {
+            "onLight": "#9B5E24",
+            "onDark": "#E6B06C"
+          },
+          "rearKnob": {
+            "onLight": "#080F1C",
+            "onDark": "#E8E6E1"
+          }
+        },
+        "globalCanvas": {
+          "background": "#E6D8C3",
+          "clipSegment": {
+            "onLight": "#9B5E24",
+            "onDark": "#E6B06C"
+          },
+          "subtitleSegment": {
+            "onLight": "#5A3D74",
+            "onDark": "#B891D6"
+          },
+          "silenceSegment": {
+            "onLight": "#A33B2F",
+            "onDark": "#EB8175"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
+      "id": "forest-canopy-light",
+      "appearanceFamily": "light",
+      "splitArrangement": null,
+      "colorGroups": {
+        "surface": {
+          "app": "#F4F1EA",
+          "panel": "#E4E8D8",
+          "elevated": "#F8F8F0",
+          "recessed": "#D8DEC9",
+          "toolbar": "#DFE4D2",
+          "topRail": "#EAEDDF",
+          "scroll": "#F2F4E9",
+          "touchWidget": "#F2F4E9"
+        },
+        "ink": {
+          "primary": "#1E241B",
+          "secondary": "#3A4634",
+          "muted": "#52614A"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#2E6F40",
+            "onDark": "#68BA7F"
+          },
+          "a": {
+            "onLight": "#2C6E49",
+            "onDark": "#68BA7F"
+          },
+          "b": {
+            "onLight": "#7A5F17",
+            "onDark": "#D8B853"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#AA263B",
+              "onDark": "#F96372"
+            },
+            "inactive": {
+              "onLight": "#741A28",
+              "onDark": "#89363F"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#2E6F40",
+              "onDark": "#68BA7F"
+            },
+            "stroke": {
+              "onLight": "#2E6F40",
+              "onDark": "#68BA7F"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#2C6E49",
+            "onDark": "#68BA7F"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#2E6F40",
+                "onDark": "#68BA7F"
+              },
+              "stroke": {
+                "onLight": "#2E6F40",
+                "onDark": "#68BA7F"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#AA263B",
+                "onDark": "#F96372"
+              },
+              "stroke": {
+                "onLight": "#AA263B",
+                "onDark": "#F96372"
+              }
+            },
+            "add": {
+              "onLight": "#AA263B",
+              "onDark": "#F96372"
+            },
+            "addInactive": {
+              "onLight": "#741A28",
+              "onDark": "#89363F"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#AA263B",
+            "onDark": "#F96372"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#2C6E49",
+                "onDark": "#68BA7F"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#1B231D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6C8E1F",
+                  "onDark": "#BCE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#421F8E",
+                  "onDark": "#8A61E5"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#6C8E1F",
+                  "onDark": "#BCE561"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#421F8E",
+                  "onDark": "#8A61E5"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#2E6F40",
+                "onDark": "#68BA7F"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#113879",
+                "onDark": "#4677DF"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#421F8E",
+                "onDark": "#8A61E5"
+              },
+              "inactive": {
+                "onLight": "#5E7818",
+                "onDark": "#BCE561"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#2C6E49",
+                "onDark": "#68BA7F"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#59665C",
+              "onDark": "#59665C"
+            },
+            "selected": {
+              "onLight": "#2E6F40",
+              "onDark": "#68BA7F"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#3E4A41",
+              "onDark": "#3E4A41"
+            },
+            "selected": {
+              "onLight": "#AA263B",
+              "onDark": "#F96372"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#AA263B",
+            "onDark": "#F96372"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#0B0E15",
+            "onDark": "#68BA7F"
+          },
+          "frontKnob": {
+            "onLight": "#2E6F40",
+            "onDark": "#68BA7F"
+          },
+          "rearKnob": {
+            "onLight": "#0B0E15",
+            "onDark": "#E8E6E1"
+          }
+        },
+        "globalCanvas": {
+          "background": "#D8DEC9",
+          "clipSegment": {
+            "onLight": "#2E6F40",
+            "onDark": "#68BA7F"
+          },
+          "subtitleSegment": {
+            "onLight": "#604382",
+            "onDark": "#B699D7"
+          },
+          "silenceSegment": {
+            "onLight": "#9B3A3A",
+            "onDark": "#E98686"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
+      "id": "moonlit-sea-split",
+      "appearanceFamily": "split",
+      "splitArrangement": "lightUpperDarkLower",
+      "colorGroups": {
+        "surface": {
+          "app": "#EAF5F4",
+          "panel": "#D4E8EA",
+          "elevated": "#F2FAF9",
+          "recessed": "#C6DDE0",
+          "toolbar": "#CFE3E5",
+          "topRail": "#E1F0F0",
+          "scroll": "#EAF5F4",
+          "touchWidget": "#0F172A"
+        },
+        "ink": {
+          "primary": "#102A43",
+          "secondary": "#31546A",
+          "muted": "#465E6B"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#467A83",
+            "onDark": "#A8DADC"
+          },
+          "a": {
+            "onLight": "#1F6F8B",
+            "onDark": "#7DD3FC"
+          },
+          "b": {
+            "onLight": "#5A4A8C",
+            "onDark": "#C4B5FD"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            },
+            "inactive": {
+              "onLight": "#722C24",
+              "onDark": "#8C4F45"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#467A83",
+              "onDark": "#A8DADC"
+            },
+            "stroke": {
+              "onLight": "#467A83",
+              "onDark": "#A8DADC"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#145A6D",
+            "onDark": "#7DD3FC"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#467A83",
+                "onDark": "#A8DADC"
+              },
+              "stroke": {
+                "onLight": "#467A83",
+                "onDark": "#A8DADC"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#A84035",
+                "onDark": "#FF907E"
+              },
+              "stroke": {
+                "onLight": "#A84035",
+                "onDark": "#FF907E"
+              }
+            },
+            "add": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            },
+            "addInactive": {
+              "onLight": "#722C24",
+              "onDark": "#8C4F45"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#A84035",
+            "onDark": "#FF907E"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#1F6F8B",
+                "onDark": "#7DD3FC"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#24343D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#1F6F8B",
+                "onDark": "#7DD3FC"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#6AA52F",
+                "onDark": "#A4DB80"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#8E1F85",
+                "onDark": "#F68BDD"
+              },
+              "inactive": {
+                "onLight": "#1F8E29",
+                "onDark": "#61E57F"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#1F6F8B",
+                "onDark": "#7DD3FC"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#526A75",
+              "onDark": "#526A75"
+            },
+            "selected": {
+              "onLight": "#467A83",
+              "onDark": "#A8DADC"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#4C616C",
+              "onDark": "#4C616C"
+            },
+            "selected": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#A84035",
+            "onDark": "#FF907E"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#150A0B",
+            "onDark": "#A8DADC"
+          },
+          "frontKnob": {
+            "onLight": "#467A83",
+            "onDark": "#A8DADC"
+          },
+          "rearKnob": {
+            "onLight": "#150A0B",
+            "onDark": "#EBA078"
+          }
+        },
+        "globalCanvas": {
+          "background": "#23323D",
+          "clipSegment": {
+            "onLight": "#467A83",
+            "onDark": "#A8DADC"
+          },
+          "subtitleSegment": {
+            "onLight": "#1F6F8B",
+            "onDark": "#7DD3FC"
+          },
+          "silenceSegment": {
+            "onLight": "#A33463",
+            "onDark": "#F6A6C1"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
       "id": "pastel-sky-split",
       "appearanceFamily": "split",
       "splitArrangement": "lightUpperDarkLower",
@@ -5731,6 +7096,279 @@
           "silenceSegment": {
             "onLight": "#6B4F92",
             "onDark": "#D7B8FF"
+          }
+        },
+        "videoCanvas": {
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "state": {
+          "destructive": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "alert": {
+            "onLight": "#A65F0C",
+            "onDark": "#E8B75B"
+          },
+          "warning": {
+            "onLight": "#8A5A00",
+            "onDark": "#F0CF78"
+          },
+          "success": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          }
+        }
+      }
+    },
+    {
+      "id": "desert-sun-split",
+      "appearanceFamily": "split",
+      "splitArrangement": "lightUpperDarkLower",
+      "colorGroups": {
+        "surface": {
+          "app": "#F6E7C5",
+          "panel": "#E9D6A9",
+          "elevated": "#FAEDCF",
+          "recessed": "#DFC899",
+          "toolbar": "#E3CDA0",
+          "topRail": "#F0DDB7",
+          "scroll": "#F6E7C5",
+          "touchWidget": "#3B2A23"
+        },
+        "ink": {
+          "primary": "#3B2A23",
+          "secondary": "#5A4636",
+          "muted": "#654F3E"
+        },
+        "accent": {
+          "signature": {
+            "onLight": "#7A4C00",
+            "onDark": "#F6C453"
+          },
+          "a": {
+            "onLight": "#8A3E18",
+            "onDark": "#F08A4B"
+          },
+          "b": {
+            "onLight": "#4F652A",
+            "onDark": "#B6D46A"
+          }
+        },
+        "subtitleEditor": {
+          "silenceAdd": {
+            "active": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            },
+            "inactive": {
+              "onLight": "#722C24",
+              "onDark": "#8C4F45"
+            }
+          },
+          "close": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          },
+          "selection": {
+            "fill": {
+              "onLight": "#7A4C00",
+              "onDark": "#F6C453"
+            },
+            "stroke": {
+              "onLight": "#7A4C00",
+              "onDark": "#F6C453"
+            }
+          }
+        },
+        "timeline": {
+          "waveform": {
+            "onLight": "#8A3E18",
+            "onDark": "#F08A4B"
+          },
+          "subtitleSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#7A4C00",
+                "onDark": "#F6C453"
+              },
+              "stroke": {
+                "onLight": "#7A4C00",
+                "onDark": "#F6C453"
+              }
+            }
+          },
+          "silenceSegment": {
+            "selection": {
+              "fill": {
+                "onLight": "#A84035",
+                "onDark": "#FF907E"
+              },
+              "stroke": {
+                "onLight": "#A84035",
+                "onDark": "#FF907E"
+              }
+            },
+            "add": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            },
+            "addInactive": {
+              "onLight": "#722C24",
+              "onDark": "#8C4F45"
+            }
+          },
+          "fitDuration": {
+            "onLight": "#A84035",
+            "onDark": "#FF907E"
+          },
+          "transport": {
+            "jump": {
+              "ink": {
+                "onLight": "#8A3E18",
+                "onDark": "#F08A4B"
+              }
+            },
+            "step": {
+              "ink": {
+                "onLight": "#24343D",
+                "onDark": "#F2F2F2"
+              }
+            },
+            "slice": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
+            "erase": {
+              "clip": {
+                "ink": {
+                  "onLight": "#1F8E29",
+                  "onDark": "#61E57F"
+                }
+              },
+              "subtitle": {
+                "ink": {
+                  "onLight": "#8E1F85",
+                  "onDark": "#F68BDD"
+                }
+              }
+            },
+            "play": {
+              "fill": {
+                "onLight": "#556B2F",
+                "onDark": "#B6D46A"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "pause": {
+              "fill": {
+                "onLight": "#6AA52F",
+                "onDark": "#A4DB80"
+              },
+              "ink": {
+                "onLight": "#FFFFFF",
+                "onDark": "#000000"
+              }
+            },
+            "edit": {
+              "active": {
+                "onLight": "#8E1F85",
+                "onDark": "#F68BDD"
+              },
+              "inactive": {
+                "onLight": "#1F8E29",
+                "onDark": "#61E57F"
+              }
+            },
+            "alignHere": {
+              "ink": {
+                "onLight": "#8A3E18",
+                "onDark": "#F08A4B"
+              }
+            }
+          }
+        },
+        "boundary": {
+          "arrow": {
+            "idle": {
+              "onLight": "#526A75",
+              "onDark": "#526A75"
+            },
+            "selected": {
+              "onLight": "#7A4C00",
+              "onDark": "#F6C453"
+            },
+            "stroke": {
+              "onLight": "#FFFFFF",
+              "onDark": "#000000"
+            }
+          },
+          "diamond": {
+            "idle": {
+              "onLight": "#4C616C",
+              "onDark": "#4C616C"
+            },
+            "selected": {
+              "onLight": "#A84035",
+              "onDark": "#FF907E"
+            }
+          },
+          "mergePreview": {
+            "onLight": "#5C7F27",
+            "onDark": "#A7C85C"
+          },
+          "moving": {
+            "onLight": "#A84035",
+            "onDark": "#FF907E"
+          },
+          "error": {
+            "onLight": "#B42318",
+            "onDark": "#E2644F"
+          }
+        },
+        "playhead": {
+          "tail": {
+            "onLight": "#09183A",
+            "onDark": "#F6C453"
+          },
+          "frontKnob": {
+            "onLight": "#7A4C00",
+            "onDark": "#F6C453"
+          },
+          "rearKnob": {
+            "onLight": "#09183A",
+            "onDark": "#EBA078"
+          }
+        },
+        "globalCanvas": {
+          "background": "#5A3B26",
+          "clipSegment": {
+            "onLight": "#7A4C00",
+            "onDark": "#F6C453"
+          },
+          "subtitleSegment": {
+            "onLight": "#8A3E18",
+            "onDark": "#F08A4B"
+          },
+          "silenceSegment": {
+            "onLight": "#A43A3A",
+            "onDark": "#FF8C8C"
           }
         },
         "videoCanvas": {

@@ -121,6 +121,8 @@ extension EditorCanvasView {
                 }(),
                 clipAnalysisProgress: clipAnalysisProgress
             ),
+            isClipAnalysisRunStageActive: autoCaptionMenuRunState.activeStage
+                == .cutAnalysis,
             clipAnalysisProgress: clipAnalysisProgress,
             onVoice: {
                 prepareBottomMenuAction(.voice)

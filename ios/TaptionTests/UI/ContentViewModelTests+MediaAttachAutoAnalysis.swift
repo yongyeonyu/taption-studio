@@ -213,6 +213,8 @@ struct MediaAttachAutoAnalysisTests {
 
         // The explicit 클립 분석 run is not severed: it engages synchronously.
         #expect(model.cutBoundaryDetectionLastStatus == "clip_analysis_started")
+        #expect(model.clipAnalysisProgress == 0)
+        #expect(model.clipAnalysisProgressDetail?.stage == .preparing)
         #expect(recorder.events.contains { $0.0 == "clip_analysis_scan_started" })
 
         model.cancelBackgroundCutBoundaryDetection(reason: "test_cleanup")

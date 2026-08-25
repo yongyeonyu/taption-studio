@@ -34,18 +34,19 @@ struct EditorPencilInkPolicyTests {
         }
     }
 
-    @Test func activePencilClearsTheGraphicBarAndInactivePencilIsDarker() {
+    @Test func bothPencilStatesClearTheGraphicBar() {
         for theme in EditorAccentTheme.allCases {
             let palette = Self.palette(theme)
-            let ratio = ContrastMath.ratio(
-                of: palette.pencilEditInk,
-                on: palette.controlIslandBackground
-            )
-            #expect(ratio >= 3, "\(theme.rawValue) edit pencil ink is \(ratio):1")
-            #expect(
-                ContrastMath.relativeLuminance(palette.pencilNormalInk)
-                    < ContrastMath.relativeLuminance(palette.pencilEditInk)
-            )
+            for (state, ink) in [
+                ("normal", palette.pencilNormalInk),
+                ("edit", palette.pencilEditInk)
+            ] {
+                let ratio = ContrastMath.ratio(
+                    of: ink,
+                    on: palette.controlIslandBackground
+                )
+                #expect(ratio >= 3, "\(theme.rawValue) \(state) pencil ink is \(ratio):1")
+            }
         }
     }
 

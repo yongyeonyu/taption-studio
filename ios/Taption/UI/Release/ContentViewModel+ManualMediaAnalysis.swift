@@ -637,6 +637,16 @@ extension ContentViewModel {
                 return false
             }
 
+            // Publish the new stage before timeline reset, logging, or runtime
+            // preparation. The merged Auto Caption control can therefore swap
+            // from the completed recognition bar to Cut Analysis in the same
+            // main-actor turn that accepted the run.
+            clipAnalysisProgress = 0
+            clipAnalysisProgressDetail = VideoClipAnalysisProgressEstimator.initial(
+                precisionStep: precisionStep,
+                totalFrames: totalFrames
+            )
+
             // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
             // so collapse any existing cut splits first. Resolve the source before
             // mutating the timeline so a missing asset cannot erase valid splits.
@@ -687,11 +697,6 @@ extension ContentViewModel {
             )
             let analysisStartedAt = ProcessInfo.processInfo.systemUptime
             beginVideoCutContinuedAnalysis()
-            clipAnalysisProgress = 0
-            clipAnalysisProgressDetail = VideoClipAnalysisProgressEstimator.initial(
-                precisionStep: precisionStep,
-                totalFrames: totalFrames
-            )
             let analysisPriority: TaskPriority = allowsMaximumPerformance
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority

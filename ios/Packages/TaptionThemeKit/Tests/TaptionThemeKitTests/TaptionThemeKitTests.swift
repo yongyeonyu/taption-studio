@@ -29,7 +29,9 @@ struct TaptionThemeKitTests {
         "lavender-fog", "aurora-contrast", "fluorescent-split",
         "neon-split", "mono-contrast", "cobalt-split",
         "watercolor-split", "amber-shield-light", "amber-shield-dark",
-        "blueprint-dark", "pastel-mono-light", "pastel-sky-split"
+        "blueprint-dark", "electric-lime-dark", "neon-pulse-dark",
+        "pastel-mono-light", "hanji-warm-light", "forest-canopy-light",
+        "moonlit-sea-split", "pastel-sky-split", "desert-sun-split"
     ]
 
     @Test func bundledCatalogOwnsEveryStableThemeAndItemID() {
@@ -38,7 +40,7 @@ struct TaptionThemeKitTests {
         #expect(catalog.schemaVersion == 2)
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
-        #expect(catalog.themes.count == 21)
+        #expect(catalog.themes.count == 27)
         #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
 
         for theme in catalog.themes {
@@ -160,6 +162,28 @@ struct TaptionThemeKitTests {
             EditorThemeColorID.timelineWaveform,
             onLightSurface: false
         ))
+    }
+
+    @Test func luminousNatureAndSplitThemesKeepTheirAuthoredAnchors() throws {
+        let catalog = EditorThemePaletteCatalog.bundled
+        let anchors: [(String, String, String)] = [
+            ("electric-lime-dark", EditorThemeColorID.surfaceApp, "#0B0E0A"),
+            ("neon-pulse-dark", EditorThemeColorID.surfacePanel, "#17142A"),
+            ("hanji-warm-light", EditorThemeColorID.surfaceApp, "#F7F0E3"),
+            ("forest-canopy-light", EditorThemeColorID.surfacePanel, "#E4E8D8"),
+            ("moonlit-sea-split", EditorThemeColorID.globalCanvasBackground, "#23323D"),
+            ("desert-sun-split", EditorThemeColorID.surfaceTouchWidget, "#3B2A23")
+        ]
+        for (themeID, colorID, expectedHex) in anchors {
+            #expect(catalog.theme(id: themeID).colors[colorID] == expectedHex)
+        }
+
+        let ids = catalog.themes.map(\.id)
+        let moon = try #require(ids.firstIndex(of: "moonlit-sea-split"))
+        let pastel = try #require(ids.firstIndex(of: "pastel-sky-split"))
+        let desert = try #require(ids.firstIndex(of: "desert-sun-split"))
+        #expect(moon + 1 == pastel)
+        #expect(pastel + 1 == desert)
     }
 
     @Test func changingOneJSONLeafChangesOnlyThatItem() throws {

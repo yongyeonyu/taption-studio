@@ -1,0 +1,79 @@
+import CoreGraphics
+import CoreImage
+import CoreVideo
+import Foundation
+import Metal
+
+/// Core Image compositor backed by Metal when available. The app supplies the
+/// already transformed source and overlay image; the package owns output-buffer
+/// rendering and canonical color attachments.
+public nonisolated final class HardwareVideoCompositor: @unchecked Sendable {
+    private let context: CIContext
+    public let backend: String
+
+    public init() {
+        if let device = MTLCreateSystemDefaultDevice() {
+            context = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
+            backend = "CoreImage/Metal"
+        } else {
+            context = CIContext(options: [.cacheIntermediates: false])
+            backend = "CoreImage/CPU"
+        }
+    }
+
+    public func render(
+        _ image: CIImage,
+        to pixelBuffer: CVPixelBuffer,
+        bounds: CGRect,
+        colorSpace: HEVCEncodeParameters.ColorSpace
+    ) {
+        Self.applyColorAttachments(to: pixelBuffer, colorSpace: colorSpace)
+        context.render(
+            image,
+            to: pixelBuffer,
+            bounds: bounds,
+            colorSpace: Self.outputCGColorSpace(for: colorSpace)
+        )
+    }
+
+    public static func outputCGColorSpace(
+        for colorSpace: HEVCEncodeParameters.ColorSpace
+    ) -> CGColorSpace? {
+        switch colorSpace {
+        case .bt709:
+            return CGColorSpace(name: CGColorSpace.itur_709)
+        case .bt2020PQ, .bt2020HLG:
+            return CGColorSpace(name: CGColorSpace.itur_2020)
+        }
+    }
+
+    public static func applyColorAttachments(
+        to pixelBuffer: CVPixelBuffer,
+        colorSpace: HEVCEncodeParameters.ColorSpace
+    ) {
+        let values: (CFString, CFString, CFString)
+        switch colorSpace {
+        case .bt709:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_709_2,
+                kCVImageBufferTransferFunction_ITU_R_709_2,
+                kCVImageBufferYCbCrMatrix_ITU_R_709_2
+            )
+        case .bt2020PQ:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_2020,
+                kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ,
+                kCVImageBufferYCbCrMatrix_ITU_R_2020
+            )
+        case .bt2020HLG:
+            values = (
+                kCVImageBufferColorPrimaries_ITU_R_2020,
+                kCVImageBufferTransferFunction_ITU_R_2100_HLG,
+                kCVImageBufferYCbCrMatrix_ITU_R_2020
+            )
+        }
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferColorPrimariesKey, values.0, .shouldPropagate)
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, values.1, .shouldPropagate)
+        CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, values.2, .shouldPropagate)
+    }
+}

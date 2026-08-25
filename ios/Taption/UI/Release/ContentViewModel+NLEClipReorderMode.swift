@@ -573,6 +573,69 @@ extension ContentViewModel {
     }
 
     @discardableResult
+    func previewNLEClipEdit(
+        _ plan: NLEClipEditSessionEngineAdapter.PreviewPlan,
+        from snapshot: ClipReorderDocumentSnapshot
+    ) -> Bool {
+        guard isNLEClipReorderPreviewSessionActive,
+              !plan.clips.filter(\.isVideoTimelineClip).isEmpty else {
+            return false
+        }
+        let previousClips = nleTimelineClips
+        let remappedSpeech = remappedSpeechRangesAfterNLETimelineClipMapping(
+            previousClips: previousClips,
+            updatedClips: plan.clips,
+            from: waveformSpeechRanges
+        )
+        if nleTimelineClips != plan.clips {
+            isApplyingNLEClipReorderTransientPreview = true
+            nleTimelineClips = plan.clips
+            isApplyingNLEClipReorderTransientPreview = false
+        }
+        if nleClipTransitions != plan.transitions {
+            nleClipTransitions = plan.transitions
+        }
+        if waveformSpeechRanges != remappedSpeech.ranges {
+            waveformSpeechRanges = remappedSpeech.ranges
+        }
+        resetWaveformSpeechRegionDisplayProgress()
+        waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
+            ? .idle
+            : .loaded(
+                requestID: nleClipReorderSpeechRegionRequestID ?? UUID(),
+                rangeCount: waveformSpeechRanges.count,
+                detectorLabel: "Reused VAD"
+            )
+        nleClipReorderPendingSubtitles = plan.subtitles
+        nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = true
+        nleClipReorderPendingSubtitleSourceRevision = subtitleSourceRevision
+        publishNLEClipReorderSubtitleLivePreview(
+            plan.subtitles,
+            precomputedFrameRanges: nil,
+            sourceIsSortedByStartTime: true
+        )
+        selectedNLEClipID = plan.selectedClipID
+        if let selectedSubtitleID,
+           !plan.subtitles.contains(where: { $0.id == selectedSubtitleID }) {
+            self.selectedSubtitleID = nil
+        }
+        logAutomation(
+            "nle_clip_edit_preview_updated",
+            fields: [
+                "clip_count": .int(plan.clips.filter(\.isVideoTimelineClip).count),
+                "deleted_clip_count": .int(plan.deletedClipIDs.count),
+                "subtitle_count": .int(plan.subtitles.count),
+                "focus_frame": .int(plan.focusFrame),
+                "source_clip_count": .int(
+                    snapshot.timeline.nleTimelineClips.filter(\.isVideoTimelineClip).count
+                ),
+                "status": .string("presented_synchronously")
+            ]
+        )
+        return true
+    }
+
+    @discardableResult
     func previewNLEClipReorder(
         from snapshot: ClipReorderDocumentSnapshot,
         orderedClipIDs: [String],
@@ -765,8 +828,8 @@ extension ContentViewModel {
     }
 
     func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {
-        guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
-            discardNLEClipReorderSubtitlePreview()
+        guard nleTimelineClips != snapshot.timeline.nleTimelineClips
+                || nleClipReorderPendingSubtitles != nil else {
             return
         }
         materializeNLEClipReorderSubtitlePreview()
@@ -969,6 +1032,10 @@ extension ContentViewModel {
         nleClipTransitions = NLEClipTransitionPlanner.retainingValidTransitions(
             afterReorderingTo: orderedClipIDs,
             transitions: snapshot.timeline.nleClipTransitions
+        )
+        reconcileNLERuntimeAssets(
+            previousClips: snapshot.timeline.nleTimelineClips,
+            updatedClips: nleTimelineClips
         )
         registerNLETimelineEdit(
             before: snapshot.timeline,

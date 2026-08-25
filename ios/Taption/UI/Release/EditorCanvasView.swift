@@ -234,6 +234,7 @@ struct EditorCanvasView: View {
     }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onResetNLEClipReorderMode: () -> Void = {}
+    var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
     /// Sources the 영상 정보 popup reads metadata from, paired with the runtime

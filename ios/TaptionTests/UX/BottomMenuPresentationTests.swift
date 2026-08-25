@@ -692,6 +692,9 @@ struct BottomMenuPresentationTests {
         let sharedBar = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
+        #expect(sharedBar.contains(
+            "if isClipAnalysisRunning { return clipAnalysisProgress ?? 0 }"
+        ))
         #expect(sharedBar.contains("if isRecognizing { return state.progressFraction }"))
         #expect(sharedBar.contains("return clipAnalysisProgress"))
     }

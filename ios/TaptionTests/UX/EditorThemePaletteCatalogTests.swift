@@ -12,7 +12,7 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.schemaVersion == 2)
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
-        #expect(Self.catalog.themes.count == 21)
+        #expect(Self.catalog.themes.count == 27)
         #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 
@@ -110,8 +110,14 @@ struct EditorThemePaletteCatalogTests {
             "amber-shield-light": ["#40561E", "#923428", "#40561E", "#923428"],
             "amber-shield-dark": ["#F1B84B", "#D8CFC0", "#F1B84B", "#D8CFC0"],
             "blueprint-dark": ["#FFB35C", "#78C9F5", "#FFB35C", "#78C9F5"],
+            "electric-lime-dark": ["#08743E", "#006B5F", "#39FF88", "#5CFFD9"],
+            "neon-pulse-dark": ["#006D7A", "#6230A3", "#00E5FF", "#B98AFF"],
             "pastel-mono-light": ["#414141", "#5A5A5A", "#414141", "#5A5A5A"],
-            "pastel-sky-split": ["#A8412C", "#3E677A", "#FFC5AB", "#C2EAF4"]
+            "hanji-warm-light": ["#7D5629", "#5D6B45", "#C59A62", "#A7BC82"],
+            "forest-canopy-light": ["#2C6E49", "#7A5F17", "#68BA7F", "#D8B853"],
+            "moonlit-sea-split": ["#1F6F8B", "#5A4A8C", "#7DD3FC", "#C4B5FD"],
+            "pastel-sky-split": ["#A8412C", "#3E677A", "#FFC5AB", "#C2EAF4"],
+            "desert-sun-split": ["#8A3E18", "#4F652A", "#F08A4B", "#B6D46A"]
         ]
 
         for theme in Self.catalog.themes {
@@ -491,7 +497,7 @@ struct EditorThemePaletteCatalogTests {
 
     @Test func settingsSegmentsRoundOnlyTheirOuterCorners() throws {
         let source = try Self.sourceFile(
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
         )
         #expect(source.contains("HStack(spacing: 0)"))
         #expect(source.contains("UnevenRoundedRectangle("))

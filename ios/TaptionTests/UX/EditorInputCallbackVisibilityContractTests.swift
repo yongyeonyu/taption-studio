@@ -114,7 +114,8 @@ struct EditorInputCallbackVisibilityContractTests {
         // A detached or stale text-input registration is not an editing
         // session. Letting it override `editorInputScene` consumes the first
         // pencil tap as a no-op exit and makes edit mode appear unreachable.
-        #expect(body.contains("let pencilAction = resolvedInputScene.pencilAction"))
+        #expect(body.contains("SubtitleEditModeDecisionEngineAdapter.resolve("))
+        #expect(body.contains("inputScene: resolvedInputScene"))
         #expect(!body.contains("isEditingOrRetainingKeyboard(editorUIMode: nil)"))
         #expect(!body.contains("hasLiveEditingContext"))
     }
@@ -252,12 +253,17 @@ struct EditorInputCallbackVisibilityContractTests {
             from: "func handleEditModeTogglePressed(",
             to: "private func transitionSubtitleEditingToNormal("
         )
+        let gapCreation = try sourceSlice(
+            body,
+            from: "private func performPackagedSubtitleEditCreation(",
+            to: "private func restorePackagedSubtitleEditPlaybackIfNeeded("
+        )
 
         #expect(!body.contains("DispatchQueue.main.async"))
         try expect(
-            "onAddSubtitleFromSilenceSegmentReturningID(entrySegment)",
+            "onAddSubtitleFromSilenceSegmentReturningID(",
             before: "beginPencilEditingTarget(",
-            in: body
+            in: gapCreation
         )
         #expect(body.contains("let publishedSession = editorMode.activeEditingSession"))
         #expect(body.contains(#""logical_session_published""#))

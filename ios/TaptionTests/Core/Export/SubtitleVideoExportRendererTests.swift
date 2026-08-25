@@ -2,6 +2,8 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import TaptionSubtitlePolicy
+import TaptionVideoOutputKit
 import Testing
 @testable import Taption
 

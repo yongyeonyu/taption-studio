@@ -82,8 +82,7 @@ struct ContentView: View {
     /// that newest order into clips, subtitles and waveform state without
     /// allowing a 240 Hz pointer stream to queue whole-document remaps.
     private func applyScheduledNLEClipReorderPreview(
-        orderedClipIDs: [String],
-        activeClipID: String
+        _ plan: NLEClipEditSessionEngineAdapter.PreviewPlan
     ) {
         guard clipReorderModeCoordinator.presentation.isActive,
               let snapshot = clipReorderModeCoordinator.documentSnapshot else {
@@ -97,11 +96,7 @@ struct ContentView: View {
             cancelNLEClipReorderModeIfNeeded()
             return
         }
-        guard model.previewNLEClipReorder(
-            from: snapshot,
-            orderedClipIDs: orderedClipIDs,
-            activeClipID: activeClipID
-        ) else {
+        guard model.previewNLEClipEdit(plan, from: snapshot) else {
             cancelNLEClipReorderModeIfNeeded()
             return
         }
@@ -1453,7 +1448,14 @@ struct ContentView: View {
                 )
             },
             onSelectNLEClipReorderThumbnail: { clipID in
-                _ = clipReorderModeCoordinator.select(clipID: clipID)
+                guard clipReorderModeCoordinator.select(clipID: clipID) else { return }
+                if let clip = model.nleTimelineClips.first(where: { $0.id == clipID }) {
+                    model.seek(
+                        toFrame: clip.timelineStartFrame,
+                        exact: true,
+                        clearsSelection: false
+                    )
+                }
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
                 guard clipReorderModeCoordinator.moveForLivePreview(
@@ -1462,13 +1464,8 @@ struct ContentView: View {
                 ) else {
                     return false
                 }
-                clipReorderModeCoordinator.scheduleCurrentDocumentPreview {
-                    orderedClipIDs,
-                    activeClipID in
-                    applyScheduledNLEClipReorderPreview(
-                        orderedClipIDs: orderedClipIDs,
-                        activeClipID: activeClipID
-                    )
+                clipReorderModeCoordinator.scheduleCurrentDocumentPreview { plan in
+                    applyScheduledNLEClipReorderPreview(plan)
                 }
                 return true
             },
@@ -1484,22 +1481,34 @@ struct ContentView: View {
                 }
             },
             onResetNLEClipReorderMode: {
-                guard clipReorderModeCoordinator.reset() else { return }
-                clipReorderModeCoordinator.scheduleCurrentDocumentPreview {
-                    orderedClipIDs,
-                    activeClipID in
-                    applyScheduledNLEClipReorderPreview(
-                        orderedClipIDs: orderedClipIDs,
-                        activeClipID: activeClipID
-                    )
-                }
-                clipReorderModeCoordinator.flushScheduledDocumentPreview()
+                guard let plan = clipReorderModeCoordinator.reset() else { return }
+                applyScheduledNLEClipReorderPreview(plan)
                 if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                     model.settleNLEClipReorderPreview(from: snapshot)
                     clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
                         model.subtitleSourceRevision
                     )
                 }
+            },
+            onDeleteSelectedNLEClipInReorderMode: {
+                guard let plan = clipReorderModeCoordinator.stageDeleteSelected() else {
+                    return
+                }
+                applyScheduledNLEClipReorderPreview(plan)
+                if let selectedClipID = plan.selectedClipID,
+                   let clip = plan.clips.first(where: { $0.id == selectedClipID }) {
+                    model.seek(
+                        toFrame: clip.timelineStartFrame,
+                        exact: true,
+                        clearsSelection: false
+                    )
+                }
+                clipReorderModeCoordinator.recordExpectedTimelineRevision(
+                    model.nleTimelineClipsRevision
+                )
+                clipReorderModeCoordinator.recordExpectedSubtitleSourceRevision(
+                    model.subtitleSourceRevision
+                )
             },
             onCancelNLEClipReorderMode: {
                 cancelNLEClipReorderModeIfNeeded()

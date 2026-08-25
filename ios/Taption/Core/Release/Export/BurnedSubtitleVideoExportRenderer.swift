@@ -4,9 +4,8 @@ import CoreImage
 import CoreMedia
 import CoreVideo
 import Foundation
-import Metal
 import QuartzCore
-import VideoToolbox
+import TaptionVideoOutputKit
 
 nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked Sendable {
     let sourceID: String
@@ -90,14 +89,7 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
     }
 }
 
-nonisolated enum BurnedSubtitleVideoEncoderPerformanceMode: String, Equatable, Sendable {
-    case qualityPreserving = "quality_preserving"
-    case fastHardware = "fast_hardware"
-
-    var prioritizesEncodingSpeedOverQuality: Bool {
-        self == .fastHardware
-    }
-}
+typealias BurnedSubtitleVideoEncoderPerformanceMode = HardwareVideoEncoderPerformanceMode
 
 struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let outputFormat: EditorInterfaceSettings.VideoExportFormat
@@ -237,430 +229,7 @@ private nonisolated final class BurnedSubtitleAudioPumpCompletion: @unchecked Se
 /// cooperative writer wait and the owner's selected final-output speed mode.
 /// Studio remains the owner of codec/profile, HDR, alpha, audio, layered
 /// composition and hardware confirmation.
-nonisolated enum TaptionEncoderHardwarePipelinePolicy {
-    static let sourceRepository = "yongyeonyu/taption-encoder"
-    static let sourceRevision = "1fab2e446ce2d0f6a19774bc8c4568fe9226925a"
-    static let maximumQueuedFrameCount = 6
-    static let writerBackpressureNanoseconds: UInt64 = 100_000
-    static let maximumWriterStallNanoseconds: UInt64 = 60_000_000_000
-    static let finalOutputPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode = .fastHardware
-    static let transparentAlphaPerformanceMode: BurnedSubtitleVideoEncoderPerformanceMode = .qualityPreserving
-
-    static func maximumWriterIdleSpins(
-        waitNanoseconds: UInt64 = writerBackpressureNanoseconds
-    ) -> Int {
-        guard waitNanoseconds > 0 else { return 1 }
-        return max(1, Int(maximumWriterStallNanoseconds / waitNanoseconds))
-    }
-}
-
-/// Owns the callback bridge for one required-hardware VideoToolbox session.
-/// AVAssetWriter receives compressed samples in passthrough mode and owns only
-/// container muxing and audio.
-nonisolated final class BurnedSubtitleVideoEncoderCallbackBox: @unchecked Sendable {
-    var receive: ((OSStatus, CMSampleBuffer?) -> Void)?
-}
-
-/// Shared final-output encoder. Session creation always requires a hardware
-/// encoder and `configureSession` positively reads the effective hardware flag;
-/// callers never receive an encoder that could silently route to software.
-nonisolated final class BurnedSubtitleVideoDirectEncoder: @unchecked Sendable {
-    private struct CallbackResult {
-        let status: OSStatus
-        let sampleBuffer: CMSampleBuffer?
-    }
-
-    private var session: VTCompressionSession!
-    private let semaphore = DispatchSemaphore(value: 0)
-    private let lock = NSLock()
-    private var callbackResults: [CallbackResult] = []
-    private var queuedFrameCount = 0
-    private let callbackBox: BurnedSubtitleVideoEncoderCallbackBox
-    private let codec: CMVideoCodecType
-    private let width: Int
-    private let height: Int
-    private let averageBitRate: Int
-    private let frameRate: Double
-    private let profileLevel: String
-    private let colorSpace: HEVCEncodeParameters.ColorSpace
-    private let sourceImageBufferAttributes: CFDictionary
-    private let performanceMode: BurnedSubtitleVideoEncoderPerformanceMode
-    private let pixelFormat: OSType
-    private let preservesAlpha: Bool
-    private let sourceFrameCount: Int?
-    private let maximumQueuedFrameCount: Int
-
-    private(set) var encoderID: String?
-    private(set) var usingHardware = false
-    private(set) var prioritizeEncodingSpeedOverQualityApplied = false
-    private(set) var formatDescription: CMFormatDescription?
-
-    init(
-        codec: CMVideoCodecType,
-        width: Int,
-        height: Int,
-        averageBitRate: Int,
-        frameRate: Double,
-        profileLevel: String,
-        colorSpace: HEVCEncodeParameters.ColorSpace,
-        sourceImageBufferAttributes: CFDictionary,
-        performanceMode: BurnedSubtitleVideoEncoderPerformanceMode =
-            TaptionEncoderHardwarePipelinePolicy.transparentAlphaPerformanceMode,
-        pixelFormat: OSType = kCVPixelFormatType_32BGRA,
-        preservesAlpha: Bool = false,
-        sourceFrameCount: Int? = nil,
-        maximumQueuedFrameCount: Int = TaptionEncoderHardwarePipelinePolicy.maximumQueuedFrameCount
-    ) throws {
-        self.codec = codec
-        self.width = width
-        self.height = height
-        self.averageBitRate = averageBitRate
-        self.frameRate = frameRate
-        self.profileLevel = profileLevel
-        self.colorSpace = colorSpace
-        self.sourceImageBufferAttributes = sourceImageBufferAttributes
-        self.performanceMode = performanceMode
-        self.pixelFormat = pixelFormat
-        self.preservesAlpha = preservesAlpha
-        self.sourceFrameCount = sourceFrameCount.flatMap { $0 > 0 ? $0 : nil }
-        self.maximumQueuedFrameCount = max(1, maximumQueuedFrameCount)
-        self.callbackBox = BurnedSubtitleVideoEncoderCallbackBox()
-        var createdSession: VTCompressionSession?
-        let status = VTCompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            width: Int32(max(16, width)),
-            height: Int32(max(16, height)),
-            codecType: codec,
-            encoderSpecification: encoderSpecification,
-            imageBufferAttributes: sourceImageBufferAttributes,
-            compressedDataAllocator: nil,
-            outputCallback: Self.outputCallback,
-            refcon: Unmanaged.passUnretained(callbackBox).toOpaque(),
-            compressionSessionOut: &createdSession
-        )
-        guard status == noErr, let createdSession else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) creation failed (\(status))"
-            )
-        }
-        session = createdSession
-        callbackBox.receive = { [weak self] status, sampleBuffer in
-            self?.receive(status: status, sampleBuffer: sampleBuffer)
-        }
-
-        try configureSession()
-    }
-
-    deinit {
-        VTCompressionSessionInvalidate(session)
-    }
-
-    func encode(
-        pixelBuffer: CVPixelBuffer,
-        presentationTime: CMTime,
-        duration: CMTime
-    ) throws -> CMSampleBuffer {
-        try submit(
-            pixelBuffer: pixelBuffer,
-            presentationTime: presentationTime,
-            duration: duration
-        )
-        return try waitForNextEncodedSample()
-    }
-
-    /// Queues a frame without waiting for the compression callback. The burned
-    /// renderer uses this to overlap Core Image work with VideoToolbox while the
-    /// bounded queue prevents unbounded 4K pixel-buffer retention.
-    func submit(
-        pixelBuffer: CVPixelBuffer,
-        presentationTime: CMTime,
-        duration: CMTime
-    ) throws {
-        lock.lock()
-        guard queuedFrameCount < maximumQueuedFrameCount else {
-            lock.unlock()
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) pipeline is full"
-            )
-        }
-        queuedFrameCount += 1
-        lock.unlock()
-
-        let status = VTCompressionSessionEncodeFrame(
-            session,
-            imageBuffer: pixelBuffer,
-            presentationTimeStamp: presentationTime,
-            duration: duration,
-            frameProperties: nil,
-            sourceFrameRefcon: nil,
-            infoFlagsOut: nil
-        )
-        guard status == noErr else {
-            lock.lock()
-            queuedFrameCount = max(0, queuedFrameCount - 1)
-            lock.unlock()
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) rejected frame (\(status))"
-            )
-        }
-    }
-
-    var canAcceptFrame: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return queuedFrameCount < maximumQueuedFrameCount
-    }
-
-    var hasQueuedFrames: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return queuedFrameCount > 0
-    }
-
-    var compressionPixelBufferPool: CVPixelBufferPool? {
-        VTCompressionSessionGetPixelBufferPool(session)
-    }
-
-    func takeNextEncodedSampleIfAvailable() throws -> CMSampleBuffer? {
-        guard semaphore.wait(timeout: .now()) == .success else { return nil }
-        return try consumeNextCallbackResult()
-    }
-
-    private func waitForNextEncodedSample() throws -> CMSampleBuffer {
-        // VideoToolbox delivers callbacks asynchronously. Do not flush the whole
-        // session here: the shared session is completed once at end-of-stream.
-        let callbackDeadline = DispatchTime.now().uptimeNanoseconds + 10_000_000_000
-        while semaphore.wait(timeout: .now() + .milliseconds(50)) == .timedOut {
-            if Task.isCancelled {
-                throw BurnedSubtitleVideoExportRenderError.cancelled
-            }
-            guard DispatchTime.now().uptimeNanoseconds < callbackDeadline else {
-                throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                    "\(encoderModeLabel) produced no compressed sample"
-                )
-            }
-        }
-        guard let sample = try consumeNextCallbackResult() else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) produced an empty sample"
-            )
-        }
-        return sample
-    }
-
-    private func consumeNextCallbackResult() throws -> CMSampleBuffer? {
-        lock.lock()
-        guard !callbackResults.isEmpty else {
-            lock.unlock()
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) callback queue was empty"
-            )
-        }
-        let result = callbackResults.removeFirst()
-        queuedFrameCount = max(0, queuedFrameCount - 1)
-        lock.unlock()
-
-        guard result.status == noErr else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) callback failed (\(result.status))"
-            )
-        }
-        guard let sample = result.sampleBuffer else { return nil }
-        if formatDescription == nil {
-            formatDescription = CMSampleBufferGetFormatDescription(sample)
-        }
-        return sample
-    }
-
-    func completeFrames() throws {
-        let status = VTCompressionSessionCompleteFrames(
-            session,
-            untilPresentationTimeStamp: CMTime.invalid
-        )
-        guard status == noErr else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) completion failed (\(status))"
-            )
-        }
-    }
-
-    func prepareFormatHint(width: Int, height: Int, sourceImageBufferAttributes: CFDictionary) throws {
-        guard formatDescription == nil else { return }
-        var pixelBuffer: CVPixelBuffer?
-        let pixelBufferStatus = CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            max(16, width),
-            max(16, height),
-            pixelFormat,
-            sourceImageBufferAttributes,
-            &pixelBuffer
-        )
-        guard pixelBufferStatus == kCVReturnSuccess, let pixelBuffer else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) format hint buffer creation failed (\(pixelBufferStatus))"
-            )
-        }
-        _ = try encode(
-            pixelBuffer: pixelBuffer,
-            presentationTime: .zero,
-            duration: CMTime(value: 1, timescale: 600)
-        )
-
-        // The priming sample exists only to obtain the compressed format
-        // description. Recreate the same encoder mode so the first
-        // output sample starts a fresh GOP and cannot reference the discarded
-        // priming frame.
-        VTCompressionSessionInvalidate(session)
-        var freshSession: VTCompressionSession?
-        let sessionStatus = VTCompressionSessionCreate(
-            allocator: kCFAllocatorDefault,
-            width: Int32(max(16, self.width)),
-            height: Int32(max(16, self.height)),
-            codecType: self.codec,
-            encoderSpecification: encoderSpecification,
-            imageBufferAttributes: self.sourceImageBufferAttributes,
-            compressedDataAllocator: nil,
-            outputCallback: Self.outputCallback,
-            refcon: Unmanaged.passUnretained(callbackBox).toOpaque(),
-            compressionSessionOut: &freshSession
-        )
-        guard sessionStatus == noErr, let freshSession else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) recreation failed (\(sessionStatus))"
-            )
-        }
-        session = freshSession
-        try configureSession()
-    }
-
-    private func configureSession() throws {
-        prioritizeEncodingSpeedOverQualityApplied = false
-        try setRequiredProperty(kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse, name: "real-time")
-        try setRequiredProperty(kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse, name: "frame-reordering")
-        try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
-        try setRequiredProperty(kVTCompressionPropertyKey_ExpectedFrameRate, value: frameRate as CFNumber, name: "frame-rate")
-        try setRequiredProperty(kVTCompressionPropertyKey_ProfileLevel, value: profileLevel as CFString, name: "profile")
-        // Taption Encoder's performance engine supplies the total frame count and
-        // disables the power-efficiency preference so VideoToolbox can schedule
-        // its fastest hardware path. Neither property changes Studio's quality,
-        // codec, profile or bitrate request; unsupported optional hints are
-        // ignored while the required-hardware confirmation below stays strict.
-        #if !targetEnvironment(simulator)
-            if performanceMode.prioritizesEncodingSpeedOverQuality {
-                try setRequiredProperty(
-                    kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
-                    value: kCFBooleanTrue,
-                    name: "prioritize-encoding-speed-over-quality"
-                )
-                prioritizeEncodingSpeedOverQualityApplied = true
-            }
-            if let sourceFrameCount {
-                _ = setOptionalProperty(
-                    kVTCompressionPropertyKey_SourceFrameCount,
-                    value: sourceFrameCount as CFNumber
-                )
-            }
-            _ = setOptionalProperty(
-                kVTCompressionPropertyKey_MaximizePowerEfficiency,
-                value: kCFBooleanFalse
-            )
-        #endif
-        if preservesAlpha {
-            _ = setOptionalProperty(
-                kVTCompressionPropertyKey_PreserveAlphaChannel,
-                value: kCFBooleanTrue
-            )
-            try setRequiredProperty(
-                kVTCompressionPropertyKey_AlphaChannelMode,
-                value: kVTAlphaChannelMode_PremultipliedAlpha,
-                name: "alpha-mode"
-            )
-        }
-        let colorProperties = HEVCExportSettingsBuilder.colorProperties(colorSpace)
-        if let primaries = colorProperties[AVVideoColorPrimariesKey] as? String {
-            try setRequiredProperty(kVTCompressionPropertyKey_ColorPrimaries, value: primaries as CFString, name: "color-primaries")
-        }
-        if let transfer = colorProperties[AVVideoTransferFunctionKey] as? String {
-            try setRequiredProperty(kVTCompressionPropertyKey_TransferFunction, value: transfer as CFString, name: "transfer-function")
-        }
-        if let matrix = colorProperties[AVVideoYCbCrMatrixKey] as? String {
-            try setRequiredProperty(kVTCompressionPropertyKey_YCbCrMatrix, value: matrix as CFString, name: "YCbCr-matrix")
-        }
-
-        let prepareStatus = VTCompressionSessionPrepareToEncodeFrames(session)
-        guard prepareStatus == noErr else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) preparation failed (\(prepareStatus))"
-            )
-        }
-
-        var hardwareValue: CFTypeRef?
-        _ = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
-            allocator: nil,
-            valueOut: &hardwareValue
-        )
-        usingHardware = (hardwareValue as? NSNumber)?.boolValue == true
-        if !usingHardware {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "required hardware encoder property was not confirmed"
-            )
-        }
-        var encoderIDValue: CFTypeRef?
-        _ = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_EncoderID,
-            allocator: nil,
-            valueOut: &encoderIDValue
-        )
-        encoderID = (encoderIDValue as? String)
-            ?? (encoderIDValue as? NSString).map(String.init)
-    }
-
-    private func setRequiredProperty(_ key: CFString, value: CFTypeRef, name: String) throws {
-        let status = VTSessionSetProperty(session, key: key, value: value)
-        guard status == noErr else {
-            throw BurnedSubtitleVideoExportRenderError.exportFailed(
-                "\(encoderModeLabel) \(name) property failed (\(status))"
-            )
-        }
-    }
-
-    private func setOptionalProperty(_ key: CFString, value: CFTypeRef) -> Bool {
-        VTSessionSetProperty(session, key: key, value: value) == noErr
-    }
-
-    private var encoderSpecification: CFDictionary? {
-        return [
-            kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: kCFBooleanTrue as Any
-        ] as CFDictionary
-    }
-
-    private var encoderModeLabel: String {
-        "required hardware encoder"
-    }
-
-    private func receive(status: OSStatus, sampleBuffer: CMSampleBuffer?) {
-        lock.lock()
-        callbackResults.append(CallbackResult(status: status, sampleBuffer: sampleBuffer))
-        lock.unlock()
-        semaphore.signal()
-    }
-
-    private static let outputCallback: VTCompressionOutputCallback = {
-        outputCallbackRefCon,
-        _,
-        status,
-        _,
-        sampleBuffer in
-        guard let outputCallbackRefCon else { return }
-        let callbackBox = Unmanaged<BurnedSubtitleVideoEncoderCallbackBox>
-            .fromOpaque(outputCallbackRefCon)
-            .takeUnretainedValue()
-        callbackBox.receive?(status, sampleBuffer)
-    }
-}
+typealias TaptionEncoderHardwarePipelinePolicy = HardwareVideoPipelinePolicy
 
 struct BurnedSubtitleVideoCueTiming: Equatable, Sendable {
     let startFrame: Int
@@ -1034,14 +603,14 @@ enum BurnedSubtitleVideoExportRenderer {
         )
         sourcePixelBufferAttributes[kCVPixelBufferMetalCompatibilityKey as String] = true
 
-        let directEncoder: BurnedSubtitleVideoDirectEncoder
+        let directEncoder: HardwareVideoEncoder
         do {
             if runtimeOptions.simulatesHardwareEncoderUnavailable {
                 throw BurnedSubtitleVideoExportRenderError.exportFailed(
                     "beta_device_test_forced_hardware_encoder_unavailable"
                 )
             }
-            let candidate = try BurnedSubtitleVideoDirectEncoder(
+            let candidate = try HardwareVideoEncoder(
                 codec: codec,
                 width: width,
                 height: height,
@@ -1090,7 +659,7 @@ enum BurnedSubtitleVideoExportRenderer {
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
 
-        let metalDevice = MTLCreateSystemDefaultDevice()
+        let compositor = HardwareVideoCompositor()
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: outputFileType)
         guard let formatDescription = directEncoder.formatDescription else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
@@ -1217,15 +786,7 @@ enum BurnedSubtitleVideoExportRenderer {
         writer.startSession(atSourceTime: .zero)
 
         let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
-        let ciContext: CIContext
-        let compositorBackend: String
-        if let metalDevice {
-            ciContext = CIContext(mtlDevice: metalDevice, options: [.cacheIntermediates: false])
-            compositorBackend = "CoreImage/Metal"
-        } else {
-            ciContext = CIContext(options: [.cacheIntermediates: false])
-            compositorBackend = "CoreImage/CPU"
-        }
+        let compositorBackend = compositor.backend
         let stageAccumulator = BurnedSubtitleVideoStageAccumulator()
         guard let pool = directEncoder.compressionPixelBufferPool else {
             reader.cancelReading()
@@ -1323,15 +884,11 @@ enum BurnedSubtitleVideoExportRenderer {
                             .cropped(to: timeline.renderRect)
                         stageAccumulator.add("compositing", startedAt: compositingStartedAt)
                         let pixelBufferConversionStartedAt = ProcessInfo.processInfo.systemUptime
-                        applyColorAttachments(
-                            to: destinationPixelBuffer,
-                            colorSpace: plan.outputColorSpace
-                        )
-                        ciContext.render(
+                        compositor.render(
                             composited,
                             to: destinationPixelBuffer,
                             bounds: timeline.renderRect,
-                            colorSpace: outputCGColorSpace(for: plan.outputColorSpace)
+                            colorSpace: plan.outputColorSpace
                         )
                         stageAccumulator.add("pixel_buffer_conversion", startedAt: pixelBufferConversionStartedAt)
                         let encodeSubmitStartedAt = ProcessInfo.processInfo.systemUptime
@@ -1533,62 +1090,6 @@ enum BurnedSubtitleVideoExportRenderer {
             writer.cancelWriting()
             completion.fail(BurnedSubtitleVideoExportRenderError.cancelled)
         }
-    }
-
-    private nonisolated static func outputCGColorSpace(
-        for colorSpace: HEVCEncodeParameters.ColorSpace
-    ) -> CGColorSpace? {
-        switch colorSpace {
-        case .bt709:
-            return CGColorSpace(name: CGColorSpace.itur_709)
-        case .bt2020PQ, .bt2020HLG:
-            return CGColorSpace(name: CGColorSpace.itur_2020)
-        }
-    }
-
-    private nonisolated static func applyColorAttachments(
-        to pixelBuffer: CVPixelBuffer,
-        colorSpace: HEVCEncodeParameters.ColorSpace
-    ) {
-        let values: (CFString, CFString, CFString)
-        switch colorSpace {
-        case .bt709:
-            values = (
-                kCVImageBufferColorPrimaries_ITU_R_709_2,
-                kCVImageBufferTransferFunction_ITU_R_709_2,
-                kCVImageBufferYCbCrMatrix_ITU_R_709_2
-            )
-        case .bt2020PQ:
-            values = (
-                kCVImageBufferColorPrimaries_ITU_R_2020,
-                kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ,
-                kCVImageBufferYCbCrMatrix_ITU_R_2020
-            )
-        case .bt2020HLG:
-            values = (
-                kCVImageBufferColorPrimaries_ITU_R_2020,
-                kCVImageBufferTransferFunction_ITU_R_2100_HLG,
-                kCVImageBufferYCbCrMatrix_ITU_R_2020
-            )
-        }
-        CVBufferSetAttachment(
-            pixelBuffer,
-            kCVImageBufferColorPrimariesKey,
-            values.0,
-            .shouldPropagate
-        )
-        CVBufferSetAttachment(
-            pixelBuffer,
-            kCVImageBufferTransferFunctionKey,
-            values.1,
-            .shouldPropagate
-        )
-        CVBufferSetAttachment(
-            pixelBuffer,
-            kCVImageBufferYCbCrMatrixKey,
-            values.2,
-            .shouldPropagate
-        )
     }
 
     private nonisolated static func makeCues(

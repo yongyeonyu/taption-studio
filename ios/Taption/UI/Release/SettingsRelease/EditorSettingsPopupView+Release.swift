@@ -2,6 +2,22 @@ import SwiftUI
 import TaptionThemeKit
 import UIKit
 
+nonisolated enum CustomThemeHexFieldContrastPolicy {
+    static func prefersLightAppearance(
+        for customTheme: EditorThemeCustomPalette
+    ) -> Bool {
+        switch customTheme.splitArrangement {
+        case EditorAccentTheme.SplitArrangement.lightUpperDarkLower.rawValue:
+            return true
+        case EditorAccentTheme.SplitArrangement.darkUpperLightLower.rawValue:
+            return false
+        default:
+            return customTheme.appearanceFamily
+                == EditorAccentTheme.AppearanceFamily.light.rawValue
+        }
+    }
+}
+
 extension EditorSettingsPopupView {
     var trackpadDirectionToggle: some View {
         settingToggleRow(
@@ -318,8 +334,14 @@ extension EditorSettingsPopupView {
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
         case .blueprintDark: return AppUIStrings.settingsAccentThemeBlueprintDarkTitle
+        case .electricLimeDark: return AppUIStrings.settingsAccentThemeElectricLimeDarkTitle
+        case .neonPulseDark: return AppUIStrings.settingsAccentThemeNeonPulseDarkTitle
         case .pastelMonoLight: return AppUIStrings.settingsAccentThemePastelMonoLightTitle
+        case .hanjiWarmLight: return AppUIStrings.settingsAccentThemeHanjiWarmLightTitle
+        case .forestCanopyLight: return AppUIStrings.settingsAccentThemeForestCanopyLightTitle
+        case .moonlitSeaSplit: return AppUIStrings.settingsAccentThemeMoonlitSeaSplitTitle
         case .pastelSkySplit: return AppUIStrings.settingsAccentThemePastelSkySplitTitle
+        case .desertSunSplit: return AppUIStrings.settingsAccentThemeDesertSunSplitTitle
         }
     }
 
@@ -473,6 +495,7 @@ extension EditorSettingsPopupView {
                     weight: .medium,
                     design: .monospaced
                 ))
+                .foregroundStyle(customThemeHexFieldForeground)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 8)
@@ -516,6 +539,19 @@ extension EditorSettingsPopupView {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("row.settings.custom_theme.\(colorID)")
+    }
+
+    private var customThemeHexFieldForeground: Color {
+        guard let customThemeDraft else {
+            return editorInterfaceSettings.palette.primaryText
+        }
+        let prefersLightAppearance = CustomThemeHexFieldContrastPolicy
+            .prefersLightAppearance(for: customThemeDraft)
+        return EditorChromePalette(
+            isWhiteModeEnabled: prefersLightAppearance,
+            accentTheme: .custom,
+            customTheme: customThemeDraft
+        ).primaryText
     }
 
     func openCustomThemeEditor() {

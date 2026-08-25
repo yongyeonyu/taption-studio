@@ -307,7 +307,7 @@ nonisolated struct SubtitleOutsideDismissTouchState {
 }
 
 nonisolated struct SubtitleOverwriteSweepEngineIndex: Equatable, Sendable {
-    fileprivate let packaged: PackagedSubtitleOverwriteSweepIndex
+    let packaged: PackagedSubtitleOverwriteSweepIndex
 
     var sourceRevision: UInt64 { packaged.sourceRevision }
 
@@ -328,7 +328,7 @@ nonisolated struct SubtitleOverwriteSweepEngineIndex: Equatable, Sendable {
         )
     }
 
-    fileprivate static func rows(
+    static func rows(
         source: [SubtitleSegment],
         sourceFrameRanges: [UUID: SubtitleBoundaryFrameRange]
     ) -> [PackagedSubtitleOverwriteSweepRow] {
@@ -343,7 +343,7 @@ nonisolated struct SubtitleOverwriteSweepEngineIndex: Equatable, Sendable {
         }
     }
 
-    fileprivate static func packagedRange(
+    static func packagedRange(
         _ range: SubtitleBoundaryFrameRange
     ) -> PackagedSubtitleSegmentFrameRange {
         PackagedSubtitleSegmentFrameRange(

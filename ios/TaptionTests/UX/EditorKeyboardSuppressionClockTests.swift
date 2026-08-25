@@ -71,23 +71,21 @@ struct EditorKeyboardSuppressionClockTests {
             to: "private func transitionSubtitleEditingToNormal("
         )
 
-        // A deliberate pencil press reconciles the keyboard environment before
-        // target preflight, but only a fully preflighted request may release a
-        // terminal user-hide latch. Stale representable callbacks must remain
-        // blocked until every no-op return has been passed.
+        // The package resolves the complete target before the app adapter can
+        // release a terminal user-hide latch. No-op plans return first.
         try expect(
-            "guard entrySegment != nil || createsEmptyProjectTarget else {",
+            "SubtitleEditModeDecisionEngineAdapter.resolve(",
+            before: "switch plan.action",
+            in: body
+        )
+        try expect(
+            "case .noOp(reason: .noEditableTarget):",
             before: "resumeTextEditingAfterExplicitKeyboardHide()",
             in: body
         )
         try expect(
-            "reconcileHardwareKeyboardPresumptionIfExpired(",
-            before: "guard entrySegment != nil || createsEmptyProjectTarget else {",
-            in: body
-        )
-        try expect(
             "resumeTextEditingAfterExplicitKeyboardHide()",
-            before: "if isPlaying {",
+            before: "if plan.shouldPausePlayback, isPlaying {",
             in: body
         )
     }

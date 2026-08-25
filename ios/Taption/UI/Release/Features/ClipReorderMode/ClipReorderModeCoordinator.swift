@@ -32,12 +32,12 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
     let fallbackSourceFrame: Int
     let aspectRatio: CGFloat
     let cacheIdentity: String
-    let firstSubtitleText: String?
+    let subtitleTexts: [String]
 
     init(
         clip: AISSProjectMappedClip,
         resolvedSourceURL: URL? = nil,
-        firstSubtitleText: String? = nil
+        subtitleTexts: [String] = []
     ) {
         let effectiveSourceURL = resolvedSourceURL ?? clip.sourceURL
         id = clip.id
@@ -73,17 +73,16 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
             String(clip.sourceEndFrame),
             String(format: "%.4f", aspectRatio)
         ].joined(separator: "|")
-        self.firstSubtitleText = firstSubtitleText
+        self.subtitleTexts = subtitleTexts
     }
 }
 
-nonisolated enum ClipReorderFirstSubtitlePolicy {
-    static func text(
+nonisolated enum ClipEditSubtitlePreviewPolicy {
+    static func texts(
         for clip: AISSProjectMappedClip,
         subtitles: [SubtitleSegment]
-    ) -> String? {
+    ) -> [String] {
         subtitles
-            .lazy
             .filter { subtitle in
                 !subtitle.isGap
                     && !subtitle.text.trimmingCharacters(
@@ -92,12 +91,12 @@ nonisolated enum ClipReorderFirstSubtitlePolicy {
                     && subtitle.start < clip.timelineEnd
                     && subtitle.end > clip.timelineStart
             }
-            .min { lhs, rhs in
+            .sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 if lhs.index != rhs.index { return lhs.index < rhs.index }
                 return lhs.id.uuidString < rhs.id.uuidString
-            }?
-            .text
+            }
+            .map(\.text)
     }
 }
 
@@ -109,6 +108,7 @@ struct ClipReorderModePresentation: Equatable {
         activeClipID: nil,
         draggedClipID: nil,
         hasChanges: false,
+        canDeleteSelection: false,
         revision: 0
     )
 
@@ -118,6 +118,7 @@ struct ClipReorderModePresentation: Equatable {
     let activeClipID: String?
     let draggedClipID: String?
     let hasChanges: Bool
+    let canDeleteSelection: Bool
     let revision: Int
 }
 
@@ -187,7 +188,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
     private(set) var expectedTimelineRevision: Int?
     private(set) var expectedSubtitleSourceRevision: Int?
-    private var policySnapshot: NLEClipReorderModeEngineAdapter.Snapshot?
+    private var policySnapshot: NLEClipEditSessionEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
     private let documentPreviewScheduler: ClipReorderDocumentPreviewScheduler
 
@@ -217,8 +218,12 @@ final class ClipReorderModeCoordinator: ObservableObject {
               }) else {
             return false
         }
-        guard let snapshot = NLEClipReorderModeEngineAdapter.begin(
-            clipIDs: orderedClips.map(\.id)
+        guard let snapshot = NLEClipEditSessionEngineAdapter.begin(
+            clips: documentSnapshot.timeline.nleTimelineClips,
+            subtitles: documentSnapshot.subtitles,
+            transitions: documentSnapshot.timeline.nleClipTransitions,
+            selectedClipID: preferredClipID,
+            timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS
         ), snapshot.canReorder else {
             return false
         }
@@ -226,7 +231,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
             ClipReorderThumbnailDescriptor(
                 clip: clip,
                 resolvedSourceURL: resolvedSourceURLByClipID[clip.id],
-                firstSubtitleText: ClipReorderFirstSubtitlePolicy.text(
+                subtitleTexts: ClipEditSubtitlePreviewPolicy.texts(
                     for: clip,
                     subtitles: documentSnapshot.subtitles
                 )
@@ -236,9 +241,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         self.documentSnapshot = documentSnapshot
         expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
         policySnapshot = snapshot
-        let activeClipID = preferredClipID.flatMap { id in
-            snapshot.orderedClipIDs.contains(id) ? id : nil
-        } ?? snapshot.orderedClipIDs.first
+        let activeClipID = snapshot.selectedClipID
         publish(snapshot: snapshot, activeClipID: activeClipID, draggedClipID: nil)
         return true
     }
@@ -259,12 +262,14 @@ final class ClipReorderModeCoordinator: ObservableObject {
 
     @discardableResult
     func select(clipID: String) -> Bool {
-        guard let snapshot = policySnapshot,
-              snapshot.orderedClipIDs.contains(clipID) else {
+        guard let current = policySnapshot,
+              current.orderedClipIDs.contains(clipID) else {
             return false
         }
-        guard presentation.activeClipID != clipID else {
-            return true
+        guard current.selectedClipID != clipID else { return true }
+        guard policySnapshot?.select(clipID: clipID) == true,
+              let snapshot = policySnapshot else {
+            return false
         }
         publish(snapshot: snapshot, activeClipID: clipID, draggedClipID: nil)
         return true
@@ -315,12 +320,12 @@ final class ClipReorderModeCoordinator: ObservableObject {
                 ClipReorderThumbnailDescriptor(
                     clip: clip,
                     resolvedSourceURL: resolvedSourceURLByClipID[clipID],
-                    firstSubtitleText: documentSnapshot.flatMap { documentSnapshot in
-                        ClipReorderFirstSubtitlePolicy.text(
+                    subtitleTexts: documentSnapshot.map { documentSnapshot in
+                        ClipEditSubtitlePreviewPolicy.texts(
                             for: clip,
                             subtitles: documentSnapshot.subtitles
                         )
-                    }
+                    } ?? []
                 )
             }
         }
@@ -347,15 +352,31 @@ final class ClipReorderModeCoordinator: ObservableObject {
     }
 
     @discardableResult
-    func reset() -> Bool {
-        guard policySnapshot?.reset() == true,
-              let snapshot = policySnapshot else { return false }
+    func reset() -> NLEClipEditSessionEngineAdapter.PreviewPlan? {
+        guard let plan = policySnapshot?.reset(),
+              let snapshot = policySnapshot else { return nil }
         publish(
             snapshot: snapshot,
-            activeClipID: presentation.activeClipID,
+            activeClipID: snapshot.selectedClipID,
             draggedClipID: nil
         )
-        return true
+        return plan
+    }
+
+    func stageDeleteSelected() -> NLEClipEditSessionEngineAdapter.PreviewPlan? {
+        guard let plan = policySnapshot?.stageDeleteSelected(),
+              let snapshot = policySnapshot else { return nil }
+        thumbnailsByID = thumbnailsByID.filter { snapshot.orderedClipIDs.contains($0.key) }
+        publish(
+            snapshot: snapshot,
+            activeClipID: snapshot.selectedClipID,
+            draggedClipID: nil
+        )
+        return plan
+    }
+
+    func currentPreviewPlan() -> NLEClipEditSessionEngineAdapter.PreviewPlan? {
+        policySnapshot?.previewPlan()
     }
 
     func scheduleDocumentPreview(_ apply: @escaping () -> Void) {
@@ -364,17 +385,17 @@ final class ClipReorderModeCoordinator: ObservableObject {
     }
 
     func scheduleCurrentDocumentPreview(
-        _ apply: @escaping (_ orderedClipIDs: [String], _ activeClipID: String) -> Void
+        _ apply: @escaping (NLEClipEditSessionEngineAdapter.PreviewPlan) -> Void
     ) {
         guard presentation.isActive else { return }
         documentPreviewScheduler.schedule { [weak self] in
             guard let self,
                   let snapshot = self.policySnapshot,
                   self.presentation.isActive,
-                  let activeClipID = self.presentation.activeClipID else {
+                  let plan = snapshot.previewPlan() else {
                 return
             }
-            apply(snapshot.orderedClipIDs, activeClipID)
+            apply(plan)
         }
     }
 
@@ -398,7 +419,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
     }
 
     private func publish(
-        snapshot: NLEClipReorderModeEngineAdapter.Snapshot,
+        snapshot: NLEClipEditSessionEngineAdapter.Snapshot,
         activeClipID: String?,
         draggedClipID: String?
     ) {
@@ -409,16 +430,15 @@ final class ClipReorderModeCoordinator: ObservableObject {
             activeClipID: activeClipID,
             draggedClipID: draggedClipID,
             hasChanges: snapshot.hasChanges,
+            canDeleteSelection: snapshot.canDeleteSelection && draggedClipID == nil,
             revision: snapshot.revision
         )
     }
 
     private func applyMove(clipID: String, to targetIndex: Int) -> Bool {
-        guard let expectedRevision = policySnapshot?.revision,
-              policySnapshot?.move(
+        guard policySnapshot?.move(
                 clipID: clipID,
-                to: targetIndex,
-                expectedRevision: expectedRevision
+                to: targetIndex
               ) == true,
               let updated = policySnapshot else {
             return false

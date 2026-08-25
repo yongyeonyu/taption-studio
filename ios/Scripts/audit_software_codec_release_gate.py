@@ -120,6 +120,12 @@ REQUIRED_HELP_TOKENS = [
     "CC BY 4.0",
 ]
 
+HELP_TOKEN_ALIASES = {
+    "BSD 2-Clause": ("BSD 2-Clause", "BSD-2-Clause"),
+    "BSD 3-Clause": ("BSD 3-Clause", "BSD-3-Clause"),
+    "Apache License 2.0": ("Apache License 2.0", "Apache-2.0"),
+}
+
 RELEASE_EVIDENCE_FIELDS = {
     "license_notice_approved": ("license_notice", "approved"),
     "binary_size_review_approved": ("binary_size_review", "approved"),
@@ -282,6 +288,29 @@ def human_size(byte_count: int | None) -> str | None:
     return f"{byte_count}B"
 
 
+def dependency_version_labels(repo_root: Path) -> list[str]:
+    path = repo_root / "ios/Taption/Resources/DependencyVersions.json"
+    try:
+        payload = json.loads(read_text(path))
+    except json.JSONDecodeError:
+        return []
+    entries = payload.get("entries") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        return []
+    display_aliases = {
+        "swift-package-argmax-oss-swift": "Argmax OSS",
+    }
+    labels: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        name = display_aliases.get(entry.get("id"), entry.get("name"))
+        version = entry.get("version")
+        if isinstance(name, str) and isinstance(version, str):
+            labels.append(f"{name} {version}")
+    return labels
+
+
 def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | None) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     project_text = read_text(repo_root / "ios/taption.xcodeproj/project.pbxproj")
@@ -341,11 +370,36 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         if artifact_root is not None
         else None
     )
+    help_notice_catalog_path = (
+        repo_root / "ios/Taption/Core/Common/Help/HelpNoticeCatalog.swift"
+    )
+    help_notice_catalog_text = read_text(help_notice_catalog_path)
+    missing_catalog_notice_files = (
+        [
+            Path(relative_path).name
+            for relative_path in NOTICE_FILES
+            if Path(relative_path).name != notice_index_path.name
+            and Path(relative_path).name not in help_notice_catalog_text
+        ]
+        if help_notice_catalog_path.is_file()
+        else []
+    )
     help_text = "\n".join(
         read_text(repo_root / relative_path)
         for relative_path in [
             "ios/Taption/Core/Common/Help/HelpContent.swift",
             "ios/Taption/Core/Common/Help/HelpLanguage.swift",
+            "ios/Taption/Core/Common/Help/HelpNoticeCatalog.swift",
+            "ios/Taption/UI/Release/Components/Help/HelpLegalDocumentViews.swift",
+            "Language/screens/help.json",
+        ]
+    )
+    help_text = "\n".join(
+        [
+            help_text,
+            notice_index_text,
+            *dependency_version_labels(repo_root),
+            *(Path(relative_path).name.replace("-", " ") for relative_path in NOTICE_FILES),
         ]
     )
     forbidden_graph_tokens = [
@@ -355,7 +409,14 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         needle: find_swift_files_with(repo_root, needle)
         for needle in ["import SwiftVLC", "import CLibVLC", "libvlc_", "import FFmpeg"]
     }
-    missing_help_tokens = [token for token in REQUIRED_HELP_TOKENS if token not in help_text]
+    missing_help_tokens = [
+        token
+        for token in REQUIRED_HELP_TOKENS
+        if not any(
+            candidate in help_text
+            for candidate in HELP_TOKEN_ALIASES.get(token, (token,))
+        )
+    ]
     source_integrity = all(item["matches"] for item in source_archives.values())
     binary_integrity = all(item["matches"] for item in framework_binaries.values())
     framework_metadata_present = all(
@@ -396,6 +457,7 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "forbidden_graph_tokens": forbidden_graph_tokens,
         "forbidden_source_refs": forbidden_source_refs,
         "missing_help_tokens": missing_help_tokens,
+        "missing_catalog_notice_files": missing_catalog_notice_files,
         "artifact_root": str(artifact_root) if artifact_root else None,
         "artifact_size_bytes": observed_artifact_size,
         "artifact_size_human": human_size(observed_artifact_size),
@@ -420,7 +482,9 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "package_graph_present": package_graph_present,
         "codec_imports_present": imports_present,
         "no_vlc_or_ffmpeg_runtime": no_forbidden_runtime,
-        "app_help_notice_present": not missing_help_tokens,
+        "app_help_notice_present": (
+            not missing_help_tokens and not missing_catalog_notice_files
+        ),
         "release_ready_intent_true": schema_error is None
         and evidence.get("release_ready_intent") is True,
     }
@@ -431,7 +495,10 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
             "expected": EXPECTED_RUNTIME_ID,
             "actual": evidence.get("codec_runtime"),
         },
-        "app_help_notice_present": {"missing_tokens": missing_help_tokens},
+        "app_help_notice_present": {
+            "missing_tokens": missing_help_tokens,
+            "missing_catalog_notice_files": missing_catalog_notice_files,
+        },
         "notice_manifest_covers_source_directory": {
             "untracked_notice_files": untracked_notice_files,
             "declared_notice_files": NOTICE_FILES,

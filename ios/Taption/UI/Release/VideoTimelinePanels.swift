@@ -779,7 +779,8 @@ struct SubtitleSegmentsPanelView: View {
                     onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
                     onReset: callbacks.onResetNLEClipReorderMode,
                     onCancel: callbacks.onCancelNLEClipReorderMode,
-                    onConfirm: callbacks.onConfirmNLEClipReorderMode
+                    onConfirm: callbacks.onConfirmNLEClipReorderMode,
+                    onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode
                 )
                 .padding(
                     showsControlColumnOnLeft ? .leading : .trailing,

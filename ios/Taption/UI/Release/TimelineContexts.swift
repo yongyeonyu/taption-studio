@@ -500,6 +500,7 @@ struct TimelineInteractionCallbacks {
     }
     var onEndNLEClipReorderThumbnailDrag: () -> Void = {}
     var onResetNLEClipReorderMode: () -> Void = {}
+    var onDeleteSelectedNLEClipInReorderMode: () -> Void = {}
     var onCancelNLEClipReorderMode: () -> Void = {}
     var onConfirmNLEClipReorderMode: () -> Void = {}
 

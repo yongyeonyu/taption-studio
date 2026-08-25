@@ -234,6 +234,7 @@ struct PadBottomMenuBarView: View {
     /// replaced is gone.
     let onSTTRecognitionMenu: () -> Void
     var isVideoAnalysisRunning = false
+    var isClipAnalysisRunStageActive = false
     var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
@@ -730,6 +731,8 @@ struct PadBottomMenuBarView: View {
                 selectedMenuID: selectedMenuID,
                 showsInlineProgress: BottomMenuProgressPresentation
                     .showsInlineSTTProgress(isPhone: false),
+                isClipAnalysisRunning: isClipAnalysisRunStageActive
+                    || isVideoAnalysisRunning,
                 clipAnalysisProgress: clipAnalysisProgress,
                 onPresentMenu: onSTTRecognitionMenu
             )

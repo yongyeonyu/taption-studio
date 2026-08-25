@@ -388,7 +388,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: nil,
-                    description: "Effective date and controller\nEffective date: pending legal owner confirmation. Controller / seller: Yongyeon Yu. Privacy contact: builday365@gmail.com. Legal address and applicable jurisdiction: pending owner confirmation. This policy covers Taption Studio only; external encoder EH9K4M2Q7V is a separate product."
+                    description: "Effective date and controller\nEffective date: the date this version is first released publicly on the App Store. Controller / seller: Yongyeon Yu. Privacy contact: builday365@gmail.com. Taption Studio is offered worldwide through the App Store. No separate public-facing business address is provided; privacy and rights requests are accepted by email. This policy covers Taption Studio only."
                 ),
                 (
                     imageName: nil,

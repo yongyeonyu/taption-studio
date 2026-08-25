@@ -37,14 +37,7 @@ struct ContinuedAnalysisTaskCoordinatorTests {
     }
 
     @Test func foregroundAnalysisDoesNotQueueADetachedSystemTask() throws {
-        let sourceURL = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent(
-                "Taption/Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift"
-            )
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let source = try coordinatorSource()
         let requestStart = try #require(
             source.range(of: "let request = BGContinuedProcessingTaskRequest(")?.lowerBound
         )
@@ -55,6 +48,24 @@ struct ContinuedAnalysisTaskCoordinatorTests {
 
         #expect(requestConfiguration.contains("request.strategy = .fail"))
         #expect(!requestConfiguration.contains("request.strategy = .queue"))
+    }
+
+    @Test func finalOwnerCompletesWithoutPublishingAnEmptyRunningState() throws {
+        let source = try coordinatorSource()
+        let finishStart = try #require(
+            source.range(of: "    func finish(")?.lowerBound
+        )
+        let attachStart = try #require(
+            source[finishStart...].range(of: "    #if os(iOS)")?.lowerBound
+        )
+        let finishSource = source[finishStart..<attachStart]
+
+        #expect(
+            finishSource.contains(
+                "if pendingComponents.isEmpty {\n            completeSession(success: componentFailures.isEmpty)\n        } else {\n            publishProgress()"
+            )
+        )
+        #expect(!finishSource.contains("publishProgress()\n        guard pendingComponents.isEmpty"))
     }
 
     @Test @MainActor func ownerLeasePreventsStaleOrCrossOperationCompletion() {
@@ -91,5 +102,16 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         coordinator.update(.vad, progress: 1, lease: currentLease)
         coordinator.finish(.vad, success: true, lease: currentLease)
         #expect(!coordinator.isActive)
+    }
+
+    private func coordinatorSource() throws -> String {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift"
+            )
+        return try String(contentsOf: sourceURL, encoding: .utf8)
     }
 }

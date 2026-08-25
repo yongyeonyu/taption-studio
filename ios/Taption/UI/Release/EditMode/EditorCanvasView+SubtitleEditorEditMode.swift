@@ -349,23 +349,30 @@ extension EditorCanvasView {
         // every gate this command can hit, so the notification-only hardware-
         // keyboard presumption is examined here rather than inside one branch.
         reconcileHardwareKeyboardPresumptionIfExpired(source: source)
-        // The canonical editor session owns the pencil meaning. A detached or
-        // stale text-input registration is responder cleanup state, not edit
-        // mode; letting it override this scene consumes the first pencil tap as
-        // an exit even though there is no session to exit.
         let resolvedInputScene = editorInputScene
-        if trigger == .f2, resolvedInputScene.isEditing {
-            logEditorInteractionTrace(
-                action: "edit_mode_toggle",
-                phase: "f2_ignored_editing_preserved",
-                source: source,
-                fields: ["terminal_exit": .bool(false)],
-                flush: true
-            )
-            return
-        }
-        let pencilAction = resolvedInputScene.pencilAction
-        let pencilActionName = pencilAction == .enterEditing ? "enter_editing" : "exit_editing"
+        let subtitles = timelineSubtitles.isEmpty
+            ? editorSubtitles
+            : timelineSubtitles
+        let fps = videoState.normalizedFPS
+        let frame = videoState.currentFrame
+        let activeEditingSegmentID = editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? editorMode.activeEditingSession?.targetSegmentID
+        let plan = SubtitleEditModeDecisionEngineAdapter.resolve(
+            trigger: trigger,
+            inputScene: resolvedInputScene,
+            activeEditingSegmentID: activeEditingSegmentID,
+            currentFrame: frame,
+            totalFrames: timelineTotalFrames,
+            selectedSegmentID: selectedSubtitleID,
+            segments: subtitles,
+            fps: fps,
+            requestedSurface: entrySurface,
+            isPlaying: isPlaying
+        )
+        let pencilActionName = resolvedInputScene.isEditing
+            ? "exit_editing"
+            : "enter_editing"
         logPencilEditEntry(
             phase: "scene_resolved",
             source: source,
@@ -375,29 +382,62 @@ extension EditorCanvasView {
                 "pencil_action": .string(pencilActionName),
                 "allows_editing_at_current_zoom": .bool(
                     allowsSubtitleTimelineEditingAtCurrentZoom
-                )
+                ),
+                "package_preserves_zoom": .bool(plan.preservesZoom)
             ]
         )
-        switch pencilAction {
-        case .exitEditing:
-            guard trigger == .pencil else { return }
+
+        switch plan.action {
+        case .noOp(reason: .f2PreservesActiveSession):
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "f2_ignored_editing_preserved",
+                source: source,
+                fields: ["terminal_exit": .bool(false)],
+                flush: true
+            )
+            return
+
+        case .noOp(reason: .noEditableTarget):
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "target_resolved",
+                source: source,
+                fields: [
+                    "edit_entry_correlation_id": .string(correlationID.uuidString),
+                    "input_scene": .string(resolvedInputScene.rawValue),
+                    "playhead_frame": .int(frame),
+                    "target_is_gap": .bool(false),
+                    "target_segment_id": .string(""),
+                    "target_source": .string("none"),
+                    "timeline_subtitle_count": .int(timelineSubtitles.count),
+                    "editor_subtitle_count": .int(editorSubtitles.count)
+                ],
+                flush: true
+            )
+            logPencilEditEntry(
+                phase: "entry_result",
+                source: source,
+                correlationID: correlationID,
+                fields: [
+                    "entry_result": .string("no_target"),
+                    "logical_session_published": .bool(false),
+                    "playhead_frame": .int(frame),
+                    "state_mutated": .bool(false)
+                ]
+            )
+            return
+
+        case let .exitTerminally(targetSegmentID):
             PencilEditEntryDiagnostics.clearBoundEditingTarget()
-            // Owner (07-18): pencil re-tap is a terminal editing exit, exactly
-            // like the software keyboard hide button. It commits the draft,
-            // latches refocus suppression, releases every responder, and
-            // transitions the whole UI to normal mode in one operation.
-            let targetID =
-                editingTimelineSubtitleID
-                ?? editingSubtitleEditorID
-                ?? selectedSubtitleID
             logEditorInteractionTrace(
                 action: "edit_mode_toggle",
                 phase: "exit_requested_terminal_keyboard_hide",
                 source: source,
                 fields: [
                     "edit_entry_correlation_id": .string(correlationID.uuidString),
-                    "target_segment_id": .string(targetID?.uuidString ?? ""),
-                    "exit_matches_keyboard_hide_button": .bool(true)
+                    "target_segment_id": .string(targetSegmentID?.uuidString ?? ""),
+                    "exit_matches_keyboard_hide_button": .bool(plan.commitsAndExits)
                 ],
                 flush: true
             )
@@ -418,41 +458,10 @@ extension EditorCanvasView {
                     )
                 ]
             )
-        case .enterEditing:
-            // Resolve an immutable target before changing zoom, playback or
-            // keyboard state. A failed pencil press is a strict no-op: it must
-            // never remount 1,000+ rows and let stale local drafts reach the
-            // model merely because no editable target was available.
-            let subtitles = timelineSubtitles.isEmpty
-                ? editorSubtitles
-                : timelineSubtitles
-            let fps = videoState.normalizedFPS
-            let frame = videoState.currentFrame
-            let playheadSegment = subtitles.first { segment in
-                let range = FrameClockSync.segmentFrameRange(
-                    for: segment,
-                    fps: fps
-                )
-                return range.lowerBound <= frame && frame < range.upperBound
-            }
-            let selectedSegment = subtitles.first {
-                $0.id == selectedSubtitleID && !$0.isGap
-            }
-            let entrySegment = playheadSegment ?? selectedSegment
-            let createsEmptyProjectTarget = subtitles.allSatisfy(\.isGap)
-                && timelineTotalFrames > 0
-            let targetSource: String
-            if let playheadSegment {
-                targetSource = playheadSegment.isGap
-                    ? "playhead_gap"
-                    : "playhead_subtitle"
-            } else if selectedSegment != nil {
-                targetSource = "selected_subtitle_fallback"
-            } else if createsEmptyProjectTarget {
-                targetSource = "empty_project_playhead"
-            } else {
-                targetSource = "none"
-            }
+
+        case let .enterExisting(segmentID, targetSourceValue):
+            let targetSource = SubtitleEditModeDecisionEngineAdapter
+                .targetSourceLabel(targetSourceValue)
             logEditorInteractionTrace(
                 action: "edit_mode_toggle",
                 phase: "target_resolved",
@@ -461,146 +470,226 @@ extension EditorCanvasView {
                     "edit_entry_correlation_id": .string(correlationID.uuidString),
                     "input_scene": .string(resolvedInputScene.rawValue),
                     "playhead_frame": .int(frame),
-                    "target_is_gap": .bool(entrySegment?.isGap ?? false),
-                    "target_segment_id": .string(entrySegment?.id.uuidString ?? ""),
+                    "target_is_gap": .bool(false),
+                    "target_segment_id": .string(segmentID.uuidString),
                     "target_source": .string(targetSource),
                     "timeline_subtitle_count": .int(timelineSubtitles.count),
                     "editor_subtitle_count": .int(editorSubtitles.count)
                 ],
                 flush: true
             )
-            guard entrySegment != nil || createsEmptyProjectTarget else {
-                logPencilEditEntry(
-                    phase: "entry_result",
+            performPackagedSubtitleEditEntry(
+                plan: plan,
+                segmentID: segmentID,
+                targetSource: targetSource,
+                source: source,
+                trigger: trigger,
+                entrySurface: entrySurface,
+                correlationID: correlationID
+            )
+
+        case let .createFromGap(gapID, _):
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "target_resolved",
+                source: source,
+                fields: [
+                    "edit_entry_correlation_id": .string(correlationID.uuidString),
+                    "input_scene": .string(resolvedInputScene.rawValue),
+                    "playhead_frame": .int(frame),
+                    "target_is_gap": .bool(true),
+                    "target_segment_id": .string(gapID.uuidString),
+                    "target_source": .string("playhead_gap"),
+                    "timeline_subtitle_count": .int(timelineSubtitles.count),
+                    "editor_subtitle_count": .int(editorSubtitles.count)
+                ],
+                flush: true
+            )
+            guard let gap = subtitles.first(where: { $0.id == gapID }) else {
+                logPackagedSubtitleEditCreationFailure(
                     source: source,
                     correlationID: correlationID,
-                    fields: [
-                        "entry_result": .string("no_target"),
-                        "logical_session_published": .bool(false),
-                        "playhead_frame": .int(frame),
-                        "state_mutated": .bool(false)
-                    ]
+                    sourceSegmentID: gapID,
+                    targetSource: "playhead_gap"
                 )
                 return
             }
+            performPackagedSubtitleEditCreation(
+                plan: plan,
+                silenceSegment: gap,
+                targetSource: "playhead_gap_created",
+                source: source,
+                trigger: trigger,
+                entrySurface: entrySurface,
+                correlationID: correlationID
+            )
 
-            let wasPlayingBeforeEntry = isPlaying
-            // Pencil and F2 entry keep the exact presentation zoom.
-            // The previous detail-window preparation changed scale before the
-            // normal host was dismantled, so both outgoing and incoming
-            // retained surfaces materialized at different content widths.
-            // Only a fully preflighted request may release terminal keyboard
-            // suppression. Stale representable callbacks remain blocked in
-            // beginSubtitleTextEditingCommon.
+        case let .createFirstSubtitle(range):
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "target_resolved",
+                source: source,
+                fields: [
+                    "edit_entry_correlation_id": .string(correlationID.uuidString),
+                    "input_scene": .string(resolvedInputScene.rawValue),
+                    "playhead_frame": .int(frame),
+                    "target_is_gap": .bool(true),
+                    "target_segment_id": .string(""),
+                    "target_source": .string("empty_project_playhead"),
+                    "timeline_subtitle_count": .int(timelineSubtitles.count),
+                    "editor_subtitle_count": .int(editorSubtitles.count)
+                ],
+                flush: true
+            )
+            let syntheticGap = SubtitleTimelineRows.silenceSegment(
+                startFrame: range.startFrame,
+                endFrame: range.endFrame,
+                fps: fps,
+                index: timelineSubtitles.first?.index ?? 0
+            )
+            performPackagedSubtitleEditCreation(
+                plan: plan,
+                silenceSegment: syntheticGap,
+                targetSource: "empty_project_playhead",
+                source: source,
+                trigger: trigger,
+                entrySurface: entrySurface,
+                correlationID: correlationID
+            )
+        }
+    }
+
+    private func performPackagedSubtitleEditEntry(
+        plan: SubtitleEditModeDecisionEngineAdapter.Plan,
+        segmentID: UUID,
+        targetSource: String,
+        source: String,
+        trigger: SubtitleEditingEntryTrigger,
+        entrySurface: EditorEditingSurface,
+        correlationID: UUID
+    ) {
+        let wasPlayingBeforeEntry = isPlaying
+        if plan.shouldResumeExplicitKeyboardHide {
             textInputNavigationController
                 .resumeTextEditingAfterExplicitKeyboardHide()
-            if isPlaying {
-                // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
-                onTogglePlayback()
-            }
-            let recentersSynchronizedSurfaces =
-                EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
-                    source: source
-                )
-            let restorePlaybackIfEntryFailed: (Bool) -> Void = {
-                entered in
-                guard !entered else { return }
-                let playbackChanged = wasPlayingBeforeEntry != isPlaying
-                if playbackChanged {
-                    onTogglePlayback()
-                }
-                logPencilEditEntry(
-                    phase: "entry_rollback",
-                    source: source,
-                    correlationID: correlationID,
-                    fields: [
-                        "playback_rolled_back": .bool(playbackChanged),
-                        "logical_session_published": .bool(false)
-                    ]
-                )
-            }
-            if let entrySegment, entrySegment.isGap {
-                // Gap conversion publishes the model row first. Logical edit
-                // mode is then published in this same input callback; only the
-                // new row's responder acquisition is allowed to wait for mount.
-                guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(entrySegment) else {
-                    restorePlaybackIfEntryFailed(false)
-                    logPencilEditEntry(
-                        phase: "entry_result",
-                        source: source,
-                        correlationID: correlationID,
-                        fields: [
-                            "entry_result": .string("target_creation_failed"),
-                            "source_segment_id": .string(entrySegment.id.uuidString),
-                            "logical_session_published": .bool(false)
-                        ]
-                    )
-                    return
-                }
-                let entered = beginPencilEditingTarget(
-                    createdID,
-                    source: source,
-                    entrySurface: entrySurface,
-                    admission: .entry(trigger),
-                    correlationID: correlationID,
-                    recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
-                    targetSource: "playhead_gap_created"
-                )
-                restorePlaybackIfEntryFailed(entered)
-            } else if let entrySegment {
-                let entered = beginPencilEditingTarget(
-                    entrySegment.id,
-                    source: source,
-                    entrySurface: entrySurface,
-                    admission: .entry(trigger),
-                    correlationID: correlationID,
-                    recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
-                    targetSource: targetSource
-                )
-                restorePlaybackIfEntryFailed(entered)
-            } else if createsEmptyProjectTarget {
-                let startFrame = min(
-                    max(0, frame),
-                    max(0, timelineTotalFrames - 1)
-                )
-                let endFrame = min(
-                    timelineTotalFrames,
-                    startFrame + max(1, Int(videoState.normalizedFPS.rounded()))
-                )
-                let syntheticGap = SubtitleTimelineRows.silenceSegment(
-                    startFrame: startFrame,
-                    endFrame: max(startFrame + 1, endFrame),
-                    fps: fps,
-                    index: timelineSubtitles.first?.index ?? 0
-                )
-                guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(
-                    syntheticGap
-                ) else {
-                    restorePlaybackIfEntryFailed(false)
-                    logPencilEditEntry(
-                        phase: "entry_result",
-                        source: source,
-                        correlationID: correlationID,
-                        fields: [
-                            "entry_result": .string("target_creation_failed"),
-                            "target_source": .string("empty_project_playhead"),
-                            "logical_session_published": .bool(false)
-                        ]
-                    )
-                    return
-                }
-                let entered = beginPencilEditingTarget(
-                    createdID,
-                    source: source,
-                    entrySurface: entrySurface,
-                    admission: .entry(trigger),
-                    correlationID: correlationID,
-                    recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
-                    targetSource: "empty_project_playhead"
-                )
-                restorePlaybackIfEntryFailed(entered)
-            }
         }
+        if plan.shouldPausePlayback, isPlaying {
+            onTogglePlayback()
+        }
+        let entered = beginPencilEditingTarget(
+            segmentID,
+            source: source,
+            entrySurface: entrySurface,
+            admission: .entry(trigger),
+            correlationID: correlationID,
+            recentersSynchronizedSurfaces:
+                plan.recentersSynchronizedSurfaces,
+            targetSource: targetSource
+        )
+        restorePackagedSubtitleEditPlaybackIfNeeded(
+            entered: entered,
+            wasPlayingBeforeEntry: wasPlayingBeforeEntry,
+            shouldRestore: plan.shouldRestorePlaybackIfEntryFails,
+            source: source,
+            correlationID: correlationID
+        )
+    }
+
+    private func performPackagedSubtitleEditCreation(
+        plan: SubtitleEditModeDecisionEngineAdapter.Plan,
+        silenceSegment: SubtitleSegment,
+        targetSource: String,
+        source: String,
+        trigger: SubtitleEditingEntryTrigger,
+        entrySurface: EditorEditingSurface,
+        correlationID: UUID
+    ) {
+        let wasPlayingBeforeEntry = isPlaying
+        if plan.shouldResumeExplicitKeyboardHide {
+            textInputNavigationController
+                .resumeTextEditingAfterExplicitKeyboardHide()
+        }
+        if plan.shouldPausePlayback, isPlaying {
+            onTogglePlayback()
+        }
+        guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(
+            silenceSegment
+        ) else {
+            restorePackagedSubtitleEditPlaybackIfNeeded(
+                entered: false,
+                wasPlayingBeforeEntry: wasPlayingBeforeEntry,
+                shouldRestore: plan.shouldRestorePlaybackIfEntryFails,
+                source: source,
+                correlationID: correlationID
+            )
+            logPackagedSubtitleEditCreationFailure(
+                source: source,
+                correlationID: correlationID,
+                sourceSegmentID: silenceSegment.id,
+                targetSource: targetSource
+            )
+            return
+        }
+        let entered = beginPencilEditingTarget(
+            createdID,
+            source: source,
+            entrySurface: entrySurface,
+            admission: .entry(trigger),
+            correlationID: correlationID,
+            recentersSynchronizedSurfaces:
+                plan.recentersSynchronizedSurfaces,
+            targetSource: targetSource
+        )
+        restorePackagedSubtitleEditPlaybackIfNeeded(
+            entered: entered,
+            wasPlayingBeforeEntry: wasPlayingBeforeEntry,
+            shouldRestore: plan.shouldRestorePlaybackIfEntryFails,
+            source: source,
+            correlationID: correlationID
+        )
+    }
+
+    private func restorePackagedSubtitleEditPlaybackIfNeeded(
+        entered: Bool,
+        wasPlayingBeforeEntry: Bool,
+        shouldRestore: Bool,
+        source: String,
+        correlationID: UUID
+    ) {
+        guard !entered else { return }
+        let playbackChanged = shouldRestore
+            && wasPlayingBeforeEntry != isPlaying
+        if playbackChanged {
+            onTogglePlayback()
+        }
+        logPencilEditEntry(
+            phase: "entry_rollback",
+            source: source,
+            correlationID: correlationID,
+            fields: [
+                "playback_rolled_back": .bool(playbackChanged),
+                "logical_session_published": .bool(false)
+            ]
+        )
+    }
+
+    private func logPackagedSubtitleEditCreationFailure(
+        source: String,
+        correlationID: UUID,
+        sourceSegmentID: UUID,
+        targetSource: String
+    ) {
+        logPencilEditEntry(
+            phase: "entry_result",
+            source: source,
+            correlationID: correlationID,
+            fields: [
+                "entry_result": .string("target_creation_failed"),
+                "source_segment_id": .string(sourceSegmentID.uuidString),
+                "target_source": .string(targetSource),
+                "logical_session_published": .bool(false)
+            ]
+        )
     }
 
     @discardableResult
