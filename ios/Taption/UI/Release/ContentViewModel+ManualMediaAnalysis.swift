@@ -1619,7 +1619,7 @@ private nonisolated enum VideoClipAnalysisResultValidator {
     }
 }
 
-private nonisolated struct VideoClipAnalysisRuntimeIdentity: Sendable {
+nonisolated struct VideoClipAnalysisRuntimeIdentity: Sendable {
     let version: String
     let contractTag: String
     let sourceRevision: String

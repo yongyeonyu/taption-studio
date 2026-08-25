@@ -185,6 +185,7 @@ extension ContentViewModel {
                 before: subtitlesBefore,
                 after: snappedSubtitles
             )
+        prepareNLEClipEditProjectionCache(reason: "cut_analysis_final_commit")
         let nleDidChange = snapshot != currentNLETimelineEditSnapshot()
             || subtitlesBefore != subtitles
         let candidatesDidChange = candidatesBefore != timelineCutBoundaryCandidates

@@ -186,14 +186,39 @@ A net-new feature is not ready to merge until:
   gesture begin through release; the source slot remains reserved while nearby
   thumbnails retarget, so pointer movement never creates a blank dragged item.
 - Canonical clip order, source ranges, source identity, subtitle projection and
-  save/reopen continue through the existing NLE engine, subtitle projection,
-  `TaptionFCPXMLProjectWriter` and timeline-frame sidecar owners. The feature
-  adds no project schema or migration.
-- Focused proof starts with package session/permutation/slicing tests,
-  coordinator gesture and scrolling tests, one-transaction ContentViewModel
-  tests, touch-widget suppression/layout and input-callback visibility tests,
-  then Simulator and physical portrait/landscape selection, seek, scroll,
-  drag, delete, reset, cancel, confirm and save/reopen verification.
+  save/reopen continue through the existing NLE engine, subtitle projection and
+  `TaptionFCPXMLProjectWriter`. `NLEClipEditProjectionCache` is the UI-free,
+  frame-only immutable runtime value: it validates one canonical clip/subtitle
+  topology and precomputes stable clip slots plus source-local subtitle pieces
+  for linear reorder materialization. `AISSProjectNLEClipEditCacheStore` owns its
+  rebuildable project asset under `<project>.assets/`, including schema,
+  canonical FCPXML/SRT binding, rational FPS, source/runtime identity, bounded
+  decode, SHA-256 readback and payload-first/manifest-last atomic publication.
+  Missing, stale, corrupt or interrupted assets are cache misses; canonical
+  project open remains authoritative and the last valid project generation is
+  never deleted. `ContentViewModel+NLEProgressiveClipAnalysis.swift` prepares
+  one cache only after the final cut-analysis edit batch, never for progressive
+  boundaries; `ContentViewModel+FCPXMLSave.swift` persists it only after the
+  matching canonical save, and project open hydrates it after canonical arrays
+  have been validated. AV media, proxies, thumbnails and UI state never enter
+  this asset.
+- The 240 Hz pointer owner mutates only the stable-ID permutation and publishes
+  the selected/dragged thumbnail state synchronously. The scene display tick
+  consumes only the newest order through the prebuilt clip layout; subtitle and
+  VAD plans remain untouched until lift. It must not call the durable package
+  `confirm`, scan every subtitle by every clip, refresh the canonical timeline
+  cache, rebuild AVComposition, write Undo or save. Subtitle/VAD materialization
+  and at most one player rebuild happen when the lift settles; Confirm remains
+  the single document/Undo/save transaction. Bounded runtime diagnostics record
+  real touch and display p50/p95/max/count without publishing per-sample state.
+- Focused proof starts with package session/permutation/slicing and adversarial
+  cache-projection tests, project-cache round-trip/corruption/interruption tests,
+  a production coordinator-to-model `300` clip / `1,000` subtitle performance
+  lane requiring pointer p50/p95/max within `4.167 ms` and zero canonical cache,
+  composition, Undo or save work in that callback, then one-transaction
+  ContentViewModel tests, touch-widget suppression/layout and Simulator plus
+  physical portrait/landscape selection, seek, scroll, drag, delete, reset,
+  cancel, confirm and save/reopen verification.
 
 ## Editing package extraction boundary
 

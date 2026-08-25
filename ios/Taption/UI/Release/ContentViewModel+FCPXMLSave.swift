@@ -39,6 +39,8 @@ extension ContentViewModel {
             video: video,
             confirmedCutFrames: timelineCutBoundaryCandidates.candidates.map(\.frame)
         )
+        let nleCacheClips = nleTimelineClips
+        let nleCacheTransitions = nleClipTransitions
 
         // Include the media reference (so our own reopen restores the video) when
         // either the resolved fallback or an exported NLE clip has a file URL.
@@ -173,6 +175,22 @@ extension ContentViewModel {
                 result: result,
                 savedSubtitles: subtitles,
                 fps: videoState.normalizedFPS
+            )
+            let nleCacheTotalFrames = max(
+                nleCacheClips.map(\.timelineEndFrame).max() ?? 0,
+                FrameClockSync.maxUpperFrame(
+                    for: subtitles,
+                    fps: videoState.normalizedFPS
+                )
+            )
+            await persistProjectNLEClipEditCache(
+                projectURL: result.projectURL,
+                canonicalSRTURL: result.srtSidecarURL,
+                savedClips: nleCacheClips,
+                savedSubtitles: subtitles,
+                savedTransitions: nleCacheTransitions,
+                fps: videoState.normalizedFPS,
+                totalFrames: nleCacheTotalFrames
             )
             // Source-subtitle structure: a newly minted bundle opts in; the
             // marker plus every resident raw-caption domain and revision

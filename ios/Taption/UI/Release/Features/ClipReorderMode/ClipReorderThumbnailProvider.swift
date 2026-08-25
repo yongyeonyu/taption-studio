@@ -333,6 +333,63 @@ nonisolated enum ClipReorderDragGestureLifecyclePolicy {
 
 }
 
+nonisolated struct ClipReorderLatencySummary: Equatable, Sendable {
+    let sampleCount: Int
+    let retainedSampleCount: Int
+    let p50Milliseconds: Double
+    let p95Milliseconds: Double
+    let maximumMilliseconds: Double
+}
+
+@MainActor
+final class ClipReorderLatencyRecorder {
+    private var samples = Array(repeating: 0.0, count: 4_096)
+    private var writeIndex = 0
+    private var retainedSampleCount = 0
+    private var sampleCount = 0
+
+    func begin() {
+        writeIndex = 0
+        retainedSampleCount = 0
+        sampleCount = 0
+    }
+
+    func record(milliseconds: Double) {
+        guard milliseconds.isFinite, milliseconds >= 0 else { return }
+        samples[writeIndex] = milliseconds
+        writeIndex = (writeIndex + 1) % samples.count
+        retainedSampleCount = min(samples.count, retainedSampleCount + 1)
+        sampleCount += 1
+    }
+
+    func finish() -> ClipReorderLatencySummary {
+        let retained: [Double]
+        if retainedSampleCount == samples.count {
+            retained = Array(samples[writeIndex...]) + Array(samples[..<writeIndex])
+        } else {
+            retained = Array(samples.prefix(retainedSampleCount))
+        }
+        let sorted = retained.sorted()
+        func percentile(_ fraction: Double) -> Double {
+            guard !sorted.isEmpty else { return 0 }
+            let index = min(
+                sorted.count - 1,
+                max(0, Int(ceil(Double(sorted.count) * fraction)) - 1)
+            )
+            return sorted[index]
+        }
+        let summary = ClipReorderLatencySummary(
+            sampleCount: sampleCount,
+            retainedSampleCount: retainedSampleCount,
+            p50Milliseconds: percentile(0.50),
+            p95Milliseconds: percentile(0.95),
+            maximumMilliseconds: sorted.last ?? 0
+        )
+        begin()
+        return summary
+    }
+}
+
 private actor ClipReorderThumbnailDecodeLimiter {
     private var availablePermits: Int
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -856,6 +913,7 @@ struct ClipReorderTouchpadView: View {
     // Keep the 240 Hz pointer publisher out of this parent view's observation
     // graph. Only the lifted-thumbnail child subscribes to it.
     @State private var dragPointerState = ClipReorderDragPointerState()
+    @State private var inputLatencyRecorder = ClipReorderLatencyRecorder()
 
     private var presentation: ClipReorderModePresentation {
         clipReorderModeCoordinator.presentation
@@ -1359,6 +1417,7 @@ struct ClipReorderTouchpadView: View {
 
     private func beginDragIfNeeded(clipID: String) {
         guard draggedClipID != clipID else { return }
+        inputLatencyRecorder.begin()
         draggedClipID = clipID
         dragPointerState.reset()
         dragGrabOffsetFromCenter = nil
@@ -1378,6 +1437,14 @@ struct ClipReorderTouchpadView: View {
         value: DragGesture.Value,
         viewportWidth: CGFloat
     ) {
+        let inputStartedUptime = ProcessInfo.processInfo.systemUptime
+        defer {
+            inputLatencyRecorder.record(
+                milliseconds: (
+                    ProcessInfo.processInfo.systemUptime - inputStartedUptime
+                ) * 1_000
+            )
+        }
         guard value.location.x.isFinite,
               value.location.y.isFinite else {
             return
@@ -1464,6 +1531,28 @@ struct ClipReorderTouchpadView: View {
 
     private func endDragIfNeeded(selectAfterDrop: Bool) {
         guard let droppedClipID = resetLocalDragState() else { return }
+        let inputLatency = inputLatencyRecorder.finish()
+        Task.detached(priority: .utility) {
+            let budget = InteractionFrameBudgetPolicy.budgetMilliseconds()
+            AutomationLogger.shared.log(
+                "nle_clip_edit_input_latency",
+                fields: [
+                    "clip_id": .string(droppedClipID),
+                    "sample_count": .int(inputLatency.sampleCount),
+                    "retained_sample_count": .int(inputLatency.retainedSampleCount),
+                    "p50_ms": .double(inputLatency.p50Milliseconds),
+                    "p95_ms": .double(inputLatency.p95Milliseconds),
+                    "max_ms": .double(inputLatency.maximumMilliseconds),
+                    "budget_ms": .double(budget),
+                    "status": .string(
+                        inputLatency.p95Milliseconds <= budget
+                            && inputLatency.maximumMilliseconds <= budget
+                            ? "ok"
+                            : "over_budget"
+                    )
+                ]
+            )
+        }
         lastQualifiedDragEnd = (
             clipID: droppedClipID,
             uptime: ProcessInfo.processInfo.systemUptime

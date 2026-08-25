@@ -478,30 +478,12 @@ extension ContentViewModel {
     func beginNLEClipReorderPreviewSession(
         from snapshot: ClipReorderDocumentSnapshot? = nil
     ) {
-        let canonicalTimeline = timelineDerivedState()
         isNLEClipReorderPreviewSessionActive = true
+        nleClipReorderPreviewDocumentSnapshot = snapshot
+        nleClipReorderDependentsAreSettled = true
         nleClipReorderPendingSubtitles = nil
         nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
         nleClipReorderPendingSubtitleSourceRevision = nil
-        nleClipReorderCanonicalTimelineRowIDs =
-            canonicalTimeline.timelineSubtitles.map(\.id)
-        nleClipReorderCanonicalTimelineRowIndexByID = Dictionary(
-            nleClipReorderCanonicalTimelineRowIDs
-                .enumerated()
-                .map { ($0.element, $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        nleClipReorderCanonicalTimelineGapIDs = canonicalTimeline
-            .timelineSubtitles
-            .filter(\.isGap)
-            .map(\.id)
-        nleClipReorderTimelinePreviewTotalFrames =
-            canonicalTimeline.timelineTotalFrames
-        nleClipReorderTimelineFrameRangeTopologyID = UUID()
-        nleClipReorderTimelinePreviewFrameRate = FrameTimeQuantizer.rate(
-            for: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        )
-        nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
         nleClipReorderSpeechRegionRequestID = UUID()
         nleClipReorderPreviewLayoutPlan = snapshot.flatMap {
             NLEClipReorderPreviewLayoutPlan(
@@ -543,21 +525,17 @@ extension ContentViewModel {
 
     func endNLEClipReorderPreviewSession() {
         guard isNLEClipReorderPreviewSessionActive else { return }
-        // Normal callers have already confirmed or cancelled. If a fail-safe
-        // exit reaches this seam with a pending preview, install one coherent
-        // cache instead of leaving the visible array paired with stale indexes.
-        materializeNLEClipReorderSubtitlePreview()
+        if !nleClipReorderDependentsAreSettled,
+           let snapshot = nleClipReorderPreviewDocumentSnapshot,
+           !materializeNLEClipReorderDependents(from: snapshot) {
+            cancelNLEClipReorder(from: snapshot)
+        }
         isNLEClipReorderPreviewSessionActive = false
+        nleClipReorderPreviewDocumentSnapshot = nil
+        nleClipReorderDependentsAreSettled = true
         nleClipReorderPreviewLayoutPlan = nil
         nleClipReorderSubtitlePreviewPlan = nil
         nleClipReorderSpeechPreviewPlan = nil
-        nleClipReorderCanonicalTimelineRowIDs = []
-        nleClipReorderCanonicalTimelineRowIndexByID = [:]
-        nleClipReorderCanonicalTimelineGapIDs = []
-        nleClipReorderTimelineFrameRangeTopologyID = nil
-        nleClipReorderTimelinePreviewFrameRate = nil
-        nleClipReorderTimelinePreviewTotalFrames = 0
-        nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
         nleClipReorderSpeechRegionRequestID = nil
         scheduleAutosaveBackupIfNeeded()
     }
@@ -609,11 +587,8 @@ extension ContentViewModel {
         nleClipReorderPendingSubtitles = plan.subtitles
         nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = true
         nleClipReorderPendingSubtitleSourceRevision = subtitleSourceRevision
-        publishNLEClipReorderSubtitleLivePreview(
-            plan.subtitles,
-            precomputedFrameRanges: nil,
-            sourceIsSortedByStartTime: true
-        )
+        materializeNLEClipReorderSubtitlePreview()
+        nleClipReorderDependentsAreSettled = true
         selectedNLEClipID = plan.selectedClipID
         if let selectedSubtitleID,
            !plan.subtitles.contains(where: { $0.id == selectedSubtitleID }) {
@@ -642,7 +617,6 @@ extension ContentViewModel {
         activeClipID: String?
     ) -> Bool {
         let reordered: [AISSProjectMappedClip]
-        let usesValidatedLayoutPlan: Bool
         if let previewLayoutPlan = nleClipReorderPreviewLayoutPlan {
             guard let planned = previewLayoutPlan.reorderedClips(
                 orderedClipIDs: orderedClipIDs
@@ -650,7 +624,6 @@ extension ContentViewModel {
                 return false
             }
             reordered = planned
-            usesValidatedLayoutPlan = true
         } else {
             guard let fallback = nleClipsMovedForPreview(
                 nleTimelineClips,
@@ -661,59 +634,59 @@ extension ContentViewModel {
                 return false
             }
             reordered = fallback
-            usesValidatedLayoutPlan = false
         }
+        if nleTimelineClips != reordered {
+            isApplyingNLEClipReorderTransientPreview =
+                isNLEClipReorderPreviewSessionActive
+            nleTimelineClips = reordered
+            isApplyingNLEClipReorderTransientPreview = false
+            nleClipReorderDependentsAreSettled = false
+        }
+        if let activeClipID,
+           selectedNLEClipID != activeClipID,
+           reordered.contains(where: { $0.id == activeClipID }) {
+            selectedNLEClipID = activeClipID
+        }
+        return true
+    }
+
+    /// Materializes clip-dependent subtitle and VAD state once after the lift.
+    /// Pointer and display callbacks publish only the stable clip permutation.
+    private func materializeNLEClipReorderDependents(
+        from snapshot: ClipReorderDocumentSnapshot
+    ) -> Bool {
+        let reordered = nleTimelineClips
         let reorderedSubtitles: [SubtitleSegment]
-        let reorderedSubtitleFrameRanges: [ClosedRange<Int>]?
         let reorderedSubtitlesArePreparedInTimelineOrder: Bool
         switch snapshot.subtitleAuthority {
         case .sourceStructure:
-            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
-                let plannedPreview = usesValidatedLayoutPlan
-                    ? previewPlan.recomputedPreviewForValidatedClipReorder(
-                        updatedClips: reordered
-                    )
-                    : previewPlan.recomputedPreview(updatedClips: reordered)
-                guard let plannedPreview else {
-                    return false
-                }
-                reorderedSubtitles = plannedPreview.subtitles
-                reorderedSubtitleFrameRanges = plannedPreview.frameRanges
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan,
+               let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
+                   updatedClips: reordered
+               ) {
+                reorderedSubtitles = planned.subtitles
                 reorderedSubtitlesArePreparedInTimelineOrder = true
-            } else {
-                guard let projectedSubtitles = sourceStructuredSubtitlesForNLEClipReorder(
-                    clips: reordered,
-                    timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
-                    fallbackSubtitles: snapshot.subtitles
-                ) else {
-                    return false
-                }
-                reorderedSubtitles = projectedSubtitles
-                reorderedSubtitleFrameRanges = nil
+            } else if let projected = sourceStructuredSubtitlesForNLEClipReorder(
+                clips: reordered,
+                timelineFPS: snapshot.timeline.nleTimelinePrimaryFPS,
+                fallbackSubtitles: snapshot.subtitles
+            ) {
+                reorderedSubtitles = projected
                 reorderedSubtitlesArePreparedInTimelineOrder = false
+            } else {
+                return false
             }
         case .visibleTimeline:
-            // A newly saved project can carry the source-structure marker but
-            // no source domain assets. That document's frame sidecar remains
-            // the only caption truth, exactly like a legacy project. Snapshot
-            // this authority at mode entry so a partially hydrating source
-            // project never falls through to the visible-array path.
             guard nleClipReorderVisibleTimelineAuthorityIsStillValid(
                 for: snapshot.timeline.nleTimelineClips
             ) else {
                 return false
             }
-            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
-                let plannedPreview = usesValidatedLayoutPlan
-                    ? previewPlan.recomputedPreviewForValidatedClipReorder(
-                        updatedClips: reordered
-                    )
-                    : previewPlan.recomputedPreview(updatedClips: reordered)
-                guard let plannedPreview else {
-                    return false
-                }
-                reorderedSubtitles = plannedPreview.subtitles
-                reorderedSubtitleFrameRanges = plannedPreview.frameRanges
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan,
+               let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
+                   updatedClips: reordered
+               ) {
+                reorderedSubtitles = planned.subtitles
                 reorderedSubtitlesArePreparedInTimelineOrder = true
             } else {
                 reorderedSubtitles = NLESubtitleTrimSync.recomputedSubtitles(
@@ -722,31 +695,22 @@ extension ContentViewModel {
                     subtitles: snapshot.subtitles,
                     fps: snapshot.timeline.nleTimelinePrimaryFPS
                 )
-                reorderedSubtitleFrameRanges = nil
                 reorderedSubtitlesArePreparedInTimelineOrder = false
             }
         }
+
         let reorderedSpeechRanges: [WaveformSpeechRange]
-        if let speechPreviewPlan = nleClipReorderSpeechPreviewPlan {
-            let plannedRanges = usesValidatedLayoutPlan
-                ? speechPreviewPlan.recomputedRangesForValidatedClipReorder(
-                    updatedClips: reordered
-                )
-                : speechPreviewPlan.recomputedRanges(updatedClips: reordered)
-            guard let plannedRanges else { return false }
-            reorderedSpeechRanges = plannedRanges
+        if let speechPreviewPlan = nleClipReorderSpeechPreviewPlan,
+           let planned = speechPreviewPlan.recomputedRangesForValidatedClipReorder(
+               updatedClips: reordered
+           ) {
+            reorderedSpeechRanges = planned
         } else {
             reorderedSpeechRanges = remappedSpeechRangesAfterNLETimelineClipMapping(
                 previousClips: snapshot.timeline.nleTimelineClips,
                 updatedClips: reordered,
                 from: snapshot.timeline.waveformSpeechRanges
             ).ranges
-        }
-        if nleTimelineClips != reordered {
-            isApplyingNLEClipReorderTransientPreview =
-                isNLEClipReorderPreviewSessionActive
-            nleTimelineClips = reordered
-            isApplyingNLEClipReorderTransientPreview = false
         }
         if waveformSpeechRanges != reorderedSpeechRanges {
             waveformSpeechRanges = reorderedSpeechRanges
@@ -766,28 +730,13 @@ extension ContentViewModel {
         if waveformSpeechRegionLoadState != nextSpeechLoadState {
             waveformSpeechRegionLoadState = nextSpeechLoadState
         }
-        if isNLEClipReorderPreviewSessionActive {
-            nleClipReorderPendingSubtitles = reorderedSubtitles
-            nleClipReorderPendingSubtitlesArePreparedInTimelineOrder =
-                reorderedSubtitlesArePreparedInTimelineOrder
-            nleClipReorderPendingSubtitleSourceRevision = subtitleSourceRevision
-            publishNLEClipReorderSubtitleLivePreview(
-                reorderedSubtitles,
-                precomputedFrameRanges: reorderedSubtitleFrameRanges,
-                sourceIsSortedByStartTime:
-                    reorderedSubtitlesArePreparedInTimelineOrder
-            )
-        } else if subtitles != reorderedSubtitles {
-            pendingSubtitleTimelineEditScript = .unsupported
-            pendingTimelineCacheSourceOrderHint =
-                reorderedSubtitlesArePreparedInTimelineOrder ? true : nil
-            subtitles = reorderedSubtitles
-        }
-        if let activeClipID,
-           selectedNLEClipID != activeClipID,
-           reordered.contains(where: { $0.id == activeClipID }) {
-            selectedNLEClipID = activeClipID
-        }
+
+        nleClipReorderPendingSubtitles = reorderedSubtitles
+        nleClipReorderPendingSubtitlesArePreparedInTimelineOrder =
+            reorderedSubtitlesArePreparedInTimelineOrder
+        nleClipReorderPendingSubtitleSourceRevision = subtitleSourceRevision
+        materializeNLEClipReorderSubtitlePreview()
+        nleClipReorderDependentsAreSettled = true
         return true
     }
 
@@ -829,10 +778,14 @@ extension ContentViewModel {
 
     func settleNLEClipReorderPreview(from snapshot: ClipReorderDocumentSnapshot) {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips
-                || nleClipReorderPendingSubtitles != nil else {
+                || subtitles != snapshot.subtitles
+                || waveformSpeechRanges != snapshot.timeline.waveformSpeechRanges else {
             return
         }
-        materializeNLEClipReorderSubtitlePreview()
+        guard materializeNLEClipReorderDependents(from: snapshot) else {
+            cancelNLEClipReorder(from: snapshot)
+            return
+        }
         logAutomation(
             "nle_clip_reorder_preview_settled",
             fields: [
@@ -849,6 +802,7 @@ extension ContentViewModel {
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
         discardNLEClipReorderSubtitlePreview()
+        nleClipReorderDependentsAreSettled = true
         let previousClips = nleTimelineClips
         nleTimelinePrimaryFPS = snapshot.timeline.nleTimelinePrimaryFPS
         reconcileNLERuntimeAssets(
@@ -1004,6 +958,11 @@ extension ContentViewModel {
     func confirmNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
             discardNLEClipReorderSubtitlePreview()
+            return true
+        }
+        if !nleClipReorderDependentsAreSettled,
+           !materializeNLEClipReorderDependents(from: snapshot) {
+            cancelNLEClipReorder(from: snapshot)
             return true
         }
         materializeNLEClipReorderSubtitlePreview()

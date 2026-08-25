@@ -1,6 +1,7 @@
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 struct ClipReorderDocumentIdentity: Equatable {
     let loadedProjectURL: URL?
@@ -78,25 +79,51 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
 }
 
 nonisolated enum ClipEditSubtitlePreviewPolicy {
+    static func textsByClipID(
+        clips: [AISSProjectMappedClip],
+        subtitles: [SubtitleSegment]
+    ) -> [String: [String]] {
+        let orderedClips = clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+        guard !orderedClips.isEmpty else { return [:] }
+        let orderedSubtitles = subtitles.filter { subtitle in
+            !subtitle.isGap
+                && !subtitle.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty
+        }.sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            if lhs.index != rhs.index { return lhs.index < rhs.index }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        var output: [String: [String]] = [:]
+        output.reserveCapacity(orderedClips.count)
+        var firstCandidateClipIndex = 0
+        for subtitle in orderedSubtitles {
+            while firstCandidateClipIndex < orderedClips.count,
+                  orderedClips[firstCandidateClipIndex].timelineEnd <= subtitle.start {
+                firstCandidateClipIndex += 1
+            }
+            var clipIndex = firstCandidateClipIndex
+            while clipIndex < orderedClips.count {
+                let clip = orderedClips[clipIndex]
+                guard clip.timelineStart < subtitle.end else { break }
+                if subtitle.start < clip.timelineEnd,
+                   subtitle.end > clip.timelineStart {
+                    output[clip.id, default: []].append(subtitle.text)
+                }
+                clipIndex += 1
+            }
+        }
+        return output
+    }
+
     static func texts(
         for clip: AISSProjectMappedClip,
         subtitles: [SubtitleSegment]
     ) -> [String] {
-        subtitles
-            .filter { subtitle in
-                !subtitle.isGap
-                    && !subtitle.text.trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    ).isEmpty
-                    && subtitle.start < clip.timelineEnd
-                    && subtitle.end > clip.timelineStart
-            }
-            .sorted { lhs, rhs in
-                if lhs.start != rhs.start { return lhs.start < rhs.start }
-                if lhs.index != rhs.index { return lhs.index < rhs.index }
-                return lhs.id.uuidString < rhs.id.uuidString
-            }
-            .map(\.text)
+        textsByClipID(clips: [clip], subtitles: subtitles)[clip.id] ?? []
     }
 }
 
@@ -188,9 +215,11 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
     private(set) var expectedTimelineRevision: Int?
     private(set) var expectedSubtitleSourceRevision: Int?
+    private(set) var usedProjectionCache = false
     private var policySnapshot: NLEClipEditSessionEngineAdapter.Snapshot?
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
     private let documentPreviewScheduler: ClipReorderDocumentPreviewScheduler
+    private let presentationLatencyRecorder = ClipReorderLatencyRecorder()
 
     init(
         documentPreviewScheduler: ClipReorderDocumentPreviewScheduler? = nil
@@ -204,9 +233,11 @@ final class ClipReorderModeCoordinator: ObservableObject {
         documentSnapshot: ClipReorderDocumentSnapshot,
         clips: [AISSProjectMappedClip],
         preferredClipID: String?,
-        resolvedSourceURLByClipID: [String: URL] = [:]
+        resolvedSourceURLByClipID: [String: URL] = [:],
+        projectionCache: NLEClipEditProjectionCache? = nil
     ) -> Bool {
         guard !presentation.isActive else { return false }
+        presentationLatencyRecorder.begin()
         let orderedClips = clips
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
@@ -223,24 +254,27 @@ final class ClipReorderModeCoordinator: ObservableObject {
             subtitles: documentSnapshot.subtitles,
             transitions: documentSnapshot.timeline.nleClipTransitions,
             selectedClipID: preferredClipID,
-            timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS
+            timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS,
+            projectionCache: projectionCache
         ), snapshot.canReorder else {
             return false
         }
+        let subtitleTextsByClipID = ClipEditSubtitlePreviewPolicy.textsByClipID(
+            clips: orderedClips,
+            subtitles: documentSnapshot.subtitles
+        )
         let descriptors = orderedClips.map { clip in
             ClipReorderThumbnailDescriptor(
                 clip: clip,
                 resolvedSourceURL: resolvedSourceURLByClipID[clip.id],
-                subtitleTexts: ClipEditSubtitlePreviewPolicy.texts(
-                    for: clip,
-                    subtitles: documentSnapshot.subtitles
-                )
+                subtitleTexts: subtitleTextsByClipID[clip.id] ?? []
             )
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
         self.documentSnapshot = documentSnapshot
         expectedSubtitleSourceRevision = documentSnapshot.subtitleSourceRevision
         policySnapshot = snapshot
+        usedProjectionCache = snapshot.usedProjectionCache
         let activeClipID = snapshot.selectedClipID
         publish(snapshot: snapshot, activeClipID: activeClipID, draggedClipID: nil)
         return true
@@ -315,17 +349,18 @@ final class ClipReorderModeCoordinator: ObservableObject {
             clips.filter(\.isVideoTimelineClip).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        let subtitleTextsByClipID = documentSnapshot.map { documentSnapshot in
+            ClipEditSubtitlePreviewPolicy.textsByClipID(
+                clips: clips,
+                subtitles: documentSnapshot.subtitles
+            )
+        } ?? [:]
         let descriptors = snapshot.orderedClipIDs.compactMap { clipID in
             clipByID[clipID].map { clip in
                 ClipReorderThumbnailDescriptor(
                     clip: clip,
                     resolvedSourceURL: resolvedSourceURLByClipID[clipID],
-                    subtitleTexts: documentSnapshot.map { documentSnapshot in
-                        ClipEditSubtitlePreviewPolicy.texts(
-                            for: clip,
-                            subtitles: documentSnapshot.subtitles
-                        )
-                    } ?? []
+                    subtitleTexts: subtitleTextsByClipID[clipID] ?? []
                 )
             }
         }
@@ -349,6 +384,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
             activeClipID: presentation.activeClipID,
             draggedClipID: nil
         )
+        logPresentationLatencyIfNeeded()
     }
 
     @discardableResult
@@ -375,27 +411,28 @@ final class ClipReorderModeCoordinator: ObservableObject {
         return plan
     }
 
-    func currentPreviewPlan() -> NLEClipEditSessionEngineAdapter.PreviewPlan? {
-        policySnapshot?.previewPlan()
-    }
-
     func scheduleDocumentPreview(_ apply: @escaping () -> Void) {
         guard presentation.isActive else { return }
         documentPreviewScheduler.schedule(apply)
     }
 
-    func scheduleCurrentDocumentPreview(
-        _ apply: @escaping (NLEClipEditSessionEngineAdapter.PreviewPlan) -> Void
+    func scheduleCurrentDocumentOrderPreview(
+        _ apply: @escaping (_ orderedClipIDs: [String], _ activeClipID: String?) -> Void
     ) {
         guard presentation.isActive else { return }
         documentPreviewScheduler.schedule { [weak self] in
             guard let self,
                   let snapshot = self.policySnapshot,
-                  self.presentation.isActive,
-                  let plan = snapshot.previewPlan() else {
+                  self.presentation.isActive else {
                 return
             }
-            apply(plan)
+            let startedUptime = ProcessInfo.processInfo.systemUptime
+            apply(snapshot.orderedClipIDs, snapshot.selectedClipID)
+            self.presentationLatencyRecorder.record(
+                milliseconds: (
+                    ProcessInfo.processInfo.systemUptime - startedUptime
+                ) * 1_000
+            )
         }
     }
 
@@ -413,6 +450,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         documentSnapshot = nil
         expectedTimelineRevision = nil
         expectedSubtitleSourceRevision = nil
+        usedProjectionCache = false
         policySnapshot = nil
         thumbnailsByID.removeAll(keepingCapacity: true)
         presentation = .idle
@@ -445,5 +483,30 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
         publish(snapshot: updated, activeClipID: clipID, draggedClipID: clipID)
         return true
+    }
+
+    private func logPresentationLatencyIfNeeded() {
+        let latency = presentationLatencyRecorder.finish()
+        guard latency.sampleCount > 0 else { return }
+        Task.detached(priority: .utility) {
+            let budget = InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
+            AutomationLogger.shared.log(
+                "nle_clip_edit_presentation_latency",
+                fields: [
+                    "sample_count": .int(latency.sampleCount),
+                    "retained_sample_count": .int(latency.retainedSampleCount),
+                    "p50_ms": .double(latency.p50Milliseconds),
+                    "p95_ms": .double(latency.p95Milliseconds),
+                    "max_ms": .double(latency.maximumMilliseconds),
+                    "budget_ms": .double(budget),
+                    "status": .string(
+                        latency.p95Milliseconds <= budget
+                            && latency.maximumMilliseconds <= budget
+                            ? "ok"
+                            : "over_budget"
+                    )
+                ]
+            )
+        }
     }
 }
