@@ -3096,18 +3096,3 @@ remaining gate.
   generated subtitles, each stage result, final app log and absence of the
   contradictory iOS banner separately. Do not bump, archive, upload, install
   or run XCUITest while physical validation remains on hold.
-
-# Build 169 main and TestFlight delivery
-
-- [ ] `TF9B4M2Q7K` Freeze the current approved fixes, cut `00.01.68 (169)`,
-  commit and push the exact candidate on `main`, then archive, export and upload
-  that same SHA to TestFlight. Candidate 168 cannot contain the post-cut Auto
-  Caption false-failure correction, custom-theme editor crash correction,
-  project-open subtitle-scale correction or unconditional fresh-analysis
-  cleanup. Re-run the changed-owner tests and candidate build gate before the
-  version cut; update all version owners and replace the sole active release
-  note. Read back archive and IPA version/build/embedded SHA plus distribution
-  signature before upload, then record delivery acceptance, processing status,
-  Internal-group association and tester count separately. Do not install on a
-  device or run XCUITest; existing iPad/iPhone touch, launch and current-log
-  gates remain open.
