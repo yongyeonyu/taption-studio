@@ -2520,6 +2520,13 @@ does not seal v1.3 or convert these quality gates to PASS.
 
 # PV-007 continuation
 
+The Clip Reorder implementation requests listed below (`CR9L4Q2K7M`,
+`CT9M4Q2K7P`, `RH9M4Q2K7P`, `CS9M4Q2K7P`, `PW9M4Q2K7P`) are source-complete
+in candidate 168. Their unchecked state now means physical acceptance evidence
+only; do not repeat their implementation unless a same-candidate device failure
+is first reproduced and re-diagnosed. `RS8P7V2K4M` and durable `PV-007` own the
+remaining gate.
+
 - [ ] `RS8P7V2K4M` Continue the existing durable `PV-007` Clip Reorder physical
   gate without reopening completed source work. The exact company-test binary
   is `cc72f7ad20e513d0243ffd903271491a625a91a0`, `00.01.67 (168)`; its archive,
@@ -3006,26 +3013,26 @@ does not seal v1.3 or convert these quality gates to PASS.
   closest UI owner, its focused layout test, `temp.md`, and generated
   `ios/Reports/MW9K4M2Q7V-*` evidence only.
 
-# Build 167 iPad physical validation
+# Candidate 168 physical validation
 
 - [ ] `IP9D4M2Q7T` Validate the implemented batch and its performance claims on
-  the connected 12.9-inch iPad Pro without treating build/install as touch
-  proof. The current changed source cannot be installed under build `166`, whose
-  label identifies an older source revision. Freeze the reviewed source as the
-  internal-only `00.01.66 (167)` candidate, validate and commit that exact
-  revision on the owner-authorized main lane, then dynamically resolve the
-  connected iPad and run the canonical signed build/install flow.
+  the 12.9-inch iPad Pro without treating TestFlight availability, download or
+  installation as touch proof. Source implementation and focused tests are
+  complete in exact binary candidate
+  `cc72f7ad20e513d0243ffd903271491a625a91a0`, `00.01.67 (168)`; its archive,
+  signed IPA readback, upload, `VALID` processing and `Internal` group
+  association have passed. Do not rebuild, bump or modify this implementation
+  merely to resume validation.
 
-  Record build/signing, install, installed version/build/SHA readback, launch,
-  current-session app log, console capture, exact physical-device automation
-  selectors and direct visible/touch observation separately. Run the existing
-  Clip Reorder device UI tests plus the smallest representative editor/NLE and
-  performance harness that covers the changed timeline, popup, history and
-  playback surfaces. Report p50/p95/max/count and threshold verdicts rather than
-  merging the 240 Hz input and 120 Hz presentation budgets. Keep missing media,
-  device lock, automation-mode failure and unimplemented owner-only interaction
-  as unmet preconditions instead of product failures.
+  Record TestFlight-client display, install, installed version/build/embedded
+  SHA readback, launch, current-session app log, console capture and direct
+  visible/touch observation separately. XCUITest was owner-canceled and must not
+  be resumed without renewed authorization. For any authorized performance
+  harness, report p50/p95/max/count and threshold verdicts rather than merging
+  the 240 Hz input and 120 Hz presentation budgets. Keep missing media, device
+  lock and owner-only interaction as unmet preconditions instead of product
+  failures.
 
-  This internal device cycle does not close `PV-007` iPhone compact-width or
-  owner-finger proof, does not publish unresolved privacy placeholders, and does
-  not authorize an archive, TestFlight upload or App Store Connect write.
+  This iPad cycle does not close `PV-007` iPhone compact-width or owner-finger
+  proof. Archive/upload/App Store Connect writes are already complete and are
+  not to be repeated by this validation item.
