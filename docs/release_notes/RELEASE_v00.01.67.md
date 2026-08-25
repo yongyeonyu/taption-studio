@@ -51,9 +51,10 @@
   The private ignored corpus at `ios/Reports/CO9P4M2Q7X-corpus` has `60 / 60`
   unique samples (`48` tune, `12` holdout), but labels have not begun and no
   seal/tag exists.
-- Current connected iPad and iPhone are unavailable. The current source is not
-  installed, read back, launched, logged or touch-tested; an older `168` device
-  snapshot does not prove the current source. The owner canceled XCUITest, so
+- The exact candidate binary has not been installed, read back, launched,
+  logged or touch-tested on a physical device; an older `168` device snapshot
+  does not prove candidate
+  `cc72f7ad20e513d0243ffd903271491a625a91a0`. The owner canceled XCUITest, so
   no XCUITest result is claimed or run.
 - On `2026-08-25`, after the open Cut Analysis 1.3 and physical-device gaps were
   stated, the owner explicitly authorized this clean `168` source for an
@@ -72,3 +73,7 @@
   tester. This closes upload, processing and App Store Connect internal-group
   association only. TestFlight-client display, installation/readback, launch,
   current-device logs and actual touch remain unverified physical gates.
+  Archive/export, upload and group evidence is retained in
+  `ios/Reports/Archives/Taption-00.01.67-168-cc72f7ad2.xcarchive`,
+  `ios/Reports/TestFlightExport-00.01.67-168-cc72f7ad2/` and the matching
+  `ios/Reports/Logs/testflight-*168*` reports.

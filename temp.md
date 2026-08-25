@@ -1674,25 +1674,6 @@ does not seal v1.3 or convert these quality gates to PASS.
 
 # Clean main and TestFlight delivery
 
-Current distribution request (2026-08-25): `TF9R4M2K8P` explicitly authorizes
-archive, export and internal TestFlight upload of the clean `00.01.67 (168)`
-candidate after its open Cut v1.3 and physical-device limitations were stated.
-Keep upload acceptance, App Store Connect processing, tester visibility,
-installation/readback, launch/log and actual touch as separate evidence.
-
-Candidate `cc72f7ad20e513d0243ffd903271491a625a91a0` archived and exported
-successfully. Independent IPA readback verified `00.01.67 (168)`, the same full
-SHA, Apple Distribution signing and SHA-256
-`4b0272c622af6a46cae7bc4ffa293e20aa278887e61df51632aac9cdb8dc646b`.
-App Store Connect accepted delivery `f61750a7-544c-4f18-8339-248b98055097`
-and processed it as `VALID` with `INTERNAL_ONLY` audience. Its official API
-group relationship contains build `168` in `Internal`; that all-build group has
-one tester. Archive/export/readback, upload acceptance, processing and internal
-group association are therefore complete. TestFlight-client display,
-installation/readback, app launch, current-device logs and actual touch remain
-unverified; the owner-canceled XCUITest was not run, and the open Cut v1.3
-annotation/seal limitation remains unchanged.
-
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` Resolve the candidate-160 physical
   HEVC-with-alpha failure at
   the proven VideoToolbox property boundary, cut the next patch/build, retain
@@ -2540,18 +2521,15 @@ annotation/seal limitation remains unchanged.
 # PV-007 continuation
 
 - [ ] `RS8P7V2K4M` Continue the existing durable `PV-007` Clip Reorder physical
-  gate without reopening completed source work. Live repository verification
-  found that `0e4aecc37` changes app-owned Clip Reorder source after the
-  `00.01.64 (165)` candidate cut, while both connected devices currently carry
-  older `00.01.62 (163)` installs. Therefore build 165 cannot identify the live
-  HEAD and must not be reinstalled as its candidate. The owner authorized the
-  next patch/build cut and candidate commit from the unchanged Clip Reorder
-  implementation. Candidate `047c8f24e`, `00.01.65 (166)`, now has a passing
-  serialized Release build, successful installs and version/build readback on
-  both connected devices, successful separate launches and matching fresh app
-  JSONL sessions. Installed embedded-SHA readback and real owner-touch PV-007
-  behavior remain open. TestFlight/App Store state is separately unproved and
-  no upload was performed.
+  gate without reopening completed source work. The exact company-test binary
+  is `cc72f7ad20e513d0243ffd903271491a625a91a0`, `00.01.67 (168)`; its archive,
+  distribution IPA/version/build/SHA/signature readback, upload, App Store
+  Connect `VALID` processing and `Internal` group association are complete.
+  Earlier candidate-166 installs and logs do not establish candidate 168.
+  Continue at the first unproved gate: physical install plus embedded-SHA
+  readback, then separate app launch/current log and real owner-touch PV-007
+  behavior on iPad and iPhone. TestFlight-client display is also unobserved; the
+  owner-canceled XCUITest remains unrun.
 
 - [ ] `CR9L4Q2K7M` Reopen only the failed thumbnail-swipe part of `PV-007` on
   iPhone: while the Clip Reorder window is open, a horizontal drag that starts
