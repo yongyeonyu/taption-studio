@@ -132,6 +132,12 @@ struct TimelineSegmentSurfaceHostTests {
     static let canonicalGrayInk = UIColor(
         red: 0.965, green: 0.957, blue: 0.933, alpha: 0.90
     )
+    static let subtitleMoveFill = UIColor(
+        red: 0.060, green: 0.070, blue: 0.080, alpha: 1
+    )
+    static let subtitleMoveText = UIColor(
+        red: 0.920, green: 0.940, blue: 0.960, alpha: 1
+    )
 
     private func config(
         subtitleFill: UIColor,
@@ -158,6 +164,8 @@ struct TimelineSegmentSurfaceHostTests {
             gapInactiveStrokeColor: gapInactiveStrokeColor,
             selectedStrokeColor: .cyan,
             textColor: textColor,
+            subtitleMoveFillColor: Self.subtitleMoveFill,
+            subtitleMoveTextColor: Self.subtitleMoveText,
             gapTextColor: gapActiveTextColor,
             gapInactiveTextColor: gapInactiveTextColor,
             warningTextColor: .systemYellow,
@@ -417,7 +425,7 @@ struct TimelineSegmentSurfaceHostTests {
             SubtitleBoundaryFrameRange(startFrame: 500, endFrame: 700))
         #expect(
             host.bodyFillColorForTesting(segmentID: gapID)
-                == UIColor.black.cgColor
+                == Self.subtitleMoveFill.cgColor
         )
         let moveStyle = try #require(
             host.livePreviewStyleForTesting(segmentID: gapID)
@@ -429,7 +437,9 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(!movingPlusStyles.isEmpty)
         #expect(
-            movingPlusStyles.allSatisfy { $0.color == UIColor.white.cgColor }
+            movingPlusStyles.allSatisfy {
+                $0.color == Self.subtitleMoveText.cgColor
+            }
         )
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
@@ -900,9 +910,9 @@ struct TimelineSegmentSurfaceHostTests {
     /// `canonicalGrayInk`, and the first assertion below states that the
     /// canonical colour really is distinct from white, so the whiteness checks
     /// carry information.
-    @Test func bodyReorderKeepsMovingLinesWhiteAndCrossedLinesCanonicalAcrossRegenerations() throws {
+    @Test func bodyReorderKeepsMovingLinesThemedAndCrossedLinesCanonicalAcrossRegenerations() throws {
         #expect(
-            Self.canonicalGrayInk.cgColor != UIColor.white.cgColor,
+            Self.canonicalGrayInk.cgColor != Self.subtitleMoveText.cgColor,
             "the fixture must be able to observe a canonical-colour leak"
         )
         let movingID = UUID()
@@ -949,14 +959,14 @@ struct TimelineSegmentSurfaceHostTests {
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
 
-        func expectMovingWhiteAndCrossedCanonical(_ stage: Comment) {
+        func expectMovingThemedAndCrossedCanonical(_ stage: Comment) {
             let movingStyles = host.presentedTextLineStylesForTesting(
                 segmentID: movingID
             )
             #expect(movingStyles.count >= 2, stage)
             #expect(
                 movingStyles.allSatisfy {
-                    $0.color == UIColor.white.cgColor
+                    $0.color == Self.subtitleMoveText.cgColor
                         && $0.opacity == SubtitleSegmentVisualContract
                         .sharpSegmentOpacity
                 },
@@ -988,7 +998,7 @@ struct TimelineSegmentSurfaceHostTests {
             wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
         )
         #expect(summary.allMountedConsumersApplied)
-        expectMovingWhiteAndCrossedCanonical("live packet")
+        expectMovingThemedAndCrossedCanonical("live packet")
 
         // A replacement that crosses the legibility width mid-move hides and
         // then re-shows its overflow lines without a new wrap.
@@ -1014,22 +1024,22 @@ struct TimelineSegmentSurfaceHostTests {
             sharpSegmentIDs: [movingID, neighbourID],
             wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
         )
-        expectMovingWhiteAndCrossedCanonical("legibility width round trip")
+        expectMovingThemedAndCrossedCanonical("legibility width round trip")
 
         // A text-layout generation mid-move re-wraps and can grow new overflow
         // line layers underneath the live packet.
         host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
-        expectMovingWhiteAndCrossedCanonical("pinch text-layout generation")
+        expectMovingThemedAndCrossedCanonical("pinch text-layout generation")
         host.finishTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
         host.resetTimelinePinchGeometry()
-        expectMovingWhiteAndCrossedCanonical("pinch commit text-layout generation")
+        expectMovingThemedAndCrossedCanonical("pinch commit text-layout generation")
 
         // A configuration generation (theme/selection/mode config) mid-move
         // reconfigures every node while the packet is still live.
         host.configure(
             config(subtitleFill: .systemBlue, selectedSegmentID: movingID)
         )
-        expectMovingWhiteAndCrossedCanonical("configuration generation")
+        expectMovingThemedAndCrossedCanonical("configuration generation")
 
         // The committed document lands while the packet is still live: this is
         // the exact ordering the owner screenshotted at release.
@@ -1056,7 +1066,7 @@ struct TimelineSegmentSurfaceHostTests {
             clips: []
         )
         host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
-        expectMovingWhiteAndCrossedCanonical("committed document during live packet")
+        expectMovingThemedAndCrossedCanonical("committed document during live packet")
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
         host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
@@ -1090,7 +1100,7 @@ struct TimelineSegmentSurfaceHostTests {
     /// added above that layer and was never affected, which is exactly why the
     /// symptom is always "the SECOND line".
     ///
-    /// `bodyReorderKeepsMovingLinesWhiteAndCrossedLinesCanonicalAcrossRegenerations`
+    /// `bodyReorderKeepsMovingLinesThemedAndCrossedLinesCanonicalAcrossRegenerations`
     /// above cannot
     /// fail on this: it reads each line's own `foregroundColor`/`opacity`, and
     /// so does the device audit. This test states the missing dimension — every

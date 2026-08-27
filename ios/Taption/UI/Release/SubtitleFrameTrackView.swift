@@ -2238,6 +2238,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                 textColor: UIColor(
                     editorInterfaceSettings.palette.primaryText.opacity(0.90)
                 ).resolvedColor(with: traitCollection),
+                subtitleMoveFillColor: UIColor(
+                    editorInterfaceSettings.palette.subtitleMoveFill
+                ).resolvedColor(with: traitCollection),
+                subtitleMoveTextColor: UIColor(
+                    editorInterfaceSettings.palette.subtitleMoveText
+                ).resolvedColor(with: traitCollection),
                 gapTextColor: UIColor(
                     editorInterfaceSettings.palette.timelineSilenceAddAccent.opacity(0.92)
                 ).resolvedColor(with: traitCollection),

@@ -3830,6 +3830,8 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let gapInactiveStrokeColor: UIColor
     let selectedStrokeColor: UIColor
     let textColor: UIColor
+    let subtitleMoveFillColor: UIColor
+    let subtitleMoveTextColor: UIColor
     /// Active/highlighted gap "+" ink. The existing label is retained for
     /// source compatibility with focused host fixtures.
     let gapTextColor: UIColor
@@ -3875,6 +3877,8 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         gapInactiveStrokeColor: UIColor? = nil,
         selectedStrokeColor: UIColor,
         textColor: UIColor,
+        subtitleMoveFillColor: UIColor = .black,
+        subtitleMoveTextColor: UIColor = .white,
         gapTextColor: UIColor? = nil,
         gapInactiveTextColor: UIColor? = nil,
         warningTextColor: UIColor,
@@ -3916,6 +3920,8 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
             gapInactiveStrokeColor ?? inactiveStrokeColor
         self.selectedStrokeColor = selectedStrokeColor
         self.textColor = textColor
+        self.subtitleMoveFillColor = subtitleMoveFillColor
+        self.subtitleMoveTextColor = subtitleMoveTextColor
         self.gapTextColor = gapTextColor ?? textColor
         self.gapInactiveTextColor = gapInactiveTextColor ?? self.gapTextColor
         self.warningTextColor = warningTextColor
@@ -4398,7 +4404,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let rootBorderWidth: CGFloat
             let previewOutlineVisible: Bool
             let previewOutlineIsRed: Bool
-            let presentedTextIsWhite: Bool
+            let presentedTextUsesMoveColor: Bool
             let visibleArrowCount: Int
             let visibleDiamondCount: Int
             /// Presented text lines that can paint outside this node's own
@@ -4409,27 +4415,28 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let uncontainedTextLineCount: Int
             /// Per-line paint accounting for the replacement.
             ///
-            /// `presentedTextIsWhite` collapses every line into one bit, which
-            /// cannot answer the owner's actual report ("line 2 is still
+            /// `presentedTextUsesMoveColor` collapses every line into one bit,
+            /// which cannot answer the owner's actual report ("line 2 is still
             /// gray"): it says a line is wrong without saying which, and it
             /// cannot separate "the retained node painted the canonical colour"
             /// from "another surface painted over the node". These two counters
             /// name the failing lines and their applied colour, so the next
             /// device log either convicts this node or exonerates it and points
             /// at a surface above it.
-            let whiteTextLineCount: Int
-            let nonWhiteTextLineCount: Int
+            let moveTextLineCount: Int
+            let otherTextLineCount: Int
             /// Bounded, line-ordered `index:RRGGBBAA` for lines that are NOT
-            /// pure white. Empty in the healthy pass; capped at four entries.
-            let nonWhiteTextLineDigest: String
+            /// the configured move ink. Empty in the healthy pass; capped at
+            /// four entries.
+            let otherTextLineDigest: String
             let frame: CGRect
 
             var hasVisibleCanonicalOutline: Bool {
                 isVisible && bodyOutlineOpacity > 0.001
             }
 
-            var hasNonWhiteReplacementTextLine: Bool {
-                isVisible && usesLiveMoveStyle && nonWhiteTextLineCount > 0
+            var hasNonMoveReplacementTextLine: Bool {
+                isVisible && usesLiveMoveStyle && otherTextLineCount > 0
             }
 
             var hasUncontainedTextLine: Bool {
@@ -4445,7 +4452,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     && rootBorderWidth <= 0.001
                     && previewOutlineVisible
                     && previewOutlineIsRed
-                    && presentedTextIsWhite
+                    && presentedTextUsesMoveColor
                     && visibleArrowCount == 0
                     && visibleDiamondCount == 0
             }
@@ -4460,9 +4467,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     "border=\(String(format: "%.3f", rootBorderWidth))",
                     "preview=\(previewOutlineVisible ? 1 : 0)",
                     "red=\(previewOutlineIsRed ? 1 : 0)",
-                    "white=\(presentedTextIsWhite ? 1 : 0)",
-                    "line_paint=\(whiteTextLineCount)/\(nonWhiteTextLineCount)",
-                    "line_other=\(nonWhiteTextLineDigest)",
+                    "moveInk=\(presentedTextUsesMoveColor ? 1 : 0)",
+                    "line_paint=\(moveTextLineCount)/\(otherTextLineCount)",
+                    "line_other=\(otherTextLineDigest)",
                     "arrows=\(visibleArrowCount)",
                     "diamonds=\(visibleDiamondCount)",
                     "uncontained=\(uncontainedTextLineCount)",
@@ -4535,6 +4542,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var lineTextStyle: LineTextStyle?
         private var configuredLiveEditPreviewColor =
             UIColor.systemRed.cgColor
+        private var configuredSubtitleMoveFillColor = UIColor.black.cgColor
+        private var configuredSubtitleMoveTextColor = UIColor.white.cgColor
         /// Wrapped lines currently presented. Frozen for the whole gesture:
         /// see `wrappedLinesGeneration`.
         private var displayLines: [String] = []
@@ -4758,24 +4767,24 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }.filter {
                 !$0.isHidden && $0.string != nil
             }
-            func isSharpWhite(_ layer: CATextLayer) -> Bool {
-                layer.foregroundColor == UIColor.white.cgColor
+            func usesSharpMoveColor(_ layer: CATextLayer) -> Bool {
+                layer.foregroundColor == configuredSubtitleMoveTextColor
                     && layer.opacity
                         == SubtitleSegmentVisualContract.sharpSegmentOpacity
             }
-            let presentedTextIsWhite = presentedLines.isEmpty
-                || presentedLines.allSatisfy(isSharpWhite)
-            var whiteTextLineCount = 0
-            var nonWhiteTextLineCount = 0
-            var nonWhiteTextLineEntries: [String] = []
+            let presentedTextUsesMoveColor = presentedLines.isEmpty
+                || presentedLines.allSatisfy(usesSharpMoveColor)
+            var moveTextLineCount = 0
+            var otherTextLineCount = 0
+            var otherTextLineEntries: [String] = []
             for (index, layer) in presentedLines.enumerated() {
-                if isSharpWhite(layer) {
-                    whiteTextLineCount += 1
+                if usesSharpMoveColor(layer) {
+                    moveTextLineCount += 1
                     continue
                 }
-                nonWhiteTextLineCount += 1
-                guard nonWhiteTextLineEntries.count < 4 else { continue }
-                nonWhiteTextLineEntries.append(
+                otherTextLineCount += 1
+                guard otherTextLineEntries.count < 4 else { continue }
+                otherTextLineEntries.append(
                     "\(index):\(Self.hexDigest(layer.foregroundColor))"
                         + "@\(String(format: "%.2f", layer.opacity))"
                 )
@@ -4805,14 +4814,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 previewOutlineIsRed:
                     livePreviewOutlineLayer.strokeColor
                         == configuredLiveEditPreviewColor,
-                presentedTextIsWhite: presentedTextIsWhite,
+                presentedTextUsesMoveColor: presentedTextUsesMoveColor,
                 visibleArrowCount: fixedArrowNodeCount,
                 visibleDiamondCount: fixedDiamondNodeCount,
                 uncontainedTextLineCount: uncontainedTextLineCount,
-                whiteTextLineCount: whiteTextLineCount,
-                nonWhiteTextLineCount: nonWhiteTextLineCount,
-                nonWhiteTextLineDigest:
-                    nonWhiteTextLineEntries.joined(separator: ","),
+                moveTextLineCount: moveTextLineCount,
+                otherTextLineCount: otherTextLineCount,
+                otherTextLineDigest:
+                    otherTextLineEntries.joined(separator: ","),
                 frame: rootLayer.frame
             )
         }
@@ -4983,8 +4992,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
             // Compare against the configured destructive theme token. Every
             // palette resolves its own red RGBA values.
-            return backgroundColor == UIColor.black.cgColor
-                && foregroundColor == UIColor.white.cgColor
+            return backgroundColor == configuredSubtitleMoveFillColor
+                && foregroundColor == configuredSubtitleMoveTextColor
                 && previewOutlineColor == configuredLiveEditPreviewColor
                 && bodyOutlineLayer.opacity == 0
                 && !livePreviewOutlineLayer.isHidden
@@ -5001,7 +5010,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
             guard !presentedLines.isEmpty else { return false }
             return presentedLines.allSatisfy {
-                $0.foregroundColor == UIColor.white.cgColor
+                $0.foregroundColor == configuredSubtitleMoveTextColor
                     && $0.opacity
                         == SubtitleSegmentVisualContract.sharpSegmentOpacity
             }
@@ -5212,6 +5221,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             self.configurationGeneration = configurationGeneration
             configuredLiveEditPreviewColor =
                 config.liveEditPreviewColor.cgColor
+            configuredSubtitleMoveFillColor =
+                config.subtitleMoveFillColor.cgColor
+            configuredSubtitleMoveTextColor =
+                config.subtitleMoveTextColor.cgColor
             isGap = segment.isGap
             applyHighlight(
                 false,
@@ -5409,10 +5422,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             // just line zero. Force both foreground and opacity here because
             // line layers can be lazily grown after the live packet was
             // received; allowing the normal style to win for a new overflow
-            // line is how gray source text leaked below an otherwise white
+            // line is how canonical source text leaked below an otherwise themed
             // moving caption.
             let resolvedForegroundColor = appliedLiveMoveStyle
-                ? UIColor.white.cgColor
+                ? configuredSubtitleMoveTextColor
                 : lineTextStyle.foregroundColor
             let resolvedOpacity: Float = appliedLiveMoveStyle
                 ? SubtitleSegmentVisualContract.sharpSegmentOpacity
@@ -5449,7 +5462,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private func assertLineTextStyleIfNeeded(presentedLineCount: Int) {
             guard lineTextStyle != nil else { return }
             let resolvedForegroundColor = appliedLiveMoveStyle
-                ? UIColor.white.cgColor
+                ? configuredSubtitleMoveTextColor
                 : lineTextStyle?.foregroundColor
             let resolvedOpacity: Float = appliedLiveMoveStyle
                 ? SubtitleSegmentVisualContract.sharpSegmentOpacity
@@ -6099,7 +6112,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
             appliedBodyContentOpacity = clampedBodyContentOpacity
             let fillColor = if liveMoveStyle {
-                UIColor.black
+                config.subtitleMoveFillColor
             } else {
                 isGap
                     ? (highlighted
@@ -6145,7 +6158,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             if isGap, let lineTextStyle {
                 self.lineTextStyle = lineTextStyle.replacingForegroundColor(
                     liveMoveStyle
-                        ? UIColor.white.cgColor
+                        ? config.subtitleMoveTextColor.cgColor
                         : highlighted
                         ? config.gapTextColor.cgColor
                         : config.gapInactiveTextColor.cgColor
@@ -8558,9 +8571,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         var visibleNonExclusiveStyleIDs: Set<UUID> = []
         var uncontainedTextLineIDs: Set<UUID> = []
         var uncontainedTextLineCount = 0
-        var nonWhiteTextLineIDs: Set<UUID> = []
-        var whiteTextLineTotal = 0
-        var nonWhiteTextLineTotal = 0
+        var otherTextLineIDs: Set<UUID> = []
+        var moveTextLineTotal = 0
+        var otherTextLineTotal = 0
         var canonicalRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var presentedRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var layerStates: [String] = []
@@ -8621,10 +8634,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     uncontainedTextLineIDs.insert(segmentID)
                     uncontainedTextLineCount += state.uncontainedTextLineCount
                 }
-                whiteTextLineTotal += state.whiteTextLineCount
-                nonWhiteTextLineTotal += state.nonWhiteTextLineCount
-                if state.hasNonWhiteReplacementTextLine {
-                    nonWhiteTextLineIDs.insert(segmentID)
+                moveTextLineTotal += state.moveTextLineCount
+                otherTextLineTotal += state.otherTextLineCount
+                if state.hasNonMoveReplacementTextLine {
+                    otherTextLineIDs.insert(segmentID)
                 }
             }
             if layerStates.count < 32 {
@@ -8646,7 +8659,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             || !visibleCanonicalOutlineIDs.isEmpty
             || !visibleNonExclusiveStyleIDs.isEmpty
             || !uncontainedTextLineIDs.isEmpty
-            || !nonWhiteTextLineIDs.isEmpty
+            || !otherTextLineIDs.isEmpty
             || sourceGhostVisible
             || !packet.sourceGhostFrameRanges.isEmpty
             || replacementIDs.isEmpty
@@ -8721,14 +8734,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     AutomationLogger.sortedIDList(uncontainedTextLineIDs)
                 ),
                 // Per-line paint accounting for the replacement set. Zero
-                // `line_paint_other` with the owner still seeing a gray line
+                // `line_paint_other` with the owner still seeing a wrong line
                 // means the retained node is NOT the painter and a surface
                 // above it owns those pixels; non-zero convicts this node and
                 // `visible_layer_states` names the exact line and colour.
-                "line_paint_white": .int(whiteTextLineTotal),
-                "line_paint_other": .int(nonWhiteTextLineTotal),
+                "line_paint_move": .int(moveTextLineTotal),
+                "line_paint_other": .int(otherTextLineTotal),
                 "line_paint_other_ids": .string(
-                    AutomationLogger.sortedIDList(nonWhiteTextLineIDs)
+                    AutomationLogger.sortedIDList(otherTextLineIDs)
                 ),
                 "visible_layer_states": .string(
                     layerStates.sorted().joined(separator: ",")

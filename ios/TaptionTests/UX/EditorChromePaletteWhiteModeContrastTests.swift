@@ -39,6 +39,32 @@ struct EditorChromePaletteWhiteModeContrastTests {
         EditorChromePalette(isWhiteModeEnabled: theme.prefersLightAppearance, accentTheme: theme)
     }
 
+    @Test func subtitleMoveChromeUsesResolvedNeutralRolesWithTextContrast() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = Self.palette(theme)
+            let expectedFill = theme.prefersLightAppearance
+                ? palette.primaryText
+                : palette.surfaceRecessed
+            let expectedText = theme.prefersLightAppearance
+                ? palette.appBackground
+                : palette.primaryText
+
+            #expect(palette.subtitleMoveFill == expectedFill)
+            #expect(palette.subtitleMoveText == expectedText)
+            #expect(
+                ContrastMath.relativeLuminance(palette.subtitleMoveFill)
+                    < ContrastMath.relativeLuminance(palette.subtitleMoveText)
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.subtitleMoveText,
+                    on: palette.subtitleMoveFill
+                ) >= Self.textMinimum,
+                "\(theme.rawValue) subtitle move chrome is under contrast"
+            )
+        }
+    }
+
     // MARK: - Owner report: the subtitle-editor speaker icon
 
     @Test func speakerSlotChromeGlyphsClearTheTextBarOnEveryLightPanel() {
