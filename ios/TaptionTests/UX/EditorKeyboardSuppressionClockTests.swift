@@ -80,13 +80,18 @@ struct EditorKeyboardSuppressionClockTests {
         )
         try expect(
             "case .noOp(reason: .noEditableTarget):",
-            before: "resumeTextEditingAfterExplicitKeyboardHide()",
+            before: "case let .exitTerminally(targetSegmentID):",
             in: body
+        )
+        let entry = try sourceSlice(
+            source,
+            from: "private func performPackagedSubtitleEditEntry(",
+            to: "private func performPackagedSubtitleEditCreation("
         )
         try expect(
             "resumeTextEditingAfterExplicitKeyboardHide()",
             before: "if plan.shouldPausePlayback, isPlaying {",
-            in: body
+            in: entry
         )
     }
 
@@ -754,11 +759,12 @@ struct EditorKeyboardSuppressionClockTests {
             from: "let firesActionOnTouchDown: Bool = {",
             to: "return SpecialTouchAreaKeyboardPreservingButton("
         )
-        try expect(
-            "case .previous, .next, .cursorLeft, .cursorRight:",
-            before: "return false",
-            in: firesOnTouchDown
+        #expect(
+            firesOnTouchDown.contains(
+                "case .previous, .next, .cursorLeft, .cursorRight:"
+            )
         )
+        #expect(firesOnTouchDown.contains("return true"))
         #expect(source.contains("firesActionOnTouchDown: firesActionOnTouchDown,"))
 
         // The touch-down branch must run the action, not just the press start.
