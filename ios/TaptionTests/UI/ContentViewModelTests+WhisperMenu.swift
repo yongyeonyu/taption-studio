@@ -1995,9 +1995,12 @@ extension ContentViewModelTests {
         try Data(repeating: 9, count: 32 * 1024).write(to: incompleteURL)
         defer { try? fileManager.removeItem(at: stagingURL) }
 
-        let freedByteCount = ContentViewModel.reclaimWhisperMenuDownloadCaches(fileManager: fileManager)
+        let removed = TaptionManagedCacheWorkspace.clearModelDownloadStaging(
+            fileManager: fileManager
+        )
 
-        #expect(freedByteCount > 0)
+        #expect(removed.allocatedByteCount > 0)
+        #expect(removed.fileCount == 1)
         #expect(!fileManager.fileExists(atPath: incompleteURL.path))
     }
 

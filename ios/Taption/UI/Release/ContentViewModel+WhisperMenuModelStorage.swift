@@ -185,45 +185,6 @@ extension ContentViewModel {
             }
     }
 
-    /// KPD-220: reclaim the HuggingFace download staging (`.cache/…/download`)
-    /// left under the model tree after a model finishes installing. The
-    /// installed CoreML artifacts (`.mlmodelc`, `config.json`) live OUTSIDE
-    /// `.cache`, so removing every `.cache` directory frees redundant staging
-    /// bytes (which can transiently double a multi-GB model) without touching an
-    /// installed model. Returns the bytes freed. Safe to call any time an
-    /// install is not mid-download.
-    @discardableResult
-    nonisolated static func reclaimWhisperMenuDownloadCaches(
-        fileManager: FileManager = .default
-    ) -> Int64 {
-        var freed: Int64 = 0
-        let bases = [
-            whisperMenuModelBaseURL(fileManager: fileManager),
-            legacyWhisperMenuModelBaseURL(fileManager: fileManager)
-        ]
-        for base in bases {
-            guard fileManager.fileExists(atPath: base.path),
-                  let enumerator = fileManager.enumerator(
-                      at: base,
-                      includingPropertiesForKeys: [.isDirectoryKey],
-                      options: []
-                  ) else { continue }
-            var cacheDirs: [URL] = []
-            for case let url as URL in enumerator {
-                if url.lastPathComponent == ".cache",
-                   (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                    cacheDirs.append(url)
-                    enumerator.skipDescendants()
-                }
-            }
-            for dir in cacheDirs {
-                freed += directoryAllocatedSize(at: dir, fileManager: fileManager)
-                try? fileManager.removeItem(at: dir)
-            }
-        }
-        return freed
-    }
-
     /// DEX-204: the Whisper download-cache reclaim is only safe when NO model
     /// download is in flight — mid-download the `.cache` staging tree IS the
     /// active download's working set, so deleting it would corrupt the install.
@@ -241,13 +202,20 @@ extension ContentViewModel {
     ) -> Int64 {
         guard let enumerator = fileManager.enumerator(
             at: url,
-            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey],
+            includingPropertiesForKeys: [
+                .totalFileAllocatedSizeKey,
+                .isRegularFileKey
+            ],
             options: []
         ) else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
-            if values?.isRegularFile == true, let size = values?.totalFileAllocatedSize {
+            let values = try? fileURL.resourceValues(forKeys: [
+                .totalFileAllocatedSizeKey,
+                .isRegularFileKey
+            ])
+            if values?.isRegularFile == true,
+               let size = values?.totalFileAllocatedSize {
                 total += Int64(size)
             }
         }

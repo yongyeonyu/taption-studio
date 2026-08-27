@@ -3278,10 +3278,10 @@ final class ContentViewModel: ObservableObject {
                     preservingPreviewProxyURL: preservedPreviewProxyURL
                 )) ?? .empty
                 let staleTestRuns = TaptionManagedCacheWorkspace.sweepStaleBetaDeviceTestRuns()
-                let modelDownloadBytes = downloadCacheCleanupAllowed
-                    ? ContentViewModel.reclaimWhisperMenuDownloadCaches()
-                    : 0
-                return (temporary, managed, staleTestRuns, modelDownloadBytes)
+                let modelDownloadStaging = downloadCacheCleanupAllowed
+                    ? TaptionManagedCacheWorkspace.clearModelDownloadStaging()
+                    : TaptionTemporaryWorkspaceUsage.empty
+                return (temporary, managed, staleTestRuns, modelDownloadStaging)
             }.value
             guard let self else { return }
             self.automaticCacheCleanupTask = nil
@@ -3296,7 +3296,13 @@ final class ContentViewModel: ObservableObject {
                     "removed_media_cache_byte_count": .int(Int(result.1.byteCount)),
                     "removed_stale_test_file_count": .int(result.2.fileCount),
                     "removed_stale_test_byte_count": .int(Int(result.2.byteCount)),
-                    "removed_model_download_cache_byte_count": .int(Int(result.3)),
+                    "removed_model_download_cache_byte_count": .int(
+                        Int(result.3.allocatedByteCount)
+                    ),
+                    "removed_model_download_cache_logical_byte_count": .int(
+                        Int(result.3.byteCount)
+                    ),
+                    "removed_model_download_cache_file_count": .int(result.3.fileCount),
                     "downloaded_models_preserved": .bool(true),
                     "projects_preserved": .bool(true),
                     "status": .string("ok")
@@ -3521,22 +3527,28 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    private var modelDownloadCacheReclaimIsSafe: Bool {
+        Self.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: whisperModelDownloadTask != nil,
+            phaseDownloading: whisperRecognitionMenuState.phase == .downloading
+        )
+    }
+
     private var e5rtCacheReclaimIsSafe: Bool {
-        whisperUserRecognitionTask == nil
+        modelDownloadCacheReclaimIsSafe
+            && whisperUserRecognitionTask == nil
             && whisperDeviceProofTask == nil
             && whisperProgressiveProofTask == nil
             && whisperModelPrewarmTask == nil
             && whisperMenuLaunchHydrationTask == nil
-            && Self.isModelDownloadCacheReclaimSafe(
-                downloadTaskActive: whisperModelDownloadTask != nil,
-                phaseDownloading: whisperRecognitionMenuState.phase == .downloading
-            )
     }
 
     func refreshTemporaryWorkspaceUsage() {
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
             .adding(TaptionManagedCacheWorkspace.usage(
-                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe
+                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe,
+                includesModelDownloadStagingInReclaimableByteCount:
+                    modelDownloadCacheReclaimIsSafe
             ))
         logAutomation(
             "temporary_workspace_usage_refreshed",
@@ -3584,9 +3596,9 @@ final class ContentViewModel: ObservableObject {
             downloadTaskActive: whisperModelDownloadTask != nil,
             phaseDownloading: whisperRecognitionMenuState.phase == .downloading
         )
-        let reclaimedModelCacheBytes = modelDownloadInFlight
-            ? 0
-            : ContentViewModel.reclaimWhisperMenuDownloadCaches()
+        let removedModelDownloadStaging = modelDownloadInFlight
+            ? TaptionTemporaryWorkspaceUsage.empty
+            : TaptionManagedCacheWorkspace.clearModelDownloadStaging()
         var e5rtReclaimSafe = e5rtCacheReclaimIsSafe
         if e5rtReclaimSafe {
             await whisperRecognitionRuntime.clearCachedModel(at: nil)
@@ -3623,12 +3635,16 @@ final class ContentViewModel: ObservableObject {
         }
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
             .adding(TaptionManagedCacheWorkspace.usage(
-                includesE5RTInReclaimableByteCount: e5rtReclaimSafe
+                includesE5RTInReclaimableByteCount: e5rtReclaimSafe,
+                includesModelDownloadStagingInReclaimableByteCount:
+                    !modelDownloadInFlight
             ))
         let totalReclaimedBytes = removedUsage.allocatedByteCount
             + removedManagedCacheUsage.allocatedByteCount
-            + reclaimedModelCacheBytes
-        let reclaimedFileCount = removedUsage.fileCount + removedManagedCacheUsage.fileCount
+            + removedModelDownloadStaging.allocatedByteCount
+        let reclaimedFileCount = removedUsage.fileCount
+            + removedManagedCacheUsage.fileCount
+            + removedModelDownloadStaging.fileCount
         let reclaimedBytesText = ByteCountFormatter.string(
             fromByteCount: totalReclaimedBytes,
             countStyle: .file
@@ -3676,7 +3692,18 @@ final class ContentViewModel: ObservableObject {
                     } ?? false
                 ),
                 "active_preview_proxy_cache_preserved": .bool(activePreviewProxyURL != nil),
-                "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
+                "reclaimed_model_cache_byte_count": .int(
+                    Int(removedModelDownloadStaging.allocatedByteCount)
+                ),
+                "removed_model_download_staging_logical_byte_count": .int(
+                    Int(removedModelDownloadStaging.byteCount)
+                ),
+                "removed_model_download_staging_allocated_byte_count": .int(
+                    Int(removedModelDownloadStaging.allocatedByteCount)
+                ),
+                "removed_model_download_staging_file_count": .int(
+                    removedModelDownloadStaging.fileCount
+                ),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_preserved": .bool(true),
                 "status": .string(
@@ -3692,7 +3719,9 @@ final class ContentViewModel: ObservableObject {
         let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
             .adding(TaptionManagedCacheWorkspace.usage(
-                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe
+                includesE5RTInReclaimableByteCount: e5rtCacheReclaimIsSafe,
+                includesModelDownloadStagingInReclaimableByteCount:
+                    modelDownloadCacheReclaimIsSafe
             ))
         statusMessage = AppUIStrings.diagnosticsLogPackagePreparedMessage
         return packageURL
