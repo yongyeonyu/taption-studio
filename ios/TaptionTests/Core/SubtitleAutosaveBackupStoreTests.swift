@@ -25,12 +25,29 @@ struct SubtitleAutosaveBackupStoreTests {
         )
     }
 
-    private func environment(playheadFrame: Int) -> SubtitleAutosaveBackupEnvironment {
+    private func environment(
+        playheadFrame: Int,
+        timelineFillerState: TaptionTimelineFillerState = .empty
+    ) -> SubtitleAutosaveBackupEnvironment {
         SubtitleAutosaveBackupEnvironment(
             playheadFrame: playheadFrame,
             zoomScale: 1,
-            editHistory: nil
+            editHistory: nil,
+            timelineFillerState: timelineFillerState
         )
+    }
+
+    private func trailingFillerState() -> TaptionTimelineFillerState {
+        TaptionTimelineFillerState(clips: [
+            TaptionTimelineFillerClip(
+                edge: .trailing,
+                startFrame: 120,
+                endFrame: 135,
+                fps: 30,
+                canvasWidth: 1920,
+                canvasHeight: 1080
+            )
+        ])
     }
 
     @Test func currentPointerPublishesOnlyOneCompleteGeneration() throws {
@@ -69,6 +86,39 @@ struct SubtitleAutosaveBackupStoreTests {
         #expect(snapshot.srtContent == "second subtitle")
         #expect(snapshot.env?.playheadFrame == 60)
         #expect(!FileManager.default.fileExists(atPath: first.srtURL.path))
+    }
+
+    @Test func timelineFillerRoundTripsAndLegacyEnvironmentDefaultsToEmpty() throws {
+        let directoryURL = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: directoryURL)
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "filler fixture",
+            rawIdentity: "filler-fixture"
+        )
+        let filler = trailingFillerState()
+
+        _ = try store.writeBackup(
+            for: context,
+            metadata: metadata(savedAt: Date(), trigger: "filler"),
+            srtContent: "subtitle",
+            env: environment(playheadFrame: 130, timelineFillerState: filler)
+        )
+
+        #expect(try store.backup(for: context)?.env?.timelineFillerState == filler)
+
+        let encoded = try JSONEncoder().encode(
+            environment(playheadFrame: 30, timelineFillerState: filler)
+        )
+        let jsonObject = try JSONSerialization.jsonObject(with: encoded)
+        var legacyObject = try #require(jsonObject as? [String: Any])
+        legacyObject.removeValue(forKey: "timelineFillerState")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let legacy = try JSONDecoder().decode(
+            SubtitleAutosaveBackupEnvironment.self,
+            from: legacyData
+        )
+        #expect(legacy.timelineFillerState == .empty)
     }
 
     @Test func publishedGenerationRequiresItsEnvironmentFile() throws {

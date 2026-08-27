@@ -34,6 +34,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let zoomScale: Double
     let editHistory: SubtitleEditHistory?
     let nleTimelineClips: [AISSProjectMappedClip]
+    let timelineFillerState: TaptionTimelineFillerState
     let nleClipTransitions: [NLEClipTransition]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
@@ -49,6 +50,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         zoomScale: Double,
         editHistory: SubtitleEditHistory?,
         nleTimelineClips: [AISSProjectMappedClip] = [],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         nleClipTransitions: [NLEClipTransition] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
@@ -62,6 +64,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.zoomScale = zoomScale
         self.editHistory = editHistory
         self.nleTimelineClips = nleTimelineClips
+        self.timelineFillerState = timelineFillerState
         self.nleClipTransitions = nleClipTransitions
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
@@ -77,6 +80,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case zoomScale
         case editHistory
         case nleTimelineClips
+        case timelineFillerState
         case nleClipTransitions
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
@@ -91,6 +95,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         zoomScale = try container.decode(Double.self, forKey: .zoomScale)
         editHistory = try container.decodeIfPresent(SubtitleEditHistory.self, forKey: .editHistory)
         nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
+        timelineFillerState = try container.decodeIfPresent(
+            TaptionTimelineFillerState.self,
+            forKey: .timelineFillerState
+        ) ?? .empty
         nleClipTransitions = try container.decodeIfPresent(
             [NLEClipTransition].self,
             forKey: .nleClipTransitions
@@ -126,6 +134,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(zoomScale, forKey: .zoomScale)
         try container.encodeIfPresent(editHistory, forKey: .editHistory)
         try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
+        try container.encode(timelineFillerState, forKey: .timelineFillerState)
         try container.encode(nleClipTransitions, forKey: .nleClipTransitions)
         try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)
         try container.encodeIfPresent(nleTimelinePrimaryFPS, forKey: .nleTimelinePrimaryFPS)
@@ -353,12 +362,18 @@ struct SubtitleAutosaveBackupStore: Sendable {
         guard fileManager.fileExists(atPath: fileSet.srtURL.path),
               fileManager.fileExists(atPath: fileSet.metadataURL.path),
               fileManager.fileExists(atPath: fileSet.envURL.path),
-              let metadataData = try? Data(contentsOf: fileSet.metadataURL),
-              metadataData.count <= 16 * 1_024 * 1_024,
-              let srtData = try? Data(contentsOf: fileSet.srtURL),
-              srtData.count <= 16 * 1_024 * 1_024,
-              let envData = try? Data(contentsOf: fileSet.envURL),
-              envData.count <= 32 * 1_024 * 1_024,
+              let metadataData = try? Self.readCompressed(
+                fileSet.metadataURL,
+                maximumByteCount: 16 * 1_024 * 1_024
+              ),
+              let srtData = try? Self.readCompressed(
+                fileSet.srtURL,
+                maximumByteCount: 16 * 1_024 * 1_024
+              ),
+              let envData = try? Self.readCompressed(
+                fileSet.envURL,
+                maximumByteCount: 32 * 1_024 * 1_024
+              ),
               let metadata = try? Self.makeDecoder().decode(
                 SubtitleAutosaveBackupMetadata.self,
                 from: metadataData
@@ -418,20 +433,20 @@ struct SubtitleAutosaveBackupStore: Sendable {
             let srtData = Data(srtContent.utf8)
             let metadataData = try encoder.encode(metadata)
             let envData = try encoder.encode(env)
-            try TaptionGzip.writeCompressedAtomically(
+            try Self.writeCompressed(
                 srtData,
                 to: fileSet.srtURL,
-                maximumInputByteCount: 16 * 1_024 * 1_024
+                maximumByteCount: 16 * 1_024 * 1_024
             )
-            try TaptionGzip.writeCompressedAtomically(
+            try Self.writeCompressed(
                 metadataData,
                 to: fileSet.metadataURL,
-                maximumInputByteCount: 16 * 1_024 * 1_024
+                maximumByteCount: 16 * 1_024 * 1_024
             )
-            try TaptionGzip.writeCompressedAtomically(
+            try Self.writeCompressed(
                 envData,
                 to: fileSet.envURL,
-                maximumInputByteCount: 32 * 1_024 * 1_024
+                maximumByteCount: 32 * 1_024 * 1_024
             )
 
             guard try Self.readCompressed(
@@ -452,10 +467,10 @@ struct SubtitleAutosaveBackupStore: Sendable {
             let pointer = SubtitleAutosaveBackupGenerationPointer(
                 generationID: generationID
             )
-            try TaptionGzip.writeCompressedAtomically(
+            try Self.writeCompressed(
                 encoder.encode(pointer),
                 to: pointerURL(for: context),
-                maximumInputByteCount: 1 * 1_024 * 1_024
+                maximumByteCount: 1 * 1_024 * 1_024
             )
         } catch {
             try? fileManager.removeItem(at: generationDirectoryURL)
@@ -515,16 +530,44 @@ struct SubtitleAutosaveBackupStore: Sendable {
         _ url: URL,
         maximumByteCount: Int64
     ) throws -> Data {
-        let outputURL = url.deletingLastPathComponent()
-            .appendingPathComponent(".autosave-read-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: outputURL) }
-        _ = try TaptionGzip.decompressFile(
-            at: url,
-            to: outputURL,
-            maximumCompressedByteCount: maximumByteCount,
-            maximumOutputByteCount: maximumByteCount
-        )
-        return try Data(contentsOf: outputURL)
+        guard maximumByteCount >= 0,
+              maximumByteCount <= Int64(Int.max) else {
+            throw TaptionGzip.StreamError.sizeLimitExceeded
+        }
+        let stored = try TaptionManagedCacheTransactionCoordinator
+            .withActiveStorage(url) {
+                let values = try url.resourceValues(forKeys: [
+                    .isRegularFileKey,
+                    .fileSizeKey
+                ])
+                guard values.isRegularFile == true,
+                      let fileSize = values.fileSize,
+                      Int64(fileSize) <= maximumByteCount * 2 + 65_536 else {
+                    throw TaptionGzip.StreamError.sizeLimitExceeded
+                }
+                return try Data(contentsOf: url, options: .mappedIfSafe)
+            }
+        guard let decoded = TaptionGzip.decodeCompatible(
+            stored,
+            maximumOutputByteCount: Int(maximumByteCount)
+        ) else {
+            throw TaptionGzip.StreamError.invalidArchive
+        }
+        return decoded
+    }
+
+    private static func writeCompressed(
+        _ data: Data,
+        to url: URL,
+        maximumByteCount: Int64
+    ) throws {
+        try TaptionManagedCacheTransactionCoordinator.withActiveStorage(url) {
+            _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: maximumByteCount
+            )
+        }
     }
 
     private func removeLegacyFilesIfPresent(for context: SubtitleAutosaveBackupContext) {
