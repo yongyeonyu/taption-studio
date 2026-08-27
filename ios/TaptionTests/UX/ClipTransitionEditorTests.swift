@@ -336,15 +336,30 @@ struct ClipTransitionEditorTests {
         let settingsSource = try sourceText(
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
         )
+        let componentSource = try sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
+        )
 
         #expect(editorSource.contains("SettingsPopupCard"))
+        #expect(editorSource.contains("SettingsPopupSectionLabel"))
         #expect(editorSource.contains("SettingsPopupSegmentedControl"))
+        #expect(editorSource.contains("SettingsPopupSliderValueControl"))
+        #expect(editorSource.contains("SettingsPopupToggleControl"))
+        #expect(editorSource.contains(".settingsPopupValueChrome(width: 96)"))
         #expect(editorSource.contains("SettingsPopupFooterActionButton"))
-        #expect(editorSource.contains(".toggleStyle(.taptionStandard)"))
-        #expect(editorSource.contains(".tint(editorInterfaceSettings.palette.accentPrimary)"))
+        #expect(!editorSource.contains("Toggle("))
+        #expect(!editorSource.contains("return Slider("))
         #expect(settingsSource.contains("SettingsPopupCard(content: content)"))
         #expect(settingsSource.contains("SettingsPopupSegmentedControl("))
+        #expect(settingsSource.contains("SettingsPopupSliderValueControl("))
+        #expect(settingsSource.contains("SettingsPopupToggleControl("))
         #expect(settingsSource.contains("SettingsPopupFooterActionButton("))
+        #expect(componentSource.contains("ViewThatFits(in: .horizontal)"))
+        #expect(componentSource.contains("TaptionStandardToggleSwitch(isOn: isOn)"))
+        #expect(componentSource.contains(".tint(editorInterfaceSettings.palette.accentPrimary)"))
+        let scroll = try #require(editorSource.range(of: "ScrollView(.vertical"))
+        let footer = try #require(editorSource.range(of: "button.clip_transition.cancel"))
+        #expect(scroll.lowerBound < footer.lowerBound)
     }
 
     @Test func editorPopupRoutingCancelsTransitionBeforePublishingTheNextPopup() throws {
