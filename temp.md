@@ -68,6 +68,16 @@ events and the remaining lower-score, zero-peak and coarse intervals stay
 pending. The corpus remains `sealed = false`, so this partial admission does
 not authorize a v1.3 runtime seal, source adoption, TestFlight upload or device
 delivery.
+The next bounded diagnostic batch is ready in
+`AR9M4Q2K7P-exact-mid-peak-review-20260827.md`: all `16` scene peaks in the
+score band `0.4...<0.5` map to exact source-PTS frames and render as hard-cut
+approval candidates (`15` tune, `1` holdout). A copied-PTS readback verifies
+the red third panel against every recorded container timestamp. The holdout
+row at frame `5189` had one conservative ambiguous read, then a blind tie-break
+and an eight-frame expanded strip both confirmed the same discontinuity; the
+disagreement remains disclosed. These `16` rows are not yet admitted and
+require a separate owner approve/reject decision. Lower-score peaks, the five
+isolated ambiguous events and the remaining coarse queue stay pending.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
