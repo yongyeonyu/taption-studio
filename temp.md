@@ -517,6 +517,18 @@ become the new canonical 1.3.0 runtime.
   analyzer/validation-infra suite is 160 / 160 PASS. A new physical hardware
   run against the eventual clean candidate remains required.
 
+  Current owner-free smoke validation on 2026-08-27 also passes the tracked
+  `TaptionVideoOutputKit` suite at `13 / 13` and
+  `SubtitleVideoExportRendererTests` at `58 / 58`; the latter ran only the unit
+  suite with `0` XCUITest executions and compiled the beta-device runner source.
+  This is not clean-candidate admission because the worktree still contains an
+  unrelated avatar assertion edit in that suite. An attempted generic Release
+  `build-for-testing` is intentionally not counted as PASS: the Release app
+  module is built without `-enable-testing`, so its test target cannot resolve
+  `@testable import Taption`. Use the supported Release app build/archive and
+  signing lanes after the exact clean SHA is admitted rather than weakening
+  the Release configuration to make this diagnostic command pass.
+
   This does not admit a release candidate. The physical behavior above belongs
   to the r3 Debug binary. Its dirty-worktree manifest records only repository
   HEAD `d14abba7e`; the encoder owner changed again after that run, and the
