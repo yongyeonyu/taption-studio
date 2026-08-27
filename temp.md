@@ -21,6 +21,15 @@ manifest/inventory/A3/B3/B4 identities and splits agree, all redaction-ledger
 artifact hashes match, no private paths appear in the redacted ledgers, and the
 admission readback is still `0` exact labels with `sealed = false`. This is a
 mechanical-integrity PASS only, not a corpus or accuracy seal.
+Owner-free focused validation is also complete in
+`ios/Reports/CO9P4M2Q7X-corpus/CO9P4M2Q7X-focused-validation-20260827.md`:
+`TaptionCutAnalysisKit` is `115 / 115` PASS, the ladder build/evaluation scripts
+are `22 / 22` and `30 / 30` PASS, and the two focused app suites are `35 / 35`
+PASS with no XCUITest execution. Current aggregate app telemetry is covered,
+but low-level reader/Vision/scratch metrics cannot be read from the immutable
+sealed binary and the app may not switch to the newer source-package route
+before owner adjudication and exact source-versus-runtime parity. These are
+current-contract PASS facts, not a v1.3 accuracy or performance seal.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
