@@ -821,14 +821,17 @@ extension ContentViewModel {
         )
     }
 
-    private func editingLatencyScrubStageFields() -> [String: AutomationLogValue] {
-        let snapshot = editingLatencyScrubStageProbe.snapshot
+    func editingLatencyScrubStageFields(
+        snapshot: EditingLatencyScrubStageSnapshot? = nil,
+        prefix: String = "scrub_stage"
+    ) -> [String: AutomationLogValue] {
+        let snapshot = snapshot ?? editingLatencyScrubStageProbe.snapshot
         var fields: [String: AutomationLogValue] = [:]
         func append(_ name: String, samples: [Double]) {
             let summary = EditingLatencyDistributionSummary.make(samplesMS: samples)
-            fields["scrub_stage_\(name)_p50_ms"] = .double(summary.p50Milliseconds)
-            fields["scrub_stage_\(name)_p95_ms"] = .double(summary.p95Milliseconds)
-            fields["scrub_stage_\(name)_max_ms"] = .double(summary.maximumMilliseconds)
+            fields["\(prefix)_\(name)_p50_ms"] = .double(summary.p50Milliseconds)
+            fields["\(prefix)_\(name)_p95_ms"] = .double(summary.p95Milliseconds)
+            fields["\(prefix)_\(name)_max_ms"] = .double(summary.maximumMilliseconds)
         }
         append("preflight", samples: snapshot.preflightMilliseconds)
         append("live_surface", samples: snapshot.liveSurfaceMilliseconds)
@@ -836,7 +839,7 @@ extension ContentViewModel {
         append("seek_dispatch", samples: snapshot.seekDispatchMilliseconds)
         append("finalization", samples: snapshot.finalizationMilliseconds)
         append("total", samples: snapshot.totalMilliseconds)
-        fields["scrub_stage_sample_count"] = .int(snapshot.totalMilliseconds.count)
+        fields["\(prefix)_sample_count"] = .int(snapshot.totalMilliseconds.count)
         return fields
     }
 

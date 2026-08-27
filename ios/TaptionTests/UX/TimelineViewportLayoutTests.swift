@@ -483,6 +483,37 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
+    @Test func fixedCenterOracleKeepsPlayheadStationaryAndContentTranslationMoves() {
+        var zoomState = TimelineZoomState()
+        var buttonScales = [zoomState.scale]
+        while zoomState.scale < TimelineZoomState.maximumScale {
+            let previousScale = zoomState.scale
+            zoomState.zoomIn()
+            guard zoomState.scale > previousScale else { break }
+            buttonScales.append(zoomState.scale)
+        }
+        #expect(buttonScales.count == 22)
+
+        for scale in buttonScales {
+            let layouts = stride(from: 240, through: 960, by: 24).map { frame in
+                TimelineViewportLayout.make(
+                    viewportWidth: 1_000,
+                    currentFrame: frame,
+                    totalFrames: 1_200,
+                    zoomState: TimelineZoomState(scale: scale)
+                )
+            }
+            let playheadXs = layouts.map(\.playheadScreenX)
+            let contentOffsets = layouts.map(\.contentOffsetX)
+
+            #expect((playheadXs.max() ?? 0) - (playheadXs.min() ?? 0) <= 0.5)
+            #expect((contentOffsets.max() ?? 0) - (contentOffsets.min() ?? 0) > 0)
+            for index in 1..<contentOffsets.count {
+                #expect(contentOffsets[index] <= contentOffsets[index - 1] + 0.01)
+            }
+        }
+    }
+
     @Test func playbackFollowAcceptsFractionalRenderFrameForSmoothDisplayRefresh() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

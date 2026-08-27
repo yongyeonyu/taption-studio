@@ -3861,16 +3861,15 @@ extension ContentViewModel {
         var zoomOutScaleCount = 0
         var directionSequencesExact = true
 
-        // rev429 visible-movement proof (geometry level; the on-device pixel proof
-        // stays an OPEN physical gate). "A scale cannot pass if movement proof
-        // fails": across every scale the projected retained playhead leaf X must
-        // actually move over the scrub ticks (never freeze at one frame — the
-        // rev428 symptom), advance monotonically, produce no blank/undefined tick,
-        // land a preview seek completion, and the release must match the exact
-        // frame. Folded into scalePassed → failingScaleCount below.
-        var movementWorstLeafDeltaPx = Double.greatestFiniteMagnitude
-        var movementMonotonicViolationTotal = 0
+        // Geometry-level movement proof for the shipped fixed-center route. The
+        // playhead must remain centered while the content projection translates
+        // monotonically beneath it. Pixel presentation remains a separate gate.
+        var movementWorstLeafDeltaPx = 0.0
+        var movementWorstContentOffsetDeltaPx = Double.greatestFiniteMagnitude
+        var movementLeafMonotonicViolationTotal = 0
+        var movementContentMonotonicViolationTotal = 0
         var movementBlankFrameTickTotal = 0
+        var movementContentBlankTickTotal = 0
         var movementReleaseFrameMismatchTotal = 0
 
         for lane in lanes {
@@ -3900,6 +3899,7 @@ extension ContentViewModel {
                 editingLatencySelectedSubtitlePublishCount = 0
                 editingLatencySelectedNLEClipPublishCount = 0
                 editingLatencyOverviewDeferredSelectionSuppressedCount = 0
+                editingLatencyScrubStageProbe.reset()
 
                 var tierC = EditingLatencyTierCAccumulator()
                 tierC.record(
@@ -3927,6 +3927,8 @@ extension ContentViewModel {
                 let proofContentWidth = proofZoomState.contentWidth(fitting: viewportWidth)
                 var leafScreenXs: [CGFloat] = []
                 leafScreenXs.reserveCapacity(intermediateTickCount)
+                var contentOffsetXs: [CGFloat] = []
+                contentOffsetXs.reserveCapacity(intermediateTickCount)
 
                 var requestWallMS: [Double] = []
                 requestWallMS.reserveCapacity(intermediateTickCount)
@@ -3936,12 +3938,14 @@ extension ContentViewModel {
                         lower + Int(progress * Double(span)),
                         totalFrames: totalFrames
                     )
-                    leafScreenXs.append(TimelineViewportLayout.make(
+                    let layout = TimelineViewportLayout.make(
                         viewportWidth: viewportWidth,
                         currentFrame: targetFrame,
                         totalFrames: totalFrames,
                         zoomState: proofZoomState
-                    ).playheadScreenX)
+                    )
+                    leafScreenXs.append(layout.playheadScreenX)
+                    contentOffsetXs.append(layout.contentOffsetX)
                     let expected = probe.recordInputEvent()
                     let started = ProcessInfo.processInfo.systemUptime
                     scrubTimelineNavigation(
@@ -3972,6 +3976,7 @@ extension ContentViewModel {
                 midDragSelectedSubtitlePublishTotal += midDragSelectedSubtitlePublishes
                 midDragSelectedNLEClipPublishTotal += midDragSelectedClipPublishes
                 overviewDeferredSelectionSuppressedTotal += overviewSelectionSuppressed
+                let intermediateScrubStageSnapshot = editingLatencyScrubStageProbe.snapshot
                 // One final release commit (the single root publish).
                 let releaseTargetFrame = FrameClockSync.clampedFrame(lower + span, totalFrames: totalFrames)
                 scrubTimelineNavigation(
@@ -3981,6 +3986,46 @@ extension ContentViewModel {
                     bypassesVADSnapping: true,
                     usesGlobalCanvasOverviewSeekThrottle: true
                 )
+                let combinedScrubStageSnapshot = editingLatencyScrubStageProbe.snapshot
+                let releaseScrubStageSnapshot = EditingLatencyScrubStageSnapshot(
+                    preflightMilliseconds: Array(combinedScrubStageSnapshot.preflightMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.preflightMilliseconds.count
+                    )),
+                    liveSurfaceMilliseconds: Array(combinedScrubStageSnapshot.liveSurfaceMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.liveSurfaceMilliseconds.count
+                    )),
+                    seekDecisionMilliseconds: Array(combinedScrubStageSnapshot.seekDecisionMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.seekDecisionMilliseconds.count
+                    )),
+                    seekDispatchMilliseconds: Array(combinedScrubStageSnapshot.seekDispatchMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.seekDispatchMilliseconds.count
+                    )),
+                    finalizationMilliseconds: Array(combinedScrubStageSnapshot.finalizationMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.finalizationMilliseconds.count
+                    )),
+                    totalMilliseconds: Array(combinedScrubStageSnapshot.totalMilliseconds.dropFirst(
+                        intermediateScrubStageSnapshot.totalMilliseconds.count
+                    ))
+                )
+                let intermediateStageCounts = [
+                    intermediateScrubStageSnapshot.preflightMilliseconds.count,
+                    intermediateScrubStageSnapshot.liveSurfaceMilliseconds.count,
+                    intermediateScrubStageSnapshot.seekDecisionMilliseconds.count,
+                    intermediateScrubStageSnapshot.seekDispatchMilliseconds.count,
+                    intermediateScrubStageSnapshot.finalizationMilliseconds.count,
+                    intermediateScrubStageSnapshot.totalMilliseconds.count
+                ]
+                let releaseStageCounts = [
+                    releaseScrubStageSnapshot.preflightMilliseconds.count,
+                    releaseScrubStageSnapshot.liveSurfaceMilliseconds.count,
+                    releaseScrubStageSnapshot.seekDecisionMilliseconds.count,
+                    releaseScrubStageSnapshot.seekDispatchMilliseconds.count,
+                    releaseScrubStageSnapshot.finalizationMilliseconds.count,
+                    releaseScrubStageSnapshot.totalMilliseconds.count
+                ]
+                let scrubStageMeasurementValid = EditingLatencyScrubStageProbe.isEnabled
+                    && intermediateStageCounts.allSatisfy { $0 == intermediateTickCount }
+                    && releaseStageCounts.allSatisfy { $0 == 1 }
 
                 // rev429 movement proof for this scale (computed against the exact
                 // frames driven above). Release exact-frame match is read before the
@@ -3990,20 +4035,43 @@ extension ContentViewModel {
                 let finiteLeafXs = leafScreenXs.filter { $0.isFinite }
                 let leafBlankTickCount = leafScreenXs.count - finiteLeafXs.count
                 movementBlankFrameTickTotal += leafBlankTickCount
-                var leafMonotonicViolationCount = 0
-                if finiteLeafXs.count >= 2 {
-                    for index in 1..<finiteLeafXs.count where finiteLeafXs[index] + 0.01 < finiteLeafXs[index - 1] {
-                        leafMonotonicViolationCount += 1
-                    }
-                }
-                movementMonotonicViolationTotal += leafMonotonicViolationCount
                 let leafScreenXDeltaPx = finiteLeafXs.isEmpty
                     ? 0
                     : Double((finiteLeafXs.max() ?? 0) - (finiteLeafXs.min() ?? 0))
-                movementWorstLeafDeltaPx = min(movementWorstLeafDeltaPx, leafScreenXDeltaPx)
+                movementWorstLeafDeltaPx = max(movementWorstLeafDeltaPx, leafScreenXDeltaPx)
+                var leafMonotonicViolationCount = 0
+                if finiteLeafXs.count >= 2 {
+                    for index in 1..<finiteLeafXs.count
+                    where finiteLeafXs[index] + 0.01 < finiteLeafXs[index - 1] {
+                        leafMonotonicViolationCount += 1
+                    }
+                }
+                movementLeafMonotonicViolationTotal += leafMonotonicViolationCount
+                let finiteContentOffsets = contentOffsetXs.filter { $0.isFinite }
+                let contentBlankTickCount = contentOffsetXs.count - finiteContentOffsets.count
+                movementContentBlankTickTotal += contentBlankTickCount
+                var contentMonotonicViolationCount = 0
+                if finiteContentOffsets.count >= 2 {
+                    for index in 1..<finiteContentOffsets.count
+                    where finiteContentOffsets[index] > finiteContentOffsets[index - 1] + 0.01 {
+                        contentMonotonicViolationCount += 1
+                    }
+                }
+                movementContentMonotonicViolationTotal += contentMonotonicViolationCount
+                let contentOffsetDeltaPx = finiteContentOffsets.isEmpty
+                    ? 0
+                    : Double((finiteContentOffsets.max() ?? 0) - (finiteContentOffsets.min() ?? 0))
+                movementWorstContentOffsetDeltaPx = min(
+                    movementWorstContentOffsetDeltaPx,
+                    contentOffsetDeltaPx
+                )
                 let seekCompletionCount = editingLatencyScrubSeekCompletionCount
-                let movementProofPassed = leafScreenXDeltaPx > 0
-                    && leafMonotonicViolationCount == 0
+                let fixedCenterPlayheadXPassed = leafScreenXDeltaPx <= 0.5
+                let contentTranslationPassed = contentOffsetDeltaPx > 0
+                    && contentMonotonicViolationCount == 0
+                    && contentBlankTickCount == 0
+                let movementProofPassed = fixedCenterPlayheadXPassed
+                    && contentTranslationPassed
                     && leafBlankTickCount == 0
                     && releaseFrameMatched
                     && seekCompletionCount > 0
@@ -4081,6 +4149,7 @@ extension ContentViewModel {
                     && stepPercentExact
                     && selectionFanoutContractPassed
                     && committedRootPublishContractPassed
+                    && scrubStageMeasurementValid
                     && movementProofPassed
                 if !scalePassed { failingScaleCount += 1 }
 
@@ -4089,8 +4158,13 @@ extension ContentViewModel {
                 var fields: [String: AutomationLogValue] = [
                     "measurement_lane": .string("d3_retained_playhead_zoom_button_sweep"),
                     "proof_scope": .string("physical_device_model_route_plus_geometry_projection"),
+                    "movement_geometry_projection_schema": .string(
+                        "fixed_center_content_projection_v2"
+                    ),
+                    "movement_proof_scope": .string("model_geometry_projection"),
                     "product_touch_injection_exercised": .bool(false),
                     "calayer_presentation_acknowledged": .bool(false),
+                    "retained_layer_offset_readback_exercised": .bool(false),
                     "input_latency_measurement": .string(
                         "input_to_retained_surface_generation_at_display_boundary"
                     ),
@@ -4153,15 +4227,36 @@ extension ContentViewModel {
                     "d3_root_selection_publish_contract_passed": .bool(selectionFanoutContractPassed),
                     "seek_decision_count": .int(editingLatencyScrubSeekDecisionCount),
                     "seek_completion_count": .int(editingLatencyScrubSeekCompletionCount),
-                    // rev429 visible-movement proof (geometry level).
+                    // Fixed-center geometry proof. The playhead stays centered
+                    // while the projected content moves beneath it.
                     "movement_leaf_screen_x_delta_px": .double((leafScreenXDeltaPx * 100).rounded() / 100),
                     "movement_leaf_monotonic_violation_count": .int(leafMonotonicViolationCount),
+                    "fixed_center_playhead_x_delta_px": .double((leafScreenXDeltaPx * 100).rounded() / 100),
+                    "fixed_center_playhead_x_passed": .bool(fixedCenterPlayheadXPassed),
+                    "movement_content_offset_delta_px": .double((contentOffsetDeltaPx * 100).rounded() / 100),
+                    "movement_content_offset_monotonic_violation_count": .int(contentMonotonicViolationCount),
+                    "movement_content_blank_tick_count": .int(contentBlankTickCount),
+                    "movement_content_translation_passed": .bool(contentTranslationPassed),
                     "movement_blank_frame_tick_count": .int(leafBlankTickCount),
                     "movement_release_frame_matched": .bool(releaseFrameMatched),
                     "movement_release_target_frame": .int(releaseTargetFrame),
                     "movement_committed_frame": .int(videoState.currentFrame),
                     "movement_seek_completion_count": .int(seekCompletionCount),
                     "movement_proof_passed": .bool(movementProofPassed),
+                    "scrub_stage_enabled": .bool(EditingLatencyScrubStageProbe.isEnabled),
+                    "scrub_stage_expected_intermediate_sample_count": .int(intermediateTickCount),
+                    "scrub_stage_intermediate_sample_count": .int(
+                        intermediateScrubStageSnapshot.totalMilliseconds.count
+                    ),
+                    "scrub_stage_expected_release_sample_count": .int(1),
+                    "scrub_stage_release_sample_count": .int(
+                        releaseScrubStageSnapshot.totalMilliseconds.count
+                    ),
+                    "scrub_stage_measurement_valid": .bool(scrubStageMeasurementValid),
+                    "scrub_stage_input_generation_joined": .bool(false),
+                    "scrub_stage_attribution_scope": .string(
+                        "ordered_per_scale_samples_not_input_generation_joined"
+                    ),
                     "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),
                     "cpu_percent_p95": .double(tierCSummary.cpu.p95Milliseconds),
                     "cpu_percent_max": .double(tierCSummary.cpu.maximumMilliseconds),
@@ -4184,11 +4279,22 @@ extension ContentViewModel {
                     "zero_zoom_one_frame_budget_ms": .double(oneFrameBudgetMS),
                     "zero_zoom_one_frame_budget_passed": .bool(zeroZoomBudgetPassed),
                     "product_fixed_center_playhead_enabled": .bool(productFixedCenterPlayheadEnabled),
-                    "model_route_geometry_sync_passed": .bool(
-                        !productFixedCenterPlayheadEnabled && movementProofPassed
+                    "fixed_center_geometry_projection_passed": .bool(movementProofPassed),
+                    "content_translation_projection_passed": .bool(contentTranslationPassed),
+                    "model_route_geometry_sync_schema": .string(
+                        "fixed_center_content_projection_v2"
                     ),
+                    "model_route_geometry_sync_passed": .bool(movementProofPassed),
                     "scale_passed": .bool(scalePassed)
                 ]
+                fields.merge(editingLatencyScrubStageFields(
+                    snapshot: intermediateScrubStageSnapshot,
+                    prefix: "scrub_stage_intermediate"
+                )) { current, _ in current }
+                fields.merge(editingLatencyScrubStageFields(
+                    snapshot: releaseScrubStageSnapshot,
+                    prefix: "scrub_stage_release"
+                )) { current, _ in current }
                 fields.merge(tierB.frameTiming.fields) { current, _ in current }
                 logAutomation("interaction_performance_d3_retained_playhead_zoom_sweep", fields: fields)
                 proofLogger.log("interaction_performance_d3_retained_playhead_zoom_sweep", fields: fields)
@@ -4249,9 +4355,14 @@ extension ContentViewModel {
         let fixedCenterContentPassed = fixedCenterContentOffsetDeltaPx > 0
             && isMonotonicNonIncreasing(fixedCenterContentOffsets)
         let movementWorstLeafDeltaResolved = movementWorstLeafDeltaPx.isFinite ? movementWorstLeafDeltaPx : 0
-        let movementProofSweepPassed = movementWorstLeafDeltaResolved > 0
-            && movementMonotonicViolationTotal == 0
+        let movementWorstContentOffsetDeltaResolved = movementWorstContentOffsetDeltaPx.isFinite
+            ? movementWorstContentOffsetDeltaPx
+            : 0
+        let movementProofSweepPassed = movementWorstLeafDeltaResolved <= 0.5
+            && movementWorstContentOffsetDeltaResolved > 0
+            && movementContentMonotonicViolationTotal == 0
             && movementBlankFrameTickTotal == 0
+            && movementContentBlankTickTotal == 0
             && movementReleaseFrameMismatchTotal == 0
             && fixedCenterLeafPassed
             && fixedCenterContentPassed
@@ -4309,6 +4420,11 @@ extension ContentViewModel {
                 "retained_playhead_presentation_proven": .bool(
                     TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                 ),
+                "movement_geometry_projection_schema": .string(
+                    "fixed_center_content_projection_v2"
+                ),
+                "movement_proof_scope": .string("model_geometry_projection"),
+                "retained_layer_offset_readback_exercised": .bool(false),
                 "movement_geometry_projection_sweep_passed": .bool(movementProofSweepPassed),
                 "product_touch_injection_exercised": .bool(false),
                 "calayer_presentation_acknowledged": .bool(false),
@@ -4317,8 +4433,23 @@ extension ContentViewModel {
                     "input_to_retained_surface_generation_at_display_boundary"
                 ),
                 "movement_worst_leaf_screen_x_delta_px": .double((movementWorstLeafDeltaResolved * 100).rounded() / 100),
-                "movement_monotonic_violation_total": .int(movementMonotonicViolationTotal),
+                "movement_worst_leaf_screen_x_delta_semantics": .string(
+                    "deprecated_alias_of_movement_worst_fixed_center_playhead_x_delta_px"
+                ),
+                "movement_worst_fixed_center_playhead_x_delta_px": .double(
+                    (movementWorstLeafDeltaResolved * 100).rounded() / 100
+                ),
+                "movement_worst_content_offset_delta_px": .double(
+                    (movementWorstContentOffsetDeltaResolved * 100).rounded() / 100
+                ),
+                "movement_monotonic_violation_total": .int(
+                    movementLeafMonotonicViolationTotal
+                ),
+                "movement_content_offset_monotonic_violation_total": .int(
+                    movementContentMonotonicViolationTotal
+                ),
                 "movement_blank_frame_tick_total": .int(movementBlankFrameTickTotal),
+                "movement_content_blank_tick_total": .int(movementContentBlankTickTotal),
                 "movement_release_frame_mismatch_total": .int(movementReleaseFrameMismatchTotal),
                 "playback_fixed_center_x_passed": .bool(fixedCenterLeafPassed),
                 "playback_fixed_center_x_delta_px": .double(
