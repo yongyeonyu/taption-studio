@@ -65,6 +65,16 @@ nonisolated enum NLEClipReorderModeEngineAdapter {
 
 /// App-model conversion seam for the package-owned Clip Edit session.
 nonisolated enum NLEClipEditSessionEngineAdapter {
+    typealias ProjectionCache = NLEClipEditProjectionCache
+
+    nonisolated struct ProjectionCacheMetrics: Equatable, Sendable {
+        let sourceTotalFrames: Int
+        let clipCount: Int
+        let subtitleCount: Int
+        let subtitlePieceCount: Int
+        let transitionCount: Int
+    }
+
     nonisolated struct PreviewPlan: Equatable, Sendable {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
@@ -184,7 +194,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         transitions: [NLEClipTransition],
         selectedClipID: String?,
         timelineFPS: Double,
-        projectionCache: NLEClipEditProjectionCache? = nil
+        projectionCache: ProjectionCache? = nil
     ) -> Snapshot? {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let realSubtitles = subtitles.filter { !$0.isGap }
@@ -232,7 +242,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         subtitles: [SubtitleSegment],
         transitions: [NLEClipTransition],
         timelineFPS: Double
-    ) -> NLEClipEditProjectionCache? {
+    ) -> ProjectionCache? {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let realSubtitles = subtitles.filter { !$0.isGap }
         guard Set(realSubtitles.map(\.id)).count == realSubtitles.count else {
@@ -249,11 +259,23 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
                 )
             )
         }
-        return NLEClipEditProjectionCache(
+        return ProjectionCache(
             clips: clips.map(packageClip),
             subtitles: packagedSubtitles,
             transitions: transitions,
             timelineFPS: fps
+        )
+    }
+
+    static func projectionCacheMetrics(
+        _ projectionCache: ProjectionCache
+    ) -> ProjectionCacheMetrics {
+        ProjectionCacheMetrics(
+            sourceTotalFrames: projectionCache.sourceTotalFrames,
+            clipCount: projectionCache.clipCount,
+            subtitleCount: projectionCache.subtitleCount,
+            subtitlePieceCount: projectionCache.subtitlePieceCount,
+            transitionCount: projectionCache.transitionCount
         )
     }
 

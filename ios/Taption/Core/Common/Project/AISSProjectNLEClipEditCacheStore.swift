@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import TaptionCoreEngine
 
 /// Persists the rebuildable frame-only Clip Edit projection inside the managed
 /// project asset tree. Canonical FCPXML/SRT remain authoritative.
@@ -86,7 +85,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         let totalFrames: Int
         let sourceMediaFingerprint: String
         let analysisIdentity: AnalysisIdentity
-        let projection: NLEClipEditProjectionCache
+        let projection: NLEClipEditSessionEngineAdapter.ProjectionCache
 
         enum CodingKeys: String, CodingKey {
             case schema
@@ -103,7 +102,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
 
     struct Hydrated: Equatable, Sendable {
         let manifest: Manifest
-        let projection: NLEClipEditProjectionCache
+        let projection: NLEClipEditSessionEngineAdapter.ProjectionCache
     }
 
     enum RestoreOutcome: Equatable, Sendable {
@@ -127,7 +126,7 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
 
     @discardableResult
     static func save(
-        projection: NLEClipEditProjectionCache,
+        projection: NLEClipEditSessionEngineAdapter.ProjectionCache,
         fps: RationalRate,
         totalFrames: Int,
         sourceMediaFingerprint: String,
@@ -138,12 +137,14 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
         projectURL: URL,
         fileManager: FileManager = .default
     ) -> Bool {
+        let projectionMetrics = NLEClipEditSessionEngineAdapter
+            .projectionCacheMetrics(projection)
         guard !projectIdentity.isEmpty,
               !sourceMediaFingerprint.isEmpty,
               fps.numerator > 0,
               fps.denominator > 0,
-              totalFrames >= projection.sourceTotalFrames,
-              projection.clipCount > 1 else {
+              totalFrames >= projectionMetrics.sourceTotalFrames,
+              projectionMetrics.clipCount > 1 else {
             return false
         }
 
@@ -191,10 +192,10 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
             decodedPayloadSHA256: hexDigest(decodedPayload),
             decodedPayloadByteSize: decodedPayload.count,
             compression: AISSProjectCacheCompression.gzip,
-            clipCount: projection.clipCount,
-            subtitleCount: projection.subtitleCount,
-            subtitlePieceCount: projection.subtitlePieceCount,
-            transitionCount: projection.transitionCount
+            clipCount: projectionMetrics.clipCount,
+            subtitleCount: projectionMetrics.subtitleCount,
+            subtitlePieceCount: projectionMetrics.subtitlePieceCount,
+            transitionCount: projectionMetrics.transitionCount
         )
         guard let manifestData = try? sortedJSONEncoder.encode(manifest) else {
             return false
@@ -343,6 +344,8 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
            let payload = try? JSONDecoder().decode(Payload.self, from: decodedPayload) else {
             return .miss(reason: "payload_corrupt")
         }
+        let projectionMetrics = NLEClipEditSessionEngineAdapter
+            .projectionCacheMetrics(payload.projection)
         guard payload.schema == manifest.schema,
               payload.role == manifest.role,
               payload.projectIdentity == manifest.projectIdentity,
@@ -351,10 +354,10 @@ nonisolated enum AISSProjectNLEClipEditCacheStore {
               payload.totalFrames == manifest.totalFrames,
               payload.sourceMediaFingerprint == manifest.sourceMediaFingerprint,
               payload.analysisIdentity == manifest.analysisIdentity,
-              payload.projection.clipCount == manifest.clipCount,
-              payload.projection.subtitleCount == manifest.subtitleCount,
-              payload.projection.subtitlePieceCount == manifest.subtitlePieceCount,
-              payload.projection.transitionCount == manifest.transitionCount else {
+              projectionMetrics.clipCount == manifest.clipCount,
+              projectionMetrics.subtitleCount == manifest.subtitleCount,
+              projectionMetrics.subtitlePieceCount == manifest.subtitlePieceCount,
+              projectionMetrics.transitionCount == manifest.transitionCount else {
             return .miss(reason: "cross_generation")
         }
         return .restored(Hydrated(
