@@ -49,6 +49,7 @@ final class ProjectThumbnailProvider {
 
     private let cache = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var posterFileGenerations: [String: UInt64] = [:]
     private final class ThumbnailStripBox: NSObject {
         let images: [UIImage?]
 
@@ -120,13 +121,25 @@ final class ProjectThumbnailProvider {
         let task = Task<UIImage?, Never> {
             await Self.loadPosterImageFile(path: path)
         }
+        let generation = posterFileGenerations[cacheKey, default: 0]
         inFlight[cacheKey] = task
         let image = await task.value
+        guard posterFileGenerations[cacheKey, default: 0] == generation else {
+            return nil
+        }
         inFlight[cacheKey] = nil
         if let image {
             storePoster(image, forKey: cacheKey)
         }
         return image
+    }
+
+    func invalidatePosterImage(at path: String) {
+        guard !path.isEmpty else { return }
+        let cacheKey = Self.posterFileCacheKey(path: path)
+        posterFileGenerations[cacheKey, default: 0] &+= 1
+        inFlight.removeValue(forKey: cacheKey)?.cancel()
+        cache.removeObject(forKey: cacheKey as NSString)
     }
 
     func cachedThumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) -> UIImage? {

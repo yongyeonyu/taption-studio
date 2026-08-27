@@ -3001,9 +3001,26 @@ final class ContentViewModel: ObservableObject {
             projectBrowserPrefetchedResult = nil
         }
         let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        let matchingRecentIDs = recentProjectStore.matchingManagedProjectEntryIDs(for: entry)
+        let matchingRecentEntries = recentProjectStore.load().filter {
+            matchingRecentIDs.contains($0.id)
+        }
+        let posterImagePath = HomeProjectPosterStore.readPoster(
+            forProjectAt: projectURL.path
+        )?.imagePath
         do {
             let removed = try localProjectStore.deleteProject(at: projectURL)
-            recentProjects = recentProjectStore.removeProjects(path: entry.path)
+            let projectIsMissing = !FileManager.default.fileExists(
+                atPath: projectURL.path
+            )
+            if removed || projectIsMissing {
+                purgeDeletedProjectFromHome(
+                    entry: entry,
+                    matchingRecentIDs: matchingRecentIDs,
+                    matchingRecentEntries: matchingRecentEntries,
+                    posterImagePath: posterImagePath
+                )
+            }
             statusMessage = removed
                 ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
                 : AppUIStrings.projectBrowserDeleteFailedMessage
@@ -3012,20 +3029,49 @@ final class ContentViewModel: ObservableObject {
                 fields: [
                     "filename": .string(projectURL.lastPathComponent),
                     "removed": .bool(removed),
+                    "recent_purged": .bool(removed || projectIsMissing),
                     "status": .string(removed ? "ok" : "missing")
                 ]
             )
         } catch {
+            let projectIsMissing = !FileManager.default.fileExists(
+                atPath: projectURL.path
+            )
+            if projectIsMissing {
+                purgeDeletedProjectFromHome(
+                    entry: entry,
+                    matchingRecentIDs: matchingRecentIDs,
+                    matchingRecentEntries: matchingRecentEntries,
+                    posterImagePath: posterImagePath
+                )
+            }
             statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
             logAutomation(
                 "project_browser_project_delete_failed",
                 fields: [
                     "filename": .string(projectURL.lastPathComponent),
+                    "recent_purged": .bool(projectIsMissing),
                     "status": .string("error"),
                     "reason": .string(error.localizedDescription)
                 ]
             )
         }
+    }
+
+    private func purgeDeletedProjectFromHome(
+        entry: RecentProjectEntry,
+        matchingRecentIDs: Set<String>,
+        matchingRecentEntries: [RecentProjectEntry],
+        posterImagePath: String?
+    ) {
+        for recentEntry in matchingRecentEntries {
+            HomeRecentProjectMetadataResolver.invalidateCachedMetadata(for: recentEntry)
+        }
+        HomeRecentProjectMetadataResolver.invalidateCachedMetadata(for: entry)
+        if let posterImagePath {
+            ProjectThumbnailProvider.shared.invalidatePosterImage(at: posterImagePath)
+        }
+        recentProjects = recentProjectStore.removeProjects(ids: matchingRecentIDs)
     }
 
     /// Owner V1: renames a managed project on disk and drops the now-stale

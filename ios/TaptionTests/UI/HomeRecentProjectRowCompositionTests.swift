@@ -155,6 +155,50 @@ import Testing
         )
     }
 
+    @Test func targetedMetadataInvalidationRejectsALateInFlightCompletion() {
+        let entry = RecentProjectEntry(
+            id: "late-metadata",
+            displayName: "Deleted",
+            path: "/taption-test-root/project/Deleted/Deleted.fcpxml",
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 5),
+            sourceKind: .fcpxmlProject
+        )
+        HomeRecentProjectMetadataResolver.invalidateCachedMetadata(for: entry)
+        let admittedGeneration = HomeRecentProjectMetadataResolver.cacheGeneration(for: entry)
+
+        _ = HomeRecentProjectMetadataResolver.resolveMetadata(
+            for: entry,
+            cacheGeneration: admittedGeneration
+        )
+        #expect(HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) != nil)
+
+        HomeRecentProjectMetadataResolver.invalidateCachedMetadata(for: entry)
+        #expect(HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) == nil)
+        _ = HomeRecentProjectMetadataResolver.resolveMetadata(
+            for: entry,
+            cacheGeneration: admittedGeneration
+        )
+        #expect(HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) == nil)
+    }
+
+    @Test func projectDeleteUsesTargetedMetadataAndPosterInvalidation() throws {
+        let modelSource = try sourceText("Taption/UI/Release/ContentViewModel.swift")
+        let providerSource = try sourceText("Taption/UI/Common/ProjectThumbnailProvider.swift")
+        let deleteFlow = try sourceSlice(
+            in: modelSource,
+            from: "func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {",
+            to: "/// Owner V1: renames a managed project"
+        )
+
+        #expect(deleteFlow.contains("matchingManagedProjectEntryIDs(for: entry)"))
+        #expect(deleteFlow.contains("purgeDeletedProjectFromHome("))
+        #expect(deleteFlow.contains("invalidateCachedMetadata(for: recentEntry)"))
+        #expect(deleteFlow.contains("invalidatePosterImage(at: posterImagePath)"))
+        #expect(providerSource.contains("posterFileGenerations[cacheKey, default: 0] &+= 1"))
+        #expect(providerSource.contains("inFlight.removeValue(forKey: cacheKey)?.cancel()"))
+    }
+
     // MARK: - Row composition (owner's "그 외는 삭제")
 
     @Test func homeRecentProjectRowRendersOnlyThumbnailNameSavedAtAndLocation() throws {

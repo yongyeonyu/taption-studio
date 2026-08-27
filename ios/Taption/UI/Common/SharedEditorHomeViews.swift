@@ -279,8 +279,12 @@ private struct HomeRecentProjectRow: View {
             return
         }
         let entry = entry
+        let cacheGeneration = HomeRecentProjectMetadataResolver.cacheGeneration(for: entry)
         metadata = await Task.detached(priority: .utility) {
-            HomeRecentProjectMetadataResolver.resolveMetadata(for: entry)
+            HomeRecentProjectMetadataResolver.resolveMetadata(
+                for: entry,
+                cacheGeneration: cacheGeneration
+            )
         }.value
     }
 }

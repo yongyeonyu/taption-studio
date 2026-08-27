@@ -42,6 +42,11 @@ nonisolated struct HomeRecentProjectRowMetadata: Equatable, Sendable {
     }
 }
 
+nonisolated struct HomeRecentProjectMetadataCacheGeneration: Equatable, Sendable {
+    let global: UInt64
+    let entry: UInt64
+}
+
 nonisolated enum HomeRecentProjectMetadataResolver {
     private final class Box: NSObject {
         let value: HomeRecentProjectRowMetadata
@@ -52,6 +57,34 @@ nonisolated enum HomeRecentProjectMetadataResolver {
     }
 
     private static let cache = NSCache<NSString, Box>()
+    private final class GenerationLedger: @unchecked Sendable {
+        private let lock = NSLock()
+        private var global: UInt64 = 0
+        private var entries: [String: UInt64] = [:]
+
+        func current(for key: String) -> HomeRecentProjectMetadataCacheGeneration {
+            lock.lock()
+            defer { lock.unlock() }
+            return HomeRecentProjectMetadataCacheGeneration(
+                global: global,
+                entry: entries[key] ?? 0
+            )
+        }
+
+        func invalidate(_ key: String) {
+            lock.lock()
+            entries[key, default: 0] &+= 1
+            lock.unlock()
+        }
+
+        func invalidateAll() {
+            lock.lock()
+            global &+= 1
+            entries.removeAll(keepingCapacity: true)
+            lock.unlock()
+        }
+    }
+    private static let generationLedger = GenerationLedger()
 
     private static var defaultDocumentsURL: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -68,6 +101,12 @@ nonisolated enum HomeRecentProjectMetadataResolver {
     /// Never touches disk.
     static func cachedMetadata(for entry: RecentProjectEntry) -> HomeRecentProjectRowMetadata? {
         cache.object(forKey: cacheKey(for: entry) as NSString)?.value
+    }
+
+    static func cacheGeneration(
+        for entry: RecentProjectEntry
+    ) -> HomeRecentProjectMetadataCacheGeneration {
+        generationLedger.current(for: cacheKey(for: entry))
     }
 
     /// Disk-free first-paint value: the name row can render immediately, and the
@@ -92,7 +131,15 @@ nonisolated enum HomeRecentProjectMetadataResolver {
     /// the cache key — stays the same (no save happened, so no new history id
     /// was minted).
     static func invalidateCachedMetadata() {
+        generationLedger.invalidateAll()
         cache.removeAllObjects()
+    }
+
+
+    static func invalidateCachedMetadata(for entry: RecentProjectEntry) {
+        let key = cacheKey(for: entry)
+        generationLedger.invalidate(key)
+        cache.removeObject(forKey: key as NSString)
     }
 
     /// Reads the sidecar + file modification date and caches the result.
@@ -101,14 +148,19 @@ nonisolated enum HomeRecentProjectMetadataResolver {
     static func resolveMetadata(
         for entry: RecentProjectEntry,
         fileManager: FileManager = .default,
-        documentsURL: URL? = defaultDocumentsURL
+        documentsURL: URL? = defaultDocumentsURL,
+        cacheGeneration: HomeRecentProjectMetadataCacheGeneration? = nil
     ) -> HomeRecentProjectRowMetadata {
+        let key = cacheKey(for: entry)
+        let admittedGeneration = cacheGeneration ?? generationLedger.current(for: key)
         let (resolved, posterResolution) = readMetadataWithPosterResolution(
             for: entry,
             fileManager: fileManager,
             documentsURL: documentsURL
         )
-        cache.setObject(Box(resolved), forKey: cacheKey(for: entry) as NSString)
+        if generationLedger.current(for: key) == admittedGeneration {
+            cache.setObject(Box(resolved), forKey: key as NSString)
+        }
         // Owner (build 670): the home thumbnail chain used to fail silently —
         // neither cold-start placeholder fallbacks nor stale edit points were
         // observable. Name the resolved sources so device logs answer both.
