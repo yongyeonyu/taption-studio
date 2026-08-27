@@ -1308,6 +1308,7 @@ nonisolated enum VideoCanvasAdjustmentVisualContract {
 struct VideoPlayerPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let player: AVPlayer?
+    var subtitleTimingPreviewFillerState: TaptionTimelineFillerState? = nil
     var fullscreenOriginalPlaybackSource: BurnedSubtitleVideoExportSource? = nil
     var fullscreenSubtitleFrameIndex: FrameClockSegmentIndex? = nil
     var onPauseEditorPlaybackForFullscreen: () -> Void = {}
@@ -1407,6 +1408,8 @@ struct VideoPlayerPanelView: View {
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var isCanvasStillFrameVisible = false
     @State private var isCanvasStillFrameCapturePending = false
+    @State private var subtitleTimingPreviewMutedPlayer: AVPlayer?
+    @State private var subtitleTimingPreviewOriginalMuteState: Bool?
     @State private var activeSceneWindowSize = CGSize.zero
 
     /// Resolve the width the same scene would use when fullscreen presents the
@@ -1500,6 +1503,11 @@ struct VideoPlayerPanelView: View {
                     for: realPlayerCanvasSettings
                 )
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
+                let isSubtitleTimingPreviewFillerFrame =
+                    subtitleTimingPreviewFillerState?.clips.contains { filler in
+                        videoState.currentFrame >= filler.startFrame
+                            && videoState.currentFrame < filler.endFrame
+                    } == true
                 let _ = EditorTopChromePresentation.controlsTopInset(
                     forPanelHeight: proxy.size.height
                 )
@@ -1571,6 +1579,12 @@ struct VideoPlayerPanelView: View {
                             Text(appUILocalization.text(AppUIStrings.emptyVideoMessage))
                                 .font(.system(size: 18, weight: .medium))
                                 .foregroundStyle(chromeStyle.secondaryText)
+                        }
+
+                        if isSubtitleTimingPreviewFillerFrame {
+                            Color.black
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
                         }
 
                         if isCanvasAdjustModeActive && activeVideoContentOverflowsGuide {
@@ -1708,6 +1722,13 @@ struct VideoPlayerPanelView: View {
                     }
                     videoPlayerPanelLogger.debug("video_panel_volume_binding_changed newValue: \(clamped, privacy: .public)")
                 }
+                .onChange(of: isSubtitleTimingPreviewFillerFrame, initial: true) {
+                    _, isFillerFrame in
+                    updateSubtitleTimingPreviewMute(
+                        for: player,
+                        isFillerFrame: isFillerFrame
+                    )
+                }
                 .onAppear {
                     let systemVolume = VideoVolumeSynchronizationPolicy.displayedVolume(
                         systemOutputVolume: AVAudioSession.sharedInstance().outputVolume
@@ -1715,7 +1736,10 @@ struct VideoPlayerPanelView: View {
                     if let player {
                         let previousPlayerVolume = player.volume
                         player.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
-                        player.isMuted = false
+                        updateSubtitleTimingPreviewMute(
+                            for: player,
+                            isFillerFrame: isSubtitleTimingPreviewFillerFrame
+                        )
                         videoPlayerPanelLogger.debug("video_panel_volume_on_appear system: \(systemVolume, privacy: .public) previous_player: \(previousPlayerVolume, privacy: .public)")
                         AutomationLogger.shared.log(
                             "video_panel_volume_slider_on_appear",
@@ -1744,10 +1768,14 @@ struct VideoPlayerPanelView: View {
                         }
                         volume = clamped
                         player?.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
-                        player?.isMuted = false
+                        updateSubtitleTimingPreviewMute(
+                            for: player,
+                            isFillerFrame: isSubtitleTimingPreviewFillerFrame
+                        )
                     }
                 }
                 .onDisappear {
+                    restoreSubtitleTimingPreviewMuteIfNeeded()
                     if let volumeObservationID {
                         AudioSessionVolumeObserver.shared.removeObserver(volumeObservationID)
                         self.volumeObservationID = nil
@@ -1765,6 +1793,10 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .onChange(of: player) { _, newPlayer in
+                    updateSubtitleTimingPreviewMute(
+                        for: newPlayer,
+                        isFillerFrame: isSubtitleTimingPreviewFillerFrame
+                    )
                     if isVolumeInteracting {
                         videoPlayerPanelLogger.debug("video_panel_player_changed_ignored_interaction")
                         return
@@ -1775,7 +1807,6 @@ struct VideoPlayerPanelView: View {
                             systemOutputVolume: AVAudioSession.sharedInstance().outputVolume
                         )
                         newPlayer.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
-                        newPlayer.isMuted = false
                         videoPlayerPanelLogger.debug("video_panel_player_changed system: \(systemVolume, privacy: .public) previous_player: \(previousPlayerVolume, privacy: .public)")
                         AutomationLogger.shared.log(
                             "video_panel_volume_slider_player_changed",
@@ -2684,6 +2715,35 @@ struct VideoPlayerPanelView: View {
             transientCenterOverlaySymbolName = nil
             transientCenterOverlayScale = 0.82
         }
+    }
+
+    private func updateSubtitleTimingPreviewMute(
+        for player: AVPlayer?,
+        isFillerFrame: Bool
+    ) {
+        if let mutedPlayer = subtitleTimingPreviewMutedPlayer {
+            let ownsCurrentPlayer = player.map { mutedPlayer === $0 } ?? false
+            if !isFillerFrame || !ownsCurrentPlayer {
+                restoreSubtitleTimingPreviewMuteIfNeeded()
+            }
+        }
+        guard isFillerFrame, let player else { return }
+        if subtitleTimingPreviewMutedPlayer == nil {
+            subtitleTimingPreviewMutedPlayer = player
+            subtitleTimingPreviewOriginalMuteState = player.isMuted
+        }
+        player.isMuted = true
+    }
+
+    private func restoreSubtitleTimingPreviewMuteIfNeeded() {
+        guard let mutedPlayer = subtitleTimingPreviewMutedPlayer else {
+            subtitleTimingPreviewOriginalMuteState = nil
+            return
+        }
+        mutedPlayer.isMuted = subtitleTimingPreviewOriginalMuteState
+            ?? mutedPlayer.isMuted
+        subtitleTimingPreviewMutedPlayer = nil
+        subtitleTimingPreviewOriginalMuteState = nil
     }
 
 }

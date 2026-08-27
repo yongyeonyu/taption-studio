@@ -135,7 +135,8 @@ extension ContentViewModel {
     /// Any genuine trim/reorder/gap/overlap/multi-source timeline returns `false` and
     /// still requires the composition export override (fail closed).
     var nleTimelineOutputMatchesSingleLoadedSource: Bool {
-        Self.nleTimelineOutputMatchesSingleLoadedSource(clips: nleTimelineClips)
+        timelineFillerState.isEmpty
+            && Self.nleTimelineOutputMatchesSingleLoadedSource(clips: nleTimelineClips)
     }
 
     /// Strict rev430 "pure single loaded source identity" classifier. Returns `true`

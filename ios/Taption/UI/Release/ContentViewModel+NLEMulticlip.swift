@@ -5,13 +5,15 @@ extension ContentViewModel {
         with clips: [AISSProjectMappedClip],
         selectedClipID: String?,
         primaryFPS: Double? = nil,
-        transitions: [NLEClipTransition] = []
+        transitions: [NLEClipTransition] = [],
+        fillerState: TaptionTimelineFillerState = .empty
     ) {
         if let primaryFPS {
             nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(primaryFPS)
         }
         reconcileNLERuntimeAssets(previousClips: nleTimelineClips, updatedClips: clips)
         nleClipTransitionSubtitleAdjustmentByPair = [:]
+        timelineFillerState = fillerState
         nleTimelineClips = clips
         nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
@@ -94,6 +96,7 @@ extension ContentViewModel {
 
     func clearNLETimeline() {
         nleClipTransitionSubtitleAdjustmentByPair = [:]
+        timelineFillerState = .empty
         nleTimelineClips = []
         nleClipTransitions = []
         selectedNLEClipID = nil

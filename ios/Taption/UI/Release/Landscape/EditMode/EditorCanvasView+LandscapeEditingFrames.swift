@@ -473,6 +473,7 @@ extension EditorCanvasView {
                         )
                     },
                     nleTimelineClips: context.nleTimelineClips,
+                    timelineFillerState: context.timelineFillerState,
                     nleTimelineClipsRevision: nleTimelineClipsRevision,
                     nleClipTransitions: nleClipTransitions,
                     nleClipTransitionProjection: nleClipTransitionProjection,

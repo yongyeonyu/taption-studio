@@ -47,6 +47,7 @@ struct EditorCloseRestorePoint {
         var timelineMarkers: TimelineMarkerStore
         var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
         var nleTimelineClips: [AISSProjectMappedClip]
+        var timelineFillerState: TaptionTimelineFillerState
         var nleClipTransitions: [NLEClipTransition]
         var selectedNLEClipID: String?
         var nleTimelinePrimaryFPS: Double
@@ -80,6 +81,7 @@ struct EditorCloseRestorePoint {
         var savedSubtitleStyleBaseline: SubtitleStyleSettings
         var savedSubtitleTranslationState: SubtitleTranslationProjectState
         var savedNLETimelineClips: [AISSProjectMappedClip]
+        var savedTimelineFillerState: TaptionTimelineFillerState
         var savedNLEClipTransitions: [NLEClipTransition]
         var savedSelectedNLEClipID: String?
         var savedNLETimelinePrimaryFPS: Double
@@ -101,6 +103,7 @@ struct EditorCloseRestorePoint {
             counts["waveform_peaks"] = video.waveformPeaks.count
             counts["waveform_speech_ranges"] = video.waveformSpeechRanges.count
             counts["nle_clips"] = video.nleTimelineClips.count
+            counts["timeline_fillers"] = video.timelineFillerState.clips.count
             counts["markers"] = video.timelineMarkers.markers.count
             counts["nle_runtime_assets"] = video.nleRuntimeAssetByClipID.count
             counts["retained_source_leases"] = video.retainedNLESecurityScopedSourceURLByKey.count
@@ -109,6 +112,7 @@ struct EditorCloseRestorePoint {
         }
         if let subtitle {
             counts["subtitles"] = subtitle.subtitles.count
+            counts["saved_timeline_fillers"] = subtitle.savedTimelineFillerState.clips.count
             counts["reference_tracks"] = subtitle.projectReferenceTracks.count
             counts["translation_tracks"] = subtitle.subtitleTranslationState.tracks.count
             counts["source_subtitle_domains"] = subtitle.sourceSubtitleDomains.count

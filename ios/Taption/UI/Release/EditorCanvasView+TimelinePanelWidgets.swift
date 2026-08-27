@@ -60,6 +60,8 @@ extension EditorCanvasView {
                 )
             },
             nleTimelineClips: nleTimelineClips,
+            timelineFillerState:
+                subtitleTimingPreviewFillerState ?? .empty,
             nleTimelineClipsRevision: nleTimelineClipsRevision,
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionProjection: nleClipTransitionProjection,

@@ -15,9 +15,10 @@ extension ContentViewModel {
             clips: nleTimelineClips,
             transitions: nleClipTransitions
         ).totalFrames
-        let totalFrames = nleClipTransitions.isEmpty
+        let mediaTotalFrames = nleClipTransitions.isEmpty
             ? canonicalTotalFrames
             : transitionTotalFrames
+        let totalFrames = max(mediaTotalFrames, timelineFillerState.totalFrames)
         guard totalFrames > 0 else { return }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let clampedFocusFrame = FrameClockSync.clampedFrame(focusFrame, totalFrames: totalFrames)

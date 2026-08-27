@@ -167,6 +167,8 @@ extension EditorCanvasView {
             speechRanges: waveformSpeechRanges,
             cutBoundaryCandidates: timelineMagneticCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            timelineFillerState:
+                subtitleTimingPreviewFillerState ?? .empty,
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionProjection: nleClipTransitionProjection,
             selectedNLEClipTransitionPair: selectedNLEClipTransitionPair,

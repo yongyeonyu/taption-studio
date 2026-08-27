@@ -5,6 +5,7 @@ extension ContentViewModel {
     func currentNLETimelineEditSnapshot() -> NLETimelineEditSnapshot {
         NLETimelineEditSnapshot(
             nleTimelineClips: nleTimelineClips,
+            timelineFillerState: timelineFillerState,
             nleClipTransitions: nleClipTransitions,
             nleClipTransitionSubtitleAdjustments:
                 nleClipTransitionSubtitleAdjustmentByPair.values.sorted {
@@ -15,7 +16,9 @@ extension ContentViewModel {
                 },
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
-            waveformSpeechRanges: waveformSpeechRanges
+            waveformSpeechRanges: waveformSpeechRanges,
+            cutBoundaries: currentProjectCutBoundariesForPersistence(),
+            markers: currentProjectMarkersForPersistence()
         )
     }
 
@@ -31,6 +34,7 @@ extension ContentViewModel {
         let previousClips = nleTimelineClips
         nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(snapshot.nleTimelinePrimaryFPS)
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
+        timelineFillerState = snapshot.timelineFillerState
         nleTimelineClips = snapshot.nleTimelineClips
         nleClipTransitions = snapshot.nleClipTransitions
         nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
@@ -53,7 +57,11 @@ extension ContentViewModel {
             clips: snapshot.nleTimelineClips,
             transitions: snapshot.nleClipTransitions
         ).totalFrames
-        let focusFrame = min(max(0, preservedPlayheadFrame), restoredTotalFrames)
+        let restoredProjectTotalFrames = max(
+            restoredTotalFrames,
+            snapshot.timelineFillerState.totalFrames
+        )
+        let focusFrame = min(max(0, preservedPlayheadFrame), restoredProjectTotalFrames)
         refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: focusFrame,
@@ -64,6 +72,16 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
+        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: snapshot.nleTimelineClips,
+            cutBoundaries: snapshot.cutBoundaries,
+            totalFrames: max(
+                snapshot.timelineFillerState.totalFrames,
+                snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+                snapshot.cutBoundaries.map(\.frame).max() ?? 0
+            )
+        )
+        applyLoadedProjectMarkers(snapshot.markers)
         if restoresPlayback {
             seek(toFrame: focusFrame, exact: true, clearsSelection: false)
             scheduleNLEMultisourcePlayerRebuild(

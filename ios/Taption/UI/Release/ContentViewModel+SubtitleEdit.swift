@@ -545,6 +545,7 @@ extension ContentViewModel {
         savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
         savedSubtitleTranslationState = subtitleTranslationState
         savedNLETimelineClips = nleTimelineClips
+        savedTimelineFillerState = timelineFillerState
         savedNLEClipTransitions = nleClipTransitions
         savedSelectedNLEClipID = selectedNLEClipID
         savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
@@ -648,6 +649,7 @@ extension ContentViewModel {
     func refreshNLETimelineUnsavedChanges(scheduleAutosave: Bool = true) {
         hasUnsavedNLETimelineChanges =
             nleTimelineClips != savedNLETimelineClips ||
+            timelineFillerState != savedTimelineFillerState ||
             nleClipTransitions != savedNLEClipTransitions ||
             selectedNLEClipID != savedSelectedNLEClipID ||
             FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS

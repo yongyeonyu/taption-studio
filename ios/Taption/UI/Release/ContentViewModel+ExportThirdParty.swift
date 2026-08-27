@@ -734,7 +734,7 @@ extension ContentViewModel {
         let packageMediaSources: [LumaProjectExportMediaSource]
         let scopeCarryingURLs: [URL]
 
-        if nleClipTransitions.isEmpty {
+        if nleClipTransitions.isEmpty, timelineFillerState.isEmpty {
             // Resolve the media the package must embed from the LIVE timeline,
             // not from a standardized copy. The original URL object carries the
             // Files sandbox grant.
@@ -800,6 +800,7 @@ extension ContentViewModel {
             )
             let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
                 clips: clips,
+                timelineFillerState: timelineFillerState,
                 transitions: nleClipTransitions,
                 timelineFPS: nleTimelinePrimaryFPS,
                 minimumTimelineFrames: minimumTimelineFrames,
@@ -807,6 +808,7 @@ extension ContentViewModel {
             )
             transitionFlatteningInput = NLEMultisourceDetachedBuildInput(
                 clips: clips,
+                fillerState: timelineFillerState,
                 transitions: nleClipTransitions,
                 runtimeAssets: runtimeAssets,
                 runtimeSourceURLs: runtimeSourceURLs,
@@ -978,6 +980,7 @@ extension ContentViewModel {
     ) {
         let product = try await NLEMultisourceCompositionBuilder.buildProduct(
             clips: input.clips,
+            fillerClips: input.fillerState.clips,
             transitions: input.transitions,
             assetForClip: { clip in
                 if let asset = input.runtimeAssets[clip.id] {
@@ -996,6 +999,7 @@ extension ContentViewModel {
             clips: input.clips,
             timelineFPS: input.timelineFPS,
             transitions: input.transitions,
+            fillerState: input.fillerState,
             minimumTimelineFrames: input.minimumTimelineFrames
         )
         let runtimeSource = BurnedSubtitleVideoExportSource.runtimeAsset(

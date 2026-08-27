@@ -108,7 +108,8 @@ extension ContentViewModel {
         guard isVideoLoaded
             || player != nil
             || !waveformPeaks.isEmpty
-            || !nleTimelineClips.isEmpty else {
+            || !nleTimelineClips.isEmpty
+            || !timelineFillerState.isEmpty else {
             return nil
         }
         // Ownership transfer: emptying the registry dictionary first is what
@@ -131,6 +132,7 @@ extension ContentViewModel {
             timelineMarkers: timelineMarkers,
             timelineCutBoundaryCandidates: timelineCutBoundaryCandidates,
             nleTimelineClips: nleTimelineClips,
+            timelineFillerState: timelineFillerState,
             nleClipTransitions: nleClipTransitions,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
@@ -172,6 +174,7 @@ extension ContentViewModel {
             savedSubtitleStyleBaseline: savedSubtitleStyleBaseline,
             savedSubtitleTranslationState: savedSubtitleTranslationState,
             savedNLETimelineClips: savedNLETimelineClips,
+            savedTimelineFillerState: savedTimelineFillerState,
             savedNLEClipTransitions: savedNLEClipTransitions,
             savedSelectedNLEClipID: savedSelectedNLEClipID,
             savedNLETimelinePrimaryFPS: savedNLETimelinePrimaryFPS,
@@ -289,6 +292,7 @@ extension ContentViewModel {
         transcriptStore.restore(payload.transcriptSnapshot)
         timelineMarkers = payload.timelineMarkers
         timelineCutBoundaryCandidates = payload.timelineCutBoundaryCandidates
+        timelineFillerState = payload.timelineFillerState
         // Reusing the retained asset is what keeps the restore free of a
         // re-decode: the waveform peaks above never go back through the disk
         // cache, which silently drops payloads past its cap.
@@ -325,6 +329,7 @@ extension ContentViewModel {
         savedSubtitleStyleBaseline = payload.savedSubtitleStyleBaseline
         savedSubtitleTranslationState = payload.savedSubtitleTranslationState
         savedNLETimelineClips = payload.savedNLETimelineClips
+        savedTimelineFillerState = payload.savedTimelineFillerState
         savedNLEClipTransitions = payload.savedNLEClipTransitions
         savedSelectedNLEClipID = payload.savedSelectedNLEClipID
         savedNLETimelinePrimaryFPS = payload.savedNLETimelinePrimaryFPS

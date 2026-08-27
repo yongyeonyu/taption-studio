@@ -1006,6 +1006,8 @@ struct SubtitleTimeEditDraftState: Equatable {
     let fps: Double
     let totalFrames: Int
     let displayFormat: EditorInterfaceSettings.SubtitleTimeDisplayFormat
+    var movesPreviousSubtitles = false
+    var movesFollowingSubtitles = true
 }
 
 struct SubtitleTimeEditPopupView: View {
@@ -1015,11 +1017,15 @@ struct SubtitleTimeEditPopupView: View {
     let draft: SubtitleTimeEditDraftState
     let onPreview: (
         _ startFrame: Int,
-        _ endFrame: Int
+        _ endFrame: Int,
+        _ movesPreviousSubtitles: Bool,
+        _ movesFollowingSubtitles: Bool
     ) -> Void
     let onApply: (
         _ startFrame: Int,
-        _ endFrame: Int
+        _ endFrame: Int,
+        _ movesPreviousSubtitles: Bool,
+        _ movesFollowingSubtitles: Bool
     ) -> Void
 
     @State private var startMinutesText: String
@@ -1033,16 +1039,22 @@ struct SubtitleTimeEditPopupView: View {
     @State private var displayFormat: EditorInterfaceSettings.SubtitleTimeDisplayFormat
     @State private var startIsNegative: Bool
     @State private var endIsNegative: Bool
+    @State private var movesPreviousSubtitles: Bool
+    @State private var movesFollowingSubtitles: Bool
 
     init(
         draft: SubtitleTimeEditDraftState,
         onPreview: @escaping (
             _ startFrame: Int,
-            _ endFrame: Int
+            _ endFrame: Int,
+            _ movesPreviousSubtitles: Bool,
+            _ movesFollowingSubtitles: Bool
         ) -> Void,
         onApply: @escaping (
             _ startFrame: Int,
-            _ endFrame: Int
+            _ endFrame: Int,
+            _ movesPreviousSubtitles: Bool,
+            _ movesFollowingSubtitles: Bool
         ) -> Void
     ) {
         self.draft = draft
@@ -1071,6 +1083,8 @@ struct SubtitleTimeEditPopupView: View {
         _displayFormat = State(initialValue: draft.displayFormat)
         _startIsNegative = State(initialValue: draft.startTime < 0)
         _endIsNegative = State(initialValue: draft.endTime < 0)
+        _movesPreviousSubtitles = State(initialValue: draft.movesPreviousSubtitles)
+        _movesFollowingSubtitles = State(initialValue: draft.movesFollowingSubtitles)
     }
 
     var body: some View {
@@ -1121,6 +1135,23 @@ struct SubtitleTimeEditPopupView: View {
                                     timeEditorRows
                                 }
                             }
+                        }
+
+                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                            movementCheckbox(
+                                title: appUILocalization.text(
+                                    AppUIStrings.subtitleTimeEditMovePreviousTitle
+                                ),
+                                isOn: $movesPreviousSubtitles,
+                                accessibilityID: "toggle.subtitle_time_edit.move_previous"
+                            )
+                            movementCheckbox(
+                                title: appUILocalization.text(
+                                    AppUIStrings.subtitleTimeEditMoveFollowingTitle
+                                ),
+                                isOn: $movesFollowingSubtitles,
+                                accessibilityID: "toggle.subtitle_time_edit.move_following"
+                            )
                         }
 
                     }
@@ -1188,6 +1219,12 @@ struct SubtitleTimeEditPopupView: View {
             .onChange(of: endFrameText) { _, _ in
                 frameFieldChanged(edge: .end)
             }
+            .onChange(of: movesPreviousSubtitles) { _, _ in
+                publishPreview()
+            }
+            .onChange(of: movesFollowingSubtitles) { _, _ in
+                publishPreview()
+            }
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 18)
@@ -1198,7 +1235,6 @@ struct SubtitleTimeEditPopupView: View {
         if displayFormat == .clock {
             timeEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
-                isNegative: $startIsNegative,
                 minuteText: $startMinutesText,
                 secondText: $startSecondsText,
                 centiText: $startCentisecondsText,
@@ -1215,7 +1251,6 @@ struct SubtitleTimeEditPopupView: View {
 
             timeEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
-                isNegative: $endIsNegative,
                 minuteText: $endMinutesText,
                 secondText: $endSecondsText,
                 centiText: $endCentisecondsText,
@@ -1278,7 +1313,10 @@ struct SubtitleTimeEditPopupView: View {
                     )
                 )
                 .overlay(
-                    Rectangle()
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(
                             editorInterfaceSettings.palette.accentPrimary.opacity(0.45),
                             lineWidth: 1
@@ -1348,7 +1386,6 @@ struct SubtitleTimeEditPopupView: View {
 
     private func timeEditRow(
         title: String,
-        isNegative: Binding<Bool>,
         minuteText: Binding<String>,
         secondText: Binding<String>,
         centiText: Binding<String>,
@@ -1362,28 +1399,6 @@ struct SubtitleTimeEditPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             HStack(spacing: 8) {
-                Button {
-                    isNegative.wrappedValue.toggle()
-                    publishPreview()
-                } label: {
-                    Text(isNegative.wrappedValue ? "−" : "+")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.timecodeFontSize,
-                            weight: .bold,
-                            design: .monospaced
-                        ))
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight
-                        )
-                        .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                        .taptionSoftControlChrome(
-                            border: editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title)
-                .accessibilityValue(isNegative.wrappedValue ? "-" : "+")
                 timeStepperField(
                     title: "MM",
                     valueText: minuteText,
@@ -1463,7 +1478,50 @@ struct SubtitleTimeEditPopupView: View {
         let frames = resolvedFrames()
         onApply(
             frames.start,
-            frames.end
+            frames.end,
+            movesPreviousSubtitles,
+            movesFollowingSubtitles
+        )
+    }
+
+    private func movementCheckbox(
+        title: String,
+        isOn: Binding<Bool>,
+        accessibilityID: String
+    ) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(
+                        isOn.wrappedValue
+                            ? editorInterfaceSettings.palette.accentPrimaryStroke
+                            : editorInterfaceSettings.palette.mutedText
+                    )
+                Text(title)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .medium
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
+        .accessibilityValue(
+            appUILocalization.text(
+                isOn.wrappedValue
+                    ? AppUIStrings.commonOnAccessibilityValue
+                    : AppUIStrings.commonOffAccessibilityValue
+            )
         )
     }
 
@@ -1601,7 +1659,9 @@ struct SubtitleTimeEditPopupView: View {
         let frames = resolvedFrames()
         onPreview(
             frames.start,
-            frames.end
+            frames.end,
+            movesPreviousSubtitles,
+            movesFollowingSubtitles
         )
     }
 

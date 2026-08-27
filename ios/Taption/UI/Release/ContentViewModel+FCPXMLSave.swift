@@ -129,6 +129,7 @@ extension ContentViewModel {
                 styleSettings: subtitleStyleSettings,
                 projectUserSettings: currentProjectUserSettingsAsset,
                 markers: currentProjectMarkersForPersistence(),
+                timelineFillerState: timelineFillerState,
                 cutCandidates: timelineCutBoundaryCandidates,
                 speechRanges: waveformSpeechRanges,
                 videoCanvasDisplaySettings: videoCanvasDisplaySettings,

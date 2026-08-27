@@ -209,19 +209,22 @@ struct EditorCanvasView: View {
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
-    // Frame-native draft/apply seam. Equal start/end deltas preserve duration
-    // and shift the selected row plus every following row; a duration change
-    // edits only the selected row.
+    // Frame-native draft/apply seam. Direction choices apply only to an equal
+    // start/end delta; a duration change edits only the selected row.
     let onEditSubtitleTiming: (
         UUID,
         Int,
-        Int
+        Int,
+        Bool,
+        Bool
     ) -> Void
     var onPreviewSubtitleTiming: (
         UUID,
         Int,
-        Int
-    ) -> Void = { _, _, _ in }
+        Int,
+        Bool,
+        Bool
+    ) -> Void = { _, _, _, _, _ in }
     var onCancelSubtitleTimingPreview: () -> Void = {}
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
@@ -243,6 +246,7 @@ struct EditorCanvasView: View {
     let subtitleRedoCount: Int
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
+    var subtitleTimingPreviewFillerState: TaptionTimelineFillerState? = nil
     /// Original-resolution source used only by the fullscreen player. The
     /// editor player may remain a seek-optimized proxy.
     var fullscreenOriginalPlaybackSource: BurnedSubtitleVideoExportSource? = nil

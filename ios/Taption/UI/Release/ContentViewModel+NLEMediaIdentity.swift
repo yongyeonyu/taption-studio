@@ -12,6 +12,7 @@ extension ContentViewModel {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         transitions: [NLEClipTransition] = [],
+        fillerState: TaptionTimelineFillerState = .empty,
         minimumTimelineFrames: Int = 0
     ) -> String {
         let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
@@ -28,11 +29,25 @@ extension ContentViewModel {
             }
             .map(Self.nleMultisourceWaveformCacheComponent)
             .joined(separator: "|")
+        let fillerSignature = fillerState.clips.map {
+            [
+                Self.cacheEscaped($0.id),
+                $0.edge.rawValue,
+                String($0.startFrame),
+                String($0.endFrame),
+                String($0.fpsMilliframe),
+                String($0.canvasWidth),
+                String($0.canvasHeight)
+            ].joined(separator: ":")
+        }.joined(separator: "|")
         return [
             "nle",
             "v3",
             "timeline_fps=\(Self.cacheInteger(normalizedTimelineFPS, scale: 1_000))",
             "minimum_frames=\(max(0, minimumTimelineFrames))",
+            fillerSignature.isEmpty
+                ? "fillers=empty"
+                : "fillers=" + fillerSignature,
             clipSignature.isEmpty ? "empty" : clipSignature,
             transitions
                 .sorted {
@@ -59,7 +74,11 @@ extension ContentViewModel {
         let subtitleTail = subtitles.map {
             SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
         }.max() ?? 0
-        return max(nleTimelineTotalFrames, subtitleTail)
+        return max(
+            nleTimelineTotalFrames,
+            timelineFillerState.totalFrames,
+            subtitleTail
+        )
     }
 
     private nonisolated static func nleMultisourceWaveformCacheComponent(

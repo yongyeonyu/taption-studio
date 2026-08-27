@@ -22,6 +22,7 @@ extension ContentViewModel {
             switch NLEWaveformDerivedAssembly.assemble(
                 clips: clips,
                 timelineFPS: timelineFPS,
+                minimumTimelineFrames: timelineFillerState.totalFrames,
                 sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
                 domains: nleWaveformSourcePeakStore.domains
             ) {
@@ -32,6 +33,7 @@ extension ContentViewModel {
                         clips: clips,
                         timelineFPS: timelineFPS,
                         transitions: nleClipTransitions,
+                        fillerState: timelineFillerState,
                         minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
                     ),
                     source: "derived_assembly"

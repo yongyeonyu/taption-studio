@@ -2848,7 +2848,9 @@ struct NLEClipStripTimelineLayoutTests {
             "?? model.nleClipTransitionResizePreviewTimelineCache"
         ))
         #expect(editorCanvasSource.contains("?? model.timelineDerivedState()"))
-        #expect(editorCanvasSource.contains("let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)"))
+        #expect(editorCanvasSource.contains("let activeSubtitleID = subtitleTimingPreview == nil"))
+        #expect(editorCanvasSource.contains("? model.activeSubtitleID(using: timelineSnapshot)"))
+        #expect(editorCanvasSource.contains(": PlaybackSubtitleSync.resolvedActiveSubtitleID("))
         #expect(editorCanvasSource.contains("let canonicalActiveSubtitleText = model.activeSubtitleText("))
         #expect(editorCanvasSource.contains("let canonicalActiveSubtitleSegment = model.activeSubtitleSegment("))
         #expect(editorCanvasSource.contains("activeSubtitleID: activeSubtitleID"))

@@ -42,6 +42,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     let followsPlaybackCentered: Bool
     let isPlaying: Bool
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    var timelineFillerState: TaptionTimelineFillerState = .empty
     var selectedNLEClipID: String?
     var timelineMarkers: [TimelineMarker] = []
     var onMarkerTap: (TimelineMarker) -> Void = { _ in }
@@ -89,6 +90,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             lhs.followsPlaybackCentered == rhs.followsPlaybackCentered &&
             lhs.isPlaying == rhs.isPlaying &&
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.timelineFillerState == rhs.timelineFillerState &&
             lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
             lhs.timelineMarkers == rhs.timelineMarkers &&
             lhs.showsPlayheadIndicator == rhs.showsPlayheadIndicator &&
@@ -476,6 +478,17 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             usesLightCanvas: usesLightCanvas,
             context: context
         )
+        drawTimelineFillers(
+            timelineFillerState.clips,
+            in: CGRect(
+                x: rect.minX,
+                y: rect.minY,
+                width: rect.width,
+                height: markerHeight
+            ),
+            totalFrames: snapshot.totalFrames,
+            context: context
+        )
         // Owner: an empty project must not paint colored lane bands. Each
         // lane's tinted track background appears only when that lane has
         // content — segments/markers then render on top of it, matching how
@@ -588,6 +601,39 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                     lineWidth: clipOverlay.isSelected ? 1.5 : 1
                 )
             }
+        }
+    }
+
+    private func drawTimelineFillers(
+        _ fillers: [TaptionTimelineFillerClip],
+        in rect: CGRect,
+        totalFrames: Int,
+        context: GraphicsContext
+    ) {
+        guard totalFrames > 0, rect.width > 0, rect.height > 0 else { return }
+        let transform = TimelineFrameXTransform(
+            contentWidth: rect.width,
+            totalFrames: totalFrames
+        )
+        for filler in fillers {
+            let startX = rect.minX + transform.contentX(
+                forFrame: filler.startFrame
+            )
+            let endX = rect.minX + transform.contentX(
+                forFrame: filler.endFrame
+            )
+            let fillerRect = CGRect(
+                x: startX,
+                y: rect.minY + 2,
+                width: max(1, min(rect.maxX, endX) - startX),
+                height: max(1, rect.height - 4)
+            )
+            context.fill(Path(fillerRect), with: .color(.black))
+            context.stroke(
+                Path(fillerRect),
+                with: .color(.white.opacity(0.42)),
+                lineWidth: 1
+            )
         }
     }
 

@@ -3,36 +3,48 @@ import TaptionCoreEngine
 
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
+    let timelineFillerState: TaptionTimelineFillerState
     let nleClipTransitions: [NLEClipTransition]
     let nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
+    let cutBoundaries: [AISSProjectCutBoundary]
+    let markers: [AISSProjectMarker]
 
     init(
         nleTimelineClips: [AISSProjectMappedClip],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         nleClipTransitions: [NLEClipTransition] = [],
         nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment] = [],
         selectedNLEClipID: String?,
         nleTimelinePrimaryFPS: Double,
-        waveformSpeechRanges: [WaveformSpeechRange]
+        waveformSpeechRanges: [WaveformSpeechRange],
+        cutBoundaries: [AISSProjectCutBoundary] = [],
+        markers: [AISSProjectMarker] = []
     ) {
         self.nleTimelineClips = nleTimelineClips
+        self.timelineFillerState = timelineFillerState
         self.nleClipTransitions = nleClipTransitions
         self.nleClipTransitionSubtitleAdjustments =
             nleClipTransitionSubtitleAdjustments
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
         self.waveformSpeechRanges = waveformSpeechRanges
+        self.cutBoundaries = cutBoundaries
+        self.markers = markers
     }
 
     private enum CodingKeys: String, CodingKey {
         case nleTimelineClips
+        case timelineFillerState
         case nleClipTransitions
         case nleClipTransitionSubtitleAdjustments
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
         case waveformSpeechRanges
+        case cutBoundaries
+        case markers
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +53,10 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
             [AISSProjectMappedClip].self,
             forKey: .nleTimelineClips
         )
+        timelineFillerState = try container.decodeIfPresent(
+            TaptionTimelineFillerState.self,
+            forKey: .timelineFillerState
+        ) ?? .empty
         nleClipTransitions = try container.decodeIfPresent(
             [NLEClipTransition].self,
             forKey: .nleClipTransitions
@@ -57,10 +73,18 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
             Double.self,
             forKey: .nleTimelinePrimaryFPS
         )
-        waveformSpeechRanges = try container.decode(
+        waveformSpeechRanges = try container.decodeIfPresent(
             [WaveformSpeechRange].self,
             forKey: .waveformSpeechRanges
-        )
+        ) ?? []
+        cutBoundaries = try container.decodeIfPresent(
+            [AISSProjectCutBoundary].self,
+            forKey: .cutBoundaries
+        ) ?? []
+        markers = try container.decodeIfPresent(
+            [AISSProjectMarker].self,
+            forKey: .markers
+        ) ?? []
     }
 }
 

@@ -25,6 +25,7 @@ extension ContentViewModel {
         // all matching clip URLs coherent (a same-source split stays one identity).
         let clips = healingStaleApplicationContainerDocumentsClips(plan.clips)
         let assetState = plan.assetState
+        let restoredFillerState = assetState?.timelineFillerState ?? .empty
         let clipTransitions = assetState?.clipTransitions ?? plan.clipTransitions
         let projectUserSettings = plan.projectUserSettings
         let persistedSubtitleStyle = projectUserSettings?.subtitleStyle
@@ -38,10 +39,13 @@ extension ContentViewModel {
             )
         }()
         let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
-        let totalFrames = NLEClipTransitionEngineAdapter.projection(
-            clips: clips,
-            transitions: clipTransitions
-        ).totalFrames
+        let totalFrames = max(
+            NLEClipTransitionEngineAdapter.projection(
+                clips: clips,
+                transitions: clipTransitions
+            ).totalFrames,
+            restoredFillerState.totalFrames
+        )
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
         let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
@@ -92,7 +96,8 @@ extension ContentViewModel {
             with: clips,
             selectedClipID: restoredSelectedClipID,
             primaryFPS: fps,
-            transitions: clipTransitions
+            transitions: clipTransitions,
+            fillerState: restoredFillerState
         )
         unsupportedTransitionImportLocations = plan.unsupportedTransitionLocations
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
@@ -386,6 +391,7 @@ extension ContentViewModel {
                 url: url,
                 canonicalSubtitles: subtitles,
                 canonicalClips: nleTimelineClips,
+                expectedFillerState: restoredFillerState,
                 fps: fps
             )
         } else {
@@ -394,6 +400,7 @@ extension ContentViewModel {
         if plan.persistsSourceProject {
             let cacheTotalFrames = max(
                 nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+                restoredFillerState.totalFrames,
                 FrameClockSync.maxUpperFrame(for: subtitles, fps: fps)
             )
             scheduleProjectNLEClipEditCacheHydration(

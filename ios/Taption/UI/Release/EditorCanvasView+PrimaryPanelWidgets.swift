@@ -190,6 +190,7 @@ extension EditorCanvasView {
 
         return VideoPlayerPanelView(
             player: player,
+            subtitleTimingPreviewFillerState: subtitleTimingPreviewFillerState,
             fullscreenOriginalPlaybackSource: fullscreenOriginalPlaybackSource,
             fullscreenSubtitleFrameIndex: timelineSubtitleFrameIndex,
             onPauseEditorPlaybackForFullscreen: onPausePlaybackForTimelineInteraction,

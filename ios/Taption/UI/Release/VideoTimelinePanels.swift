@@ -449,6 +449,7 @@ struct SubtitleSegmentsPanelView: View {
             followsPlaybackCentered: context.followsPlaybackCentered,
             isPlaying: context.playbackClockIsPlaying,
             nleTimelineClips: context.nleTimelineClips,
+            timelineFillerState: context.timelineFillerState,
             selectedNLEClipID: context.selectedNLEClipID,
             timelineMarkers: context.timelineMarkers,
             onMarkerTap: callbacks.onJumpToTimelineMarker,

@@ -855,6 +855,388 @@ extension ContentViewModelTests {
         #expect(model.timelineDerivedState().timelineTotalFrames >= secondEnd + 60)
     }
 
+    @Test func leadingOverflowTranslatesEveryTimelineAnchorAndUndoRedoAsOneEdit() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: fps,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Source.mov",
+            details: .empty
+        )
+        model.nleTimelinePrimaryFPS = fps
+        let clip = makeNLESaveClip(
+            id: "clip",
+            order: 0,
+            sourcePath: "/tmp/Source.mov",
+            startFrame: 0,
+            endFrame: 120,
+            sourceStartFrame: 0,
+            sourceEndFrame: 120,
+            sourceMediaFrameCount: 120,
+            fps: fps
+        )
+        model.nleTimelineClips = [clip]
+        let first = SubtitleSegment(
+            index: 1,
+            start: FrameClockSync.time(for: 10, fps: fps),
+            end: FrameClockSync.time(for: 20, fps: fps),
+            text: "First"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 40, fps: fps),
+            end: FrameClockSync.time(for: 50, fps: fps),
+            text: "Second"
+        )
+        model.subtitles = [first, second]
+        model.timelineCutBoundaryCandidates = .detected(frames: [45], totalFrames: 120)
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [TimelineMarker(id: "marker", frame: 60, label: "Anchor")]
+        )
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 1, end: 2)]
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: -5,
+            endFrame: 5,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+
+        let leading = try #require(model.timelineFillerState.leading)
+        #expect(leading.startFrame == 0)
+        #expect(leading.endFrame == 5)
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [5])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [125])
+        #expect(model.subtitles.map {
+            SubtitleTimeEditing.signedFrame(for: $0.start, fps: fps)
+        } == [0, 45])
+        #expect(model.subtitles.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        } == [10, 55])
+        #expect(model.timelineCutBoundaryCandidates.candidates.contains {
+            $0.kind == .detected && $0.frame == 50
+        })
+        #expect(model.timelineMarkers.markers.map(\.frame) == [65])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(
+                start: FrameClockSync.time(for: 35, fps: fps),
+                end: FrameClockSync.time(for: 65, fps: fps)
+            )
+        ])
+        #expect(model.videoState.totalFrames == 125)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.timelineFillerState == .empty)
+        #expect(model.nleTimelineClips == [clip])
+        #expect(model.subtitles == [first, second])
+        #expect(model.timelineCutBoundaryCandidates.candidates.contains {
+            $0.kind == .detected && $0.frame == 45
+        })
+        #expect(model.timelineMarkers.markers.map(\.frame) == [60])
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 1, end: 2)])
+        #expect(model.videoState.totalFrames == 120)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.timelineFillerState.leading?.endFrame == 5)
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [5])
+        #expect(model.timelineMarkers.markers.map(\.frame) == [65])
+    }
+
+    @Test func trailingOverflowPublishesExtendedTimelineAndUndoRestoresIt() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: fps,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Source.mov",
+            details: .empty
+        )
+        let clip = makeNLESaveClip(
+            id: "clip",
+            order: 0,
+            sourcePath: "/tmp/Source.mov",
+            startFrame: 0,
+            endFrame: 120,
+            sourceStartFrame: 0,
+            sourceEndFrame: 120,
+            sourceMediaFrameCount: 120,
+            fps: fps
+        )
+        model.nleTimelinePrimaryFPS = fps
+        model.nleTimelineClips = [clip]
+        let segment = SubtitleSegment(
+            index: 1,
+            start: FrameClockSync.time(for: 100, fps: fps),
+            end: FrameClockSync.time(for: 110, fps: fps),
+            text: "Tail"
+        )
+        model.subtitles = [segment]
+
+        model.updateSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: 120,
+            endFrame: 130,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+
+        let trailing = try #require(model.timelineFillerState.trailing)
+        #expect(trailing.startFrame == 120)
+        #expect(trailing.endFrame == 130)
+        #expect(model.nleTimelineClips == [clip])
+        #expect(model.videoState.totalFrames == 130)
+        #expect(model.timelineDerivedState().timelineTotalFrames == 130)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.timelineFillerState == .empty)
+        #expect(model.videoState.totalFrames == 120)
+        #expect(model.subtitles == [segment])
+    }
+
+    @Test func leadingOverflowPreviewMatchesApplyWithoutMutatingCanonicalTimeline() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Preview")
+        model.subtitles = [segment]
+        let fps = model.videoState.normalizedFPS
+        let originalVideoState = model.videoState
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: -10,
+            endFrame: 20,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+
+        let preview = model.subtitleTimingPreviewTimelineCache?.displayedSubtitles.first
+        #expect(preview.map {
+            SubtitleTimeEditing.signedFrame(for: $0.start, fps: fps)
+        } == 0)
+        #expect(preview.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        } == 30)
+        #expect(model.subtitles == [segment])
+        #expect(model.timelineFillerState == .empty)
+        #expect(model.videoState == originalVideoState)
+        model.cancelSubtitleTimingPreview()
+        #expect(model.subtitles == [segment])
+        #expect(model.timelineFillerState == .empty)
+
+        model.updateSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: -10,
+            endFrame: 20,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+
+        #expect(model.subtitles.first.map {
+            SubtitleTimeEditing.signedFrame(for: $0.start, fps: fps)
+        } == 0)
+        #expect(model.subtitles.first.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        } == 30)
+        #expect(model.timelineFillerState.leading?.endFrame == 10)
+    }
+
+    @Test func invalidSubtitleTimePreviewClearsThePreviousValidPresentation() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(index: 1, start: 1, end: 2, text: "Preview")
+        model.subtitles = [segment]
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: 10,
+            endFrame: 20
+        )
+        #expect(model.subtitleTimingPreviewTimelineCache != nil)
+        #expect(model.subtitleTimingPreviewPresentation != nil)
+        #expect(model.subtitleTimingEditPreviewDraft != nil)
+
+        model.previewSubtitleTimingFrames(
+            for: UUID(),
+            startFrame: 20,
+            endFrame: 30
+        )
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.subtitleTimingPreviewPresentation == nil)
+        #expect(model.subtitleTimingEditPreviewDraft == nil)
+    }
+
+    @Test func subtitleTimePreviewPublishesTransientFillerAndEveryTimelineAnchor() throws {
+        let model = ContentViewModel(previewMode: false)
+        let fps = 30.0
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: fps,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Source.mov",
+            details: .empty
+        )
+        model.nleTimelinePrimaryFPS = fps
+        let clip = makeNLESaveClip(
+            id: "clip",
+            order: 0,
+            sourcePath: "/tmp/Source.mov",
+            startFrame: 0,
+            endFrame: 120,
+            sourceStartFrame: 0,
+            sourceEndFrame: 120,
+            sourceMediaFrameCount: 120,
+            fps: fps
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: FrameClockSync.time(for: 10, fps: fps),
+            end: FrameClockSync.time(for: 20, fps: fps),
+            text: "Preview"
+        )
+        model.nleTimelineClips = [clip]
+        model.subtitles = [segment]
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 1, end: 2)]
+        model.timelineCutBoundaryCandidates = .detected(frames: [45], totalFrames: 120)
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [TimelineMarker(id: "marker", frame: 60, label: "Anchor")]
+        )
+
+        model.previewSubtitleTimingFrames(
+            for: segment.id,
+            startFrame: -5,
+            endFrame: 5,
+            movesPreviousSubtitles: false,
+            movesFollowingSubtitles: false
+        )
+
+        let preview = try #require(model.subtitleTimingPreviewPresentation)
+        #expect(preview.fillerState.leading?.endFrame == 5)
+        #expect(preview.clips.map(\.timelineStartFrame) == [5])
+        #expect(preview.clips.map(\.timelineEndFrame) == [125])
+        #expect(preview.markers.map(\.frame) == [65])
+        #expect(preview.cutBoundaryCandidates.candidates.contains {
+            $0.kind == .detected && $0.frame == 50
+        })
+        #expect(preview.speechRanges == [
+            WaveformSpeechRange(
+                start: FrameClockSync.time(for: 35, fps: fps),
+                end: FrameClockSync.time(for: 65, fps: fps)
+            )
+        ])
+        #expect(model.nleTimelineClips == [clip])
+        #expect(model.timelineMarkers.markers.map(\.frame) == [60])
+        #expect(model.timelineCutBoundaryCandidates.candidates.contains {
+            $0.kind == .detected && $0.frame == 45
+        })
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 1, end: 2)])
+        #expect(model.timelineFillerState == .empty)
+
+        model.cancelSubtitleTimingPreview()
+        #expect(model.subtitleTimingPreviewPresentation == nil)
+        #expect(model.subtitleTimingPreviewTimelineCache == nil)
+        #expect(model.nleTimelineClips == [clip])
+    }
+
+    @Test func wholeSegmentMoveHonorsEveryPreviousAndFollowingCheckboxCombination() {
+        let combinations: [(previous: Bool, following: Bool, shifted: Set<Int>)] = [
+            (false, false, [1]),
+            (true, false, [0, 1]),
+            (false, true, [1, 2]),
+            (true, true, [0, 1, 2])
+        ]
+
+        for combination in combinations {
+            let model = ContentViewModel(previewMode: false)
+            let source = [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "First"),
+                SubtitleSegment(index: 2, start: 3, end: 4, text: "Second"),
+                SubtitleSegment(index: 3, start: 6, end: 7, text: "Third")
+            ]
+            model.subtitles = source
+            let fps = model.videoState.normalizedFPS
+            let delta = 15
+            let selectedStart = SubtitleTimeEditing.signedFrame(
+                for: source[1].start,
+                fps: fps
+            )
+            let selectedEnd = SubtitleTimeEditing.signedFrame(
+                for: source[1].end,
+                fps: fps
+            )
+
+            model.updateSubtitleTimingFrames(
+                for: source[1].id,
+                startFrame: selectedStart + delta,
+                endFrame: selectedEnd + delta,
+                movesPreviousSubtitles: combination.previous,
+                movesFollowingSubtitles: combination.following
+            )
+
+            for index in source.indices {
+                let expectedDelta = combination.shifted.contains(index) ? delta : 0
+                #expect(SubtitleTimeEditing.signedFrame(
+                    for: model.subtitles[index].start,
+                    fps: fps
+                ) == SubtitleTimeEditing.signedFrame(
+                    for: source[index].start,
+                    fps: fps
+                ) + expectedDelta)
+                #expect(SubtitleTimeEditing.signedFrame(
+                    for: model.subtitles[index].end,
+                    fps: fps
+                ) == SubtitleTimeEditing.signedFrame(
+                    for: source[index].end,
+                    fps: fps
+                ) + expectedDelta)
+            }
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == source)
+            #expect(!model.undoSubtitleEdit())
+        }
+    }
+
+    @Test func durationOnlyEditNeverUsesPreviousOrFollowingCheckboxes() {
+        let model = ContentViewModel(previewMode: false)
+        let source = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "First"),
+            SubtitleSegment(index: 2, start: 3, end: 4, text: "Second"),
+            SubtitleSegment(index: 3, start: 6, end: 7, text: "Third")
+        ]
+        model.subtitles = source
+        let fps = model.videoState.normalizedFPS
+        let selectedStart = SubtitleTimeEditing.signedFrame(for: source[1].start, fps: fps)
+        let selectedEnd = SubtitleTimeEditing.signedFrame(for: source[1].end, fps: fps)
+
+        model.updateSubtitleTimingFrames(
+            for: source[1].id,
+            startFrame: selectedStart,
+            endFrame: selectedEnd + 15,
+            movesPreviousSubtitles: true,
+            movesFollowingSubtitles: true
+        )
+
+        #expect(model.subtitles[0] == source[0])
+        #expect(model.subtitles[2] == source[2])
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].start,
+            fps: fps
+        ) == selectedStart)
+        #expect(SubtitleTimeEditing.signedFrame(
+            for: model.subtitles[1].end,
+            fps: fps
+        ) == selectedEnd + 15)
+        #expect(model.timelineFillerState == .empty)
+    }
+
     @Test func durationChangeEditsOnlySelectedSegmentAndKeepsFollowingFrames() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 1, end: 3, text: "First")

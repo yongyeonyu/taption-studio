@@ -162,6 +162,7 @@ struct TimelinePresentationContext {
 
     /// Video clip manifest for the NLE timeline strip.
     let nleTimelineClips: [AISSProjectMappedClip]
+    var timelineFillerState: TaptionTimelineFillerState = .empty
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection? = nil
     let selectedNLEClipTransitionPair: NLEClipTransitionPair?
@@ -310,6 +311,7 @@ extension TimelinePresentationContext: Equatable {
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.isBetaMode == rhs.isBetaMode &&
             lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.timelineFillerState == rhs.timelineFillerState &&
             lhs.nleClipTransitions == rhs.nleClipTransitions &&
             lhs.clipReorderModePresentation == rhs.clipReorderModePresentation &&
             lhs.speechRanges == rhs.speechRanges &&

@@ -218,6 +218,7 @@ extension ContentViewModel {
         let saved = TimelineFrameSidecarStore.save(
             subtitleRecords: subtitleRecords,
             clipRecords: clipRecords,
+            timelineFillerState: timelineFillerState,
             fps: TimelineFrameSidecarStore.RationalRate(
                 numerator: Int(rate.numerator),
                 denominator: Int(rate.denominator)
@@ -257,6 +258,7 @@ extension ContentViewModel {
         url: URL,
         canonicalSubtitles: [SubtitleSegment],
         canonicalClips: [AISSProjectMappedClip],
+        expectedFillerState: TaptionTimelineFillerState = .empty,
         fps: Double
     ) -> Bool {
         guard let fcpxmlData = try? Data(contentsOf: url) else { return false }
@@ -290,6 +292,7 @@ extension ContentViewModel {
                 hydrated: hydrated,
                 canonicalSubtitles: canonicalSubtitles,
                 canonicalClips: canonicalClips,
+                expectedFillerState: expectedFillerState,
                 fps: normalizedFPS
             ) else {
                 logAutomation(
@@ -349,11 +352,13 @@ extension ContentViewModel {
         hydrated: AISSProjectTimelineFrameSidecarStore.Hydrated,
         canonicalSubtitles: [SubtitleSegment],
         canonicalClips: [AISSProjectMappedClip],
+        expectedFillerState: TaptionTimelineFillerState = .empty,
         fps: Double
     ) -> Bool {
         let hydratedRealSubtitles = hydrated.subtitles.filter { !$0.isGap }
         let canonicalRealSubtitles = canonicalSubtitles.filter { !$0.isGap }
         guard hydratedRealSubtitles.count == canonicalRealSubtitles.count,
+              (hydrated.manifest.timelineFillerState ?? .empty) == expectedFillerState,
               hydrated.clips.count == canonicalClips.count else {
             return false
         }
@@ -441,6 +446,10 @@ extension ContentViewModel {
         // rational fps back to the same canonical rate the parse path would derive,
         // so every frame→seconds projection below matches the slow path exactly.
         let fps = FrameClockSync.normalizeFPS(hydrated.manifest.fps.framesPerSecond)
+        guard (hydrated.manifest.timelineFillerState ?? .empty)
+            == assetState.timelineFillerState else {
+            return .declined(loggableReason: "timeline_filler_state_mismatch")
+        }
         let clips = TimelineFrameSidecarIndexBuilder.clips(from: hydrated.clips)
         let subtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
             from: hydrated.subtitles,
@@ -448,6 +457,7 @@ extension ContentViewModel {
         )
         let totalFrames = max(
             0,
+            assetState.timelineFillerState.totalFrames,
             clips.map(\.timelineEndFrame).max()
                 ?? hydrated.manifest.totalFrames
         )

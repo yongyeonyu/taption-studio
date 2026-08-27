@@ -1179,6 +1179,35 @@ struct ContentView: View {
         let timelineSnapshot = model.subtitleTimingPreviewTimelineCache
             ?? model.nleClipTransitionResizePreviewTimelineCache
             ?? model.timelineDerivedState()
+        let subtitleTimingPreview = model.subtitleTimingPreviewPresentation
+        let presentedCanvasVideoState: VideoPresentationState = {
+            guard let subtitleTimingPreview else {
+                return model.canvasVideoState
+            }
+            var state = model.canvasVideoState
+            let translatedFrame = min(
+                max(0, subtitleTimingPreview.totalFrames - 1),
+                max(
+                    0,
+                    state.currentFrame
+                        + subtitleTimingPreview.leadingTranslationFrames
+                )
+            )
+            state.currentFrame = translatedFrame
+            state.currentTime = FrameClockSync.time(
+                for: translatedFrame,
+                fps: state.normalizedFPS
+            )
+            state.totalFrames = max(
+                state.totalFrames,
+                subtitleTimingPreview.totalFrames
+            )
+            state.duration = FrameClockSync.time(
+                for: state.totalFrames,
+                fps: state.normalizedFPS
+            )
+            return state
+        }()
         // A time-edit draft intentionally leaves the canonical subtitle
         // revision untouched until Apply. Retained timeline/transcript
         // surfaces key their materialized rows by this presentation token, so
@@ -1256,7 +1285,14 @@ struct ContentView: View {
             model.subtitleTimingPreviewTimelineCache != nil
             || model.subtitleTranslationPresentationRevision != nil
             || presentsVoiceTranscript
-        let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
+        let activeSubtitleID = subtitleTimingPreview == nil
+            ? model.activeSubtitleID(using: timelineSnapshot)
+            : PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: presentedTimelineSubtitleFrameIndex,
+                currentFrame: presentedCanvasVideoState.currentFrame,
+                selectedSubtitleID: model.selectedSubtitleID,
+                isPlaying: model.playbackVisualIsPlaying
+            )
         let canonicalActiveSubtitleText = model.activeSubtitleText(
             using: timelineSnapshot,
             activeSubtitleID: activeSubtitleID
@@ -1285,16 +1321,26 @@ struct ContentView: View {
             activeSubtitleSegment = canonicalActiveSubtitleSegment
             activeSubtitleText = canonicalActiveSubtitleText
         }
+        let presentedNLEClips = subtitleTimingPreview?.clips ?? model.nleTimelineClips
+        let presentedWaveformSpeechRanges = subtitleTimingPreview?.speechRanges
+            ?? model.waveformSpeechRanges
+        let presentedCutBoundaryCandidates = subtitleTimingPreview?.cutBoundaryCandidates
+            ?? model.timelineCutBoundaryCandidates
+        let presentedTimelineMarkers = subtitleTimingPreview?.markers
+            ?? model.timelineMarkers.markers
+        let presentedNLETimelineRevision = subtitleTimingPreview.map {
+            model.nleTimelineClipsRevision &* 1_000_003 &+ $0.revision
+        } ?? model.nleTimelineClipsRevision
         let previewClipTransitions =
             model.nleClipTransitionResizePreviewTransitions
             ?? model.nleClipTransitionPreviewTransitions
         let activeClipTransitionProjection: NLEClipTransitionProjectionSnapshot
-        if let previewClipTransitions {
+        if previewClipTransitions != nil || subtitleTimingPreview != nil {
             activeClipTransitionProjection =
                 NLEClipTransitionProjectionSnapshotResolver.resolve(
-                    clips: model.nleTimelineClips,
-                    transitions: previewClipTransitions,
-                    topologyRevision: model.nleTimelineClipsRevision,
+                    clips: presentedNLEClips,
+                    transitions: previewClipTransitions ?? model.nleClipTransitions,
+                    topologyRevision: presentedNLETimelineRevision,
                     transitionRevision: model.nleClipTransitionsRevision
                 )
         } else if let cached = model.nleClipTransitionProjectionSnapshot {
@@ -1343,7 +1389,7 @@ struct ContentView: View {
             hasUnsavedPersistenceMetadataChanges: model.hasUnsavedPersistenceMetadataChanges,
             timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
             timelineDuration: timelineSnapshot.timelineDurationFrameTime,
-            nleTimelineClipsRevision: model.nleTimelineClipsRevision,
+            nleTimelineClipsRevision: presentedNLETimelineRevision,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
@@ -1536,18 +1582,22 @@ struct ContentView: View {
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
-            onEditSubtitleTiming: { segmentID, startFrame, endFrame in
+            onEditSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
                 model.updateSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
-                    endFrame: endFrame
+                    endFrame: endFrame,
+                    movesPreviousSubtitles: movesPrevious,
+                    movesFollowingSubtitles: movesFollowing
                 )
             },
-            onPreviewSubtitleTiming: { segmentID, startFrame, endFrame in
+            onPreviewSubtitleTiming: { segmentID, startFrame, endFrame, movesPrevious, movesFollowing in
                 model.previewSubtitleTimingFrames(
                     for: segmentID,
                     startFrame: startFrame,
-                    endFrame: endFrame
+                    endFrame: endFrame,
+                    movesPreviousSubtitles: movesPrevious,
+                    movesFollowingSubtitles: movesFollowing
                 )
             },
             onCancelSubtitleTimingPreview: {
@@ -1597,6 +1647,8 @@ struct ContentView: View {
                 model.redoSubtitleEdit()
             },
             player: model.player,
+            subtitleTimingPreviewFillerState:
+                subtitleTimingPreview?.fillerState ?? model.timelineFillerState,
             fullscreenOriginalPlaybackSource: model.burnedSubtitleVideoExportSource,
             onRestoreFullscreenPlayback: { frame, resumesPlayback in
                 model.restorePlaybackAfterFullscreen(
@@ -1604,14 +1656,14 @@ struct ContentView: View {
                     resumesPlayback: resumesPlayback
                 )
             },
-            videoState: model.canvasVideoState,
+            videoState: presentedCanvasVideoState,
             videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformPresentationStore: model.waveformPresentationStore,
             nleClipTrimLivePreviewStore: model.nleClipTrimLivePreviewStore,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
-            waveformSpeechRanges: model.waveformSpeechRanges,
-            timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
-            timelineMarkers: model.timelineMarkers.markers,
+            waveformSpeechRanges: presentedWaveformSpeechRanges,
+            timelineCutBoundaryCandidates: presentedCutBoundaryCandidates,
+            timelineMarkers: presentedTimelineMarkers,
             onJumpToAdjacentTimelineMarker: { forward in model.jumpToAdjacentMarker(forward: forward) },
             onAddMarkerAtFrame: { frame in model.addMarker(atFrame: frame) },
             onCreateTimelineMarkerAtFrame: { frame in
@@ -1636,7 +1688,7 @@ struct ContentView: View {
             onCutBoundaryDelete: { frame in
                 model.deleteCutBoundary(atFrame: frame)
             },
-            nleTimelineClips: model.nleTimelineClips,
+            nleTimelineClips: presentedNLEClips,
             nleClipTransitions: activeClipTransitions,
             nleClipTransitionProjection: activeClipTransitionProjection.projection,
             nleClipTransitionProjectionKey: activeClipTransitionProjection.key,

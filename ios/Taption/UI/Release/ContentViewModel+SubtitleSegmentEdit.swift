@@ -6,9 +6,23 @@ nonisolated struct SubtitleTimingEditPreviewDraft: Equatable, Sendable {
     let endFrame: Int
 }
 
+nonisolated struct SubtitleTimingPreviewPresentation: Equatable, Sendable {
+    let fillerState: TaptionTimelineFillerState
+    let clips: [AISSProjectMappedClip]
+    let speechRanges: [WaveformSpeechRange]
+    let cutBoundaryCandidates: TimelineCutBoundaryCandidateStore
+    let markers: [TimelineMarker]
+    let leadingTranslationFrames: Int
+    let totalFrames: Int
+    let revision: Int
+}
+
 private struct SubtitleTimingEditResolution {
     let subtitles: [SubtitleSegment]
+    let changedRange: Range<Int>
+    let shiftsPreviousSegments: Bool
     let shiftsFollowingSegments: Bool
+    let fillerPlan: TaptionTimelineFillerExtensionPlan
 }
 
 // MARK: - Subtitle Segment Edit Extension
@@ -228,15 +242,22 @@ extension ContentViewModel {
     func previewSubtitleTimingFrames(
         for segmentID: UUID,
         startFrame: Int,
-        endFrame: Int
+        endFrame: Int,
+        movesPreviousSubtitles: Bool = false,
+        movesFollowingSubtitles: Bool = true
     ) {
         let resolvedEndFrame = max(startFrame + 1, endFrame)
         guard let preview = subtitleTimingEditResult(
             source: subtitles,
             segmentID: segmentID,
             startFrame: startFrame,
-            endFrame: resolvedEndFrame
-        ) else { return }
+            endFrame: resolvedEndFrame,
+            movesPreviousSubtitles: movesPreviousSubtitles,
+            movesFollowingSubtitles: movesFollowingSubtitles
+        ) else {
+            cancelSubtitleTimingPreview()
+            return
+        }
         subtitleTimingEditPreviewDraft = SubtitleTimingEditPreviewDraft(
             segmentID: segmentID,
             startFrame: startFrame,
@@ -246,11 +267,12 @@ extension ContentViewModel {
         let totalFrames = max(
             1,
             canvasVideoState.totalFrames,
+            preview.fillerPlan.state.totalFrames,
             preview.subtitles.compactMap {
                 SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
             }.max() ?? 0
         )
-        subtitleTimingPreviewTimelineCache = Self.buildTimelineCache(
+        let previewTimelineCache = Self.buildTimelineCache(
             sourceSubtitles: preview.subtitles,
             signature: TimelineCacheSignature(
                 sourceFingerprint: Self.timelineSourceFingerprint(for: preview.subtitles),
@@ -263,17 +285,61 @@ extension ContentViewModel {
             // artifact. Keep it intact so the existing error chrome appears.
             quantizationCorrectionFPS: nil
         )
+        let leadingTranslationFrames = preview.fillerPlan.leadingTranslationFrames
+        let previewClips = TaptionTimelineFillerPlanner.translating(
+            clips: nleTimelineClips,
+            by: leadingTranslationFrames,
+            timelineFPS: fps
+        )
+        let previewSpeechRanges = TaptionTimelineFillerPlanner.translating(
+            speechRanges: waveformSpeechRanges,
+            by: leadingTranslationFrames,
+            timelineFPS: fps
+        )
+        let previewMarkers = timelineMarkers.markers.map { marker in
+            TimelineMarker(
+                id: marker.id,
+                frame: marker.frame + leadingTranslationFrames,
+                label: marker.label,
+                colorHex: marker.colorHex,
+                chapterTitle: marker.chapterTitle,
+                kind: marker.kind
+            )
+        }
+        let previewCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: timelineCutBoundaryCandidates.candidates.map { candidate in
+                TimelineCutBoundaryCandidate(
+                    frame: candidate.frame + leadingTranslationFrames,
+                    kind: candidate.kind
+                )
+            },
+            totalFrames: totalFrames
+        )
+        subtitleTimingPreviewTimelineCache = previewTimelineCache
+        subtitleTimingPreviewPresentation = SubtitleTimingPreviewPresentation(
+            fillerState: preview.fillerPlan.state,
+            clips: previewClips,
+            speechRanges: previewSpeechRanges,
+            cutBoundaryCandidates: previewCutBoundaryCandidates,
+            markers: previewMarkers,
+            leadingTranslationFrames: leadingTranslationFrames,
+            totalFrames: totalFrames,
+            revision: previewTimelineCache.signature.sourceFingerprint
+        )
     }
 
     func cancelSubtitleTimingPreview() {
         subtitleTimingPreviewTimelineCache = nil
+        subtitleTimingPreviewPresentation = nil
         subtitleTimingEditPreviewDraft = nil
     }
 
     func updateSubtitleTimingFrames(
         for segmentID: UUID,
         startFrame: Int,
-        endFrame: Int
+        endFrame: Int,
+        movesPreviousSubtitles: Bool = false,
+        movesFollowingSubtitles: Bool = true
     ) {
         // Apply owns the submitted popup state. The preview cache can trail the
         // final stepper input by one SwiftUI update and must never override the
@@ -285,6 +351,7 @@ extension ContentViewModel {
         )
         guard let index = subtitleIndex(for: segmentID) else {
             subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingPreviewPresentation = nil
             subtitleTimingEditPreviewDraft = nil
             logAutomation(
                 "subtitle_timing_update_failed",
@@ -299,9 +366,12 @@ extension ContentViewModel {
                 source: subtitles,
                 segmentID: segmentID,
                 startFrame: finalDraft.startFrame,
-                endFrame: finalDraft.endFrame
+                endFrame: finalDraft.endFrame,
+                movesPreviousSubtitles: movesPreviousSubtitles,
+                movesFollowingSubtitles: movesFollowingSubtitles
               ) else {
             subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingPreviewPresentation = nil
             subtitleTimingEditPreviewDraft = nil
             logAutomation(
                 "subtitle_timing_update_failed",
@@ -315,6 +385,7 @@ extension ContentViewModel {
         let updated = resolution.subtitles
         guard updated != subtitles else {
             subtitleTimingPreviewTimelineCache = nil
+            subtitleTimingPreviewPresentation = nil
             subtitleTimingEditPreviewDraft = nil
             logAutomation(
                 "subtitle_timing_edit_noop",
@@ -328,19 +399,78 @@ extension ContentViewModel {
             return
         }
         let before = subtitles
+        let beforeNLE = currentNLETimelineEditSnapshot()
+        let leadingTranslationFrames = resolution.fillerPlan.leadingTranslationFrames
+        let focusFrame = max(0, videoState.currentFrame + leadingTranslationFrames)
+        let presentationSourceName = videoState.sourceName
+        let presentationResolution = videoState.resolution
+        let presentationDetails = videoState.details
+        let presentationSourceTimecode = videoState.sourceTimecode
+        let cutBoundariesBefore = currentProjectCutBoundariesForPersistence()
+        let markersBefore = currentProjectMarkersForPersistence()
+        var cutBoundariesAfter = cutBoundariesBefore
         subtitleTimingPreviewTimelineCache = nil
+        subtitleTimingPreviewPresentation = nil
         subtitleTimingEditPreviewDraft = nil
         pendingSubtitleTimelineEditScript = .unsupported
         subtitles = updated
+        if leadingTranslationFrames > 0 {
+            let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+            nleTimelineClips = TaptionTimelineFillerPlanner.translating(
+                clips: nleTimelineClips,
+                by: leadingTranslationFrames,
+                timelineFPS: fps
+            )
+            waveformSpeechRanges = TaptionTimelineFillerPlanner.translating(
+                speechRanges: waveformSpeechRanges,
+                by: leadingTranslationFrames,
+                timelineFPS: fps
+            )
+            applyLoadedProjectMarkers(
+                TaptionTimelineFillerPlanner.translating(
+                    markers: markersBefore,
+                    by: leadingTranslationFrames,
+                    timelineFPS: fps
+                )
+            )
+            cutBoundariesAfter = TaptionTimelineFillerPlanner.translating(
+                cutBoundaries: cutBoundariesBefore,
+                by: leadingTranslationFrames,
+                timelineFPS: fps
+            )
+        }
+        timelineFillerState = resolution.fillerPlan.state
+        if timelineFillerState != beforeNLE.timelineFillerState
+            || leadingTranslationFrames > 0 {
+            refreshNLETimelinePresentation(
+                focusFrame: focusFrame,
+                sourceName: presentationSourceName,
+                resolution: presentationResolution,
+                details: presentationDetails,
+                sourceTimecode: presentationSourceTimecode
+            )
+            timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+                clips: nleTimelineClips,
+                cutBoundaries: cutBoundariesAfter,
+                totalFrames: max(
+                    timelineFillerState.totalFrames,
+                    nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+                    cutBoundariesAfter.map(\.frame).max() ?? 0
+                )
+            )
+        }
         selectedSubtitleID = segmentID
-        let changedRange = resolution.shiftsFollowingSegments
-            ? index..<before.count
-            : index..<(index + 1)
-        registerSubtitleEdit(
-            before: before,
-            beforeRange: changedRange,
-            afterRange: changedRange
-        )
+        if usesSourceSubtitleStructure {
+            let sourceWriteBack = applySourceSubtitleWriteBackIfNeeded(before: before)
+            registerSubtitleEditAfterSourceWriteBack(
+                before: before,
+                overlayCommit: sourceWriteBack?.overlayCommit,
+                beforeNLE: beforeNLE,
+                afterNLE: currentNLETimelineEditSnapshot()
+            )
+        } else {
+            registerNLETimelineEdit(before: beforeNLE, beforeSubtitles: before)
+        }
         statusMessage = AppUIStrings.subtitleTimingEditedMessage
         logAutomation(
             "subtitle_timing_edited",
@@ -356,12 +486,13 @@ extension ContentViewModel {
                     fps: videoState.normalizedFPS
                 )),
                 "ripple_shift_applied": .bool(resolution.shiftsFollowingSegments),
+                "previous_shift_applied": .bool(resolution.shiftsPreviousSegments),
                 "status": .string("ok")
             ]
         )
         scheduleNLEMultisourcePlayerRebuild(
             reason: "subtitle_timing_tail_changed",
-            focusFrame: max(0, videoState.currentFrame),
+            focusFrame: focusFrame,
             preservesExistingSpeechRanges: true,
             preservesExistingWaveform: true
         )
@@ -372,7 +503,9 @@ extension ContentViewModel {
         source: [SubtitleSegment],
         segmentID: UUID,
         startFrame: Int,
-        endFrame: Int
+        endFrame: Int,
+        movesPreviousSubtitles: Bool,
+        movesFollowingSubtitles: Bool
     ) -> SubtitleTimingEditResolution? {
         guard let index = source.firstIndex(where: { $0.id == segmentID }) else {
             return nil
@@ -389,28 +522,43 @@ extension ContentViewModel {
         )
         let startDelta = startFrame - originalStart
         let endDelta = requestedEndFrame - originalEnd
-        let shiftsFollowingSegments = startDelta != 0 && startDelta == endDelta
+        let isWholeSegmentMove = startDelta != 0 && startDelta == endDelta
+        let shiftsPreviousSegments = isWholeSegmentMove && movesPreviousSubtitles
+        let shiftsFollowingSegments = isWholeSegmentMove && movesFollowingSubtitles
         var result = source
-        if !shiftsFollowingSegments {
+        guard isWholeSegmentMove else {
             result[index] = source[index].updatingSignedTiming(
                 startFrame: startFrame,
                 endFrame: requestedEndFrame,
                 fps: fps
             )
-            return SubtitleTimingEditResolution(
-                subtitles: result,
-                shiftsFollowingSegments: false
+            return subtitleTimingEditResolution(
+                movedSubtitles: result,
+                changedRange: index..<(index + 1),
+                shiftsPreviousSegments: false,
+                shiftsFollowingSegments: false,
+                fps: fps,
+                allowsTimelineExtension: false
             )
         }
 
-        if index > source.startIndex {
+        if !shiftsPreviousSegments, shiftsFollowingSegments, index > source.startIndex {
             let previousEnd = SubtitleTimeEditing.signedFrame(
                 for: source[index - 1].end,
                 fps: fps
             )
             guard startFrame >= previousEnd else { return nil }
         }
-        for offset in index..<source.count {
+        if shiftsPreviousSegments, !shiftsFollowingSegments, index < source.index(before: source.endIndex) {
+            let nextStart = SubtitleTimeEditing.signedFrame(
+                for: source[index + 1].start,
+                fps: fps
+            )
+            guard requestedEndFrame <= nextStart else { return nil }
+        }
+        let lowerBound = shiftsPreviousSegments ? source.startIndex : index
+        let upperBound = shiftsFollowingSegments ? source.endIndex : index + 1
+        for offset in lowerBound..<upperBound {
             let rowStart = SubtitleTimeEditing.signedFrame(
                 for: source[offset].start,
                 fps: fps
@@ -425,9 +573,87 @@ extension ContentViewModel {
                 fps: fps
             )
         }
+        return subtitleTimingEditResolution(
+            movedSubtitles: result,
+            changedRange: lowerBound..<upperBound,
+            shiftsPreviousSegments: shiftsPreviousSegments,
+            shiftsFollowingSegments: shiftsFollowingSegments,
+            fps: fps,
+            allowsTimelineExtension: true
+        )
+    }
+
+    private func subtitleTimingEditResolution(
+        movedSubtitles: [SubtitleSegment],
+        changedRange: Range<Int>,
+        shiftsPreviousSegments: Bool,
+        shiftsFollowingSegments: Bool,
+        fps: Double,
+        allowsTimelineExtension: Bool
+    ) -> SubtitleTimingEditResolution {
+        guard allowsTimelineExtension else {
+            return SubtitleTimingEditResolution(
+                subtitles: movedSubtitles,
+                changedRange: changedRange,
+                shiftsPreviousSegments: shiftsPreviousSegments,
+                shiftsFollowingSegments: shiftsFollowingSegments,
+                fillerPlan: TaptionTimelineFillerExtensionPlan(
+                    state: timelineFillerState,
+                    leadingTranslationFrames: 0,
+                    trailingExtensionFrames: 0
+                )
+            )
+        }
+        let movedRows = movedSubtitles[changedRange]
+        let minimumStartFrame = movedRows.map {
+            SubtitleTimeEditing.signedFrame(for: $0.start, fps: fps)
+        }.min() ?? 0
+        let maximumEndFrame = movedRows.map {
+            SubtitleTimeEditing.signedFrame(for: $0.end, fps: fps)
+        }.max() ?? 0
+        let canvas = canvasVideoState.resolution
+        let plan = TaptionTimelineFillerPlanner.extensionPlan(
+            existing: timelineFillerState,
+            currentTimelineEndFrame: max(
+                canvasVideoState.totalFrames,
+                nleTimelineTotalFrames
+            ),
+            requestedMinimumSubtitleStartFrame: minimumStartFrame,
+            requestedMaximumSubtitleEndFrame: maximumEndFrame,
+            fps: fps,
+            canvasWidth: Int(canvas.width.rounded()),
+            canvasHeight: Int(canvas.height.rounded())
+        )
+        guard plan.leadingTranslationFrames > 0 else {
+            return SubtitleTimingEditResolution(
+                subtitles: movedSubtitles,
+                changedRange: changedRange,
+                shiftsPreviousSegments: shiftsPreviousSegments,
+                shiftsFollowingSegments: shiftsFollowingSegments,
+                fillerPlan: plan
+            )
+        }
+        let translated = movedSubtitles.map { subtitle in
+            let rowStart = SubtitleTimeEditing.signedFrame(
+                for: subtitle.start,
+                fps: fps
+            )
+            let rowEnd = max(
+                rowStart + 1,
+                SubtitleTimeEditing.signedFrame(for: subtitle.end, fps: fps)
+            )
+            return subtitle.updatingSignedTiming(
+                startFrame: rowStart + plan.leadingTranslationFrames,
+                endFrame: rowEnd + plan.leadingTranslationFrames,
+                fps: fps
+            )
+        }
         return SubtitleTimingEditResolution(
-            subtitles: result,
-            shiftsFollowingSegments: true
+            subtitles: translated,
+            changedRange: translated.indices,
+            shiftsPreviousSegments: shiftsPreviousSegments,
+            shiftsFollowingSegments: shiftsFollowingSegments,
+            fillerPlan: plan
         )
     }
 

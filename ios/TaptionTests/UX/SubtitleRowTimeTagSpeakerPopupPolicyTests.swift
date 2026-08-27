@@ -107,6 +107,30 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         )
     }
 
+    @Test func subtitleTimePopupOwnsExplicitLocalizedRippleCheckboxes() throws {
+        let popupSource = try sourceFile("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let draftSource = try sourceSlice(
+            popupSource,
+            from: "struct SubtitleTimeEditDraftState: Equatable",
+            to: "struct SubtitleTimeEditPopupView: View"
+        )
+        let popupBody = try sourceSlice(
+            popupSource,
+            from: "struct SubtitleTimeEditPopupView: View",
+            to: "private struct RepeatingStepperButton: View"
+        )
+
+        #expect(draftSource.contains("var movesPreviousSubtitles = false"))
+        #expect(draftSource.contains("var movesFollowingSubtitles = true"))
+        #expect(popupBody.contains("AppUIStrings.subtitleTimeEditMovePreviousTitle"))
+        #expect(popupBody.contains("AppUIStrings.subtitleTimeEditMoveFollowingTitle"))
+        #expect(popupBody.contains("toggle.subtitle_time_edit.move_previous"))
+        #expect(popupBody.contains("toggle.subtitle_time_edit.move_following"))
+        #expect(popupBody.contains("checkmark.square.fill"))
+        #expect(popupBody.contains("movesPreviousSubtitles,"))
+        #expect(popupBody.contains("movesFollowingSubtitles"))
+    }
+
     @Test func subtitleTimePopupUsesThePreviousCenteredLayout() throws {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let overlaySource = try sourceSlice(

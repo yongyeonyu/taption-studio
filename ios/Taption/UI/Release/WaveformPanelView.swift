@@ -43,6 +43,7 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    var timelineFillerState: TaptionTimelineFillerState = .empty
     var nleTimelineClipsRevision: Int = 0
     var nleClipTransitions: [NLEClipTransition] = []
     var nleClipTransitionProjection: NLEClipTransitionProjection?
@@ -137,6 +138,16 @@ struct WaveformPanelView: View {
             fps: videoState.fps,
             fallback: sourceCache.descriptor.duration
         )
+        let leadingFrames = timelineFillerState.leading?.frameCount ?? 0
+        if leadingFrames > 0 {
+            return sourceCache.paddingWithSilence(
+                leadingDuration: FrameClockSync.time(
+                    for: leadingFrames,
+                    fps: videoState.normalizedFPS
+                ),
+                toDuration: timelineDuration
+            )
+        }
         return timelineDuration > sourceCache.descriptor.duration
             ? sourceCache.extendingWithSilence(toDuration: timelineDuration)
             : sourceCache.updatingDescriptor(duration: timelineDuration)
@@ -1341,6 +1352,7 @@ struct WaveformPanelView: View {
                     selectedTransitionPair: selectedNLEClipTransitionPair,
                     selectedAvailability: availability.selectedAvailability,
                     totalFrames: resolvedTotalFrames,
+                    timelineFillerState: timelineFillerState,
                     layout: layout,
                     viewportState: $viewportState,
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,

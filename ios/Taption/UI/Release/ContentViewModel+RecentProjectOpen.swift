@@ -509,7 +509,7 @@ extension ContentViewModel {
               let env = snapshot.env else {
             return false
         }
-        return env.nleTimelineClips.count > 1
+        return env.nleTimelineClips.count > 1 || !env.timelineFillerState.isEmpty
     }
 
     private func restoreRecentAutosaveNLETimelineIfAvailable(for entry: RecentProjectEntry) {
@@ -521,6 +521,7 @@ extension ContentViewModel {
                 return
             }
             let shouldRestoreTimeline = !env.nleTimelineClips.isEmpty
+                || !env.timelineFillerState.isEmpty
             let shouldRestoreCanvas = env.hasVideoCanvasDisplaySettingsPayload
                 && env.videoCanvasDisplaySettings != videoCanvasDisplaySettings
             let shouldRestoreCutBoundaries = env.hasCutBoundaryPayload
@@ -532,7 +533,8 @@ extension ContentViewModel {
                     with: env.nleTimelineClips,
                     selectedClipID: env.selectedNLEClipID,
                     primaryFPS: env.nleTimelinePrimaryFPS,
-                    transitions: env.nleClipTransitions
+                    transitions: env.nleClipTransitions,
+                    fillerState: env.timelineFillerState
                 )
                 refreshNLETimelineUnsavedChanges()
             }
@@ -544,6 +546,7 @@ extension ContentViewModel {
                 let restoredClips = shouldRestoreTimeline ? env.nleTimelineClips : nleTimelineClips
                 let restoredTotalFrames = max(
                     videoState.totalFrames,
+                    env.timelineFillerState.totalFrames,
                     restoredClips.map(\.timelineEndFrame).max() ?? 0,
                     env.cutBoundaries.map(\.frame).max() ?? 0
                 )

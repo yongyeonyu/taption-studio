@@ -23,6 +23,7 @@ nonisolated struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
 /// are read-only inputs during this build and remain retained by the model.
 nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let clips: [AISSProjectMappedClip]
+    let fillerState: TaptionTimelineFillerState
     let transitions: [NLEClipTransition]
     let runtimeAssets: [String: AVAsset]
     let runtimeSourceURLs: [String: URL]
@@ -44,11 +45,13 @@ extension ContentViewModel {
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) {
         let clips = nleTimelineClips
+        let fillerState = timelineFillerState
         let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
         guard !clips.isEmpty,
               clips.count > 1
                 || nleMultisourceCompositionGeneration > 0
-                || minimumTimelineFrames > nleTimelineTotalFrames else { return }
+                || minimumTimelineFrames > nleTimelineTotalFrames
+                || !fillerState.isEmpty else { return }
         let resolvedDefersWaveformUntilPlayerReady =
             defersWaveformUntilPlayerReady || projectOpenTraceContext != nil
         let timelineFPS = nleTimelinePrimaryFPS
@@ -65,6 +68,7 @@ extension ContentViewModel {
         )
         let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
             clips: clips,
+            timelineFillerState: fillerState,
             transitions: playbackTransitions,
             timelineFPS: timelineFPS,
             minimumTimelineFrames: minimumTimelineFrames,
@@ -74,6 +78,7 @@ extension ContentViewModel {
             clips: clips,
             timelineFPS: timelineFPS,
             transitions: playbackTransitions,
+            fillerState: fillerState,
             minimumTimelineFrames: minimumTimelineFrames
         )
         // Never read, hash or decode the project waveform bundle on MainActor.
@@ -312,6 +317,7 @@ extension ContentViewModel {
         )
         let detachedBuildInput = NLEMultisourceDetachedBuildInput(
             clips: clips,
+            fillerState: fillerState,
             transitions: playbackTransitions,
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs,
@@ -331,6 +337,7 @@ extension ContentViewModel {
                     let compositionBuildStartedAt = ProcessInfo.processInfo.systemUptime
                     let compositionProduct = try await NLEMultisourceCompositionBuilder.buildProduct(
                         clips: detachedBuildInput.clips,
+                        fillerClips: detachedBuildInput.fillerState.clips,
                         transitions: detachedBuildInput.transitions,
                         assetForClip: { clip in
                             if let asset = detachedBuildInput.runtimeAssets[clip.id] {
@@ -354,6 +361,7 @@ extension ContentViewModel {
                         playbackProduct = try await
                             NLEMultisourceCompositionBuilder.buildProduct(
                                 clips: detachedBuildInput.clips,
+                                fillerClips: detachedBuildInput.fillerState.clips,
                                 transitions: detachedBuildInput.transitions,
                                 assetForClip: { clip in
                                     if let previewAsset = detachedBuildInput

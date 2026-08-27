@@ -508,6 +508,29 @@ final class ContentViewModel: ObservableObject {
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
+    @Published var timelineFillerState: TaptionTimelineFillerState {
+        didSet {
+            guard timelineFillerState != oldValue else { return }
+            timelineFillerRevision = timelineFillerRevision == Int.max
+                ? 1
+                : timelineFillerRevision + 1
+            let mediaTotalFrames = nleClipTransitions.isEmpty
+                ? nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+                : NLEClipTransitionEngineAdapter.projection(
+                    clips: nleTimelineClips,
+                    transitions: nleClipTransitions
+                ).totalFrames
+            nleTimelineTotalFramesCache = max(
+                mediaTotalFrames,
+                timelineFillerState.totalFrames
+            )
+            invalidateTimelineCache(
+                defersPlaybackSnapshotDuringActivePlayback: true,
+                reason: .clipTimelineChanged
+            )
+            invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
+        }
+    }
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
             guard nleTimelineClips != oldValue else { return }
@@ -534,9 +557,13 @@ final class ContentViewModel: ObservableObject {
                     coordinator.projectionSnapshot = nil
                     nleClipTransitionCoordinator = coordinator
                 }
-                nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
+                let mediaTotalFrames = nleTimelineClips.reduce(into: 0) {
                     $0 = max($0, $1.timelineEndFrame)
                 }
+                nleTimelineTotalFramesCache = max(
+                    mediaTotalFrames,
+                    timelineFillerState.totalFrames
+                )
             } else {
                 let transitionSnapshot =
                     NLEClipTransitionProjectionSnapshotResolver.resolve(
@@ -549,7 +576,10 @@ final class ContentViewModel: ObservableObject {
                 coordinator.projectionSnapshot = transitionSnapshot
                 nleClipTransitionCoordinator = coordinator
                 let transitionProjection = transitionSnapshot.projection
-                nleTimelineTotalFramesCache = transitionProjection.totalFrames
+                nleTimelineTotalFramesCache = max(
+                    transitionProjection.totalFrames,
+                    timelineFillerState.totalFrames
+                )
                 if transitionProjection.retainedTransitions != nleClipTransitions,
                    !isNLEClipReorderPreviewSessionActive {
                     nleClipTransitions = transitionProjection.retainedTransitions
@@ -588,11 +618,18 @@ final class ContentViewModel: ObservableObject {
             coordinator.projectionSnapshot = transitionSnapshot
             nleClipTransitionCoordinator = coordinator
             if nleClipTransitions.isEmpty {
-                nleTimelineTotalFramesCache = nleTimelineClips.reduce(into: 0) {
+                let mediaTotalFrames = nleTimelineClips.reduce(into: 0) {
                     $0 = max($0, $1.timelineEndFrame)
                 }
+                nleTimelineTotalFramesCache = max(
+                    mediaTotalFrames,
+                    timelineFillerState.totalFrames
+                )
             } else {
-                nleTimelineTotalFramesCache = transitionSnapshot.projection.totalFrames
+                nleTimelineTotalFramesCache = max(
+                    transitionSnapshot.projection.totalFrames,
+                    timelineFillerState.totalFrames
+                )
             }
             invalidateTimelineCache(
                 defersPlaybackSnapshotDuringActivePlayback: true,
@@ -603,6 +640,7 @@ final class ContentViewModel: ObservableObject {
     }
     @Published var nleClipTransitionCoordinator = NLEClipTransitionCoordinator()
     @Published var subtitleTimingPreviewTimelineCache: TimelineCache?
+    @Published var subtitleTimingPreviewPresentation: SubtitleTimingPreviewPresentation?
     var subtitleTimingEditPreviewDraft: SubtitleTimingEditPreviewDraft?
     @Published var unsupportedTransitionImportLocations: [Int] = []
     @Published private(set) var nleRuntimeMediaRevision = 0
@@ -1361,6 +1399,7 @@ final class ContentViewModel: ObservableObject {
     var savedSubtitleTranslationState = SubtitleTranslationProjectState.initial
     var hasUnsavedSubtitleTranslationChanges = false
     var savedNLETimelineClips: [AISSProjectMappedClip]
+    var savedTimelineFillerState: TaptionTimelineFillerState
     var savedNLEClipTransitions: [NLEClipTransition]
     var savedSelectedNLEClipID: String?
     var savedNLETimelinePrimaryFPS: Double
@@ -1602,6 +1641,7 @@ final class ContentViewModel: ObservableObject {
     var subtitleSourceRevision = 0
     var waveformSpeechRangesRevision = 0
     var nleTimelineClipsRevision = 0
+    var timelineFillerRevision = 0
     var timelineCutBoundaryCandidatesRevision = 0
     var nleTimelineTotalFramesCache = 0
     var timelineCache: TimelineCache?
@@ -1800,13 +1840,16 @@ final class ContentViewModel: ObservableObject {
         self.videoState = previewMode ? .preview : .empty
         self.silentVideoState = previewMode ? .preview : .empty
         self.nleTimelineClips = []
+        self.timelineFillerState = .empty
         self.nleClipTransitions = []
         self.subtitleTimingPreviewTimelineCache = nil
+        self.subtitleTimingPreviewPresentation = nil
         self.subtitleTimingEditPreviewDraft = nil
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.videoCanvasDisplaySettings = TaptionFactoryDefaults.current.videoCanvasDisplay
         self.savedNLETimelineClips = []
+        self.savedTimelineFillerState = .empty
         self.savedNLEClipTransitions = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
@@ -2868,6 +2911,9 @@ final class ContentViewModel: ObservableObject {
     var burnedSubtitleVideoExportSource: BurnedSubtitleVideoExportSource? {
         if let override = loadedMediaRuntimeOverrides?.exportSource {
             return override
+        }
+        guard timelineFillerState.isEmpty else {
+            return nil
         }
         // A transition timeline is never byte-identical to the loaded source,
         // even when every clip is a pure split of that source. Wait for the

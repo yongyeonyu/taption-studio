@@ -420,6 +420,7 @@ struct NLEClipStripView: View {
     var selectedTransitionPair: NLEClipTransitionPair?
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
     let totalFrames: Int
+    var timelineFillerState: TaptionTimelineFillerState = .empty
     let layout: TimelineViewportLayout
     @Binding var viewportState: TimelineViewportState
     let dragCoordinateSpaceName: String
@@ -501,6 +502,27 @@ struct NLEClipStripView: View {
                         .fill(editorInterfaceSettings.palette.primaryText.opacity(0.10))
                         .frame(height: 1)
                 }
+
+            ForEach(timelineFillerState.clips) { filler in
+                let startX = contentX(forFrame: filler.startFrame)
+                let endX = contentX(forFrame: filler.endFrame)
+                Rectangle()
+                    .fill(Color.black)
+                    .overlay(
+                        Rectangle()
+                            .stroke(Color.white.opacity(0.42), lineWidth: 1)
+                    )
+                    .frame(
+                        width: max(1, endX - startX),
+                        height: trimHandleSurfaceHeight
+                    )
+                    .position(
+                        x: startX + max(1, endX - startX) / 2,
+                        y: trimHandleSurfaceHeight / 2
+                    )
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
 
             if usesOverviewLOD {
                 if let cachedSelectedBlock {
