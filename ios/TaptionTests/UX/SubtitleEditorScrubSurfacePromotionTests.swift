@@ -503,6 +503,78 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.host.rowOverlayColorForTesting(id: movedID) == nil)
     }
 
+    @MainActor
+    @Test func filteredProjectionKeepsMovingUUIDFocusedDuringWholeMoveAndRestoresOnCancel() {
+        let fixture = HostFixture(subtitleCount: 6)
+        let moving = fixture.segments[1]
+        let hiddenCrossed = fixture.segments[2]
+        let visibleNeighbor = fixture.segments[4]
+        let visibleSegments = [moving, visibleNeighbor]
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(
+            revision: 7,
+            projectionKey: SubtitleEditorSpeakerFilterPolicy.projectionKey(
+                speakerID: "S1",
+                query: "move"
+            ),
+            visibleSegments: visibleSegments
+        )
+        fixture.configurePromotion(editMode: false)
+        fixture.host.layoutIfNeeded()
+        let moveRowFill = UIColor(red: 0.08, green: 0.24, blue: 0.52, alpha: 1)
+        fixture.host.configureMoveModeColors(
+            panelBackground: .black,
+            rowFill: moveRowFill
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        fixture.host.setSubtitlePresentationCoordinator(coordinator)
+        defer { fixture.host.setSubtitlePresentationCoordinator(nil) }
+
+        let live = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                moving.id: SubtitleBoundaryFrameRange(
+                    startFrame: 150,
+                    endFrame: 180
+                ),
+                hiddenCrossed.id: SubtitleBoundaryFrameRange(
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedSegmentID: hiddenCrossed.id,
+            movingSegmentID: moving.id,
+            wholeSegmentMoveReplacementSegmentIDs: [
+                moving.id,
+                hiddenCrossed.id
+            ]
+        )
+
+        #expect(live.allMountedConsumersApplied)
+        #expect(Set(fixture.host.renderedSubtitleIDsForTesting) == Set(
+            visibleSegments.map(\.id)
+        ))
+        #expect(!fixture.host.renderedSubtitleIDsForTesting.contains(hiddenCrossed.id))
+        #expect(fixture.host.focusedSubtitleIDForTesting == moving.id)
+        #expect(fixture.host.focusedVisibleRowCountForTesting == 1)
+        #expect(
+            fixture.host.rowOverlayColorForTesting(id: moving.id)?
+                .isEqual(moveRowFill) == true
+        )
+
+        let cancelled = coordinator.publishLive(
+            phase: .cancelled,
+            visualKind: .segmentReorder,
+            frameRanges: [:],
+            selectedSegmentID: visibleNeighbor.id
+        )
+        #expect(cancelled.allMountedConsumersApplied)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == visibleSegments.map(\.id))
+        #expect(fixture.host.focusedSubtitleIDForTesting == visibleNeighbor.id)
+        #expect(fixture.host.rowOverlayColorForTesting(id: moving.id) == nil)
+    }
+
     /// Regression: the retained transcript is opaque and rests above the
     /// shipping list. All -> S1 used to leave every unfiltered packet visible
     /// even though the SwiftUI list and dropdown count correctly reported one.

@@ -512,53 +512,59 @@ extension SubtitleBoundaryAdjustment {
         }
 
         let clampedStart = max(lowerFrame, min(upperFrame, timelineClampedStart))
-        let baseSnapCandidates = snapCandidates(
-            from: rows,
-            ranges: ranges,
-            totalFrames: resolvedTotalFrames,
-            excluding: segmentID,
-            playheadFrame: playheadFrame
-        )
-        let snapCandidates = suppressGapCandidateSnap
-            ? baseSnapCandidates.filter { $0.kind != "gap" }
-            : baseSnapCandidates
-        let excludedOriginalFrames = Set([currentRange.startFrame, currentRange.endFrame])
-        let startSnapped = SubtitleBoundarySnapping.snapFrame(
-            requestedFrame: clampedStart,
-            candidates: snapCandidates,
-            fps: normalizedFPS,
-            minimumFrame: lowerFrame,
-            maximumFrame: upperFrame,
-            excludedOriginalFrames: excludedOriginalFrames,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
-        let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
-            requestedFrame: clampedStart + durationFrames,
-            candidates: snapCandidates,
-            fps: normalizedFPS,
-            minimumFrame: lowerFrame + durationFrames,
-            maximumFrame: upperFrame + durationFrames,
-            excludedOriginalFrames: excludedOriginalFrames,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        ) - durationFrames
-        var moveCandidates: [Int] = []
-        if startSnapped != clampedStart {
-            moveCandidates.append(startSnapped)
+        let movedStart: Int
+        if enableMagnetSnapping {
+            let baseSnapCandidates = snapCandidates(
+                from: rows,
+                ranges: ranges,
+                totalFrames: resolvedTotalFrames,
+                excluding: segmentID,
+                playheadFrame: playheadFrame
+            )
+            let resolvedSnapCandidates = suppressGapCandidateSnap
+                ? baseSnapCandidates.filter { $0.kind != "gap" }
+                : baseSnapCandidates
+            let excludedOriginalFrames = Set([
+                currentRange.startFrame,
+                currentRange.endFrame
+            ])
+            let startSnapped = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: clampedStart,
+                candidates: resolvedSnapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: lowerFrame,
+                maximumFrame: upperFrame,
+                excludedOriginalFrames: excludedOriginalFrames,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+            let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
+                requestedFrame: clampedStart + durationFrames,
+                candidates: resolvedSnapCandidates,
+                fps: normalizedFPS,
+                minimumFrame: lowerFrame + durationFrames,
+                maximumFrame: upperFrame + durationFrames,
+                excludedOriginalFrames: excludedOriginalFrames,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            ) - durationFrames
+            var moveCandidates: [Int] = []
+            if startSnapped != clampedStart {
+                moveCandidates.append(startSnapped)
+            }
+            if endSnappedStart != clampedStart {
+                moveCandidates.append(endSnappedStart)
+            }
+            if moveCandidates.isEmpty {
+                moveCandidates.append(clampedStart)
+            }
+            movedStart = closestFrame(
+                to: clampedStart,
+                candidates: moveCandidates,
+                minimumFrame: lowerFrame,
+                maximumFrame: upperFrame
+            )
+        } else {
+            movedStart = clampedStart
         }
-        if endSnappedStart != clampedStart {
-            moveCandidates.append(endSnappedStart)
-        }
-        if moveCandidates.isEmpty {
-            moveCandidates.append(clampedStart)
-        }
-        let movedStart = closestFrame(
-            to: clampedStart,
-            candidates: moveCandidates,
-            minimumFrame: lowerFrame,
-            maximumFrame: upperFrame
-        )
         var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
         delta[segmentID] = SubtitleBoundaryFrameRange(
             startFrame: movedStart,
@@ -688,12 +694,14 @@ extension SubtitleBoundaryAdjustment {
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        precomputedDestinationIndex: Int? = nil,
         materializeReorderedRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
         let ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
-        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
+        guard let index = context?.rowIndexByID[segmentID]
+                ?? rows.firstIndex(where: { $0.id == segmentID }),
               let movingRange = ranges[segmentID] else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
@@ -706,7 +714,9 @@ extension SubtitleBoundaryAdjustment {
             )
         }
 
-        let destinationIndex = finishedWholeSegmentMoveInsertionIndex(
+        let destinationIndex = precomputedDestinationIndex.map {
+            min(max($0, 0), max(0, rows.count - 1))
+        } ?? finishedWholeSegmentMoveInsertionIndex(
             rows: rows,
             ranges: ranges,
             movingIndex: index,

@@ -334,6 +334,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     /// delivered to retained and SwiftUI fallback surfaces.
     var wholeSegmentMoveObservedAffectedSegmentIDs: Set<UUID> = []
     var wholeSegmentMovePresentationPublishCount = 0
+    var lastWholeSegmentMoveLiveGeneration: UInt64?
+    var lastSegmentMoveInputDiagnostic: SubtitleSegmentMoveInputDiagnostic?
     var lastWholeSegmentMovePresentationDiagnosticIDs: Set<UUID> = []
     var lastWholeSegmentMovePresentationCheapAnomaly = false
     var segmentMoveContext: SubtitleBoundaryDragContext?
@@ -520,10 +522,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             && dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
     }
 
+    @discardableResult
     func applyBoundaryPreviewFrameRanges(
         _ ranges: [UUID: SubtitleBoundaryFrameRange],
         wholeSegmentMoveAffectedSegmentIDs: Set<UUID> = []
-    ) {
+    ) -> SubtitleTimelineCommittedPresentationCoordinator.PublishSummary? {
         let visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = {
             if activeSegmentMoveDragKey != nil
                 || activeSelectionMoveDragKey != nil
@@ -607,7 +610,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 || sharpSegmentIDs != lastPublishedSharpSegmentIDs
                 || dimmedSegmentIDs != lastPublishedDimmedSegmentIDs
                 || replacementSegmentIDsChanged else {
-            return
+            return nil
         }
         lastPublishedLiveVisualKind = visualKind
         lastPublishedLiveBoundaryEdge = activeBoundaryEdge
@@ -658,6 +661,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             wholeSegmentMoveReplacementSegmentIDs:
                 wholeSegmentMoveReplacementSegmentIDs
         )
+        if visualKind.isWholeSegmentMove {
+            lastWholeSegmentMoveLiveGeneration = publishSummary?.liveGeneration
+                ?? lastWholeSegmentMoveLiveGeneration
+        }
         recordWholeSegmentMovePresentationPublishIfNeeded(
             visualKind: visualKind,
             selectedSegmentID: selectedSegmentID,
@@ -668,6 +675,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             replacementSegmentIDsChanged: replacementSegmentIDsChanged,
             publishSummary: publishSummary
         )
+        return publishSummary
     }
 
     private func recordWholeSegmentMovePresentationPublishIfNeeded(

@@ -2910,6 +2910,10 @@ struct SubtitleFrameTrackGestureManagerTests {
 
     @Test func directTouchSegmentMoveStaysFingerAnchoredAcrossSilenceAndInsertionSlots() {
         let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let probe = LivePresentationProbe()
+        coordinator.register(probe)
+        manager.configureLivePresentationCoordinator(coordinator)
         var committedTargets: [Int] = []
         manager.configureCallbacks(Self.callbacks(
             onFinishSubtitleSegmentMove: { _, frame in
@@ -2964,6 +2968,22 @@ struct SubtitleFrameTrackGestureManagerTests {
             manager.segmentMoveInsertionCursorRange
                 != manager.boundaryDragPreviewFrameRanges?[moving.id]
         )
+        let silenceDiagnostic = manager.lastSegmentMoveInputDiagnostic
+        #expect(silenceDiagnostic?.movingSegmentID == moving.id)
+        #expect(silenceDiagnostic?.rawTargetStartFrame == 100)
+        #expect(silenceDiagnostic?.acceptedTargetStartFrame == 100)
+        #expect(silenceDiagnostic?.fingerScreenX == 110)
+        #expect(silenceDiagnostic?.grabOffsetFrames == 10)
+        #expect(silenceDiagnostic?.liftedRange == SubtitleBoundaryFrameRange(
+            startFrame: 100,
+            endFrame: 130
+        ))
+        #expect(silenceDiagnostic?.destinationIndex == 1)
+        #expect(silenceDiagnostic?.crossedRowKind == "gap")
+        #expect(silenceDiagnostic?.crossedSubtitleCount == 0)
+        #expect(silenceDiagnostic?.crossedGapCount == 1)
+        #expect(silenceDiagnostic?.presentationRevision == 2)
+        #expect(silenceDiagnostic?.liveGeneration == probe.livePackets.last?.generation)
 
         let afterSilenceTarget = manager.updateSegmentLongPressMerge(
             segmentID: moving.id,
@@ -3105,6 +3125,80 @@ struct SubtitleFrameTrackGestureManagerTests {
 
             manager.cancelSegmentLongPressMerge(segmentID: moving.id)
             #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        }
+    }
+
+    @Test func wholeSegmentMoveIndexedDestinationMatchesPairedOracle() throws {
+        let fps = 30.0
+        let rows = [
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 0,
+                endFrame: 15,
+                fps: fps,
+                index: 1
+            ),
+            SubtitleSegment(index: 2, start: 0.5, end: 1.5, text: "First"),
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 45,
+                endFrame: 60,
+                fps: fps,
+                index: 3
+            ),
+            SubtitleSegment(index: 4, start: 2, end: 3, text: "Moving"),
+            SubtitleSegment(index: 5, start: 3, end: 4, text: "Trailing"),
+            SubtitleTimelineRows.silenceSegment(
+                startFrame: 120,
+                endFrame: 140,
+                fps: fps,
+                index: 6
+            ),
+            SubtitleSegment(
+                index: 7,
+                start: 140.0 / fps,
+                end: 170.0 / fps,
+                text: "Last"
+            )
+        ]
+        let context = SubtitleBoundaryAdjustment.dragContext(
+            from: rows,
+            fps: fps,
+            totalFrames: 180
+        )
+        let targetFrames = [0, 14, 15, 44, 45, 59, 60, 89, 90, 119, 120, 139, 140, 170, 180]
+
+        for row in context.rows {
+            let movingIndex = try #require(context.rowIndexByID[row.id])
+            let movingRange = try #require(context.ranges[row.id])
+            let index = SubtitleSegmentMoveBoundaryIndex(
+                context: context,
+                excluding: row.id
+            )
+            for targetFrame in targetFrames {
+                let expectedDestination = SubtitleBoundaryAdjustment
+                    .finishedWholeSegmentMoveInsertionIndex(
+                        rows: context.rows,
+                        ranges: context.ranges,
+                        movingIndex: movingIndex,
+                        targetStartFrame: targetFrame
+                    )
+                #expect(
+                    index.destinationIndex(
+                        targetStartFrame: targetFrame,
+                        originalStartFrame: movingRange.startFrame
+                    ) == expectedDestination
+                )
+                #expect(
+                    index.suppressesGapAttachment(
+                        targetStartFrame: targetFrame,
+                        originalStartFrame: movingRange.startFrame
+                    ) == SubtitleBoundaryAdjustment.shouldSuppressGapCandidateSnap(
+                        from: context.rows,
+                        ranges: context.ranges,
+                        segmentID: row.id,
+                        targetStartFrame: targetFrame
+                    )
+                )
+            }
         }
     }
 
@@ -3360,6 +3454,15 @@ struct SubtitleFrameTrackGestureManagerTests {
             #expect(packet.selectedSegmentID == moving.id)
             #expect(probe.livePackets.count == priorPacketCount + 1)
             priorPacketCount = probe.livePackets.count
+            let diagnostic = try #require(
+                manager.lastSegmentMoveInputDiagnostic
+            )
+            #expect(diagnostic.movingSegmentID == moving.id)
+            #expect(diagnostic.liftedRange == movingPacketRange)
+            #expect(diagnostic.grabOffsetFrames == 1)
+            #expect(diagnostic.destinationIndex != nil)
+            #expect(diagnostic.presentationRevision == priorPacketCount)
+            #expect(diagnostic.liveGeneration == packet.generation)
             let presentedGrabX = transform.contentX(
                 forFrame: movingPacketRange.startFrame + 1
             ) + contentOffsetX
