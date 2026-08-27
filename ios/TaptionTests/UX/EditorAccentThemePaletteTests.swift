@@ -459,4 +459,66 @@ struct EditorAccentThemePaletteTests {
             customPalette: split
         ).prefersLightAppearance)
     }
+
+    @Test func customSubtitleMoveChromeFollowsUpperEditorAppearance() throws {
+        let seed = try EditorThemeCustomPalette.factorySeed()
+        let fixtures: [(EditorThemeCustomPalette, Bool)] = [
+            (
+                try EditorThemeCustomPalette(
+                    baseThemeID: seed.baseThemeID,
+                    appearanceFamily: "light",
+                    colors: seed.colors
+                ),
+                true
+            ),
+            (
+                try EditorThemeCustomPalette(
+                    baseThemeID: seed.baseThemeID,
+                    appearanceFamily: "dark",
+                    colors: seed.colors
+                ),
+                false
+            ),
+            (
+                try EditorThemeCustomPalette(
+                    baseThemeID: seed.baseThemeID,
+                    appearanceFamily: "split",
+                    splitArrangement: "lightUpperDarkLower",
+                    colors: seed.colors
+                ),
+                true
+            ),
+            (
+                try EditorThemeCustomPalette(
+                    baseThemeID: seed.baseThemeID,
+                    appearanceFamily: "split",
+                    splitArrangement: "darkUpperLightLower",
+                    colors: seed.colors
+                ),
+                false
+            )
+        ]
+
+        for (customTheme, upperIsLight) in fixtures {
+            let palette = EditorChromePalette(
+                isWhiteModeEnabled: upperIsLight,
+                accentTheme: .custom,
+                customTheme: customTheme
+            )
+            #expect(
+                palette.subtitleMoveFill
+                    == (upperIsLight ? palette.primaryText : palette.surfaceRecessed)
+            )
+            #expect(
+                palette.subtitleMoveText
+                    == (upperIsLight ? palette.appBackground : palette.primaryText)
+            )
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.subtitleMoveText,
+                    on: palette.subtitleMoveFill
+                ) >= 4.5
+            )
+        }
+    }
 }

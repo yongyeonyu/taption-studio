@@ -664,6 +664,17 @@ struct EditorChromePalette {
         surfaceDesign.primaryInk
     }
 
+    /// Exclusive subtitle-reorder body chrome. The pair stays inside the
+    /// resolved theme's neutral surface/ink ramp and follows the upper editor
+    /// appearance for split and custom palettes.
+    var subtitleMoveFill: Color {
+        isWhiteModeEnabled ? primaryText : surfaceRecessed
+    }
+
+    var subtitleMoveText: Color {
+        isWhiteModeEnabled ? appBackground : primaryText
+    }
+
     var secondaryText: Color {
         surfaceDesign.secondaryInk
     }
