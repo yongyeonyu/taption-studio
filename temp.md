@@ -1969,17 +1969,22 @@ become the new canonical 1.3.0 runtime.
 
   **Proposed UI contract.** The tab order becomes Auto Caption, VAD, Noise
   Filter, Cut Analysis, Speaker Recognition and Auto Translation. Noise Filter
-  defaults to Off and opening the tab never starts work. The tab owns only a
-  draft until the user explicitly runs processing and then applies the fully
-  validated result. Offer Weak, Balanced and Strong presets, independent noise-
-  reduction and speech-enhancement sliders, an original-versus-filtered A/B
-  listening control, and a first-release selector for WebRTC APM versus
-  DeepFilterNet. Show progress, cancellation, active engine/version, measured
-  input/output level and remove/bypass actions through existing Settings popup
-  components and semantic tokens. Do not move the existing VAD sensitivity
-  controls or silently run filtering when media is opened. Author every visible
-  and accessibility string in `Language/screens/video_analysis.json`, then
-  regenerate the catalog and shipping localizations.
+  defaults to Off and opening the tab never starts work. The engine selector
+  defaults to DeepFilterNet, but selecting it does not download a model or run
+  processing until the explicit user action. If its admitted model is absent or
+  unsupported, keep DeepFilterNet visibly selected and show the exact install
+  or availability requirement; never silently execute WebRTC APM as a fallback.
+  The tab owns only a draft until the user explicitly runs processing and then
+  applies the fully validated result. Offer Weak, Balanced and Strong presets,
+  independent noise-reduction and speech-enhancement sliders, an original-
+  versus-filtered A/B listening control, and a first-release selector for
+  WebRTC APM versus DeepFilterNet. Show progress, cancellation, requested and
+  effective engine/version, measured input/output level and remove/bypass
+  actions through existing Settings popup components and semantic tokens. Do
+  not move the existing VAD sensitivity controls or silently run filtering
+  when media is opened. Author every visible and accessibility string in
+  `Language/screens/video_analysis.json`, then regenerate the catalog and
+  shipping localizations.
 
   **Expected owner/allowlist after decisions.** P0 documentation is limited to
   `FEATURE_BOUNDARIES.md` and `CODEMAP.md`. The likely source set is one narrow
@@ -2017,6 +2022,7 @@ become the new canonical 1.3.0 runtime.
   ALAC `.m4a`, provide Weak/Balanced/Strong presets plus noise and speech
   sliders and A/B listening, default the feature to Off, and require explicit
   Run and Apply. Ship WebRTC APM and DeepFilterNet as user-selectable engines in
-  the first release. The remaining implementation-time decisions are the
-  default selected engine and the exact admitted DeepFilterNet weight artifact;
-  do not edit dependencies or binary artifacts until those gates are closed.
+  the first release, with DeepFilterNet selected by default while the overall
+  feature remains Off. The remaining implementation-time decision is the exact
+  admitted DeepFilterNet weight artifact and its delivery policy; do not edit
+  dependencies or binary artifacts until that gate is closed.
