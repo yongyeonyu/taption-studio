@@ -122,6 +122,63 @@ struct PopupViewportPolicyTests {
         #expect(compact.usesVerticalEditorRows)
     }
 
+    @Test func subtitleTimeFormatControlsUseOneRoundedShapeForFillAndOutline() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TouchWidgetPopupViews.swift"
+        )
+        let start = try #require(
+            source.range(of: "private func displayFormatButton(")?.lowerBound
+        )
+        let end = try #require(
+            source[start...].range(of: "private func switchDisplayFormat(")?.lowerBound
+        )
+        let button = String(source[start..<end])
+
+        #expect(
+            button.components(separatedBy: "RoundedRectangle(").count - 1 == 2
+        )
+        #expect(!button.contains("Rectangle()"))
+        #expect(button.contains("cornerRadius: TaptionDesignMetrics.controlCornerRadius"))
+        #expect(button.contains("editorInterfaceSettings.palette.accentPrimary.opacity(0.45)"))
+        #expect(button.contains("lineWidth: 1"))
+    }
+
+    @Test func subtitleTimeClockRowsRemoveSignButtonsButKeepSignedCrossZeroMath() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TouchWidgetPopupViews.swift"
+        )
+        let rowStart = try #require(
+            source.range(of: "private func timeEditRow(")?.lowerBound
+        )
+        let rowEnd = try #require(
+            source[rowStart...].range(of: "private func timeStepperField(")?.lowerBound
+        )
+        let row = String(source[rowStart..<rowEnd])
+        let callStart = try #require(
+            source.range(of: "private var timeEditorRows: some View")?.lowerBound
+        )
+        let callEnd = try #require(
+            source[callStart...].range(of: "private func displayFormatButton(")?.lowerBound
+        )
+        let calls = String(source[callStart..<callEnd])
+
+        #expect(!row.contains("Button {"))
+        #expect(!row.contains("isNegative"))
+        #expect(!row.contains("accessibilityValue"))
+        #expect(!calls.contains("isNegative:"))
+        #expect(row.contains("HStack(spacing: 8) {\n                timeStepperField("))
+        #expect(row.contains("title: \"MM\""))
+
+        #expect(source.contains("private func currentStartTimeCentiseconds() -> Int"))
+        #expect(source.contains("private func currentEndTimeCentiseconds() -> Int"))
+        #expect(source.contains("setStartComponents(fromSignedCentiseconds:"))
+        #expect(source.contains("setEndComponents(fromSignedCentiseconds:"))
+        #expect(source.contains("startIsNegative = totalCentiseconds < 0"))
+        #expect(source.contains("endIsNegative = totalCentiseconds < 0"))
+        #expect(source.contains("allowsSign: true"))
+        #expect(source.contains("SubtitleTimeEditing.signedFrame("))
+    }
+
     @Test func subtitleTimePopupScrimCancelsPreviewBeforeClosing() throws {
         let source = try sourceText(
             "Taption/UI/Release/EditorCanvasView+Popups.swift"
