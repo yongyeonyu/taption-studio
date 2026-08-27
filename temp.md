@@ -459,12 +459,23 @@ become the new canonical 1.3.0 runtime.
   `TF8M4Q2K7P-video-output-kit-r3.log` is 13 / 13 PASS and
   `TF8M4Q2K7P-alpha-source-focused-r1.xcresult` is 98 / 98 PASS. Physical iPhone
   evidence under `TF8M4Q2K7P-iphone-alpha-r3` exercises the real subtitle-only
-  renderer at 3840 x 2160 and 59.94 fps: 480 frames, MOV / `hvc1`, 3 / 3 alpha
-  probes, 11 / 11 workflow assertions, cancellation cleanup, 312.5 MB peak RSS
-  and fair-to-fair thermal state. The app log reports
+  renderer at 3840 x 2160 and 59.94 fps: 480 frames, MOV / `hvc1`, a legacy
+  3 / 3 alpha-probe report, 11 / 11 workflow assertions, cancellation cleanup,
+  312.5 MB peak RSS and fair-to-fair thermal state. The app log reports
   `VideoToolbox.hardware`, positive hardware use and an HEVC-with-alpha encoder
   ID. Detailed classification is in
   `ios/Reports/TF8M4Q2K7P-current-evidence-readback.md`.
+
+  The r3 alpha-probe result is not admissible: that Debug harness accepted a
+  completed file and sparsely inspected one decoded sample per probe. The
+  replacement runner now fails closed on timeout, requires a non-empty decoded
+  video artifact, exact source geometry, CoreMedia alpha-channel and
+  premultiplied-alpha metadata, three decoded samples at each of three cue
+  positions, transparent and visible pixels, no reader error and clean
+  cancellation. The arm64 Simulator Debug app compile is PASS,
+  `TF8M4Q2K7P-runner-focused-r1.xcresult` is 58 / 58 PASS, and the beta-device
+  analyzer/validation-infra suite is 160 / 160 PASS. A new physical hardware
+  run against the eventual clean candidate remains required.
 
   This does not admit a release candidate. The physical behavior above belongs
   to the r3 Debug binary. Its dirty-worktree manifest records only repository

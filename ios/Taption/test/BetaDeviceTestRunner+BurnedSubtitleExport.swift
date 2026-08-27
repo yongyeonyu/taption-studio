@@ -13,14 +13,27 @@ extension ContentViewModel {
         let sourceAsset = AVURLAsset(url: configuration.mediaURL)
         let sourceDuration = await betaDeviceTestVideoDuration(configuration.mediaURL) ?? 0
         let sourceTracks = (try? await sourceAsset.load(.tracks)) ?? []
+        let sourceVideoTrack = sourceTracks.first { $0.mediaType == .video }
+        let sourceFrameRate = Double(
+            (try? await sourceVideoTrack?.load(.nominalFrameRate)) ?? 0
+        )
+        let sourceDimensions = await betaDeviceTestRenderedDimensions(sourceVideoTrack)
+        let resolvedSourceFrameRate = sourceFrameRate.isFinite && sourceFrameRate > 0
+            ? sourceFrameRate
+            : 30
         let sourceAudioTrackCount = sourceTracks.filter { $0.mediaType == .audio }.count
         let sourceAudioTrack = sourceTracks.first { $0.mediaType == .audio }
         let sourceAudioCodec = await betaDeviceTestCodecFourCC(sourceAudioTrack) ?? ""
         let prepared = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: sourceDuration > 0 ? sourceDuration : configuration.duration,
-            pairedSubtitleURL: configuration.pairedSubtitleURL
+            pairedSubtitleURL: configuration.pairedSubtitleURL,
+            sourceFPS: resolvedSourceFrameRate
         )
+        if sourceDimensions.width > 0, sourceDimensions.height > 0 {
+            videoState.resolution = sourceDimensions
+            silentVideoState = videoState
+        }
         let realSubtitles = subtitles.filter { !$0.isGap && !$0.text.isEmpty }
         let isAlphaExport = configuration.encodedVideoMode == .alpha
         let outputExtension = isAlphaExport ? "mov" : "mp4"
@@ -35,6 +48,9 @@ extension ContentViewModel {
         startedFields["workflow"] = .string("burned_subtitle_export")
         startedFields["stage"] = .string("started")
         startedFields["source_duration_sec"] = .double(sourceDuration)
+        startedFields["source_fps"] = .double(videoState.normalizedFPS)
+        startedFields["source_width"] = .int(Int(videoState.resolution.width.rounded()))
+        startedFields["source_height"] = .int(Int(videoState.resolution.height.rounded()))
         startedFields["source_audio_track_count"] = .int(sourceAudioTrackCount)
         startedFields["subtitle_source"] = .string(prepared.subtitleSource)
         startedFields["subtitle_count"] = .int(realSubtitles.count)
@@ -88,6 +104,22 @@ extension ContentViewModel {
             fields: [
                 "source_audio_track_count": .int(sourceAudioTrackCount),
                 "source_audio_codec_fourcc": .string(sourceAudioCodec)
+            ],
+            proofLogger: proofLogger
+        )
+        let sourceGeometryApplied = sourceDimensions.width > 0
+            && sourceDimensions.height > 0
+            && abs(videoState.resolution.width - sourceDimensions.width) < 0.5
+            && abs(videoState.resolution.height - sourceDimensions.height) < 0.5
+            && abs(videoState.normalizedFPS - FrameClockSync.normalizeFPS(resolvedSourceFrameRate))
+                < 0.000_001
+        logBetaDeviceTestAssertion(
+            "encoded_export_source_geometry",
+            passed: sourceGeometryApplied,
+            fields: [
+                "source_fps": .double(videoState.normalizedFPS),
+                "source_width": .int(Int(videoState.resolution.width.rounded())),
+                "source_height": .int(Int(videoState.resolution.height.rounded()))
             ],
             proofLogger: proofLogger
         )
@@ -154,7 +186,7 @@ extension ContentViewModel {
         }
         let rendered = await waitForBetaDeviceTestBurnedExport(
             outputURL: outputURL,
-            timeout: max(90, min(600, sourceDuration * 2)),
+            timeout: isAlphaExport ? 600 : max(90, min(600, sourceDuration * 2)),
             memoryRecorder: memoryRecorder
         )
         memoryRecorder.record()
@@ -168,7 +200,18 @@ extension ContentViewModel {
         let outputDuration = await betaDeviceTestVideoDuration(outputURL) ?? 0
         let outputFPS = Double((try? await outputVideoTrack?.load(.nominalFrameRate)) ?? 0)
         let outputDimensions = await betaDeviceTestRenderedDimensions(outputVideoTrack)
+        let outputFileSize = Self.betaDeviceTestFileSize(outputURL) ?? 0
+        let outputArtifactIsUsable = rendered
+            && outputFileSize > 0
+            && outputVideoTrack != nil
+            && !outputCodec.isEmpty
+            && outputDuration > 0
+            && outputFPS.isFinite
+            && outputFPS > 0
+            && outputDimensions.width > 0
+            && outputDimensions.height > 0
         let outputAudioCodec = await betaDeviceTestCodecFourCC(outputAudioTrack) ?? ""
+        let outputAlphaMetadata = await betaDeviceTestAlphaMetadata(outputVideoTrack)
         let alphaProbeTimes: [TimeInterval]
         if isAlphaExport, realSubtitles.count >= 3 {
             alphaProbeTimes = [
@@ -180,13 +223,24 @@ extension ContentViewModel {
             alphaProbeTimes = []
         }
         var alphaFramePassCount = 0
+        var alphaSampleCount = 0
+        var alphaSamplePassCount = 0
         for probeTime in alphaProbeTimes {
-            if await betaDeviceTestHasTransparentAndVisiblePixels(outputURL, at: probeTime) {
+            let probe = await betaDeviceTestAlphaProbe(
+                outputURL,
+                at: probeTime
+            )
+            alphaSampleCount += probe.sampleCount
+            alphaSamplePassCount += probe.passingSampleCount
+            if probe.passed {
                 alphaFramePassCount += 1
             }
         }
         let alphaChannelPreserved = !isAlphaExport
-            || (alphaProbeTimes.count >= 3 && alphaFramePassCount == alphaProbeTimes.count)
+            || (outputAlphaMetadata.containsAlphaChannel
+                && outputAlphaMetadata.isPremultiplied
+                && alphaProbeTimes.count >= 3
+                && alphaFramePassCount == alphaProbeTimes.count)
         let expectedDurationTolerance = 1.0 / max(outputFPS, 1) + 0.001
         let durationMatches = sourceDuration > 0
             && abs(outputDuration - sourceDuration) <= expectedDurationTolerance
@@ -214,10 +268,16 @@ extension ContentViewModel {
 
         logBetaDeviceTestAssertion(
             "burned_export_rendered_artifact",
-            passed: rendered && FileManager.default.fileExists(atPath: outputURL.path),
+            passed: outputArtifactIsUsable,
             fields: [
                 "output_filename": .string(outputURL.lastPathComponent),
-                "output_file_size_bytes": .int(Self.betaDeviceTestFileSize(outputURL) ?? -1)
+                "output_file_size_bytes": .int(outputFileSize),
+                "output_video_track_present": .bool(outputVideoTrack != nil),
+                "output_codec_fourcc": .string(outputCodec),
+                "output_duration_sec": .double(outputDuration),
+                "output_fps": .double(outputFPS),
+                "render_width": .int(Int(outputDimensions.width.rounded())),
+                "render_height": .int(Int(outputDimensions.height.rounded()))
             ],
             proofLogger: proofLogger
         )
@@ -276,7 +336,16 @@ extension ContentViewModel {
                 "export_mode": .string(configuration.encodedVideoMode.rawValue),
                 "transparent_and_visible_pixels": .bool(alphaChannelPreserved),
                 "alpha_frame_probe_count": .int(alphaProbeTimes.count),
-                "alpha_frame_pass_count": .int(alphaFramePassCount)
+                "alpha_frame_pass_count": .int(alphaFramePassCount),
+                "alpha_sample_count": .int(alphaSampleCount),
+                "alpha_sample_pass_count": .int(alphaSamplePassCount),
+                "contains_alpha_channel": .bool(
+                    outputAlphaMetadata.containsAlphaChannel
+                ),
+                "alpha_mode": .string(outputAlphaMetadata.mode),
+                "premultiplied_alpha": .bool(
+                    outputAlphaMetadata.isPremultiplied
+                )
             ],
             proofLogger: proofLogger
         )
@@ -349,7 +418,9 @@ extension ContentViewModel {
         let passed = pairedSubtitleReady
             && sourceAudioTrackCount > 0
             && !sourceAudioCodec.isEmpty
+            && sourceGeometryApplied
             && rendered
+            && outputArtifactIsUsable
             && codecMatches
             && durationMatches
             && outputFPS > 0
@@ -365,6 +436,12 @@ extension ContentViewModel {
         completedFields["output_codec_fourcc"] = .string(outputCodec)
         completedFields["output_duration_sec"] = .double(outputDuration)
         completedFields["output_fps"] = .double(outputFPS)
+        completedFields["output_file_size_bytes"] = .int(outputFileSize)
+        completedFields["output_artifact_usable"] = .bool(outputArtifactIsUsable)
+        completedFields["source_fps"] = .double(videoState.normalizedFPS)
+        completedFields["source_width"] = .int(Int(videoState.resolution.width.rounded()))
+        completedFields["source_height"] = .int(Int(videoState.resolution.height.rounded()))
+        completedFields["source_geometry_applied"] = .bool(sourceGeometryApplied)
         completedFields["source_audio_track_count"] = .int(sourceAudioTrackCount)
         completedFields["output_audio_track_count"] = .int(outputAudioTrackCount)
         completedFields["source_audio_codec_fourcc"] = .string(sourceAudioCodec)
@@ -376,6 +453,15 @@ extension ContentViewModel {
         completedFields["alpha_channel_preserved"] = .bool(alphaChannelPreserved)
         completedFields["alpha_frame_probe_count"] = .int(alphaProbeTimes.count)
         completedFields["alpha_frame_pass_count"] = .int(alphaFramePassCount)
+        completedFields["alpha_sample_count"] = .int(alphaSampleCount)
+        completedFields["alpha_sample_pass_count"] = .int(alphaSamplePassCount)
+        completedFields["contains_alpha_channel"] = .bool(
+            outputAlphaMetadata.containsAlphaChannel
+        )
+        completedFields["alpha_mode"] = .string(outputAlphaMetadata.mode)
+        completedFields["premultiplied_alpha"] = .bool(
+            outputAlphaMetadata.isPremultiplied
+        )
         completedFields["cancellation_clean"] = .bool(cancellationClean)
         completedFields["export_mode"] = .string(configuration.encodedVideoMode.rawValue)
         completedFields["audio_mode"] = .string(configuration.encodedVideoAudioMode.rawValue)
@@ -396,13 +482,14 @@ extension ContentViewModel {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
             memoryRecorder.record()
-            if FileManager.default.fileExists(atPath: outputURL.path),
-               !isSubtitleVideoExportInProgress {
+            if !isSubtitleVideoExportInProgress,
+               subtitleVideoExportTask == nil,
+               (Self.betaDeviceTestFileSize(outputURL) ?? 0) > 0 {
                 return true
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        return FileManager.default.fileExists(atPath: outputURL.path)
+        return false
     }
 
     private func waitForBetaDeviceTestBurnedExportStart(timeout: TimeInterval) async -> Bool {
@@ -464,34 +551,89 @@ extension ContentViewModel {
         return CMFormatDescriptionEqual(sourceDescription, otherFormatDescription: outputDescription)
     }
 
-    private func betaDeviceTestHasTransparentAndVisiblePixels(
+    private func betaDeviceTestAlphaMetadata(
+        _ track: AVAssetTrack?
+    ) async -> (containsAlphaChannel: Bool, isPremultiplied: Bool, mode: String) {
+        guard let track,
+              let descriptions = try? await track.load(.formatDescriptions),
+              let description = descriptions.first else {
+            return (false, false, "")
+        }
+        guard let rawExtensions = CMFormatDescriptionGetExtensions(description) else {
+            return (false, false, "")
+        }
+        let extensions = rawExtensions as NSDictionary
+        let containsAlphaChannel = extensions[
+            kCMFormatDescriptionExtension_ContainsAlphaChannel
+        ] as? Bool ?? false
+        let mode = extensions[
+            kCMFormatDescriptionExtension_AlphaChannelMode
+        ] as? String
+        let isPremultiplied = mode.map {
+            $0 == (kCMFormatDescriptionAlphaChannelMode_PremultipliedAlpha as String)
+        } ?? false
+        return (
+            containsAlphaChannel,
+            isPremultiplied,
+            mode ?? ""
+        )
+    }
+
+    private func betaDeviceTestAlphaProbe(
         _ url: URL,
         at seconds: TimeInterval
-    ) async -> Bool {
+    ) async -> (passed: Bool, sampleCount: Int, passingSampleCount: Int) {
         let asset = AVURLAsset(url: url)
         guard let tracks = try? await asset.loadTracks(withMediaType: .video),
               let track = tracks.first,
-              let reader = try? AVAssetReader(asset: asset) else { return false }
+              let reader = try? AVAssetReader(asset: asset) else {
+            return (false, 0, 0)
+        }
         let output = AVAssetReaderTrackOutput(
             track: track,
             outputSettings: [
                 kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
             ]
         )
-        guard reader.canAdd(output) else { return false }
+        guard reader.canAdd(output) else { return (false, 0, 0) }
         reader.add(output)
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
             duration: CMTime(seconds: 1, preferredTimescale: 600)
         )
-        guard reader.startReading(),
-              let sample = output.copyNextSampleBuffer(),
-              let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else { return false }
-        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
-        defer {
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
-            reader.cancelReading()
+        guard reader.startReading() else { return (false, 0, 0) }
+        defer { reader.cancelReading() }
+
+        let requiredSampleCount = 3
+        var sampleCount = 0
+        var passingSampleCount = 0
+        while sampleCount < requiredSampleCount,
+              let sample = output.copyNextSampleBuffer() {
+            sampleCount += 1
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else {
+                continue
+            }
+            if betaDeviceTestHasTransparentAndVisiblePixels(pixelBuffer) {
+                passingSampleCount += 1
+            }
         }
+        let readerStatusIsUsable = reader.status == .reading
+            || reader.status == .completed
+        return (
+            readerStatusIsUsable
+                && reader.error == nil
+                && sampleCount == requiredSampleCount
+                && passingSampleCount == requiredSampleCount,
+            sampleCount,
+            passingSampleCount
+        )
+    }
+
+    private func betaDeviceTestHasTransparentAndVisiblePixels(
+        _ pixelBuffer: CVPixelBuffer
+    ) -> Bool {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
         guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return false }
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
@@ -499,8 +641,8 @@ extension ContentViewModel {
         let bytes = baseAddress.assumingMemoryBound(to: UInt8.self)
         var hasTransparentPixel = false
         var hasVisiblePixel = false
-        for row in stride(from: 0, to: height, by: 4) {
-            for column in stride(from: 0, to: width, by: 4) {
+        for row in 0..<height {
+            for column in 0..<width {
                 let alpha = bytes[row * bytesPerRow + column * 4 + 3]
                 hasTransparentPixel = hasTransparentPixel || alpha == 0
                 hasVisiblePixel = hasVisiblePixel || alpha > 0
