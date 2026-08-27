@@ -483,8 +483,28 @@ struct TrackpadSpecialTouchAreaViewTests {
         ))
     }
 
-    @Test func specialButtonGlyphsAreTenPercentLarger() throws {
-        #expect(TrackpadSpecialTouchAreaStyle.glyphScale == 1.1)
+    @Test func onlyFourSpecialButtonVisualsAreTenPercentLarger() throws {
+        #expect(TrackpadSpecialTouchAreaStyle.enlargedGlyphScale == 1.1)
+        for action in [
+            TrackpadScriptAction.playback,
+            .repeatPlayback,
+            .tabTiming,
+            .speakerAvatarExpression
+        ] {
+            #expect(TrackpadSpecialTouchAreaStyle.visualScale(for: action) == 1.1)
+        }
+        for action in [
+            TrackpadScriptAction.previous,
+            .next,
+            .cursorLeft,
+            .cursorRight,
+            .backspace,
+            .space,
+            .restart,
+            .recordToggle
+        ] {
+            #expect(TrackpadSpecialTouchAreaStyle.visualScale(for: action) == 1)
+        }
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -493,8 +513,11 @@ struct TrackpadSpecialTouchAreaViewTests {
                 "Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"
             )
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-        #expect(source.contains("static let glyphScale: CGFloat = 1.1"))
-        #expect(source.contains(".scaleEffect(TrackpadSpecialTouchAreaStyle.glyphScale)"))
+        #expect(source.contains("static let enlargedGlyphScale: CGFloat = 1.1"))
+        #expect(source.contains(
+            ".scaleEffect(TrackpadSpecialTouchAreaStyle.visualScale(for: descriptor.action))"
+        ))
+        #expect(!source.contains("TrackpadSpecialTouchAreaStyle.glyphScale"))
     }
 
     @Test func clipReorderThumbnailDecodeMatchesTheRenderedPixelBudget() {
