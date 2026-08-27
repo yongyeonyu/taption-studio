@@ -58,35 +58,25 @@ of 19 high-score peaks retained by the per-source top-five export is complete in
 four-frame strips classify `13` as exact hard-cut candidates (one already in
 A3), `4` as hard-cut events whose first-new frame is one frame earlier, and `2`
 as no scene transition. Three independent reviewers covered disjoint sets; no
-label was admitted at that review checkpoint. The owner has since approved the
-prepared decision groups `1`, `2` and `3`. The owner ledger and
-`AR9M4Q2K7P-owner-admission-20260827.md` now admit `40` decisions: `26` hard
-cuts, `1` gradual transition and `13` no-transition decisions. This yields
-`27` exact transition labels (`25` tune, `2` holdout); all `3` holdout
-decisions remain isolated from tuning. Five candidate-specific ambiguous
-events and the remaining lower-score, zero-peak and coarse intervals stay
-pending. The corpus remains `sealed = false`, so this partial admission does
-not authorize a v1.3 runtime seal, source adoption, TestFlight upload or device
-delivery.
-The next bounded diagnostic batch is ready in
-`AR9M4Q2K7P-exact-mid-peak-review-20260827.md`: all `16` scene peaks in the
-score band `0.4...<0.5` map to exact source-PTS frames and render as hard-cut
-approval candidates (`15` tune, `1` holdout). A copied-PTS readback verifies
-the red third panel against every recorded container timestamp. The holdout
-row at frame `5189` had one conservative ambiguous read, then a blind tie-break
-and an eight-frame expanded strip both confirmed the same discontinuity; the
-disagreement remains disclosed. These `16` rows are not yet admitted and
-require a separate owner approve/reject decision. An all-peak audit then found
-that the top-five export had truncated seven additional score-`>=0.5` rows;
-`AR9M4Q2K7P-omitted-high-peak-correction-20260827.md` reviews that exact
-difference as `6` hard-cut candidates plus `1` layout-only no-transition
-candidate. Three visual reads agree on the six cuts; the layout row records the
-single dissenting read instead of erasing it. The correction rows are not yet
-admitted. The next lower band is also prepared in
-`AR9M4Q2K7P-exact-lower-peak-review-20260827.md`: `11` exact hard-cut
-candidates and `3` no-transition candidates after PTS verification and
-independent review. Those rows are likewise unadmitted. The five isolated
-ambiguous events and the remaining coarse queue stay pending.
+label was admitted at that review checkpoint. The owner first approved the
+original decision groups `1`, `2` and `3`, then approved the bounded exact
+mid-peak, omitted-high correction and exact lower-peak packets. The canonical
+owner ledger and `AR9M4Q2K7P-owner-admission-20260827.md` now admit `77`
+decisions: `59` hard cuts, `1` gradual transition and `17` no-transition
+decisions. This yields `60` exact transition labels (`57` tune, `3` holdout)
+across `73` tune and `4` holdout decisions; holdout truth remains isolated
+from tuning.
+`AR9M4Q2K7P-exact-mid-peak-review-20260827.md` contributes `16` exact hard
+cuts (`15` tune, `1` holdout), including frame `5189` after a blind tie-break
+and expanded-strip confirmation.
+`AR9M4Q2K7P-omitted-high-peak-correction-20260827.md` contributes `6` exact
+tune hard cuts plus `1` layout-only
+no-transition decision. `AR9M4Q2K7P-exact-lower-peak-review-20260827.md`
+contributes `11` exact tune hard cuts and `3` no-transition decisions. The
+five candidate-specific ambiguous events and remaining sub-`0.3`, zero-peak
+and coarse intervals stay pending. The corpus remains `sealed = false`, so
+this partial admission does not authorize a v1.3 runtime seal, source adoption,
+TestFlight upload or device delivery.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
@@ -527,7 +517,8 @@ become the new canonical 1.3.0 runtime.
   separate gates.
 
   The HEVC-with-alpha property-boundary implementation and focused source
-  coverage are complete in the current dirty source.
+  coverage are included in clean candidate SHA
+  `b6a9494898137c0e4d31d19b608518004dd62e15`.
   `TF8M4Q2K7P-video-output-kit-r3.log` is 13 / 13 PASS and
   `TF8M4Q2K7P-alpha-source-focused-r1.xcresult` is 98 / 98 PASS. Physical iPhone
   evidence under `TF8M4Q2K7P-iphone-alpha-r3` exercises the real subtitle-only
@@ -549,30 +540,43 @@ become the new canonical 1.3.0 runtime.
   analyzer/validation-infra suite is 160 / 160 PASS. A new physical hardware
   run against the eventual clean candidate remains required.
 
-  Current owner-free smoke validation on 2026-08-27 also passes the tracked
-  `TaptionVideoOutputKit` suite at `13 / 13` and
-  `SubtitleVideoExportRendererTests` at `58 / 58`; the latter ran only the unit
-  suite with `0` XCUITest executions and compiled the beta-device runner source.
-  This is not clean-candidate admission because the worktree still contains an
-  unrelated avatar assertion edit in that suite. An attempted generic Release
-  `build-for-testing` is intentionally not counted as PASS: the Release app
-  module is built without `-enable-testing`, so its test target cannot resolve
-  `@testable import Taption`. Use the supported Release app build/archive and
-  signing lanes after the exact clean SHA is admitted rather than weakening
-  the Release configuration to make this diagnostic command pass.
+  Exact-candidate package validation is PASS: `TaptionCoreEngine 206 / 206`,
+  `TaptionVideoOutputKit 13 / 13`, `TaptionSubtitlePolicy 31 / 31`,
+  `TaptionThemeKit 25 / 25`, `TaptionAvatarPolicy 9 / 9`,
+  `TaptionBottomMenuKit 9 / 9`, `TaptionSpeechPolicy 10 / 10` and
+  `TaptionCutAnalysisKit 115 / 115`. Version, dependency, release-note and
+  documentation validators also pass for `00.01.71 (172)`. The full app unit
+  run executed `6633` tests: `6630` passed. The iPhone-only orientation and
+  snapshot failures reran `6 / 6` PASS on their iPad destination, but
+  `TimelineCacheTimingSpliceTests.coldThousandCaptionBuildFitsOneFrameOnProMotionDevice`
+  remains an exact-candidate performance failure. A stable five-iteration
+  Simulator rerun measured p95 `5.646...6.065 ms` against the `4.167 ms`
+  budget. The exact-SHA physical iPad Debug lane then reproduced the failure
+  over `24` forced cold builds: p50 `6.372 ms`, p95 `6.851 ms`, max
+  `7.410 ms`, with nominal thermal state. Stage p95 is `1.256 ms` for the
+  displayed frame index, `2.534 ms` for the timeline frame index and
+  `1.003 ms` for cache assembly. Evidence is under
+  `ios/Reports/BetaDeviceTest/RC8Q4N2V7P-ipad-1000-cold-b6a949489/`.
 
-  This does not admit a release candidate. The physical behavior above belongs
-  to the r3 Debug binary. Its dirty-worktree manifest records only repository
-  HEAD `d14abba7e`; the encoder owner changed again after that run, and the
-  pulled evidence lacks an independent installed version/build/embedded-source
-  readback.
-  Current repository metadata is `00.01.70 (171)`; the earlier
-  `00.01.60 (161)` candidate is stale, and neither `d14abba7e` nor the earlier
-  installed `b4ca3004` candidate identifies the current dirty batch. Complete
-  every active non-queue `temp.md` item first, then cut one new version/build,
-  run the admitted source and build gates, archive that exact clean SHA, upload
-  only that archive, connect it to the internal beta group, verify tester
-  visibility, install/read back on iPad and keep physical gates in `test.md`.
+  Do not upload this candidate or weaken the budget. The performance result
+  expands the owner beyond the already approved splice patch. Before source
+  edits, approve the minimal allowlist
+  `ios/Taption/UI/Release/ContentViewModel.swift`,
+  `ios/Taption/Core/Engine/Frame/FrameClockSync.swift`, and the focused
+  `ios/TaptionTests/UI/TimelineCacheTimingSpliceTests.swift` plus
+  `TimelineCacheTimingEditRebuildPinTests.swift`. Add
+  `TimelineSnapshot.swift` only if stage profiling proves presentation segment
+  requantization must change. Generic Release build, signed archive and the new
+  HEVC-alpha hardware proof remain separate pending gates after this blocker.
+
+  The previous physical behavior belongs to the r3 Debug binary and does not
+  admit a release candidate. Failed candidate `00.01.71 (172)` is bound to app
+  source SHA `b6a9494898137c0e4d31d19b608518004dd62e15`; later
+  documentation-only commits do not change that binary identity. No archive or
+  TestFlight upload exists. After the performance fix is approved, cut a new
+  version/build and archive only its exact clean SHA, then connect the processed
+  build to the internal beta group, verify tester visibility, install/read back
+  on iPad and keep physical gates in `test.md`.
 
 # Clean-room Taption Agent Editing Command Layer review
 

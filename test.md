@@ -12,7 +12,9 @@ screenshot alone.
   installation plus version/build/embedded-SHA readback; launch; current-session
   app log; console log; direct visible touch/render behavior; export/performance;
   and iPad versus iPhone results.
-- XCUITest was canceled by the owner. Do not run it without renewed approval.
+- The owner has re-approved XCUITest for automatable physical-device gates.
+  Keep owner-finger, visual, VoiceOver, output-pixel, thermal and sustained-motion
+  observations separate; an XCUITest result does not close those gates.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
@@ -27,6 +29,21 @@ screenshot alone.
   behavior gate, but that run does not identify the later dirty source as an
   exact release candidate. Physical closeout of the newly admitted candidate
   must reuse the export matrix below.
+
+## Candidate 172 cold-timeline performance blocker
+
+- [ ] `RC8Q4N2V7P` Re-run the 1,000-subtitle forced-cold timeline profile after
+  the source blocker recorded in `temp.md` is fixed. Exact source candidate
+  `b6a9494898137c0e4d31d19b608518004dd62e15`, version `00.01.71`, build
+  `172`, was installed as a clean-provenance Debug build on the 12.9-inch iPad
+  Pro and reproduced the failure across 24 runs: p50 `6.372 ms`, p95
+  `6.851 ms`, max `7.410 ms` against the `4.167 ms` budget, while thermal state
+  remained nominal. Preserve that failed baseline under
+  `ios/Reports/BetaDeviceTest/RC8Q4N2V7P-ipad-1000-cold-b6a949489/`; do not
+  upload build 172 or replace the physical evidence with Simulator timing.
+  After an admitted fix, require the same subtitle/clip counts, 24 stage
+  samples, p50/p95/max/count, nominal thermal state, exact version/build/SHA
+  readback, save/reopen frame truth, and separate owner-visible motion proof.
 
 ## Candidate 168 and PV-007
 
@@ -403,7 +420,8 @@ screenshot alone.
   lift and reorder geometry through split-view/orientation resize. Keep
   horizontal filmstrip movement and vertical subtitle scrolling axis-separated;
   confirm reset/cancel/commit, frame truth, Undo/save/reopen and current-session
-  console markers. XCUITest remains prohibited.
+  console markers. XCUITest may cover the automatable path only; retain the
+  owner-finger and visual checks above as separate evidence.
 
 ## Subtitle file-export physical matrix
 
