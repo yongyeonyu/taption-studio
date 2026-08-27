@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
+    @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var isClipReorderModeActive = false
     @State private var isLaunchSplashComplete = false
@@ -19,6 +20,8 @@ struct ContentView: View {
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
+    @State private var translationSRTExportPreparedURL: URL?
+    @State private var isTranslationSRTExportPresented = false
     /// The chapter list is a navigation level. Keep a chapter memo editor as a
     /// child overlay instead of dismissing the list before editing so Cancel
     /// reliably returns to that list first.
@@ -29,6 +32,9 @@ struct ContentView: View {
 
     init(previewMode: Bool = false) {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
+        _subtitleTranslationCoordinator = StateObject(
+            wrappedValue: AutoCaptionTranslationCoordinator()
+        )
         _clipReorderModeCoordinator = State(initialValue: ClipReorderModeCoordinator())
     }
 
@@ -556,6 +562,7 @@ struct ContentView: View {
     }
 
     private func handleOnAppear() {
+        removeStaleSubtitleTranslationSRTExports()
         model.onAppear()
         model.runSubtitleLearningDeviceProbeIfRequested()
         model.checkPhotoLibraryAccessAtLaunchIfNeeded()
@@ -631,6 +638,15 @@ struct ContentView: View {
                         isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
                     ) {
                         lumaExportPickerSheet
+                    }
+                }
+                .background {
+                    Color.clear.sheet(
+                        isPresented: model.previewMode
+                            ? .constant(false)
+                            : $isTranslationSRTExportPresented
+                    ) {
+                        translationSRTExportPickerSheet
                     }
                 }
     }
@@ -877,6 +893,7 @@ struct ContentView: View {
                 }
                 .onDisappear {
                     cancelNLEClipReorderModeIfNeeded()
+                    subtitleTranslationCoordinator.cancel()
                     model.tearDownPlaybackObservers()
                 }
                 .modifier(HelpScreenshotScenarioMarkerModifier())
@@ -917,6 +934,9 @@ struct ContentView: View {
                 cancelNLEClipReorderModeIfNeeded()
             }
             .onChange(of: model.subtitleSourceRevision) { _, currentRevision in
+                if subtitleTranslationCoordinator.presentation.isRunning {
+                    subtitleTranslationCoordinator.cancel(reason: .staleSource)
+                }
                 guard clipReorderModeCoordinator.presentation.isActive,
                       let expectedRevision =
                         clipReorderModeCoordinator.expectedSubtitleSourceRevision,
@@ -938,6 +958,13 @@ struct ContentView: View {
             .toggleStyle(.taptionStandard)
             .translationTask(appUITranslationConfiguration) { session in
                 await translateMissingAppUIStrings(with: session)
+            }
+            .translationTask(
+                subtitleTranslationCoordinator.translationConfiguration
+            ) { session in
+                await subtitleTranslationCoordinator.consumeTranslationSession(
+                    session
+                )
             }
             .onReceive(
                 NotificationCenter.default.publisher(
@@ -1057,6 +1084,82 @@ struct ContentView: View {
         isHelpPresented = true
     }
 
+    private func presentSubtitleTranslationSRTExporter() {
+        var scopedDirectory: URL?
+        do {
+            let plans = try model.subtitleTranslationSRTPlans(
+                displayLocaleIdentifier: currentAppLanguage.rawValue
+            )
+            let exportRoot = TaptionTemporaryWorkspace.exportDirectory()
+            let preparedParent = try TaptionTemporaryWorkspace.makeScopedDirectory(
+                in: exportRoot,
+                prefix: "SubtitleTranslation"
+            )
+            scopedDirectory = preparedParent
+            guard let exactStem = model.exactLoadedMediaStem else {
+                throw SubtitleTranslationSRTExportError.emptyFilename
+            }
+            let directoryName = SubtitleTranslationSRTExporter
+                .sanitizeFilenameComponent(exactStem) + "_SRT"
+            let preparedURL = preparedParent.appendingPathComponent(
+                directoryName,
+                isDirectory: true
+            )
+            try SubtitleTranslationSRTExporter.writeAtomically(
+                plans,
+                to: preparedURL
+            )
+            translationSRTExportPreparedURL = preparedURL
+            isTranslationSRTExportPresented = true
+        } catch {
+            if let scopedDirectory {
+                try? FileManager.default.removeItem(at: scopedDirectory)
+            }
+            translationSRTExportPreparedURL = nil
+            isTranslationSRTExportPresented = false
+            model.statusMessage = AppUIStrings.autoCaptionRunFailedReason
+        }
+    }
+
+    private func removeStaleSubtitleTranslationSRTExports() {
+        guard translationSRTExportPreparedURL == nil else { return }
+        let exportRoot = TaptionTemporaryWorkspace.exportDirectory()
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: exportRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        for url in contents where url.lastPathComponent.hasPrefix(
+            "SubtitleTranslation-"
+        ) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    @ViewBuilder
+    private var translationSRTExportPickerSheet: some View {
+        if let exportURL = translationSRTExportPreparedURL {
+            TranslationSRTExportPickerView(
+                exportURL: exportURL,
+                onCompletion: { result in
+                    let preparedParent = exportURL.deletingLastPathComponent()
+                    translationSRTExportPreparedURL = nil
+                    isTranslationSRTExportPresented = false
+                    try? FileManager.default.removeItem(at: preparedParent)
+                    if case .failure(let error) = result {
+                        let cocoaError = error as NSError
+                        if cocoaError.domain != NSCocoaErrorDomain
+                            || cocoaError.code != CocoaError.Code.userCancelled.rawValue {
+                            model.statusMessage = AppUIStrings.autoCaptionRunFailedReason
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     private func presentForcedHelpIfNeeded() {
         guard forceHelpScreen, !didForceHelpPresentation else { return }
         didForceHelpPresentation = true
@@ -1083,6 +1186,7 @@ struct ContentView: View {
         // reuse the pre-popup rows while the preview array changes.
         let baseSubtitlePresentationRevision =
             model.subtitleTimingPreviewTimelineCache?.signature.sourceFingerprint
+            ?? model.subtitleTranslationPresentationRevision
             ?? model.subtitleSourceRevision
         let voiceSpeechSession = model.voiceInputSpeechSessionState
         let presentsVoiceTranscript = voiceSpeechSession?.presentsTranscriptInEditor == true
@@ -1098,6 +1202,22 @@ struct ContentView: View {
         let presentedTimelineSubtitles: [SubtitleSegment]
         let presentedTimelineSubtitleFrameIndex: FrameClockSegmentIndex
         let canonicalEditorPanelSubtitles = model.editorPanelSubtitles(using: timelineSnapshot)
+        let translatedEditorSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
+            timelineSnapshot.editorSubtitles
+        )
+        let translatedEditorPanelSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
+            canonicalEditorPanelSubtitles
+        )
+        let translatedTimelineSubtitles = model.subtitlesApplyingPreparedBilingualTrack(
+            timelineSnapshot.timelineSubtitles
+        )
+        let translatedTimelineSubtitleFrameIndex =
+            model.subtitleTranslationPresentationRevision == nil
+            ? timelineSnapshot.timelineSubtitleFrameIndex
+            : FrameClockSegmentIndex(
+                subtitles: translatedTimelineSubtitles,
+                fps: model.canvasVideoState.normalizedFPS
+            )
         if let voiceTranscriptSegmentID,
            let voiceTranscript,
            let voiceSpeechSession {
@@ -1105,35 +1225,36 @@ struct ContentView: View {
                 &* 1_000_003
                 &+ voiceSpeechSession.transcriptPresentationRevision
                 &+ 1
-            presentedEditorSubtitles = timelineSnapshot.editorSubtitles.map { segment in
+            presentedEditorSubtitles = translatedEditorSubtitles.map { segment in
                 segment.id == voiceTranscriptSegmentID
                     ? segment.updatingText(voiceTranscript)
                     : segment
             }
-            presentedEditorPanelSubtitles = canonicalEditorPanelSubtitles.map { segment in
+            presentedEditorPanelSubtitles = translatedEditorPanelSubtitles.map { segment in
                 segment.id == voiceTranscriptSegmentID
                     ? segment.updatingText(voiceTranscript)
                     : segment
             }
-            presentedTimelineSubtitles = timelineSnapshot.timelineSubtitles.map { segment in
+            presentedTimelineSubtitles = translatedTimelineSubtitles.map { segment in
                 segment.id == voiceTranscriptSegmentID
                     ? segment.updatingText(voiceTranscript)
                     : segment
             }
             presentedTimelineSubtitleFrameIndex =
-                timelineSnapshot.timelineSubtitleFrameIndex.replacingText(
+                translatedTimelineSubtitleFrameIndex.replacingText(
                     segmentID: voiceTranscriptSegmentID,
                     with: voiceTranscript
-                ) ?? timelineSnapshot.timelineSubtitleFrameIndex
+                ) ?? translatedTimelineSubtitleFrameIndex
         } else {
             subtitlePresentationRevision = baseSubtitlePresentationRevision
-            presentedEditorSubtitles = timelineSnapshot.editorSubtitles
-            presentedEditorPanelSubtitles = canonicalEditorPanelSubtitles
-            presentedTimelineSubtitles = timelineSnapshot.timelineSubtitles
-            presentedTimelineSubtitleFrameIndex = timelineSnapshot.timelineSubtitleFrameIndex
+            presentedEditorSubtitles = translatedEditorSubtitles
+            presentedEditorPanelSubtitles = translatedEditorPanelSubtitles
+            presentedTimelineSubtitles = translatedTimelineSubtitles
+            presentedTimelineSubtitleFrameIndex = translatedTimelineSubtitleFrameIndex
         }
         let hasTransientSubtitlePresentation =
             model.subtitleTimingPreviewTimelineCache != nil
+            || model.subtitleTranslationPresentationRevision != nil
             || presentsVoiceTranscript
         let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
         let canonicalActiveSubtitleText = model.activeSubtitleText(
@@ -1153,6 +1274,13 @@ struct ContentView: View {
             let presentedSegment = canonicalActiveSubtitleSegment.updatingText(voiceTranscript)
             activeSubtitleSegment = presentedSegment
             activeSubtitleText = SubtitleLineDisplayPolicy.activeSubtitleText(for: presentedSegment)
+        } else if let translatedActive = presentedTimelineSubtitles.first(where: {
+            $0.id == activeSubtitleID
+        }) {
+            activeSubtitleSegment = translatedActive
+            activeSubtitleText = SubtitleLineDisplayPolicy.activeSubtitleText(
+                for: translatedActive
+            )
         } else {
             activeSubtitleSegment = canonicalActiveSubtitleSegment
             activeSubtitleText = canonicalActiveSubtitleText
@@ -1237,6 +1365,68 @@ struct ContentView: View {
             voiceScriptState: model.voiceScriptState,
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
             autoCaptionMenuRunState: model.autoCaptionMenuRunState,
+            subtitleTranslationState: model.subtitleTranslationState,
+            subtitleTranslationPresentation:
+                subtitleTranslationCoordinator.presentation,
+            subtitleTranslationLanguageCandidates:
+                subtitleTranslationCoordinator.filteredLanguageCandidates,
+            subtitleTranslationSearchText:
+                subtitleTranslationCoordinator.languageSearchText,
+            subtitleTranslationSourceLanguageTag:
+                model.effectiveSubtitleTranslationSourceLanguage.languageTag,
+            onSetSubtitleTranslationEnabled: { enabled in
+                if !enabled {
+                    subtitleTranslationCoordinator.cancel()
+                }
+                model.setSubtitleTranslationEnabled(enabled)
+            },
+            onSetSubtitleTranslationOutputStyle: { style in
+                subtitleTranslationCoordinator.cancel()
+                model.setSubtitleTranslationOutputStyle(style)
+            },
+            onUpdateSubtitleTranslationSearch: { value in
+                subtitleTranslationCoordinator.updateLanguageSearchText(value)
+            },
+            onRefreshSubtitleTranslationLanguages: {
+                let sourceTag = model.effectiveSubtitleTranslationSourceLanguage
+                    .languageTag
+                Task { @MainActor in
+                    await subtitleTranslationCoordinator.refreshLanguageCandidates(
+                        sourceLanguageTag: sourceTag,
+                        displayLocaleIdentifier: currentAppLanguage.rawValue
+                    )
+                }
+            },
+            onAddSubtitleTranslationTarget: { languageTag in
+                _ = model.addSubtitleTranslationTarget(languageTag)
+            },
+            onRemoveSubtitleTranslationTarget: { languageTag in
+                subtitleTranslationCoordinator.cancel()
+                model.removeSubtitleTranslationTarget(languageTag)
+            },
+            onSelectSubtitleTranslationTrack: { trackID in
+                _ = model.selectSubtitleTranslationTrack(trackID)
+            },
+            onStartSubtitleTranslation: {
+                guard let request = model.subtitleTranslationRunRequest() else {
+                    return
+                }
+                Task { @MainActor in
+                    let result = await subtitleTranslationCoordinator.run(request)
+                    guard subtitleTranslationCoordinator.presentation.generationID
+                        == result.generationID,
+                        subtitleTranslationCoordinator.presentation.phase != .cancelled else {
+                        return
+                    }
+                    _ = model.installSubtitleTranslationRunResult(result)
+                }
+            },
+            onCancelSubtitleTranslation: {
+                subtitleTranslationCoordinator.cancel()
+            },
+            onExportSubtitleTranslationSRT: {
+                presentSubtitleTranslationSRTExporter()
+            },
             onSelectWhisperRecognitionModel: { modelID in
                 model.selectWhisperRecognitionModel(modelID)
             },
@@ -1277,9 +1467,21 @@ struct ContentView: View {
             // The menu's 정지 stops every lane the run started, so the
             // recognition-only stop is reached through it.
             onStartCombinedAutoCaptionRun: { authorization in
-                model.startCombinedAutoCaptionMenuRun(powerAuthorization: authorization)
+                model.startCombinedAutoCaptionMenuRun(
+                    powerAuthorization: authorization,
+                    translationRunner: { request in
+                        await subtitleTranslationCoordinator.run(request)
+                    },
+                    translationProgress: {
+                        subtitleTranslationCoordinator.presentation.overallProgress
+                    },
+                    translationCancellation: {
+                        subtitleTranslationCoordinator.cancel()
+                    }
+                )
             },
             onStopCombinedAutoCaptionRun: {
+                subtitleTranslationCoordinator.cancel()
                 model.stopCombinedAutoCaptionMenuRun()
             },
             onApplyAutoCaptionMenuSettings: {
@@ -1811,6 +2013,18 @@ struct ContentView: View {
             },
             onPrepareEnglishTranslation: {
                 model.prepareBilingualSubtitleTrack(targetLanguage: "en", sourceLanguage: nil)
+                guard let request = model.subtitleTranslationRunRequest() else {
+                    return
+                }
+                Task { @MainActor in
+                    let result = await subtitleTranslationCoordinator.run(request)
+                    guard subtitleTranslationCoordinator.presentation.generationID
+                        == result.generationID,
+                        subtitleTranslationCoordinator.presentation.phase != .cancelled else {
+                        return
+                    }
+                    _ = model.installSubtitleTranslationRunResult(result)
+                }
             },
             onRefreshSubtitleLint: {
                 model.refreshSubtitleLintForCurrentDocument()
@@ -1966,6 +2180,62 @@ private struct SubtitleVideoExportPickerView: UIViewControllerRepresentable {
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
             onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct TranslationSRTExportPickerView: UIViewControllerRepresentable {
+    let exportURL: URL
+    let onCompletion: (Result<URL, Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forExporting: [exportURL],
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(
+        _ uiViewController: UIDocumentPickerViewController,
+        context: Context
+    ) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let exportURL: URL
+        private let onCompletion: (Result<URL, Error>) -> Void
+        private var isFinished = false
+
+        init(
+            exportURL: URL,
+            onCompletion: @escaping (Result<URL, Error>) -> Void
+        ) {
+            self.exportURL = exportURL
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(
+            _ controller: UIDocumentPickerViewController,
+            didPickDocumentsAt urls: [URL]
+        ) {
+            finish(.success(urls.first ?? exportURL))
+        }
+
+        func documentPickerWasCancelled(
+            _ controller: UIDocumentPickerViewController
+        ) {
+            finish(.failure(CocoaError(.userCancelled)))
+        }
+
+        private func finish(_ result: Result<URL, Error>) {
+            guard !isFinished else { return }
+            isFinished = true
+            onCompletion(result)
         }
     }
 }

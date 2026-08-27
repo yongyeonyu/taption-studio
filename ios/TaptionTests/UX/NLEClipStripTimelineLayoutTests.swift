@@ -2823,7 +2823,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(editorCanvasSource.contains("let canonicalEditorPanelSubtitles = model.editorPanelSubtitles(using: timelineSnapshot)"))
         #expect(editorCanvasSource.contains("let presentedTimelineSubtitles: [SubtitleSegment]"))
         #expect(editorCanvasSource.contains("let presentedTimelineSubtitleFrameIndex: FrameClockSegmentIndex"))
-        #expect(editorCanvasSource.contains("timelineSnapshot.timelineSubtitleFrameIndex.replacingText("))
+        #expect(editorCanvasSource.contains("translatedTimelineSubtitleFrameIndex.replacingText("))
         #expect(editorCanvasSource.contains("editorSubtitles: presentedEditorSubtitles"))
         #expect(editorCanvasSource.contains("editorPanelSubtitles: presentedEditorPanelSubtitles"))
         #expect(editorCanvasSource.contains("timelineSubtitles: presentedTimelineSubtitles"))

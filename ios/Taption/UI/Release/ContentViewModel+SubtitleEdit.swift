@@ -543,6 +543,7 @@ extension ContentViewModel {
         // was materialized into the canonical transaction for the first time.
         savedSubtitleBaseline = SubtitleSavedChangeBaseline(timelineSubtitles)
         savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
+        savedSubtitleTranslationState = subtitleTranslationState
         savedNLETimelineClips = nleTimelineClips
         savedNLEClipTransitions = nleClipTransitions
         savedSelectedNLEClipID = selectedNLEClipID
@@ -557,6 +558,7 @@ extension ContentViewModel {
         // main-actor stall. Recompute only the independent dirty axes.
         unsavedSubtitleChanges = .empty
         hasUnsavedSubtitleStyleChanges = false
+        hasUnsavedSubtitleTranslationChanges = false
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
@@ -582,6 +584,8 @@ extension ContentViewModel {
     func refreshSubtitleUnsavedChanges() {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
         hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
+        hasUnsavedSubtitleTranslationChanges =
+            subtitleTranslationState != savedSubtitleTranslationState
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshMarkerUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)

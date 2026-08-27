@@ -158,6 +158,7 @@ extension ContentViewModel {
             selectedSrtURL: selectedSrtURL,
             retainedSecurityScopedSubtitleURL: selectedSrtURL,
             projectReferenceTracks: projectReferenceTracks,
+            subtitleTranslationState: subtitleTranslationState,
             loadedAISSProjectURL: loadedAISSProjectURL,
             projectEditableFinalTrackURL: projectEditableFinalTrackURL,
             sourceSubtitleDomains: nleSourceSubtitleStore.domains,
@@ -169,6 +170,7 @@ extension ContentViewModel {
             subtitleEditHistory: subtitleEditHistory,
             savedSubtitleBaseline: savedSubtitleBaseline,
             savedSubtitleStyleBaseline: savedSubtitleStyleBaseline,
+            savedSubtitleTranslationState: savedSubtitleTranslationState,
             savedNLETimelineClips: savedNLETimelineClips,
             savedNLEClipTransitions: savedNLEClipTransitions,
             savedSelectedNLEClipID: savedSelectedNLEClipID,
@@ -302,6 +304,7 @@ extension ContentViewModel {
     private func applySubtitleCloseRestore(_ payload: EditorCloseRestorePoint.SubtitlePayload) {
         selectedSrtURL = payload.selectedSrtURL
         projectReferenceTracks = payload.projectReferenceTracks
+        subtitleTranslationState = payload.subtitleTranslationState
         loadedAISSProjectURL = payload.loadedAISSProjectURL
         projectEditableFinalTrackURL = payload.projectEditableFinalTrackURL
         projectSourceSubtitleStructureEnabled = payload.projectSourceSubtitleStructureEnabled
@@ -320,6 +323,7 @@ extension ContentViewModel {
         // instead would silently mark unsaved work as saved.
         savedSubtitleBaseline = payload.savedSubtitleBaseline
         savedSubtitleStyleBaseline = payload.savedSubtitleStyleBaseline
+        savedSubtitleTranslationState = payload.savedSubtitleTranslationState
         savedNLETimelineClips = payload.savedNLETimelineClips
         savedNLEClipTransitions = payload.savedNLEClipTransitions
         savedSelectedNLEClipID = payload.savedSelectedNLEClipID

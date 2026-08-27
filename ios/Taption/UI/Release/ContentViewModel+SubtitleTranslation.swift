@@ -1,0 +1,232 @@
+import Foundation
+
+extension ContentViewModel {
+    var effectiveSubtitleTranslationSourceLanguage: SubtitleSourceLanguageProvenance {
+        let recognition = whisperRecognitionLanguageResolution()
+        let known: SubtitleSourceLanguageProvenance?
+        if recognition.isPinned {
+            known = SubtitleSourceLanguageProvenance(
+                languageTag: recognition.localeIdentifier,
+                origin: .recognitionMetadata
+            )
+        } else {
+            known = subtitleTranslationState.sourceLanguage
+        }
+        return SubtitleSourceLanguageResolver.resolve(
+            known: known,
+            subtitles: subtitles,
+            appLanguageTag: Locale.preferredLanguages.first
+                ?? Locale.current.identifier
+        )
+    }
+
+    func subtitleTranslationRunRequest() -> SubtitleTranslationRunRequest? {
+        let state = subtitleTranslationState
+        guard state.isEnabled,
+              state.providerID.isShippingEnabled,
+              !state.targetLanguageTags.isEmpty else { return nil }
+        let request = SubtitleTranslationRunRequest(
+            sourceSegments: subtitles,
+            sourceRevision: subtitleSourceRevision,
+            sourceLanguage: effectiveSubtitleTranslationSourceLanguage,
+            targetLanguageTags: state.targetLanguageTags,
+            outputStyle: state.outputStyle,
+            providerID: state.providerID
+        )
+        return request.validationError() == nil ? request : nil
+    }
+
+    func setSubtitleTranslationEnabled(_ enabled: Bool) {
+        var state = subtitleTranslationState
+        state.isEnabled = enabled
+        if !enabled {
+            state.activeTrackID = nil
+        }
+        publishSubtitleTranslationState(state)
+    }
+
+    func setSubtitleTranslationOutputStyle(_ style: SubtitleTranslationOutputStyle) {
+        var state = subtitleTranslationState
+        state.setOutputStyle(style)
+        publishSubtitleTranslationState(state)
+    }
+
+    func setSubtitleTranslationProvider(_ provider: SubtitleTranslationProviderID) {
+        guard provider.isShippingEnabled else { return }
+        var state = subtitleTranslationState
+        guard state.providerID != provider else { return }
+        state.providerID = provider
+        state.activeTrackID = nil
+        publishSubtitleTranslationState(state)
+    }
+
+    @discardableResult
+    func addSubtitleTranslationTarget(_ languageTag: String) -> Bool {
+        var state = subtitleTranslationState
+        let inserted = state.addTargetLanguage(languageTag)
+        if inserted {
+            state.sourceLanguage = effectiveSubtitleTranslationSourceLanguage
+            publishSubtitleTranslationState(state)
+        }
+        return inserted
+    }
+
+    func removeSubtitleTranslationTarget(_ languageTag: String) {
+        var state = subtitleTranslationState
+        state.removeTargetLanguage(languageTag)
+        state.tracks.removeAll {
+            $0.targetLanguageTag.caseInsensitiveCompare(languageTag)
+                == .orderedSame
+        }
+        publishSubtitleTranslationState(state)
+    }
+
+    @discardableResult
+    func selectSubtitleTranslationTrack(_ trackID: UUID?) -> Bool {
+        var state = subtitleTranslationState
+        guard let trackID else {
+            state.activeTrackID = nil
+            publishSubtitleTranslationState(state)
+            return true
+        }
+        guard let track = state.tracks.first(where: { $0.id == trackID }),
+              track.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+              ) else { return false }
+        state.activeTrackID = trackID
+        publishSubtitleTranslationState(state)
+        return true
+    }
+
+    @discardableResult
+    func installSubtitleTranslationRunResult(
+        _ result: SubtitleTranslationRunResult
+    ) -> Bool {
+        guard result.sourceRevision == subtitleSourceRevision else { return false }
+        var state = subtitleTranslationState
+        var installedCount = 0
+        for track in result.tracks where track.validates(
+            sourceSegments: subtitles,
+            sourceRevision: subtitleSourceRevision
+        ) {
+            if state.install(track) {
+                installedCount += 1
+            }
+        }
+        guard installedCount > 0 else { return false }
+        state.sourceLanguage = result.tracks.first?.sourceLanguage
+            ?? state.sourceLanguage
+        publishSubtitleTranslationState(state)
+        return true
+    }
+
+    func activeSubtitleTranslationSegments() -> [SubtitleSegment]? {
+        guard subtitleTranslationState.isEnabled,
+              let track = subtitleTranslationState.activeTrack,
+              track.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+              ) else { return nil }
+        return track.presentationSegments()
+    }
+
+    var subtitleTranslationPresentationRevision: Int? {
+        guard subtitleTranslationState.isEnabled,
+              let track = subtitleTranslationState.activeTrack,
+              track.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+              ) else { return nil }
+        return track.id.uuidString.utf8.reduce(
+            subtitleSourceRevision &* 1_000_003
+        ) { partial, byte in
+            partial &* 31 &+ Int(byte)
+        }
+    }
+
+    func invalidateSubtitleTranslationTracksIfNeeded() {
+        var state = subtitleTranslationState
+        let previous = state
+        state.markTracksStale(exceptSourceRevision: subtitleSourceRevision)
+        if state != previous {
+            publishSubtitleTranslationState(state)
+        }
+    }
+
+    func restoreSubtitleTranslationTracksIfAvailable(projectURL: URL) {
+        guard var restored = SubtitleTranslationTrackStore.restore(
+            projectURL: projectURL
+        ) else {
+            installRestoredSubtitleTranslationState(.initial)
+            return
+        }
+        restored.tracks = restored.tracks.compactMap { track in
+            guard track.matchesSourceSegmentsIgnoringRevision(subtitles) else {
+                return nil
+            }
+            return track.rebased(toSourceRevision: subtitleSourceRevision)
+        }
+        if let activeTrackID = restored.activeTrackID,
+           !restored.tracks.contains(where: { $0.id == activeTrackID }) {
+            restored.activeTrackID = nil
+        }
+        installRestoredSubtitleTranslationState(restored)
+    }
+
+    func clearSubtitleTranslationTracks() {
+        installRestoredSubtitleTranslationState(.initial)
+    }
+
+    func publishSubtitleTranslationState(
+        _ state: SubtitleTranslationProjectState
+    ) {
+        guard state != subtitleTranslationState else { return }
+        subtitleTranslationState = state
+        hasUnsavedSubtitleTranslationChanges =
+            state != savedSubtitleTranslationState
+        scheduleAutosaveBackupIfNeeded()
+    }
+
+    private func installRestoredSubtitleTranslationState(
+        _ state: SubtitleTranslationProjectState
+    ) {
+        subtitleTranslationState = state
+        savedSubtitleTranslationState = state
+        hasUnsavedSubtitleTranslationChanges = false
+    }
+
+    func subtitleTranslationSRTPlans(
+        displayLocaleIdentifier: String
+    ) throws -> [SubtitleTranslationSRTDocumentPlan] {
+        guard let stem = exactLoadedMediaStem else {
+            throw SubtitleTranslationSRTExportError.emptyFilename
+        }
+        let state = subtitleTranslationState
+        let currentTracks = state.tracks.filter { track in
+            state.targetLanguageTags.contains { languageTag in
+                languageTag.caseInsensitiveCompare(track.targetLanguageTag)
+                    == .orderedSame
+            }
+                && track.outputStyle == state.outputStyle
+                && track.providerID == state.providerID
+                && track.validates(
+                    sourceSegments: subtitles,
+                    sourceRevision: subtitleSourceRevision
+                )
+        }
+        return try SubtitleTranslationSRTExporter.plans(
+            tracks: currentTracks,
+            baseStem: stem,
+            localizedLanguageName: { languageTag in
+                let displayLocale = Locale(identifier: displayLocaleIdentifier)
+                let language = Locale.Language(identifier: languageTag)
+                return displayLocale.localizedString(forIdentifier: languageTag)
+                    ?? displayLocale.localizedString(
+                        forLanguageCode: language.languageCode?.identifier
+                            ?? languageTag
+                    )
+            }
+        )
+    }
+}

@@ -1387,6 +1387,11 @@ extension EditorCanvasView {
                         persistCurrentTimelineWorkspace()
                         onSaveSRT()
                     },
+                    onSubtitleStyleExport: {
+                        isPhoneMoreMenuPopupPresented = false
+                        prepareNonTextPopupPresentation("subtitle_style_export")
+                        isSubtitleStyleExportPopupPresented = true
+                    },
                     onOpenVideo: {
                         isPhoneMoreMenuPopupPresented = false
                         onOpenVideo()
@@ -1559,6 +1564,13 @@ extension EditorCanvasView {
                     isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
                     speakerDiarizationProgress: speakerDiarizationProgress,
                     autoCaptionMenuRunState: autoCaptionMenuRunState,
+                    subtitleTranslationState: subtitleTranslationState,
+                    subtitleTranslationPresentation: subtitleTranslationPresentation,
+                    subtitleTranslationLanguageCandidates:
+                        subtitleTranslationLanguageCandidates,
+                    subtitleTranslationSearchText: subtitleTranslationSearchText,
+                    subtitleTranslationSourceLanguageTag:
+                        subtitleTranslationSourceLanguageTag,
                     autoCaptionTab: STTRecognitionPopupView(
                         state: whisperRecognitionMenuState,
                         showsSTT2CandidateControls: showsSTT2CandidateControls,
@@ -1671,6 +1683,17 @@ extension EditorCanvasView {
                         )
                     },
                     onSetSpeakerDiarizationEngine: onSetSpeakerDiarizationEngine,
+                    onSetTranslationEnabled: onSetSubtitleTranslationEnabled,
+                    onSetTranslationOutputStyle: onSetSubtitleTranslationOutputStyle,
+                    onUpdateTranslationSearch: onUpdateSubtitleTranslationSearch,
+                    onRefreshTranslationLanguages:
+                        onRefreshSubtitleTranslationLanguages,
+                    onAddTranslationTarget: onAddSubtitleTranslationTarget,
+                    onRemoveTranslationTarget: onRemoveSubtitleTranslationTarget,
+                    onSelectTranslationTrack: onSelectSubtitleTranslationTrack,
+                    onStartTranslation: onStartSubtitleTranslation,
+                    onCancelTranslation: onCancelSubtitleTranslation,
+                    onExportTranslationSRT: onExportSubtitleTranslationSRT,
                     onDismiss: dismissAutoCaptionMenu
                 )
             }

@@ -107,6 +107,21 @@ struct EditorCanvasView: View {
     let voiceScriptState: VoiceScriptAuthoringState
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let autoCaptionMenuRunState: AutoCaptionMenuRunState
+    var subtitleTranslationState: SubtitleTranslationProjectState = .initial
+    var subtitleTranslationPresentation: AutoCaptionTranslationPresentation = .idle
+    var subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate] = []
+    var subtitleTranslationSearchText: String = ""
+    var subtitleTranslationSourceLanguageTag: String = Locale.current.identifier
+    var onSetSubtitleTranslationEnabled: (Bool) -> Void = { _ in }
+    var onSetSubtitleTranslationOutputStyle: (SubtitleTranslationOutputStyle) -> Void = { _ in }
+    var onUpdateSubtitleTranslationSearch: (String) -> Void = { _ in }
+    var onRefreshSubtitleTranslationLanguages: () -> Void = {}
+    var onAddSubtitleTranslationTarget: (String) -> Void = { _ in }
+    var onRemoveSubtitleTranslationTarget: (String) -> Void = { _ in }
+    var onSelectSubtitleTranslationTrack: (UUID?) -> Void = { _ in }
+    var onStartSubtitleTranslation: () -> Void = {}
+    var onCancelSubtitleTranslation: () -> Void = {}
+    var onExportSubtitleTranslationSRT: () -> Void = {}
     let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperRecognitionModel: () -> Void
     let onUpdateWhisperRecognitionModel: () -> Void

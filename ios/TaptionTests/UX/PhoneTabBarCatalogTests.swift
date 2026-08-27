@@ -17,16 +17,18 @@ struct PhoneTabBarCatalogTests {
     /// - the footer Home button (same `exit` action), and
     /// - the video-overlay hamburger (same action set as the overflow menu).
     /// Duplicates across those three surfaces shared one action closure, so
-    /// the reachable-action union is these 17 ids.
+    /// the reachable-action union plus the phone subtitle-export route is
+    /// these 18 ids.
     ///
-    /// Video Analysis was the 18th id. The owner menu merge did not drop it —
+    /// Video Analysis was a separate legacy id. The owner menu merge did not
+    /// drop it —
     /// it stopped being an action of its own: 영상 분석 is now a set of tabs
     /// inside 자동 자막 (`stt`), which the tab bar already exposes, so exactly
     /// one entry point reaches it.
     private static let legacyPhoneActionIDs: Set<PhoneTabBarActionID> = [
         .openFiles, .openVideo,
         .projectExport, .projectImport, .projectOpen,
-        .save,
+        .save, .subtitleExport,
         .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
         .luma,
         .voice, .youTubeChapters, .style, .stt,
@@ -62,7 +64,7 @@ struct PhoneTabBarCatalogTests {
                 == [.openFiles, .voice, .youTubeChapters, .style, .stt]
         )
         // 더보기 holds 설정·도움말·저장 …
-        for actionID in [PhoneTabBarActionID.settings, .help, .save] {
+        for actionID in [PhoneTabBarActionID.settings, .help, .save, .subtitleExport] {
             #expect(PhoneTabBarCatalog.moreMenuActionIDs.contains(actionID))
         }
         // … plus every remaining hamburger item, including Home.
@@ -87,6 +89,10 @@ struct PhoneTabBarCatalogTests {
                 == "button.youtube_chapters"
         )
         #expect(PhoneTabBarCatalog.accessibilityID(for: .exit) == "button.exit")
+        #expect(
+            PhoneTabBarCatalog.accessibilityID(for: .subtitleExport)
+                == "button.phone_more_menu.subtitle_export"
+        )
 
         // Identifiers stay unique across the whole surface (tab bar + 더보기
         // + the 더보기 button itself), so XCUI queries are unambiguous.

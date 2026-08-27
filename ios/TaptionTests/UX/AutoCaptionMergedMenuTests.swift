@@ -5,9 +5,9 @@ import Testing
 
 /// Owner menu merge: 자동 자막 and 영상 분석 became ONE menu named 자동 자막.
 ///
-/// 1. Tabs are `자동 자막 | VAD | 컷 분석 | 화자 인식`, Auto Caption in front.
+/// 1. Tabs are `자동 자막 | VAD | 컷 분석 | 화자 인식 | 자동 번역`, Auto Caption in front.
 /// 2. 시작 / 정지 are pinned at the bottom and live on every tab.
-/// 3. 시작 runs all four functions as one combined run.
+/// 3. 시작 runs every enabled function as one combined run.
 /// 4. Each tab still starts only its own function.
 /// 5. VAD, 화자 인식 and 화자 학습 left 설정 › 음성 for the tabs that run them.
 /// 6. Exactly one bottom-menu entry point remains, named 자동 자막.
@@ -25,7 +25,8 @@ struct AutoCaptionMergedMenuTests {
 
     @Test func autoCaptionIsTheFirstTabAheadOfTheAdoptedVideoAnalysisTabs() {
         #expect(
-            WaveformVADRunPopupView.Tab.allCases == [.autoCaption, .vad, .cut, .speaker]
+            WaveformVADRunPopupView.Tab.allCases
+                == [.autoCaption, .vad, .cut, .speaker, .translation]
         )
         // The adopted tabs keep their identifiers, so existing automation and
         // the beta-device tab request still resolve.
@@ -33,6 +34,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(WaveformVADRunPopupView.Tab.vad.rawValue == "vad")
         #expect(WaveformVADRunPopupView.Tab.cut.rawValue == "cut")
         #expect(WaveformVADRunPopupView.Tab.speaker.rawValue == "speaker")
+        #expect(WaveformVADRunPopupView.Tab.translation.rawValue == "translation")
     }
 
     @Test func menuRendersOneTabBarAndNamesItselfAutoCaption() throws {
@@ -40,6 +42,8 @@ struct AutoCaptionMergedMenuTests {
         #expect(menu.contains("\"button.video_analysis.tab.\\($0.rawValue)\""))
         #expect(menu.contains("case .autoCaption:"))
         #expect(menu.contains("autoCaptionTab"))
+        #expect(menu.contains("case .translation:"))
+        #expect(menu.contains("translationTab"))
         // Header names the merged menu, not the retired one.
         #expect(menu.contains("uiText(key: \"menu.stt\", source: AppUIStrings.sttMenuTitle)"))
         #expect(!menu.contains("AppUIStrings.videoAnalysisMenuTitle"))
@@ -99,6 +103,27 @@ struct AutoCaptionMergedMenuTests {
         #expect(!detail.contains("timelineSubtitles"))
     }
 
+    @Test func combinedRunTimingUsesMonotonicUptimeAndLocalizedCompactCopy() throws {
+        let menu = try sourceFile(Self.menuPath)
+        let run = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift"
+        )
+
+        #expect(menu.contains("TimelineView(.periodic(from: .now, by: 1))"))
+        #expect(menu.contains("ProcessInfo.processInfo.systemUptime"))
+        #expect(menu.contains("text.auto_caption_menu.run_timing"))
+        #expect(menu.contains("autoCaptionElapsedTimeTemplate"))
+        #expect(menu.contains("autoCaptionEstimatedTimeRemainingTemplate"))
+        #expect(menu.contains("autoCaptionCalculatingEstimatedTimeTitle"))
+        #expect(menu.contains("autoCaptionRunTimingAccessibilityTemplate"))
+        #expect(run.contains("combinedAutoCaptionMenuRunGenerationID == generationID"))
+        #expect(run.contains("refreshCombinedAutoCaptionMenuRunTiming("))
+        #expect(run.contains("clipAnalysisProgressDetail?.estimatedRemainingUpperSeconds"))
+        #expect(run.contains("auto_caption_menu_stage_started"))
+        #expect(run.contains("run_elapsed_ms"))
+        #expect(!run.contains("Date().timeIntervalSince"))
+    }
+
     @Test func combinedRunUsesTheOwnerOrderAndContinuesAfterAStageFailure() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains("func startCombinedAutoCaptionMenuRun("))
@@ -107,6 +132,10 @@ struct AutoCaptionMergedMenuTests {
         #expect(
             AutoCaptionMenuRunStage.plan(for: allEnabled)
                 == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition]
+        )
+        #expect(
+            AutoCaptionMenuRunStage.plan(for: allEnabled, translationEnabled: true)
+                == [.vad, .autoCaption, .cutAnalysis, .speakerRecognition, .translation]
         )
 
         var selected = allEnabled
@@ -121,6 +150,9 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("startWhisperRecognition(powerAuthorization:"))
         #expect(run.contains("startVideoClipAnalysisDetection("))
         #expect(run.contains("startSpeakerDiarization()"))
+        #expect(run.contains("case .translation:"))
+        #expect(run.contains("await translationRunner(translationRequest)"))
+        #expect(run.contains("installSubtitleTranslationRunResult(result)"))
         #expect(run.contains("autoCaptionMenuRunState.failures.append("))
         #expect(run.contains("\"remaining_stages_continue\": .bool(true)"))
 
@@ -129,6 +161,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("cancelBackgroundCutBoundaryDetection(reason: \"auto_caption_menu_stop\")"))
         #expect(run.contains("cancelSpeakerDiarization(reason: \"auto_caption_menu_stop\")"))
         #expect(run.contains("stopCombinedAutoCaptionMenuRunSpeechRegionWork()"))
+        #expect(run.contains("combinedAutoCaptionTranslationCancellationHandler?()"))
         // Review fix: the stop owns only the VAD lane. `cancelWaveformLoad`
         // would also kill the open project's waveform peaks load, which this run
         // never started, and would leave the lane on `.loading` when the stop
@@ -669,6 +702,218 @@ struct AutoCaptionMergedMenuTests {
         let start = try #require(source.range(of: startToken)?.lowerBound)
         let end = try #require(source[start...].range(of: endToken)?.lowerBound)
         return String(source[start..<end])
+    }
+}
+
+struct AutoCaptionMenuRunTimingPolicyTests {
+    @Test func estimateWaitsForStableFiniteProgressAndRejectsStaleGenerations() {
+        let generationID = UUID()
+        let staleGenerationID = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generationID,
+            plannedStages: [.vad, .autoCaption],
+            uptime: 100
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            uptime: 100
+        )
+
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 100
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: .nan,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 101
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.01,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 103
+        )
+        #expect(state.estimatedRemainingSeconds == nil)
+
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.25,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 104
+        )
+        let stableEstimate = state.estimatedRemainingSeconds
+        #expect(stableEstimate != nil)
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: staleGenerationID,
+            stage: .vad,
+            progress: 0.9,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 105
+        )
+        #expect(state.estimatedRemainingSeconds == stableEstimate)
+        #expect(state.progressSamples.last?.progress == 0.25)
+    }
+
+    @Test func stageTransitionRetainsTerminalSamplesAndClearsTheOldEstimate() {
+        let generationID = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generationID,
+            plannedStages: [.vad, .autoCaption],
+            uptime: 10
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            uptime: 10
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.1,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 10
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.4,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 13
+        )
+        #expect(state.estimatedRemainingSeconds != nil)
+
+        AutoCaptionMenuRunTimingPolicy.recordStageTerminal(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            uptime: 14
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state,
+            generationID: generationID,
+            stage: .autoCaption,
+            uptime: 14
+        )
+
+        #expect(state.stageTimings.count == 2)
+        #expect(state.stageTimings.first?.terminalAt == 14)
+        #expect(state.activeStage == .autoCaption)
+        #expect(state.estimatedRemainingSeconds == nil)
+        #expect(state.progressSamples.map(\.stage) == [.vad, .vad])
+    }
+
+    @Test func cutUpperETAFeedsTheCompletePlanWithoutUsingEqualStageWeights() {
+        let generationID = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generationID,
+            plannedStages: [.cutAnalysis, .speakerRecognition],
+            uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state,
+            generationID: generationID,
+            stage: .cutAnalysis,
+            uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .cutAnalysis,
+            progress: 0,
+            cutAnalysisRemainingUpperSeconds: 20,
+            uptime: 5
+        )
+
+        #expect(state.estimatedRemainingSeconds == 45)
+        #expect(state.estimateUpdatedAt == 5)
+    }
+
+    @Test func laterRateSamplesAreSmoothedAndProjectedBetweenTicks() throws {
+        let generationID = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generationID,
+            plannedStages: [.vad],
+            uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.1,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.3,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 2
+        )
+        #expect(state.estimatedRemainingSeconds == 7)
+        #expect(state.projectedRemainingSeconds(at: 3) == 6)
+
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &state,
+            generationID: generationID,
+            stage: .vad,
+            progress: 0.7,
+            cutAnalysisRemainingUpperSeconds: nil,
+            uptime: 4
+        )
+        let smoothed = try #require(state.estimatedRemainingSeconds)
+        #expect(smoothed > 2)
+        #expect(smoothed < 5)
+    }
+
+    @Test func completionFreezesElapsedAndFormatsBothDurationRanges() {
+        let generationID = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generationID,
+            plannedStages: [.vad],
+            uptime: 100
+        )
+        AutoCaptionMenuRunTimingPolicy.recordRunTerminal(
+            in: &state,
+            generationID: generationID,
+            uptime: 3_765
+        )
+
+        #expect(state.elapsedSeconds(at: 9_999) == 3_665)
+        #expect(state.projectedRemainingSeconds(at: 9_999) == 0)
+        #expect(AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(59.9) == "00:59")
+        #expect(AutoCaptionMenuRunTimingPolicy.formattedRemainingTime(59.1) == "01:00")
+        #expect(AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(3_665) == "1:01:05")
+        #expect(AutoCaptionMenuRunTimingPolicy.formattedRemainingTime(.infinity) == "00:00")
+        #expect(
+            AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(.greatestFiniteMagnitude)
+                != "00:00"
+        )
     }
 }
 

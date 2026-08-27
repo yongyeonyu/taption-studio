@@ -418,6 +418,7 @@ extension ContentViewModel {
         selectedSrtURL = nil
         player = nil
         subtitles = []
+        clearSubtitleTranslationTracks()
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil

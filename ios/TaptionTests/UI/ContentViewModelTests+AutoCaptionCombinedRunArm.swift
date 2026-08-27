@@ -43,10 +43,18 @@ struct AutoCaptionCombinedRunLifecycleTests {
         )
         #expect(model.autoCaptionMenuRunState.activeStage == .vad)
         #expect(model.combinedAutoCaptionMenuRunTask != nil)
+        #expect(
+            model.autoCaptionMenuRunState.timing.generationID
+                == model.combinedAutoCaptionMenuRunGenerationID
+        )
+        #expect(model.autoCaptionMenuRunState.timing.runStartedAt != nil)
+        #expect(model.combinedAutoCaptionMenuRunTimingTask != nil)
 
         model.stopCombinedAutoCaptionMenuRun(reason: "unit_test")
         #expect(model.autoCaptionMenuRunState.activeStage == nil)
         #expect(model.combinedAutoCaptionMenuRunTask == nil)
+        #expect(model.autoCaptionMenuRunState.timing == .idle)
+        #expect(model.combinedAutoCaptionMenuRunTimingTask == nil)
     }
 
     @Test func unavailableStagesAreReportedInOrderAndLaterStagesContinue() async {
@@ -87,6 +95,15 @@ struct AutoCaptionCombinedRunLifecycleTests {
         }
         #expect(completion?.1["failed_stage_count"] == .int(4))
         #expect(completion?.1["status"] == .string("completed_with_failures"))
+        #expect(model.autoCaptionMenuRunState.timing.stageTimings.map(\.stage) == [
+            .vad,
+            .autoCaption,
+            .cutAnalysis,
+            .speakerRecognition,
+        ])
+        #expect(model.autoCaptionMenuRunState.timing.runTerminalAt != nil)
+        #expect(model.autoCaptionMenuRunState.timing.estimatedRemainingSeconds == 0)
+        #expect(model.combinedAutoCaptionMenuRunTimingTask == nil)
     }
 }
 

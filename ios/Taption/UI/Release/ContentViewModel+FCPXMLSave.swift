@@ -26,9 +26,7 @@ extension ContentViewModel {
         guard !blocksPersistenceForNLEClipReorder(silent: silent) else {
             return false
         }
-        let correctedSubtitles = subtitlesApplyingPreparedBilingualTrack(
-            correctedSubtitlesForCurrentFPS()
-        )
+        let correctedSubtitles = correctedSubtitlesForCurrentFPS()
         let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
         let subtitles = Self.projectSubtitlesForFCPXMLSave(
             correctedSubtitles,
@@ -150,6 +148,7 @@ extension ContentViewModel {
                         originalText: $0.rawContent
                     )
                 },
+                subtitleTranslationState: subtitleTranslationState,
                 videoMode: videoMode,
                 createsSubtitleBackup: !silent,
                 stagedSpeakerAvatarAssets: stagedSpeakerAvatarAssets

@@ -101,7 +101,19 @@ extension ContentViewModel {
         routeConfirmedSRTSave(.saveAs)
     }
 
+    var exactLoadedMediaStem: String? {
+        guard isVideoLoaded else { return nil }
+        return SRTExport.exactMediaStem(
+            capturedDisplayName: primaryMediaDisplayName,
+            selectedVideoURL: selectedVideoURL,
+            primaryClipDisplayName: nleTimelineClips.first?.displayName,
+            sourceName: videoState.sourceName
+        )
+    }
 
+    var exactLoadedMediaSRTFilename: String? {
+        exactLoadedMediaStem.map { "\($0).srt" }
+    }
 
     func routeConfirmedSRTSave(_ action: SRTSaveAction) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else {

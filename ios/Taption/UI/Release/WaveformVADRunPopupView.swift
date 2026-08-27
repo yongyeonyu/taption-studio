@@ -13,8 +13,8 @@ extension Notification.Name {
 /// One menu now owns all four analysis functions. The 영상 분석 popup's settings
 /// layout and top-tab structure were kept as-is and the Auto Caption tab was
 /// added in FRONT of them, so the tabs read
-/// `자동 자막 | VAD | 컷 분석 | 화자 인식`. Each tab keeps its own start for
-/// just that function; the pinned bottom bar's 시작 runs all four as one
+/// `자동 자막 | VAD | 컷 분석 | 화자 인식 | 자동 번역`. Each tab keeps its own
+/// start; the pinned bottom bar's 시작 runs all enabled stages as one
 /// combined run and 정지 stops whatever is running, from any tab.
 ///
 /// The type and file names are unchanged on purpose: `popup.waveform_vad_run`,
@@ -27,6 +27,7 @@ struct WaveformVADRunPopupView: View {
         case vad
         case cut
         case speaker
+        case translation
     }
 
     let settings: EditorInterfaceSettings
@@ -43,6 +44,11 @@ struct WaveformVADRunPopupView: View {
     let isSpeakerLearningEnabled: Bool
     let speakerDiarizationProgress: Double?
     let autoCaptionMenuRunState: AutoCaptionMenuRunState
+    let subtitleTranslationState: SubtitleTranslationProjectState
+    let subtitleTranslationPresentation: AutoCaptionTranslationPresentation
+    let subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate]
+    let subtitleTranslationSearchText: String
+    let subtitleTranslationSourceLanguageTag: String
     /// The 자동 자막 tab's content, built by the canvas so this menu does not
     /// re-thread the whole recognition surface through its own parameter list.
     let autoCaptionTab: STTRecognitionPopupView
@@ -72,6 +78,16 @@ struct WaveformVADRunPopupView: View {
     let onSetSpeakerRecognitionMaximumSpeakerCount: (Int) -> Void
     let onSetSpeakerLearningEnabled: (Bool) -> Void
     let onSetSpeakerDiarizationEngine: (SpeakerDiarizationEngineID) -> Void
+    let onSetTranslationEnabled: (Bool) -> Void
+    let onSetTranslationOutputStyle: (SubtitleTranslationOutputStyle) -> Void
+    let onUpdateTranslationSearch: (String) -> Void
+    let onRefreshTranslationLanguages: () -> Void
+    let onAddTranslationTarget: (String) -> Void
+    let onRemoveTranslationTarget: (String) -> Void
+    let onSelectTranslationTrack: (UUID?) -> Void
+    let onStartTranslation: () -> Void
+    let onCancelTranslation: () -> Void
+    let onExportTranslationSRT: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -106,6 +122,11 @@ struct WaveformVADRunPopupView: View {
         isSpeakerLearningEnabled: Bool = EditorInterfaceSettings.defaultSpeakerLearningEnabled,
         speakerDiarizationProgress: Double? = nil,
         autoCaptionMenuRunState: AutoCaptionMenuRunState = .idle,
+        subtitleTranslationState: SubtitleTranslationProjectState = .initial,
+        subtitleTranslationPresentation: AutoCaptionTranslationPresentation = .idle,
+        subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate] = [],
+        subtitleTranslationSearchText: String = "",
+        subtitleTranslationSourceLanguageTag: String = Locale.current.identifier,
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
@@ -128,6 +149,16 @@ struct WaveformVADRunPopupView: View {
         onSetSpeakerDiarizationEngine: @escaping (SpeakerDiarizationEngineID) -> Void = {
             SpeakerDiarizationEngineSelectionStore.saveSelectedEngine($0)
         },
+        onSetTranslationEnabled: @escaping (Bool) -> Void = { _ in },
+        onSetTranslationOutputStyle: @escaping (SubtitleTranslationOutputStyle) -> Void = { _ in },
+        onUpdateTranslationSearch: @escaping (String) -> Void = { _ in },
+        onRefreshTranslationLanguages: @escaping () -> Void = {},
+        onAddTranslationTarget: @escaping (String) -> Void = { _ in },
+        onRemoveTranslationTarget: @escaping (String) -> Void = { _ in },
+        onSelectTranslationTrack: @escaping (UUID?) -> Void = { _ in },
+        onStartTranslation: @escaping () -> Void = {},
+        onCancelTranslation: @escaping () -> Void = {},
+        onExportTranslationSRT: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -143,6 +174,11 @@ struct WaveformVADRunPopupView: View {
         self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
         self.speakerDiarizationProgress = speakerDiarizationProgress
         self.autoCaptionMenuRunState = autoCaptionMenuRunState
+        self.subtitleTranslationState = subtitleTranslationState
+        self.subtitleTranslationPresentation = subtitleTranslationPresentation
+        self.subtitleTranslationLanguageCandidates = subtitleTranslationLanguageCandidates
+        self.subtitleTranslationSearchText = subtitleTranslationSearchText
+        self.subtitleTranslationSourceLanguageTag = subtitleTranslationSourceLanguageTag
         self.autoCaptionTab = autoCaptionTab
         self.whisperRecognitionMenuState = whisperRecognitionMenuState
         self.onApply = onApply
@@ -161,6 +197,16 @@ struct WaveformVADRunPopupView: View {
             onSetSpeakerRecognitionMaximumSpeakerCount
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
         self.onSetSpeakerDiarizationEngine = onSetSpeakerDiarizationEngine
+        self.onSetTranslationEnabled = onSetTranslationEnabled
+        self.onSetTranslationOutputStyle = onSetTranslationOutputStyle
+        self.onUpdateTranslationSearch = onUpdateTranslationSearch
+        self.onRefreshTranslationLanguages = onRefreshTranslationLanguages
+        self.onAddTranslationTarget = onAddTranslationTarget
+        self.onRemoveTranslationTarget = onRemoveTranslationTarget
+        self.onSelectTranslationTrack = onSelectTranslationTrack
+        self.onStartTranslation = onStartTranslation
+        self.onCancelTranslation = onCancelTranslation
+        self.onExportTranslationSRT = onExportTranslationSRT
         self.onDismiss = onDismiss
         _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
@@ -186,12 +232,16 @@ struct WaveformVADRunPopupView: View {
             || isAnalyzing
             || speakerDiarizationProgress != nil
             || whisperRecognitionMenuState.isRecognitionRunning
+            || subtitleTranslationPresentation.isRunning
     }
 
     private var canStartCombinedRun: Bool {
         hasLoadedMedia
             && !isAnyRunActive
-            && !AutoCaptionMenuRunStage.plan(for: appliedSettings).isEmpty
+            && !AutoCaptionMenuRunStage.plan(
+                for: appliedSettings,
+                translationEnabled: subtitleTranslationState.isEnabled
+            ).isEmpty
     }
 
     /// Single source of truth for the speaker run button so the enabled state
@@ -258,6 +308,8 @@ struct WaveformVADRunPopupView: View {
                                 cutTab
                             case .speaker:
                                 speakerTab
+                            case .translation:
+                                translationTab
                             }
                             Spacer(minLength: 0)
                         }
@@ -320,6 +372,7 @@ struct WaveformVADRunPopupView: View {
                 case .vad: return "VAD"
                 case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
                 case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
+                case .translation: return uiText(AppUIStrings.autoTranslationTitle)
                 }
             },
             showsPremiumBadge: { _ in false },
@@ -354,6 +407,11 @@ struct WaveformVADRunPopupView: View {
         case .speaker:
             stage = .speakerRecognition
             liveProgress = speakerDiarizationProgress
+        case .translation:
+            stage = .translation
+            liveProgress = subtitleTranslationPresentation.isRunning
+                ? subtitleTranslationPresentation.overallProgress
+                : nil
         }
         if let liveProgress { return liveProgress }
         guard autoCaptionMenuRunState.plannedStages.contains(stage) else { return nil }
@@ -393,6 +451,9 @@ struct WaveformVADRunPopupView: View {
                     title: uiText(AppUIStrings.autoCaptionOverallProgressTitle),
                     progress: overallRunProgress
                 )
+            }
+            if autoCaptionMenuRunState.isRunning {
+                combinedRunTimingRow
             }
             if shouldShowDetailedRunLog {
                 detailedRunLog
@@ -450,7 +511,10 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var configuredRunStages: [AutoCaptionMenuRunStage] {
-        AutoCaptionMenuRunStage.plan(for: appliedSettings)
+        AutoCaptionMenuRunStage.plan(
+            for: appliedSettings,
+            translationEnabled: subtitleTranslationState.isEnabled
+        )
     }
 
     private var runPlanStatusText: String {
@@ -494,6 +558,7 @@ struct WaveformVADRunPopupView: View {
         }
         if isAnalyzing { stages.append(.cutAnalysis) }
         if speakerDiarizationProgress != nil { stages.append(.speakerRecognition) }
+        if subtitleTranslationPresentation.isRunning { stages.append(.translation) }
         return stages
     }
 
@@ -513,6 +578,8 @@ struct WaveformVADRunPopupView: View {
             return clipAnalysisProgress ?? 0
         case .speakerRecognition:
             return speakerDiarizationProgress ?? 0
+        case .translation:
+            return subtitleTranslationPresentation.overallProgress
         }
     }
 
@@ -520,6 +587,62 @@ struct WaveformVADRunPopupView: View {
         autoCaptionMenuRunState.overallProgress(
             activeStageProgress: activeStageProgress
         )
+    }
+
+    private var combinedRunTimingRow: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let uptime = ProcessInfo.processInfo.systemUptime
+            let elapsedValue = AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(
+                autoCaptionMenuRunState.timing.elapsedSeconds(at: uptime) ?? 0
+            )
+            let remainingValue = autoCaptionMenuRunState.timing
+                .projectedRemainingSeconds(at: uptime)
+                .map(AutoCaptionMenuRunTimingPolicy.formattedRemainingTime)
+            let elapsedText = appUILocalization.text(
+                AppUIStrings.autoCaptionElapsedTimeTemplate,
+                replacements: ["{value1}": elapsedValue]
+            )
+            let remainingText = remainingValue.map { value in
+                appUILocalization.text(
+                    AppUIStrings.autoCaptionEstimatedTimeRemainingTemplate,
+                    replacements: ["{value1}": value]
+                )
+            } ?? uiText(AppUIStrings.autoCaptionCalculatingEstimatedTimeTitle)
+            let accessibilityText = appUILocalization.text(
+                AppUIStrings.autoCaptionRunTimingAccessibilityTemplate,
+                replacements: [
+                    "{value1}": elapsedValue,
+                    "{value2}": remainingValue
+                        ?? uiText(AppUIStrings.autoCaptionCalculatingEstimatedTimeTitle)
+                ]
+            )
+
+            HStack(spacing: 8) {
+                Text(elapsedText)
+                Spacer(minLength: 4)
+                Text(remainingText)
+            }
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.68)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityIdentifier("text.auto_caption_menu.run_timing")
+        }
     }
 
     private var detailedRunLog: some View {
@@ -603,6 +726,10 @@ struct WaveformVADRunPopupView: View {
             return runningStatusText(progress: clipAnalysisProgress)
         case .speakerRecognition:
             return runningStatusText(progress: speakerDiarizationProgress)
+        case .translation:
+            return runningStatusText(
+                progress: subtitleTranslationPresentation.overallProgress
+            )
         }
     }
 
@@ -619,6 +746,8 @@ struct WaveformVADRunPopupView: View {
             return isAnalyzing
         case .speakerRecognition:
             return speakerDiarizationProgress != nil
+        case .translation:
+            return subtitleTranslationPresentation.isRunning
         }
     }
 
@@ -638,6 +767,8 @@ struct WaveformVADRunPopupView: View {
             return uiText(AppUIStrings.videoAnalysisCutTabTitle)
         case .speakerRecognition:
             return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
+        case .translation:
+            return uiText(AppUIStrings.autoTranslationTitle)
         }
     }
 
@@ -1293,6 +1424,28 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
         )
+    }
+
+    // MARK: - Translation tab
+
+    private var translationTab: some View {
+        SubtitleTranslationTabView(
+            state: subtitleTranslationState,
+            presentation: subtitleTranslationPresentation,
+            languageCandidates: subtitleTranslationLanguageCandidates,
+            searchText: subtitleTranslationSearchText,
+            sourceLanguageTag: subtitleTranslationSourceLanguageTag,
+            hasSourceSubtitles: canStartSpeakerRecognition,
+            onSetEnabled: onSetTranslationEnabled,
+            onSetOutputStyle: onSetTranslationOutputStyle,
+            onUpdateSearch: onUpdateTranslationSearch,
+            onRefreshLanguages: onRefreshTranslationLanguages,
+            onAddTarget: onAddTranslationTarget,
+            onRemoveTarget: onRemoveTranslationTarget,
+            onSelectTrack: onSelectTranslationTrack,
+            onStart: onStartTranslation,
+            onCancel: onCancelTranslation,
+            onExport: onExportTranslationSRT
         )
     }
 

@@ -331,7 +331,8 @@ struct PhoneBottomMenuBarView: View {
                 action: onSTTRecognitionMenu
             )
         case .openVideo, .projectExport, .projectImport, .projectOpen,
-             .save, .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
+             .save, .subtitleExport,
+             .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
              .luma, .exit, .settings, .help:
             EmptyView()
         }

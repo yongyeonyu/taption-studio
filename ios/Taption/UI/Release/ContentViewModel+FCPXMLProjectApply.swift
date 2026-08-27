@@ -305,11 +305,13 @@ extension ContentViewModel {
             adoptSourceSubtitleStructureFromProjectMarker(projectURL: url)
             AISSProjectVADAssetStore.restoreAsset(projectURL: url)
             restoreProjectSpeakerRecognitionIfAvailable(projectURL: url)
+            restoreSubtitleTranslationTracksIfAvailable(projectURL: url)
             if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
                 replaceSelectedSrtURL(with: canonicalSRTURL)
                 projectEditableFinalTrackURL = canonicalSRTURL
             }
         } else {
+            clearSubtitleTranslationTracks()
             // Non-persisting open (imported foreign content): no bundle, no
             // marker — the structure stays off until a first save mints a new
             // project bundle.

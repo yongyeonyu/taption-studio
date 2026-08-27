@@ -34,6 +34,7 @@ extension ContentViewModel {
     var hasAutosaveEligibleEditChanges: Bool {
         !unsavedSubtitleChanges.isEmpty
             || hasUnsavedSubtitleStyleChanges
+            || hasUnsavedSubtitleTranslationChanges
             || nleTimelineClips != savedNLETimelineClips
             || nleClipTransitions != savedNLEClipTransitions
             || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)

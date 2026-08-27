@@ -488,38 +488,21 @@ extension ContentViewModel {
     ) {
         let target = targetLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !target.isEmpty else { return }
-        bilingualSubtitlePreparationTask?.cancel()
-        let sourceRevision = subtitleSourceRevision
-        let sources = subtitles.compactMap { segment -> SourceCaption? in
-            guard !segment.isGap else { return nil }
-            return SourceCaption(
-                id: segment.id,
-                start: segment.start,
-                end: segment.end,
-                text: segment.text
+        var state = subtitleTranslationState
+        state.isEnabled = true
+        state.setOutputStyle(.translationAndOriginal)
+        state.targetLanguageTags = [target]
+        if let sourceLanguage,
+           !sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            state.sourceLanguage = SubtitleSourceLanguageProvenance(
+                languageTag: sourceLanguage,
+                origin: .importMetadata
             )
+        } else {
+            state.sourceLanguage = effectiveSubtitleTranslationSourceLanguage
         }
+        publishSubtitleTranslationState(state)
         statusMessage = AppUIStrings.bilingualSubtitlePreparingMessage
-        bilingualSubtitlePreparationTask = Task { @MainActor [weak self] in
-            let translated = await Task.detached(priority: .utility) {
-                let stage = TranslateStage(targetLanguage: target)
-                return await BilingualSubtitleTrackBuilder.build(
-                    sources,
-                    using: stage,
-                    sourceLanguage: sourceLanguage
-                )
-            }.value
-            guard !Task.isCancelled,
-                  let self,
-                  self.subtitleSourceRevision == sourceRevision else {
-                return
-            }
-            self.installPreparedBilingualSubtitleTrack(
-                translated,
-                sourceRevision: sourceRevision,
-                targetLanguage: target
-            )
-        }
     }
 
     /// Installs only a translation result derived from the current canonical
@@ -531,77 +514,134 @@ extension ContentViewModel {
         targetLanguage: String
     ) -> Bool {
         guard subtitleSourceRevision == sourceRevision else { return false }
-        preparedBilingualCaptions = translated
-        preparedBilingualSourceRevision = sourceRevision
         let translatedCount = translated.filter {
-            !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
+            let translatedText = $0.translatedText.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            return !translatedText.isEmpty
+                && translatedText != $0.sourceText.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
         }.count
-        statusMessage = translatedCount > 0
-            ? "Bilingual export ready · \(translatedCount) translated captions"
-            : "Translation unavailable · original captions kept"
+        let target = SubtitleSourceLanguageProvenance.normalizedLanguageTag(
+            targetLanguage
+        )
+        var state = subtitleTranslationState
+        state.isEnabled = true
+        state.setOutputStyle(.translationAndOriginal)
+        state.targetLanguageTags = [target]
+        state.sourceLanguage = effectiveSubtitleTranslationSourceLanguage
+        guard translatedCount > 0 else {
+            let removedTrackIDs = Set(
+                state.tracks.lazy.filter {
+                    $0.targetLanguageTag.caseInsensitiveCompare(target)
+                        == .orderedSame
+                }.map(\.id)
+            )
+            state.tracks.removeAll {
+                removedTrackIDs.contains($0.id)
+            }
+            if let activeTrackID = state.activeTrackID,
+               removedTrackIDs.contains(activeTrackID) {
+                state.activeTrackID = nil
+            }
+            publishSubtitleTranslationState(state)
+            statusMessage = AppUIStrings.subtitleLearningOriginalCaptionsMessage
+            logAutomation(
+                "bilingual_subtitle_track_prepared",
+                fields: [
+                    "target_language": .string(targetLanguage),
+                    "caption_count": .int(translated.count),
+                    "translated_count": .int(0),
+                    "status": .string("identity_fallback")
+                ]
+            )
+            return true
+        }
+        let translatedByID = Dictionary(
+            uniqueKeysWithValues: translated.map { ($0.id, $0) }
+        )
+        let source = subtitles.filter {
+            !$0.isGap
+                && !$0.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty
+        }
+        let cues = source.map { segment in
+            let translatedCaption = translatedByID[segment.id]
+            let translatedText = translatedCaption?.translatedText ?? ""
+            return SubtitleTranslationCue(
+                sourceSegment: segment,
+                translatedText: translatedText,
+                requestSucceeded: translatedCaption != nil
+                    && !translatedText.trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ).isEmpty,
+                failureDetail: translatedCaption == nil
+                    ? "missing_response"
+                    : nil
+            )
+        }
+        let track = SubtitleTranslationTrack(
+            sourceRevision: sourceRevision,
+            sourceLanguage: state.sourceLanguage
+                ?? effectiveSubtitleTranslationSourceLanguage,
+            targetLanguageTag: target,
+            providerID: .apple,
+            outputStyle: .translationAndOriginal,
+            cues: cues
+        )
+        guard track.validates(
+            sourceSegments: subtitles,
+            sourceRevision: sourceRevision
+        ), state.install(track) else { return false }
+        publishSubtitleTranslationState(state)
+        statusMessage = AppUIStrings.subtitleLearningBilingualReadyMessage(
+            translatedCount
+        )
         logAutomation(
             "bilingual_subtitle_track_prepared",
             fields: [
                 "target_language": .string(targetLanguage),
-                "caption_count": .int(translated.count),
+                "caption_count": .int(cues.count),
                 "translated_count": .int(translatedCount),
-                "status": .string(translatedCount > 0 ? "ok" : "identity_fallback")
+                "status": .string("ok")
             ]
         )
         return true
     }
 
     func invalidatePreparedBilingualTrackIfNeeded() {
-        guard preparedBilingualSourceRevision != nil,
-              preparedBilingualSourceRevision != subtitleSourceRevision else {
-            return
-        }
-        bilingualSubtitlePreparationTask?.cancel()
-        preparedBilingualCaptions = []
-        preparedBilingualSourceRevision = nil
+        invalidateSubtitleTranslationTracksIfNeeded()
     }
 
     func subtitlesApplyingPreparedBilingualTrack(
         _ source: [SubtitleSegment]
     ) -> [SubtitleSegment] {
-        guard preparedBilingualSourceRevision == subtitleSourceRevision,
-              !preparedBilingualCaptions.isEmpty else {
-            return source
-        }
-        let translationByID = Dictionary(
-            uniqueKeysWithValues: preparedBilingualCaptions.map { ($0.id, $0.translatedText) }
+        guard let translated = activeSubtitleTranslationSegments() else { return source }
+        let translatedByID = Dictionary(
+            uniqueKeysWithValues: translated.map { ($0.id, $0.text) }
         )
         return source.map { segment in
             guard !segment.isGap,
-                  let translation = translationByID[segment.id],
-                  !translation.isEmpty,
-                  translation != segment.text else {
+                  let translation = translatedByID[segment.id] else {
                 return segment
             }
-            return segment.updatingText("\(segment.text)\n\(translation)")
+            return segment.updatingText(translation)
         }
     }
 
     func preparedBilingualSRT(for source: [SubtitleSegment]) -> String? {
-        guard preparedBilingualSourceRevision == subtitleSourceRevision,
-              preparedBilingualCaptions.contains(where: {
-                  !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
-              }) else {
+        guard let translated = activeSubtitleTranslationSegments(),
+              translated.count == source.filter({ !$0.isGap }).count else {
             return nil
         }
-        let preparedByID = Dictionary(
-            uniqueKeysWithValues: preparedBilingualCaptions.map { ($0.id, $0) }
+        let sourceTextByID = Dictionary(
+            uniqueKeysWithValues: source.map { ($0.id, $0.text) }
         )
-        let captions = source.compactMap { segment -> BilingualCaption? in
-            guard !segment.isGap, let prepared = preparedByID[segment.id] else { return nil }
-            return BilingualCaption(
-                id: segment.id,
-                start: segment.start,
-                end: segment.end,
-                sourceText: segment.text,
-                translatedText: prepared.translatedText
-            )
-        }
-        return BilingualSubtitleTrackBuilder.bilingualSRT(captions)
+        guard translated.contains(where: {
+            sourceTextByID[$0.id] != $0.text
+        }) else { return nil }
+        return SRTExport.contents(for: translated)
     }
 }

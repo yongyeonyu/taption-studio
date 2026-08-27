@@ -1881,6 +1881,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onScrubSelectionChanged: { isPlayheadScrubbing = $0 },
                     onPlayheadLongPress: onPlayheadLongPress,
                     scrubSurface: scrubSurface,
+                    navigationZoomScale: zoomState.scale,
+                    navigationIsFitToView: zoomState.isFitToView,
+                    navigationHorizontalSensitivityMultiplier:
+                        editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier,
+                    navigationIsInverted:
+                        editorInterfaceSettings.invertsTrackpadDirection,
                     playheadScreenX: layout.playheadScreenX,
                     diagnosticSurfaceRole: diagnosticSurfaceRole,
                     touchExclusionRects: scrubTouchExclusionRects(layout, laneSize)
@@ -2301,6 +2307,10 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
+    let navigationZoomScale: Double
+    let navigationIsFitToView: Bool
+    let navigationHorizontalSensitivityMultiplier: CGFloat
+    let navigationIsInverted: Bool
     let playheadScreenX: CGFloat
     let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
@@ -2327,6 +2337,11 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         onScrubSelectionChanged: onScrubSelectionChanged,
                         onPlayheadLongPress: onPlayheadLongPress,
                         scrubSurface: scrubSurface,
+                        navigationZoomScale: navigationZoomScale,
+                        navigationIsFitToView: navigationIsFitToView,
+                        navigationHorizontalSensitivityMultiplier:
+                            navigationHorizontalSensitivityMultiplier,
+                        navigationIsInverted: navigationIsInverted,
                         diagnosticSurfaceRole: diagnosticSurfaceRole,
                         touchExclusionRects: touchExclusionRects
                     )
@@ -2380,6 +2395,10 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
+    let navigationZoomScale: Double
+    let navigationIsFitToView: Bool
+    let navigationHorizontalSensitivityMultiplier: CGFloat
+    let navigationIsInverted: Bool
     let diagnosticSurfaceRole: String
     let touchExclusionRects: [CGRect]
 
@@ -2408,6 +2427,12 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
         context.coordinator.onPlayheadLongPress = onPlayheadLongPress
         context.coordinator.scrubSurface = scrubSurface
+        context.coordinator.navigationZoomScale = navigationZoomScale
+        context.coordinator.navigationIsFitToView = navigationIsFitToView
+        context.coordinator.navigationHorizontalSensitivityMultiplier =
+            navigationHorizontalSensitivityMultiplier
+        context.coordinator.navigationIsInverted = navigationIsInverted
+        context.coordinator.diagnosticSurfaceRole = diagnosticSurfaceRole
         uiView.configureTrimDiagnostics(
             surfaceRole: diagnosticSurfaceRole,
             isEnabled: NLEClipTrimDiagnosticsPolicy.isEnabled(),
@@ -2444,6 +2469,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         var onScrubSelectionChanged: (Bool) -> Void = { _ in }
         var onPlayheadLongPress: (() -> Void)?
         var scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag
+        var navigationZoomScale = TimelineZoomState.fitScale
+        var navigationIsFitToView = true
+        var navigationHorizontalSensitivityMultiplier: CGFloat = 1
+        var navigationIsInverted = false
+        var diagnosticSurfaceRole = "timeline_viewport"
         private var hasActiveTouch = false
         private var isScrubbing = false
         private var awaitingPlayheadLongPress = false
@@ -2454,6 +2484,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var arbitrationStartPoint: CGPoint?
         private var fixedCenterScrubAnchor: (frame: Int, x: CGFloat)?
         private var scrubOriginFrame: Int?
+        private var dragStartPoint: CGPoint?
+        private var dragSampleCount = 0
 
         func tearDown() {
             if hasActiveTouch {
@@ -2477,6 +2509,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onScrubSelectionChanged = { _ in }
             onPlayheadLongPress = nil
             scrubSurface = .globalCanvasDrag
+            dragStartPoint = nil
+            dragSampleCount = 0
         }
 
         func handleTouch(phase: TouchView.TouchPhase, location: CGPoint) {
@@ -2491,11 +2525,13 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 didTriggerPlayheadLongPress = false
                 awaitingPlayheadLongPress = shouldStartPlayheadLongPress(at: location)
                 longPressOrigin = location
-                fixedCenterScrubAnchor = fixedCenterScrubAnchorIfNeeded(startLocation: location)
+                fixedCenterScrubAnchor = scrubAnchorIfNeeded(startLocation: location)
                 scrubOriginFrame = FrameClockSync.clampedFrame(
                     layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
                     totalFrames: max(1, totalFrames)
                 )
+                dragStartPoint = location
+                dragSampleCount = 1
                 let targetFrame = targetFrame(at: location)
 
                 let touchOnPlayhead = abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
@@ -2515,6 +2551,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 }
             case .moved:
                 guard hasActiveTouch else { return }
+                dragSampleCount += 1
                 let targetFrame = targetFrame(at: location)
 
                 if isAwaitingAxisArbitration, let startPoint = arbitrationStartPoint {
@@ -2568,6 +2605,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             case .ended:
                 guard hasActiveTouch else { return }
                 defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
+                dragSampleCount += 1
                 let targetFrame = targetFrame(at: location)
                 let wasTapped = isAwaitingAxisArbitration
                 isAwaitingAxisArbitration = false
@@ -2585,6 +2623,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                     onScrubFrameWithLayout?(layout, targetFrame, true)
                     onScrubFrame?(targetFrame, true)
                 }
+                recordUpperNavigationDragSummary(
+                    targetFrame: targetFrame,
+                    location: location,
+                    phase: "ended"
+                )
                 onScrubSelectionChanged(false)
                 isScrubbing = false
                 hasActiveTouch = false
@@ -2593,6 +2636,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
                 scrubOriginFrame = nil
+                dragStartPoint = nil
+                dragSampleCount = 0
             case .cancelled:
                 guard hasActiveTouch else { return }
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
@@ -2601,6 +2646,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 // terminal sample so preview/coalescer/selection state cannot
                 // remain armed after UIKit takes the gesture away.
                 finishActiveScrubIfNeeded(at: location)
+                recordUpperNavigationDragSummary(
+                    targetFrame: targetFrame(at: location),
+                    location: location,
+                    phase: "cancelled"
+                )
                 isAwaitingAxisArbitration = false
                 arbitrationStartPoint = nil
                 onScrubSelectionChanged(false)
@@ -2612,6 +2662,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
                 scrubOriginFrame = nil
+                dragStartPoint = nil
+                dragSampleCount = 0
             case .multitouchClaimed:
                 guard hasActiveTouch else { return }
                 PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
@@ -2630,6 +2682,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 longPressOrigin = nil
                 fixedCenterScrubAnchor = nil
                 self.scrubOriginFrame = nil
+                dragStartPoint = nil
+                dragSampleCount = 0
             }
         }
 
@@ -2675,11 +2729,14 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onScrubFrame?(targetFrame, false)
         }
 
-        private func fixedCenterScrubAnchorIfNeeded(startLocation: CGPoint) -> (frame: Int, x: CGFloat)? {
-            guard FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
-            ) else {
+        private func scrubAnchorIfNeeded(
+            startLocation: CGPoint
+        ) -> (frame: Int, x: CGFloat)? {
+            guard scrubSurface == .waveformDrag
+                    || FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth
+                    ) else {
                 return nil
             }
             return (
@@ -2691,13 +2748,22 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private func targetFrame(at location: CGPoint) -> Int {
             if let fixedCenterScrubAnchor {
                 let translationX = location.x - fixedCenterScrubAnchor.x
-                let frameDelta = scrubSurface == .waveformDrag
-                    ? NLEDragSkimmingPolicy.waveformFrameDelta(
-                        fingerTranslationX: translationX,
-                        contentWidth: layout.contentWidth,
-                        totalFrames: totalFrames
+                if scrubSurface == .waveformDrag {
+                    return NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+                        anchorFrame: fixedCenterScrubAnchor.frame,
+                        touchTranslationX: translationX,
+                        touchSurfaceWidth: layout.viewportWidth,
+                        layout: layout,
+                        totalFrames: totalFrames,
+                        zoomScale: navigationZoomScale,
+                        isFitToView: navigationIsFitToView,
+                        horizontalSensitivityMultiplier:
+                            navigationHorizontalSensitivityMultiplier,
+                        isInverted: navigationIsInverted,
+                        surface: .waveformDrag
                     )
-                    : FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+                }
+                let frameDelta = FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
                         dragPointsX: translationX,
                         contentWidth: layout.contentWidth,
                         totalFrames: totalFrames
@@ -2712,6 +2778,36 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 layout: layout,
                 totalFrames: totalFrames,
                 surface: scrubSurface
+            )
+        }
+
+        private func recordUpperNavigationDragSummary(
+            targetFrame: Int,
+            location: CGPoint,
+            phase: String
+        ) {
+            guard scrubSurface == .waveformDrag,
+                  let startPoint = dragStartPoint,
+                  let anchorFrame = fixedCenterScrubAnchor?.frame else {
+                return
+            }
+            AutomationLogger.shared.log(
+                "timeline_upper_navigation_drag_summary",
+                fields: [
+                    "surface_role": .string(diagnosticSurfaceRole),
+                    "recognizer_phase": .string(phase),
+                    "recognizer_samples": .int(dragSampleCount),
+                    "point_delta_x": .double(Double(location.x - startPoint.x)),
+                    "point_delta_y": .double(Double(location.y - startPoint.y)),
+                    "anchor_frame": .int(anchorFrame),
+                    "target_frame": .int(targetFrame),
+                    "target_frame_delta": .int(targetFrame - anchorFrame),
+                    "callback_source": .string(
+                        "scrubTrackpadPlayheadTimelineNavigation"
+                    ),
+                    "input_source": .string("waveform_panel"),
+                    "uses_overview_seek_throttle": .bool(false)
+                ]
             )
         }
 

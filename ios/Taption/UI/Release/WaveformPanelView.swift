@@ -1486,6 +1486,7 @@ struct WaveformPanelView: View {
             materializedBlocks = visibleRange.map { blocks[$0] }
         }
         let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let trimHitWidth = SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         // The scrub gesture is `.highPriority`, i.e. a blocking TouchView overlay
         // over the whole lane; only touches inside these rects fall through to
         // clip gestures. Match subtitle-segment direct manipulation: the complete
@@ -1601,32 +1602,20 @@ struct WaveformPanelView: View {
             let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
                 edge: .leading,
                 boundaryX: geometry.startX + layout.contentOffsetX,
-                touchesProjectBoundary:
-                    NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
-                        edge: .leading,
-                        timelineStartFrame: clip.timelineStartFrame,
-                        timelineEndFrame: clip.timelineEndFrame,
-                        totalFrames: resolvedTotalFrames
-                    ),
-                touchTargetSize: hitSize,
+                touchTargetSize: trimHitWidth,
                 arrowVisibleWidth:
                     BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                visualWidth: geometry.visualWidth,
                 protectsSharedTransitionBoundary:
                     protectsLeadingSharedTransitionBoundary
             )
             let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
                 edge: .trailing,
                 boundaryX: geometry.endX + layout.contentOffsetX,
-                touchesProjectBoundary:
-                    NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
-                        edge: .trailing,
-                        timelineStartFrame: clip.timelineStartFrame,
-                        timelineEndFrame: clip.timelineEndFrame,
-                        totalFrames: resolvedTotalFrames
-                    ),
-                touchTargetSize: hitSize,
+                touchTargetSize: trimHitWidth,
                 arrowVisibleWidth:
                     BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                visualWidth: geometry.visualWidth,
                 protectsSharedTransitionBoundary:
                     protectsTrailingSharedTransitionBoundary
             )
@@ -1636,7 +1625,7 @@ struct WaveformPanelView: View {
         rects.append(contentsOf: edgeCenterXs.compactMap { centerX in
             let rect = NLEClipTrimScrubExclusionPolicy.edgeColumn(
                 centerX: centerX,
-                touchTargetWidth: hitSize,
+                touchTargetWidth: trimHitWidth,
                 canvasSize: canvasSize
             )
             guard rect.maxX >= 0,

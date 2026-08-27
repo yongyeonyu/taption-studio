@@ -472,6 +472,7 @@ struct PhoneMoreMenuPopupView: View {
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
     let onSave: () -> Void
+    let onSubtitleStyleExport: () -> Void
     let onOpenVideo: () -> Void
     let onPresentProjectExport: () -> Void
     let onImportProjectFile: () -> Void
@@ -581,6 +582,13 @@ struct PhoneMoreMenuPopupView: View {
                 title: AppUIStrings.saveMenuTitle,
                 systemImage: "square.and.arrow.down.on.square",
                 action: onSave
+            )
+        case .subtitleExport:
+            commandRow(
+                actionID,
+                title: AppUIStrings.subtitleStyleFooterExportAccessibilityTitle,
+                systemImage: "square.and.arrow.up",
+                action: onSubtitleStyleExport
             )
         case .openVideo:
             commandRow(

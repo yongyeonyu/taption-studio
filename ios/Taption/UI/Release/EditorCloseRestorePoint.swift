@@ -65,6 +65,7 @@ struct EditorCloseRestorePoint {
         /// Non-nil when this snapshot owns the subtitle-file lease.
         var retainedSecurityScopedSubtitleURL: URL?
         var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
+        var subtitleTranslationState: SubtitleTranslationProjectState
         var loadedAISSProjectURL: URL?
         var projectEditableFinalTrackURL: URL?
         var sourceSubtitleDomains: [String: NLESourceSubtitleDomain]
@@ -77,6 +78,7 @@ struct EditorCloseRestorePoint {
         var subtitleEditHistory: SubtitleEditHistory
         var savedSubtitleBaseline: SubtitleSavedChangeBaseline
         var savedSubtitleStyleBaseline: SubtitleStyleSettings
+        var savedSubtitleTranslationState: SubtitleTranslationProjectState
         var savedNLETimelineClips: [AISSProjectMappedClip]
         var savedNLEClipTransitions: [NLEClipTransition]
         var savedSelectedNLEClipID: String?
@@ -108,6 +110,7 @@ struct EditorCloseRestorePoint {
         if let subtitle {
             counts["subtitles"] = subtitle.subtitles.count
             counts["reference_tracks"] = subtitle.projectReferenceTracks.count
+            counts["translation_tracks"] = subtitle.subtitleTranslationState.tracks.count
             counts["source_subtitle_domains"] = subtitle.sourceSubtitleDomains.count
             counts["source_subtitle_overlays"] = subtitle.sourceSubtitleOverlays.count
             counts["undo_entries"] = subtitle.subtitleEditHistory.undoCount

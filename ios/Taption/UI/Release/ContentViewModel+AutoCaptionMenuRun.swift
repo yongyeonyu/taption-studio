@@ -6,13 +6,18 @@ nonisolated enum AutoCaptionMenuRunStage: String, CaseIterable, Codable, Hashabl
     case autoCaption = "auto_caption"
     case cutAnalysis = "cut_analysis"
     case speakerRecognition = "speaker_recognition"
+    case translation
 
-    static func plan(for settings: EditorInterfaceSettings) -> [Self] {
+    static func plan(
+        for settings: EditorInterfaceSettings,
+        translationEnabled: Bool = false
+    ) -> [Self] {
         var stages: [Self] = []
         if settings.waveformVADEnabled { stages.append(.vad) }
         if settings.autoCaptionEnabled { stages.append(.autoCaption) }
         if settings.clipAnalysisEnabled { stages.append(.cutAnalysis) }
         if settings.speakerRecognitionEnabled { stages.append(.speakerRecognition) }
+        if translationEnabled { stages.append(.translation) }
         return stages
     }
 }
@@ -35,11 +40,281 @@ nonisolated struct AutoCaptionMenuRunCanonicalTerminal: Equatable, Sendable {
     let uptime: TimeInterval
 }
 
+nonisolated struct AutoCaptionMenuRunStageTiming: Equatable, Sendable {
+    let stage: AutoCaptionMenuRunStage
+    let startedAt: TimeInterval
+    var terminalAt: TimeInterval?
+}
+
+nonisolated struct AutoCaptionMenuRunProgressTimingSample: Equatable, Sendable {
+    let stage: AutoCaptionMenuRunStage
+    let uptime: TimeInterval
+    let progress: Double
+}
+
+nonisolated struct AutoCaptionMenuRunTimingState: Equatable, Sendable {
+    var generationID: UUID?
+    var plannedStages: [AutoCaptionMenuRunStage]
+    var runStartedAt: TimeInterval?
+    var runTerminalAt: TimeInterval?
+    var activeStage: AutoCaptionMenuRunStage?
+    var stageTimings: [AutoCaptionMenuRunStageTiming]
+    var progressSamples: [AutoCaptionMenuRunProgressTimingSample]
+    var estimatedRemainingSeconds: TimeInterval?
+    var estimateUpdatedAt: TimeInterval?
+
+    static let idle = AutoCaptionMenuRunTimingState(
+        generationID: nil,
+        plannedStages: [],
+        runStartedAt: nil,
+        runTerminalAt: nil,
+        activeStage: nil,
+        stageTimings: [],
+        progressSamples: [],
+        estimatedRemainingSeconds: nil,
+        estimateUpdatedAt: nil
+    )
+
+    static func started(
+        generationID: UUID,
+        plannedStages: [AutoCaptionMenuRunStage],
+        uptime: TimeInterval
+    ) -> Self {
+        AutoCaptionMenuRunTimingState(
+            generationID: generationID,
+            plannedStages: plannedStages,
+            runStartedAt: uptime,
+            runTerminalAt: nil,
+            activeStage: nil,
+            stageTimings: [],
+            progressSamples: [],
+            estimatedRemainingSeconds: nil,
+            estimateUpdatedAt: nil
+        )
+    }
+
+    func elapsedSeconds(at uptime: TimeInterval) -> TimeInterval? {
+        guard let runStartedAt,
+              runStartedAt.isFinite,
+              uptime.isFinite else { return nil }
+        let effectiveUptime = runTerminalAt.map { min(uptime, $0) } ?? uptime
+        return max(0, effectiveUptime - runStartedAt)
+    }
+
+    func projectedRemainingSeconds(at uptime: TimeInterval) -> TimeInterval? {
+        guard let estimatedRemainingSeconds,
+              let estimateUpdatedAt,
+              estimatedRemainingSeconds.isFinite,
+              estimateUpdatedAt.isFinite,
+              uptime.isFinite else { return nil }
+        return max(0, estimatedRemainingSeconds - max(0, uptime - estimateUpdatedAt))
+    }
+}
+
+nonisolated enum AutoCaptionMenuRunTimingPolicy {
+    static let minimumRateSampleSpan: TimeInterval = 2
+    static let minimumProgressDelta = 0.02
+    static let maximumProgressSamplesPerStage = 12
+    static let estimateSmoothingFactor = 0.35
+
+    static func recordStageStart(
+        in state: inout AutoCaptionMenuRunTimingState,
+        generationID: UUID,
+        stage: AutoCaptionMenuRunStage,
+        uptime: TimeInterval
+    ) {
+        guard state.generationID == generationID,
+              uptime.isFinite else { return }
+        let normalizedUptime = max(
+            max(state.runStartedAt ?? uptime, state.stageTimings.last?.terminalAt ?? uptime),
+            uptime
+        )
+        state.activeStage = stage
+        state.stageTimings.append(
+            AutoCaptionMenuRunStageTiming(
+                stage: stage,
+                startedAt: normalizedUptime,
+                terminalAt: nil
+            )
+        )
+        state.estimatedRemainingSeconds = nil
+        state.estimateUpdatedAt = nil
+    }
+
+    static func recordProgress(
+        in state: inout AutoCaptionMenuRunTimingState,
+        generationID: UUID,
+        stage: AutoCaptionMenuRunStage,
+        progress: Double?,
+        cutAnalysisRemainingUpperSeconds: TimeInterval?,
+        uptime: TimeInterval
+    ) {
+        guard state.generationID == generationID,
+              state.activeStage == stage,
+              uptime.isFinite else { return }
+
+        let normalizedProgress = progress.flatMap { value -> Double? in
+            guard value.isFinite, value >= 0, value < 1 else { return nil }
+            return min(1, max(0, value))
+        }
+        let previousStageSample = state.progressSamples.last { $0.stage == stage }
+        var appendedProgressSample = false
+        if let normalizedProgress,
+           uptime >= (state.stageTimings.last(where: {
+               $0.stage == stage && $0.terminalAt == nil
+           })?.startedAt ?? uptime),
+           previousStageSample == nil
+                || (uptime > (previousStageSample?.uptime ?? uptime)
+                    && normalizedProgress > (previousStageSample?.progress ?? 0) + 0.000_1) {
+            state.progressSamples.append(
+                AutoCaptionMenuRunProgressTimingSample(
+                    stage: stage,
+                    uptime: uptime,
+                    progress: normalizedProgress
+                )
+            )
+            appendedProgressSample = true
+            trimProgressSamples(for: stage, in: &state)
+        }
+
+        let cutRemaining = cutAnalysisRemainingUpperSeconds.flatMap { value -> TimeInterval? in
+            guard stage == .cutAnalysis,
+                  value.isFinite,
+                  value > 0 else { return nil }
+            return value
+        }
+        guard appendedProgressSample || cutRemaining != nil else { return }
+
+        let activeRemaining: TimeInterval
+        if let cutRemaining {
+            activeRemaining = cutRemaining
+        } else {
+            let samples = state.progressSamples.filter { $0.stage == stage }
+            guard let latest = samples.last,
+                  latest.progress > 0,
+                  let baseline = samples.first(where: {
+                      latest.uptime - $0.uptime >= minimumRateSampleSpan
+                          && latest.progress - $0.progress >= minimumProgressDelta
+                  }) else { return }
+            let sampleSpan = latest.uptime - baseline.uptime
+            let progressDelta = latest.progress - baseline.progress
+            let rate = progressDelta / sampleSpan
+            guard rate.isFinite, rate > 0 else { return }
+            activeRemaining = (1 - latest.progress) / rate
+        }
+        guard activeRemaining.isFinite, activeRemaining >= 0,
+              let activeTiming = state.stageTimings.last(where: {
+                  $0.stage == stage && $0.terminalAt == nil
+              }) else { return }
+
+        let activeElapsed = max(0, uptime - activeTiming.startedAt)
+        let completedStageDurations = state.stageTimings.compactMap { timing -> TimeInterval? in
+            guard let terminalAt = timing.terminalAt else { return nil }
+            return max(0, terminalAt - timing.startedAt)
+        }
+        let futureStageCount: Int
+        if let activeIndex = state.plannedStages.firstIndex(of: stage) {
+            futureStageCount = max(0, state.plannedStages.count - activeIndex - 1)
+        } else {
+            futureStageCount = 0
+        }
+        let conservativeFutureStageBudget = max(
+            activeElapsed + activeRemaining,
+            completedStageDurations.max() ?? 0
+        )
+        let rawEstimate = activeRemaining
+            + (conservativeFutureStageBudget * Double(futureStageCount))
+        guard rawEstimate.isFinite, rawEstimate >= 0 else { return }
+
+        let smoothedEstimate: TimeInterval
+        if let projectedPrevious = state.projectedRemainingSeconds(at: uptime) {
+            smoothedEstimate = projectedPrevious * (1 - estimateSmoothingFactor)
+                + rawEstimate * estimateSmoothingFactor
+        } else {
+            smoothedEstimate = rawEstimate
+        }
+        state.estimatedRemainingSeconds = max(0, smoothedEstimate)
+        state.estimateUpdatedAt = uptime
+    }
+
+    static func recordStageTerminal(
+        in state: inout AutoCaptionMenuRunTimingState,
+        generationID: UUID,
+        stage: AutoCaptionMenuRunStage,
+        uptime: TimeInterval
+    ) {
+        guard state.generationID == generationID,
+              uptime.isFinite else { return }
+        if let index = state.stageTimings.lastIndex(where: {
+            $0.stage == stage && $0.terminalAt == nil
+        }) {
+            state.stageTimings[index].terminalAt = max(
+                state.stageTimings[index].startedAt,
+                uptime
+            )
+        }
+        if state.activeStage == stage {
+            state.activeStage = nil
+        }
+    }
+
+    static func recordRunTerminal(
+        in state: inout AutoCaptionMenuRunTimingState,
+        generationID: UUID,
+        uptime: TimeInterval
+    ) {
+        guard state.generationID == generationID,
+              uptime.isFinite else { return }
+        state.activeStage = nil
+        state.runTerminalAt = max(state.runStartedAt ?? uptime, uptime)
+        state.estimatedRemainingSeconds = 0
+        state.estimateUpdatedAt = uptime
+    }
+
+    static func formattedElapsedTime(_ seconds: TimeInterval) -> String {
+        formattedTime(seconds, roundingRule: .down)
+    }
+
+    static func formattedRemainingTime(_ seconds: TimeInterval) -> String {
+        formattedTime(seconds, roundingRule: .up)
+    }
+
+    private static func formattedTime(
+        _ seconds: TimeInterval,
+        roundingRule: FloatingPointRoundingRule
+    ) -> String {
+        let finiteSeconds = seconds.isFinite ? max(0, seconds) : 0
+        let boundedSeconds = min(finiteSeconds, TimeInterval(Int.max / 2))
+        let totalSeconds = Int(boundedSeconds.rounded(roundingRule))
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let remainder = totalSeconds % 60
+        if hours > 0 {
+            return "\(hours):" + String(format: "%02d:%02d", minutes, remainder)
+        }
+        return String(format: "%02d:%02d", minutes, remainder)
+    }
+
+    private static func trimProgressSamples(
+        for stage: AutoCaptionMenuRunStage,
+        in state: inout AutoCaptionMenuRunTimingState
+    ) {
+        while state.progressSamples.lazy.filter({ $0.stage == stage }).count
+            > maximumProgressSamplesPerStage,
+              let firstIndex = state.progressSamples.firstIndex(where: {
+                  $0.stage == stage
+              }) {
+            state.progressSamples.remove(at: firstIndex)
+        }
+    }
+}
+
 nonisolated struct AutoCaptionMenuRunState: Equatable, Sendable {
     var plannedStages: [AutoCaptionMenuRunStage] = []
     var completedStages: [AutoCaptionMenuRunStage] = []
     var failures: [AutoCaptionMenuRunFailure] = []
     var activeStage: AutoCaptionMenuRunStage?
+    var timing: AutoCaptionMenuRunTimingState = .idle
 
     static let idle = AutoCaptionMenuRunState()
 
@@ -90,17 +365,28 @@ extension ContentViewModel {
     /// Runs enabled functions in the owner-defined order. A failed stage is
     /// recorded and the next enabled stage still starts.
     func startCombinedAutoCaptionMenuRun(
-        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil
+        powerAuthorization: AutoCaptionPowerRunAuthorization? = nil,
+        translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)? = nil,
+        translationProgress: (() -> Double?)? = nil,
+        translationCancellation: (() -> Void)? = nil
     ) {
         guard combinedAutoCaptionMenuRunTask == nil,
               !autoCaptionMenuRunState.isRunning else { return }
-        let stages = AutoCaptionMenuRunStage.plan(for: editorInterfaceSettings)
+        let stages = AutoCaptionMenuRunStage.plan(
+            for: editorInterfaceSettings,
+            translationEnabled: subtitleTranslationState.isEnabled
+        )
         guard !stages.isEmpty else {
+            combinedAutoCaptionMenuRunTimingTask?.cancel()
+            combinedAutoCaptionMenuRunTimingTask = nil
             autoCaptionMenuRunState = .idle
             return
         }
         let generationID = UUID()
+        let runStartedAt = ProcessInfo.processInfo.systemUptime
         combinedAutoCaptionMenuRunGenerationID = generationID
+        combinedAutoCaptionTranslationProgressProvider = translationProgress
+        combinedAutoCaptionTranslationCancellationHandler = translationCancellation
         let resolvedPowerAuthorization = stages.contains(.autoCaption)
             || stages.contains(.cutAnalysis)
             ? (powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
@@ -111,8 +397,14 @@ extension ContentViewModel {
 
         autoCaptionMenuRunState = AutoCaptionMenuRunState(
             plannedStages: stages,
-            activeStage: stages.first
+            activeStage: stages.first,
+            timing: .started(
+                generationID: generationID,
+                plannedStages: stages,
+                uptime: runStartedAt
+            )
         )
+        startCombinedAutoCaptionMenuRunTimingUpdates(generationID: generationID)
         logAutomation(
             "auto_caption_menu_combined_run_started",
             fields: [
@@ -139,12 +431,15 @@ extension ContentViewModel {
                 let outcome = await self.runCombinedAutoCaptionMenuStage(
                     stage,
                     powerAuthorization: resolvedPowerAuthorization,
-                    generationID: generationID
+                    generationID: generationID,
+                    translationRunner: translationRunner
                 )
                 guard !Task.isCancelled,
                       self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
+                let stageTerminalUptime: TimeInterval
                 switch outcome {
                 case .completed(let terminal):
+                    stageTerminalUptime = terminal.terminalUptime
                     self.autoCaptionMenuRunState.completedStages.append(stage)
                     self.logAutomation(
                         "auto_caption_menu_stage_completed",
@@ -154,10 +449,15 @@ extension ContentViewModel {
                             "request_id": .string(terminal.requestID.uuidString),
                             "processing_ms": .int(terminal.processingMilliseconds),
                             "coordinator_handoff_ms": .int(terminal.coordinatorHandoffMilliseconds),
+                            "run_elapsed_ms": .int(max(
+                                0,
+                                Int(((stageTerminalUptime - runStartedAt) * 1_000).rounded())
+                            )),
                             "status": .string("ok")
                         ]
                     )
                 case .failed(let reason, let detail):
+                    stageTerminalUptime = ProcessInfo.processInfo.systemUptime
                     self.autoCaptionMenuRunState.failures.append(
                         AutoCaptionMenuRunFailure(
                             stage: stage,
@@ -176,20 +476,40 @@ extension ContentViewModel {
                         ]
                     )
                 }
+                AutoCaptionMenuRunTimingPolicy.recordStageTerminal(
+                    in: &self.autoCaptionMenuRunState.timing,
+                    generationID: generationID,
+                    stage: stage,
+                    uptime: stageTerminalUptime
+                )
             }
             // `stopCombinedAutoCaptionMenuRun` publishes the terminal state
             // synchronously. A cancelled coordinator must not wake later and
             // overwrite a freshly started run or log a false completion.
             guard !Task.isCancelled,
                   self.combinedAutoCaptionMenuRunGenerationID == generationID else { return }
+            let runTerminalUptime = ProcessInfo.processInfo.systemUptime
+            AutoCaptionMenuRunTimingPolicy.recordRunTerminal(
+                in: &self.autoCaptionMenuRunState.timing,
+                generationID: generationID,
+                uptime: runTerminalUptime
+            )
             self.autoCaptionMenuRunState.activeStage = nil
             self.combinedAutoCaptionMenuRunTask = nil
+            self.combinedAutoCaptionMenuRunTimingTask?.cancel()
+            self.combinedAutoCaptionMenuRunTimingTask = nil
             self.combinedAutoCaptionMenuRunGenerationID = nil
+            self.combinedAutoCaptionTranslationProgressProvider = nil
+            self.combinedAutoCaptionTranslationCancellationHandler = nil
             self.logAutomation(
                 "auto_caption_menu_combined_run_completed",
                 fields: [
                     "completed_stage_count": .int(self.autoCaptionMenuRunState.completedStages.count),
                     "failed_stage_count": .int(self.autoCaptionMenuRunState.failures.count),
+                    "run_elapsed_ms": .int(max(
+                        0,
+                        Int(((runTerminalUptime - runStartedAt) * 1_000).rounded())
+                    )),
                     "status": .string(self.autoCaptionMenuRunState.failures.isEmpty ? "ok" : "completed_with_failures")
                 ]
             )
@@ -215,10 +535,14 @@ extension ContentViewModel {
             cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
         case .speakerRecognition:
             cancelSpeakerDiarization(reason: "auto_caption_menu_stop")
+        case .translation:
+            combinedAutoCaptionTranslationCancellationHandler?()
         case nil:
             break
         }
         autoCaptionMenuRunState = .idle
+        combinedAutoCaptionTranslationProgressProvider = nil
+        combinedAutoCaptionTranslationCancellationHandler = nil
         guard hadRun else { return }
         logAutomation(
             "auto_caption_menu_combined_run_stopped",
@@ -248,6 +572,7 @@ extension ContentViewModel {
 
     private struct CombinedStageTerminal {
         let requestID: UUID
+        let terminalUptime: TimeInterval
         let processingMilliseconds: Int
         let coordinatorHandoffMilliseconds: Int
     }
@@ -255,11 +580,32 @@ extension ContentViewModel {
     private func runCombinedAutoCaptionMenuStage(
         _ stage: AutoCaptionMenuRunStage,
         powerAuthorization: AutoCaptionPowerRunAuthorization?,
-        generationID: UUID
+        generationID: UUID,
+        translationRunner: (@MainActor (SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult)?
     ) async -> CombinedStageOutcome {
+        let stageStartedAt = ProcessInfo.processInfo.systemUptime
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &autoCaptionMenuRunState.timing,
+            generationID: generationID,
+            stage: stage,
+            uptime: stageStartedAt
+        )
+        logAutomation(
+            "auto_caption_menu_stage_started",
+            fields: [
+                "stage": .string(stage.rawValue),
+                "run_generation": .string(generationID.uuidString),
+                "run_elapsed_ms": .int(max(
+                    0,
+                    Int((autoCaptionMenuRunState.timing.elapsedSeconds(
+                        at: stageStartedAt
+                    ) ?? 0) * 1_000)
+                )),
+                "status": .string("started")
+            ]
+        )
         switch stage {
         case .vad:
-            let startedAt = ProcessInfo.processInfo.systemUptime
             // A combined run is an explicit recognition preflight. Do not
             // inherit the settings-change debounce; it only adds latency to
             // the first stage and is not needed for this run-scoped request.
@@ -272,7 +618,7 @@ extension ContentViewModel {
                 generationID: generationID,
                 stage: stage,
                 requestID: requestID,
-                startedAt: startedAt
+                startedAt: stageStartedAt
             )
             // The deferred task owns the request handoff when a loader was
             // scheduled. Await it first, then await the loader's terminal
@@ -319,7 +665,6 @@ extension ContentViewModel {
             ) == .startRecognition else {
                 return .failed(.unavailable, whisperRecognitionMenuState.detailText)
             }
-            let startedAt = ProcessInfo.processInfo.systemUptime
             let canonicalTerminalTask = prepareCombinedAutoCaptionMenuCanonicalTerminalWaiter()
             startWhisperRecognition(powerAuthorization: powerAuthorization)
             guard whisperRecognitionMenuState.isRecognitionRunning
@@ -336,7 +681,7 @@ extension ContentViewModel {
                 generationID: generationID,
                 stage: stage,
                 requestID: requestID,
-                startedAt: startedAt
+                startedAt: stageStartedAt
             )
             let canonicalTerminal = await canonicalTerminalTask.value
             guard !Task.isCancelled else {
@@ -362,7 +707,6 @@ extension ContentViewModel {
             )
 
         case .cutAnalysis:
-            let startedAt = ProcessInfo.processInfo.systemUptime
             guard startVideoClipAnalysisDetection(
                 intent: .combinedExplicitStage,
                 restartActiveScan: true,
@@ -391,7 +735,7 @@ extension ContentViewModel {
                 generationID: generationID,
                 stage: stage,
                 requestID: requestID,
-                startedAt: startedAt
+                startedAt: stageStartedAt
             )
             await cutTask.value
             guard !Task.isCancelled else {
@@ -419,7 +763,6 @@ extension ContentViewModel {
             )
 
         case .speakerRecognition:
-            let startedAt = ProcessInfo.processInfo.systemUptime
             speakerDiarizationLastRunSucceeded = nil
             speakerDiarizationLastRunFailureDetail = nil
             guard startSpeakerDiarization() else {
@@ -433,7 +776,7 @@ extension ContentViewModel {
                 generationID: generationID,
                 stage: stage,
                 requestID: requestID,
-                startedAt: startedAt
+                startedAt: stageStartedAt
             )
             await speakerTask.value
             guard !Task.isCancelled else {
@@ -459,6 +802,44 @@ extension ContentViewModel {
                     ? .cancelled
                     : .failed,
                 speakerDiarizationLastRunFailureDetail
+            )
+        case .translation:
+            guard let translationRunner,
+                  let translationRequest = subtitleTranslationRunRequest() else {
+                return .failed(.unavailable, nil)
+            }
+            let request = CombinedStageRequest(
+                generationID: generationID,
+                stage: stage,
+                requestID: UUID(),
+                startedAt: stageStartedAt
+            )
+            let result = await translationRunner(translationRequest)
+            guard !Task.isCancelled,
+                  combinedAutoCaptionMenuRunGenerationID == generationID else {
+                return .failed(.cancelled, nil)
+            }
+            guard result.sourceRevision == subtitleSourceRevision else {
+                return .failed(.failed, nil)
+            }
+            let installed = installSubtitleTranslationRunResult(result)
+            guard installed else {
+                return .failed(
+                    result.failures.values.contains(.cancelled)
+                        ? .cancelled
+                        : .failed,
+                    nil
+                )
+            }
+            guard result.failures.isEmpty else {
+                return .failed(.failed, nil)
+            }
+            return .completed(
+                logCombinedAutoCaptionMenuStageHandoff(
+                    request,
+                    terminalUptime: ProcessInfo.processInfo.systemUptime,
+                    completionSource: "translation_track_publish"
+                )
             )
         }
     }
@@ -492,6 +873,7 @@ extension ContentViewModel {
         )
         return CombinedStageTerminal(
             requestID: request.requestID,
+            terminalUptime: terminalUptime,
             processingMilliseconds: processingMilliseconds,
             coordinatorHandoffMilliseconds: coordinatorHandoffMilliseconds
         )
@@ -531,6 +913,9 @@ extension ContentViewModel {
 
     func invalidateCombinedAutoCaptionMenuRunGeneration() {
         combinedAutoCaptionMenuRunGenerationID = nil
+        combinedAutoCaptionMenuRunTimingTask?.cancel()
+        combinedAutoCaptionMenuRunTimingTask = nil
+        autoCaptionMenuRunState.timing = .idle
         cancelCombinedAutoCaptionMenuCanonicalTerminalWaiter()
     }
 
@@ -540,6 +925,58 @@ extension ContentViewModel {
     func clearCombinedAutoCaptionMenuRunSummary(reason: String = "summary_cleared") {
         stopCombinedAutoCaptionMenuRun(reason: reason)
         autoCaptionMenuRunState = .idle
+    }
+
+    func refreshCombinedAutoCaptionMenuRunTiming(
+        generationID: UUID,
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
+        guard combinedAutoCaptionMenuRunGenerationID == generationID,
+              let activeStage = autoCaptionMenuRunState.activeStage else { return }
+        let progress: Double?
+        switch activeStage {
+        case .vad:
+            if case .loading(_, let value) = waveformSpeechRegionLoadState {
+                progress = value
+            } else {
+                progress = nil
+            }
+        case .autoCaption:
+            progress = whisperRecognitionMenuState.progressFraction
+        case .cutAnalysis:
+            progress = clipAnalysisProgress
+        case .speakerRecognition:
+            progress = speakerDiarizationProgress
+        case .translation:
+            progress = combinedAutoCaptionTranslationProgressProvider?()
+        }
+        AutoCaptionMenuRunTimingPolicy.recordProgress(
+            in: &autoCaptionMenuRunState.timing,
+            generationID: generationID,
+            stage: activeStage,
+            progress: progress,
+            cutAnalysisRemainingUpperSeconds: activeStage == .cutAnalysis
+                ? clipAnalysisProgressDetail?.estimatedRemainingUpperSeconds
+                : nil,
+            uptime: uptime
+        )
+    }
+
+    private func startCombinedAutoCaptionMenuRunTimingUpdates(generationID: UUID) {
+        combinedAutoCaptionMenuRunTimingTask?.cancel()
+        combinedAutoCaptionMenuRunTimingTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled,
+                      let self,
+                      self.combinedAutoCaptionMenuRunGenerationID == generationID else {
+                    return
+                }
+                self.refreshCombinedAutoCaptionMenuRunTiming(
+                    generationID: generationID
+                )
+            }
+        }
     }
 
     @discardableResult

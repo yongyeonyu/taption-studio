@@ -1,0 +1,553 @@
+import SwiftUI
+
+struct SubtitleTranslationTabView: View {
+    let state: SubtitleTranslationProjectState
+    let presentation: AutoCaptionTranslationPresentation
+    let languageCandidates: [SubtitleTranslationLanguageCandidate]
+    let searchText: String
+    let sourceLanguageTag: String
+    let hasSourceSubtitles: Bool
+    let onSetEnabled: (Bool) -> Void
+    let onSetOutputStyle: (SubtitleTranslationOutputStyle) -> Void
+    let onUpdateSearch: (String) -> Void
+    let onRefreshLanguages: () -> Void
+    let onAddTarget: (String) -> Void
+    let onRemoveTarget: (String) -> Void
+    let onSelectTrack: (UUID?) -> Void
+    let onStart: () -> Void
+    let onCancel: () -> Void
+    let onExport: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    private var canStart: Bool {
+        state.isEnabled
+            && hasSourceSubtitles
+            && !state.targetLanguageTags.isEmpty
+            && !presentation.isRunning
+    }
+
+    private var completedCurrentTracks: [SubtitleTranslationTrack] {
+        state.tracks.filter {
+            !$0.isStale
+                && $0.outputStyle == state.outputStyle
+                && $0.providerID == state.providerID
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SettingsPopupCard {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(uiText(AppUIStrings.autoTranslationTitle))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        Text(uiText(AppUIStrings.autoTranslationDetail))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    SettingsPopupToggleControl(
+                        title: uiText(AppUIStrings.autoTranslationTitle),
+                        detail: uiText(AppUIStrings.autoTranslationDetail),
+                        isOn: state.isEnabled,
+                        isEnabled: !presentation.isRunning,
+                        accessibilityID: "toggle.auto_caption_menu.translation",
+                        action: { onSetEnabled(!state.isEnabled) }
+                    )
+                }
+            }
+
+            Group {
+                outputStyleCard
+                providerCard
+                sourceLanguageCard
+                targetLanguagesCard
+                if !completedCurrentTracks.isEmpty {
+                    previewTrackCard
+                }
+                progressCard
+                actionRow
+            }
+            .disabled(!state.isEnabled)
+            .opacity(state.isEnabled ? 1 : 0.42)
+        }
+        .onAppear(perform: onRefreshLanguages)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.auto_caption_menu.translation")
+    }
+
+    private var outputStyleCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsPopupSectionLabel(
+                    title: uiText(AppUIStrings.autoTranslationOutputStyleTitle)
+                )
+                SettingsPopupSegmentedControl(
+                    selection: Binding(
+                        get: { state.outputStyle },
+                        set: onSetOutputStyle
+                    ),
+                    options: [
+                        SettingsSegmentedOption(
+                            value: .translatedOnly,
+                            title: uiText(
+                                AppUIStrings.autoTranslationTranslatedOnlyTitle
+                            ),
+                            id: "translated_only"
+                        ),
+                        SettingsSegmentedOption(
+                            value: .translationAndOriginal,
+                            title: uiText(
+                                AppUIStrings.autoTranslationWithOriginalTitle
+                            ),
+                            id: "translation_and_original"
+                        )
+                    ],
+                    accessibilityID: "segmented.auto_caption_menu.translation.output"
+                )
+                Text(appUILocalization.text(
+                    AppUIStrings.autoTranslationTargetLimitTemplate,
+                    replacements: [
+                        "{value1}": "\(state.outputStyle.maximumTargetCount)"
+                    ]
+                ))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+        }
+    }
+
+    private var providerCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 8) {
+                providerRow(
+                    title: uiText(AppUIStrings.autoTranslationAppleProviderTitle),
+                    detail: uiText(AppUIStrings.autoTranslationAppleProviderDetail),
+                    isSelected: true,
+                    isEnabled: true,
+                    identifier: "button.auto_caption_menu.translation.provider.apple"
+                )
+                Divider().overlay(editorInterfaceSettings.palette.cardBorder)
+                providerRow(
+                    title: uiText(
+                        AppUIStrings.autoTranslationChatGPTUnavailableTitle
+                    ),
+                    detail: uiText(
+                        AppUIStrings.autoTranslationChatGPTUnavailableDetail
+                    ),
+                    isSelected: false,
+                    isEnabled: false,
+                    identifier: "button.auto_caption_menu.translation.provider.openai"
+                )
+            }
+        }
+    }
+
+    private func providerRow(
+        title: String,
+        detail: String,
+        isSelected: Bool,
+        isEnabled: Bool,
+        identifier: String
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(
+                    isSelected
+                        ? editorInterfaceSettings.palette.accentPrimary
+                        : editorInterfaceSettings.palette.mutedText
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                Text(detail)
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var sourceLanguageCard: some View {
+        SettingsPopupCard {
+            HStack(spacing: 8) {
+                SettingsPopupSectionLabel(
+                    title: uiText(AppUIStrings.autoTranslationSourceLanguageTitle)
+                )
+                Spacer(minLength: 8)
+                Text(localizedLanguageName(sourceLanguageTag))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(.horizontal, 8)
+                    .settingsPopupValueChrome()
+                    .accessibilityIdentifier(
+                        "value.auto_caption_menu.translation.source_language"
+                    )
+            }
+        }
+    }
+
+    private var targetLanguagesCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsPopupSectionLabel(
+                    title: uiText(AppUIStrings.autoTranslationTargetLanguagesTitle)
+                )
+                selectedTargetRows
+                TextField(
+                    uiText(AppUIStrings.autoTranslationSearchPlaceholder),
+                    text: Binding(
+                        get: { searchText },
+                        set: onUpdateSearch
+                    )
+                )
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 9)
+                .settingsPopupValueChrome()
+                .accessibilityIdentifier(
+                    "field.auto_caption_menu.translation.language_search"
+                )
+
+                LazyVStack(spacing: 4) {
+                    ForEach(languageCandidates) { candidate in
+                        languageCandidateRow(candidate)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var selectedTargetRows: some View {
+        if state.targetLanguageTags.isEmpty {
+            Text(uiText(AppUIStrings.autoTranslationNoTargetDetail))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+        } else {
+            ForEach(state.targetLanguageTags, id: \.self) { tag in
+                HStack(spacing: 8) {
+                    Text(localizedLanguageName(tag))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                    Spacer(minLength: 8)
+                    Button {
+                        onRemoveTarget(tag)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(
+                                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                                height: TaptionControlMetrics.minimumTouchTargetHeight
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        uiText(AppUIStrings.autoTranslationRemoveLanguageTitle)
+                    )
+                    .accessibilityIdentifier(
+                        "button.auto_caption_menu.translation.remove.\(tag)"
+                    )
+                }
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+        }
+    }
+
+    private func languageCandidateRow(
+        _ candidate: SubtitleTranslationLanguageCandidate
+    ) -> some View {
+        let selected = state.targetLanguageTags.contains {
+            $0.caseInsensitiveCompare(candidate.languageTag) == .orderedSame
+        }
+        let isSupported = candidate.availability != .unsupported
+        let canAdd = selected
+            || state.targetLanguageTags.count < state.outputStyle.maximumTargetCount
+        return Button {
+            guard isSupported, canAdd else { return }
+            if selected {
+                onRemoveTarget(candidate.languageTag)
+            } else {
+                onAddTarget(candidate.languageTag)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                Text(candidate.displayName)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(availabilityTitle(candidate.availability))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isSupported || !canAdd)
+        .opacity(isSupported && canAdd ? 1 : 0.45)
+        .accessibilityIdentifier(
+            "button.auto_caption_menu.translation.language.\(candidate.languageTag)"
+        )
+    }
+
+    private var previewTrackCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsPopupSectionLabel(
+                    title: uiText(AppUIStrings.autoTranslationPreviewTitle)
+                )
+                ForEach(completedCurrentTracks) { track in
+                    Button {
+                        onSelectTrack(track.id)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: state.activeTrackID == track.id
+                                ? "checkmark.circle.fill"
+                                : "circle")
+                            Text(localizedLanguageName(track.targetLanguageTag))
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(
+                        state.activeTrackID == track.id ? .isSelected : []
+                    )
+                    .accessibilityIdentifier(
+                        "button.auto_caption_menu.translation.preview.\(track.targetLanguageTag)"
+                    )
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var progressCard: some View {
+        if presentation.phase != .idle || !presentation.targetProgress.isEmpty {
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let failure = presentation.targetProgress
+                        .compactMap(\.failure).first {
+                        Text(failureTitle(failure))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                            .accessibilityIdentifier(
+                                "status.auto_caption_menu.translation.failure_summary"
+                            )
+                    } else if presentation.phase == .cancelled {
+                        Text(uiText(AppUIStrings.autoCaptionRunCancelledReason))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .accessibilityIdentifier(
+                                "status.auto_caption_menu.translation.cancelled"
+                            )
+                    } else if case .failed(let failure) = presentation.phase {
+                        Text(failureTitle(failure))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                            .accessibilityIdentifier(
+                                "status.auto_caption_menu.translation.failure_summary"
+                            )
+                    }
+                    ForEach(presentation.targetProgress) { progress in
+                        HStack(spacing: 8) {
+                            Text(localizedLanguageName(progress.languageTag))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ProgressView(value: progress.fraction)
+                                .frame(width: 84)
+                            Text(appUILocalization.text(
+                                AppUIStrings.autoTranslationCaptionProgressTemplate,
+                                replacements: [
+                                    "{value1}": "\(progress.completedCaptionCount)",
+                                    "{value2}": "\(progress.totalCaptionCount)"
+                                ]
+                            ))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                design: .monospaced
+                            ))
+                            if let failure = progress.failure {
+                                Text(failureTitle(failure))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(
+                                    failure == .cancelled
+                                        ? editorInterfaceSettings.palette.secondaryText
+                                        : editorInterfaceSettings.palette.accentWarning
+                                )
+                            }
+                        }
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(
+                            "progress.auto_caption_menu.translation.\(progress.languageTag)"
+                        )
+                    }
+                    translationTiming
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var translationTiming: some View {
+        if let startedAt = presentation.startedAt {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let now = presentation.terminalAt
+                    ?? ProcessInfo.processInfo.systemUptime
+                let elapsed = max(0, now - startedAt)
+                let elapsedValue = AutoCaptionMenuRunTimingPolicy
+                    .formattedElapsedTime(elapsed)
+                let remainingValue = translationRemainingValue(elapsed: elapsed)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(appUILocalization.text(
+                        AppUIStrings.autoCaptionElapsedTimeTemplate,
+                        replacements: ["{value1}": elapsedValue]
+                    ))
+                    Text(appUILocalization.text(
+                        AppUIStrings.autoCaptionEstimatedTimeRemainingTemplate,
+                        replacements: ["{value1}": remainingValue]
+                    ))
+                }
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(appUILocalization.text(
+                    AppUIStrings.autoCaptionRunTimingAccessibilityTemplate,
+                    replacements: [
+                        "{value1}": elapsedValue,
+                        "{value2}": remainingValue
+                    ]
+                ))
+                .accessibilityIdentifier(
+                    "status.auto_caption_menu.translation.timing"
+                )
+            }
+        }
+    }
+
+    private func translationRemainingValue(elapsed: TimeInterval) -> String {
+        guard presentation.isRunning else {
+            return AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(0)
+        }
+        guard presentation.overallProgress > 0,
+              presentation.overallProgress < 1 else {
+            return uiText(AppUIStrings.autoCaptionCalculatingEstimatedTimeTitle)
+        }
+        let remaining = elapsed
+            * (1 - presentation.overallProgress)
+            / presentation.overallProgress
+        return AutoCaptionMenuRunTimingPolicy.formattedElapsedTime(remaining)
+    }
+
+    private func failureTitle(_ failure: AutoCaptionTranslationError) -> String {
+        switch failure {
+        case .noSourceSubtitles:
+            uiText(AppUIStrings.autoTranslationNoSourceFailure)
+        case .invalidTargets:
+            uiText(AppUIStrings.autoTranslationInvalidTargetsFailure)
+        case .sourceTargetMatch:
+            uiText(AppUIStrings.autoTranslationSourceTargetMatchFailure)
+        case .providerUnavailable:
+            uiText(AppUIStrings.autoTranslationProviderUnavailableFailure)
+        case .cancelled:
+            uiText(AppUIStrings.autoCaptionRunCancelledReason)
+        case .incompleteResponses:
+            uiText(AppUIStrings.autoTranslationIncompleteResponsesFailure)
+        case .staleSource:
+            uiText(AppUIStrings.autoTranslationStaleSourceFailure)
+        case .providerFailure:
+            uiText(AppUIStrings.autoTranslationProviderFailure)
+        }
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: 8) {
+            if presentation.isRunning {
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.autoTranslationCancelTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.cancel",
+                    isProminent: false,
+                    action: onCancel
+                )
+            } else {
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.autoTranslationStartTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.start",
+                    isProminent: true,
+                    action: { if canStart { onStart() } }
+                )
+                .disabled(!canStart)
+                .opacity(canStart ? 1 : 0.42)
+            }
+            Spacer(minLength: 0)
+            SettingsPopupFooterActionButton(
+                title: uiText(AppUIStrings.autoTranslationExportTitle),
+                accessibilityID: "button.auto_caption_menu.translation.export",
+                isProminent: false,
+                action: onExport
+            )
+            .disabled(completedCurrentTracks.isEmpty || presentation.isRunning)
+            .opacity(completedCurrentTracks.isEmpty || presentation.isRunning ? 0.42 : 1)
+        }
+    }
+
+    private func availabilityTitle(
+        _ availability: SubtitleTranslationLanguageAvailability
+    ) -> String {
+        switch availability {
+        case .installed:
+            uiText(AppUIStrings.autoTranslationInstalledTitle)
+        case .downloadable:
+            uiText(AppUIStrings.autoTranslationDownloadRequiredTitle)
+        case .unsupported:
+            uiText(AppUIStrings.autoTranslationUnsupportedTitle)
+        }
+    }
+
+    private func localizedLanguageName(_ languageTag: String) -> String {
+        languageCandidates.first {
+            $0.languageTag.caseInsensitiveCompare(languageTag) == .orderedSame
+        }?.displayName
+            ?? Locale.current.localizedString(forIdentifier: languageTag)
+            ?? languageTag
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
+}
