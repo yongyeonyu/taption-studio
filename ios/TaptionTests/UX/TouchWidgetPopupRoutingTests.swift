@@ -303,10 +303,11 @@ struct TouchWidgetPopupRoutingTests {
                 "gesture \(gesture) must name its winning route"
             )
         }
-        // Eight gesture call sites plus the one declaration — no gesture may
-        // reach the log by any other path.
+        // The eight gesture entry points plus the two explicit mode-exit
+        // callbacks and the one declaration — no per-sample path may reach
+        // the log.
         #expect(
-            view.components(separatedBy: "logTrackpadGestureRoute(").count - 1 == 9
+            view.components(separatedBy: "logTrackpadGestureRoute(").count - 1 == 11
         )
         #expect(view.contains(#""trackpad_gesture_route_resolved""#))
         #expect(view.contains(#""winning_route": .string(route.rawValue)"#))
