@@ -24,6 +24,41 @@ nonisolated struct BetaDeviceTestEditModeProbeEvidence: Sendable {
 import UIKit
 import Combine
 
+nonisolated enum HomeRecentProjectHighlightReconciliation {
+    static func index(
+        currentIndex: Int,
+        oldEntryIDs: [String],
+        newEntryIDs: [String],
+        visibleEntryLimit: Int = HomeRecentProjectTrackpadRoutingPolicy.visibleEntryLimit
+    ) -> Int {
+        let oldVisibleIDs = Array(oldEntryIDs.prefix(max(0, visibleEntryLimit)))
+        let newVisibleIDs = Array(newEntryIDs.prefix(max(0, visibleEntryLimit)))
+        guard !newVisibleIDs.isEmpty else { return 0 }
+
+        let oldIndex = max(0, min(oldVisibleIDs.count - 1, currentIndex))
+        if oldVisibleIDs.indices.contains(oldIndex),
+           let retainedIndex = newVisibleIDs.firstIndex(of: oldVisibleIDs[oldIndex]) {
+            return retainedIndex
+        }
+        return min(oldIndex, newVisibleIDs.count - 1)
+    }
+}
+
+private struct HomeRecentProjectHighlightReconciliationModifier: ViewModifier {
+    let entryIDs: [String]
+    @Binding var highlightedIndex: Int
+
+    func body(content: Content) -> some View {
+        content.onChange(of: entryIDs) { oldEntryIDs, newEntryIDs in
+            highlightedIndex = HomeRecentProjectHighlightReconciliation.index(
+                currentIndex: highlightedIndex,
+                oldEntryIDs: oldEntryIDs,
+                newEntryIDs: newEntryIDs
+            )
+        }
+    }
+}
+
 extension Notification.Name {
     /// Beta device runner hook: enter the real clip edit target mode (the same
     /// route as a physical clip tap) so device proofs can capture clip-mode-only
@@ -1412,6 +1447,12 @@ struct EditorCanvasView: View {
                 homeRecentHighlightIndex = 0
             }
         }
+        .modifier(
+            HomeRecentProjectHighlightReconciliationModifier(
+                entryIDs: recentProjects.map(\.id),
+                highlightedIndex: $homeRecentHighlightIndex
+            )
+        )
         .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
             if oldValue && !newValue {
                 if preserveKeyboardForLockedEditingIfNeeded() {

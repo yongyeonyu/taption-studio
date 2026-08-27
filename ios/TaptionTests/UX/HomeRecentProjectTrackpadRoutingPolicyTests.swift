@@ -152,6 +152,30 @@ struct HomeRecentProjectTrackpadRoutingPolicyTests {
         #expect(negative.highlightedIndex == 0)
     }
 
+    @Test func recentDeletionKeepsTheSameHighlightedIdentityAndClampsDeletedSelection() {
+        #expect(
+            HomeRecentProjectHighlightReconciliation.index(
+                currentIndex: 3,
+                oldEntryIDs: ["A", "B", "C", "D", "E"],
+                newEntryIDs: ["A", "C", "D", "E"]
+            ) == 2
+        )
+        #expect(
+            HomeRecentProjectHighlightReconciliation.index(
+                currentIndex: 4,
+                oldEntryIDs: ["A", "B", "C", "D", "E"],
+                newEntryIDs: ["A", "B", "C", "D"]
+            ) == 3
+        )
+        #expect(
+            HomeRecentProjectHighlightReconciliation.index(
+                currentIndex: 2,
+                oldEntryIDs: ["A", "B", "C"],
+                newEntryIDs: []
+            ) == 0
+        )
+    }
+
     // MARK: - Step metric
 
     /// Owner (2026-08-05): 홈 터치위젯 상하 탐색 속도 1/2 — a row now costs two

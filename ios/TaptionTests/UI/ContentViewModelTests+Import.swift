@@ -473,6 +473,12 @@ struct ContentViewModelClearCacheTests {
     }
 }
 
+private final class ProjectDeletionFailingFileManager: FileManager, @unchecked Sendable {
+    override func removeItem(at URL: URL) throws {
+        throw CocoaError(.fileWriteNoPermission)
+    }
+}
+
 extension ContentViewModelTests {
     @Test func loadingSRTInvalidatesPriorRecognitionGeneration() async throws {
         let url = FileManager.default.temporaryDirectory
@@ -839,6 +845,204 @@ extension ContentViewModelTests {
         #expect(model.projectBrowserEntries.isEmpty)
         #expect(model.recentProjects.isEmpty)
         #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.fcpxml"))
+    }
+
+    @Test func projectBrowserDeletePurgesCanonicalAliasesAndPersistsAfterReload() throws {
+        let localProject = makeLocalProjectStore()
+        let root = localProject.directory.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let projectFolderURL = localProject.directory
+            .appendingPathComponent("Canonical Project", isDirectory: true)
+        let projectURL = projectFolderURL
+            .appendingPathComponent("Canonical Project.fcpxml")
+        let aliasURL = root.appendingPathComponent("canonical-project-alias.fcpxml")
+        let unrelatedFolderURL = localProject.directory
+            .appendingPathComponent("Unrelated", isDirectory: true)
+        let unrelatedURL = unrelatedFolderURL
+            .appendingPathComponent("Unrelated.fcpxml")
+        try FileManager.default.createDirectory(
+            at: projectFolderURL,
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createDirectory(
+            at: unrelatedFolderURL,
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try "{}".write(to: unrelatedURL, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: aliasURL,
+            withDestinationURL: projectURL
+        )
+
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let canonical = try #require(recentStore.recordProject(url: projectURL).first)
+        let unrelated = try #require(recentStore.recordProject(url: unrelatedURL).first)
+        let aliases = [
+            canonical,
+            RecentProjectEntry(
+                id: "symlink-alias",
+                displayName: canonical.displayName,
+                path: aliasURL.path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 2),
+                sourceKind: .fcpxmlProject
+            ),
+            RecentProjectEntry(
+                id: "bookmark-alias",
+                displayName: "Renamed History",
+                path: root.appendingPathComponent("Old Name.fcpxml").path,
+                bookmarkData: canonical.bookmarkData,
+                lastOpenedAt: Date(timeIntervalSince1970: 3),
+                sourceKind: .fcpxmlProject
+            ),
+            unrelated
+        ]
+        defaults.set(
+            try JSONEncoder().encode(aliases),
+            forKey: RecentProjectStore.defaultStorageKey
+        )
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+        let browserEntry = try #require(
+            model.projectBrowserEntries.first { $0.path == projectURL.path }
+        )
+
+        model.deleteProjectBrowserEntry(browserEntry)
+
+        #expect(model.recentProjects.map(\.id) == [unrelated.id])
+        #expect(recentStore.load().map(\.id) == [unrelated.id])
+        let relaunched = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            localProjectStore: localProject.store
+        )
+        #expect(relaunched.recentProjects.map(\.id) == [unrelated.id])
+        #expect(!FileManager.default.fileExists(atPath: projectFolderURL.path))
+        #expect(FileManager.default.fileExists(atPath: unrelatedURL.path))
+    }
+
+    @Test func projectBrowserDeleteCancelsMatchingPrefetchBeforePurgingHome() throws {
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let projectFolderURL = localProject.directory
+            .appendingPathComponent("Prefetched Project", isDirectory: true)
+        let projectURL = projectFolderURL
+            .appendingPathComponent("Prefetched Project.fcpxml")
+        try FileManager.default.createDirectory(
+            at: projectFolderURL,
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        _ = recentStore.recordProject(url: projectURL)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+        let browserEntry = try #require(model.projectBrowserEntries.first)
+        let prefetchTask = Task<Void, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+        }
+        model.projectBrowserPrefetchTask = prefetchTask
+        model.projectBrowserPrefetchEntryID = browserEntry.id
+        model.projectBrowserPrefetchModifiedAt = browserEntry.lastOpenedAt
+
+        model.deleteProjectBrowserEntry(browserEntry)
+
+        #expect(prefetchTask.isCancelled)
+        #expect(model.projectBrowserPrefetchTask == nil)
+        #expect(model.projectBrowserPrefetchEntryID == nil)
+        #expect(model.projectBrowserPrefetchModifiedAt == nil)
+        #expect(model.projectBrowserPrefetchedResult == nil)
+        #expect(model.recentProjects.isEmpty)
+        #expect(recentStore.load().isEmpty)
+    }
+
+    @Test func projectBrowserDeletePurgesRecentRowWhenManagedProjectIsAlreadyMissing() throws {
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let projectFolderURL = localProject.directory
+            .appendingPathComponent("Already Missing", isDirectory: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Already Missing.fcpxml")
+        try FileManager.default.createDirectory(
+            at: projectFolderURL,
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let entry = try #require(recentStore.recordProject(url: projectURL).first)
+        try FileManager.default.removeItem(at: projectFolderURL)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+
+        model.deleteProjectBrowserEntry(entry)
+
+        #expect(model.recentProjects.isEmpty)
+        #expect(recentStore.load().isEmpty)
+    }
+
+    @Test func projectBrowserDeleteFailureKeepsRecentRowWhileProjectStillExists() throws {
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let projectFolderURL = localProject.directory
+            .appendingPathComponent("Keep On Failure", isDirectory: true)
+        let projectURL = projectFolderURL.appendingPathComponent("Keep On Failure.fcpxml")
+        try FileManager.default.createDirectory(
+            at: projectFolderURL,
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let entry = try #require(recentStore.recordProject(url: projectURL).first)
+        let failingStore = LocalAISSProjectStore(
+            projectDirectoryURL: localProject.directory,
+            fileManager: ProjectDeletionFailingFileManager()
+        )
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: failingStore
+        )
+
+        model.deleteProjectBrowserEntry(entry)
+
+        #expect(FileManager.default.fileExists(atPath: projectURL.path))
+        #expect(model.recentProjects.map(\.id) == [entry.id])
+        #expect(recentStore.load().map(\.id) == [entry.id])
+        #expect(model.statusMessage == AppUIStrings.projectBrowserDeleteFailedMessage)
     }
 
     @Test func importingPlainTextBuildsPacedSubtitleSeedsAndSkipsBlankLines() throws {
