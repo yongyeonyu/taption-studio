@@ -89,6 +89,29 @@ Feature-owned async work must have cancellation, stale-result rejection,
 memory/thermal handling and a single publication owner before it is connected
 to the app model.
 
+## Subtitle proofreading boundary
+
+- `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word
+  range validation and replacement. It never estimates a character from row
+  width, mutates subtitle timing or imports UI frameworks.
+- `Core/Release/Speech/SubtitleProofreadingRuntime.swift` owns immediate local
+  word candidates and the optional on-device Foundation Models sentence
+  request. Unsupported or unavailable Apple Intelligence is an explicit
+  presentation state; there is no network fallback and subtitle text is never
+  logged.
+- `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`
+  owns exactly one transient session: segment ID, source revision/text, UTF-16
+  range, glyph anchor, language, candidates, request generation and task
+  cancellation. Row/source changes discard stale results and nothing is
+  persisted.
+- The subtitle editor maps the actual laid-out glyph hit or native text-view
+  selection into that coordinator. Row/chrome double tap keeps the existing
+  segment-action route; whitespace, punctuation and gap hits are no-ops.
+- Accepting a candidate routes one complete replacement through the existing
+  `updateSubtitleText` bridge, which remains the sole visible document,
+  Undo and save owner. Timing, speaker/avatar metadata and every other row are
+  unchanged.
+
 ## Target app composition
 
 Grow the app through independently testable owners rather than additional
@@ -431,18 +454,32 @@ A net-new feature is not ready to merge until:
   editor through the same global host, primary size and safe-area policy as
   Settings and routes Cancel back to the original snapshot.
 - `ContentViewModel+SubtitleSegmentEdit.swift` owns one frame-native draft
-  calculation. Without Ripple it admits overlap and out-of-video ranges when
-  the cue remains at least one frame, allowing the existing error presentation
-  to describe the invalid state. With Ripple, the last edited start or end edge
-  supplies one delta that moves the selected cue and every following cue while
-  preserving their durations. Apply registers document, Undo and save once;
-  preview never mutates document truth.
+  calculation. A whole-segment move uses one equal signed delta; explicit
+  previous/following choices select which neighboring real cues receive that
+  delta, while a duration-only edit changes the selected cue only. The shipped
+  defaults are previous off and following on. Without either direction selected,
+  overlap and out-of-video ranges remain admissible when the cue is at least one
+  frame. Apply registers document, Undo and save once; preview never mutates
+  document truth.
+- `TaptionTimelineFiller.swift` owns canonical source-less leading and trailing
+  black/silent filler clips, their stable identities, project FPS/canvas size and
+  the pure overflow/translation plan. They are not `AISSProjectMappedClip`
+  source media, have no URL/audio/transition, and are persisted separately in
+  the Taption FCPXML asset state, timeline frame sidecar and autosave snapshot.
+  A leading extension translates every timeline-anchored media clip, subtitle,
+  marker, cut candidate and VAD range exactly once; a trailing extension changes
+  only the canonical tail. `SubtitleEditHistory` restores the aggregate result as
+  one Undo/Redo entry.
+- `NLEMultisourceCompositionBuilder.swift` materializes filler ranges as empty
+  video-composition instructions over the project canvas and empty audio ranges,
+  producing black frames and silence in player and flattened exports. The
+  interoperable FCPXML spine continues to contain source media only; Taption's
+  validated project assets own exact filler restoration on reopen.
 - `AISSProjectTimelineFrameSidecarStore.swift` stores signed subtitle frames in
   backward-compatible schema v2. Schema v1 and missing sidecars retain their
   prior nonnegative decode behavior. Playback, burn-in and external formats
   clip only the portion before frame zero and omit cues ending at or before
-  zero. A final cue beyond media extends shared composition duration with black
-  video and silence; external subtitle timestamps remain valid from zero.
+  zero. External subtitle timestamps remain valid from zero.
 
 ## Video-canvas draft and Undo boundary
 
@@ -518,6 +555,36 @@ A net-new feature is not ready to merge until:
   adaptive mixed-source policy tests, required-hardware failure tests and
   subtitle preview/export parity, followed by physical H.264, HEVC and
   HEVC-with-alpha output evidence.
+
+## Subtitle translation-track ownership
+
+- `Core/Common/SubtitleTranslation/SubtitleTranslationTrack.swift` owns the
+  immutable source-track ID/revision, stable cue IDs, exact source timing and
+  speaker/avatar metadata, translated text, output style, source/target BCP-47
+  tags, provider provenance and stale state. A translated track never rewrites
+  the canonical source subtitle array.
+- `SubtitleTranslationTrackStore.swift` owns the versioned, checksum-validated,
+  atomically published project sidecar. Saving or regenerating one target
+  replaces only that target; reopening restores all completed tracks and the
+  selected preview identity without creating a second cache domain.
+- `Core/Release/Translation/AppleSubtitleTranslationProvider.swift` owns the
+  Apple `LanguageAvailability` and bounded `TranslationSession` batch adapter.
+  `UI/Release/Features/SubtitleTranslation/AutoCaptionTranslationCoordinator.swift`
+  owns generation, target progress, cancellation, partial failure and immutable
+  source-revision validation. The SwiftUI host owns each `TranslationSession`;
+  neither the provider session nor multi-language job state belongs to
+  `ContentViewModel`.
+- `ContentViewModel+SubtitleTranslation.swift` is a bridge only: it snapshots
+  current non-gap subtitles and known language provenance, accepts a fully
+  validated coordinator result, selects an active translated presentation, and
+  forwards project save/open/export to the dedicated owners. Source edits mark
+  prior tracks stale before they can be displayed or exported.
+- `SubtitleTranslationSRTExporter.swift` owns translated-only and
+  translation-first/original-in-parentheses rendering, exact source cue order
+  and timecodes, localized filename suffixes, UTF-8 validation, collision
+  rejection and atomic multi-document planning. The OpenAI provider remains an
+  inactive seam; no remote fallback, credential or subtitle upload is allowed
+  without a separately approved feature boundary.
 
 ## Auto Caption start-power boundary
 
