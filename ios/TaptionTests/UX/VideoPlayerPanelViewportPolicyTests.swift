@@ -641,7 +641,7 @@ struct VideoPlayerPanelViewportPolicyTests {
 
     @Test func projectOpenDoesNotMountSubtitleOverlayBeforePlayerExists() throws {
         let panel = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
-        let start = try #require(panel.range(of: "if player != nil {")?.lowerBound)
+        let start = try #require(panel.range(of: "if let player {")?.lowerBound)
         let overlay = try #require(
             panel[start...].range(of: "VideoPlayerLocalizedSubtitleOverlay(")?.lowerBound
         )
