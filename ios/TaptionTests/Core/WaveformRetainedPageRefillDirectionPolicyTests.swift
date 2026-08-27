@@ -642,15 +642,11 @@ struct WaveformRetainedPageRefillDirectionPolicyTests {
                 "_ = retainedPageRefillDirectionTracker.direction("
             )
         )
-        #expect(
-            canvas.contains(
-                "let retainedPageDirection:\n"
-                    + "                SubtitleSegmentMaterializationDirection = {"
-            )
-        )
+        #expect(canvas.contains("let retainedPageDirection:"))
+        #expect(canvas.contains("SubtitleSegmentMaterializationDirection = {"))
         #expect(canvas.contains("return .stationary"))
-        #expect(canvas.contains("direction: retainedPageDirection"))
         #expect(canvas.contains("refillDirection: retainedPageDirection"))
+        #expect(!canvas.contains("direction: retainedPageDirection"))
         #expect(!canvas.contains("direction: refillDirection"))
         #expect(
             canvas.contains(
