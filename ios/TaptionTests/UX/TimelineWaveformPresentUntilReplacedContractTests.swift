@@ -28,8 +28,15 @@ final class TimelineWaveformPresentUntilReplacedContractTests: XCTestCase {
         value.windowWidth = windowWidth
         value.windowOriginX = 10_052
         value.viewportWidth = 1_366
+        value.retainedPageGeneration = rasterGeneration
+        value.retainedFrameLower = 0
+        value.retainedFrameUpper = 1_000
         value.rasterGeneration = rasterGeneration
         value.placedGeneration = placedGeneration
+        value.hasInstalledRetainedPage = true
+        value.installedRetainedPageGeneration = rasterGeneration
+        value.installedRetainedFrameLower = 0
+        value.installedRetainedFrameUpper = 1_000
         value.uncoveredViewportRatio = uncoveredViewportRatio
         return value
     }
