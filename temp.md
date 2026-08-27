@@ -1,3 +1,377 @@
+# Mark suspicious generated subtitle words with tappable red proofreading waves
+
+- [ ] `PW8R4M2Q7V` After subtitle generation, inspect finalized subtitle text
+  with Apple on-device AI or an approved local LLM, draw a red wavy underline
+  under each suspicious word, and open replacement suggestions when the user
+  taps that marked word. This is an advisory proofreading surface: it must not
+  change subtitle text, timing or project data until the user selects a
+  replacement.
+
+  **Current-state cause analysis.** Taption already has one shared proofreading
+  path from normal and active subtitle-editor rows. A double-tap resolves the
+  exact rendered glyph to a UTF-16 word range, the runtime combines deterministic
+  Korean corrections with `UITextChecker`, Apple Foundation Models may propose
+  a sentence rewrite, and the existing popup applies one reviewed replacement
+  through the canonical text/Undo/save bridge. That path starts only from a
+  deliberate double-tap. It does not scan newly generated cues, retain
+  revision-bound suspicious-word ranges or render an app-owned wavy range.
+  The current row-level dotted underline represents recognition confidence over
+  the displayed line, so it cannot be reused as a spelling/word warning without
+  conflating two different meanings.
+
+  **Proposed scan contract.** Extend the existing Subtitle Proofreading owner
+  instead of creating another correction system. A dedicated scan coordinator
+  receives one immutable snapshot of finalized, non-gap subtitle cues after the
+  selected trigger. It batches stable cue IDs and text through a provider-neutral
+  runtime, then accepts only findings whose cue ID, source revision, UTF-16 range
+  and original substring still match. Every finding contains its source,
+  language, exact word range and one or more nonempty replacement candidates.
+  An uncertain result or a result without an actionable candidate draws nothing.
+  New generation, text edits, project replacement, cancellation, memory pressure
+  or a newer subtitle revision invalidates stale findings with zero document
+  mutation. Never invoke a model from row rendering or scrolling.
+
+  Keep deterministic rules and `UITextChecker` as the bounded offline baseline.
+  Reuse the existing capability-gated Apple Foundation Models runtime rather
+  than creating another Apple session owner. A downloaded local LLM may be a
+  separately selected provider only after its exact code, weights, quantization,
+  license, checksum, storage, deletion, peak-memory and thermal contract are
+  approved; reuse any admitted on-device model runtime from `AI8R4M2Q7V` rather
+  than bundling a second copy. No subtitle, audio, video or project data leaves
+  the device.
+
+  **Presentation and input contract.** Render one theme-resolved destructive-red
+  wavy underline under only the exact suspicious glyph range in both the normal
+  display row and the active UIKit text editor. It is editor chrome only: player,
+  Clip Edit, SRT, subtitle video and ordinary video output remain pixel/data
+  unchanged. A tap whose glyph resolves inside a current marked range opens the
+  existing word-suggestion popup anchored to that word; a tap outside all marked
+  ranges preserves the current single-tap selection behavior. Keep the existing
+  double-tap proofreading route for unmarked words. Candidate selection replaces
+  only the validated word range and creates exactly one text mutation, one Undo
+  entry and the existing durability transaction; outside dismissal and Cancel
+  mutate nothing. VoiceOver exposes the suspicious word and a localized
+  “show suggestions” action without reading raw model confidence.
+
+  **State and owner boundary.** Before source work, extend the Subtitle
+  Proofreading row in `FEATURE_BOUNDARIES.md` and `CODEMAP.md` with a bounded,
+  revision-keyed scan snapshot, coordinator/job lifecycle and transient cache.
+  Findings are derived UI state rather than project truth and are recomputed
+  unless the owner chooses persistence in the interview. Likely source owners
+  are `SubtitleProofreadingPolicy.swift`,
+  `SubtitleProofreadingRuntime.swift`, the existing
+  `Features/SubtitleProofreading/` coordinator/popup plus one narrow scan owner,
+  `SubtitleEditorRowComponents.swift`, `SubtitleMultilineTextInputView.swift`
+  and `SubtitleEditorPanelView.swift`. The Auto Caption final-publication owner
+  may emit only the immutable scan trigger; `ContentViewModel` must not own the
+  model session, finding cache or job lifecycle. New visible and accessibility
+  copy follows the subtitles localization catalog.
+
+  **Focused tests and evidence.** Pin exact ranges and independent findings for
+  Korean, English, mixed-language, emoji, combining marks, punctuation,
+  multiline text and RTL; duplicate words in one cue; no-candidate and
+  unsupported-language results; stale revisions, edits during inference,
+  cancellation and provider unavailability. Prove normal/active row range and
+  tap parity, marked-word precedence over row selection, unmarked single-tap and
+  double-tap regression, popup anchoring, exact replacement, one Undo/save,
+  save/reopen text truth and zero underline in player/Clip Edit/exports. Measure
+  bounded batch latency, peak RSS and thermal/cancellation behavior separately
+  for Apple and the approved local model. Simulator can prove layout and
+  accessibility; actual Apple/local-model execution and rendered touch remain
+  separate physical-device gates with no XCUITest inference claim.
+
+  **Owner interview required before implementation.** Confirm scan scope,
+  provider priority, marked-word tap arbitration and finding persistence. Do not
+  edit source, add a model/package, build or perform Git operations until those
+  answers and a later explicit batch approval exist.
+
+# Complete AV1 ingest, editing, preview and export with a permissive codec stack
+
+- [ ] `AV1R4M2Q7V` Make AV1 video a complete, frame-exact Taption workflow:
+  import supported AV1 containers, preview and edit the project, then encode a
+  final AV1 file without private Apple APIs or a copyleft codec dependency.
+  Preserve the original media and every existing H.264/HEVC route. This queue
+  item records the investigation and owner decisions only; it does not yet
+  authorize a dependency, package, source, UI, build or Git change.
+
+  **Current-state cause analysis.** Taption already recognizes AV1 in
+  AVFoundation-demuxable MP4/MOV assets. A playable asset on hardware reporting
+  native AV1 decode opens directly; otherwise the pinned `dav1d 1.5.2` decoder
+  creates an H.265 compatibility asset for native AVPlayer editing. The original
+  remains the source of truth, and the current route has cache, cancellation,
+  frame-contract and release-notice owners. WebM/Matroska AV1 is still rejected:
+  the bundled libwebm bridge and Opus path exist, but its shipping video decode
+  contract is VP8/VP9-only and does not pass `V_AV1` packets to dav1d. Final
+  output is also H.265-only because `CodecRoutePlanner.firstReleaseOutputCodec`
+  is `.hevc`; there is no AV1 encoder, AV1 mux owner or AV1 export choice.
+
+  Apple publishes `kCMVideoCodecType_AV1` and generic VideoToolbox encoder
+  discovery/session APIs, but the current public `AVVideoCodecType` catalog does
+  not name AV1. Treat a codec constant as neither an encoder guarantee nor an
+  AVAssetWriter mux guarantee: enumerate public encoders and create a public
+  session at runtime, then fail closed when the exact device/OS does not expose
+  a usable AV1 encoder. Never call the private Apple-only AV1 symbols visible in
+  framework binaries. A software encoder is therefore required if AV1 export
+  must work independently of an Apple-provided encoder.
+
+  **License and dependency firewall.** Retain the current narrow, pinned
+  `dav1d` BSD-2-Clause decoder and its bundled AOM Patent License 1.0 notice.
+  Retain the pinned BSD/WebM-patent libwebm and Opus stack. If approved,
+  evaluate the official `libaom` reference encoder first: its source is
+  permissively licensed and also carries the AOM Patent License 1.0, whose
+  notice/reciprocity/defensive-termination conditions must be shipped and
+  reviewed. Pin an exact upstream release/archive SHA, audit every compiled
+  transitive source, rebuild reproducibly for arm64 device and Simulator, record
+  Mach-O and source hashes, and expose the full copyright and patent texts in
+  Help and release evidence. “Royalty-free” is not a legal guarantee; final paid
+  release remains blocked on owner/legal acceptance of the exact artifact and
+  patent terms. Do not add FFmpeg, VLC/libVLC, GPL, AGPL, an unapproved LGPL
+  build, a remote codec service or a private Apple symbol.
+
+  Primary references for the later dependency review are Apple's public
+  [`kCMVideoCodecType_AV1`](https://developer.apple.com/documentation/coremedia/kcmvideocodectype_av1),
+  [`VTCompressionSessionCreate`](https://developer.apple.com/documentation/videotoolbox/vtcompressionsessioncreate%28allocator%3Awidth%3Aheight%3Acodectype%3Aencoderspecification%3Aimagebufferattributes%3Acompresseddataallocator%3Aoutputcallback%3Arefcon%3Acompressionsessionout%3A%29),
+  and [`AVVideoCodecType`](https://developer.apple.com/documentation/avfoundation/avvideocodectype);
+  AOMedia's [software and patent-license statement](https://aomedia.org/about/legal/),
+  official libaom [LICENSE](https://aomedia.googlesource.com/aom/+/refs/heads/main/LICENSE)
+  and [PATENTS](https://aomedia.googlesource.com/aom/+/refs/heads/main/PATENTS),
+  the [AV1 ISOBMFF binding](https://aomedia.org/specifications/av1/), the AV1
+  bitstream specification's
+  [profile definitions](https://aomediacodec.github.io/av1-spec/av1-spec.pdf),
+  the Matroska
+  [AV1 codec mapping](https://datatracker.ietf.org/doc/draft-ietf-cellar-codec/15/),
+  and the container-level
+  [Matroska alpha contract](https://datatracker.ietf.org/doc/html/rfc9559#section-5.1.4.1.28.4).
+
+  **Confirmed owner choices.** Accept AV1 from MP4, MOV, WebM and
+  MKV; make WebM with AV1 video and Opus audio the first output container; use
+  the public Apple encoder first when it is genuinely available and otherwise
+  use the approved, pinned libaom fallback; use direct `dav1d` decoding when
+  native playback is unavailable; and, only when that route misses the admitted
+  playback, memory or thermal budget, explain the measured reason and offer an
+  HEVC edit proxy through a separate user-approved action. Target every
+  currently supported iPad and iPhone. Expose Fast, Balanced and High Quality
+  presets plus advanced bitrate/CRF controls. After an AV1 output failure, show
+  the exact reason and offer HEVC output only through another explicit approval.
+  Support AV1 Main 8/10-bit 4:2:0 SDR, HLG and PQ HDR, with Professional 12-bit
+  as a separately labelled advanced profile. AV1 output is opaque only; any
+  alpha request stays on the existing HEVC-with-alpha route and must not be
+  represented as AV1 alpha.
+
+  **Proposed import, preview and edit architecture.** Keep one capability-first
+  route owner. Accept MP4, MOV, WebM and MKV, but determine the container and
+  codec from parsed content rather than a filename extension. Native-playable
+  AV1 may keep the current AVFoundation/VideoToolbox route. Otherwise libwebm
+  demuxes bounded WebM/MKV packets and `dav1d` supplies frames directly to one
+  project-owned playback/edit surface; MP4/MOV requires an equally bounded
+  existing-or-new demux adapter approved under the container owner. Extend the
+  current WebM bridge narrowly for `V_AV1`; do not add a second Matroska parser.
+  Retain the existing H.265 compatibility-asset path only as the explicit,
+  user-approved fallback when physical measurement proves direct `dav1d` misses
+  the admitted resolution/profile/level, frame-time, memory or thermal budget.
+  Never create that proxy silently. Preserve original file identity, rational source FPS,
+  PTS/duration, frame count, clean aperture, rotation, pixel aspect, color
+  primaries/transfer/matrix/range, HDR/static metadata and audio timing. The
+  derivative identity must include source content hash, codec/container and
+  conversion policy; save/reopen must reuse only an exact valid derivative and
+  must never silently replace or mutate the original. Thumbnails, player,
+  scrubbing, waveform, VAD, Cut Analysis, subtitle timing, transitions and
+  export all consume the same canonical frame truth. Cancellation, stale source,
+  background expiration, low storage, memory pressure and thermal limits leave
+  no published partial asset.
+
+  **Proposed AV1 export architecture.** Render once from the existing immutable
+  export snapshot, then feed ordered pixel buffers to exactly one selected AV1
+  backend. The first container is WebM with AV1 video and Opus audio. Prefer a
+  public Apple encoder only when encoder enumeration,
+  supported-property inspection, compression-session creation and a short
+  readback probe all succeed for the requested profile. Otherwise use the
+  approved, narrowly wrapped and reproducibly pinned libaom fallback after the
+  exact artifact, compiled sources, notices and patent terms pass the dependency
+  review. Neither route may become a generic codec framework or run unbounded
+  parallel frame jobs.
+  Container muxing is a separate explicit owner: extend the existing libwebm
+  writer narrowly for AV1 plus Opus, while MP4/MOV AV1 remains a later reviewed
+  permissive ISO-BMFF mux task because a raw AV1 elementary stream is not a user
+  video and AVAssetWriter support must not be assumed. An unavailable backend,
+  unsupported profile or failed readback is a typed AV1 failure; any H.265
+  alternative is an explicit user choice, never a silent codec substitution.
+
+  **Feature boundary and expected allowlist.** Before source work, register the
+  AV1 import/proxy/export state, coordinator, runtime, cache and persistence
+  owners in `docs/project_reference/FEATURE_BOUNDARIES.md` and update the codec
+  row in `docs/project_reference/CODEMAP.md`. The likely source owners are
+  `Core/Codecs/MediaIngestCodecPolicy.swift`,
+  `MediaCodecCapabilityProbe.swift`, `CodecRoutePlanner.swift` and codec models;
+  the existing `Core/Release/Media/AV1*` transcode/cache owners; the narrow
+  `Packages/TaptionDav1d/` and `Packages/TaptionWebMCodecs/` bridges; and, only
+  after approval, a separately pinned AV1 encoder package/source owner. Import
+  prompt and Video Output menu wiring stays in their current UI owners. Every
+  new visible label/error/accessibility string goes through
+  `AppUIStrings.swift`, `Language/screens/` and generated catalogs. Dependency
+  identity, Help notice catalog, bundled notices, release audit scripts and
+  focused codec/import/export tests change only for the finally selected stack.
+  `ContentViewModel` may connect these owners but must not own encoder state,
+  packet queues, cache lifecycle or persistence.
+
+  **Focused tests and evidence gates.** Add pure route tests for native direct,
+  dav1d proxy, WebM AV1, missing backend and every explicit fallback. Use
+  licensed/generated fixtures covering MP4/MOV/WebM/MKV; AV1 Main 8/10-bit
+  4:2:0 SDR, HLG and PQ; Professional 12-bit as a separately identified advanced
+  profile; opaque AV1 output; and alpha requests routed only to the existing
+  HEVC-with-alpha path; portrait/landscape and mirrored transforms; CFR/VFR,
+  non-zero and reordered PTS; mono/stereo/multichannel audio; silent video;
+  keyframe seeking; long GOP; film grain; short/empty/corrupt/truncated files.
+  Prove exact source FPS, frame count/boundaries, duration, audio sync, color
+  metadata, thumbnail/scrub/playback, edits, Cut Analysis, subtitles,
+  save/reopen and preview/export parity. Read every encoded result back with an
+  independent parser/decoder and compare the requested codec, container,
+  profile, bit depth, dimensions, frame timestamps, audio and terminal frame.
+  Exercise cancellation at each stage, low storage, background expiration,
+  memory pressure and thermal escalation with atomic cleanup. Audit the app and
+  binaries for the exact pinned hashes/notices, zero forbidden dependencies and
+  zero private symbols. Finally benchmark import, seek, playback and export on
+  connected representative iPad hardware and run compact-iPhone compatibility;
+  a source test, Simulator encode or successful file write is not physical
+  playback/edit/export proof.
+
+  **Explicit exclusions.** Do not replace existing H.264/HEVC export, rewrite
+  the canonical timeline, duplicate the renderer, transcode originals in place,
+  label Professional 12-bit as Main, advertise or emit AV1 alpha, silently make
+  an HEVC proxy or substitute HEVC output, upload media, invent an AV1 hardware
+  capability, or label the feature legally cleared before the exact release
+  artifact and notices pass the approval gate.
+
+  **Execution status.** The AV1 product decisions are complete, but this remains
+  a queued architecture/dependency feature. Do not implement, add a package,
+  build or perform Git operations until a later explicit batch execution
+  approval exists.
+
+# Rebuild Touch Widget Help as 12fps Obsidian Gold gesture animations
+
+- [ ] `WH8R4M2Q7V` Replace the text-only Touch Widget, Playback Menu and
+  Special Buttons help with a complete, current UX guide built from actual
+  Taption screens rendered in the **Obsidian Gold** theme. Add generated finger
+  and hand contact illustrations through ChatGPT image generation so every tap,
+  hold, drag, swipe, pinch and multi-finger action is visually unambiguous, and
+  animate each action as a continuous `12 fps` sequence. This request updates
+  help content, animation presentation and assets only; it does not authorize a
+  widget behavior or layout change.
+
+  **Current-state cause analysis.** The context-help owner already defines the
+  `help-touch-widget` topic with ten ordered slides and stable image names for
+  ordinary scrub, zoom controls, precise scrub, shuttle, two-finger gestures,
+  tap chords, Subtitle Split, keyboard-preserving scrub, Playback Menu and
+  Special Buttons. None of the ten declared `help_touch_widget_*` imagesets is
+  currently present in `ios/Taption/Assets.xcassets`, so
+  `HelpScreenView.resolvedSlideImageName` intentionally renders every card as
+  text-only. The current Special Buttons slide explains placement generically
+  but does not enumerate the behavior, precondition, disabled state or terminal
+  result of all sixteen live `SpecialButtonCatalog` actions. Several Playback
+  Menu and touch gestures are grouped into one paragraph even though tap,
+  long-press, directional, detent, cancellation and release behavior differ.
+  Therefore adding decorative screenshots alone would preserve incomplete or
+  stale instructions.
+
+  **UX inventory before capture.** Build one mechanical coverage matrix from
+  the current interaction owners, not from the existing prose. For every Touch
+  Widget gesture, Playback Menu control and all sixteen Special Buttons, record
+  its visible icon/glyph, required editor state, finger count, tap/hold/drag
+  sequence, direction or detent, immediate visual/haptic feedback, release or
+  confirmation result, cancellation path, unavailable state, accessibility
+  action and any iPad/iPhone difference. Read behavior from the packaged
+  interaction policies, `TrackpadSpecialTouchAreaView.swift`, Playback Menu
+  presentation/routing, `SpecialButtonCatalog.swift`,
+  `SpecialButtonActionDispatcher.swift` and their focused tests. Do not infer
+  an action from its icon or preserve outdated help copy when current runtime
+  and tests disagree.
+
+  **Capture and illustration workflow.** Use a dedicated non-private sample
+  project with enough clips, subtitles, gaps and transitions to expose every
+  state. Select Obsidian Gold explicitly, then capture each required state from
+  the connected physical iPad in landscape orientation and record exact app
+  version/build/SHA, device, OS and source screenshot path under
+  `ios/Reports/WH8R4M2Q7V/`. Generate one consistent transparent, clean 3D-
+  illustrated hand set with the built-in ChatGPT image-generation path: one-
+  finger tap/hold, horizontal and vertical drag, two-finger pinch/spread/swipe/
+  double-tap and three-finger tap. Use those as transparent overlay sprites,
+  then deterministically render intermediate hand positions, contact rings and
+  motion arrows at exactly `12 fps` over the untouched actual-app background.
+  Capture real UI state keyframes when a control changes state; do not ask the
+  image model to invent the pressed/result state. Do not ask the image model to
+  redraw the full app screen, invent controls, generate labels or alter
+  Obsidian Gold colors; a pixel-diff outside the declared overlay/state mask
+  must remain zero.
+
+  **Help authoring and animation contract.** Keep every animation frame free of
+  localized prose so one visual can serve every language. Put action name,
+  exact steps, feedback, result, cancellation and limitations in the normal
+  Help slide text, with authored English source and reviewed Korean through
+  `Language/screens/help.json` and the generated localization pipeline. Create
+  one slide for every individual UX action, including each of the sixteen
+  Special Button actions; do not group multiple actions into one replacement
+  slide. Each slide owns one actual-app base/keyframe set plus a bounded 12fps
+  hand/contact/motion sequence whose duration follows the real gesture and is
+  clamped to `1...3 seconds`. With Reduce Motion disabled, the sequence starts
+  when its slide becomes visible and repeats continuously while it remains
+  visible; offscreen or background slides stop consuming animation resources.
+  With Reduce Motion enabled, show the stable start/result presentation without
+  autoplay and run one complete sequence only after the user taps it, ending on
+  the result frame; another tap replays from the start. Retain stable frames for
+  loading failure, backgrounding and accessibility snapshots. Retain
+  stable slide IDs where one existing slide already maps one-to-one to the
+  action, and add deterministic IDs/orders for every split or missing action.
+  The same sequence must render in both the full Help screen and the `?`
+  context popup without clipping, illegible fingers, hidden controls or more
+  than one offscreen animation consuming resources.
+
+  **Expected owner/allowlist.** Help content and final assets belong to
+  `Language/screens/help.json`, generated
+  `ios/Taption/Resources/LanguageCatalog.json` and shipping
+  `Localizable.strings`, plus narrowly named static app-capture/keyframe and
+  transparent hand/overlay assets under `ios/Taption/Assets.xcassets`. Animation
+  metadata and rendering stay inside the existing Help owner: extend
+  `Core/Common/Help/HelpContent.swift`,
+  `UI/Release/Components/Help/HelpScreenView.swift` and, if the current shared
+  renderer cannot remain narrow, add one dedicated
+  `UI/Release/Components/Help/HelpGestureAnimationView.swift`. Reuse that view
+  from `ContextHelpPopupView.swift`; do not add separate full-Help and popup
+  playback engines. Choose a compact frame/transform representation that stores
+  the actual app background once instead of shipping twelve duplicated full-
+  screen screenshots per second. Touch Widget, Playback Menu, Special Button
+  catalog/dispatcher, settings, project and timeline owners are inspection-only
+  unless a separately numbered behavior defect is found and approved.
+
+  **Focused tests and evidence.** Extend Help content tests so every matrix
+  action maps to at least one stable slide and every declared screenshot asset
+  exists in the built bundle. Pin unique slide IDs/orders, English/Korean text,
+  no missing or orphan assets, all sixteen Special Button identities, and the
+  absence of generated text inside visual assets. Add a deterministic clock
+  test proving exactly twelve distinct presentation steps per second for every
+  `1...3 second` action, terminal-frame reachability, continuous looping while
+  visible, deterministic restart after visibility changes, offscreen/background
+  pause, one active decoder and bounded decoded memory. With Reduce Motion on,
+  prove zero autoplay, stable start/result frames, exactly one full sequence per
+  tap and a final stopped result frame. Verify
+  the full Help screen and context popup at regular iPad and compact iPhone
+  sizes, Dynamic Type, VoiceOver order, Obsidian Gold contrast, scroll
+  reachability and aspect fit. Separately inspect every final frame at full
+  pixel resolution, prove the underlying app capture is unchanged outside the
+  hand/arrow/UI-state mask, and confirm on the physical iPad that the documented
+  gesture produces the stated result. A source string, generated hand,
+  animation or screenshot alone does not prove the live gesture.
+
+  **Confirmed owner decisions.** Limit coverage to the existing Touch Widget,
+  Playback Menu and Special Buttons help topic. Capture the connected physical
+  iPad in landscape orientation, create one slide per UX action, use a clean 3D
+  illustrated hand, and place no words inside the image. Animate every action
+  at exactly `12 fps` for its natural `1...3 second` duration. While visible,
+  continuously repeat the sequence. When Reduce Motion is enabled, present the
+  start/result still state and play once only on tap, stopping on the result;
+  another tap replays it. These decisions complete the WH interview. Until a
+  later explicit batch `ㄱㄱ`, do not capture screens, invoke image generation,
+  create assets, change help copy, build or run Git operations.
+
 # Clip Edit full subtitles, touch states and synchronized clip focus
 
 - [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
@@ -1866,7 +2240,7 @@ become the new canonical 1.3.0 runtime.
 
 # Add a persistent Noise Filter and Clear Voice audio derivative
 
-- [ ] `NF8R4M2Q7V` Add a **Noise Filter** tab immediately after VAD in the
+- [ ] `NF8R4M2Q7V`, `NR8R4M2Q7V` Add a **Noise Filter** tab immediately after VAD in the
   merged Auto Caption popup. Let the owner reduce background noise and raise
   speech clarity, render a separate filtered audio derivative, and apply that
   derivative without altering or deleting the original media audio. This is
@@ -1921,6 +2295,127 @@ become the new canonical 1.3.0 runtime.
     and [INTERSPEECH 2023 paper](https://www.isca-archive.org/interspeech_2023/schroter23b_interspeech.html)
     define the optional full-band neural comparison. Code and model artifacts
     must still be admitted independently before any Taption target links them.
+
+  **`NR8R4M2Q7V` systematic open-source expansion.** “Find every filter” must
+  be implemented as a reproducible review rather than an unverifiable claim of
+  completeness. At execution time, freeze the search date, queries and result
+  manifest; search IEEE/ICASSP, ISCA/Interspeech, AOM/Xiph/WebRTC upstreams,
+  arXiv author preprints and the cited/citing graph for single-channel and
+  channel-preserving speech enhancement, noise-PSD estimation, spectral
+  suppression, neural masks/deep filtering, dereverberation and perceptual
+  evaluation. Record DOI, authors/year, causal/lookahead contract, sample rate,
+  channels, algorithmic delay, parameters/MACs, training corpus, metrics,
+  official code/revision, code license, model license, dataset terms, patent or
+  IP grant, notice duties and iOS feasibility. Put the generated bibliography
+  and candidate matrix under `ios/Reports/NR8R4M2Q7V/`, not `docs/`, and retain
+  rejected as well as admitted rows so the same dependency is not re-proposed.
+
+  The initial primary-source candidate classification is:
+
+  1. **Existing/admission path:** WebRTC APM remains the already pinned BSD plus
+     PATENTS classical path. DeepFilterNet remains the preferred full-band
+     neural path because the official repository is dual MIT/Apache-2.0 and
+     publishes pretrained weights, but the exact selected weight archive and
+     every Rust/iOS binary dependency still require separate checksum, license
+     and device admission.
+  2. **Benchmark-only permissive candidates:** Xiph SpeexDSP (BSD-3-Clause,
+     model-free preprocessor); `timsainb/noisereduce` (MIT stationary and
+     non-stationary spectral gating); DTLN (MIT repository and included
+     pretrained artifacts, sub-million-parameter STFT plus learned time-domain
+     model); FullSubNet/Fast FullSubNet (MIT full-band/sub-band research),
+     GTCRN (MIT ultra-light model and repository checkpoints), and
+     ClearerVoice-Studio (Apache-2.0 framework). Do not ship their Python,
+     PyTorch, TensorFlow, FFmpeg or training stacks. Each exact model/checkpoint
+     remains blocked until its own license, training-data provenance,
+     conversion, Core ML/Accelerate equivalence and iOS resource proof passes.
+     DTLN's narrower-band path cannot become the default if it discards source
+     bandwidth. ClearerVoice cannot bring its FFmpeg dependency into Taption.
+  3. **Research-only/blocked:** standalone RNNoise remains blocked by its
+     separately downloaded model archive with no independently named license;
+     PercepNet lacks an admitted official iOS artifact/model contract;
+     Microsoft DNS code is MIT but its mixed dataset terms do not automatically
+     license a derived checkpoint. Facebook Denoiser is
+     CC-BY-NC-4.0 and therefore incompatible with the paid app, while NoiseTorch
+     is GPL and prohibited. A permissive wrapper never cures a restricted model,
+     dataset, copied file or transitive runtime.
+
+  Primary candidate sources include [WebRTC APM](https://webrtc.googlesource.com/src/+/refs/heads/main/api/audio/audio_processing.h),
+  [SpeexDSP](https://github.com/xiph/speexdsp),
+  [noisereduce](https://github.com/timsainb/noisereduce),
+  [DTLN](https://github.com/breizhn/DTLN),
+  [FullSubNet](https://github.com/Audio-WestlakeU/FullSubNet),
+  [GTCRN](https://github.com/Xiaobin-Rong/gtcrn), and
+  [ClearerVoice-Studio](https://github.com/modelscope/ClearerVoice-Studio).
+  Explicit rejection evidence includes the
+  [Facebook Denoiser noncommercial license](https://github.com/facebookresearch/denoiser/blob/main/LICENSE)
+  and [NoiseTorch](https://github.com/noisetorch/NoiseTorch). Recheck every URL,
+  revision and license at dependency action time; this queue snapshot is not a
+  release approval.
+
+  **`NR8R4M2Q7V` paper corpus and clean-room algorithm candidate.** The review
+  must at minimum trace the classical line from Boll spectral subtraction
+  ([DOI 10.1109/TASSP.1979.1163209](https://doi.org/10.1109/TASSP.1979.1163209)),
+  Ephraim-Malah MMSE-STSA/log-MMSE
+  ([DOI 10.1109/TASSP.1984.1164453](https://doi.org/10.1109/TASSP.1984.1164453)),
+  minimum-statistics noise tracking, MCRA/IMCRA
+  ([DOI 10.1109/TSA.2003.811544](https://doi.org/10.1109/TSA.2003.811544))
+  and speech-presence/OM-LSA estimation; then the hybrid/neural line through
+  RNNoise, PercepNet, DTLN, FullSubNet, DeepFilterNet 1/2/3, MetricGAN+, DPCRN,
+  CMGAN and current ultra-light models such as GTCRN. Include the DNS Challenge
+  and ITU-T P.835 evaluation work, but treat PESQ, DNSMOS, code, model weights
+  and datasets as separate licensed tools rather than mathematical facts that
+  may be copied into the app. A published paper is research evidence, not a
+  copyright or patent license. Before implementing any paper-derived formula,
+  perform an independent patent/claims screen and legal review; do not copy
+  pseudocode, source, weights, tables or tuned constants from a restricted work.
+
+  Build a first-party **Taption Clear Voice** candidate cleanly inside the new
+  audio-enhancement runtime instead of combining third-party source snippets.
+  Its bounded offline plan is:
+
+  1. Analyze the unchanged source PCM with exact channel/time mapping, linked
+     channel statistics, DC/high-pass safety and overlap-add reconstruction.
+  2. Estimate time-varying per-band noise with minimum tracking and
+     speech-presence-aware recursive averaging; combine the existing VAD with
+     posterior/a-priori SNR, tonality, harmonicity, transient and music-likelihood
+     evidence. Never learn a noise profile from speech merely because the first
+     seconds are non-silent.
+  3. Produce a smoothly bounded spectral gain from an independently derived
+     decision-directed Wiener/log-amplitude estimator. Apply explicit gain
+     floors, attack/release and time/frequency smoothing to prevent musical
+     noise, pumping and consonant loss. Link gain decisions across source
+     channels so stereo image and phase relationships do not wander.
+  4. Protect voiced harmonics, unvoiced high-frequency consonants, onsets and
+     foreground music before suppression. Blend dry and enhanced spectra using
+     the measured speech probability and the user's strength controls rather
+     than stacking every denoiser serially. Run AGC2 and the limiter only after
+     suppression, with true-peak/clipping and loudness guards.
+  5. Reconstruct the exact sample count, compensate declared algorithmic delay,
+     preserve channel layout and validate the ALAC derivative before atomic
+     publication. Every internal stage is bypassable and independently A/B
+     measurable so a quality regression identifies the responsible operation.
+
+  Do not claim the new algorithm is superior because it is quieter or because
+  an objective score rose. Compare every candidate independently and in the
+  same source/preset matrix; serial combinations are candidate experiments, not
+  shipping defaults. Admission requires no sample/frame drift, no clipping or
+  spatial collapse, improved or non-regressed Korean/English WER/CER, SI-SDR and
+  intelligibility, and blinded P.835 SIG/BAK/OVRL improvement with denominators
+  and confidence intervals. Include stationary fan/HVAC, traffic, keyboard,
+  impulsive handling noise, wind, crowd/babble, music, reverberation, low-SNR
+  speech, sibilants, children, elderly speakers and accented Korean/English.
+  Keep an untouched holdout split by original recording, not chopped segment.
+  A model/algorithm that wins only the tuning corpus, erases speech, changes
+  timing or exceeds device memory/thermal bounds is rejected.
+
+  **`NR8R4M2Q7V` scope firewall.** The earlier two-engine decision remains the
+  current first-release contract until the owner explicitly changes it. This
+  request does not automatically expose every permissively licensed candidate,
+  replace WebRTC/DeepFilterNet, train on internet audio, add a server, or make a
+  new engine silently effective. A third Taption Clear Voice engine or any
+  additional model needs an explicit menu/engine decision, a disjoint pinned
+  dependency allowlist, full notices, model lifecycle and a successful quality
+  ladder before source integration.
 
   **Required feature boundary before source implementation.** First register
   an app-owned audio-enhancement boundary in
@@ -2024,5 +2519,9 @@ become the new canonical 1.3.0 runtime.
   Run and Apply. Ship WebRTC APM and DeepFilterNet as user-selectable engines in
   the first release, with DeepFilterNet selected by default while the overall
   feature remains Off. The remaining implementation-time decision is the exact
-  admitted DeepFilterNet weight artifact and its delivery policy; do not edit
-  dependencies or binary artifacts until that gate is closed.
+  admitted DeepFilterNet weight artifact and its delivery policy. The later
+  `NR8R4M2Q7V` expansion still requires owner decisions on whether benchmark
+  winners become additional visible engines, whether Taption Clear Voice is a
+  third engine or an internal controller, and whether Taption may train any new
+  weight artifact. Do not edit dependencies or binary artifacts until those
+  gates are closed.
