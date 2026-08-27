@@ -97,6 +97,51 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         ))
     }
 
+    @Test func preciseRecoveryTreatsFrames89And91AsDriftFromTheExactFrame90() {
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRecoverTransitionPeak(
+            at: 90,
+            detectedFrames: [91, 180],
+            totalFrames: 236
+        ))
+        #expect(VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRecoverTransitionPeak(
+            at: 90,
+            detectedFrames: [89, 180],
+            totalFrames: 236
+        ))
+        #expect(!VideoClipAnalysisZeroCandidateRecoveryPolicy.shouldRecoverTransitionPeak(
+            at: 90,
+            detectedFrames: [90, 180],
+            totalFrames: 236
+        ))
+    }
+
+    @Test func preciseRecoveryReplacesOnlyTheLocalProvisionalFrame() {
+        #expect(
+            VideoClipAnalysisZeroCandidateRecoveryPolicy.reconciledConfirmedFrames(
+                detectedFrames: [30, 91, 180, 220],
+                recoveredFrames: [90, 180],
+                totalFrames: 236
+            ) == [30, 90, 180, 220]
+        )
+        #expect(
+            VideoClipAnalysisZeroCandidateRecoveryPolicy.reconciledConfirmedFrames(
+                detectedFrames: [],
+                recoveredFrames: [90, 180],
+                totalFrames: 236
+            ) == [90, 180]
+        )
+    }
+
+    @Test func appRebuildsProgressiveTopologyWhenPreciseRecoveryReplacesAFrame() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
+        #expect(source.contains("if confirmedFrames != provisionalUnion"))
+        #expect(source.contains("resetNLETimelineToSingleClipForFreshVAD("))
+        #expect(source.contains("self.subtitles = subtitlesBeforeAnalysis"))
+        #expect(source.contains("superseded_by_precise_recovery"))
+    }
+
     @Test func canonicalV1_2DistributionIsTheOnlyActivePackage() throws {
         let fileManager = FileManager.default
         for relativePath in [

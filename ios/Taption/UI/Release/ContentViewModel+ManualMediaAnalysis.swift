@@ -43,8 +43,7 @@ nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
     static func unexplainedTransitionPeakFrames(
         detectedFrames: [Int],
         diagnostics: [CutAnalysisTransitionDiagnostic],
-        totalFrames: Int,
-        exclusionRadius: Int = 2
+        totalFrames: Int
     ) -> [Int] {
         guard totalFrames > 1 else { return [] }
         let accepted = detectedFrames.filter { $0 > 0 && $0 < totalFrames }
@@ -78,14 +77,45 @@ nonisolated enum VideoClipAnalysisZeroCandidateRecoveryPolicy {
                   ),
                   value >= score(ordered[index - 1]),
                   value >= score(ordered[index + 1]),
-                  !accepted.contains(where: {
-                      abs($0 - diagnostic.frame) <= max(0, exclusionRadius)
-                  }) else {
+                  shouldRecoverTransitionPeak(
+                      at: diagnostic.frame,
+                      detectedFrames: accepted,
+                      totalFrames: totalFrames
+                  ) else {
                 continue
             }
             peaks.append(min(max(1, diagnostic.frame), totalFrames - 1))
         }
         return Array(Set(peaks)).sorted()
+    }
+
+    static func shouldRecoverTransitionPeak(
+        at frame: Int,
+        detectedFrames: [Int],
+        totalFrames: Int
+    ) -> Bool {
+        guard frame > 0, frame < totalFrames else { return false }
+        // An adjacent sealed result is not exact evidence. Let the frame-step
+        // verifier decide whether an 89/91 provisional boundary belongs at 90;
+        // an already exact frame needs no second pass.
+        return !detectedFrames.contains(frame)
+    }
+
+    static func reconciledConfirmedFrames(
+        detectedFrames: [Int],
+        recoveredFrames: [Int],
+        totalFrames: Int,
+        replacementRadius: Int = 2
+    ) -> [Int] {
+        let validRange = 1..<max(1, totalFrames)
+        var reconciled = detectedFrames.filter(validRange.contains)
+        for recoveredFrame in recoveredFrames.filter(validRange.contains) {
+            reconciled.removeAll {
+                abs($0 - recoveredFrame) <= max(0, replacementRadius)
+            }
+            reconciled.append(recoveredFrame)
+        }
+        return Array(Set(reconciled)).sorted()
     }
 
     static func qualifiesForPreciseRecovery(
@@ -1329,11 +1359,58 @@ extension ContentViewModel {
                             return
                         }
                         let recoveredFrames = zeroCandidateRecovery?.frames ?? []
-                        let confirmedFrames = Array(
+                        let confirmedFrames =
+                            VideoClipAnalysisZeroCandidateRecoveryPolicy
+                                .reconciledConfirmedFrames(
+                                    detectedFrames: result.detectedFrames,
+                                    recoveredFrames: recoveredFrames,
+                                    totalFrames: totalFrames
+                                )
+                        let provisionalUnion = Array(
                             Set(result.detectedFrames + recoveredFrames)
-                        ).filter {
-                            $0 > 0 && $0 < totalFrames
-                        }.sorted()
+                        ).filter { $0 > 0 && $0 < totalFrames }.sorted()
+                        if confirmedFrames != provisionalUnion {
+                            let subtitlesBeforeAnalysis =
+                                self.progressiveClipAnalysisSubtitlesBefore ?? self.subtitles
+                            let progressiveVideoClipCount = self.nleTimelineClips.filter {
+                                $0.kind == .video || $0.timelineTrackType == "video"
+                            }.count
+                            let didResetProgressiveSplits = progressiveVideoClipCount <= 1
+                                || self.resetNLETimelineToSingleClipForFreshVAD(
+                                    defersEditCommit: true
+                                )
+                            guard didResetProgressiveSplits else {
+                                self.cancelProgressiveClipAnalysisEditBatch(
+                                    reason: "precise_recovery_reconciliation_failed"
+                                )
+                                self.cutBoundaryDetectionLastStatus = "clip_analysis_failed"
+                                self.cutBoundaryDetectionRequestID = nil
+                                self.cutBoundaryDetectionTask = nil
+                                self.finishVideoCutContinuedAnalysis(success: false)
+                                return
+                            }
+                            if progressiveVideoClipCount <= 1 {
+                                self.timelineCutBoundaryCandidates =
+                                    TimelineCutBoundaryCandidateStore.projectMetadata(
+                                        clips: self.nleTimelineClips,
+                                        cutBoundaries: [],
+                                        totalFrames: totalFrames
+                                    )
+                            }
+                            self.subtitles = subtitlesBeforeAnalysis
+                            self.logAutomation(
+                                "clip_analysis_boundary_recovery_reconciled",
+                                fields: [
+                                    "provisional_frames": .string(
+                                        provisionalUnion.map(String.init).joined(separator: ",")
+                                    ),
+                                    "confirmed_frames": .string(
+                                        confirmedFrames.map(String.init).joined(separator: ",")
+                                    ),
+                                    "status": .string("replaced_local_frame_drift")
+                                ]
+                            )
+                        }
                         let recoveryRoute = zeroCandidateRecovery == nil
                             ? "not_needed"
                             : result.detectedFrames.isEmpty
@@ -1388,7 +1465,11 @@ extension ContentViewModel {
                                     "minimum_level": .int(boundary.minimumLevel.rawValue),
                                     "timeline_frame": .int(boundary.frame),
                                     "timeline_sec": .double(boundary.timeSeconds),
-                                    "status": .string("confirmed")
+                                    "status": .string(
+                                        confirmedFrames.contains(boundary.frame)
+                                            ? "confirmed"
+                                            : "superseded_by_precise_recovery"
+                                    )
                                 ]
                             )
                         }
