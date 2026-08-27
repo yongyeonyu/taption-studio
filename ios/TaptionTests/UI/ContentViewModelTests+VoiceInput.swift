@@ -813,7 +813,7 @@ extension ContentViewModelTests {
         #expect(model.voiceScriptState.recordedSegmentIDs.contains(first.id))
         #expect(model.voiceScriptState.recordingSegmentID == nil)
         #expect(transcriber.requestedRecordingFormats.last == .wav)
-        #expect(transcriber.requestedRecordingQualities.last == .standard)
+        #expect(transcriber.requestedRecordingQualities.last == .high)
         #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.formatRawValue == EditorInterfaceSettings.RecordingFormat.wav.rawValue)
         #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.temporaryFileURL?.pathExtension == "wav")
         #expect((model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.recordedDuration ?? 0) > 0.2)
@@ -1038,7 +1038,7 @@ extension ContentViewModelTests {
                 == EditorInterfaceSettings.RecordingFormat.wav.rawValue
         )
         #expect(transcriber.requestedRecordingFormats.last == .wav)
-        #expect(transcriber.requestedRecordingQualities.last == .standard)
+        #expect(transcriber.requestedRecordingQualities.last == .high)
         #expect(model.voiceScriptState.recordingArtifactsBySegmentID[first.id]?.temporaryFileURL?.pathExtension == "wav")
     }
 
