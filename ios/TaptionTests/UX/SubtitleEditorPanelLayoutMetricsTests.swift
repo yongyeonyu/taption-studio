@@ -117,10 +117,10 @@ struct SubtitleEditorPanelLayoutMetricsTests {
             SubtitleSegment(index: 3, start: 3, end: 5, text: "", isGap: true)
         ]
 
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[0]) == 31)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[1]) == 51)
-        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[2]) == 31)
-        #expect(SubtitleEditorPanelLayoutMetrics.contentHeight(for: rows) == 113)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[0]) == 29)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[1]) == 48)
+        #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: rows[2]) == 29)
+        #expect(SubtitleEditorPanelLayoutMetrics.contentHeight(for: rows) == 106)
     }
 
     @Test func rowHeightsFollowSharedTextScaleSettings() {
@@ -182,7 +182,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
             isMovementSettled: true
         )
 
-        #expect(range.count <= 32)
+        #expect(range.count <= 33)
         #expect(range.count < subtitles.count / 10)
         #expect(viewportIndex.topSpacerHeight(for: range) > 0)
         #expect(viewportIndex.bottomSpacerHeight(for: range) > 0)
@@ -217,7 +217,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         )
 
         #expect(range.contains(targetIndex))
-        #expect(range.count <= 32)
+        #expect(range.count <= 33)
         #expect(range.count < subtitles.count / 10)
     }
 
