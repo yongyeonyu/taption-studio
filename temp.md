@@ -38,7 +38,13 @@ holdout truth row that must not guide tuning. B4's 20 proposed hard/gradual rows
 were independently rechecked in `AR9M4Q2K7P-owner-b4-review-20260827.md`; the
 result is `4` hard, `1` gradual, `11` no-transition and `4` ambiguous,
 materially contradicting B4's automatic `9 / 11` proposal split. Nothing was
-admitted. Grouping twelve overlapping A3 windows into six media-level decisions
+admitted. A subsequent PTS audit in
+`AR9M4Q2K7P-b4-pts-correction-20260827.md` rejects B4's average-FPS frame
+conversion for irregular-rate sources: three visually retained hard cuts map to
+exact decoded first-new frames `2015`, `2015` and `1953`, while the retained
+gradual range maps from the authored `2118...2121` to `2082...2085`. Every B4
+admission must use the corrected per-source PTS mapping; no global frame offset
+is valid. Grouping twelve overlapping A3 windows into six media-level decisions
 produced an initial lower bound of `81` decision groups (`72` tune, `9`
 holdout), but the complete B4 coarse-interval diagnostic in
 `AR9M4Q2K7P-b4-full-interval-scene-scan-20260827.md` shows that this is not a
