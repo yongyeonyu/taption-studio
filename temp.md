@@ -30,6 +30,18 @@ but low-level reader/Vision/scratch metrics cannot be read from the immutable
 sealed binary and the app may not switch to the newer source-package route
 before owner adjudication and exact source-versus-runtime parity. These are
 current-contract PASS facts, not a v1.3 accuracy or performance seal.
+The first owner decision is isolated in
+`ios/Reports/CO9P4M2Q7X-corpus/AR9M4Q2K7P-owner-exact-proposals-20260827.md`
+and its adjacent-frame visual sheet: two independent visual readbacks classify
+all seven A3 exact proposals as hard-cut approval candidates, including one
+holdout truth row that must not guide tuning. B4's 20 proposed hard/gradual rows
+were independently rechecked in `AR9M4Q2K7P-owner-b4-review-20260827.md`; the
+result is `4` hard, `1` gradual, `11` no-transition and `4` ambiguous,
+materially contradicting B4's automatic `9 / 11` proposal split. Nothing was
+admitted. After grouping twelve overlapping A3 windows into six media-level
+decisions, the complete deduplicated owner queue remains `81` decision groups
+(`72` tune, `9` holdout), so the seven exact rows must be approved or rejected
+first before the remaining grouped review.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
