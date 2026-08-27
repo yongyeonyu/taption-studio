@@ -816,6 +816,154 @@ struct SubtitleVideoExportRendererTests {
         #expect(size.intValue > 2)
     }
 
+    @Test func encoderFailureCreatesNoSubtitleOutputDirectory() async throws {
+        guard isSimulator else { return }
+        let exportRoot = TaptionTemporaryWorkspace.exportDirectory()
+        try TaptionTemporaryWorkspace.ensureDirectory(exportRoot)
+        let before = try FileManager.default.contentsOfDirectory(
+            at: exportRoot,
+            includingPropertiesForKeys: nil
+        ).map(\.lastPathComponent).sorted()
+        let plan = SubtitleVideoExportPlan(
+            widthMode: .custom,
+            outputFormat: .mov,
+            renderWidth: 320,
+            renderHeight: 180,
+            fps: 1,
+            duration: 1,
+            totalFrames: 1,
+            outputFilename: "alpha-failure-must-not-exist.mov"
+        )
+
+        await expectSubtitleHardwareOnlyRejection {
+            _ = try await SubtitleVideoExportRenderer.renderSync(
+                plan: plan,
+                subtitles: [
+                    SubtitleSegment(index: 1, start: 0, end: 1, text: "Alpha")
+                ],
+                settings: .desktopDefault,
+                forceActualRenderInTests: true
+            )
+        }
+
+        let after = try FileManager.default.contentsOfDirectory(
+            at: exportRoot,
+            includingPropertiesForKeys: nil
+        ).map(\.lastPathComponent).sorted()
+        #expect(after == before)
+    }
+
+    @Test func alphaDiagnosticsAreLoggedBeforeOutputDirectoryCreation() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift"
+            ),
+            encoding: .utf8
+        )
+        let encoder = try #require(
+            source.range(of: "encoder = try makeHardwareAlphaEncoder(plan: plan)")
+        )
+        let diagnostics = try #require(
+            source.range(
+                of: "logHardwareEncoderDiagnostics(",
+                range: encoder.upperBound..<source.endIndex
+            )
+        )
+        let outputDirectory = try #require(
+            source.range(
+                of: "prefix: \"subtitle-video-export\"",
+                range: diagnostics.upperBound..<source.endIndex
+            )
+        )
+
+        #expect(diagnostics.lowerBound < outputDirectory.lowerBound)
+        #expect(source.contains("preserve_alpha_status="))
+        #expect(source.contains("alpha_mode_status="))
+        #expect(source.contains("hardware_readback="))
+        #expect(source.contains("encoder_id_readback="))
+    }
+
+    @Test func cancelledHardwareExportRemovesOnlyItsScopedOutput() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("var keepsScopedOutput = false"))
+        #expect(source.contains("if !keepsScopedOutput"))
+        #expect(source.contains("FileManager.default.removeItem(at: tempDirectoryURL)"))
+        #expect(source.contains("catch is CancellationError"))
+        #expect(source.contains("keepsScopedOutput = true"))
+        #expect(source.contains("var writerCompleted = false"))
+        #expect(source.contains("if !writerCompleted, writer.status == .writing"))
+        #expect(source.contains("writerCompleted = true"))
+        #expect(
+            source.components(
+                separatedBy: "catch HardwareVideoEncoderError.cancelled"
+            ).count - 1 == 3
+        )
+        #expect(source.contains("logHardwareEncoderFailure(encoderError, encoder: encoder)"))
+        #expect(
+            source.components(
+                separatedBy: "throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable("
+            ).count - 1 == 5
+        )
+        #expect(!source.contains("writerError, privacy: .public"))
+        #expect(source.contains("writerError?.domain ?? \"none\", privacy: .public"))
+        #expect(source.contains("writerError?.code ?? 0"))
+    }
+
+    @Test func subtitleAlphaAndFlattenedOutputKeepSeparateCodecContracts() throws {
+        let subtitlePlan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mp4,
+            widthMode: .custom,
+            customWidth: 1280,
+            loadedVideoWidth: nil,
+            sourceDisplayName: "Clip.mp4",
+            fallbackBaseName: "fallback",
+            fps: 29.97
+        )
+        #expect(subtitlePlan.outputFormat == .mov)
+
+        let sdrSource = BurnedSubtitleVideoSourceProfile(
+            codec: "H.264",
+            bitrate: 8_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 1280,
+            resolutionHeight: 720,
+            fps: 29.97
+        )
+        let flattened = BurnedSubtitleVideoEncodingPolicy.outputQuality(
+            sourceProfiles: [sdrSource],
+            outputFormat: .mp4,
+            renderWidth: 1280,
+            renderHeight: 720,
+            fps: 29.97
+        )
+        #expect(flattened.codec == .h264)
+        #expect(flattened.bitDepth == 8)
+        #expect(flattened.colorSpace == .bt709)
+    }
+
     @Test func subtitleMOVUsesHardwareHEVCAlphaAndDecodesUprightWithoutMirroring() async throws {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.alignment = .left

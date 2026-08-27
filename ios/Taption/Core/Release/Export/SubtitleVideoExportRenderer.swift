@@ -264,6 +264,7 @@ struct SubtitleVideoExportDiagnostics: Equatable, Sendable {
     let hardwareEncoderUsed: Bool
     let effectiveEncoderID: String?
     let codec: String
+    let hardwareEncoderDiagnostics: HardwareVideoEncoderDiagnostics?
 }
 
 /// Per-export cache of decoded speaker-avatar bitmaps, keyed by avatar token.
@@ -532,7 +533,8 @@ enum SubtitleVideoExportRenderer {
                     encodingBackend: "test_stub",
                     hardwareEncoderUsed: false,
                     effectiveEncoderID: nil,
-                    codec: "HEVCWithAlpha"
+                    codec: "HEVCWithAlpha",
+                    hardwareEncoderDiagnostics: nil
                 )
             )
         }
@@ -540,6 +542,20 @@ enum SubtitleVideoExportRenderer {
         let encoder: HardwareVideoEncoder
         do {
             encoder = try makeHardwareAlphaEncoder(plan: plan)
+            logHardwareEncoderDiagnostics(
+                encoder.diagnosticsSnapshot,
+                outcome: "ready"
+            )
+        } catch let encoderError as HardwareVideoEncoderError {
+            if let diagnostics = encoderError.diagnostics {
+                logHardwareEncoderDiagnostics(
+                    diagnostics,
+                    outcome: "failed"
+                )
+            }
+            throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+                encoderError.localizedDescription
+            )
         } catch {
             throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
                 error.localizedDescription
@@ -549,27 +565,39 @@ enum SubtitleVideoExportRenderer {
             in: TaptionTemporaryWorkspace.exportDirectory(),
             prefix: "subtitle-video-export"
         )
+        var keepsScopedOutput = false
+        defer {
+            if !keepsScopedOutput {
+                try? FileManager.default.removeItem(at: tempDirectoryURL)
+            }
+        }
         logger.debug("scoped export directory created")
         let outputURL = tempDirectoryURL.appendingPathComponent(plan.outputFilename)
         try? FileManager.default.removeItem(at: outputURL)
         let cues = makeCues(from: subtitles, settings: settings, fps: plan.fps)
         logger.debug("cues created count=\(cues.count)")
-        try await render(
-            plan: plan,
-            cues: cues,
-            settings: settings.normalized,
-            outputURL: outputURL,
-            fileType: fileType(for: plan.outputFormat),
-            encoder: encoder,
-            reportProgress: reportProgress
-        )
+        do {
+            try await render(
+                plan: plan,
+                cues: cues,
+                settings: settings.normalized,
+                outputURL: outputURL,
+                fileType: fileType(for: plan.outputFormat),
+                encoder: encoder,
+                reportProgress: reportProgress
+            )
+        } catch is CancellationError {
+            throw SubtitleVideoExportRenderError.cancelled
+        }
+        keepsScopedOutput = true
         return (
             outputURL,
             SubtitleVideoExportDiagnostics(
                 encodingBackend: "VideoToolbox.hardware",
                 hardwareEncoderUsed: true,
                 effectiveEncoderID: encoder.encoderID,
-                codec: "HEVCWithAlpha"
+                codec: "HEVCWithAlpha",
+                hardwareEncoderDiagnostics: encoder.diagnosticsSnapshot
             )
         )
     }
@@ -607,6 +635,41 @@ enum SubtitleVideoExportRenderer {
             sourceImageBufferAttributes: attributes as CFDictionary
         )
         return encoder
+    }
+
+    private nonisolated static func logHardwareEncoderDiagnostics(
+        _ diagnostics: HardwareVideoEncoderDiagnostics,
+        outcome: String
+    ) {
+        let message = [
+            "outcome=\(outcome)",
+            "codec=\(diagnostics.codecFourCC)",
+            "width=\(diagnostics.width)",
+            "height=\(diagnostics.height)",
+            "fps=\(diagnostics.frameRate)",
+            "session_create=\(String(describing: diagnostics.sessionCreateStatus))",
+            "supported_properties=\(String(describing: diagnostics.supportedPropertyQueryStatus))",
+            "preserve_alpha_supported=\(String(describing: diagnostics.preserveAlphaPropertySupported))",
+            "preserve_alpha_status=\(String(describing: diagnostics.preserveAlphaPropertyStatus))",
+            "alpha_mode_supported=\(String(describing: diagnostics.alphaModePropertySupported))",
+            "alpha_mode_status=\(String(describing: diagnostics.alphaModePropertyStatus))",
+            "prepare=\(String(describing: diagnostics.prepareStatus))",
+            "hardware_readback=\(String(describing: diagnostics.hardwareReadbackStatus))",
+            "using_hardware=\(String(describing: diagnostics.usingHardware))",
+            "encoder_id_readback=\(String(describing: diagnostics.encoderIDReadbackStatus))",
+            "encoder_id=\(diagnostics.encoderID ?? "nil")"
+        ].joined(separator: " ")
+        logger.info("hardware_encoder_diagnostics \(message, privacy: .public)")
+    }
+
+    private nonisolated static func logHardwareEncoderFailure(
+        _ error: HardwareVideoEncoderError,
+        encoder: HardwareVideoEncoder
+    ) {
+        logHardwareEncoderDiagnostics(
+            error.diagnostics ?? encoder.diagnosticsSnapshot,
+            outcome: "failed"
+        )
     }
 
     private struct Cue {
@@ -769,6 +832,13 @@ enum SubtitleVideoExportRenderer {
             throw SubtitleVideoExportRenderError.writerUnavailable
         }
         writer.startSession(atSourceTime: .zero)
+        var writerCompleted = false
+        defer {
+            if !writerCompleted, writer.status == .writing {
+                writerInput.markAsFinished()
+                writer.cancelWriting()
+            }
+        }
 
         guard let pool else {
             writer.cancelWriting()
@@ -915,6 +985,17 @@ enum SubtitleVideoExportRenderer {
                         presentationTime: presentationTime,
                         duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
                     )
+                } catch HardwareVideoEncoderError.cancelled {
+                    writerInput.markAsFinished()
+                    writer.cancelWriting()
+                    throw SubtitleVideoExportRenderError.cancelled
+                } catch let encoderError as HardwareVideoEncoderError {
+                    logHardwareEncoderFailure(encoderError, encoder: encoder)
+                    writerInput.markAsFinished()
+                    writer.cancelWriting()
+                    throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+                        encoderError.localizedDescription
+                    )
                 } catch {
                     writerInput.markAsFinished()
                     writer.cancelWriting()
@@ -993,6 +1074,17 @@ enum SubtitleVideoExportRenderer {
                     presentationTime: finalPresentationTime,
                     duration: FrameTimeQuantizer.cmTime(for: 1, fps: plan.fps)
                 )
+            } catch HardwareVideoEncoderError.cancelled {
+                writerInput.markAsFinished()
+                writer.cancelWriting()
+                throw SubtitleVideoExportRenderError.cancelled
+            } catch let encoderError as HardwareVideoEncoderError {
+                logHardwareEncoderFailure(encoderError, encoder: encoder)
+                writerInput.markAsFinished()
+                writer.cancelWriting()
+                throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+                    encoderError.localizedDescription
+                )
             } catch {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
@@ -1022,6 +1114,17 @@ enum SubtitleVideoExportRenderer {
         }
         do {
             try encoder.completeFrames()
+        } catch HardwareVideoEncoderError.cancelled {
+            writerInput.markAsFinished()
+            writer.cancelWriting()
+            throw SubtitleVideoExportRenderError.cancelled
+        } catch let encoderError as HardwareVideoEncoderError {
+            logHardwareEncoderFailure(encoderError, encoder: encoder)
+            writerInput.markAsFinished()
+            writer.cancelWriting()
+            throw SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+                encoderError.localizedDescription
+            )
         } catch {
             writerInput.markAsFinished()
             writer.cancelWriting()
@@ -1033,6 +1136,7 @@ enum SubtitleVideoExportRenderer {
             let reason = writer.error?.localizedDescription ?? "Subtitle video finalize failed."
             throw SubtitleVideoExportRenderError.finalizeFailed(reason)
         }
+        writerCompleted = true
         await reportProgress(1)
     }
 
@@ -1045,9 +1149,9 @@ enum SubtitleVideoExportRenderer {
             loopCount += 1
             if loopCount % 500 == 0 {
                 // Keep back-pressure diagnostics out of stdout; this loop can run often on long renders.
-                let writerError = writer.error?.localizedDescription ?? "none"
+                let writerError = writer.error as NSError?
                 logger.debug(
-                    "wait for ready status=\(writer.status.rawValue) error=\(writerError, privacy: .public) isReady=\(writerInput.isReadyForMoreMediaData)"
+                    "wait for ready status=\(writer.status.rawValue) error_domain=\(writerError?.domain ?? "none", privacy: .public) error_code=\(writerError?.code ?? 0) isReady=\(writerInput.isReadyForMoreMediaData)"
                 )
             }
             if Task.isCancelled {
