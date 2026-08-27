@@ -537,7 +537,6 @@ struct TrackpadSpecialTouchAreaView: View {
     private func clipReorderControlRow(rowHeight: CGFloat) -> some View {
         HStack(spacing: 0) {
             clipReorderControlButton(
-                systemName: "rectangle.2.swap",
                 enabled: isEnabled
                     && canBeginClipReorderMode
                     && !isClipReorderModeActive,
@@ -545,9 +544,10 @@ struct TrackpadSpecialTouchAreaView: View {
                 accessibilityLabel: AppUIStrings.clipReorderModeButtonTitle,
                 diagnosticsAction: "clip_reorder_begin",
                 action: onBeginClipReorderMode
-            )
+            ) {
+                clipEditModeGlyph
+            }
             clipReorderControlButton(
-                systemName: "slider.horizontal.3",
                 enabled: isEnabled
                     && canEditSelectedClipTransition
                     && !isClipReorderModeActive,
@@ -555,18 +555,33 @@ struct TrackpadSpecialTouchAreaView: View {
                 accessibilityLabel: AppUIStrings.clipTransitionSpecialButtonTitle,
                 diagnosticsAction: "clip_transition_edit",
                 action: onEditSelectedClipTransition
-            )
+            ) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .bold))
+            }
         }
         .frame(height: rowHeight)
     }
 
-    private func clipReorderControlButton(
-        systemName: String,
+    private var clipEditModeGlyph: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Image(systemName: "film")
+                .font(.system(size: 16, weight: .bold))
+                .frame(width: 18, height: 18)
+            Image(systemName: "pencil")
+                .font(.system(size: 7, weight: .black))
+                .offset(x: 2, y: 2)
+        }
+        .frame(width: 20, height: 20)
+    }
+
+    private func clipReorderControlButton<Icon: View>(
         enabled: Bool,
         accessibilityID: String,
         accessibilityLabel: String,
         diagnosticsAction: String,
-        action: @escaping () -> Void
+        action: @escaping () -> Void,
+        @ViewBuilder icon: @escaping () -> Icon
     ) -> some View {
         SpecialTouchAreaKeyboardPreservingButton(
             enabled: enabled,
@@ -584,8 +599,7 @@ struct TrackpadSpecialTouchAreaView: View {
             onPressEnded: {},
             action: action
         ) {
-            Image(systemName: systemName)
-                .font(.system(size: 16, weight: .bold))
+            icon()
         }
     }
 
