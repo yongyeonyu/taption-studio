@@ -2,6 +2,44 @@ import CryptoKit
 import Foundation
 
 enum SRTExport {
+    nonisolated static func exactMediaStem(
+        capturedDisplayName: String?,
+        selectedVideoURL: URL?,
+        primaryClipDisplayName: String?,
+        sourceName: String?
+    ) -> String? {
+        let selectedVideoName = selectedVideoURL?.isFileURL == true
+            ? selectedVideoURL?.lastPathComponent
+            : nil
+        let candidates = [
+            capturedDisplayName,
+            selectedVideoName,
+            primaryClipDisplayName,
+            sourceFilenameComponent(sourceName)
+        ]
+
+        for candidate in candidates {
+            if let stem = exactFilenameStem(candidate) {
+                return stem
+            }
+        }
+        return nil
+    }
+
+    nonisolated static func exactMediaSRTFilename(
+        capturedDisplayName: String?,
+        selectedVideoURL: URL?,
+        primaryClipDisplayName: String?,
+        sourceName: String?
+    ) -> String? {
+        exactMediaStem(
+            capturedDisplayName: capturedDisplayName,
+            selectedVideoURL: selectedVideoURL,
+            primaryClipDisplayName: primaryClipDisplayName,
+            sourceName: sourceName
+        ).map { "\($0).srt" }
+    }
+
     nonisolated static func defaultFilename(for sourceURL: URL?) -> String {
         if let sourceURL {
             let filename = sourceURL.lastPathComponent
@@ -49,6 +87,46 @@ enum SRTExport {
             return pathExtension
         }
         return "srt"
+    }
+
+    private nonisolated static func exactFilenameStem(_ filename: String?) -> String? {
+        guard var value = validSourceName(filename)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty,
+              !value.lowercased().hasPrefix("ph://") else {
+            return nil
+        }
+        if let finalDot = value.lastIndex(of: "."),
+           finalDot != value.startIndex,
+           value.index(after: finalDot) != value.endIndex {
+            value = String(value[..<finalDot])
+        }
+        let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>")
+        let guarded = value
+            .components(separatedBy: invalid)
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return guarded.isEmpty ? nil : guarded
+    }
+
+    private nonisolated static func validSourceName(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let parts = value.split(whereSeparator: \Character.isWhitespace)
+        if parts.count == 2,
+           Int(parts[0]) != nil,
+           parts[1].lowercased() == "clips" {
+            return nil
+        }
+        return value
+    }
+
+    private nonisolated static func sourceFilenameComponent(_ value: String?) -> String? {
+        guard let value,
+              !value.lowercased().hasPrefix("ph://") else {
+            return nil
+        }
+        return value.split(whereSeparator: { $0 == "/" || $0 == "\\" })
+            .last
+            .map(String.init) ?? value
     }
 
     private nonisolated static func normalizedSaveAsStem(from sourceStem: String) -> (base: String, nextIndex: Int) {

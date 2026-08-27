@@ -3,6 +3,90 @@ import Testing
 @testable import Taption
 
 struct SRTExportTests {
+    @Test func exactMediaFilenamePreservesUserVisibleStem() {
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "Summer Trip 01.mp4",
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: nil
+        ) == "Summer Trip 01.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "가족  여행.Final.Cut.mov",
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: nil
+        ) == "가족  여행.Final.Cut.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "Director's-cut.mp4",
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: nil
+        ) == "Director's-cut.srt")
+    }
+
+    @Test func exactMediaFilenameUsesStablePriorityAndRejectsPlaceholders() {
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "Photos Original.MOV",
+            selectedVideoURL: URL(string: "ph://asset-identifier"),
+            primaryClipDisplayName: "Primary Clip.mp4",
+            sourceName: "5 clips"
+        ) == "Photos Original.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: "Primary Clip.mp4",
+            sourceName: "5 clips"
+        ) == "Primary Clip.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: "5 clips"
+        ) == nil)
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "5 clips",
+            selectedVideoURL: URL(fileURLWithPath: "/tmp/Selected Video.MOV"),
+            primaryClipDisplayName: nil,
+            sourceName: nil
+        ) == "Selected Video.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: "5 clips",
+            sourceName: "Fallback Video.mp4"
+        ) == "Fallback Video.srt")
+    }
+
+    @Test func exactMediaFilenameUsesOnlyTheLastComponentOfAPathSourceName() {
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: "/private/tmp/Family Trip.Final.MOV"
+        ) == "Family Trip.Final.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: #"C:\Media\Family Trip.Final.MOV"#
+        ) == "Family Trip.Final.srt")
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: nil,
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: "ph://asset-identifier"
+        ) == nil)
+    }
+
+    @Test func exactMediaFilenameOnlyGuardsFilesystemInvalidCharacters() {
+        #expect(SRTExport.exactMediaSRTFilename(
+            capturedDisplayName: "A:B/ C?.mp4",
+            selectedVideoURL: nil,
+            primaryClipDisplayName: nil,
+            sourceName: nil
+        ) == "A B  C.srt")
+    }
+
     @Test func defaultFilenameFallsBackWhenNoSourceSrtIsLoaded() async throws {
         #expect(SRTExport.defaultFilename(for: nil) == "edited_subtitles.srt")
     }
