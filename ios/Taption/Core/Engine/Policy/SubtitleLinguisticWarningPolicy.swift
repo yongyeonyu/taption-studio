@@ -163,7 +163,9 @@ public nonisolated enum SubtitleLinguisticWarningPolicy {
         // Mid-word cut 1: the caption ends on a Hangul letter that never
         // completed its syllable ("갔습니" + a stray ㄷ). Only a real syllable
         // block can end a Korean word, so this is unambiguous.
-        if let last = trimmedText.last, isHangulJamo(last) {
+        if let last = trimmedText.last,
+           isHangulJamo(last),
+           hasBrokenSyllable(lastToken, ignoringTrailingJamo: false) {
             return Finding(evidence: .midWordCut, sample: lastToken)
         }
 

@@ -23,6 +23,17 @@ struct SubtitleLinguisticWarningPolicyTests {
         #expect(findings.contains { $0.evidence == .midWordCut })
     }
 
+    @Test func expressiveCompatibilityJamoIsNotAMidWordCut() {
+        for text in ["ㅋㅋㅋ", "ㅠㅠ", "ㅎㅎ"] {
+            let findings = Policy.findings(
+                text: text,
+                nextText: nil,
+                rules: [.truncatedEnding]
+            )
+            #expect(findings.isEmpty, "false positive on \(text): \(findings)")
+        }
+    }
+
     @Test func captionEndingOnAHyphenatedFragmentIsAMidWordCut() {
         #expect(evidence("the impor-", next: "tant part is here").contains(.midWordCut))
     }
