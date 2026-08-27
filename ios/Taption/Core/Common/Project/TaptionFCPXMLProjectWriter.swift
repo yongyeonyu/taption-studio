@@ -18,6 +18,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let styleSettings: SubtitleStyleSettings
     let projectUserSettings: TaptionProjectUserSettingsAsset?
     let markers: [AISSProjectMarker]
+    let timelineFillerState: TaptionTimelineFillerState
     let cutCandidates: TimelineCutBoundaryCandidateStore
     let speechRanges: [WaveformSpeechRange]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
@@ -27,6 +28,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let speechAnalysisProvenances: [SpeechAnalysisProvenance]
     let speechTimelineAnalysis: SpeechTimelineAnalysis?
     let referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState]
+    let subtitleTranslationState: SubtitleTranslationProjectState
     let videoMode: FinalCutProjectExportVideoMode
     let createsSubtitleBackup: Bool
     let stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave?
@@ -42,6 +44,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
         markers: [AISSProjectMarker] = [],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
@@ -51,6 +54,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
+        subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         createsSubtitleBackup: Bool = true,
         stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave? = nil,
@@ -65,6 +69,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         self.styleSettings = styleSettings
         self.projectUserSettings = projectUserSettings
         self.markers = markers
+        self.timelineFillerState = timelineFillerState
         self.cutCandidates = cutCandidates
         self.speechRanges = speechRanges
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
@@ -74,6 +79,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         self.speechAnalysisProvenances = speechAnalysisProvenances
         self.speechTimelineAnalysis = speechTimelineAnalysis
         self.referenceTracks = referenceTracks
+        self.subtitleTranslationState = subtitleTranslationState
         self.videoMode = videoMode
         self.createsSubtitleBackup = createsSubtitleBackup
         self.stagedSpeakerAvatarAssets = stagedSpeakerAvatarAssets
@@ -162,6 +168,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             styleSettings: snapshot.styleSettings,
             projectUserSettings: snapshot.projectUserSettings,
             markers: snapshot.markers,
+            timelineFillerState: snapshot.timelineFillerState,
             cutCandidates: snapshot.cutCandidates,
             speechRanges: snapshot.speechRanges,
             videoCanvasDisplaySettings: snapshot.videoCanvasDisplaySettings,
@@ -171,6 +178,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             speechAnalysisProvenances: snapshot.speechAnalysisProvenances,
             speechTimelineAnalysis: snapshot.speechTimelineAnalysis,
             referenceTracks: snapshot.referenceTracks,
+            subtitleTranslationState: snapshot.subtitleTranslationState,
             videoMode: snapshot.videoMode,
             createsSubtitleBackup: snapshot.createsSubtitleBackup,
             stagedSpeakerAvatarAssets: snapshot.stagedSpeakerAvatarAssets,
@@ -188,6 +196,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
         markers: [AISSProjectMarker] = [],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
@@ -197,6 +206,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
         referenceTracks: [TaptionFCPXMLProjectAssetState.ReferenceTrackState] = [],
+        subtitleTranslationState: SubtitleTranslationProjectState = .initial,
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         createsSubtitleBackup: Bool = true,
         stagedSpeakerAvatarAssets: SpeakerAvatarProjectAssetStore.StagedSave? = nil,
@@ -212,6 +222,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         let projectUserSettingsURL = Self.projectUserSettingsURL(for: fcpxmlURL)
         let subtitleMetadataURL = Self.subtitleMetadataSidecarURL(for: fcpxmlURL)
         let speechTimelineAnalysisURL = Self.speechTimelineAnalysisURL(for: fcpxmlURL)
+        let subtitleTranslationURL = SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
         let manifestURL = Self.manifestURL(for: fcpxmlURL)
         let rollbackSnapshots: [TaptionFCPXMLProjectFileSnapshot]
         do {
@@ -222,6 +233,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 projectUserSettingsURL,
                 subtitleMetadataURL,
                 speechTimelineAnalysisURL,
+                subtitleTranslationURL,
                 manifestURL,
                 Self.fixedSubtitleBackupURL(for: srtURL)
             ].map {
@@ -317,6 +329,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 waveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
                 speechAnalysisProvenances: speechAnalysisProvenances,
                 markers: markers,
+                timelineFillerState: timelineFillerState,
                 referenceTracks: referenceTracks,
                 clipTransitions: clipTransitions,
                 clips: clips.map {
@@ -364,6 +377,14 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 writtenSpeechTimelineAnalysisURL = nil
             }
 
+            guard SubtitleTranslationTrackStore.save(
+                subtitleTranslationState,
+                projectURL: fcpxmlURL,
+                fileManager: fileManager
+            ) else {
+                throw TaptionFCPXMLProjectAssetsError.invalidSubtitleTranslationState
+            }
+
             var manifestEntries = [
                 try Self.manifestEntry(
                     url: fcpxmlURL,
@@ -384,6 +405,11 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                     url: projectUserSettingsURL,
                     relativePath: projectUserSettingsURL.lastPathComponent,
                     role: "project_user_settings"
+                ),
+                try Self.manifestEntry(
+                    url: subtitleTranslationURL,
+                    relativePath: subtitleTranslationURL.lastPathComponent,
+                    role: "subtitle_translation_tracks"
                 )
             ]
             if let writtenSubtitleMetadataURL {
@@ -807,6 +833,10 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     /// User-created timeline markers, including their memo text. Optional on
     /// decode so projects written before marker persistence remain valid.
     let markers: [AISSProjectMarker]?
+    private let storedTimelineFillerState: TaptionTimelineFillerState?
+    var timelineFillerState: TaptionTimelineFillerState {
+        storedTimelineFillerState ?? .empty
+    }
     let referenceTracks: [ReferenceTrackState]
     /// Optional storage keeps v1 sidecars byte-compatible. Public project
     /// semantics always expose a concrete empty collection for a missing key.
@@ -826,6 +856,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         waveformVADNoiseSuppressionEnabled: Bool,
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
         markers: [AISSProjectMarker],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
         clips: [ClipState]
@@ -845,6 +876,9 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
             speechAnalysisProvenances
         )
         self.markers = markers
+        self.storedTimelineFillerState = timelineFillerState.isEmpty
+            ? nil
+            : timelineFillerState
         self.referenceTracks = referenceTracks
         self.storedClipTransitions = clipTransitions.isEmpty ? nil : clipTransitions
         self.clips = clips
@@ -864,6 +898,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         case waveformVADNoiseSuppressionEnabled = "waveform_vad_noise_suppression_enabled"
         case speechAnalysisProvenances = "speech_analysis_provenances"
         case markers = "timeline_markers"
+        case storedTimelineFillerState = "timeline_filler_state"
         case referenceTracks = "reference_subtitle_tracks"
         case storedClipTransitions = "clip_transitions"
         case clips = "project_graph_clips"
@@ -926,6 +961,7 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case invalidProjectUserSettings
     case invalidSubtitleMetadata
     case invalidSpeechTimelineAnalysis
+    case invalidSubtitleTranslationState
 
     var errorDescription: String? {
         switch self {
@@ -943,6 +979,8 @@ enum TaptionFCPXMLProjectAssetsError: LocalizedError {
             return "Invalid Taption project subtitle metadata."
         case .invalidSpeechTimelineAnalysis:
             return "Invalid Taption project speech timeline analysis."
+        case .invalidSubtitleTranslationState:
+            return "Invalid Taption project subtitle translation state."
         }
     }
 }

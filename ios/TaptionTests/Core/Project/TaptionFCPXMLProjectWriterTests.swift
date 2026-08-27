@@ -147,6 +147,33 @@ struct TaptionFCPXMLProjectWriterTests {
             provenances: expectedProvenances,
             boundaryDecisions: [boundaryDecision]
         ))
+        let translationTrack = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: subtitles,
+            sourceRevision: 4,
+            sourceLanguage: .init(
+                languageTag: "en",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "ko",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: leftSubtitleID.uuidString,
+                    translatedText: "자막"
+                ),
+                .init(
+                    clientIdentifier: rightSubtitleID.uuidString,
+                    translatedText: "다음"
+                )
+            ]
+        ))
+        var translationState = SubtitleTranslationProjectState.initial
+        translationState.isEnabled = true
+        translationState.sourceLanguage = translationTrack.sourceLanguage
+        translationState.targetLanguageTags = ["ko"]
+        let installedTranslation = translationState.install(translationTrack)
+        #expect(installedTranslation)
         let snapshot = TaptionFCPXMLProjectSaveSnapshot(
             destinationURL: fcpxmlURL,
             video: video,
@@ -156,7 +183,8 @@ struct TaptionFCPXMLProjectWriterTests {
             styleSettings: SubtitleStyleSettings(),
             markers: markers,
             speechAnalysisProvenances: expectedProvenances,
-            speechTimelineAnalysis: speechTimelineAnalysis
+            speechTimelineAnalysis: speechTimelineAnalysis,
+            subtitleTranslationState: translationState
         )
         let result = try TaptionFCPXMLProjectWriter().write(snapshot: snapshot)
 
@@ -166,6 +194,12 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(fm.fileExists(atPath: result.srtSidecarURL.path))
         #expect(fm.fileExists(atPath: result.manifestURL.path))
         #expect(fm.fileExists(atPath: TaptionFCPXMLProjectWriter.speechTimelineAnalysisURL(for: fcpxmlURL).path))
+        let translationURL = SubtitleTranslationTrackStore.fileURL(for: fcpxmlURL)
+        #expect(fm.fileExists(atPath: translationURL.path))
+        #expect(
+            SubtitleTranslationTrackStore.restore(projectURL: fcpxmlURL)
+                == translationState
+        )
         #expect(result.assetsDirectoryURL.lastPathComponent == "MyProject.assets")
         #expect(result.sidecarURL.lastPathComponent == "taption-project.json")
         #expect(result.srtSidecarURL.lastPathComponent == "MyProject.srt")
@@ -173,7 +207,9 @@ struct TaptionFCPXMLProjectWriterTests {
         let manifestText = try String(contentsOf: result.manifestURL, encoding: .utf8)
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.libraryVersion))
         #expect(manifestText.contains(SubtitleLearningPolicyLibrary.sourceSHA256))
-        #expect(manifestText.contains("efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad"))
+        #expect(manifestText.contains("7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55"))
+        #expect(manifestText.contains("subtitle_translation_tracks"))
+        #expect(manifestText.contains(SubtitleTranslationTrackStore.filename))
 
         // FCPXML re-parses to the clip spine + subtitle.
         let xml = try String(contentsOf: result.projectURL, encoding: .utf8)
@@ -216,6 +252,16 @@ struct TaptionFCPXMLProjectWriterTests {
             audioMode: .equalPower,
             durationFrames: 15
         )
+        let filler = TaptionTimelineFillerState(clips: [
+            TaptionTimelineFillerClip(
+                edge: .trailing,
+                startFrame: 120,
+                endFrame: 135,
+                fps: 30,
+                canvasWidth: 1920,
+                canvasHeight: 1080
+            )
+        ])
         let result = try TaptionFCPXMLProjectWriter().write(
             to: directory.appendingPathComponent("Transition.fcpxml"),
             video: FinalCutProjectExportVideo(
@@ -246,7 +292,8 @@ struct TaptionFCPXMLProjectWriterTests {
             ],
             clipTransitions: [transition],
             environment: .empty,
-            styleSettings: .desktopDefault
+            styleSettings: .desktopDefault,
+            timelineFillerState: filler
         )
 
         let loadedState = try TaptionFCPXMLProjectAssetsReader.validatedState(
@@ -255,17 +302,22 @@ struct TaptionFCPXMLProjectWriterTests {
         let state = try #require(loadedState)
         #expect(state.clipTransitions == [transition])
         #expect(state.clips.map(\.clipID) == ["stable-left", "stable-right"])
+        #expect(state.timelineFillerState == filler)
+        let projectXML = try String(contentsOf: result.projectURL, encoding: .utf8)
+        #expect(!projectXML.contains(TaptionTimelineFillerClip.trailingID))
 
         let data = try Data(contentsOf: result.sidecarURL)
         let jsonObject = try JSONSerialization.jsonObject(with: data)
         var object = try #require(jsonObject as? [String: Any])
         object.removeValue(forKey: "clip_transitions")
+        object.removeValue(forKey: "timeline_filler_state")
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         let legacy = try JSONDecoder().decode(
             TaptionFCPXMLProjectAssetState.self,
             from: legacyData
         )
         #expect(legacy.clipTransitions.isEmpty)
+        #expect(legacy.timelineFillerState == .empty)
     }
 
     @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {
@@ -584,6 +636,7 @@ struct TaptionFCPXMLProjectWriterTests {
             TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
             TaptionFCPXMLProjectWriter.sidecarURL(for: projectURL),
             TaptionFCPXMLProjectWriter.projectUserSettingsURL(for: projectURL),
+            SubtitleTranslationTrackStore.fileURL(for: projectURL),
             TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
         ]
         let previousData = try Dictionary(
