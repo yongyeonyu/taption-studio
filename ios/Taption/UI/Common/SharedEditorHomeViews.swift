@@ -628,7 +628,10 @@ struct ProjectBrowserView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     Text(uiText(AppUIStrings.projectCardEditTitle))
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .bold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     TextField(
                         uiText(AppUIStrings.projectCardRenameAlertPlaceholder),
