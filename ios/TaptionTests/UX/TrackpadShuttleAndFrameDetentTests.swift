@@ -771,13 +771,17 @@ struct TrackpadShuttleAndFrameDetentTests {
         let common = try Self.sourceText(
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
         )
+        let components = try Self.sourceText(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
+        )
         let rows = try Self.sourceText(
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
         )
 
         #expect(owner.contains("static let sliderControlWidth: CGFloat = 140"))
         #expect(owner.contains("static let sliderValueBadgeWidth: CGFloat = 58"))
-        #expect(common.contains("width: Metrics.sliderControlWidth"))
+        #expect(components.contains("width: EditorSettingsPopupView.Metrics.sliderControlWidth"))
+        #expect(components.contains("EditorSettingsPopupView.Metrics.sliderValueBadgeWidth"))
         #expect(common.contains("valueWidth: CGFloat = Metrics.sliderValueBadgeWidth"))
         #expect(!rows.contains("valueWidth:"))
     }
