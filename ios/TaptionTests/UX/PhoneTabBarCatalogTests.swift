@@ -154,6 +154,14 @@ struct PhoneTabBarCatalogTests {
         #expect(shared.contains("struct PhoneMoreMenuPopupView: View"))
         #expect(shared.contains("popup.phone_more_menu"))
         #expect(shared.contains("PhoneTabBarCatalog.moreMenuActionIDs"))
+        #expect(shared.contains("case .subtitleExport:"))
+        #expect(shared.contains("onSubtitleStyleExport"))
+
+        let popups = try Self.sourceText(
+            "Taption/UI/Release/EditorCanvasView+Popups.swift"
+        )
+        #expect(popups.contains("onSubtitleStyleExport:"))
+        #expect(popups.contains("isSubtitleStyleExportPopupPresented = true"))
     }
 
     @Test func compactTabBarFitsFiveActionsAndMoreInEqualFingerSlots() {
