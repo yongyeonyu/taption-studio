@@ -52,8 +52,8 @@ holdout), but the complete B4 coarse-interval diagnostic in
 complete exact-frame queue: 18 retained intervals completed, nine emitted
 scene peaks above the diagnostic threshold, and 14 of the 19 peaks scoring at
 least `0.5` fall outside every A3 candidate window. A single B3 interval may
-therefore contain multiple transitions. Exact container-PTS review of those 19
-high-score peaks is complete in
+therefore contain multiple transitions. The initial exact container-PTS review
+of 19 high-score peaks retained by the per-source top-five export is complete in
 `AR9M4Q2K7P-exact-high-peak-review-20260827.md`: exact CFR frame mapping and
 four-frame strips classify `13` as exact hard-cut candidates (one already in
 A3), `4` as hard-cut events whose first-new frame is one frame earlier, and `2`
@@ -76,8 +76,17 @@ the red third panel against every recorded container timestamp. The holdout
 row at frame `5189` had one conservative ambiguous read, then a blind tie-break
 and an eight-frame expanded strip both confirmed the same discontinuity; the
 disagreement remains disclosed. These `16` rows are not yet admitted and
-require a separate owner approve/reject decision. Lower-score peaks, the five
-isolated ambiguous events and the remaining coarse queue stay pending.
+require a separate owner approve/reject decision. An all-peak audit then found
+that the top-five export had truncated seven additional score-`>=0.5` rows;
+`AR9M4Q2K7P-omitted-high-peak-correction-20260827.md` reviews that exact
+difference as `6` hard-cut candidates plus `1` layout-only no-transition
+candidate. Three visual reads agree on the six cuts; the layout row records the
+single dissenting read instead of erasing it. The correction rows are not yet
+admitted. The next lower band is also prepared in
+`AR9M4Q2K7P-exact-lower-peak-review-20260827.md`: `11` exact hard-cut
+candidates and `3` no-transition candidates after PTS verification and
+independent review. Those rows are likewise unadmitted. The five isolated
+ambiguous events and the remaining coarse queue stay pending.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
