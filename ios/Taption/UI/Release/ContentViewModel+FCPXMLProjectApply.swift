@@ -27,6 +27,16 @@ extension ContentViewModel {
         let assetState = plan.assetState
         let clipTransitions = assetState?.clipTransitions ?? plan.clipTransitions
         let projectUserSettings = plan.projectUserSettings
+        let persistedSubtitleStyle = projectUserSettings?.subtitleStyle
+            ?? assetState?.subtitleStyle
+        let unavailableSubtitleFontName: String? = {
+            guard let persistedSubtitleStyle else { return nil }
+            let registeredFonts = CustomFontLibraryCatalog.registeredSnapshot()
+            return SubtitleStyleFontCatalog.firstUnavailableFontName(
+                in: persistedSubtitleStyle,
+                customSnapshot: registeredFonts
+            )
+        }()
         let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
         let totalFrames = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
@@ -426,9 +436,16 @@ extension ContentViewModel {
                 missingSpeakerAvatarPackCount
             )
         } else {
-            statusMessage = assetState == nil && plan.projectAssetStateWasReset
-                ? AppUIStrings.projectAssetStateResetMessage
-                : AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+            if assetState == nil && plan.projectAssetStateWasReset {
+                statusMessage = AppUIStrings.projectAssetStateResetMessage
+            } else if unavailableSubtitleFontName != nil {
+                statusMessage = AppUIStrings.subtitleStyleFontUnavailableMessage
+            } else {
+                statusMessage = AppUIStrings.projectLoadedMessage(
+                    displayTitle,
+                    subtitleCount: subtitles.count
+                )
+            }
         }
         markProjectShellInteractiveIfNeeded(
             projectURL: url,
@@ -458,6 +475,7 @@ extension ContentViewModel {
                 "workspace_zoom_scale": .double(timelineZoomScale),
                 "workspace_viewport_offset_x": .double(timelineViewportContentOffsetX),
                 "workspace_edit_target": .string(persistedTimelineSliceEditTarget.rawValue),
+                "subtitle_font_fallback": .string(unavailableSubtitleFontName ?? ""),
                 "status": .string("ok")
             ]
         )

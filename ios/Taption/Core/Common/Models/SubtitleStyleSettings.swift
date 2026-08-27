@@ -121,10 +121,33 @@ nonisolated enum SubtitleStyleFontCatalog: Sendable {
         guard !trimmed.isEmpty else {
             return defaultFontFamily
         }
-        if families.contains(trimmed) || customSnapshot.containsFontName(trimmed) {
+        if families.contains(trimmed) {
             return trimmed
         }
+        if let importedFont = customSnapshot.importedFont(named: trimmed) {
+            return importedFont.postScriptName
+        }
         return defaultFontFamily
+    }
+
+    nonisolated static func firstUnavailableFontName(
+        in settings: SubtitleStyleSettings,
+        customSnapshot: CustomFontLibrarySnapshot
+    ) -> String? {
+        var candidates = [settings.fontFamily]
+        for index in SpeakerPresentation.slots.indices {
+            let prefixStyle = settings.speakerPrefixStyle(for: index)
+            if prefixStyle.usesCustomFont {
+                candidates.append(prefixStyle.fontFamily)
+            }
+        }
+        for candidate in candidates {
+            let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !families.contains(trimmed) else { continue }
+            guard customSnapshot.importedFont(named: trimmed) == nil else { continue }
+            return trimmed
+        }
+        return nil
     }
 
     /// SwiftUI ultimately resolves custom fonts through CoreText. Passing a

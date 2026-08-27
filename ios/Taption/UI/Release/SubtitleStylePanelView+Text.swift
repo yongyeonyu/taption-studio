@@ -173,9 +173,7 @@ extension SubtitleStylePopupView {
     }
 
     func fontDisplayTitle(for family: String) -> String {
-        if let asset = customFontLibrarySnapshot.normalized.importedFonts.first(where: { font in
-            font.postScriptName == family || font.familyName == family
-        }) {
+        if let asset = customFontLibrarySnapshot.importedFont(named: family) {
             return asset.displayName
         }
         return family
@@ -186,15 +184,16 @@ extension SubtitleStylePopupView {
         case .success(let urls):
             guard let url = urls.first else { return }
             do {
-                var snapshot = try CustomFontLibraryCatalog.sharedStore.loadSnapshot()
-                let font = try CustomFontLibraryCatalog.sharedStore.importFont(from: url)
-                snapshot.upsertImportedFont(font)
-                try CustomFontLibraryCatalog.sharedStore.saveSnapshot(snapshot)
+                let importResult = try CustomFontLibraryCatalog.sharedStore.importAndSaveFont(
+                    from: url
+                )
                 customFontLibrarySnapshot = CustomFontLibraryCatalog.registeredSnapshot(
                     forceReload: true
                 )
-                draft.fontFamily = font.fontName
-                customFontImportMessage = localizedFontImportSuccessMessage(font.displayName)
+                draft.fontFamily = importResult.font.fontName
+                customFontImportMessage = localizedFontImportSuccessMessage(
+                    importResult.font.displayName
+                )
             } catch {
                 customFontImportMessage = localizedFontImportFailedMessage(
                     localizedCustomFontError(error)
@@ -204,7 +203,7 @@ extension SubtitleStylePopupView {
             let nsError = error as NSError
             guard nsError.code != NSUserCancelledError else { return }
             customFontImportMessage = localizedFontImportFailedMessage(
-                uiText(AppUIStrings.subtitleStyleFontRegistrationFailedMessage)
+                uiText(AppUIStrings.subtitleStyleFontPickerFailedMessage)
             )
         }
     }
@@ -269,6 +268,7 @@ extension SubtitleStylePopupView {
                         ) { family in
                             fontSelectionRow(
                                 family: family,
+                                importedFont: customFontLibrarySnapshot.importedFont(named: family),
                                 isSelected: selectedFontFamily(for: target) == family
                             ) {
                                 applyFontSelection(family, to: target)
@@ -277,6 +277,16 @@ extension SubtitleStylePopupView {
                         }
                     }
                     .padding(.vertical, 2)
+                }
+
+                if let customFontImportMessage, !customFontImportMessage.isEmpty {
+                    Text(customFontImportMessage)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack {
@@ -307,46 +317,79 @@ extension SubtitleStylePopupView {
 
     func fontSelectionRow(
         family: String,
+        importedFont: CustomFontAsset?,
         isSelected: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                fontNameText(
-                    fontDisplayTitle(for: family),
-                    family: family,
-                    size: TaptionTypographyMetrics.bodyFontSize,
-                    weight: .regular
-                )
-                .lineLimit(1)
-                Spacer(minLength: 8)
-                if isSelected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+        HStack(spacing: 6) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    fontNameText(
+                        fontDisplayTitle(for: family),
+                        family: family,
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .regular
+                    )
+                    .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .bold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                    }
                 }
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .background(
+                    isSelected
+                        ? editorInterfaceSettings.palette.selectedControlFill
+                        : editorInterfaceSettings.palette.chromeWash(0.035)
+                )
+                .taptionSoftControlChrome(
+                    border: isSelected
+                        ? editorInterfaceSettings.palette.accentPrimaryBorder
+                        : editorInterfaceSettings.palette.chromeOutline(0.12)
+                )
             }
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
-            .background(
-                isSelected
-                    ? editorInterfaceSettings.palette.selectedControlFill
-                    : editorInterfaceSettings.palette.chromeWash(0.035)
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(fontDisplayTitle(for: family))
+            .accessibilityValue(
+                isSelected ? uiText(AppUIStrings.subtitleStyleFontSelectedAccessibilityValue) : ""
             )
-            .taptionSoftControlChrome(
-                border: isSelected
-                    ? editorInterfaceSettings.palette.accentPrimaryBorder
-                    : editorInterfaceSettings.palette.chromeOutline(0.12)
-            )
+            .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
+
+            if let importedFont {
+                Button {
+                    deleteImportedFont(importedFont)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                        .frame(
+                            width: TaptionControlMetrics.minimumTouchTargetHeight,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(appUILocalization.text(
+                    AppUIStrings.subtitleStyleFontDeleteAccessibilityTemplate,
+                    replacements: ["{font}": importedFont.displayName]
+                ))
+                .accessibilityIdentifier(
+                    "button.subtitle_style.font.delete.\(fontIdentifier(for: family))"
+                )
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(fontDisplayTitle(for: family))
-        .accessibilityValue(
-            isSelected ? uiText(AppUIStrings.subtitleStyleFontSelectedAccessibilityValue) : ""
-        )
-        .accessibilityIdentifier("button.subtitle_style.font.\(fontIdentifier(for: family))")
     }
 
     @ViewBuilder
@@ -391,6 +434,37 @@ extension SubtitleStylePopupView {
             draft.setSpeakerPrefixStyle(style, for: index)
         }
     }
+
+    func deleteImportedFont(_ font: CustomFontAsset) {
+        do {
+            _ = try CustomFontLibraryCatalog.sharedStore.deleteImportedFont(font)
+            replaceDeletedFontReferences(font)
+            customFontImportMessage = nil
+            reloadCustomFontLibrarySnapshot()
+        } catch {
+            customFontImportMessage = appUILocalization.text(
+                AppUIStrings.subtitleStyleFontDeleteFailedTemplate,
+                replacements: [
+                    "{font}": font.displayName,
+                    "{reason}": localizedCustomFontError(error)
+                ]
+            )
+        }
+    }
+
+    func replaceDeletedFontReferences(_ font: CustomFontAsset) {
+        let deletedNames = Set([font.postScriptName, font.familyName, font.displayName])
+        if deletedNames.contains(draft.fontFamily) {
+            draft.fontFamily = SubtitleStyleFontCatalog.defaultFontFamily
+        }
+        for index in SpeakerPresentation.slots.indices {
+            var style = draft.speakerPrefixStyle(for: index)
+            guard deletedNames.contains(style.fontFamily) else { continue }
+            style.fontFamily = SubtitleStyleFontCatalog.defaultFontFamily
+            draft.setSpeakerPrefixStyle(style, for: index)
+        }
+    }
+
     func reloadCustomFontLibrarySnapshot() {
         customFontLibrarySnapshot = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         if !customFontLibrarySnapshot.containsFontName(draft.fontFamily),
@@ -427,26 +501,31 @@ extension SubtitleStylePopupView {
         switch error {
         case .unsupportedFileType:
             return uiText(AppUIStrings.subtitleStyleFontUnsupportedFileMessage)
+        case .sourceReadFailed:
+            return uiText(AppUIStrings.subtitleStyleFontSourceReadFailedMessage)
         case .invalidFontFile:
             return uiText(AppUIStrings.subtitleStyleFontInvalidFileMessage)
         case .missingFontName:
             return uiText(AppUIStrings.subtitleStyleFontMissingNameMessage)
-        case .registrationFailed(let reason):
-            guard let reason, !reason.isEmpty else {
+        case .ownedCopyFailed:
+            return uiText(AppUIStrings.subtitleStyleFontCopyFailedMessage)
+        case .registrationFailed(_, let domain, let code):
+            guard let domain, !domain.isEmpty, let code else {
                 return uiText(AppUIStrings.subtitleStyleFontRegistrationFailedMessage)
             }
             return appUILocalization.text(
-                AppUIStrings.subtitleStyleFontRegistrationFailedTemplate,
-                replacements: ["{reason}": reason]
+                AppUIStrings.subtitleStyleFontRegistrationDiagnosticTemplate,
+                replacements: [
+                    "{domain}": domain,
+                    "{code}": String(code)
+                ]
             )
-        case .libraryLoadFailed(let reason):
-            guard let reason, !reason.isEmpty else {
-                return uiText(AppUIStrings.subtitleStyleFontLibraryLoadFailedMessage)
-            }
-            return appUILocalization.text(
-                AppUIStrings.subtitleStyleFontLibraryLoadFailedTemplate,
-                replacements: ["{reason}": reason]
-            )
+        case .libraryLoadFailed:
+            return uiText(AppUIStrings.subtitleStyleFontLibraryLoadFailedMessage)
+        case .librarySaveFailed:
+            return uiText(AppUIStrings.subtitleStyleFontLibrarySaveFailedMessage)
+        case .deletionFailed:
+            return uiText(AppUIStrings.subtitleStyleFontDeleteFailedMessage)
         }
     }
 }
