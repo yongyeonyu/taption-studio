@@ -544,10 +544,6 @@ struct ClipReorderModeCoordinatorTests {
         state.retainPendingThumbnailFrames(pendingFrames)
         #expect(state.consumePendingThumbnailFrames() == pendingFrames)
         #expect(state.consumePendingThumbnailFrames() == nil)
-        let aspectRatio: CGFloat = 16.0 / 9.0
-        state.retainPendingAspectRatio(aspectRatio, for: "clip_0")
-        #expect(state.consumePendingAspectRatios() == ["clip_0": aspectRatio])
-        #expect(state.consumePendingAspectRatios().isEmpty)
         withExtendedLifetime(cancellable) {}
     }
 
@@ -564,22 +560,22 @@ struct ClipReorderModeCoordinatorTests {
 
         let normalSize = ClipReorderThumbnailLayoutPolicy.displaySize(
             proposedHeight: 90,
-            aspectRatio: ratio
+            slotWidth: 160
         )
         #expect(abs(normalSize.width - 160) < 0.000_001)
         #expect(abs(normalSize.height - 90) < 0.000_001)
 
         let malformedInputs: [(CGFloat, CGFloat)] = [
             (CGFloat.nan, CGFloat.nan),
-            (CGFloat.infinity, ratio),
+            (CGFloat.infinity, 160),
             (90, CGFloat.infinity),
             (90, CGFloat.greatestFiniteMagnitude),
             (90, CGFloat.leastNonzeroMagnitude)
         ]
-        for (height, aspectRatio) in malformedInputs {
+        for (height, slotWidth) in malformedInputs {
             let size = ClipReorderThumbnailLayoutPolicy.displaySize(
                 proposedHeight: height,
-                aspectRatio: aspectRatio
+                slotWidth: slotWidth
             )
             #expect(size.width.isFinite)
             #expect(size.height.isFinite)
@@ -604,7 +600,7 @@ struct ClipReorderModeCoordinatorTests {
             containerHeight: 80,
             requestedTopInset: 40
         )
-        #expect(short.topInset == 22)
+        #expect(short.topInset == 16)
         #expect(short.filmstripHeight == 0)
         #expect(short.thumbnailHeight == 0)
         #expect(short.columnHeight == 0)
@@ -614,28 +610,227 @@ struct ClipReorderModeCoordinatorTests {
             requestedTopInset: 72
         )
         #expect(regular.topInset == 72)
-        #expect(regular.filmstripHeight == 230)
+        #expect(regular.filmstripHeight == 224)
         #expect(regular.columnHeight == regular.filmstripHeight)
-        #expect(regular.thumbnailHeight == 69)
+        #expect(abs(regular.thumbnailHeight - 67.2) < 0.000_001)
         #expect(
             regular.topInset + regular.filmstripHeight
-                + ClipReorderTouchpadLayout.footerHeight
+                + ClipReorderTouchpadLayout.regularFooterHeight
                 + ClipReorderTouchpadLayout.stackSpacing
                 + ClipReorderTouchpadLayout.bottomPadding
             == 360
+        )
+
+        let compactComplete = ClipReorderTouchpadLayout.resolve(
+            containerHeight: ClipReorderTouchpadLayout.minimumCompleteHeight,
+            requestedTopInset: ClipReorderTouchpadLayout.compactTopInset,
+            isCompact: true
+        )
+        #expect(compactComplete.topInset == 12)
+        #expect(compactComplete.filmstripHeight == 162)
+        #expect(compactComplete.thumbnailHeight == 54)
+        #expect(ClipReorderTouchpadLayout.compactFooterHeight == 92)
+        #expect(
+            compactComplete.columnHeight
+                - compactComplete.thumbnailHeight
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                - ClipEditSubtitleViewportLayoutPolicy.viewportHeight
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                == ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight
+        )
+        #expect(
+            ClipReorderTouchpadLayout.presentationHeight(
+                containerHeight: 98.67,
+                isCompact: true
+            ) == ClipReorderTouchpadLayout.minimumCompleteHeight
+        )
+        #expect(
+            ClipReorderTouchpadLayout.presentationHeight(
+                containerHeight: 360,
+                isCompact: false
+            ) == 360
         )
     }
 
     @Test func touchpadThumbnailDisplaySizeCanCollapseWhenNoFilmstripSpaceRemains() {
         #expect(ClipReorderThumbnailLayoutPolicy.displaySize(
             proposedHeight: 0,
-            aspectRatio: 16.0 / 9.0
+            slotWidth: 120
         ) == .zero)
         let shortSize = ClipReorderThumbnailLayoutPolicy.displaySize(
             proposedHeight: 20,
-            aspectRatio: 16.0 / 9.0
+            slotWidth: 120
         )
         #expect(shortSize.height <= 20)
+    }
+
+    @Test func clipEditSubtitleViewportUsesThreeRowsAndSemanticSpacing() {
+        #expect(ClipEditSubtitleViewportLayoutPolicy.visibleRowCount == 3)
+        #expect(ClipEditSubtitleViewportLayoutPolicy.rowHeight == 20)
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+                == TaptionDesignMetrics.compactSpacing
+        )
+        #expect(ClipEditSubtitleViewportLayoutPolicy.viewportHeight == 76)
+        #expect(ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight == 20)
+        #expect(ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 0) == 0)
+        #expect(ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 3) == 0)
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 4)
+                == ClipEditSubtitleViewportLayoutPolicy.rowHeight
+                + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+        )
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 5)
+                == 2 * (
+                    ClipEditSubtitleViewportLayoutPolicy.rowHeight
+                        + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+                )
+        )
+    }
+
+    @Test func clipEditPanLocksToTheInitialDominantAxis() {
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: nil,
+            translation: CGSize(width: 12, height: 2)
+        ) == .horizontal)
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: nil,
+            translation: CGSize(width: 2, height: 12)
+        ) == .vertical)
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: nil,
+            translation: CGSize(width: 8, height: 8)
+        ) == .vertical)
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: .horizontal,
+            translation: CGSize(width: 1, height: 100)
+        ) == .horizontal)
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: .vertical,
+            translation: CGSize(width: 100, height: 1)
+        ) == .vertical)
+        #expect(ClipEditPanAxisPolicy.lockedAxis(
+            current: nil,
+            translation: .zero
+        ) == nil)
+    }
+
+    @Test func regularFilmstripUsesEightFixedSlotsWithoutStretching() {
+        let viewportWidth: CGFloat = 960
+        let layout = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: viewportWidth,
+            isCompact: false
+        )
+
+        #expect(layout.visibleSlotCount == 8)
+        #expect(layout.slotWidth >= ClipReorderCardSlotLayoutPolicy.minimumHitWidth)
+        #expect(layout.contentWidth(cardCount: 1) < viewportWidth)
+        #expect(layout.contentWidth(cardCount: 7) < viewportWidth)
+        #expect(abs(layout.contentWidth(cardCount: 8) - viewportWidth) < 0.000_001)
+        #expect(layout.contentWidth(cardCount: 9) > viewportWidth)
+        #expect(
+            ClipReorderThumbnailLayoutPolicy.displaySize(
+                proposedHeight: 69,
+                slotWidth: layout.slotWidth
+            ).width == layout.slotWidth
+        )
+    }
+
+    @Test func compactFilmstripKeepsTheLargestWholeFortyFourPointCards() {
+        let narrow = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: 320,
+            isCompact: true
+        )
+        #expect(narrow.visibleSlotCount == 6)
+        #expect(narrow.slotWidth == 44)
+        #expect(abs(narrow.contentWidth(cardCount: 6) - 320) < 0.000_001)
+        #expect(narrow.contentWidth(cardCount: 7) > 320)
+
+        let wider = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: 390,
+            isCompact: true
+        )
+        #expect(wider.visibleSlotCount == 7)
+        #expect(wider.slotWidth >= 44)
+        #expect(abs(wider.contentWidth(cardCount: 7) - 390) < 0.000_001)
+        #expect(wider.contentWidth(cardCount: 8) > 390)
+
+        let huge = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: .greatestFiniteMagnitude,
+            isCompact: true
+        )
+        #expect(huge.visibleSlotCount == 8)
+        #expect(huge.slotWidth.isFinite)
+    }
+
+    @Test func oneSevenEightAndOverflowCountsKeepOneSharedSlotWidth() {
+        let viewportWidth: CGFloat = 1_024
+        let layout = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: viewportWidth,
+            isCompact: false
+        )
+        let widths = [1, 7, 8, 9, 12].map { count in
+            layout.contentWidth(cardCount: count)
+        }
+
+        #expect(widths[0] < viewportWidth)
+        #expect(widths[1] < viewportWidth)
+        #expect(abs(widths[2] - viewportWidth) < 0.000_001)
+        #expect(widths[3] > viewportWidth)
+        #expect(widths[4] > widths[3])
+        #expect(
+            abs(
+                (widths[4] - widths[3])
+                    - (layout.slotWidth + layout.interCardSpacing) * 3
+            ) < 0.000_001
+        )
+    }
+
+    @Test func resizeAndMixedAspectSourcesKeepStationaryAndLiftedGeometry() throws {
+        let portraitAspect: CGFloat = 9.0 / 16.0
+        let landscapeAspect: CGFloat = 16.0 / 9.0
+        let original = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: 800,
+            isCompact: false
+        )
+        let resized = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: 1_200,
+            isCompact: false
+        )
+        let portraitSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: 72,
+            slotWidth: resized.slotWidth
+        )
+        let landscapeSize = ClipReorderThumbnailLayoutPolicy.displaySize(
+            proposedHeight: 72,
+            slotWidth: resized.slotWidth
+        )
+
+        #expect(ClipReorderThumbnailLayoutPolicy.isUsable(aspectRatio: portraitAspect))
+        #expect(ClipReorderThumbnailLayoutPolicy.isUsable(aspectRatio: landscapeAspect))
+        #expect(original.visibleSlotCount == 8)
+        #expect(resized.visibleSlotCount == 8)
+        #expect(resized.slotWidth > original.slotWidth)
+        #expect(portraitSize == landscapeSize)
+        #expect(portraitSize.width == resized.slotWidth)
+
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(source.contains(".scrollPosition($filmstripScrollPosition)"))
+        #expect(source.contains("slotWidth: cardLayout.slotWidth"))
+        #expect(source.contains(".scaledToFit()"))
+        #expect(source.contains("to: presentation.activeClipID"))
+        #expect(source.contains("animated: false"))
+        #expect(!source.contains(".scaleEffect(1.04)"))
     }
 
     @Test func selectedThumbnailEnablesOnlyAvailableArrowMoves() {
@@ -750,6 +945,54 @@ struct ClipReorderModeCoordinatorTests {
             for: clip,
             subtitles: subtitles
         ) == ["First\nline", "Second"])
+    }
+
+    @Test func fiveOrMoreSubtitlesRemainCompleteAndStablePerClip() {
+        let clip = Self.clip(
+            id: "subtitle-owner",
+            order: 0,
+            sourceSize: CGSize(width: 16, height: 9)
+        )
+        let subtitles = [
+            SubtitleSegment(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000006")!,
+                index: 6,
+                start: 0.7,
+                end: 0.8,
+                text: "Sixth"
+            ),
+            SubtitleSegment(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+                index: 2,
+                start: 0.1,
+                end: 0.2,
+                text: "Second tie"
+            ),
+            SubtitleSegment(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+                index: 2,
+                start: 0.1,
+                end: 0.2,
+                text: "First tie"
+            ),
+            SubtitleSegment(index: 3, start: 0.3, end: 0.4, text: "Third"),
+            SubtitleSegment(index: 4, start: 0.5, end: 0.6, text: "Fourth"),
+            SubtitleSegment(index: 5, start: 0.6, end: 0.7, text: "Fifth"),
+            SubtitleSegment(index: 7, start: 0.8, end: 0.9, text: "   "),
+            SubtitleSegment(index: 8, start: 0.9, end: 1, text: "Gap", isGap: true)
+        ]
+
+        #expect(ClipEditSubtitlePreviewPolicy.texts(
+            for: clip,
+            subtitles: subtitles
+        ) == [
+            "First tie",
+            "Second tie",
+            "Third",
+            "Fourth",
+            "Fifth",
+            "Sixth"
+        ])
     }
 
     @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {

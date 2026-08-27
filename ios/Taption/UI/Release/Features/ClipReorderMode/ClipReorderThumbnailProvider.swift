@@ -38,8 +38,7 @@ nonisolated enum ClipReorderThumbnailRenderPolicy {
 /// reaching SwiftUI's clipping mask as a non-finite frame.
 nonisolated enum ClipReorderThumbnailLayoutPolicy {
     static let fallbackAspectRatio: CGFloat = 16.0 / 9.0
-    private static let minimumDisplayWidth: CGFloat = 62
-    private static let minimumDisplayHeight: CGFloat = 1
+    private static let fallbackDisplayWidth: CGFloat = 62
     private static let fallbackDisplayHeight: CGFloat = 54
 
     static func isUsable(aspectRatio: CGFloat) -> Bool {
@@ -59,54 +58,107 @@ nonisolated enum ClipReorderThumbnailLayoutPolicy {
 
     static func displaySize(
         proposedHeight: CGFloat,
-        aspectRatio: CGFloat
+        slotWidth: CGFloat
     ) -> CGSize {
         let maximumSize = ClipReorderThumbnailRenderPolicy.maximumDisplaySize
-        if proposedHeight == 0 {
+        if proposedHeight == 0 || slotWidth == 0 {
             return .zero
         }
         let hasUsableHeight = proposedHeight.isFinite && proposedHeight > 0
-        let safeHeight = hasUsableHeight
+        let height = hasUsableHeight
             ? min(maximumSize.height, proposedHeight)
             : fallbackDisplayHeight
-        let safeAspectRatio = isUsable(aspectRatio: aspectRatio)
-            ? aspectRatio
-            : fallbackAspectRatio
-        let proposedWidth = safeHeight * safeAspectRatio
-        let width = proposedWidth.isFinite
-            ? min(
-                maximumSize.width,
-                max(
-                    hasUsableHeight
-                        ? minimumDisplayHeight * safeAspectRatio
-                        : minimumDisplayWidth,
-                    proposedWidth
-                )
-            )
-            : maximumSize.width
-        let proposedResolvedHeight = width / safeAspectRatio
-        let height = proposedResolvedHeight.isFinite && proposedResolvedHeight > 0
-            ? min(
-                maximumSize.height,
-                max(
-                    minimumDisplayHeight,
-                    hasUsableHeight
-                        ? min(safeHeight, proposedResolvedHeight)
-                        : proposedResolvedHeight
-                )
-            )
-            : safeHeight
+        let width = slotWidth.isFinite && slotWidth > 0
+            ? min(maximumSize.width, slotWidth)
+            : fallbackDisplayWidth
         return CGSize(width: width, height: height)
     }
 }
 
+nonisolated struct ClipReorderCardSlotLayout: Equatable {
+    let horizontalInset: CGFloat
+    let interCardSpacing: CGFloat
+    let visibleSlotCount: Int
+    let slotWidth: CGFloat
+
+    func contentWidth(cardCount: Int) -> CGFloat {
+        let count = max(0, cardCount)
+        guard count > 0 else { return horizontalInset * 2 }
+        return horizontalInset * 2
+            + slotWidth * CGFloat(count)
+            + interCardSpacing * CGFloat(max(0, count - 1))
+    }
+}
+
+nonisolated enum ClipReorderCardSlotLayoutPolicy {
+    static let regularVisibleSlotCount = 8
+    static let minimumHitWidth: CGFloat = 44
+
+    static func resolve(
+        viewportWidth: CGFloat,
+        isCompact: Bool
+    ) -> ClipReorderCardSlotLayout {
+        let safeViewportWidth = viewportWidth.isFinite
+            ? max(0, viewportWidth)
+            : 0
+        let horizontalInset = isCompact
+            ? TaptionDesignMetrics.compactSpacing
+            : TaptionDesignMetrics.standardPadding
+        let interCardSpacing = isCompact
+            ? TaptionDesignMetrics.compactSpacing
+            : TaptionDesignMetrics.standardSpacing
+        let availableWidth = max(0, safeViewportWidth - horizontalInset * 2)
+        let visibleSlotCount: Int
+        if isCompact {
+            let eightCardMinimumWidth = minimumHitWidth
+                * CGFloat(regularVisibleSlotCount)
+                + interCardSpacing * CGFloat(regularVisibleSlotCount - 1)
+            if availableWidth >= eightCardMinimumWidth {
+                visibleSlotCount = regularVisibleSlotCount
+            } else {
+                let wholeCardCount = Int(floor(
+                    (availableWidth + interCardSpacing)
+                        / (minimumHitWidth + interCardSpacing)
+                ))
+                visibleSlotCount = max(1, wholeCardCount)
+            }
+        } else {
+            visibleSlotCount = regularVisibleSlotCount
+        }
+        let totalSpacing = interCardSpacing
+            * CGFloat(max(0, visibleSlotCount - 1))
+        let resolvedWidth = (availableWidth - totalSpacing)
+            / CGFloat(visibleSlotCount)
+        return ClipReorderCardSlotLayout(
+            horizontalInset: horizontalInset,
+            interCardSpacing: interCardSpacing,
+            visibleSlotCount: visibleSlotCount,
+            slotWidth: max(minimumHitWidth, resolvedWidth)
+        )
+    }
+}
+
 nonisolated struct ClipReorderTouchpadLayout: Equatable {
-    static let footerHeight: CGFloat = 38
+    static let regularFooterHeight: CGFloat = 44
+    static let compactFooterHeight: CGFloat = 92
     static let stackSpacing: CGFloat = 8
     static let bottomPadding: CGFloat = 12
     static let thumbnailFraction: CGFloat = 0.30
     static let maximumThumbnailHeight: CGFloat = 116
     static let minimumThumbnailHeight: CGFloat = 54
+    static let compactTopInset: CGFloat = 12
+
+    static var minimumCompleteHeight: CGFloat {
+        compactFooterHeight
+            + stackSpacing
+            + bottomPadding
+            + compactTopInset
+            + minimumThumbnailHeight
+            + ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+            + ClipEditSubtitleViewportLayoutPolicy.viewportHeight
+            + ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+            + ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight
+    }
 
     let topInset: CGFloat
     let filmstripHeight: CGFloat
@@ -115,14 +167,17 @@ nonisolated struct ClipReorderTouchpadLayout: Equatable {
 
     static func resolve(
         containerHeight: CGFloat,
-        requestedTopInset: CGFloat
+        requestedTopInset: CGFloat,
+        isCompact: Bool = false
     ) -> Self {
         let safeContainerHeight = containerHeight.isFinite
             ? max(0, containerHeight)
             : 0
-        let availableHeight = max(0, safeContainerHeight - (
-            footerHeight + stackSpacing + bottomPadding
-        ))
+        let footerHeight = isCompact ? compactFooterHeight : regularFooterHeight
+        let availableHeight = max(
+            0,
+            safeContainerHeight - (footerHeight + stackSpacing + bottomPadding)
+        )
         let safeRequestedTopInset = requestedTopInset.isFinite
             ? max(0, requestedTopInset)
             : 0
@@ -144,6 +199,19 @@ nonisolated struct ClipReorderTouchpadLayout: Equatable {
             thumbnailHeight: thumbnailHeight,
             columnHeight: filmstripHeight
         )
+    }
+
+    static func presentationHeight(
+        containerHeight: CGFloat,
+        isCompact: Bool
+    ) -> CGFloat {
+        let safeContainerHeight = containerHeight.isFinite
+            ? max(0, containerHeight)
+            : 0
+        guard isCompact, safeContainerHeight > 0 else {
+            return safeContainerHeight
+        }
+        return max(safeContainerHeight, minimumCompleteHeight)
     }
 }
 
@@ -184,90 +252,195 @@ nonisolated enum ClipReorderSelectionHighlightPolicy {
     static let draggingLineWidth: CGFloat = 5
 }
 
+nonisolated enum ClipEditSubtitleViewportLayoutPolicy {
+    static let visibleRowCount = 3
+    static let rowHeight: CGFloat = 20
+    static let rowSpacing: CGFloat = TaptionDesignMetrics.compactSpacing
+    static let cardSpacing: CGFloat = 6
+    static let horizontalPanLaneHeight: CGFloat = 20
+    static let viewportHeight = rowHeight * CGFloat(visibleRowCount)
+        + rowSpacing * CGFloat(visibleRowCount - 1)
+
+    static func maximumScrollOffset(rowCount: Int) -> CGFloat {
+        let count = max(0, rowCount)
+        guard count > 0 else { return 0 }
+        let contentHeight = rowHeight * CGFloat(count)
+            + rowSpacing * CGFloat(max(0, count - 1))
+        return max(0, contentHeight - viewportHeight)
+    }
+}
+
+nonisolated enum ClipEditPanAxis: Equatable {
+    case horizontal
+    case vertical
+}
+
+nonisolated enum ClipEditPanAxisPolicy {
+    static func lockedAxis(
+        current: ClipEditPanAxis?,
+        translation: CGSize
+    ) -> ClipEditPanAxis? {
+        if let current { return current }
+        guard translation.width.isFinite,
+              translation.height.isFinite,
+              translation != .zero else {
+            return nil
+        }
+        return abs(translation.width) > abs(translation.height)
+            ? .horizontal
+            : .vertical
+    }
+}
+
 private struct ClipEditSubtitleViewport: View {
     let clipID: String
     let texts: [String]
     let onSelect: () -> Void
-    let onHorizontalPan: (CGFloat) -> Void
+    let onHorizontalPan: (CGFloat?) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var panAxis: Axis?
-    @State private var previousHorizontalTranslation: CGFloat = 0
+    @State private var panAxis: ClipEditPanAxis?
+    @State private var previousVerticalTranslation: CGFloat = 0
+    @State private var verticalScrollOffset: CGFloat = 0
+    @State private var verticalScrollPosition = ScrollPosition()
+    @GestureState private var isPanGestureActive = false
 
-    private static let rowHeight: CGFloat = 20
-    static let viewportHeight: CGFloat = rowHeight * 3
+    static let viewportHeight = ClipEditSubtitleViewportLayoutPolicy.viewportHeight
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: texts.count > 3) {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(
+                alignment: .leading,
+                spacing: ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+            ) {
                 ForEach(Array(texts.enumerated()), id: \.offset) { _, text in
                     Text(text)
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+                        .frame(
+                            maxWidth: .infinity,
+                            minHeight: ClipEditSubtitleViewportLayoutPolicy.rowHeight,
+                            alignment: .leading
+                        )
                 }
             }
         }
+        .scrollPosition($verticalScrollPosition)
         .scrollIndicators(texts.count > 3 ? .visible : .hidden)
         .frame(height: Self.viewportHeight, alignment: .top)
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 8)
+                .updating($isPanGestureActive) { _, active, _ in
+                    active = true
+                }
                 .onChanged { value in
-                    if panAxis == nil {
-                        panAxis = abs(value.translation.width) > abs(value.translation.height)
-                            ? .horizontal
-                            : .vertical
+                    let resolvedAxis = ClipEditPanAxisPolicy.lockedAxis(
+                        current: panAxis,
+                        translation: value.translation
+                    )
+                    if panAxis != resolvedAxis {
+                        panAxis = resolvedAxis
                     }
-                    guard panAxis == .horizontal else { return }
-                    let delta = value.translation.width - previousHorizontalTranslation
-                    previousHorizontalTranslation = value.translation.width
-                    onHorizontalPan(delta)
+                    if panAxis == .horizontal {
+                        onHorizontalPan(value.translation.width)
+                    } else if panAxis == .vertical {
+                        let delta = value.translation.height - previousVerticalTranslation
+                        previousVerticalTranslation = value.translation.height
+                        setVerticalScrollOffset(verticalScrollOffset - delta)
+                    }
                 }
                 .onEnded { _ in
-                    panAxis = nil
-                    previousHorizontalTranslation = 0
+                    resetPanState()
                 }
         )
+        .onChange(of: isPanGestureActive) { _, active in
+            if !active { resetPanState() }
+        }
+        .onChange(of: texts.count) { _, _ in
+            setVerticalScrollOffset(verticalScrollOffset)
+        }
+        .onDisappear(perform: resetPanState)
         .onTapGesture(perform: onSelect)
+        .accessibilityScrollAction { direction in
+            let step = ClipEditSubtitleViewportLayoutPolicy.rowHeight
+                + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+            switch direction {
+            case .top:
+                setVerticalScrollOffset(verticalScrollOffset - step)
+            case .bottom:
+                setVerticalScrollOffset(verticalScrollOffset + step)
+            default:
+                break
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("list.trackpad.clip_edit.subtitles.\(clipID)")
+    }
+
+    private func resetPanState() {
+        onHorizontalPan(nil)
+        panAxis = nil
+        previousVerticalTranslation = 0
+    }
+
+    private var maximumVerticalScrollOffset: CGFloat {
+        ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(
+            rowCount: texts.count
+        )
+    }
+
+    private func setVerticalScrollOffset(_ proposedOffset: CGFloat) {
+        guard proposedOffset.isFinite else { return }
+        let boundedOffset = min(
+            maximumVerticalScrollOffset,
+            max(0, proposedOffset)
+        )
+        guard abs(boundedOffset - verticalScrollOffset) > 0.25 else { return }
+        verticalScrollOffset = boundedOffset
+        verticalScrollPosition.scrollTo(y: boundedOffset)
     }
 }
 
 private struct ClipEditHorizontalPanLane: View {
     let clipID: String
-    let onHorizontalPan: (CGFloat) -> Void
+    let onHorizontalPan: (CGFloat?) -> Void
 
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var previousHorizontalTranslation: CGFloat = 0
+    @State private var panAxis: ClipEditPanAxis?
+    @GestureState private var isPanGestureActive = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(editorInterfaceSettings.palette.subtleControlFill)
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(
-                        editorInterfaceSettings.palette.controlIslandDivider,
-                        lineWidth: 1
-                    )
-            )
+        Color.clear
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 4)
+                    .updating($isPanGestureActive) { _, active, _ in
+                        active = true
+                    }
                     .onChanged { value in
-                        let delta = value.translation.width
-                            - previousHorizontalTranslation
-                        previousHorizontalTranslation = value.translation.width
-                        onHorizontalPan(delta)
+                        panAxis = ClipEditPanAxisPolicy.lockedAxis(
+                            current: panAxis,
+                            translation: value.translation
+                        )
+                        guard panAxis == .horizontal else { return }
+                        onHorizontalPan(value.translation.width)
                     }
                     .onEnded { _ in
-                        previousHorizontalTranslation = 0
+                        resetPanState()
                     }
             )
+            .onChange(of: isPanGestureActive) { _, active in
+                if !active { resetPanState() }
+            }
+            .onDisappear(perform: resetPanState)
             .accessibilityIdentifier("trackpad.clip_edit.horizontal_pan.\(clipID)")
+    }
+
+    private func resetPanState() {
+        onHorizontalPan(nil)
+        panAxis = nil
     }
 }
 
@@ -581,7 +754,6 @@ private struct ClipReorderThumbnailImage: View {
     let descriptor: ClipReorderThumbnailDescriptor
     let displaySize: CGSize
     let isPriority: Bool
-    let onAspectRatioResolved: (CGFloat) -> Void
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
@@ -643,13 +815,6 @@ private struct ClipReorderThumbnailImage: View {
             )
             guard !Task.isCancelled else { return }
             image = resolvedImage
-            if let resolvedImage,
-               let resolvedAspectRatio = ClipReorderThumbnailLayoutPolicy.aspectRatio(
-                   width: resolvedImage.size.width,
-                   height: resolvedImage.size.height
-               ) {
-                onAspectRatioResolved(resolvedAspectRatio)
-            }
         }
     }
 }
@@ -658,7 +823,6 @@ private struct ClipReorderThumbnailImage: View {
 final class ClipReorderDragPointerState: ObservableObject {
     @Published private(set) var location: CGPoint?
     private var pendingThumbnailFrames: [String: CGRect]?
-    private var pendingAspectRatios: [String: CGFloat] = [:]
 
     func publish(_ location: CGPoint) {
         guard self.location != location else { return }
@@ -674,19 +838,9 @@ final class ClipReorderDragPointerState: ObservableObject {
         return pendingThumbnailFrames
     }
 
-    func retainPendingAspectRatio(_ aspectRatio: CGFloat, for clipID: String) {
-        pendingAspectRatios[clipID] = aspectRatio
-    }
-
-    func consumePendingAspectRatios() -> [String: CGFloat] {
-        defer { pendingAspectRatios.removeAll(keepingCapacity: true) }
-        return pendingAspectRatios
-    }
-
     func reset() {
         location = nil
         pendingThumbnailFrames = nil
-        pendingAspectRatios.removeAll(keepingCapacity: true)
     }
 }
 
@@ -891,7 +1045,6 @@ struct ClipReorderTouchpadView: View {
     @EnvironmentObject private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @GestureState private var activeGestureClipID: String?
     @State private var thumbnailFrames: [String: CGRect] = [:]
-    @State private var resolvedAspectRatioByClipID: [String: CGFloat] = [:]
     @State private var draggedClipID: String?
     @State private var draggedClipIndex: Int?
     @State private var dragGrabOffsetFromCenter: CGSize?
@@ -908,6 +1061,8 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestRevision = 0
     @State private var filmstripScrollPosition = ScrollPosition()
     @State private var filmstripScrollMetrics = ClipReorderFilmstripScrollMetrics.zero
+    @State private var horizontalPanOwnerClipID: String?
+    @State private var horizontalPanStartOffsetX: CGFloat?
     @State private var selectionScrollSuppressionClipID: String?
     @State private var lastQualifiedDragEnd: (clipID: String, uptime: TimeInterval)?
     // Keep the 240 Hz pointer publisher out of this parent view's observation
@@ -927,10 +1082,13 @@ struct ClipReorderTouchpadView: View {
                 || presentation.draggedClipID != nil
         )
         GeometryReader { proxy in
-            let horizontalPadding: CGFloat = proxy.size.width < 600 ? 10 : 14
+            let isCompact = proxy.size.width < 600
+            let horizontalPadding: CGFloat = isCompact ? 10 : 14
             let layout = ClipReorderTouchpadLayout.resolve(
                 containerHeight: proxy.size.height,
-                requestedTopInset: filmstripTopInset + 12
+                requestedTopInset: filmstripTopInset
+                    + ClipReorderTouchpadLayout.compactTopInset,
+                isCompact: isCompact
             )
 
             ZStack(alignment: .bottom) {
@@ -945,63 +1103,9 @@ struct ClipReorderTouchpadView: View {
                     .frame(height: layout.filmstripHeight)
                     .padding(.top, layout.topInset)
 
-                    HStack(spacing: proxy.size.width < 600 ? 6 : 8) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
-                                .font(.system(size: 11, weight: .bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Text(selectionPositionText)
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        }
-                        .foregroundStyle(editorInterfaceSettings.palette.controlIslandMutedText)
-                        .frame(
-                            width: proxy.size.width < 600 ? 62 : 104,
-                            alignment: .leading
-                        )
-
-                        moveButton(
-                            systemName: "arrow.left",
-                            accessibilityLabel: AppUIStrings.clipReorderMoveLeftTitle,
-                            enabled: moveAvailability.canMoveLeft,
-                            action: { moveSelection(by: -1) }
-                        )
-                        moveButton(
-                            systemName: "arrow.right",
-                            accessibilityLabel: AppUIStrings.clipReorderMoveRightTitle,
-                            enabled: moveAvailability.canMoveRight,
-                            action: { moveSelection(by: 1) }
-                        )
-
-                        filmstripSeekBar
-                            .frame(maxWidth: .infinity)
-
-                        actionButton(
-                            title: AppUIStrings.clipReorderResetTitle,
-                            isPrimary: false,
-                            compact: proxy.size.width < 600,
-                            enabled: presentation.hasChanges && draggedClipID == nil,
-                            action: resetOrder
-                        )
-
-                        actionButton(
-                            title: AppUIStrings.deleteNLEClipCancelButtonTitle,
-                            isPrimary: false,
-                            compact: proxy.size.width < 600,
-                            action: onCancel
-                        )
-                        actionButton(
-                            title: AppUIStrings.projectCardRenameConfirmTitle,
-                            isPrimary: true,
-                            compact: proxy.size.width < 600,
-                            action: onConfirm
-                        )
-
-                        deleteButton
-                            .frame(width: 44, height: 44)
-                    }
+                    footer(moveAvailability: moveAvailability, isCompact: isCompact)
+                        .padding(.horizontal, horizontalPadding)
                 }
-                .padding(.horizontal, horizontalPadding)
                 .padding(.bottom, 12)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -1013,6 +1117,10 @@ struct ClipReorderTouchpadView: View {
         .onChange(of: presentation.orderedThumbnails.map(\.id)) { _, clipIDs in
             guard orderedClipIDs != clipIDs else { return }
             orderedClipIDs = clipIDs
+            if let horizontalPanOwnerClipID,
+               !clipIDs.contains(horizontalPanOwnerClipID) {
+                resetHorizontalPanOwner()
+            }
             refreshOrderedTargetCenters()
             if let draggedClipID {
                 draggedClipIndex = clipIDs.firstIndex(of: draggedClipID)
@@ -1044,8 +1152,95 @@ struct ClipReorderTouchpadView: View {
         .accessibilityLabel(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
         .accessibilityAction(.escape, onCancel)
         .onDisappear {
+            resetHorizontalPanOwner()
             endDragIfNeeded(selectAfterDrop: false)
         }
+    }
+
+    @ViewBuilder
+    private func footer(
+        moveAvailability: ClipReorderSelectionMoveAvailability,
+        isCompact: Bool
+    ) -> some View {
+        if isCompact {
+            VStack(spacing: 4) {
+                HStack(spacing: 6) {
+                    selectionControls(moveAvailability: moveAvailability, compact: true)
+                }
+                .frame(height: 44)
+
+                HStack(spacing: 6) {
+                    Spacer(minLength: 0)
+                    mutationControls(compact: true)
+                }
+                .frame(height: 44)
+            }
+            .frame(height: ClipReorderTouchpadLayout.compactFooterHeight)
+        } else {
+            HStack(spacing: 8) {
+                selectionControls(moveAvailability: moveAvailability, compact: false)
+                mutationControls(compact: false)
+            }
+            .frame(height: ClipReorderTouchpadLayout.regularFooterHeight)
+        }
+    }
+
+    @ViewBuilder
+    private func selectionControls(
+        moveAvailability: ClipReorderSelectionMoveAvailability,
+        compact: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
+                .font(.system(size: 11, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            Text(selectionPositionText)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+        }
+        .foregroundStyle(editorInterfaceSettings.palette.controlIslandMutedText)
+        .frame(width: compact ? 62 : 104, alignment: .leading)
+
+        moveButton(
+            systemName: "arrow.left",
+            accessibilityLabel: AppUIStrings.clipReorderMoveLeftTitle,
+            enabled: moveAvailability.canMoveLeft,
+            action: { moveSelection(by: -1) }
+        )
+        moveButton(
+            systemName: "arrow.right",
+            accessibilityLabel: AppUIStrings.clipReorderMoveRightTitle,
+            enabled: moveAvailability.canMoveRight,
+            action: { moveSelection(by: 1) }
+        )
+
+        filmstripSeekBar
+            .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func mutationControls(compact: Bool) -> some View {
+        actionButton(
+            title: AppUIStrings.clipReorderResetTitle,
+            isPrimary: false,
+            compact: compact,
+            enabled: presentation.hasChanges && draggedClipID == nil,
+            action: resetOrder
+        )
+        actionButton(
+            title: AppUIStrings.deleteNLEClipCancelButtonTitle,
+            isPrimary: false,
+            compact: compact,
+            action: onCancel
+        )
+        actionButton(
+            title: AppUIStrings.projectCardRenameConfirmTitle,
+            isPrimary: true,
+            compact: compact,
+            action: onConfirm
+        )
+        deleteButton
+            .frame(width: 44, height: 44)
     }
 
     private func filmstrip(
@@ -1054,14 +1249,22 @@ struct ClipReorderTouchpadView: View {
     ) -> some View {
         ScrollViewReader { scrollProxy in
             GeometryReader { proxy in
+                let cardLayout = ClipReorderCardSlotLayoutPolicy.resolve(
+                    viewportWidth: proxy.size.width,
+                    isCompact: proxy.size.width < 600
+                )
                 ZStack(alignment: .topLeading) {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 10) {
+                        HStack(
+                            alignment: .top,
+                            spacing: cardLayout.interCardSpacing
+                        ) {
                             ForEach(Array(presentation.orderedThumbnails.enumerated()), id: \.element.id) {
                                 index, descriptor in
                                 thumbnail(
                                     descriptor,
                                     index: index,
+                                    slotWidth: cardLayout.slotWidth,
                                     height: thumbnailHeight,
                                     columnHeight: columnHeight,
                                     viewportWidth: proxy.size.width
@@ -1069,7 +1272,7 @@ struct ClipReorderTouchpadView: View {
                                 .id(descriptor.id)
                             }
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, cardLayout.horizontalInset)
                         .animation(
                             draggedClipID == nil
                                 ? .interactiveSpring(
@@ -1096,12 +1299,18 @@ struct ClipReorderTouchpadView: View {
                         }
                     )
                     .coordinateSpace(name: "clip_reorder_filmstrip")
-                    .scrollDisabled(draggedClipID != nil)
+                    .scrollDisabled(true)
                     .onAppear {
                         stripViewportWidth = proxy.size.width
                     }
                     .onChange(of: proxy.size.width) { _, width in
+                        guard stripViewportWidth != width else { return }
                         stripViewportWidth = width
+                        requestScroll(
+                            to: presentation.activeClipID,
+                            anchor: .center,
+                            animated: false
+                        )
                     }
                     .onChange(of: scrollRequestRevision) { _, _ in
                         guard let scrollRequestClipID else { return }
@@ -1135,6 +1344,7 @@ struct ClipReorderTouchpadView: View {
                                 index: presentation.orderedThumbnails.firstIndex(where: {
                                     $0.id == draggedClipID
                                 }) ?? 0,
+                                slotWidth: cardLayout.slotWidth,
                                 height: thumbnailHeight,
                                 columnHeight: columnHeight
                             )
@@ -1153,15 +1363,14 @@ struct ClipReorderTouchpadView: View {
     private func thumbnail(
         _ descriptor: ClipReorderThumbnailDescriptor,
         index: Int,
+        slotWidth: CGFloat,
         height: CGFloat,
         columnHeight: CGFloat,
         viewportWidth: CGFloat
     ) -> some View {
-        let aspectRatio = resolvedAspectRatioByClipID[descriptor.id]
-            ?? descriptor.aspectRatio
         let thumbnailSize = ClipReorderThumbnailLayoutPolicy.displaySize(
             proposedHeight: height,
-            aspectRatio: aspectRatio
+            slotWidth: slotWidth
         )
         let isDragging = draggedClipID == descriptor.id
         let isSelected = descriptor.id == presentation.activeClipID
@@ -1170,9 +1379,25 @@ struct ClipReorderTouchpadView: View {
             && !isDragging
         let subtitleViewportHeight = min(
             ClipEditSubtitleViewport.viewportHeight,
-            max(0, columnHeight - thumbnailSize.height - 6)
+            max(
+                0,
+                columnHeight
+                    - thumbnailSize.height
+                    - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+            )
         )
-        return VStack(alignment: .leading, spacing: 6) {
+        let horizontalPanLaneHeight = max(
+            0,
+            columnHeight
+                - thumbnailSize.height
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                - subtitleViewportHeight
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+        )
+        return VStack(
+            alignment: .leading,
+            spacing: ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+        ) {
             thumbnailArtwork(
                 descriptor,
                 index: index,
@@ -1193,8 +1418,11 @@ struct ClipReorderTouchpadView: View {
                 clipID: descriptor.id,
                 texts: descriptor.subtitleTexts,
                 onSelect: { selectFromTap(descriptor.id) },
-                onHorizontalPan: { delta in
-                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX - delta)
+                onHorizontalPan: { translationX in
+                    applyHorizontalPanTranslation(
+                        clipID: descriptor.id,
+                        translationX: translationX
+                    )
                 }
             )
             .frame(height: subtitleViewportHeight, alignment: .top)
@@ -1202,11 +1430,15 @@ struct ClipReorderTouchpadView: View {
 
             ClipEditHorizontalPanLane(
                 clipID: descriptor.id,
-                onHorizontalPan: { delta in
-                    setFilmstripOffset(filmstripScrollMetrics.contentOffsetX - delta)
+                onHorizontalPan: { translationX in
+                    applyHorizontalPanTranslation(
+                        clipID: descriptor.id,
+                        translationX: translationX
+                    )
                 }
             )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(height: horizontalPanLaneHeight)
+            .frame(maxWidth: .infinity)
         }
         .frame(width: thumbnailSize.width, height: columnHeight, alignment: .top)
         // Measure the layout slot before the drag transform. When the HStack
@@ -1235,7 +1467,7 @@ struct ClipReorderTouchpadView: View {
         }
         .opacity(isDragging ? 0 : 1)
         .zIndex(isDragging ? 10 : 0)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(descriptor.displayName)
         .accessibilityValue("\(index + 1)")
         .accessibilityHint(appUILocalization.text(AppUIStrings.clipReorderModeHint))
@@ -1267,16 +1499,35 @@ struct ClipReorderTouchpadView: View {
     private func liftedThumbnail(
         _ descriptor: ClipReorderThumbnailDescriptor,
         index: Int,
+        slotWidth: CGFloat,
         height: CGFloat,
         columnHeight: CGFloat
     ) -> some View {
-        let aspectRatio = resolvedAspectRatioByClipID[descriptor.id]
-            ?? descriptor.aspectRatio
         let thumbnailSize = ClipReorderThumbnailLayoutPolicy.displaySize(
             proposedHeight: height,
-            aspectRatio: aspectRatio
+            slotWidth: slotWidth
         )
-        return VStack(alignment: .leading, spacing: 6) {
+        let subtitleViewportHeight = min(
+            ClipEditSubtitleViewport.viewportHeight,
+            max(
+                0,
+                columnHeight
+                    - thumbnailSize.height
+                    - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+            )
+        )
+        let horizontalPanLaneHeight = max(
+            0,
+            columnHeight
+                - thumbnailSize.height
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                - subtitleViewportHeight
+                - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+        )
+        return VStack(
+            alignment: .leading,
+            spacing: ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+        ) {
             thumbnailArtwork(
                 descriptor,
                 index: index,
@@ -1284,23 +1535,24 @@ struct ClipReorderTouchpadView: View {
                 isDragging: true,
                 isSelected: true
             )
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(descriptor.subtitleTexts.prefix(3).enumerated()), id: \.offset) {
-                    _, text in
-                    Text(text)
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ClipEditSubtitleViewport(
+                clipID: "\(descriptor.id).lifted",
+                texts: descriptor.subtitleTexts,
+                onSelect: {},
+                onHorizontalPan: { _ in }
+            )
+            .frame(height: subtitleViewportHeight, alignment: .top)
             .clipped()
+
+            ClipEditHorizontalPanLane(
+                clipID: "\(descriptor.id).lifted",
+                onHorizontalPan: { _ in }
+            )
+            .frame(height: horizontalPanLaneHeight)
+            .frame(maxWidth: .infinity)
         }
         .frame(width: thumbnailSize.width, height: columnHeight, alignment: .top)
         .shadow(color: Color.black.opacity(0.60), radius: 12)
-        .scaleEffect(1.04)
         .accessibilityHidden(true)
     }
 
@@ -1316,10 +1568,7 @@ struct ClipReorderTouchpadView: View {
             ClipReorderThumbnailImage(
                 descriptor: descriptor,
                 displaySize: size,
-                isPriority: isSelected || isDragging,
-                onAspectRatioResolved: { resolvedAspectRatio in
-                    applyResolvedAspectRatio(resolvedAspectRatio, for: descriptor.id)
-                }
+                isPriority: isSelected || isDragging
             )
             Text("\(index + 1)")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -1587,7 +1836,6 @@ struct ClipReorderTouchpadView: View {
         draggedClipID = nil
         draggedClipIndex = nil
         let pendingThumbnailFrames = dragPointerState.consumePendingThumbnailFrames()
-        let pendingAspectRatios = dragPointerState.consumePendingAspectRatios()
         dragPointerState.reset()
         dragGrabOffsetFromCenter = nil
         insertionTargetIndex = nil
@@ -1596,12 +1844,6 @@ struct ClipReorderTouchpadView: View {
            pendingThumbnailFrames != thumbnailFrames {
             thumbnailFrames = pendingThumbnailFrames
             refreshOrderedTargetCenters()
-        }
-        if !pendingAspectRatios.isEmpty {
-            resolvedAspectRatioByClipID.merge(
-                pendingAspectRatios,
-                uniquingKeysWith: { _, latest in latest }
-            )
         }
         return droppedClipID
     }
@@ -1640,25 +1882,6 @@ struct ClipReorderTouchpadView: View {
             clipIDs: orderedClipIDs,
             framesByClipID: thumbnailFrames
         ) ?? []
-    }
-
-    private func applyResolvedAspectRatio(
-        _ aspectRatio: CGFloat,
-        for clipID: String
-    ) {
-        guard ClipReorderThumbnailLayoutPolicy.isUsable(
-            aspectRatio: aspectRatio
-        ), resolvedAspectRatioByClipID[clipID] != aspectRatio else {
-            return
-        }
-        guard draggedClipID == nil else {
-            dragPointerState.retainPendingAspectRatio(
-                aspectRatio,
-                for: clipID
-            )
-            return
-        }
-        resolvedAspectRatioByClipID[clipID] = aspectRatio
     }
 
     private var selectedIndex: Int? {
@@ -1768,6 +1991,34 @@ struct ClipReorderTouchpadView: View {
             return
         }
         filmstripScrollPosition.scrollTo(x: boundedOffset)
+    }
+
+    private func applyHorizontalPanTranslation(
+        clipID: String,
+        translationX: CGFloat?
+    ) {
+        guard let translationX else {
+            if horizontalPanOwnerClipID == clipID {
+                resetHorizontalPanOwner()
+            }
+            return
+        }
+        guard translationX.isFinite else { return }
+        if let horizontalPanOwnerClipID,
+           horizontalPanOwnerClipID != clipID {
+            return
+        }
+        if horizontalPanOwnerClipID == nil {
+            horizontalPanOwnerClipID = clipID
+            horizontalPanStartOffsetX = filmstripScrollMetrics.contentOffsetX
+        }
+        guard let horizontalPanStartOffsetX else { return }
+        setFilmstripOffset(horizontalPanStartOffsetX - translationX)
+    }
+
+    private func resetHorizontalPanOwner() {
+        horizontalPanOwnerClipID = nil
+        horizontalPanStartOffsetX = nil
     }
 
     private func resetOrder() {
