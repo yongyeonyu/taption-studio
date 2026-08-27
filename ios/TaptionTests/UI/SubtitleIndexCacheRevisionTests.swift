@@ -45,7 +45,9 @@ struct SubtitleIndexCacheRevisionTests {
         let segments = makeSegments(10)
         model.subtitles = segments
 
+        let cache = model.resolvedSubtitleIndexByIDCache()
         for (offset, segment) in segments.enumerated() {
+            #expect(cache.indexByID[segment.id] == offset)
             #expect(model.subtitleIndex(for: segment.id) == offset)
         }
         // The primed cache is stamped with the current revision, not a content hash.
@@ -57,7 +59,7 @@ struct SubtitleIndexCacheRevisionTests {
         let segments = makeSegments(10)
         model.subtitles = segments
         let target = segments[6]
-        #expect(model.subtitleIndex(for: target.id) == 6)
+        #expect(model.resolvedSubtitleIndexByIDCache().indexByID[target.id] == 6)
         let previousRevision = model.subtitleSourceRevision
 
         model.updateSubtitleText(for: target.id, to: "즉시 반영")
@@ -77,7 +79,7 @@ struct SubtitleIndexCacheRevisionTests {
         let segments = makeSegments(10)
         model.subtitles = segments
         // Prime the cache before the structural change.
-        #expect(model.subtitleIndex(for: segments[3].id) == 3)
+        #expect(model.resolvedSubtitleIndexByIDCache().indexByID[segments[3].id] == 3)
         let previousRevision = model.subtitleSourceRevision
 
         model.deleteSubtitleRow(for: segments[3].id)
@@ -88,6 +90,7 @@ struct SubtitleIndexCacheRevisionTests {
         for (offset, segment) in model.subtitles.enumerated() {
             #expect(model.subtitleIndex(for: segment.id) == offset)
         }
+        _ = model.resolvedSubtitleIndexByIDCache()
         #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
     }
 
@@ -95,7 +98,7 @@ struct SubtitleIndexCacheRevisionTests {
         let model = makeModel()
         let segments = makeSegments(4)
         model.subtitles = segments
-        #expect(model.subtitleIndex(for: segments[0].id) == 0)
+        #expect(model.resolvedSubtitleIndexByIDCache().indexByID[segments[0].id] == 0)
 
         // Reversing is a pure reorder: no id/count change, but every offset moves.
         model.subtitles = segments.reversed()
@@ -103,6 +106,7 @@ struct SubtitleIndexCacheRevisionTests {
         #expect(model.subtitleIndexByIDCache == nil)
         #expect(model.subtitleIndex(for: segments[0].id) == 3)
         #expect(model.subtitleIndex(for: segments[3].id) == 0)
+        _ = model.resolvedSubtitleIndexByIDCache()
         #expect(model.subtitleIndexByIDCache?.signature == model.subtitleSourceRevision)
     }
 }
