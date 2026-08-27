@@ -174,9 +174,9 @@ struct ChapterNavigationListTests {
         #expect(panel.contains("onDeleteChapter(entry)"))
 
         let content = try Self.sourceText("Taption/ContentView.swift")
-        #expect(content.contains("onEditChapter: { entry in"))
+        #expect(content.contains("onEditChapterNavigationEntry: { entry in"))
         #expect(content.contains("pendingChapterMarkerMemo = marker"))
-        #expect(content.contains("onDeleteChapter: { entry in"))
+        #expect(content.contains("onDeleteChapterNavigationEntry: { entry in"))
         #expect(content.contains("model.removeMarker(id: entry.id)"))
         #expect(content.contains("private var chapterMarkerMemoPopupOverlay: some View"))
         #expect(content.contains("TimelineMarkerMemoPopupView("))
