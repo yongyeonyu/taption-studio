@@ -285,6 +285,24 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         max(0, panelWidth) + outerMargin
     }
 
+    /// A compact-width editor has no free canvas beside its trailing edge.
+    /// Keep the same trailing relationship inside the panel instead of
+    /// placing the preview beyond the device viewport.
+    static func horizontalContainerWidth(
+        panelWidth: CGFloat,
+        staysInsidePanel: Bool
+    ) -> CGFloat? {
+        guard staysInsidePanel else { return nil }
+        return max(0, panelWidth - (outerMargin * 2))
+    }
+
+    static func horizontalOffset(
+        panelWidth: CGFloat,
+        staysInsidePanel: Bool
+    ) -> CGFloat {
+        staysInsidePanel ? outerMargin : panelTrailingAnchorX(panelWidth: panelWidth)
+    }
+
     /// Normal playback renders and centers the active row on the retained
     /// transcript while the shipping SwiftUI list deliberately stays frozen.
     /// Anchor its popup to that same fixed center instead of walking down the

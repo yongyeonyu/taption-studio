@@ -121,6 +121,34 @@ struct SubtitlePopupOwner0729Tests {
     }
 
     @Test
+    func compactMarkerPreviewStaysInsideThePanelAndRegularKeepsTheOuterAnchor() {
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.horizontalContainerWidth(
+                panelWidth: 375,
+                staysInsidePanel: true
+            ) == 373
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.horizontalOffset(
+                panelWidth: 375,
+                staysInsidePanel: true
+            ) == 1
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.horizontalContainerWidth(
+                panelWidth: 375,
+                staysInsidePanel: false
+            ) == nil
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.horizontalOffset(
+                panelWidth: 375,
+                staysInsidePanel: false
+            ) == 376
+        )
+    }
+
+    @Test
     func longMarkerWarningPreviewKeepsItsTopAnchorAndScrollsInsideTheSafeViewport() throws {
         let preview = try Self.source("Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift")
         let panel = try Self.source("Taption/UI/Release/SubtitleEditorPanelView.swift")
@@ -156,8 +184,11 @@ struct SubtitlePopupOwner0729Tests {
         // Text can size itself, but its leading edge remains one point beyond
         // the measured panel edge instead of moving with every message.
         #expect(panel.contains("GeometryReader { panelProxy in"))
-        #expect(panel.contains("panelTrailingAnchorX("))
+        #expect(policy.contains("panelTrailingAnchorX(panelWidth: panelWidth)"))
         #expect(panel.contains("panelWidth: panelProxy.size.width"))
+        #expect(panel.contains("horizontalSizeClass == .compact"))
+        #expect(panel.contains("horizontalContainerWidth("))
+        #expect(panel.contains("horizontalOffset("))
         #expect(!panel.contains(".alignmentGuide(.trailing)"))
         #expect(panel.contains("y: max(0, topOffset)"))
         #expect(palette.contains("var warningPreviewDimmedBackground"))

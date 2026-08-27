@@ -174,6 +174,7 @@ struct SubtitleEditorPanelView: View {
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
@@ -1490,6 +1491,7 @@ struct SubtitleEditorPanelView: View {
     private func markerPreviewPopupStack(panelWidth: CGFloat) -> some View {
         let markers = markerPreviewPopupMarkers
         let warningDetails = markerPreviewPopupWarningDetails
+        let staysInsidePanel = horizontalSizeClass == .compact
         if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
             usesEditModeRowPresentation: usesEditModeRowPresentation,
             hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
@@ -1516,12 +1518,20 @@ struct SubtitleEditorPanelView: View {
                     }
                 }
             )
+            .frame(
+                width: SubtitleEditorMarkerPreviewPopupPolicy.horizontalContainerWidth(
+                    panelWidth: panelWidth,
+                    staysInsidePanel: staysInsidePanel
+                ),
+                alignment: .trailing
+            )
             // The leading edge stays one point outside the measured panel
             // trailing edge. Wrapped text can grow toward the free side
             // without covering the source subtitle row.
             .offset(
-                x: SubtitleEditorMarkerPreviewPopupPolicy.panelTrailingAnchorX(
-                    panelWidth: panelWidth
+                x: SubtitleEditorMarkerPreviewPopupPolicy.horizontalOffset(
+                    panelWidth: panelWidth,
+                    staysInsidePanel: staysInsidePanel
                 ),
                 y: max(0, topOffset)
             )
