@@ -477,7 +477,7 @@ struct EditorWidgetLayoutTests {
         let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
         let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
         let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
-        let liftedSegmentsFrame = CGRect(x: 0, y: 192, width: 1200, height: 308)
+        let liftedSegmentsFrame = CGRect(x: 0, y: 140, width: 1200, height: 360)
         let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
 
         let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
