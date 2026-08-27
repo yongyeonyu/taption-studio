@@ -92,6 +92,8 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
 /// App-model seam for the UI-free transition planner. Canonical mapped clips
 /// stay non-overlapping; only this projection is consumed by playback/export.
 nonisolated enum NLEClipTransitionEngineAdapter {
+    typealias Transition = NLEClipTransition
+
     nonisolated static func projection(
         clips: [AISSProjectMappedClip],
         transitions: [NLEClipTransition]

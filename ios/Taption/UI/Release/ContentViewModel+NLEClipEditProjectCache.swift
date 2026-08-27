@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import TaptionCoreEngine
 
 extension ContentViewModel {
     func prepareNLEClipEditProjectionCache(reason: String) {
@@ -20,6 +19,9 @@ extension ContentViewModel {
                     timelineFPS: fps
                 )
             }.value
+            let projectionMetrics = projection.map(
+                NLEClipEditSessionEngineAdapter.projectionCacheMetrics
+            )
             guard let self, !Task.isCancelled,
                   self.nleTimelineClipsRevision == expectedTimelineRevision,
                   self.subtitleSourceRevision == expectedSubtitleRevision else {
@@ -30,10 +32,10 @@ extension ContentViewModel {
                 "nle_clip_edit_projection_cache_prepared",
                 fields: [
                     "reason": .string(reason),
-                    "clip_count": .int(projection?.clipCount ?? 0),
-                    "subtitle_count": .int(projection?.subtitleCount ?? 0),
-                    "subtitle_piece_count": .int(projection?.subtitlePieceCount ?? 0),
-                    "transition_count": .int(projection?.transitionCount ?? 0),
+                    "clip_count": .int(projectionMetrics?.clipCount ?? 0),
+                    "subtitle_count": .int(projectionMetrics?.subtitleCount ?? 0),
+                    "subtitle_piece_count": .int(projectionMetrics?.subtitlePieceCount ?? 0),
+                    "transition_count": .int(projectionMetrics?.transitionCount ?? 0),
                     "status": .string(projection == nil ? "not_cacheable" : "ok")
                 ]
             )
@@ -55,7 +57,7 @@ extension ContentViewModel {
         projectURL: URL,
         canonicalSubtitles: [SubtitleSegment],
         canonicalClips: [AISSProjectMappedClip],
-        transitions: [NLEClipTransition],
+        transitions: [NLEClipTransitionEngineAdapter.Transition],
         fps: Double,
         totalFrames: Int
     ) {
@@ -127,15 +129,16 @@ extension ContentViewModel {
                 source = "canonical_rebuild"
                 reason = missReason
             }
+            let hydratedMetrics = self.nleClipEditProjectionCache.map(
+                NLEClipEditSessionEngineAdapter.projectionCacheMetrics
+            )
             self.logAutomation(
                 "nle_clip_edit_projection_cache_hydrated",
                 fields: [
                     "cache_source": .string(source),
                     "reason": .string(reason),
-                    "clip_count": .int(self.nleClipEditProjectionCache?.clipCount ?? 0),
-                    "subtitle_count": .int(
-                        self.nleClipEditProjectionCache?.subtitleCount ?? 0
-                    ),
+                    "clip_count": .int(hydratedMetrics?.clipCount ?? 0),
+                    "subtitle_count": .int(hydratedMetrics?.subtitleCount ?? 0),
                     "status": .string(
                         self.nleClipEditProjectionCache == nil ? "not_cacheable" : "ok"
                     )
@@ -149,7 +152,7 @@ extension ContentViewModel {
         canonicalSRTURL: URL,
         savedClips: [AISSProjectMappedClip],
         savedSubtitles: [SubtitleSegment],
-        savedTransitions: [NLEClipTransition],
+        savedTransitions: [NLEClipTransitionEngineAdapter.Transition],
         fps: Double,
         totalFrames: Int
     ) async {
@@ -171,7 +174,10 @@ extension ContentViewModel {
                 timelineFPS: normalizedFPS
             ), let fcpxmlData = try? Data(contentsOf: projectURL),
                let srtData = try? Data(contentsOf: canonicalSRTURL) else {
-                return (false, Optional<NLEClipEditProjectionCache>.none)
+                return (
+                    false,
+                    Optional<NLEClipEditSessionEngineAdapter.ProjectionCache>.none
+                )
             }
             let saved = AISSProjectNLEClipEditCacheStore.save(
                 projection: projection,
@@ -190,14 +196,17 @@ extension ContentViewModel {
            loadedAISSProjectURL?.standardizedFileURL == projectURL.standardizedFileURL {
             nleClipEditProjectionCache = result.1
         }
+        let persistedMetrics = result.1.map(
+            NLEClipEditSessionEngineAdapter.projectionCacheMetrics
+        )
         logAutomation(
             "nle_clip_edit_projection_cache_saved",
             fields: [
                 "project": .string(projectURL.lastPathComponent),
                 "saved": .bool(result.0),
-                "clip_count": .int(result.1?.clipCount ?? 0),
-                "subtitle_count": .int(result.1?.subtitleCount ?? 0),
-                "subtitle_piece_count": .int(result.1?.subtitlePieceCount ?? 0),
+                "clip_count": .int(persistedMetrics?.clipCount ?? 0),
+                "subtitle_count": .int(persistedMetrics?.subtitleCount ?? 0),
+                "subtitle_piece_count": .int(persistedMetrics?.subtitlePieceCount ?? 0),
                 "total_frames": .int(totalFrames),
                 "fps_num": .int(Int(rate.numerator)),
                 "fps_den": .int(Int(rate.denominator)),

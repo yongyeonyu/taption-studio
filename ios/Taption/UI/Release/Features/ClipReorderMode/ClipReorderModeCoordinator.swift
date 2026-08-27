@@ -1,7 +1,6 @@
 import Combine
 import CoreGraphics
 import Foundation
-import TaptionCoreEngine
 
 struct ClipReorderDocumentIdentity: Equatable {
     let loadedProjectURL: URL?
@@ -234,7 +233,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         clips: [AISSProjectMappedClip],
         preferredClipID: String?,
         resolvedSourceURLByClipID: [String: URL] = [:],
-        projectionCache: NLEClipEditProjectionCache? = nil
+        projectionCache: NLEClipEditSessionEngineAdapter.ProjectionCache? = nil
     ) -> Bool {
         guard !presentation.isActive else { return false }
         presentationLatencyRecorder.begin()
