@@ -391,7 +391,7 @@ struct SubtitleVideoExportRendererTests {
         settings.usesSpeakerColorTags = true
         settings.speakerS2Prefix = "Guest"
         settings.setSpeakerAvatarCharacter(character, for: 1)
-        settings.setSpeakerAvatarCropMode(.original, for: 1)
+        settings.setSpeakerAvatarCropMode(.none, for: 1)
         settings.setSpeakerAvatarBorderStyle(
             SpeakerAvatarBorderStyle(
                 lineStyle: .dashed,
@@ -412,7 +412,7 @@ struct SubtitleVideoExportRendererTests {
 
         #expect(cue.text == "Guest Hello")
         #expect(cue.avatarToken == avatarToken)
-        #expect(cue.avatarCropMode == .original)
+        #expect(cue.avatarCropMode == SpeakerAvatarCropMode.none)
         #expect(cue.avatarShowsBorder == true)
         #expect(cue.avatarBorderStyle.lineStyle == .dashed)
         #expect(cue.avatarBorderStyle.width == 5)
