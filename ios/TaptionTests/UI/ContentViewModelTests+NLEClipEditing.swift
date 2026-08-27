@@ -915,7 +915,9 @@ extension ContentViewModelTests {
             activeClipID: "clip_1_second"
         ))
         #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
-        #expect(model.subtitles.map(\.text) == ["second", "first"])
+        // Pointer preview publishes only the clip permutation. Subtitle
+        // projection is deferred until the lift/settle boundary.
+        #expect(model.subtitles == subtitlesBefore)
         #expect(!model.canUndoSubtitleEdit)
 
         model.cancelNLEClipReorder(from: snapshot)
@@ -1124,6 +1126,7 @@ extension ContentViewModelTests {
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        model.settleNLEClipReorderPreview(from: snapshot)
         model.subtitles = model.subtitles.map { segment in
             segment.text == "second"
                 ? segment.updatingText("second edited", source: "conflict test")
@@ -1195,6 +1198,7 @@ extension ContentViewModelTests {
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        model.settleNLEClipReorderPreview(from: snapshot)
         model.subtitles = model.subtitles.map { segment in
             segment.text == "second source"
                 ? segment.updatingText("second edited", source: "conflict test")
@@ -1271,9 +1275,12 @@ extension ContentViewModelTests {
             activeClipID: "clip_1_second"
         ))
         #expect(model.subtitles.map(\.text) == ["first source", "second source"])
-        #expect(model.nleClipReorderPendingSubtitles?.map(\.text) == [
-            "second source", "first source"
-        ])
+        #expect(model.nleClipReorderPendingSubtitles == nil)
+        #expect(model.latestSourceSubtitleProjection == projectionBeforePreview)
+
+        model.settleNLEClipReorderPreview(from: snapshot)
+        #expect(model.subtitles.map(\.text) == ["second source", "first source"])
+        #expect(model.nleClipReorderPendingSubtitles == nil)
         #expect(model.latestSourceSubtitleProjection == projectionBeforePreview)
 
         #expect(model.confirmNLEClipReorder(from: snapshot))
@@ -1315,6 +1322,8 @@ extension ContentViewModelTests {
             activeClipID: "clip_1_second"
         ))
         #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
+        #expect(model.subtitles == subtitlesBefore)
+        model.settleNLEClipReorderPreview(from: snapshot)
         #expect(model.subtitles.map(\.text) == ["unhydrated"])
         #expect(model.subtitles.map(\.start) == [2.5])
         #expect(model.subtitles.map(\.end) == [2.9])
@@ -1338,11 +1347,13 @@ extension ContentViewModelTests {
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
 
         #expect(snapshot.subtitleAuthority == .sourceStructure)
-        #expect(!model.previewNLEClipReorder(
+        #expect(model.previewNLEClipReorder(
             from: snapshot,
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        #expect(model.nleTimelineClips != fixture.clipsBefore)
+        model.settleNLEClipReorderPreview(from: snapshot)
         #expect(model.nleTimelineClips == fixture.clipsBefore)
         #expect(model.subtitles == fixture.subtitlesBefore)
     }
@@ -1457,11 +1468,13 @@ extension ContentViewModelTests {
         )
         try Data("pending source truth".utf8).write(to: domainURL)
 
-        #expect(!model.previewNLEClipReorder(
+        #expect(model.previewNLEClipReorder(
             from: snapshot,
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        #expect(model.nleTimelineClips != fixture.clipsBefore)
+        model.settleNLEClipReorderPreview(from: snapshot)
         #expect(model.nleTimelineClips == fixture.clipsBefore)
         #expect(model.subtitles == fixture.subtitlesBefore)
     }
@@ -1564,11 +1577,13 @@ extension ContentViewModelTests {
         let clipsBefore = model.nleTimelineClips
         let snapshot = model.makeNLEClipReorderDocumentSnapshot()
 
-        #expect(!model.previewNLEClipReorder(
+        #expect(model.previewNLEClipReorder(
             from: snapshot,
             orderedClipIDs: ["clip_1_second", "clip_0_first"],
             activeClipID: "clip_1_second"
         ))
+        #expect(model.nleTimelineClips != clipsBefore)
+        model.settleNLEClipReorderPreview(from: snapshot)
         #expect(model.nleTimelineClips == clipsBefore)
         #expect(model.subtitles == subtitlesBefore)
     }

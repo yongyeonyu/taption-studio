@@ -1670,13 +1670,6 @@ final class ContentViewModel: ObservableObject {
     var nleClipReorderDependentsAreSettled = true
     // Legacy live-row packet storage remains nil in the project-cache path.
     // It is retained only for fail-closed compatibility with an older helper.
-    var nleClipReorderCanonicalTimelineRowIDs: [UUID] = []
-    var nleClipReorderCanonicalTimelineRowIndexByID: [UUID: Int] = [:]
-    var nleClipReorderCanonicalTimelineGapIDs: [UUID] = []
-    var nleClipReorderTimelineFrameRangeTopologyID: UUID?
-    var nleClipReorderTimelinePreviewFrameRate: FrameTimeRate?
-    var nleClipReorderTimelinePreviewTotalFrames = 0
-    var nleClipReorderSubtitleLivePreviewTopologyMismatchLogged = false
     var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?
     var nleClipReorderSubtitlePreviewPlan: NLESubtitleTrimSync.ClipReorderPlan?
     var nleClipReorderSpeechPreviewPlan: NLEClipReorderSpeechPreviewPlan?
