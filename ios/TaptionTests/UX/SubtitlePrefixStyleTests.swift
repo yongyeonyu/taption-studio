@@ -507,7 +507,7 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("ForEach(0..<4") == false)
     }
 
-    @Test func speakerSlotCardKeepsNaturalSectionBoundariesWithoutTypeErasure() throws {
+    @Test func speakerSlotCardBoundsSectionMetadataBehindTypeErasure() throws {
         let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView+Speaker.swift")
         let card = try #require(source.range(of: "func speakerSlotCard(for index: Int)"))
         let cardEnd = try #require(
@@ -534,7 +534,19 @@ struct SubtitlePrefixStyleTests {
         #expect(source.contains("private func speakerSlotPlaybackSection("))
         #expect(source.contains("private func speakerSlotAppearanceSection("))
         #expect(source.contains("private var speakerSlotImportStatus"))
-        #expect(!cardBody.contains("AnyView("))
+        #expect(cardBody.contains("func speakerSlotCard(for index: Int) -> AnyView"))
+        #expect(cardBody.contains("return AnyView("))
+        #expect(cardBody.contains(".accessibilityElement(children: .contain)"))
+        for section in [
+            "AnyView(speakerSlotHeader(",
+            "AnyView(speakerSlotInfoSection(",
+            "AnyView(speakerSlotAvatarSection(",
+            "AnyView(speakerSlotPlaybackSection(",
+            "AnyView(speakerSlotAppearanceSection(",
+            "AnyView(speakerSlotImportStatus)"
+        ] {
+            #expect(cardBody.contains(section), "Speaker card does not bound \(section)")
+        }
     }
 
     @Test func overlayDrawsThePrefixThroughTheResolvedSpanStyle() throws {

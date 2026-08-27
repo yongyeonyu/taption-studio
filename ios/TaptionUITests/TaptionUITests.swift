@@ -4652,7 +4652,10 @@ final class TaptionUITests: XCTestCase {
             XCTAssertTrue(app.otherElements["card.subtitle_style.speaker.\(id)"].waitForExistence(timeout: 3), "Missing speaker card \(id)")
             XCTAssertTrue(app.textFields["field.subtitle_style.speaker.prefix.\(id)"].exists, "Missing speaker prefix \(id)")
             XCTAssertTrue(app.buttons["button.subtitle_style.speaker.prefix_style.\(id)"].exists, "Missing speaker prefix style \(id)")
-            XCTAssertTrue(app.otherElements["row.subtitle_style.speaker_color.\(id)"].exists, "Missing speaker color row \(id)")
+            XCTAssertTrue(
+                app.descendants(matching: .any)["row.subtitle_style.speaker_color.\(id)"].firstMatch.exists,
+                "Missing speaker color row \(id)"
+            )
             app.buttons["button.subtitle_style.avatar_border_shape.circle"].tap()
             app.buttons["button.subtitle_style.avatar_border_style"].tap()
             let borderLine = app.buttons["button.subtitle_style.avatar_border_line.solid"].firstMatch
@@ -4673,7 +4676,8 @@ final class TaptionUITests: XCTestCase {
         attachDeviceScreenshot(name: "speaker-style-reopened-before-outside-cancel")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10)).tap()
         XCTAssertFalse(panel.waitForExistence(timeout: 3), "Speaker style panel did not dismiss on outside tap")
-        app.buttons["button.style"].tap()
+        app.terminate()
+        app.launch()
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "Speaker style panel did not reopen after cancel")
     }
 

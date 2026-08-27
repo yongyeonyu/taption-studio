@@ -301,24 +301,27 @@ extension SubtitleStylePopupView {
 
     /// One selected speaker, with prefix (and its style button), avatar, shape,
     /// background and SRT color in a single compact card.
-    func speakerSlotCard(for index: Int) -> some View {
+    func speakerSlotCard(for index: Int) -> AnyView {
         let slot = SpeakerPresentation.slots[index]
         let slotColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: index))
         let slotName = "S\(index + 1) (\(displaySpeakerName(for: index, slot: slot)))"
-        return VStack(alignment: .leading, spacing: 8) {
-            speakerSlotHeader(slotName: slotName, color: slotColor)
-            speakerSlotInfoSection(for: index, slot: slot)
-            speakerSlotAvatarSection(for: index)
-            speakerSlotPlaybackSection(for: index)
-            speakerSlotAppearanceSection(for: index, slot: slot)
-            speakerSlotImportStatus
-        }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.chromeWash(0.015))
-        .taptionSoftCardChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.06)
+        return AnyView(
+            VStack(alignment: .leading, spacing: 8) {
+                AnyView(speakerSlotHeader(slotName: slotName, color: slotColor))
+                AnyView(speakerSlotInfoSection(for: index, slot: slot))
+                AnyView(speakerSlotAvatarSection(for: index))
+                AnyView(speakerSlotPlaybackSection(for: index))
+                AnyView(speakerSlotAppearanceSection(for: index, slot: slot))
+                AnyView(speakerSlotImportStatus)
+            }
+            .padding(10)
+            .background(editorInterfaceSettings.palette.chromeWash(0.015))
+            .taptionSoftCardChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.06)
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
         )
-        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
     }
 
     private func speakerSlotHeader(slotName: String, color: Color) -> some View {

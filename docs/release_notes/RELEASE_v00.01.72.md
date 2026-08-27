@@ -1,8 +1,8 @@
-# Taption 00.01.72 (173)
+# Taption 00.01.72 (174)
 
 - Release app version: `00.01.72`
 - Document version: `00.01.72-ios`
-- App build number: `173`
+- App build number: `174`
 - Engine source contract: `TaptionCoreEngine 01.22.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -35,8 +35,9 @@
 - Retains canonical subtitle values once in the cold frame index, preserves
   fail-soft duplicate-ID behavior and keeps the thousand-caption cold-build
   source gate inside the 4.167 ms frame-work budget.
-- Splits the Speaker style slot composition into shallow typed sections to
-  prevent compiler exhaustion without changing UI, identifiers or save data.
+- Bounds the Speaker style slot sections behind a deliberate type-erased card
+  boundary to prevent the reproduced Swift metadata stack overflow without
+  changing UI, identifiers or save data.
 - Recycles replaced subtitle-segment layers without leaving detached sibling
   layers, and makes fixed-center diagnostics distinguish a stationary playhead
   from translated timeline content.
