@@ -1405,6 +1405,8 @@ struct VideoPlayerPanelView: View {
         snappedVertical: false
     )
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
+    @State private var isCanvasStillFrameVisible = false
+    @State private var isCanvasStillFrameCapturePending = false
     @State private var activeSceneWindowSize = CGSize.zero
 
     /// Resolve the width the same scene would use when fullscreen presents the
@@ -1488,9 +1490,14 @@ struct VideoPlayerPanelView: View {
                 // AVPlayerLayer apply aspect-fit a second time, which restored
                 // black margins even though the committed settings were correct.
                 let videoPlayerHostRect = localVideoContainerRect
-                let videoPlayerRenderTargetRect = adjustedVideoContentRect
+                let realPlayerCanvasSettings = isCanvasStillFrameVisible
+                    ? videoCanvasDisplaySettings
+                    : activeVideoCanvasDisplaySettings
+                let videoPlayerRenderTargetRect = isCanvasStillFrameVisible
+                    ? committedAdjustedVideoContentRect
+                    : adjustedVideoContentRect
                 let videoPlayerRenderSettings = Self.videoPlayerRenderSettings(
-                    for: activeVideoCanvasDisplaySettings
+                    for: realPlayerCanvasSettings
                 )
                 let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas
                 let _ = EditorTopChromePresentation.controlsTopInset(
@@ -1613,7 +1620,7 @@ struct VideoPlayerPanelView: View {
                                 .accessibilityHidden(true)
                         }
 
-                        if isCanvasAdjustModeActive {
+                        if isCanvasAdjustModeActive && !isCanvasStillFrameCapturePending {
                             VideoCanvasAdjustmentGestureLayer(
                                 settings: activeVideoCanvasDisplaySettings,
                                 sourceSize: videoState.resolution,
@@ -1626,7 +1633,18 @@ struct VideoPlayerPanelView: View {
                                     )
                                 },
                                 onCommit: { next in
-                                    commitCanvasAdjustment(next)
+                                    finishCanvasAdjustment(
+                                        next,
+                                        sourceSize: videoState.resolution,
+                                        guideRect: canvasGuideRect
+                                    )
+                                },
+                                onCancel: { entrySettings in
+                                    cancelCanvasAdjustment(
+                                        to: entrySettings,
+                                        sourceSize: videoState.resolution,
+                                        guideRect: canvasGuideRect
+                                    )
                                 },
                                 onSnapStateChanged: { snap in
                                     canvasCenterSnap = snap
@@ -1993,12 +2011,14 @@ struct VideoPlayerPanelView: View {
                     if !enabled {
                         isCanvasAdjustModeActive = false
                         liveCanvasAdjustmentPreview = nil
+                        discardCanvasAdjustmentStillFrame()
                     }
                 }
                 .onDisappear {
                     setCanvasControlsPresented(false)
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
+                    discardCanvasAdjustmentStillFrame()
                     isFullscreenPlaybackPresented = false
                     cancelFullscreenPreparation()
                     endKeyboardPreservingTouchIfNeeded()
@@ -2015,6 +2035,8 @@ struct VideoPlayerPanelView: View {
             } else {
                 setCanvasControlsPresented(false)
                 isCanvasAdjustModeActive = false
+                liveCanvasAdjustmentPreview = nil
+                discardCanvasAdjustmentStillFrame()
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
                 isFullscreenPlaybackPresented = false
@@ -2025,12 +2047,23 @@ struct VideoPlayerPanelView: View {
             setCanvasControlsPresented(false)
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
+            discardCanvasAdjustmentStillFrame()
             isFullscreenPlaybackPresented = false
             cancelFullscreenPreparation()
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
         .onChange(of: videoCanvasDisplaySettings) { _, _ in
             liveCanvasAdjustmentPreview = nil
+            if !isCanvasAdjustModeActive {
+                discardCanvasAdjustmentStillFrame()
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification
+            )
+        ) { _ in
+            discardCanvasAdjustmentStillFrame()
         }
         .onReceive(
             NotificationCenter.default.publisher(
@@ -2247,6 +2280,7 @@ struct VideoPlayerPanelView: View {
         setCanvasControlsPresented(false)
         isCanvasAdjustModeActive = false
         liveCanvasAdjustmentPreview = nil
+        discardCanvasAdjustmentStillFrame()
         let requestedFrame = videoState.currentFrame
         let requestedFPS = videoState.normalizedFPS
         let startsPlaying = isPlaying
@@ -2364,6 +2398,7 @@ struct VideoPlayerPanelView: View {
                     onPrepareNonTextPopupPresentation("video_canvas_settings")
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
+                    discardCanvasAdjustmentStillFrame()
                 }
                 setCanvasControlsPresented(nextValue)
             }
@@ -2381,16 +2416,32 @@ struct VideoPlayerPanelView: View {
         setCanvasControlsPresented(false)
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
-            // Dropping the preview synchronously raced the committed value's
-            // round-trip through the parent (@Published -> let prop), rendering
-            // one frame at the pre-gesture transform on exit (owner-reported
-            // shift). Keep the preview until .onChange(of: videoCanvasDisplaySettings)
-            // clears it; drop now only when nothing is actually in flight.
-            if liveCanvasAdjustmentPreview == videoCanvasDisplaySettings {
-                liveCanvasAdjustmentPreview = nil
-            }
+            liveCanvasAdjustmentPreview = nil
+            discardCanvasAdjustmentStillFrame()
         }
         isCanvasAdjustModeActive = nextValue
+        if nextValue {
+            isCanvasStillFrameVisible = false
+            isCanvasStillFrameCapturePending = true
+            LightweightPlayerLayerViewStore.shared.beginRetainedCanvasStillFrame(
+                frameIndex: videoState.currentFrame,
+                fps: videoState.normalizedFPS,
+                sessionIdentity: [
+                    projectDisplayName,
+                    videoState.sourceName,
+                    String(videoState.totalFrames),
+                    "\(videoState.resolution.width)x\(videoState.resolution.height)"
+                ].joined(separator: "|")
+            ) { ready in
+                isCanvasStillFrameCapturePending = false
+                guard isCanvasAdjustModeActive else {
+                    LightweightPlayerLayerViewStore.shared
+                        .discardRetainedCanvasStillFrame()
+                    return
+                }
+                isCanvasStillFrameVisible = ready
+            }
+        }
         AutomationLogger.shared.log(
             "video_canvas_adjust_mode_toggled",
             fields: [
@@ -2403,8 +2454,42 @@ struct VideoPlayerPanelView: View {
 
     /// Gesture commits ride a lighter model path than menu edits when the host
     /// provides one (no status toast, no per-gesture autosave schedule).
-    private func commitCanvasAdjustment(_ settings: VideoCanvasDisplaySettings) {
+    private func finishCanvasAdjustment(
+        _ settings: VideoCanvasDisplaySettings,
+        sourceSize: CGSize,
+        guideRect: CGRect
+    ) {
+        let renderTargetRect = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: settings
+        )
+        LightweightPlayerLayerViewStore.shared.finishRetainedCanvasStillFrame(
+            displaySettings: Self.videoPlayerRenderSettings(for: settings),
+            renderTargetRect: renderTargetRect
+        )
+        isCanvasStillFrameVisible = false
         (onCommitCanvasAdjustment ?? onUpdateVideoCanvasDisplaySettings)(settings)
+    }
+
+    private func cancelCanvasAdjustment(
+        to settings: VideoCanvasDisplaySettings,
+        sourceSize: CGSize,
+        guideRect: CGRect
+    ) {
+        let renderTargetRect = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: settings
+        )
+        LightweightPlayerLayerViewStore.shared.finishRetainedCanvasStillFrame(
+            displaySettings: Self.videoPlayerRenderSettings(for: settings),
+            renderTargetRect: renderTargetRect
+        )
+        isCanvasStillFrameVisible = false
+        liveCanvasAdjustmentPreview = settings == videoCanvasDisplaySettings
+            ? nil
+            : settings
     }
 
     private func publishCanvasAdjustmentPreview(
@@ -2418,10 +2503,24 @@ struct VideoPlayerPanelView: View {
             guideRect: guideRect,
             settings: settings
         )
-        LightweightPlayerLayerViewStore.shared.applyRetainedCanvasPreview(
-            displaySettings: Self.videoPlayerRenderSettings(for: settings),
-            renderTargetRect: renderTargetRect
-        )
+        let renderSettings = Self.videoPlayerRenderSettings(for: settings)
+        let appliedToStill = LightweightPlayerLayerViewStore.shared
+            .applyRetainedCanvasStillPreview(
+                displaySettings: renderSettings,
+                renderTargetRect: renderTargetRect
+            )
+        if !appliedToStill {
+            LightweightPlayerLayerViewStore.shared.applyRetainedCanvasPreview(
+                displaySettings: renderSettings,
+                renderTargetRect: renderTargetRect
+            )
+        }
+    }
+
+    private func discardCanvasAdjustmentStillFrame() {
+        isCanvasStillFrameVisible = false
+        isCanvasStillFrameCapturePending = false
+        LightweightPlayerLayerViewStore.shared.discardRetainedCanvasStillFrame()
     }
 
     private static func videoPlayerRenderSettings(
@@ -2790,13 +2889,18 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     let guideRect: CGRect
     let onPreview: (VideoCanvasDisplaySettings) -> Void
     let onCommit: (VideoCanvasDisplaySettings) -> Void
+    let onCancel: (VideoCanvasDisplaySettings) -> Void
     // Owner O4: reports centre-snap engagement so the parent can draw the yellow
     // guideline. The layer fires the detent haptic itself.
     var onSnapStateChanged: (VideoCanvasCenterSnapPolicy.Result) -> Void = { _ in }
     @State private var dragStartPosition: CGPoint?
     @State private var pinchStartScale: Double?
+    @State private var dragEntrySettings: VideoCanvasDisplaySettings?
+    @State private var pinchEntrySettings: VideoCanvasDisplaySettings?
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
     @State private var lastSnapHapticTarget: VideoCanvasCenterSnapPolicy.HapticTarget?
+    @GestureState private var isDragGestureActive = false
+    @GestureState private var isPinchGestureActive = false
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
@@ -2808,7 +2912,20 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("overlay.video.canvas_adjust")
             .accessibilityLabel(appUILocalization.text(AppUIStrings.videoCanvasAdjustTitle))
+            .onChange(of: isDragGestureActive) { wasActive, isActive in
+                guard wasActive, !isActive else { return }
+                cancelDragIfNeeded()
+            }
+            .onChange(of: isPinchGestureActive) { wasActive, isActive in
+                guard wasActive, !isActive else { return }
+                cancelPinchIfNeeded()
+            }
             .onDisappear {
+                if let entrySettings = dragEntrySettings ?? pinchEntrySettings {
+                    onCancel(entrySettings)
+                }
+                dragEntrySettings = nil
+                pinchEntrySettings = nil
                 PerformanceInteractionIntervalRecorder.shared.cancel(
                     .pinch,
                     source: "video_canvas_adjust_pinch"
@@ -2822,12 +2939,16 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
 
     private var pinchGesture: some Gesture {
         MagnificationGesture(minimumScaleDelta: 0.01)
+            .updating($isPinchGestureActive) { _, isActive, _ in
+                isActive = true
+            }
             .onChanged { magnification in
                 if pinchStartScale == nil {
                     PerformanceInteractionIntervalRecorder.shared.begin(
                         .pinch,
                         source: "video_canvas_adjust_pinch"
                     )
+                    pinchEntrySettings = settings
                     pinchStartScale = settings.linkedScale
                 }
                 let baseScale = pinchStartScale ?? settings.linkedScale
@@ -2848,20 +2969,25 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                     $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(baseScale * Double(magnification))
                 }
                 emitPreview(next, force: true)
-                onCommit(next)
                 pinchStartScale = nil
+                pinchEntrySettings = nil
                 lastPreviewSettings = nil
+                onCommit(next)
             }
     }
 
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($isDragGestureActive) { _, isActive, _ in
+                isActive = true
+            }
             .onChanged { value in
                 if dragStartPosition == nil {
                     PerformanceInteractionIntervalRecorder.shared.begin(
                         .drag,
                         source: "video_canvas_adjust_drag"
                     )
+                    dragEntrySettings = settings
                     dragStartPosition = settings.effectivePosition
                 }
                 let basePosition = dragStartPosition ?? settings.effectivePosition
@@ -2883,8 +3009,8 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)
                 let next = updatedCustom { applyClampedPosition(snap.position, to: &$0) }
                 emitPreview(next, force: true)
-                onCommit(next)
                 dragStartPosition = nil
+                dragEntrySettings = nil
                 lastPreviewSettings = nil
                 lastSnapHapticTarget = nil
                 onSnapStateChanged(VideoCanvasCenterSnapPolicy.Result(
@@ -2892,7 +3018,38 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                     snappedHorizontal: false,
                     snappedVertical: false
                 ))
+                onCommit(next)
             }
+    }
+
+    private func cancelDragIfNeeded() {
+        guard let entrySettings = dragEntrySettings else { return }
+        dragEntrySettings = nil
+        dragStartPosition = nil
+        lastPreviewSettings = nil
+        lastSnapHapticTarget = nil
+        onSnapStateChanged(VideoCanvasCenterSnapPolicy.Result(
+            position: .zero,
+            snappedHorizontal: false,
+            snappedVertical: false
+        ))
+        PerformanceInteractionIntervalRecorder.shared.cancel(
+            .drag,
+            source: "video_canvas_adjust_drag"
+        )
+        onCancel(entrySettings)
+    }
+
+    private func cancelPinchIfNeeded() {
+        guard let entrySettings = pinchEntrySettings else { return }
+        pinchEntrySettings = nil
+        pinchStartScale = nil
+        lastPreviewSettings = nil
+        PerformanceInteractionIntervalRecorder.shared.cancel(
+            .pinch,
+            source: "video_canvas_adjust_pinch"
+        )
+        onCancel(entrySettings)
     }
 
     /// Fires once for each distinct centre/grid detent. A continuous drag can

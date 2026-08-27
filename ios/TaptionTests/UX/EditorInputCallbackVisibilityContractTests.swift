@@ -343,9 +343,11 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         try expect(
             "liveCanvasAdjustmentPreview = settings",
-            before: "applyRetainedCanvasPreview(",
+            before: "applyRetainedCanvasStillPreview(",
             in: publisher
         )
+        #expect(publisher.contains("if !appliedToStill"))
+        #expect(publisher.contains("applyRetainedCanvasPreview("))
         #expect(!publisher.contains("DispatchQueue"))
         #expect(!publisher.contains("Task"))
 
@@ -355,11 +357,54 @@ struct EditorInputCallbackVisibilityContractTests {
         let retainedApply = try sourceSlice(
             playerSource,
             from: "func applyRetainedCanvasPreview(",
-            to: "/// Total hosts mounted"
+            to: "/// Captures the player's currently presented project time once"
         )
         #expect(retainedApply.contains("retainedView.apply("))
         #expect(!retainedApply.contains("DispatchQueue"))
         #expect(!retainedApply.contains("Task"))
+
+        let stillApply = try sourceSlice(
+            playerSource,
+            from: "func applyRetainedCanvasStillPreview(",
+            to: "/// Moves the real player"
+        )
+        #expect(stillApply.contains("retainedView.applyCanvasStillPreview("))
+        #expect(!stillApply.contains("AVAssetImageGenerator"))
+        #expect(!stillApply.contains("DispatchQueue"))
+        #expect(!stillApply.contains("Task"))
+
+        let stillCapture = try sourceSlice(
+            playerSource,
+            from: "func beginRetainedCanvasStillFrame(",
+            to: "/// Applies only the retained still layer"
+        )
+        #expect(stillCapture.contains("FrameClockSync.frame(for: requestedTime, fps: fps)"))
+        #expect(stillCapture.contains("guard playerFrame == frameIndex"))
+        #expect(stillCapture.contains("String(sessionIdentity.hashValue)"))
+        #expect(stillCapture.contains("ObjectIdentifier(item)"))
+        #expect(stillCapture.contains("ObjectIdentifier($0)"))
+        #expect(stillCapture.contains("retainedView.playerLayer.player === player"))
+        #expect(stillCapture.contains("player.currentItem === item"))
+        #expect(stillCapture.contains("item.videoComposition === expectedVideoComposition"))
+
+        let settingsChange = try sourceSlice(
+            panelSource,
+            from: ".onChange(of: videoCanvasDisplaySettings)",
+            to: ".onReceive(\n            NotificationCenter.default.publisher(\n                for: UIApplication.didReceiveMemoryWarningNotification"
+        )
+        #expect(settingsChange.contains("if !isCanvasAdjustModeActive"))
+        #expect(settingsChange.contains("discardCanvasAdjustmentStillFrame()"))
+
+        let finish = try sourceSlice(
+            panelSource,
+            from: "private func finishCanvasAdjustment(",
+            to: "private func cancelCanvasAdjustment("
+        )
+        try expect(
+            "finishRetainedCanvasStillFrame(",
+            before: "onCommitCanvasAdjustment",
+            in: finish
+        )
     }
 
     @Test func subtitleSplitOutsideContactCancelsBeforeUIKitInputReturns() throws {
