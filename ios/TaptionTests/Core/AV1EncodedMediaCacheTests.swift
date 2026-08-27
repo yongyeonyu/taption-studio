@@ -370,11 +370,18 @@ struct AV1EncodedMediaCacheTests {
             "metadata.json"
         )
         let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
-        #expect(TaptionGzip.decompressed(compressedMetadata) != nil)
+        #expect(
+            TaptionGzip.compatibleStorageFormat(of: compressedMetadata)
+                == .versioned
+        )
         #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
 
         let legacyMetadata = try #require(
-            TaptionGzip.decompressed(compressedMetadata)
+            TaptionGzip.decodeCompatible(
+                compressedMetadata,
+                maximumOutputByteCount: 1 * 1_024 * 1_024,
+                allowsRaw: false
+            )
         )
         try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
         try Data("corrupt-gzip".utf8).write(

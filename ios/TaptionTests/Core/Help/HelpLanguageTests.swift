@@ -100,7 +100,7 @@ struct HelpLanguageTests {
             rootDirectory: rootDirectory
         )
         let compressed = try Data(contentsOf: cacheURL)
-        #expect(compressed.starts(with: [0x1f, 0x8b]))
+        #expect(TaptionGzip.compatibleStorageFormat(of: compressed) == .versioned)
 
         #expect(
             HelpTranslationCache.cachedTopics(
@@ -120,9 +120,10 @@ struct HelpLanguageTests {
         )
 
         let legacyPayload = try #require(
-            TaptionGzip.decompressed(
+            TaptionGzip.decodeCompatible(
                 compressed,
-                maximumOutputByteCount: 16 * 1_024 * 1_024
+                maximumOutputByteCount: 16 * 1_024 * 1_024,
+                allowsRaw: false
             )
         )
         try legacyPayload.write(to: cacheURL, options: .atomic)
@@ -133,7 +134,11 @@ struct HelpLanguageTests {
                 rootDirectory: rootDirectory
             ) == translatedTopics
         )
-        #expect((try Data(contentsOf: cacheURL)).starts(with: [0x1f, 0x8b]))
+        #expect(
+            TaptionGzip.compatibleStorageFormat(
+                of: try Data(contentsOf: cacheURL)
+            ) == .versioned
+        )
     }
 
     @Test func helpTranslationCacheInvalidatesWhenSourceTextChanges() throws {

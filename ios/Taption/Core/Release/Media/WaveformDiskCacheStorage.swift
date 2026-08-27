@@ -12,7 +12,7 @@ nonisolated struct WaveformDiskCachePruneResult: Equatable, Sendable {
 nonisolated struct WaveformDiskCachePayload: Sendable {
     let data: Data
     let storedByteCount: Int
-    let wasLegacyUncompressed: Bool
+    let requiresVersionedMigration: Bool
 }
 
 /// The on-disk layout every waveform-family cache shares:
@@ -47,31 +47,22 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         maximumExpandedByteCount: Int
     ) throws -> WaveformDiskCachePayload? {
         guard let url = fileURL(for: key) else { return nil }
-        let stored = try Data(contentsOf: url, options: .mappedIfSafe)
-        let isGzip = stored.count >= 2
-            && stored[stored.startIndex] == 0x1f
-            && stored[stored.startIndex + 1] == 0x8b
-        if isGzip {
-            guard stored.count <= maximumStoredBytes,
-                  let decoded = TaptionGzip.decompressed(
-                      stored,
-                      maximumOutputByteCount: maximumExpandedByteCount
-                  ) else {
-                throw TaptionGzip.StreamError.invalidArchive
+        let stored = try TaptionManagedCacheTransactionCoordinator
+            .withActiveStorage(url) {
+                try Data(contentsOf: url, options: .mappedIfSafe)
             }
-            return WaveformDiskCachePayload(
-                data: decoded,
-                storedByteCount: stored.count,
-                wasLegacyUncompressed: false
-            )
-        }
-        guard stored.count <= maximumExpandedByteCount else {
-            throw TaptionGzip.StreamError.sizeLimitExceeded
+        guard stored.count <= maximumStoredBytes,
+              let decoded = TaptionGzip.decodeCompatible(
+                stored,
+                maximumOutputByteCount: maximumExpandedByteCount
+              ) else {
+            throw TaptionGzip.StreamError.invalidArchive
         }
         return WaveformDiskCachePayload(
-            data: stored,
+            data: decoded,
             storedByteCount: stored.count,
-            wasLegacyUncompressed: true
+            requiresVersionedMigration:
+                TaptionGzip.compatibleStorageFormat(of: stored) != .versioned
         )
     }
 
@@ -84,11 +75,13 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         guard data.count <= maximumExpandedByteCount else {
             throw TaptionGzip.StreamError.sizeLimitExceeded
         }
-        _ = try TaptionGzip.writeCompressedAtomically(
-            data,
-            to: url,
-            maximumInputByteCount: Int64(maximumExpandedByteCount)
-        )
+        try TaptionManagedCacheTransactionCoordinator.withActiveStorage(url) {
+            _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: Int64(maximumExpandedByteCount)
+            )
+        }
         return try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
     }
 
@@ -97,13 +90,26 @@ nonisolated struct WaveformDiskCacheDirectory: Sendable {
         for key: String,
         maximumExpandedByteCount: Int
     ) {
-        guard payload.wasLegacyUncompressed,
+        guard payload.requiresVersionedMigration,
               let url = fileURL(for: key) else { return }
-        _ = try? writeCompressedPayload(
-            payload.data,
-            to: url,
-            maximumExpandedByteCount: maximumExpandedByteCount
-        )
+        _ = try? TaptionManagedCacheTransactionCoordinator
+            .withExclusiveStorageIfIdle(url) {
+                let current = try Data(contentsOf: url, options: .mappedIfSafe)
+                guard current.count <= maximumStoredBytes,
+                      TaptionGzip.compatibleStorageFormat(of: current)
+                        != .versioned,
+                      TaptionGzip.decodeCompatible(
+                        current,
+                        maximumOutputByteCount: maximumExpandedByteCount
+                      ) == payload.data else {
+                    return
+                }
+                _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                    payload.data,
+                    to: url,
+                    maximumInputByteCount: Int64(maximumExpandedByteCount)
+                )
+            }
     }
 
     /// Marks an entry as most recently used. `prune(in:)` orders by

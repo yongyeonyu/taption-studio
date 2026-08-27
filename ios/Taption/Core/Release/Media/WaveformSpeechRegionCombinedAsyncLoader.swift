@@ -473,8 +473,7 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
         guard let url = files.fileURL(for: key),
               let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               data.count >= 2 else { return false }
-        return data[data.startIndex] == 0x1f
-            && data[data.startIndex + 1] == 0x8b
+        return TaptionGzip.compatibleStorageFormat(of: data) != .raw
     }
 
     static func replacePayloadForTesting(_ data: Data, for key: String) throws {

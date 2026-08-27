@@ -322,7 +322,7 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 to: stagingOutputURL
             )
         }
-        try TaptionGzip.writeCompressedAtomically(
+        try TaptionGzip.writeVersionedCompressedAtomically(
             metadataData,
             to: stagingEntry.appendingPathComponent(metadataFilename),
             maximumInputByteCount: maximumMetadataByteCount
@@ -336,10 +336,18 @@ nonisolated enum NLESeekOptimizedPreviewCache {
                 at: root,
                 withIntermediateDirectories: true
             )
-            if fileManager.fileExists(atPath: entry.path) {
-                try fileManager.removeItem(at: entry)
+            try TaptionManagedCacheTransactionCoordinator.withActiveStorage(entry) {
+                if fileManager.fileExists(atPath: entry.path) {
+                    _ = try fileManager.replaceItemAt(
+                        entry,
+                        withItemAt: stagingEntry,
+                        backupItemName: nil,
+                        options: .usingNewMetadataOnly
+                    )
+                } else {
+                    try fileManager.moveItem(at: stagingEntry, to: entry)
+                }
             }
-            try fileManager.moveItem(at: stagingEntry, to: entry)
             trim(
                 preserving: entry,
                 root: root,
@@ -486,17 +494,31 @@ nonisolated enum NLESeekOptimizedPreviewCache {
     ) -> Metadata? {
         let compressedURL = directory.appendingPathComponent(metadataFilename)
         if fileManager.fileExists(atPath: compressedURL.path) {
-            if let stored = try? Data(contentsOf: compressedURL),
-               Int64(stored.count) <= maximumMetadataByteCount,
-               let data = TaptionGzip.decompressed(stored),
+            if let stored = try? TaptionManagedCacheTransactionCoordinator
+                    .withActiveStorage(compressedURL, {
+                        try Data(contentsOf: compressedURL)
+                    }),
+               Int64(stored.count) <= maximumMetadataByteCount * 2 + 1_024,
+               let data = TaptionGzip.decodeCompatible(
+                    stored,
+                    maximumOutputByteCount: Int(maximumMetadataByteCount),
+                    allowsRaw: false
+               ),
                let metadata = try? JSONDecoder().decode(Metadata.self, from: data) {
                 return metadata
             }
         }
 
         let legacyURL = directory.appendingPathComponent(legacyMetadataFilename)
-        guard let data = try? Data(contentsOf: legacyURL),
-              Int64(data.count) <= maximumMetadataByteCount,
+        guard let stored = try? TaptionManagedCacheTransactionCoordinator
+                .withActiveStorage(legacyURL, {
+                    try Data(contentsOf: legacyURL)
+                }),
+              Int64(stored.count) <= maximumMetadataByteCount * 2 + 1_024,
+              let data = TaptionGzip.decodeCompatible(
+                stored,
+                maximumOutputByteCount: Int(maximumMetadataByteCount)
+              ),
               let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else {
             return nil
         }
@@ -514,13 +536,19 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(metadata)
         let url = directory.appendingPathComponent(metadataFilename)
-        try TaptionGzip.writeCompressedAtomically(
-            data,
-            to: url,
-            maximumInputByteCount: maximumMetadataByteCount
-        )
+        try TaptionManagedCacheTransactionCoordinator.withActiveStorage(url) {
+            _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                data,
+                to: url,
+                maximumInputByteCount: maximumMetadataByteCount
+            )
+        }
         guard let stored = try? Data(contentsOf: url),
-              TaptionGzip.decompressed(stored) == data else {
+              TaptionGzip.decodeCompatible(
+                stored,
+                maximumOutputByteCount: Int(maximumMetadataByteCount),
+                allowsRaw: false
+              ) == data else {
             throw CocoaError(.fileWriteUnknown)
         }
     }

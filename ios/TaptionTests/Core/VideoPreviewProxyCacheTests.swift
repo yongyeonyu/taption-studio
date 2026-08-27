@@ -395,7 +395,11 @@ struct VideoPreviewProxyCacheTests {
         )
         let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
         let legacyMetadata = try #require(
-            TaptionGzip.decompressed(compressedMetadata)
+            TaptionGzip.decodeCompatible(
+                compressedMetadata,
+                maximumOutputByteCount: 1 * 1_024 * 1_024,
+                allowsRaw: false
+            )
         )
         #expect(!FileManager.default.fileExists(atPath: legacyMetadataURL.path))
         try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
@@ -628,7 +632,11 @@ struct VideoPreviewProxyCacheTests {
         )
         let compressedMetadata = try Data(contentsOf: compressedMetadataURL)
         let legacyMetadata = try #require(
-            TaptionGzip.decompressed(compressedMetadata)
+            TaptionGzip.decodeCompatible(
+                compressedMetadata,
+                maximumOutputByteCount: 1 * 1_024 * 1_024,
+                allowsRaw: false
+            )
         )
         try legacyMetadata.write(to: legacyMetadataURL, options: .atomic)
         try Data("corrupt-gzip".utf8).write(

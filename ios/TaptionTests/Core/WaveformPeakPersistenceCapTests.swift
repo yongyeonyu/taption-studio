@@ -135,7 +135,7 @@ struct WaveformPeakPersistenceCapTests {
         WaveformPeakDiskCache.store(original, for: key)
         let url = try #require(WaveformPeakDiskCache.files.fileURL(for: key))
         let compressed = try Data(contentsOf: url)
-        #expect(compressed.starts(with: [0x1f, 0x8b]))
+        #expect(TaptionGzip.compatibleStorageFormat(of: compressed) == .versioned)
         let storedPayload = try #require(
             try WaveformPeakDiskCache.files.payload(
                 for: key,
@@ -144,9 +144,15 @@ struct WaveformPeakPersistenceCapTests {
         )
 
         try storedPayload.data.write(to: url, options: .atomic)
-        #expect(!(try Data(contentsOf: url)).starts(with: [0x1f, 0x8b]))
+        #expect(
+            TaptionGzip.compatibleStorageFormat(of: try Data(contentsOf: url))
+                == .raw
+        )
         #expect(WaveformPeakDiskCache.load(for: key) == original)
-        #expect((try Data(contentsOf: url)).starts(with: [0x1f, 0x8b]))
+        #expect(
+            TaptionGzip.compatibleStorageFormat(of: try Data(contentsOf: url))
+                == .versioned
+        )
     }
 
     // MARK: - Refusal is loud

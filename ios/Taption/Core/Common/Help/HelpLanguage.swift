@@ -158,14 +158,15 @@ enum HelpTranslationCache {
             fileManager: fileManager,
             rootDirectory: rootDirectory
         )
-        guard let storedData = try? Data(contentsOf: url),
-              storedData.count <= maximumExpandedByteCount,
-              let data = storedData.starts(with: [0x1f, 0x8b])
-                ? TaptionGzip.decompressed(
-                    storedData,
-                    maximumOutputByteCount: maximumExpandedByteCount
-                )
-                : storedData,
+        guard let storedData = try? TaptionManagedCacheTransactionCoordinator
+                .withActiveStorage(url, {
+                    try Data(contentsOf: url)
+                }),
+              storedData.count <= maximumExpandedByteCount * 2 + 1_024,
+              let data = TaptionGzip.decodeCompatible(
+                storedData,
+                maximumOutputByteCount: maximumExpandedByteCount
+              ),
               let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schemaVersion == schemaVersion,
               payload.languageID == language.id,
@@ -173,12 +174,16 @@ enum HelpTranslationCache {
               topicsMatch(payload.topics, sourceTopics: sourceTopics) else {
             return nil
         }
-        if !storedData.starts(with: [0x1f, 0x8b]) {
-            _ = try? TaptionGzip.writeCompressedAtomically(
-                data,
-                to: url,
-                maximumInputByteCount: Int64(maximumExpandedByteCount)
-            )
+        if TaptionGzip.compatibleStorageFormat(of: storedData) != .versioned {
+            _ = try? TaptionManagedCacheTransactionCoordinator
+                .withExclusiveStorageIfIdle(url) {
+                    guard try Data(contentsOf: url) == storedData else { return }
+                    _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                        data,
+                        to: url,
+                        maximumInputByteCount: Int64(maximumExpandedByteCount)
+                    )
+                }
         }
         return payload.topics
     }
@@ -215,11 +220,13 @@ enum HelpTranslationCache {
                 withIntermediateDirectories: true
             )
             let data = try JSONEncoder().encode(payload)
-            _ = try TaptionGzip.writeCompressedAtomically(
-                data,
-                to: url,
-                maximumInputByteCount: Int64(maximumExpandedByteCount)
-            )
+            try TaptionManagedCacheTransactionCoordinator.withActiveStorage(url) {
+                _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                    data,
+                    to: url,
+                    maximumInputByteCount: Int64(maximumExpandedByteCount)
+                )
+            }
         } catch {}
     }
 
