@@ -46,6 +46,57 @@ extension FittedPackagingPolicy {
     }
 }
 
+/// User-authored timing limits for a custom DL policy. This mirrors the
+/// package `timing` payload while carrying its validation sample count.
+public nonisolated struct FittedDLTimingPolicy: Codable, Equatable, Sendable {
+    public let hardMaxDurationMinSec: TimeInterval
+    public let hardMaxDurationSec: TimeInterval
+    public let minDurationSec: TimeInterval
+    public let maxCPS: Double
+    public let wordGapBreakSec: TimeInterval
+    public let sampleCount: Int
+
+    public init(
+        hardMaxDurationMinSec: TimeInterval,
+        hardMaxDurationSec: TimeInterval,
+        minDurationSec: TimeInterval,
+        maxCPS: Double,
+        wordGapBreakSec: TimeInterval,
+        sampleCount: Int
+    ) {
+        self.hardMaxDurationMinSec = hardMaxDurationMinSec
+        self.hardMaxDurationSec = hardMaxDurationSec
+        self.minDurationSec = minDurationSec
+        self.maxCPS = maxCPS
+        self.wordGapBreakSec = wordGapBreakSec
+        self.sampleCount = sampleCount
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hardMaxDurationMinSec = "hard_max_duration_min_sec"
+        case hardMaxDurationSec = "hard_max_duration_sec"
+        case minDurationSec = "min_duration_sec"
+        case maxCPS = "max_cps"
+        case wordGapBreakSec = "word_gap_break_sec"
+        case sampleCount = "sample_count"
+    }
+
+    var isStructurallyValid: Bool {
+        hardMaxDurationMinSec.isFinite
+            && hardMaxDurationMinSec > 0
+            && hardMaxDurationSec.isFinite
+            && hardMaxDurationSec >= hardMaxDurationMinSec
+            && minDurationSec.isFinite
+            && minDurationSec > 0
+            && minDurationSec <= hardMaxDurationSec
+            && maxCPS.isFinite
+            && maxCPS > 0
+            && wordGapBreakSec.isFinite
+            && wordGapBreakSec >= 0
+            && sampleCount > 0
+    }
+}
+
 /// A user-trained custom policy for one `(language, kind)`. The overlay the
 /// resolver treats as `custom_<lang>_<kind>` — but ONLY when `validated` and
 /// `enabled` (fail-closed). Import/export capable so the owner can also author
@@ -54,8 +105,10 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
     public var language: String            // ISO 639-3 lowercase
     public var kind: SubtitlePolicyKind
     public var version: String
-    /// Packaging parameters (present for `.lora`; `.dl` fit is later).
+    /// Packaging parameters for `.lora`.
     public var packaging: FittedPackagingPolicy?
+    /// Timing parameters for `.dl`.
+    public var timing: FittedDLTimingPolicy?
     /// Passed held-out validation against the user's own captions.
     public var validated: Bool
     public var coverage: Double
@@ -72,6 +125,7 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
         kind: SubtitlePolicyKind,
         version: String = "1.0.0",
         packaging: FittedPackagingPolicy? = nil,
+        timing: FittedDLTimingPolicy? = nil,
         validated: Bool = false,
         coverage: Double = 0,
         sampleCount: Int = 0,
@@ -83,6 +137,7 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
         self.kind = kind
         self.version = version
         self.packaging = packaging
+        self.timing = timing
         self.validated = validated
         self.coverage = coverage
         self.sampleCount = sampleCount
@@ -110,9 +165,6 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
             && !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Only LoRA packaging has a shipped runtime payload today. A decoded DL
-    /// placeholder remains persisted-data-compatible but cannot activate until
-    /// its real payload contract is implemented.
     var hasUsablePayload: Bool {
         guard hasValidIdentity else { return false }
         switch kind {
@@ -120,7 +172,8 @@ public nonisolated struct CustomSubtitlePolicyBundle: Codable, Equatable, Sendab
             guard let packaging else { return false }
             return packaging.isStructurallyValid && packaging.sampleCount == sampleCount
         case .dl:
-            return false
+            guard let timing else { return false }
+            return timing.isStructurallyValid && timing.sampleCount == sampleCount
         }
     }
 }

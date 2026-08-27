@@ -1,6 +1,18 @@
 import Foundation
 import TaptionSubtitlePolicy
 
+nonisolated struct SubtitleLintPolicyResult: Equatable, Sendable {
+    let policy: FittedPackagingPolicy
+    let loraPolicyID: String
+    let dlPolicyID: String
+    let loraMaxCPS: Double
+    let dlMaxCPS: Double
+
+    var effectiveMaxCPS: Double {
+        min(loraMaxCPS, dlMaxCPS)
+    }
+}
+
 /// App-side bridge between the shipped policy registry and the user-scoped
 /// subtitle-learning overlay. The shipped registry remains the source of truth
 /// for built-in availability; custom policy files never claim a built-in that
@@ -46,32 +58,74 @@ nonisolated enum SubtitleLearningRuntime {
         )
     }
 
-    /// Packaging policy used by the editor linter. Resolution follows the
-    /// exact custom -> shipped language profile -> generic fallback contract;
-    /// a custom with a missing/stale parity receipt cannot reach this path.
-    static func resolvedLintPolicy(for language: String, directory: URL) -> FittedPackagingPolicy? {
+    /// Packaging and timing limits used by the editor linter. LoRA and DL
+    /// resolve independently through custom -> shipped language -> generic;
+    /// the stricter CPS cap is the one carried into the finding contract.
+    static func resolvedLintPolicyResult(
+        for language: String,
+        directory: URL
+    ) -> SubtitleLintPolicyResult? {
         guard let bundle = bundledPolicy else { return nil }
         let normalized = language.lowercased()
         let store = CustomSubtitlePolicyStore(directory: directory)
+        let custom = store.load(language: normalized)
         let builtin = builtinAvailability(for: normalized)
         let availability = store.availability(
             language: normalized,
             builtinLoraPresent: builtin.lora,
             builtinDLPresent: builtin.dl
         )
-        switch LanguagePolicyResolver.resolve(.lora, availability: availability) {
+        let loraSource = LanguagePolicyResolver.resolve(.lora, availability: availability)
+        let dlSource = LanguagePolicyResolver.resolve(.dl, availability: availability)
+        let packaging: FittedPackagingPolicy
+        switch loraSource {
         case .custom:
-            return store.load(language: normalized).lora?.packaging
+            guard let customPackaging = custom.lora?.packaging else { return nil }
+            packaging = customPackaging
         case .builtin:
-            guard let pair = bundle.registry.languageProfiles[normalized],
-                  let loraPolicyID = pair.loraPolicyID,
-                  let packaging = bundle.loraProfiles[loraPolicyID]?.packaging else {
-                return Self.fittedPackaging(from: bundle.generic.packaging)
-            }
-            return Self.fittedPackaging(from: packaging)
+            let source = bundle.registry.languageProfiles[normalized]?.loraPolicyID
+                .flatMap { bundle.loraProfiles[$0]?.packaging }
+                ?? bundle.generic.packaging
+            packaging = Self.fittedPackaging(from: source)
         case .generic:
-            return Self.fittedPackaging(from: bundle.generic.packaging)
+            packaging = Self.fittedPackaging(from: bundle.generic.packaging)
         }
+
+        let dlMaxCPS: Double
+        switch dlSource {
+        case .custom:
+            guard let timing = custom.dl?.timing else { return nil }
+            dlMaxCPS = timing.maxCPS
+        case .builtin:
+            dlMaxCPS = bundle.registry.languageProfiles[normalized]?.dlPolicyID
+                .flatMap { bundle.dlProfiles[$0]?.timing.maxCPS }
+                ?? bundle.generic.timing.maxCPS
+        case .generic:
+            dlMaxCPS = bundle.generic.timing.maxCPS
+        }
+
+        let loraMaxCPS = packaging.maxCPS
+        let effectiveMaxCPS = min(loraMaxCPS, dlMaxCPS)
+        return SubtitleLintPolicyResult(
+            policy: Self.fittedPackaging(from: packaging, maxCPS: effectiveMaxCPS),
+            loraPolicyID: LanguagePolicyResolver.resolvedPolicyID(
+                .lora,
+                availability: availability
+            ),
+            dlPolicyID: LanguagePolicyResolver.resolvedPolicyID(
+                .dl,
+                availability: availability
+            ),
+            loraMaxCPS: loraMaxCPS,
+            dlMaxCPS: dlMaxCPS
+        )
+    }
+
+    static func resolvedLintPolicy(
+        for language: String,
+        directory: URL
+    ) -> FittedPackagingPolicy? {
+        resolvedLintPolicyResult(for: language, directory: directory)?.policy
     }
 
     private static func fittedPackaging(
@@ -88,6 +142,24 @@ nonisolated enum SubtitleLearningRuntime {
             orphanLineMaxChars: source.orphanLineMaxChars,
             wordGapBreakSec: source.wordGapBreakSec,
             sampleCount: 0
+        )
+    }
+
+    private static func fittedPackaging(
+        from source: FittedPackagingPolicy,
+        maxCPS: Double
+    ) -> FittedPackagingPolicy {
+        FittedPackagingPolicy(
+            targetCompactCharsMin: source.targetCompactCharsMin,
+            targetCompactCharsMax: source.targetCompactCharsMax,
+            hardMaxCompactChars: source.hardMaxCompactChars,
+            minDurationSec: source.minDurationSec,
+            hardMaxDurationSec: source.hardMaxDurationSec,
+            maxCPS: maxCPS,
+            maxDisplayLines: source.maxDisplayLines,
+            orphanLineMaxChars: source.orphanLineMaxChars,
+            wordGapBreakSec: source.wordGapBreakSec,
+            sampleCount: source.sampleCount
         )
     }
 }

@@ -61,6 +61,37 @@ struct CustomPolicyLoopTests {
         #expect(!dl.isActive)
     }
 
+    @Test func validatedCustomDLTimingRoundTripsAndActivates() throws {
+        let timing = FittedDLTimingPolicy(
+            hardMaxDurationMinSec: 2.8,
+            hardMaxDurationSec: 3.2,
+            minDurationSec: 0.3,
+            maxCPS: 8,
+            wordGapBreakSec: 0.65,
+            sampleCount: 40
+        )
+        let bundle = CustomSubtitlePolicyBundle(
+            language: "kor",
+            kind: .dl,
+            timing: timing,
+            validated: true,
+            coverage: 1,
+            sampleCount: 40
+        )
+        #expect(bundle.isActive)
+
+        let store = CustomSubtitlePolicyStore(directory: tempDir())
+        try store.store(bundle)
+        #expect(store.load(language: "kor").dl == bundle)
+        #expect(
+            store.availability(
+                language: "kor",
+                builtinLoraPresent: true,
+                builtinDLPresent: true
+            ).hasCustomDL
+        )
+    }
+
     @Test func invalidLanguageCannotEscapeCustomDirectory() throws {
         let dir = tempDir()
         let store = CustomSubtitlePolicyStore(directory: dir)

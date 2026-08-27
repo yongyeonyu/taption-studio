@@ -70,7 +70,7 @@ import Testing
         #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
         #expect(SubtitleLearningPolicyLibrary.schema == "aiss_taption.language_policy_manifest.v1")
         #expect(SubtitleLearningPolicyLibrary.profileID == "kor_lora+kor_dl")
-        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
+        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55")
         #expect(SubtitleLearningPolicyLibrary.learnedTargetCompactChars == 18)
         #expect(SubtitleLearningPolicyLibrary.hardMaxCompactChars == 26)
         #expect(SubtitleLearningPolicyLibrary.hardMaxDurationSec == 3.2)
