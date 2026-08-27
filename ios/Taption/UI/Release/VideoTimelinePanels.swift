@@ -461,7 +461,13 @@ struct SubtitleSegmentsPanelView: View {
                         context.isTimelineTextEditingOrPreservingKeyboard
             ),
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
-            onScrubFrame: callbacks.onScrubToFrame
+            onScrubFrame: { frame, finished in
+                callbacks.onTrackpadPlayheadScrubToFrame(
+                    frame,
+                    finished,
+                    .globalCanvas
+                )
+            }
         )
         .equatable()
         .frame(height: metrics.globalCanvasHeight)
@@ -715,10 +721,12 @@ struct SubtitleSegmentsPanelView: View {
                     // The touch widget already centers its viewport locally.
                     // Route its playhead frame through the detailed trackpad
                     // navigation path so subtitle selection crosses boundaries
-                    // while the finger is still down. The global-canvas
-                    // overview path intentionally defers selection at fit zoom
-                    // and therefore must not own this surface.
-                    callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
+                    // while the finger is still down.
+                    callbacks.onTrackpadPlayheadScrubToFrame(
+                        frame,
+                        finished,
+                        .touchWidget
+                    )
                 },
                 onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                 onSubtitleSplitHandleCursorChanged: callbacks.onSubtitleSplitHandleCursorScrub,
@@ -756,7 +764,11 @@ struct SubtitleSegmentsPanelView: View {
                 },
                 onCanonicalPreciseScrubFrame: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
-                    callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
+                    callbacks.onTrackpadPlayheadScrubToFrame(
+                        frame,
+                        finished,
+                        .touchWidget
+                    )
                 },
                 onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                 onUserNavigationStarted: {

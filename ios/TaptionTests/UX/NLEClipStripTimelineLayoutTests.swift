@@ -506,13 +506,12 @@ struct NLEClipStripTimelineLayoutTests {
             to: "onTrackpadDoubleTap:"
         )
 
-        #expect(panelCallback.contains("callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)"))
+        #expect(panelCallback.contains("callbacks.onTrackpadPlayheadScrubToFrame("))
+        #expect(panelCallback.contains(".touchWidget"))
         #expect(!panelCallback.contains("callbacks.onFocusViewportCenterFrame(frame, finished)"))
-        #expect(
-            landscapeSource.contains(
-                "onCanonicalPlayheadFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame"
-            )
-        )
+        #expect(landscapeSource.contains("onCanonicalPlayheadFrameChanged: { frame, finished in"))
+        #expect(landscapeSource.contains("callbacks.onTrackpadPlayheadScrubToFrame("))
+        #expect(landscapeSource.contains(".touchWidget"))
         #expect(panelSource.contains(
             "onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame"
         ))

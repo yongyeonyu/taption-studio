@@ -53,6 +53,8 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var isScrubGestureActive = false
+    @State private var scrubAnchor: (frame: Int, point: CGPoint)?
+    @State private var scrubRecognizerSampleCount = 0
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
@@ -185,7 +187,11 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             )
             .modifier(
                 GlobalCanvasScrubGestureModifier(
-                    scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),
+                    scrubGesture: scrubGesture(
+                        snapshot: snapshot,
+                        layout: detailedViewportLayout,
+                        width: size.width
+                    ),
                     tapGesture: tapGesture(snapshot: snapshot, size: size),
                     prefersHighPriorityGesture: prefersHighPriorityScrubGesture
                 )
@@ -281,36 +287,116 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
     }
 
-    private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> AnyGesture<DragGesture.Value> {
+    private func scrubGesture(
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        layout: TimelineViewportLayout,
+        width: CGFloat
+    ) -> AnyGesture<DragGesture.Value> {
         AnyGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
+                if scrubAnchor == nil {
+                    scrubAnchor = (
+                        frame: snapshot.playheadFrame,
+                        point: value.startLocation
+                    )
+                    scrubRecognizerSampleCount = 0
+                }
+                scrubRecognizerSampleCount += 1
+                guard value.translation != .zero else { return }
                 if !isScrubGestureActive {
                     isScrubGestureActive = true
                     PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                     onUserNavigationStarted()
                 }
-                navigate(
-                    toViewportX: value.location.x,
+                navigateDrag(
+                    translationX: value.translation.width,
                     snapshot: snapshot,
+                    layout: layout,
                     width: width,
                     finished: false
                 )
             }
             .onEnded { value in
-                defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
-                if !isScrubGestureActive {
-                    PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
-                    onUserNavigationStarted()
+                defer {
+                    if isScrubGestureActive {
+                        PerformanceInteractionIntervalRecorder.shared.end(.scrub)
+                    }
+                    isScrubGestureActive = false
+                    scrubAnchor = nil
+                    scrubRecognizerSampleCount = 0
                 }
-                navigate(
-                    toViewportX: value.location.x,
+                guard isScrubGestureActive else { return }
+                scrubRecognizerSampleCount += 1
+                let targetFrame = navigateDrag(
+                    translationX: value.translation.width,
                     snapshot: snapshot,
+                    layout: layout,
                     width: width,
                     finished: true
                 )
-                isScrubGestureActive = false
+                recordUpperNavigationDragSummary(
+                    targetFrame: targetFrame,
+                    location: value.location,
+                    phase: "ended"
+                )
             }
+        )
+    }
+
+    @discardableResult
+    private func navigateDrag(
+        translationX: CGFloat,
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        layout: TimelineViewportLayout,
+        width: CGFloat,
+        finished: Bool
+    ) -> Int {
+        let anchorFrame = scrubAnchor?.frame ?? snapshot.playheadFrame
+        let targetFrame = NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+            anchorFrame: anchorFrame,
+            touchTranslationX: translationX,
+            touchSurfaceWidth: width,
+            layout: layout,
+            totalFrames: snapshot.totalFrames,
+            zoomScale: zoomState.scale,
+            isFitToView: zoomState.isFitToView,
+            horizontalSensitivityMultiplier:
+                editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier,
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection,
+            surface: .globalCanvasDrag
+        )
+        onScrubFrame(targetFrame, finished)
+        return targetFrame
+    }
+
+    private func recordUpperNavigationDragSummary(
+        targetFrame: Int,
+        location: CGPoint,
+        phase: String
+    ) {
+        guard let scrubAnchor else { return }
+        AutomationLogger.shared.log(
+            "timeline_upper_navigation_drag_summary",
+            fields: [
+                "surface_role": .string("subtitle_global_canvas"),
+                "recognizer_phase": .string(phase),
+                "recognizer_samples": .int(scrubRecognizerSampleCount),
+                "point_delta_x": .double(
+                    Double(location.x - scrubAnchor.point.x)
+                ),
+                "point_delta_y": .double(
+                    Double(location.y - scrubAnchor.point.y)
+                ),
+                "anchor_frame": .int(scrubAnchor.frame),
+                "target_frame": .int(targetFrame),
+                "target_frame_delta": .int(targetFrame - scrubAnchor.frame),
+                "callback_source": .string(
+                    "scrubTrackpadPlayheadTimelineNavigation"
+                ),
+                "input_source": .string("global_canvas"),
+                "uses_overview_seek_throttle": .bool(false)
+            ]
         )
     }
 

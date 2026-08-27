@@ -453,7 +453,8 @@ struct TimelineInteractionCallbacks {
     let onOpenMarkerMemo: () -> Void
     let onTrackpadHistoryAction: (TimelineTrackpadHistoryAction) -> Bool
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
-    let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
+    let onTrackpadPlayheadScrubToFrame:
+        (Int, Bool, TimelinePlayheadDragInputSource) -> Void
     let onSubtitleSplitDividerScrubToFrame: (Int, Bool) -> Void
     let onSubtitleSplitHandleCursorScrub: (Int) -> Void
     /// Publishes the row the Home 최근 프로젝트 highlight moved to.

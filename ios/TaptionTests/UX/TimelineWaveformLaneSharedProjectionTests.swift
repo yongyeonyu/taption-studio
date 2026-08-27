@@ -86,6 +86,18 @@ struct TimelineWaveformLaneSharedProjectionTests {
         let trackpad = try sourceText(
             "Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift"
         )
+        let trackpadSurface = try sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let viewport = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        let globalCanvas = try sourceText(
+            "Taption/UI/Release/SubtitleGlobalCanvasView.swift"
+        )
+        let timelinePanels = try sourceText(
+            "Taption/UI/Release/VideoTimelinePanels.swift"
+        )
         let navigation = try sourceText(
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
         )
@@ -102,9 +114,17 @@ struct TimelineWaveformLaneSharedProjectionTests {
         #expect(landscape.contains("scrubTrackpadPlayheadTimelineNavigation("))
         #expect(landscape.contains("inputSource: .waveformPanel"))
         #expect(trackpad.contains("scrubTrackpadPlayheadTimelineNavigation("))
-        #expect(trackpad.contains("inputSource: .touchWidget"))
+        #expect(trackpad.contains("inputSource: inputSource"))
+        #expect(trackpadSurface.contains("touchWidgetNavigationFrame("))
+        #expect(viewport.contains("touchWidgetNavigationFrame("))
+        #expect(globalCanvas.contains("touchWidgetNavigationFrame("))
+        #expect(globalCanvas.contains("surface: .globalCanvasDrag"))
+        #expect(timelinePanels.contains(".globalCanvas"))
+        #expect(timelinePanels.contains("onTrackpadPlayheadScrubToFrame("))
         #expect(navigation.contains("inputSource: TimelinePlayheadDragInputSource"))
         #expect(navigation.contains("onScrubTimelineNavigationToFrame("))
+        #expect(navigation.contains(#""uses_overview_seek_throttle": .bool(false)"#))
+        #expect(navigation.contains(#""frame_mapping": .string("touch_widget_translated_frame")"#))
         #expect(!model.contains("func scrubWaveform("))
         #expect(!canvas.contains("onScrubWaveformToFrame"))
         #expect(!root.contains("onScrubWaveformToFrame"))

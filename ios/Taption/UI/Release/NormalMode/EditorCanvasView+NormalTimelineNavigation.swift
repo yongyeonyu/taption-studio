@@ -4,8 +4,20 @@ nonisolated enum TimelinePlayheadDragInputSource: String, Sendable {
     case touchWidget = "timeline_trackpad"
     case waveformPanel = "waveform_panel"
     case waveformPlayhead = "waveform_playhead"
+    case globalCanvas = "global_canvas"
 
     var editingTargetSource: String { "\(rawValue)_drag" }
+
+    var skimmingSurface: NLEDragSkimmingSurface {
+        switch self {
+        case .touchWidget:
+            return .widgetPlayheadDrag
+        case .waveformPanel, .waveformPlayhead:
+            return .waveformDrag
+        case .globalCanvas:
+            return .globalCanvasDrag
+        }
+    }
 }
 
 extension EditorCanvasView {
@@ -301,6 +313,9 @@ extension EditorCanvasView {
                 "target_frame": .int(targetFrame),
                 "finished": .bool(finished),
                 "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
+                "uses_overview_seek_throttle": .bool(false),
+                "nle_drag_surface": .string("\(inputSource.skimmingSurface)"),
+                "frame_mapping": .string("touch_widget_translated_frame"),
                 "editing_session_preserved": .bool(editorMode.isEditing),
                 "keyboard_dismiss_allowed": .bool(false),
                 "keyboard_drag_contract": .string("preserve_until_explicit_user_hide")
@@ -317,7 +332,9 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             true,
-            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag),
+            !NLEDragSkimmingPolicy.allowsVADSnapping(
+                for: inputSource.skimmingSurface
+            ),
             false
         )
         // Keep the logical edit target synchronized while the finger is down.

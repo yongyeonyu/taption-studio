@@ -63,7 +63,7 @@ struct TimelineTrackpadView: View {
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
     @State private var lastNotifiedFocusCommandFrame: Int?
-    @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
+    @State private var panGlobalCanvasAnchorFrame: Int?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var splitHandleDragAnchor: (cursor: Int, x: CGFloat)?
     @State private var homeRecentSelectionDragAnchor: (index: Int, y: CGFloat)?
@@ -477,7 +477,7 @@ struct TimelineTrackpadView: View {
                 TimelinePlayheadKnobModeStore.shared.setPreciseScrubbing(false)
                 lastNotifiedFocusFrame = nil
                 lastNotifiedFocusCommandFrame = nil
-                panGlobalCanvasAnchor = nil
+                panGlobalCanvasAnchorFrame = nil
                 playheadDetailDragAnchor = nil
                 homeRecentSelectionDragAnchor = nil
                 preciseScrubRate = resolvedPreciseScrubRate
@@ -894,17 +894,10 @@ struct TimelineTrackpadView: View {
             resolvedTrackpadInteractionAnchorFrame()
         }
         guard let anchorFrame = resolvedAnchorFrame else {
-            panGlobalCanvasAnchor = nil
+            panGlobalCanvasAnchorFrame = nil
             return
         }
-        panGlobalCanvasAnchor = (
-            frame: anchorFrame,
-            x: trackpadGlobalCanvasX(
-                for: location,
-                touchSurfaceWidth: touchSurfaceWidth,
-                layout: layout
-            )
-        )
+        panGlobalCanvasAnchorFrame = anchorFrame
         beginSegmentBoundaryHaptics(atFrame: anchorFrame)
     }
 
@@ -1270,14 +1263,6 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    private var zoomSensitivityMultiplier: CGFloat {
-        TouchWidgetTrackpadNavigationPolicy.zoomSensitivityMultiplier(
-            currentScale: zoomState.scale,
-            minimumScale: TimelineZoomState.fitScale,
-            maximumScale: TimelineZoomState.maximumScale
-        )
-    }
-
     private func navigateTrackpadLikeGlobalCanvas(
         at location: CGPoint,
         touchTranslationX: CGFloat,
@@ -1298,7 +1283,7 @@ struct TimelineTrackpadView: View {
         }
         let trace = TimelineDragPerformanceTrace.begin("trackpad_navigate_global_canvas")
         let resolvedTotalFrames = max(totalFrames, 1)
-        guard let anchor = panGlobalCanvasAnchor else {
+        guard let anchorFrame = panGlobalCanvasAnchorFrame else {
             TimelineDragPerformanceTrace.end(
                 trace,
                 fields: [
@@ -1308,25 +1293,17 @@ struct TimelineTrackpadView: View {
             )
             return
         }
-        let targetX = anchor.x + TimelineTrackpadPanDirection.viewportDelta(
-            forTouchTranslation: touchTranslationX,
-            touchWidth: touchSurfaceWidth,
-            viewportWidth: layout.viewportWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
-        )
-        let dampenedScale = pow(zoomState.scale, 0.75)
-        let fitToViewSensitivityMultiplier = TimelineTrackpadPanDirection
-            .navigationSensitivityMultiplier(isFitToView: zoomState.isFitToView)
-        let targetFrame = NLEDragSkimmingPolicy.translatedFrame(
-            anchorFrame: anchor.frame,
-            viewportTranslationX: targetX - anchor.x,
+        let targetFrame = NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+            anchorFrame: anchorFrame,
+            touchTranslationX: touchTranslationX,
+            touchSurfaceWidth: touchSurfaceWidth,
             layout: layout,
             totalFrames: resolvedTotalFrames,
-            dampedTouchWidth: layout.viewportWidth * dampenedScale,
-            sensitivity: Self.globalCanvasPanSensitivity
-                * editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
-                * fitToViewSensitivityMultiplier
-                * zoomSensitivityMultiplier,
+            zoomScale: zoomState.scale,
+            isFitToView: zoomState.isFitToView,
+            horizontalSensitivityMultiplier:
+                editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier,
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection,
             surface: .widgetPlayheadDrag
         )
         // IMPORTANT!! Visible full-surface movement is delivered below through
@@ -1363,7 +1340,7 @@ struct TimelineTrackpadView: View {
             publishTrackpadFrame(targetFrame, finished: finished)
         }
         if finished {
-            panGlobalCanvasAnchor = nil
+            panGlobalCanvasAnchorFrame = nil
             lastNotifiedFocusCommandFrame = nil
         }
         TimelineDragPerformanceTrace.end(
@@ -1374,19 +1351,6 @@ struct TimelineTrackpadView: View {
                 "uses_fixed_center_presentation": .bool(true),
                 "viewport_state_published": .bool(shouldWriteViewport)
             ]
-        )
-    }
-
-    private func trackpadGlobalCanvasX(
-        for location: CGPoint,
-        touchSurfaceWidth: CGFloat,
-        layout: TimelineViewportLayout
-    ) -> CGFloat {
-        TimelineTrackpadPanDirection.viewportX(
-            forTouchX: location.x,
-            touchWidth: touchSurfaceWidth,
-            viewportWidth: layout.viewportWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
     }
 

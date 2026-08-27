@@ -32,7 +32,13 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     subtitleSplitHandle: context.subtitleSplitDraft?.trackpadHandleState,
                     touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
                     onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
-                    onCanonicalPlayheadFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onCanonicalPlayheadFrameChanged: { frame, finished in
+                        callbacks.onTrackpadPlayheadScrubToFrame(
+                            frame,
+                            finished,
+                            .touchWidget
+                        )
+                    },
                     onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                     onSubtitleSplitHandleCursorChanged: callbacks.onSubtitleSplitHandleCursorScrub,
                     onTrackpadSingleTap: callbacks.onTrackpadSingleTap,
@@ -55,7 +61,13 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                         }
                         callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                     },
-                    onCanonicalPreciseScrubFrame: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onCanonicalPreciseScrubFrame: { frame, finished in
+                        callbacks.onTrackpadPlayheadScrubToFrame(
+                            frame,
+                            finished,
+                            .touchWidget
+                        )
+                    },
                     onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                     onUserNavigationStarted: callbacks.onUserNavigationStarted,
                     onTimelineInteractionAnchorFrame: callbacks.onTimelineInteractionAnchorFrame,
