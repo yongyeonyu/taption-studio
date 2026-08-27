@@ -119,24 +119,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canShortenTrailing: Bool
         let canLengthenLeading: Bool
         let canLengthenTrailing: Bool
-        /// Exact trailing-edge source-lengthen room in timeline frames — the
-        /// same `min(requested, …)` ceiling `adjustingClip` applies when the
-        /// trailing edge lengthens (`sourceMediaFrameCount − sourceEndFrame`
-        /// converted to timeline frames). The clip-boundary ghost preview clamps
-        /// the trailing shadow to `end + trailingLengthenRoomFrames`, so the
-        /// shadow lands exactly where the release commit does (owner 2026-07-11
-        /// "클립 경계 그림자 프리뷰").
+        /// Exact trailing-edge trim room in timeline frames, bounded by both
+        /// source tail material and the stationary next clip.
         let trailingLengthenRoomFrames: Int
-        /// Exact leading-edge source-lengthen room in timeline frames — the
-        /// `min(requested, …)` ceiling `adjustingClip` applies when the leading
-        /// edge lengthens (`sourceStartFrame` converted to timeline frames, the
-        /// material available BEFORE the source in-point). Owner 2026-07-25
-        /// ("클립 시작 위치 유지 + 뒤로 밀기"): a leading lengthen keeps the
-        /// clip's timeline start pinned, consumes source head material, and
-        /// ripples everything after by the inserted frames — so the room is the
-        /// source head material, NOT the preceding gap. The gap-based room made
-        /// this 0 on every gapless ripple timeline, which silently rejected all
-        /// leading lengthens (`no_lengthen_room` / `merge_gesture_owned`).
+        /// Exact leading-edge trim room in timeline frames, bounded by both
+        /// source head material and the stationary previous clip.
         let leadingLengthenRoomFrames: Int
     }
 
@@ -605,7 +592,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         // Exact trailing source-lengthen room in timeline frames, mirroring the
         // `sourceAvailableFrames` ceiling `adjustingClip` applies for a trailing
         // lengthen — so the ghost preview clamps to the same commit destination.
-        let trailingLengthenRoomFrames = timelineFrames(
+        let trailingSourceRoomFrames = timelineFrames(
             forSourceFrameCount: max(0, clip.sourceMediaFrameCount - clip.sourceEndFrame),
             sourceFPS: FrameClockSync.normalizeFPS(clip.fps),
             timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
@@ -613,22 +600,10 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         // Exact leading source-lengthen room, symmetric with the trailing room:
         // the source material before the in-point, i.e. the `sourceAvailableFrames`
         // ceiling `adjustingClip` applies for a leading lengthen.
-        let leadingLengthenRoomFrames = timelineFrames(
+        let leadingSourceRoomFrames = timelineFrames(
             forSourceFrameCount: max(0, clip.sourceStartFrame),
             sourceFPS: FrameClockSync.normalizeFPS(clip.fps),
             timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
-        )
-        let leadingProposal = clipMergeProposal(
-            clipID: clipID,
-            edge: .leading,
-            in: clips,
-            timelineFPS: timelineFPS
-        )
-        let trailingProposal = clipMergeProposal(
-            clipID: clipID,
-            edge: .trailing,
-            in: clips,
-            timelineFPS: timelineFPS
         )
         return ClipAdjustmentAvailability(
             clipID: clip.id,
@@ -638,10 +613,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames: nextGapFrames,
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
-            canLengthenLeading: hasLeadingSourceCapacity || leadingProposal != nil,
-            canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil,
-            trailingLengthenRoomFrames: trailingLengthenRoomFrames,
-            leadingLengthenRoomFrames: leadingLengthenRoomFrames
+            canLengthenLeading: hasLeadingSourceCapacity && previousGapFrames > 0,
+            canLengthenTrailing: hasTrailingSourceCapacity
+                && (index + 1 == sameTrack.count || nextGapFrames > 0),
+            trailingLengthenRoomFrames: min(
+                trailingSourceRoomFrames,
+                index + 1 == sameTrack.count ? trailingSourceRoomFrames : nextGapFrames
+            ),
+            leadingLengthenRoomFrames: min(leadingSourceRoomFrames, previousGapFrames)
         )
     }
 
@@ -732,10 +711,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
-            // Ripple-trim the removed head out of the sequence. The selected
-            // clip stays snapped to its previous boundary while its duration
-            // and source range shrink; following clips move left below.
-            newEnd = currentEnd - appliedDelta
+            newStart = currentStart + appliedDelta
         case (.trailing, .shorten):
             guard currentFrameCount > minimumFrames else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
@@ -750,12 +726,13 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceFPS: sourceFPS,
                 timelineFPS: normalizedFPS
             )
-            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
+            appliedDelta = min(
+                requestedFrameDelta,
+                sourceAvailableFrames,
+                availability.previousGapFrames
+            )
             guard appliedDelta > 0 else { return nil }
-            let gapDelta = min(appliedDelta, availability.previousGapFrames)
-            let insertedDelta = appliedDelta - gapDelta
-            newStart = currentStart - gapDelta
-            newEnd = currentEnd + insertedDelta
+            newStart = currentStart - appliedDelta
         case (.trailing, .lengthen):
             guard let availability else { return nil }
             guard availability.canLengthenTrailing else { return nil }
@@ -764,7 +741,19 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceFPS: sourceFPS,
                 timelineFPS: normalizedFPS
             )
-            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
+            let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+            let sameTrackIndex = sameTrack.firstIndex { $0.id == clip.id }
+            let neighborRoom = sameTrackIndex.flatMap { clipIndex in
+                let nextIndex = sameTrack.index(after: clipIndex)
+                return nextIndex < sameTrack.endIndex
+                    ? max(0, sameTrack[nextIndex].timelineStartFrame - currentEnd)
+                    : nil
+            }
+            appliedDelta = min(
+                requestedFrameDelta,
+                sourceAvailableFrames,
+                neighborRoom ?? sourceAvailableFrames
+            )
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd + appliedDelta
         }
@@ -793,41 +782,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
-        if direction == .shorten {
-            updated = rippleShiftingFollowingClips(
-                after: clip,
-                in: updated,
-                by: -appliedDelta,
-                timelineFPS: normalizedFPS
-            )
-        }
-        if edge == .leading, direction == .lengthen {
-            let insertedFrames = max(0, newEnd - currentEnd)
-            if insertedFrames > 0 {
-                updated = rippleShiftingFollowingClips(
-                    after: clip,
-                    in: updated,
-                    by: insertedFrames,
-                    timelineFPS: normalizedFPS
-                )
-            }
-        }
-        if edge == .trailing, direction == .lengthen {
-            let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
-            let nextStartFrame = sameTrack
-                .filter { $0.id != clip.id && $0.timelineStartFrame >= currentEnd }
-                .map(\.timelineStartFrame)
-                .min()
-            let overflowFrames = nextStartFrame.map { max(0, newEnd - $0) } ?? 0
-            if overflowFrames > 0 {
-                updated = rippleShiftingFollowingClips(
-                    after: clip,
-                    in: updated,
-                    by: overflowFrames,
-                    timelineFPS: normalizedFPS
-                )
-            }
-        }
         return ClipAdjustmentResult(
             clipID: clip.id,
             clips: updated,
@@ -1381,32 +1335,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             // split contract) while independent instances stay separate.
             sourceInstanceID: clip.sourceInstanceID
         )
-    }
-
-    private nonisolated static func rippleShiftingFollowingClips(
-        after sourceClip: AISSProjectMappedClip,
-        in clips: [AISSProjectMappedClip],
-        by frameDelta: Int,
-        timelineFPS: Double
-    ) -> [AISSProjectMappedClip] {
-        guard frameDelta != 0 else { return clips }
-        return clips.map { clip in
-            let isSameTimelineTrack =
-                clip.timelineTrackID == sourceClip.timelineTrackID &&
-                clip.timelineTrackType == sourceClip.timelineTrackType &&
-                clip.timelineTrackOrder == sourceClip.timelineTrackOrder
-            guard clip.id != sourceClip.id,
-                  isSameTimelineTrack,
-                  clip.timelineStartFrame >= sourceClip.timelineEndFrame else {
-                return clip
-            }
-            return remappingClip(
-                clip,
-                timelineStartFrame: clip.timelineStartFrame + frameDelta,
-                timelineEndFrame: clip.timelineEndFrame + frameDelta,
-                timelineFPS: timelineFPS
-            )
-        }
     }
 
     private nonisolated static func canHealJoin(
