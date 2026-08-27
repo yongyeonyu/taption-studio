@@ -49,7 +49,7 @@ extension EditorCanvasView {
                         action: cancelSilencePlayheadAddPopup
                     )
                 }
-                if isVoiceInputPanelVisible {
+                if isVoiceInputBoundaryPanelVisible {
                     outsideRectDismissOverlay(
                         excludedRect: subtitleSegmentsWidgetFrame,
                         action: cancelVoiceInputPanels

@@ -70,6 +70,32 @@ struct EditorTouchWidgetPopupZOrderTests {
         #expect(present.lowerBound < start.lowerBound)
     }
 
+    @Test func directVoiceSessionDoesNotMountAnOutsideDismissSurfaceOverTrackpad() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/EditorCanvasView+Popups.swift"
+            ),
+            encoding: .utf8
+        )
+        let start = try #require(
+            source.range(of: "func outsideEditorPanelDismissOverlay(")
+        )
+        let end = try #require(
+            source.range(
+                of: "func subtitleSplitOutsideDismissOverlay()",
+                range: start.upperBound..<source.endIndex
+            )
+        )
+        let overlay = String(source[start.lowerBound..<end.lowerBound])
+
+        #expect(overlay.contains("if isVoiceInputBoundaryPanelVisible"))
+        #expect(!overlay.contains("if isVoiceInputPanelVisible"))
+    }
+
     private func panelsSource() throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

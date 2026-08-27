@@ -291,6 +291,38 @@ struct VoiceInputMenuStateTests {
         ))
     }
 
+    @Test func directSpeechSessionWithoutBoundaryDraftKeepsBoundaryPanelHidden() {
+        let segmentID = UUID()
+        let state = VoiceInputMenuContextResolver.resolvePresentationState(
+            selectedSubtitleID: segmentID,
+            activeSubtitleID: segmentID,
+            subtitles: [
+                SubtitleSegment(
+                    id: segmentID,
+                    index: 1,
+                    start: 0,
+                    end: 1,
+                    text: "Direct voice target"
+                )
+            ],
+            isVoiceInputPanelPresented: false,
+            startFrame: nil,
+            forceVoiceInputPanel: false,
+            didRequestForcedVoiceInputPanel: false,
+            forceVoiceInputSpeechPanel: false,
+            didRequestForcedVoiceInputSpeechPanel: false,
+            hasActiveSpeechSession: true,
+            forceVoiceInputLiveVADPanel: false,
+            didRequestForcedVoiceInputLiveVADPanel: false,
+            hasActiveLiveVADSession: false,
+            isVideoLoaded: true,
+            totalFrames: 90
+        )
+
+        #expect(!state.isBoundaryPanelVisible)
+        #expect(state.directTargetSegmentID == segmentID)
+    }
+
     @Test func contextResolverForcedBoundaryPanelRequiresSingleOutstandingRequest() {
         #expect(VoiceInputMenuContextResolver.shouldPresentForcedBoundaryPanel(
             forceVoiceInputPanel: true,
