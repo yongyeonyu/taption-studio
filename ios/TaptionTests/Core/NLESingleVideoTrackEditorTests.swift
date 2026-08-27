@@ -31,11 +31,9 @@ struct NLESingleVideoTrackEditorTests {
         }
 
         let updated = try #require(result.clips.first)
-        // Gapless ripple contract: shortening the leading edge removes 15
-        // frames of source content, then keeps the first timeline clip anchored
-        // at zero instead of leaving a leading hole.
-        #expect(updated.timelineStartFrame == 0)
-        #expect(updated.timelineEndFrame == 105)
+        // Fixed-neighbour trim moves only the selected leading boundary.
+        #expect(updated.timelineStartFrame == 15)
+        #expect(updated.timelineEndFrame == 120)
         #expect(updated.sourceStartFrame == 45)
         #expect(updated.sourceEndFrame == 150)
     }
