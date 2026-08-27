@@ -231,8 +231,11 @@ struct SubtitleLearningEntryPointTests {
 
         #expect(hostSource.contains(".toolbar(.hidden, for: .navigationBar)"))
         #expect(hostSource.contains(".toolbar(.visible, for: .navigationBar)"))
-        #expect(editorSource.contains(".scrollContentBackground(.hidden)"))
-        #expect(editorSource.contains("palette.popupBackground"))
+        #expect(editorSource.contains("ScrollView"))
+        #expect(editorSource.contains("palette.cardBackground"))
+        #expect(editorSource.contains("button.word_correction.delete."))
+        #expect(editorSource.contains("model.dismissSuggestion(rule)"))
+        #expect(editorSource.contains("model.acceptSuggestion(rule)"))
     }
 
     // MARK: - Entry point 4: special buttons

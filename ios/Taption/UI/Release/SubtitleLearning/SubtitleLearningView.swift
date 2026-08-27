@@ -26,52 +26,41 @@ struct SubtitleLearningView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 Button(action: onEditCorrectionNote) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(appUILocalization.text("Word Correction Note"))
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.panelTitleFontSize,
-                                    weight: .semibold
-                                ))
-                            Text(appUILocalization.text("Correction Rules"))
+                    SettingsPopupCard {
+                        HStack {
+                            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                                SettingsPopupSectionLabel(
+                                    title: appUILocalization.text("Word Correction Note")
+                                )
+                                Text(appUILocalization.text("Correction Rules"))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
+                                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            }
+                            Spacer()
+                            Text("\(model.correctionRuleCount)")
                                 .font(.system(
                                     size: TaptionTypographyMetrics.metadataFontSize,
-                                    weight: .regular
+                                    weight: .semibold
                                 ))
                                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         }
-                        Spacer()
-                        Text("\(model.correctionRuleCount)")
-                            .font(.system(
-                                size: TaptionTypographyMetrics.metadataFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     }
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .padding(12)
-                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                            style: .continuous
-                        )
-                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("button.subtitle_learning.correction_note")
 
-                Text(appUILocalization.text("Subtitle Learning by Language"))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                SettingsPopupSectionLabel(
+                    title: appUILocalization.text("Subtitle Learning by Language")
+                )
 
                 ForEach(model.statuses) { status in
                     languageRow(status)
@@ -79,27 +68,20 @@ struct SubtitleLearningView: View {
                 }
 
                 if let message = model.lastMessage {
-                    Text(appUILocalization.text(message))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(editorInterfaceSettings.palette.chromeWash(0.025))
-                        .clipShape(
-                            RoundedRectangle(
-                                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                                style: .continuous
-                            )
-                        )
+                    SettingsPopupCard {
+                        Text(appUILocalization.text(message))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    }
                 }
             }
             .padding(.vertical, 2)
         }
         .background(
-            editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+            editorInterfaceSettings.palette.cardBackground
         )
         .accessibilityIdentifier("screen.subtitle_learning")
         .onAppear { model.observeSourceRevision(sourceRevision) }
@@ -110,96 +92,106 @@ struct SubtitleLearningView: View {
 
     @ViewBuilder
     private func languageRow(_ status: SubtitleLearningLanguageStatus) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(status.language.uppercased()).font(.headline)
-                Spacer()
-                Button(appUILocalization.text("Train")) {
-                    model.observeSourceRevision(sourceRevision)
-                    model.trainLora(
-                        language: status.language,
-                        from: captionsForTraining(status.language),
-                        expectedSourceRevision: sourceRevision
-                    )
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                HStack {
+                    SettingsPopupSectionLabel(title: status.language.uppercased())
+                    Spacer()
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text("Train"),
+                        accessibilityID: "button.subtitle_learning.train.\(status.language)",
+                        isProminent: true
+                    ) {
+                        model.observeSourceRevision(sourceRevision)
+                        model.trainLora(
+                            language: status.language,
+                            from: captionsForTraining(status.language),
+                            expectedSourceRevision: sourceRevision
+                        )
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("button.subtitle_learning.train.\(status.language)")
+                kindRow(
+                    title: appUILocalization.text("Segmentation (LoRA)"),
+                    accessibilityID: "\(status.language).lora",
+                    resolved: status.resolvedLora,
+                    customTrained: status.customLoraTrained,
+                    customActive: status.customLoraActive,
+                    canDisableBuiltin: status.canDisableBuiltinLora,
+                    useBuiltin: status.useBuiltinLora,
+                    isEnabled: !model.isTraining(status.language),
+                    setCustomEnabled: { model.setCustomEnabled($0, language: status.language, kind: .lora) },
+                    setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .lora) }
+                )
+                kindRow(
+                    title: appUILocalization.text("Timing (DL)"),
+                    accessibilityID: "\(status.language).dl",
+                    resolved: status.resolvedDL,
+                    customTrained: status.customDLTrained,
+                    customActive: status.customDLActive,
+                    canDisableBuiltin: status.canDisableBuiltinDL,
+                    useBuiltin: status.useBuiltinDL,
+                    isEnabled: !model.isTraining(status.language),
+                    setCustomEnabled: { model.setCustomEnabled($0, language: status.language, kind: .dl) },
+                    setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .dl) }
+                )
+                Text(
+                    LearningGuidance.explain(
+                        targets: captionsForTraining(status.language).learningTimedTexts
+                    ).detail
+                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
-            kindRow(
-                title: appUILocalization.text("Segmentation (LoRA)"),
-                resolved: status.resolvedLora,
-                customTrained: status.customLoraTrained,
-                customActive: status.customLoraActive,
-                canDisableBuiltin: status.canDisableBuiltinLora,
-                useBuiltin: status.useBuiltinLora,
-                setCustomEnabled: { model.setCustomEnabled($0, language: status.language, kind: .lora) },
-                setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .lora) }
-            )
-            kindRow(
-                title: appUILocalization.text("Timing (DL)"),
-                resolved: status.resolvedDL,
-                customTrained: status.customDLTrained,
-                customActive: status.customDLActive,
-                canDisableBuiltin: status.canDisableBuiltinDL,
-                useBuiltin: status.useBuiltinDL,
-                setCustomEnabled: { model.setCustomEnabled($0, language: status.language, kind: .dl) },
-                setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .dl) }
-            )
-            Text(
-                LearningGuidance.explain(
-                    targets: captionsForTraining(status.language).learningTimedTexts
-                ).detail
-            )
-            .font(.system(
-                size: TaptionTypographyMetrics.metadataFontSize,
-                weight: .regular
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         }
-        .padding(12)
-        .background(editorInterfaceSettings.palette.chromeWash(0.035))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
     }
 
     @ViewBuilder
     private func kindRow(
         title: String,
+        accessibilityID: String,
         resolved: ResolvedPolicySource,
         customTrained: Bool,
         customActive: Bool,
         canDisableBuiltin: Bool,
         useBuiltin: Bool,
+        isEnabled: Bool,
         setCustomEnabled: @escaping (Bool) -> Void,
         setUseBuiltin: @escaping (Bool) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.subheadline)
+                SettingsPopupSectionLabel(title: title)
                 Spacer()
                 Text(appUILocalization.text(Self.sourceLabel(resolved)))
                     .font(.caption)
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
             if customTrained {
-                Toggle(
-                    appUILocalization.text("Use My Training"),
-                    isOn: Binding(get: { customActive }, set: setCustomEnabled)
-                )
-                .toggleStyle(.taptionStandard)
-                .font(.caption)
+                SettingsPopupToggleControl(
+                    title: appUILocalization.text("Use My Training"),
+                    detail: nil,
+                    isOn: customActive,
+                    isEnabled: isEnabled,
+                    accessibilityID: "toggle.subtitle_learning.custom.\(accessibilityID)"
+                ) {
+                    setCustomEnabled(!customActive)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
             if canDisableBuiltin {
-                Toggle(
-                    appUILocalization.text("Use Built-in Policy"),
-                    isOn: Binding(get: { useBuiltin }, set: setUseBuiltin)
-                )
-                .toggleStyle(.taptionStandard)
-                .font(.caption)
+                SettingsPopupToggleControl(
+                    title: appUILocalization.text("Use Built-in Policy"),
+                    detail: nil,
+                    isOn: useBuiltin,
+                    isEnabled: isEnabled,
+                    accessibilityID: "toggle.subtitle_learning.builtin.\(accessibilityID)"
+                ) {
+                    setUseBuiltin(!useBuiltin)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }
