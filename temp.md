@@ -1206,8 +1206,20 @@ become the new canonical 1.3.0 runtime.
   positions, transparent and visible pixels, no reader error and clean
   cancellation. The arm64 Simulator Debug app compile is PASS,
   `TF8M4Q2K7P-runner-focused-r1.xcresult` is 58 / 58 PASS, and the beta-device
-  analyzer/validation-infra suite is 160 / 160 PASS. A new physical hardware
-  run against the eventual clean candidate remains required.
+  analyzer/validation-infra suite is 160 / 160 PASS. The follow-up
+  cue-exact/VFR-safe harness is pushed on clean `main` as
+  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`; its analyzer suite is
+  104 / 104 PASS and `TG8R4N2Q7V-alpha-probe-focused-r4.xcresult` is
+  25 / 25 PASS. Exact-SHA iPad run
+  `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` is PASS: 11 / 11 assertions,
+  three cue groups, 9 / 9 distinct in-cue decoded samples, CoreMedia alpha and
+  premultiplied-alpha metadata, transparent plus visible pixels, MOV / `hvc1`,
+  `VideoToolbox.hardware`, positive hardware readback, the HEVC-with-alpha
+  encoder ID and clean cancellation. The pulled run store reports
+  version `00.01.72`, build `173`, the same full SHA, integrity PASS and
+  zero-execution/workflow verdict PASS. This closes the replacement Debug
+  harness classification; the signed Release candidate remains a separate
+  repetition and distribution gate.
 
   Exact-candidate package validation is PASS: `TaptionCoreEngine 206 / 206`,
   `TaptionVideoOutputKit 13 / 13`, `TaptionSubtitlePolicy 31 / 31`,
@@ -1251,6 +1263,20 @@ become the new canonical 1.3.0 runtime.
   SHA passes the remaining device gates, then connect the processed build to
   the internal beta group, verify tester visibility, install/read back on iPad
   and keep physical gates in `test.md`.
+
+  `D3R38R4N2Q` records the fixed-center content-projection v2 report contract.
+  Its model/report contract is source-complete, but exact physical run
+  `TG8R4N2Q7V-full-783980180-r1` failed the release performance budget at all
+  44 scales even though fixed-center geometry and content projection passed.
+  That run belongs to Debug SHA
+  `783980180148f8c28342fcc15fc76ee1cb116b7f`; the later alpha-harness-only
+  main SHA `811d5d97f278a0eb83f628d1c5bd0f1f61f27005` has not rerun D3 and does
+  not supersede the failure.
+  Retained CALayer offset, visible pixels, compositor acknowledgement, actual
+  touch and player timebase remain explicitly unproved. No D3 product repair
+  or wider timeline-owner edit is authorized; classify the reduced
+  0 / 50 / 100 in/out measurement owner before any repair, version bump,
+  archive or TestFlight upload.
 
 # Clean-room Taption Agent Editing Command Layer review
 

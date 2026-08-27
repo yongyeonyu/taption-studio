@@ -25,10 +25,12 @@ screenshot alone.
   reaches admission; moving a gate here does not assert that its source is
   complete.
 - `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
-  not closed. Its r3 Debug iPhone binary passed the real hardware HEVC-alpha
-  behavior gate, but that run does not identify the later dirty source as an
-  exact release candidate. Physical closeout of the newly admitted candidate
-  must reuse the export matrix below.
+  not closed. The cue-exact replacement harness is clean on main at
+  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, and exact-SHA iPad Debug run
+  `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` passed the real hardware HEVC-alpha
+  gate with 3 / 3 cue groups and 9 / 9 decoded samples. That is not a signed
+  Release/TestFlight candidate; physical closeout of the admitted Release
+  build must still reuse the export matrix below.
 
 ## Candidate 172 cold-timeline performance blocker
 
@@ -44,6 +46,18 @@ screenshot alone.
   After an admitted fix, require the same subtitle/clip counts, 24 stage
   samples, p50/p95/max/count, nominal thermal state, exact version/build/SHA
   readback, save/reopen frame truth, and separate owner-visible motion proof.
+
+## Candidate 173 fixed-center D3 performance blocker
+
+- [ ] `D3R38R4N2Q` After a separately approved measurement/repair owner is
+  admitted, rerun the reduced 0 / 50 / 100 in/out diagnosis and the full
+  44-scale physical sweep on the exact candidate. Debug SHA
+  `783980180148f8c28342fcc15fc76ee1cb116b7f` passed fixed-center geometry and
+  content projection but failed the release performance budget at all 44
+  scales in `TG8R4N2Q7V-full-783980180-r1`. The alpha-harness-only SHA
+  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005` has not rerun D3. Keep
+  model projection, retained-layer offset readback, visible pixels, compositor
+  acknowledgement, actual touch and player timebase as separate evidence.
 
 ## Candidate 168 and PV-007
 
@@ -481,8 +495,9 @@ screenshot alone.
     build-143 `551,936 ms` baseline and the build-148 heat report.
   - Force hardware unavailability once and prove the localized notice appears
     before any encode or output-file creation.
-  - `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` may consume this matrix only
-    after the unresolved alpha source work is fixed and a new candidate is
-    explicitly admitted. On that exact build also complete independent
+  - `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` have a passing cue-exact Debug
+    hardware baseline on `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, but
+    may consume this Release matrix only after a new candidate is explicitly
+    admitted. On that exact signed build also complete independent
     bundle/version/build/SHA readback, launch, current-session app and console
     logs, direct touch and non-empty subtitle-only alpha MOV readback.

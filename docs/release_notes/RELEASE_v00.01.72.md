@@ -56,6 +56,17 @@
   D3 model-geometry/report lane is `37 / 37` PASS. D3 intentionally leaves
   retained CALayer offset, visible pixels, compositor acknowledgement, actual
   touch and player timebase unproved for the matching physical-device gate.
+  Its physical Debug sweep belongs to SHA
+  `783980180148f8c28342fcc15fc76ee1cb116b7f` and failed the performance
+  budget at all 44 scales; the later alpha-harness-only SHA below has not rerun
+  D3 and does not supersede that result.
+- The cue-exact HEVC-alpha harness on clean main
+  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005` is 104 / 104 analyzer and
+  25 / 25 focused Swift PASS. Exact-SHA iPad Debug run
+  `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` is 11 / 11 assertions, 3 / 3 cue
+  groups and 9 / 9 decoded samples PASS with MOV / `hvc1`, alpha metadata,
+  transparent plus visible pixels, hardware encoder readback and clean
+  cancellation. Its pulled run-store integrity and workflow verdict are PASS.
 - Package evidence remains PASS because this candidate changes no package:
   `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
@@ -67,8 +78,8 @@
   launch/log and automated XCUITest execution are pending. Owner-finger motion,
   optical layout, VoiceOver, output-pixel and thermal observations remain
   separate physical gates even when automation passes.
-- Exact-candidate physical cold-build, Speaker popup crash regression and
-  replacement HEVC-with-alpha hardware proof are pending and must not reuse the
-  failed `00.01.71 (172)` binary.
+- Exact signed-Release cold-build, D3 performance repair/recheck, Speaker popup
+  crash regression and Release repetition of the passing Debug HEVC-alpha
+  proof are pending and must not reuse the failed `00.01.71 (172)` binary.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.
