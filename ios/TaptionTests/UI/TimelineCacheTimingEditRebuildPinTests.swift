@@ -16,6 +16,34 @@ import Testing
 ///    committed document (the warm cache is not stale).
 @MainActor
 struct TimelineCacheTimingEditRebuildPinTests {
+    private final class CommittedPresentationProbe:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var packets: [SubtitleTimelineCommittedPresentationPacket] = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            packets.append(packet)
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            SubtitleTimelineLivePresentationReceipt(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.effectiveFrameRangeCount
+            )
+        }
+    }
+
     private let fps = 30.0
     private let totalFrames = 18_000 // 10 minutes @ 30 fps
 
@@ -34,21 +62,11 @@ struct TimelineCacheTimingEditRebuildPinTests {
     }
 
     private func loadedModel(rowCount: Int) -> (ContentViewModel, [SubtitleSegment]) {
-        let model = ContentViewModel(previewMode: false)
         let subtitles = document(rowCount: rowCount)
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: Double(totalFrames) / fps,
-            currentFrame: 0,
-            totalFrames: totalFrames,
-            fps: fps,
-            resolution: .zero,
-            sourceName: "c4-timing-edit.mp4"
+        return (
+            loadedModel(subtitles: subtitles),
+            subtitles
         )
-        model.silentVideoState = model.videoState
-        model.subtitles = subtitles
-        _ = model.timelineDerivedState()
-        return (model, subtitles)
     }
 
     /// The cache a cold rebuild would produce for the model's current document.
@@ -82,11 +100,90 @@ struct TimelineCacheTimingEditRebuildPinTests {
             "\(rebuildReport)",
             sourceLocation: sourceLocation
         )
+        let cold = freshCache(for: model)
         #expect(
-            warm == freshCache(for: model),
+            warm == cold,
             "\(label): warm cache diverged from the cold rebuild",
             sourceLocation: sourceLocation
         )
+    }
+
+    private func expectTimingCommitPacket(
+        model: ContentViewModel,
+        probe: CommittedPresentationProbe,
+        beforeCache: ContentViewModel.TimelineCache,
+        target: SubtitleSegment,
+        rebuildsBefore: Int,
+        maximumLocalRowCount: Int,
+        label: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        expectWarmAndExact(
+            model,
+            rebuildsBefore: rebuildsBefore,
+            label: label,
+            sourceLocation: sourceLocation
+        )
+        #expect(probe.packets.count == 1, sourceLocation: sourceLocation)
+        let packet = try #require(probe.packets.last)
+        #expect(packet.mutationKind == "timing_only", sourceLocation: sourceLocation)
+        let beforeSegment = try #require(
+            beforeCache.timelinePresentationSegments.first {
+                $0.id == target.id
+            }
+        )
+        let afterSegment = try #require(
+            packet.snapshot.segments.first { $0.id == target.id }
+        )
+        #expect(
+            beforeSegment.startFrame != afterSegment.startFrame
+                || beforeSegment.endFrame != afterSegment.endFrame,
+            "\(label): packet geometry did not change at frame precision",
+            sourceLocation: sourceLocation
+        )
+        let replacementRange = try #require(
+            packet.presentationReplacementRange,
+            sourceLocation: sourceLocation
+        )
+        let targetRowOffset = try #require(
+            beforeCache.timelineSubtitleFrameIndex.sortedOffset(id: target.id),
+            sourceLocation: sourceLocation
+        )
+        #expect(
+            replacementRange.contains(targetRowOffset),
+            "\(label): replacement range omitted the retimed row",
+            sourceLocation: sourceLocation
+        )
+        #expect(
+            replacementRange.count <= maximumLocalRowCount,
+            "\(label): presentation replacement escaped its local neighborhood",
+            sourceLocation: sourceLocation
+        )
+        #expect(
+            replacementRange.count < beforeCache.timelinePresentationSegments.count,
+            "\(label): presentation replacement became whole-document",
+            sourceLocation: sourceLocation
+        )
+    }
+
+    private func loadedModel(
+        subtitles: [SubtitleSegment],
+        sourceName: String = "c4-timing-edit.mp4"
+    ) -> ContentViewModel {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: Double(totalFrames) / fps,
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: .zero,
+            sourceName: sourceName
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = subtitles
+        _ = model.timelineDerivedState()
+        return model
     }
 
     // MARK: - Boundary drag / arrow commit (the gesture path)
@@ -112,6 +209,41 @@ struct TimelineCacheTimingEditRebuildPinTests {
         #expect((committed?.end ?? 0) > target.end)
     }
 
+    @Test func boundaryReleasePublishesATimingOnlyLocalPacket() throws {
+        let (model, subtitles) = loadedModel(rowCount: 200)
+        let beforeCache = model.timelineDerivedState()
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        let target = subtitles[97]
+        let currentEndFrame = FrameClockSync.segmentFrameRange(
+            for: target,
+            fps: fps
+        ).upperBound
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: target.id,
+            edge: .end,
+            behavior: .singleEdge
+        )
+        model.finishSubtitleBoundaryDrag(
+            segmentID: target.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: currentEndFrame + 15
+        )
+
+        try expectTimingCommitPacket(
+            model: model,
+            probe: probe,
+            beforeCache: beforeCache,
+            target: target,
+            rebuildsBefore: rebuildsBefore,
+            maximumLocalRowCount: 4,
+            label: "boundary release"
+        )
+    }
+
     @Test func boundaryStartDragCommitKeepsTheTimelineCacheWarm() {
         let (model, subtitles) = loadedModel(rowCount: 200)
         let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
@@ -130,6 +262,161 @@ struct TimelineCacheTimingEditRebuildPinTests {
             .displayedSubtitleFrameIndex
             .segment(id: target.id)
         #expect((committed?.start ?? .greatestFiniteMagnitude) < target.start)
+    }
+
+    @Test func firstTimingInstallerPublishesAFrameChangedLocalPacket() throws {
+        let (model, subtitles) = loadedModel(rowCount: 200)
+        let beforeCache = model.timelineDerivedState()
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        let target = subtitles[0]
+        let endFrame = FrameClockSync.segmentFrameRange(for: target, fps: fps).upperBound
+
+        model.subtitles[0] = target.updatingTiming(
+            startFrame: FrameClockSync.segmentFrameRange(for: target, fps: fps).lowerBound,
+            endFrame: endFrame + 15,
+            fps: fps
+        )
+
+        try expectTimingCommitPacket(
+            model: model,
+            probe: probe,
+            beforeCache: beforeCache,
+            target: target,
+            rebuildsBefore: rebuildsBefore,
+            maximumLocalRowCount: 4,
+            label: "first timing installer"
+        )
+    }
+
+    @Test func lastTimingInstallerPublishesATrailingGapLocalPacket() throws {
+        let (model, subtitles) = loadedModel(rowCount: 100)
+        let beforeCache = model.timelineDerivedState()
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        let lastIndex = subtitles.count - 1
+        let target = subtitles[lastIndex]
+        let endFrame = FrameClockSync.segmentFrameRange(for: target, fps: fps).upperBound
+
+        model.subtitles[lastIndex] = target.updatingTiming(
+            startFrame: FrameClockSync.segmentFrameRange(for: target, fps: fps).lowerBound,
+            endFrame: endFrame + 15,
+            fps: fps
+        )
+
+        try expectTimingCommitPacket(
+            model: model,
+            probe: probe,
+            beforeCache: beforeCache,
+            target: target,
+            rebuildsBefore: rebuildsBefore,
+            maximumLocalRowCount: 4,
+            label: "last timing installer"
+        )
+    }
+
+    @Test func longGapTimingInstallerPublishesOnlyItsLocalTopology() throws {
+        let subtitles = (0..<80).map { offset in
+            let start = Double(offset) * 6.0 + 1.0
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 2.0,
+                text: "Long gap \(offset + 1)"
+            )
+        }
+        let model = loadedModel(
+            subtitles: subtitles,
+            sourceName: "c4-long-gap-timing-edit.mp4"
+        )
+        let beforeCache = model.timelineDerivedState()
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+        let pivot = subtitles.count / 2
+        let target = subtitles[pivot]
+        let frameRange = FrameClockSync.segmentFrameRange(for: target, fps: fps)
+
+        model.subtitles[pivot] = target.updatingTiming(
+            startFrame: frameRange.lowerBound + 30,
+            endFrame: frameRange.upperBound + 30,
+            fps: fps
+        )
+
+        try expectTimingCommitPacket(
+            model: model,
+            probe: probe,
+            beforeCache: beforeCache,
+            target: target,
+            rebuildsBefore: rebuildsBefore,
+            maximumLocalRowCount: 4,
+            label: "long-gap timing installer"
+        )
+    }
+
+    @Test func negativeStartRetimeKeepsWarmOverlapIDsEqualToColdBuild() {
+        let (model, subtitles) = loadedModel(rowCount: 100)
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let target = subtitles[0]
+        model.subtitles[0] = target.updatingSignedTiming(
+            startFrame: -30,
+            endFrame: 60,
+            fps: fps
+        )
+
+        expectWarmAndExact(model, rebuildsBefore: rebuildsBefore, label: "negative start")
+        #expect(model.timelineDerivedState().overlappingSubtitleIDs == [target.id])
+    }
+
+    @Test func unchangedCommitReinstallsWarmCacheWithoutRebuild() {
+        let (model, subtitles) = loadedModel(rowCount: 200)
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        model.subtitles = subtitles
+
+        expectWarmAndExact(model, rebuildsBefore: rebuildsBefore, label: "unchanged commit")
+    }
+
+    @Test func subframeMicroCueRetimeKeepsTheTimelineCacheWarmAndExact() {
+        let cueCount = 4_096
+        let step = 0.000_003
+        let duration = 0.000_001
+        let subtitles = (0..<cueCount).map { offset in
+            let start = Double(offset) * step
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + duration,
+                text: "Micro \(offset + 1)"
+            )
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: Double(totalFrames) / fps,
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: .zero,
+            sourceName: "c4-micro-cue.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = subtitles
+        _ = model.timelineDerivedState()
+        let rebuildsBefore = model.timelineCacheFullRebuildTotalCount
+        let pivot = cueCount / 2
+        let target = subtitles[pivot]
+        model.subtitles[pivot] = SubtitleSegment(
+            id: target.id,
+            index: target.index,
+            start: target.start,
+            end: target.end + duration / 2,
+            text: target.text
+        )
+
+        expectWarmAndExact(model, rebuildsBefore: rebuildsBefore, label: "micro-cue retime")
+        #expect(model.timelineDerivedState().overlappingSubtitleIDs.isEmpty)
     }
 
     /// A drag emits many commits before release. None of them may rebuild.

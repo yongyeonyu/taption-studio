@@ -168,6 +168,293 @@ struct TimelineCacheTimingSpliceTests {
         spliceEqualsFreshRebuild(editedIndex: 0, newStart: 3.0, newEnd: 5.0)
     }
 
+    @Test func negativeStartWarningMatchesFreshRebuild() {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "A"),
+            SubtitleSegment(index: 2, start: 4, end: 6, text: "B")
+        ]
+        let cache = build(subtitles, fingerprint: 1)
+        let segmentID = subtitles[0].id
+        subtitles[0] = subtitles[0].updatingSignedTiming(
+            startFrame: -30,
+            endFrame: 60,
+            fps: fps
+        )
+
+        let spliced = cache.replacingTiming(
+            segmentID: segmentID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+
+        #expect(spliced != nil)
+        #expect(spliced == build(subtitles, fingerprint: 2))
+        #expect(spliced?.overlappingSubtitleIDs == [segmentID])
+    }
+
+    @Test func fullyPrezeroRetimeMatchesFreshRebuild() {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "A"),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "B")
+        ]
+        let cache = build(subtitles, fingerprint: 1)
+        let segmentID = subtitles[0].id
+        subtitles[0] = subtitles[0].updatingSignedTiming(
+            startFrame: -1,
+            endFrame: 0,
+            fps: fps
+        )
+
+        let spliced = cache.replacingTiming(
+            segmentID: segmentID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+
+        #expect(spliced != nil)
+        #expect(spliced == build(subtitles, fingerprint: 2))
+    }
+
+    @Test func remoteOverlapSurvivesLocalOverlapCreationAndRemoval() throws {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "local A"),
+            SubtitleSegment(index: 4, start: 8, end: 10, text: "local B"),
+            SubtitleSegment(index: 5, start: 12, end: 14, text: "tail")
+        ]
+        let remoteIDs = Set(subtitles[0...1].map(\.id))
+        let localIDs = Set(subtitles[2...3].map(\.id))
+        let original = build(subtitles, fingerprint: 1)
+        #expect(original.overlappingSubtitleIDs == remoteIDs)
+
+        subtitles[3] = subtitles[3].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 7, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 10, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let created = try #require(original.replacingTiming(
+            segmentID: subtitles[3].id,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+        #expect(created == build(subtitles, fingerprint: 2))
+        #expect(created.overlappingSubtitleIDs == remoteIDs.union(localIDs))
+
+        subtitles[3] = subtitles[3].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 8, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 10, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let removed = try #require(created.replacingTiming(
+            segmentID: subtitles[3].id,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 3
+        ))
+        #expect(removed == build(subtitles, fingerprint: 3))
+        #expect(removed.overlappingSubtitleIDs == remoteIDs)
+    }
+
+    @Test func localOverlapChainExtensionAndRemovalMatchFreshBuilds() throws {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "chain A"),
+            SubtitleSegment(index: 4, start: 7, end: 8, text: "chain B"),
+            SubtitleSegment(index: 5, start: 8, end: 10, text: "chain C"),
+            SubtitleSegment(index: 6, start: 12, end: 14, text: "tail")
+        ]
+        let remoteIDs = Set(subtitles[0...1].map(\.id))
+        let initialChainIDs = Set(subtitles[2...3].map(\.id))
+        let extendedChainIDs = Set(subtitles[2...4].map(\.id))
+        let original = build(subtitles, fingerprint: 1)
+        #expect(original.overlappingSubtitleIDs == remoteIDs.union(initialChainIDs))
+
+        subtitles[3] = subtitles[3].updatingTiming(
+            startFrame: 210,
+            endFrame: 270,
+            fps: fps
+        )
+        let extended = try #require(original.replacingTimings(
+            changedSpan: 3...4,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+        #expect(extended == build(subtitles, fingerprint: 2))
+        #expect(extended.overlappingSubtitleIDs == remoteIDs.union(extendedChainIDs))
+
+        subtitles[3] = subtitles[3].updatingTiming(
+            startFrame: 210,
+            endFrame: 240,
+            fps: fps
+        )
+        let removed = try #require(extended.replacingTimings(
+            changedSpan: 3...4,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 3
+        ))
+        #expect(removed == build(subtitles, fingerprint: 3))
+        #expect(removed.overlappingSubtitleIDs == remoteIDs.union(initialChainIDs))
+    }
+
+    @Test func leftOverlapBridgeSurvivesAnUnrelatedLaterRetime() throws {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 13, end: 15.9, text: "long bridge"),
+            SubtitleSegment(index: 2, start: 15.0666666667, end: 15.6, text: "short A"),
+            SubtitleSegment(index: 3, start: 15.1333333333, end: 15.6666666667, text: "short B"),
+            SubtitleSegment(index: 4, start: 15.8, end: 16.3333333333, text: "bridge tail"),
+            SubtitleSegment(index: 5, start: 16.4666666667, end: 17, text: "separator"),
+            SubtitleSegment(index: 6, start: 17, end: 19, text: "edited")
+        ]
+        let original = build(subtitles, fingerprint: 1)
+        let originalWarningIDs = original.overlappingSubtitleIDs
+        #expect(originalWarningIDs == Set(subtitles[0...3].map(\.id)))
+
+        let editedID = subtitles[5].id
+        subtitles[5] = subtitles[5].updatingTiming(
+            startFrame: 510,
+            endFrame: 587,
+            fps: fps
+        )
+        let spliced = try #require(original.replacingTiming(
+            segmentID: editedID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == build(subtitles, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == originalWarningIDs)
+    }
+
+    @Test func outOfVideoWarningRemovalPreservesRemoteWarnings() throws {
+        let canvasFrames = 300
+        var subtitles = [
+            SubtitleSegment(index: 1, start: -1, end: 1, text: "remote negative"),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "inside A"),
+            SubtitleSegment(index: 3, start: 4, end: 5, text: "inside B"),
+            SubtitleSegment(index: 4, start: 6, end: 7, text: "inside C"),
+            SubtitleSegment(index: 5, start: 10, end: 12, text: "edited overflow"),
+            SubtitleSegment(index: 6, start: 14, end: 15, text: "remote overflow")
+        ]
+        func overflowBuild(
+            _ source: [SubtitleSegment],
+            fingerprint: Int
+        ) -> ContentViewModel.TimelineCache {
+            ContentViewModel.buildTimelineCache(
+                sourceSubtitles: source,
+                signature: ContentViewModel.TimelineCacheSignature(
+                    sourceFingerprint: fingerprint,
+                    fpsMilliframe: Int((fps * 1_000).rounded()),
+                    totalFrames: canvasFrames
+                ),
+                normalizedFPS: fps,
+                rawCanvasTotalFrames: canvasFrames,
+                quantizationCorrectionFPS: fps
+            )
+        }
+
+        let negativeID = subtitles[0].id
+        let editedID = subtitles[4].id
+        let remoteOverflowID = subtitles[5].id
+        let original = overflowBuild(subtitles, fingerprint: 1)
+        #expect(original.overlappingSubtitleIDs == [negativeID, editedID, remoteOverflowID])
+
+        subtitles[4] = subtitles[4].updatingTiming(
+            startFrame: 240,
+            endFrame: 270,
+            fps: fps
+        )
+        let spliced = try #require(original.replacingTiming(
+            segmentID: editedID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: canvasFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == overflowBuild(subtitles, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == [negativeID, remoteOverflowID])
+    }
+
+    @Test func denseRemoteOverflowWarningsStayOutsideTheLocalOverlapWindow() throws {
+        let canvasFrames = 300
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "inside A"),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "inside B"),
+            SubtitleSegment(index: 3, start: 4, end: 5, text: "local target")
+        ]
+        subtitles.append(contentsOf: (0..<500).map { offset in
+            let start = 20.0 + Double(offset) * 2.0
+            return SubtitleSegment(
+                index: offset + 4,
+                start: start,
+                end: start + 1.0,
+                text: "remote overflow \(offset)"
+            )
+        })
+
+        func overflowBuild(
+            _ source: [SubtitleSegment],
+            fingerprint: Int
+        ) -> ContentViewModel.TimelineCache {
+            ContentViewModel.buildTimelineCache(
+                sourceSubtitles: source,
+                signature: ContentViewModel.TimelineCacheSignature(
+                    sourceFingerprint: fingerprint,
+                    fpsMilliframe: Int((fps * 1_000).rounded()),
+                    totalFrames: canvasFrames
+                ),
+                normalizedFPS: fps,
+                rawCanvasTotalFrames: canvasFrames,
+                quantizationCorrectionFPS: fps
+            )
+        }
+
+        let remoteOverflowIDs = Set(subtitles[3...].map(\.id))
+        let original = overflowBuild(subtitles, fingerprint: 1)
+        #expect(original.overlappingSubtitleIDs == remoteOverflowIDs)
+
+        let targetID = subtitles[2].id
+        subtitles[2] = subtitles[2].updatingTiming(
+            startFrame: 123,
+            endFrame: 153,
+            fps: fps
+        )
+        let spliced = try #require(original.replacingTiming(
+            segmentID: targetID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: canvasFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == overflowBuild(subtitles, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == remoteOverflowIDs)
+    }
+
     @Test func lastSegmentRetimeRebuildsTrailingGap() {
         spliceEqualsFreshRebuild(editedIndex: 4, newStart: 24.0, newEnd: 29.0)
     }
@@ -388,6 +675,135 @@ struct TimelineCacheTimingSpliceTests {
         replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 1..<2)
     }
 
+    @Test func structuralReplacementWithAPrezeroCueMatchesFreshRebuild() {
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "A"),
+            SubtitleSegment(index: 2, start: 2, end: 3, text: "B")
+        ]
+        var after = before
+        after.replaceSubrange(
+            0..<1,
+            with: [SubtitleSegment(index: 1, start: -1.0 / fps, end: 0, text: "A")]
+        )
+
+        replacementEqualsFreshRebuild(
+            before: before,
+            after: after,
+            beforeRange: 0..<1
+        )
+    }
+
+    @Test func structuralSplitPreservesRemoteOverlapWarnings() throws {
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "local A"),
+            SubtitleSegment(index: 4, start: 8, end: 10, text: "local B"),
+            SubtitleSegment(index: 5, start: 12, end: 14, text: "tail")
+        ]
+        var after = before
+        let left = before[3].updatingTiming(
+            startFrame: 240,
+            endFrame: 270,
+            fps: fps
+        )
+        let right = SubtitleSegment(index: 6, start: 9, end: 10, text: "local B2")
+        after.replaceSubrange(3..<4, with: [left, right])
+        let remoteIDs = Set(before[0...1].map(\.id))
+        let original = build(before, fingerprint: 1)
+
+        let spliced = try #require(original.replacingSegments(
+            beforeRange: 3..<4,
+            rawSubtitles: after,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == build(after, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == remoteIDs)
+    }
+
+    @Test func structuralDeleteRemovesLocalOverlapAndPreservesRemoteOverlap() throws {
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "local A"),
+            SubtitleSegment(index: 4, start: 7, end: 9, text: "local overlap"),
+            SubtitleSegment(index: 5, start: 9, end: 11, text: "local B"),
+            SubtitleSegment(index: 6, start: 12, end: 14, text: "tail")
+        ]
+        var after = before
+        let deletedID = after.remove(at: 3).id
+        let remoteIDs = Set(before[0...1].map(\.id))
+        let original = build(before, fingerprint: 1)
+        #expect(original.overlappingSubtitleIDs.contains(deletedID))
+
+        let spliced = try #require(original.replacingSegments(
+            beforeRange: 3..<4,
+            rawSubtitles: after,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == build(after, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == remoteIDs)
+    }
+
+    @Test func structuralReplacementWithRemoteWarningRetainsUntouchedTimelineExtent() throws {
+        let canvasFrames = 300
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "local"),
+            SubtitleSegment(index: 4, start: 20, end: 24, text: "long tail")
+        ]
+        func overflowBuild(
+            _ subtitles: [SubtitleSegment],
+            fingerprint: Int
+        ) -> ContentViewModel.TimelineCache {
+            ContentViewModel.buildTimelineCache(
+                sourceSubtitles: subtitles,
+                signature: ContentViewModel.TimelineCacheSignature(
+                    sourceFingerprint: fingerprint,
+                    fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded()),
+                    totalFrames: canvasFrames
+                ),
+                normalizedFPS: fps,
+                rawCanvasTotalFrames: canvasFrames,
+                quantizationCorrectionFPS: fps
+            )
+        }
+        var after = before
+        after.replaceSubrange(
+            2..<3,
+            with: [
+                SubtitleSegment(index: 3, start: 6, end: 7, text: "local A"),
+                SubtitleSegment(index: 4, start: 7, end: 8, text: "local B")
+            ]
+        )
+        let remoteIDs = Set(before[0...1].map(\.id)).union([before[3].id])
+        let original = overflowBuild(before, fingerprint: 1)
+        #expect(original.timelineTotalFrames > canvasFrames)
+        #expect(original.overlappingSubtitleIDs == remoteIDs)
+
+        let spliced = try #require(original.replacingSegments(
+            beforeRange: 2..<3,
+            rawSubtitles: after,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: canvasFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == overflowBuild(after, fingerprint: 2))
+        #expect(spliced.timelineTotalFrames == original.timelineTotalFrames)
+        #expect(spliced.overlappingSubtitleIDs == remoteIDs)
+    }
+
     @Test func deleteMiddleMatchesFreshRebuild() {
         let before = makeSubtitles()
         var after = before
@@ -447,6 +863,246 @@ struct TimelineCacheTimingSpliceTests {
         #expect(spliced?.nextPersistentSegmentIndex() == 3)
     }
 
+    @Test func rawEndPrefixUsesExactSortedTimesAndFailsOpenForUnorderedInput() throws {
+        let early = SubtitleSegment(index: 1, start: 0.1, end: 0.2, text: "early")
+        let bridge = SubtitleSegment(index: 2, start: 1.0, end: 3.0, text: "bridge")
+        let late = SubtitleSegment(index: 3, start: 2.0, end: 2.5, text: "late")
+        let ordered = FrameClockSegmentIndex(
+            subtitles: [early, bridge, late],
+            fps: fps
+        )
+
+        #expect(try #require(ordered.maxRawEnd(throughSortedOffset: 0)) == early.end)
+        #expect(try #require(ordered.maxRawEnd(throughSortedOffset: 1)) == bridge.end)
+        #expect(try #require(ordered.maxRawEnd(throughSortedOffset: 2)) == bridge.end)
+        #expect(ordered.maxRawEnd(throughSortedOffset: -1) == nil)
+        #expect(ordered.maxRawEnd(throughSortedOffset: 3) == nil)
+
+        let unordered = FrameClockSegmentIndex(
+            subtitles: [late, early, bridge],
+            fps: fps
+        )
+        #expect(unordered.maxRawEnd(throughSortedOffset: 1) == nil)
+
+        let sameFrameRawUnordered = [
+            SubtitleSegment(index: 1, start: 0.008, end: 0.009, text: "later first"),
+            SubtitleSegment(index: 2, start: 0.004, end: 0.005, text: "earlier second")
+        ]
+        let sameFrameIndex = FrameClockSegmentIndex(
+            subtitles: sameFrameRawUnordered,
+            fps: fps
+        )
+        #expect(sameFrameIndex.maxRawEnd(throughSortedOffset: 1) == nil)
+        #expect(
+            sameFrameIndex.rebuildingTail(
+                replacingOffsets: 0..<0,
+                with: [],
+                suffixSegments: sameFrameRawUnordered[...],
+                fps: fps
+            ) == nil
+        )
+
+        let invalid = FrameClockSegmentIndex(
+            subtitles: [
+                early,
+                SubtitleSegment(index: 2, start: 1, end: .infinity, text: "invalid")
+            ],
+            fps: fps
+        )
+        #expect(invalid.maxRawEnd(throughSortedOffset: 1) == nil)
+    }
+
+    @Test func sameFrameRawReorderingFailsOpenDuringTimingSplice() {
+        let before = [
+            SubtitleSegment(index: 1, start: 0.001, end: 0.002, text: "A"),
+            SubtitleSegment(index: 2, start: 0.005, end: 0.006, text: "B")
+        ]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let rawEarlierSecond = SubtitleSegment(
+            id: before[1].id,
+            index: before[1].index,
+            start: 0.0005,
+            end: 0.0008,
+            text: before[1].text
+        )
+
+        #expect(
+            resident.replacingContiguousEntries(
+                atSortedOffsets: 1...1,
+                with: [rawEarlierSecond],
+                fps: fps
+            ) == nil
+        )
+    }
+
+    @Test func sameStartWarningGroupAndRemoteWarningsMatchFreshBuildAfterRetime() throws {
+        var subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 3, text: "remote A"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "remote B"),
+            SubtitleSegment(index: 3, start: 6, end: 8, text: "same start A"),
+            SubtitleSegment(index: 4, start: 6, end: 9, text: "same start B"),
+            SubtitleSegment(index: 5, start: 12, end: 14, text: "tail")
+        ]
+        let original = build(subtitles, fingerprint: 1)
+        let expectedIDs = Set(subtitles[0...3].map(\.id))
+        #expect(original.overlappingSubtitleIDs == expectedIDs)
+
+        let targetID = subtitles[3].id
+        subtitles[3] = SubtitleSegment(
+            id: targetID,
+            index: subtitles[3].index,
+            start: subtitles[3].start,
+            end: 10,
+            text: subtitles[3].text
+        )
+        let spliced = try #require(original.replacingTiming(
+            segmentID: targetID,
+            rawSubtitles: subtitles,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        ))
+
+        #expect(spliced == build(subtitles, fingerprint: 2))
+        #expect(spliced.overlappingSubtitleIDs == expectedIDs)
+    }
+
+    @Test func rawEndPrefixStaysExactAcrossSubframeTimingAndTailSplices() throws {
+        let first = SubtitleSegment(index: 1, start: 0.001, end: 0.003, text: "A")
+        let second = SubtitleSegment(index: 2, start: 0.005, end: 0.007, text: "B")
+        let third = SubtitleSegment(index: 3, start: 0.009, end: 0.011, text: "C")
+        let before = [first, second, third]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let retimedSecond = SubtitleSegment(
+            id: second.id,
+            index: second.index,
+            start: second.start,
+            end: 0.008,
+            text: second.text
+        )
+        let retimed = [first, retimedSecond, third]
+        let timingSplice = try #require(
+            resident.replacingContiguousEntries(
+                atSortedOffsets: 1...1,
+                with: [retimedSecond],
+                fps: fps
+            )
+        )
+
+        #expect(timingSplice == FrameClockSegmentIndex(subtitles: retimed, fps: fps))
+        #expect(try #require(timingSplice.maxRawEnd(throughSortedOffset: 1)) == 0.008)
+
+        let inserted = SubtitleSegment(index: 3, start: 0.0085, end: 0.0088, text: "inserted")
+        let shiftedThird = third.updatingIndex(4)
+        let afterInsert = [first, retimedSecond, inserted, shiftedThird]
+        let tailSplice = try #require(
+            timingSplice.rebuildingTail(
+                replacingOffsets: 2..<2,
+                with: [inserted],
+                suffixSegments: afterInsert[3...],
+                fps: fps
+            )
+        )
+
+        #expect(tailSplice == FrameClockSegmentIndex(subtitles: afterInsert, fps: fps))
+        #expect(try #require(tailSplice.maxRawEnd(throughSortedOffset: 2)) == 0.0088)
+        #expect(try #require(tailSplice.maxRawEnd(throughSortedOffset: 3)) == third.end)
+    }
+
+    @Test func rawDisjointMicroCuesSharingOneFrameKeepAThreeRowImpactWindow() throws {
+        let cueCount = 4_096
+        let step = 0.000_003
+        let duration = 0.000_001
+        let subtitles = (0..<cueCount).map { offset in
+            let start = Double(offset) * step
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + duration,
+                text: "micro \(offset)"
+            )
+        }
+        let frameIndex = FrameClockSegmentIndex(subtitles: subtitles, fps: fps)
+        let pivot = cueCount / 2
+        let seedStart = subtitles[pivot - 1].start
+
+        #expect(
+            try #require(frameIndex.maxUpperBound(throughSortedOffset: pivot - 2))
+                >= FrameClockSync.frame(for: seedStart, fps: fps, mode: .nearest)
+        )
+        #expect(
+            try #require(frameIndex.maxRawEnd(throughSortedOffset: pivot - 2))
+                < seedStart
+        )
+        #expect(
+            ContentViewModel.TimelineCache.overlapWarningImpactRange(
+                in: subtitles,
+                changedRange: pivot..<(pivot + 1),
+                frameIndex: frameIndex
+            ) == (pivot - 1)..<(pivot + 2)
+        )
+    }
+
+    @Test func timingPresentationReplacementRangeStaysInsideItsCanonicalNeighborhood() throws {
+        let cueCount = 2_048
+        let subtitles = (0..<cueCount).map { offset in
+            let start = Double(offset) * 0.02
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 0.01,
+                text: "cue \(offset)"
+            )
+        }
+        let cache = build(subtitles, fingerprint: 1)
+        let pivot = cueCount / 2
+        var retimed = subtitles
+        retimed[pivot] = SubtitleSegment(
+            id: subtitles[pivot].id,
+            index: subtitles[pivot].index,
+            start: subtitles[pivot].start + 0.01,
+            end: subtitles[pivot].end + 0.01,
+            text: subtitles[pivot].text
+        )
+        let beforeFrames = try #require(
+            cache.timelineSubtitleFrameIndex.segment(id: subtitles[pivot].id)
+        )
+        let beforeFrameRange = FrameClockSync.segmentFrameRange(
+            for: beforeFrames,
+            fps: fps
+        )
+        let afterFrames = FrameClockSync.segmentFrameRange(
+            for: retimed[pivot],
+            fps: fps
+        )
+        #expect(
+            beforeFrameRange.lowerBound != afterFrames.lowerBound
+                || beforeFrameRange.upperBound != afterFrames.upperBound
+        )
+
+        let replacementRange = try #require(
+            ContentViewModel.timelinePresentationReplacementRange(
+                previousCache: cache,
+                after: retimed,
+                canonicalBeforeRange: pivot..<(pivot + 1)
+            )
+        )
+        let leftNeighborOffset = try #require(
+            cache.timelineSubtitleFrameIndex.sortedOffset(
+                id: subtitles[pivot - 1].id
+            )
+        )
+        let rightNeighborOffset = try #require(
+            cache.timelineSubtitleFrameIndex.sortedOffset(
+                id: subtitles[pivot + 1].id
+            )
+        )
+
+        #expect(replacementRange == leftNeighborOffset..<rightNeighborOffset)
+        #expect(replacementRange.count <= 4)
+    }
+
     @Test func mergePairMatchesFreshRebuild() {
         // Merge B+C into one segment (delete + retime + text rewrite).
         let before = makeSubtitles()
@@ -474,6 +1130,32 @@ struct TimelineCacheTimingSpliceTests {
         )
         after.insert(silence, at: 2)
         replacementEqualsFreshRebuild(before: before, after: after, beforeRange: 2..<3)
+    }
+
+    @Test func insertionBeforeCanonicalSuffixGapPreservesItsPersistentIndex() {
+        let canonicalGap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 210,
+            endFrame: 211,
+            fps: fps,
+            index: 99
+        )
+        let before = [
+            SubtitleSegment(index: 1, start: 1, end: 2, text: "A"),
+            SubtitleSegment(index: 2, start: 4, end: 5, text: "B"),
+            canonicalGap,
+            SubtitleSegment(index: 3, start: 9, end: 10, text: "C")
+        ]
+        var after = before
+        after.insert(
+            SubtitleSegment(index: 4, start: 2.5, end: 3, text: "inserted"),
+            at: 1
+        )
+
+        replacementEqualsFreshRebuild(
+            before: before,
+            after: after,
+            beforeRange: 1..<1
+        )
     }
 
     @Test func neighborCrossingMoveMatchesFreshRebuild() {

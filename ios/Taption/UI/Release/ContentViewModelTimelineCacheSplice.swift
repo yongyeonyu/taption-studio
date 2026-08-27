@@ -16,6 +16,237 @@ import Foundation
 // rebuild, keeping behavior identical in all unhandled cases (the same
 // fail-open contract as `TimelineCache.replacingText`).
 extension ContentViewModel.TimelineCache {
+    private static func outOfCanvasSubtitleIDs(
+        in segments: ArraySlice<SubtitleSegment>,
+        rawCanvasTotalFrames: Int,
+        normalizedFPS: Double
+    ) -> Set<UUID> {
+        let videoEndTime = FrameTimeQuantizer.time(
+            for: max(0, rawCanvasTotalFrames),
+            rate: FrameTimeQuantizer.rate(for: normalizedFPS)
+        )
+        return Set(segments.compactMap { segment in
+            segment.start < 0
+                || (rawCanvasTotalFrames > 0
+                    && segment.end > videoEndTime + 0.000_000_1)
+                ? segment.id
+                : nil
+        })
+    }
+
+    /// Refreshes only the overlap/overflow component touched by one splice.
+    /// Remote warning IDs remain resident, so a local edit never pays another
+    /// whole-document overlap pass merely because the document already has a
+    /// conflict elsewhere.
+    private static func refreshedOverlapWarningIDs(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        beforeChangedRange: Range<Int>,
+        afterChangedRange: Range<Int>,
+        beforeFrameIndex: FrameClockSegmentIndex,
+        afterFrameIndex: FrameClockSegmentIndex,
+        previousWarningIDs: Set<UUID>,
+        rawCanvasTotalFrames: Int,
+        normalizedFPS: Double
+    ) -> Set<UUID>? {
+        guard let beforeWindow = overlapWarningImpactRange(
+            in: before,
+            changedRange: beforeChangedRange,
+            frameIndex: beforeFrameIndex
+        ),
+        let afterWindow = overlapWarningImpactRange(
+            in: after,
+            changedRange: afterChangedRange,
+            frameIndex: afterFrameIndex
+        ) else {
+            return nil
+        }
+
+        var refreshedIDs = Set(before[beforeWindow].map(\.id))
+        refreshedIDs.formUnion(after[afterWindow].map(\.id))
+
+        var nextLocalWarningIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+            for: Array(after[afterWindow]),
+            fps: normalizedFPS,
+            alreadyCorrectedForQuantization: true,
+            assumeSortedByStartTime: true
+        )
+        nextLocalWarningIDs.formUnion(
+            outOfCanvasSubtitleIDs(
+                in: after[afterWindow],
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                normalizedFPS: normalizedFPS
+            )
+        )
+        let previousLocalWarningIDs = Set(
+            refreshedIDs.lazy.filter(previousWarningIDs.contains)
+        )
+        guard previousLocalWarningIDs != nextLocalWarningIDs else {
+            return previousWarningIDs
+        }
+
+        var result = previousWarningIDs
+        result.subtract(refreshedIDs)
+        result.formUnion(nextLocalWarningIDs)
+        return result
+    }
+
+    /// Returns the ordered component that can gain or lose a warning around a
+    /// changed range. The strict bidirectional sweep follows only real interval
+    /// overlap chains; overflow-only warning runs remain outside local work.
+    /// Invalid timing fails open to the cold rebuild instead of guessing.
+    /// Internal so focused tests can pin the bounded candidate component for
+    /// thousands of raw-disjoint cues that quantize onto one frame.
+    static func overlapWarningImpactRange(
+        in segments: [SubtitleSegment],
+        changedRange: Range<Int>,
+        frameIndex: FrameClockSegmentIndex
+    ) -> Range<Int>? {
+        guard !segments.isEmpty,
+              frameIndex.segmentCount == segments.count,
+              changedRange.lowerBound >= 0,
+              changedRange.upperBound <= segments.count else {
+            return nil
+        }
+
+        let seedLower: Int
+        let seedUpper: Int
+        if changedRange.isEmpty {
+            seedLower = min(changedRange.lowerBound, segments.count - 1)
+            seedUpper = seedLower + 1
+        } else {
+            seedLower = changedRange.lowerBound
+            seedUpper = changedRange.upperBound
+        }
+        var lower = max(0, seedLower - 1)
+        var upper = min(segments.count, seedUpper + 1)
+        guard lower < upper else { return nil }
+
+        while true {
+            let previousLower = lower
+            let previousUpper = upper
+
+            while lower > 0 {
+                let first = segments[lower]
+                guard first.start.isFinite,
+                      first.end.isFinite,
+                      first.end > first.start else {
+                    return nil
+                }
+                guard let prefixMaximum = frameIndex.maxRawEnd(
+                    throughSortedOffset: lower - 1
+                ) else {
+                    return nil
+                }
+                guard prefixMaximum > first.start else { break }
+
+                var bridgeOffset: Int?
+                var candidateOffset = lower - 1
+                while candidateOffset >= 0 {
+                    let candidate = segments[candidateOffset]
+                    guard candidate.start.isFinite,
+                          candidate.end.isFinite,
+                          candidate.end > candidate.start else {
+                        return nil
+                    }
+                    if candidate.end > first.start {
+                        bridgeOffset = candidateOffset
+                        break
+                    }
+                    guard candidateOffset > 0,
+                          let earlierMaximum = frameIndex.maxRawEnd(
+                              throughSortedOffset: candidateOffset - 1
+                          ),
+                          earlierMaximum > first.start else {
+                        break
+                    }
+                    candidateOffset -= 1
+                }
+                guard let bridgeOffset else { break }
+                lower = bridgeOffset
+            }
+
+            var activeEnd = -TimeInterval.infinity
+            for segment in segments[lower..<upper] {
+                guard segment.start.isFinite,
+                      segment.end.isFinite,
+                      segment.end > segment.start else {
+                    return nil
+                }
+                activeEnd = max(activeEnd, segment.end)
+            }
+            while upper < segments.count {
+                let candidate = segments[upper]
+                guard candidate.start.isFinite,
+                      candidate.end.isFinite,
+                      candidate.end > candidate.start else {
+                    return nil
+                }
+                guard candidate.start < activeEnd else { break }
+                activeEnd = max(activeEnd, candidate.end)
+                upper += 1
+            }
+
+            if lower == previousLower && upper == previousUpper {
+                return lower..<upper
+            }
+        }
+    }
+
+    /// Keeps the cached timeline extent when the edit cannot affect its
+    /// maximum. If the previous maximum is inside the changed window, a local
+    /// splice cannot know whether an untouched row owns the same maximum, so
+    /// fail open to the cold rebuild instead of scanning the whole document.
+    private static func retainedTimelineTotalFrames(
+        before: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        after: [SubtitleSegment],
+        afterRange: Range<Int>,
+        normalizedFPS: Double,
+        rawCanvasTotalFrames: Int,
+        cachedTotalFrames: Int
+    ) -> Int? {
+        let videoEnvelopeFrames = max(1, rawCanvasTotalFrames)
+        guard cachedTotalFrames >= videoEnvelopeFrames,
+              beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count,
+              afterRange.lowerBound >= 0,
+              afterRange.upperBound <= after.count else {
+            return nil
+        }
+
+        let nextMaximum = after[afterRange].reduce(0) { maximum, segment in
+            max(
+                maximum,
+                FrameClockSync.segmentFrameRange(
+                    for: segment,
+                    fps: normalizedFPS
+                ).upperBound
+            )
+        }
+        guard nextMaximum <= cachedTotalFrames else { return nil }
+
+        guard videoEnvelopeFrames < cachedTotalFrames else {
+            return cachedTotalFrames == videoEnvelopeFrames
+                ? cachedTotalFrames
+                : nil
+        }
+
+        let previousMaximum = before[beforeRange].reduce(0) { maximum, segment in
+            max(
+                maximum,
+                FrameClockSync.segmentFrameRange(
+                    for: segment,
+                    fps: normalizedFPS
+                ).upperBound
+            )
+        }
+        if previousMaximum < cachedTotalFrames {
+            return cachedTotalFrames
+        }
+        return nextMaximum == cachedTotalFrames ? cachedTotalFrames : nil
+    }
+
     private func presentationSegments(
         replacing range: Range<Int>,
         with rows: [SubtitleSegment],
@@ -231,23 +462,16 @@ extension ContentViewModel.TimelineCache {
 
         // The video envelope must be unchanged: if the retime moves the maximum
         // covered frame, trailing-gap topology can change far from the edit.
-        let videoEnvelopeFrames = max(1, rawCanvasTotalFrames)
-        let recomputedTotalFrames: Int
-        if videoEnvelopeFrames >= timelineTotalFrames {
-            // The video already owns the complete envelope and every edited
-            // target is clamped to it. Re-scanning all 643 subtitle ends cannot
-            // change topology, so keep this input frame bounded.
-            recomputedTotalFrames = videoEnvelopeFrames
-        } else {
-            recomputedTotalFrames = max(
-                videoEnvelopeFrames,
-                FrameClockSync.maxUpperFrame(
-                    for: displayed,
-                    fps: normalizedFPS
-                )
-            )
-        }
-        guard recomputedTotalFrames == timelineTotalFrames else {
+        guard let recomputedTotalFrames = Self.retainedTimelineTotalFrames(
+            before: displayedSubtitles,
+            beforeRange: windowLower..<(spanUpper + 1),
+            after: displayed,
+            afterRange: windowLower..<(spanUpper + 1),
+            normalizedFPS: normalizedFPS,
+            rawCanvasTotalFrames: rawCanvasTotalFrames,
+            cachedTotalFrames: timelineTotalFrames
+        ),
+        recomputedTotalFrames == timelineTotalFrames else {
             return nil
         }
 
@@ -314,11 +538,12 @@ extension ContentViewModel.TimelineCache {
         var newNeighborhood: [SubtitleSegment] = []
         for position in windowLower...spanUpper {
             let segment = displayed[position]
-            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
-            let endFrame = max(
-                startFrame + 1,
-                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
+            let frameRange = FrameClockSync.segmentFrameRange(
+                for: segment,
+                fps: normalizedFPS
             )
+            let startFrame = frameRange.lowerBound
+            let endFrame = frameRange.upperBound
             // Builder rule with includeLeading == true: a gap fills whenever the
             // segment starts past the cursor (including the leading gap at 0).
             if startFrame > cursor {
@@ -410,40 +635,18 @@ extension ContentViewModel.TimelineCache {
             return nil
         }
 
-        let overlappingIDs: Set<UUID>
-        if overlappingSubtitleIDs.isEmpty {
-            // IMPORTANT!! A previously clean, ordered document cannot acquire
-            // a remote overlap from a one/two-row timing edit. Inspect the
-            // changed rows, their immediate predecessor, and the forward
-            // overlap chain only; this keeps `I` inside the input-frame budget
-            // without weakening overlap warnings.
-            let overlapLower = max(0, windowLower - 1)
-            var overlapUpper = min(
-                displayed.count,
-                max(spanUpper + 1, overlapLower + 1) + 1
-            )
-            var activeEnd = displayed[overlapLower..<overlapUpper]
-                .map(\.end)
-                .max() ?? 0
-            while overlapUpper < displayed.count,
-                  displayed[overlapUpper].start < activeEnd {
-                activeEnd = max(activeEnd, displayed[overlapUpper].end)
-                overlapUpper += 1
-            }
-            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-                for: Array(displayed[overlapLower..<overlapUpper]),
-                fps: normalizedFPS,
-                alreadyCorrectedForQuantization: true,
-                assumeSortedByStartTime: true
-            )
-        } else {
-            // Existing remote conflicts must remain exact.
-            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-                for: displayed,
-                fps: normalizedFPS,
-                alreadyCorrectedForQuantization: true,
-                assumeSortedByStartTime: true
-            )
+        guard let overlappingIDs = Self.refreshedOverlapWarningIDs(
+            before: displayedSubtitles,
+            after: displayed,
+            beforeChangedRange: windowLower..<(spanUpper + 1),
+            afterChangedRange: windowLower..<(spanUpper + 1),
+            beforeFrameIndex: displayedSubtitleFrameIndex,
+            afterFrameIndex: displayedFrameIndex,
+            previousWarningIDs: overlappingSubtitleIDs,
+            rawCanvasTotalFrames: rawCanvasTotalFrames,
+            normalizedFPS: normalizedFPS
+        ) else {
+            return nil
         }
 
         guard let presentationSegments = presentationSegments(
@@ -608,36 +811,18 @@ extension ContentViewModel.TimelineCache {
             }
         }
 
-        let videoEnvelopeFrames = max(1, rawCanvasTotalFrames)
-        let recomputedTotalFrames: Int
-        if overlappingSubtitleIDs.isEmpty,
-           afterEnd < afterCount {
-            // A clean, start-ordered document cannot have its maximum end
-            // before an untouched suffix without overlapping that suffix.
-            // Structural middle edits therefore retain the cached extent; only
-            // the small replacement neighborhood can exceed it.
-            var replacementMaximumUpperFrame = 0
-            for position in windowLower..<correctedApplyEnd {
-                replacementMaximumUpperFrame = max(
-                    replacementMaximumUpperFrame,
-                    FrameClockSync.segmentFrameRange(
-                        for: displayedAfter[position],
-                        fps: normalizedFPS
-                    ).upperBound
-                )
-            }
-            guard max(videoEnvelopeFrames, replacementMaximumUpperFrame)
-                <= timelineTotalFrames else {
-                return nil
-            }
-            recomputedTotalFrames = timelineTotalFrames
-        } else {
-            recomputedTotalFrames = max(
-                videoEnvelopeFrames,
-                FrameClockSync.maxUpperFrame(for: displayedAfter, fps: normalizedFPS)
-            )
+        guard let recomputedTotalFrames = Self.retainedTimelineTotalFrames(
+            before: displayedSubtitles,
+            beforeRange: windowLower..<beforeRange.upperBound,
+            after: displayedAfter,
+            afterRange: windowLower..<correctedApplyEnd,
+            normalizedFPS: normalizedFPS,
+            rawCanvasTotalFrames: rawCanvasTotalFrames,
+            cachedTotalFrames: timelineTotalFrames
+        ),
+        recomputedTotalFrames == timelineTotalFrames else {
+            return nil
         }
-        guard recomputedTotalFrames == timelineTotalFrames else { return nil }
 
         // Row neighborhood in the BEFORE row domain.
         guard !timelineSubtitles.isEmpty else { return nil }
@@ -686,11 +871,12 @@ extension ContentViewModel.TimelineCache {
         let neighborhoodCanonicalEnd = rightRealAfterIndex ?? afterCount
         for position in windowLower..<neighborhoodCanonicalEnd {
             let segment = displayedAfter[position]
-            let startFrame = FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
-            let endFrame = max(
-                startFrame + 1,
-                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
+            let frameRange = FrameClockSync.segmentFrameRange(
+                for: segment,
+                fps: normalizedFPS
             )
+            let startFrame = frameRange.lowerBound
+            let endFrame = frameRange.upperBound
             if startFrame > cursor {
                 newNeighborhood.append(
                     SubtitleTimelineRows.silenceSegment(
@@ -762,19 +948,19 @@ extension ContentViewModel.TimelineCache {
         // Positional index fixup for SYNTHESIZED suffix gap rows (fresh builds
         // assign them displayRows.count + 1). Canonical silence segments keep
         // their persistent index — membership in the canonical set decides.
-        let hasCanonicalSilence = displayedAfter.contains(where: \.isGap)
-        var canonicalIDs = Set<UUID>()
-        if hasCanonicalSilence {
-            canonicalIDs.reserveCapacity(afterCount)
-            for segment in displayedAfter {
-                canonicalIDs.insert(segment.id)
-            }
-        }
+        let canonicalSuffixGapIDs = afterEnd < displayedAfter.count
+            ? Set(
+                displayedAfter[afterEnd...]
+                    .lazy
+                    .filter(\.isGap)
+                    .map(\.id)
+            )
+            : Set<UUID>()
         if suffixRowStart < rows.count {
             for position in suffixRowStart..<rows.count {
                 let row = rows[position]
                 guard row.isGap,
-                      !hasCanonicalSilence || !canonicalIDs.contains(row.id) else {
+                      !canonicalSuffixGapIDs.contains(row.id) else {
                     continue
                 }
                 if row.index != position + 1 {
@@ -854,37 +1040,22 @@ extension ContentViewModel.TimelineCache {
             timelineFrameIndex = rebuiltTimelineFrameIndex
         }
 
-        let overlappingIDs: Set<UUID>
-        if overlappingSubtitleIDs.isEmpty {
-            // With a previously clean ordered document, only the replacement
-            // and the overlap chain touching its immediate neighbors can create
-            // a new conflict. Keep the common split/merge case bounded.
-            let overlapLower = max(0, windowLower - 1)
-            var overlapUpper = min(
-                afterCount,
-                max(afterEnd, overlapLower + 1) + 1
-            )
-            var activeEnd = displayedAfter[overlapLower..<overlapUpper]
-                .map(\.end)
-                .max() ?? 0
-            while overlapUpper < afterCount,
-                  displayedAfter[overlapUpper].start < activeEnd {
-                activeEnd = max(activeEnd, displayedAfter[overlapUpper].end)
-                overlapUpper += 1
-            }
-            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-                for: Array(displayedAfter[overlapLower..<overlapUpper]),
-                fps: normalizedFPS,
-                alreadyCorrectedForQuantization: true,
-                assumeSortedByStartTime: true
-            )
-        } else {
-            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-                for: displayedAfter,
-                fps: normalizedFPS,
-                alreadyCorrectedForQuantization: true,
-                assumeSortedByStartTime: true
-            )
+        let beforeOverlapEnd = max(windowLower + 1, beforeRange.upperBound)
+        let afterOverlapEnd = max(windowLower + 1, afterEnd)
+        guard beforeOverlapEnd <= beforeCount,
+              afterOverlapEnd <= afterCount,
+              let overlappingIDs = Self.refreshedOverlapWarningIDs(
+                before: displayedSubtitles,
+                after: displayedAfter,
+                beforeChangedRange: windowLower..<beforeOverlapEnd,
+                afterChangedRange: windowLower..<afterOverlapEnd,
+                beforeFrameIndex: displayedSubtitleFrameIndex,
+                afterFrameIndex: displayedFrameIndex,
+                previousWarningIDs: overlappingSubtitleIDs,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                normalizedFPS: normalizedFPS
+              ) else {
+            return nil
         }
 
         guard let presentationSegments = presentationSegments(
@@ -969,40 +1140,8 @@ extension ContentViewModel {
     /// worse rebuild).
     nonisolated static let timelineSpliceMaximumReplacementWidth = 64
 
-    /// Resolves the exact changed middle in the already-ordered presentation
-    /// row domain. Canonical subtitle ranges cannot be reused directly because
-    /// synthesized gap rows own independent offsets.
-    nonisolated static func timelinePresentationReplacementRange(
-        before previousSegments: [TimelineSnapshot.Segment]?,
-        after nextSegments: [TimelineSnapshot.Segment],
-        editScript: TimelineSpliceEditScript
-    ) -> Range<Int>? {
-        guard editScript != .unsupported, let previousSegments else {
-            return nil
-        }
-        let sharedLimit = min(previousSegments.count, nextSegments.count)
-        var prefixCount = 0
-        while prefixCount < sharedLimit,
-              previousSegments[prefixCount] == nextSegments[prefixCount] {
-            prefixCount += 1
-        }
-        var suffixCount = 0
-        while suffixCount < sharedLimit - prefixCount,
-              previousSegments[previousSegments.count - 1 - suffixCount]
-                == nextSegments[nextSegments.count - 1 - suffixCount] {
-            suffixCount += 1
-        }
-        let beforeRange = prefixCount..<(previousSegments.count - suffixCount)
-        let afterCount = nextSegments.count - prefixCount - suffixCount
-        guard max(beforeRange.count, afterCount)
-                <= timelineSpliceMaximumReplacementWidth * 2 else {
-            return nil
-        }
-        return beforeRange
-    }
-
     /// Resolves the exact presentation-row splice from the canonical range
-    /// already supplied by a structural edit. This mirrors
+    /// already supplied by a timing or structural edit. This mirrors
     /// `TimelineCache.replacingSegments`' row neighborhood and avoids comparing
     /// the unchanged prefix/suffix of a 2,000-row presentation document.
     nonisolated static func timelinePresentationReplacementRange(
@@ -1347,9 +1486,6 @@ extension ContentViewModel {
         }
         timelineCache = spliced
         clearPendingTimelineCacheRebuildReason()
-        let previousPresentation = previousTimelineCache
-            .timelinePresentationSegments
-        let nextPresentation = spliced.timelinePresentationSegments
         let presentationReplacementRange: Range<Int>?
         switch editScript {
         case .unchanged:
@@ -1362,9 +1498,9 @@ extension ContentViewModel {
         case .timingOnly(let span):
             presentationReplacementRange = Self
                 .timelinePresentationReplacementRange(
-                    before: previousPresentation,
-                    after: nextPresentation,
-                    editScript: editScript
+                    previousCache: previousTimelineCache,
+                    after: after,
+                    canonicalBeforeRange: span.lowerBound..<(span.upperBound + 1)
                 )
         case .replacement(let beforeRange),
              .replacementWithIndexNormalization(let beforeRange):
