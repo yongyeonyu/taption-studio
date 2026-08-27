@@ -10634,12 +10634,12 @@ final class TimelineClipSurfaceHostUIView: UIView,
             titleLayer.contentsScale = max(1, config.displayScale)
 
             leadingArrowLayer.path = Self.arrowPath(
-                edge: .end,
+                edge: .start,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
             trailingArrowLayer.path = Self.arrowPath(
-                edge: .start,
+                edge: .end,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
@@ -10720,12 +10720,41 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 )
                 leadingArrowLayer.bounds = arrowBounds
                 trailingArrowLayer.bounds = arrowBounds
+                let visualWidth = max(0, rect.width)
+                let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+                    edge: .leading,
+                    boundaryX: 0,
+                    touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
+                    arrowVisibleWidth: config.arrowWidth,
+                    visualWidth: visualWidth,
+                    protectsSharedTransitionBoundary: leadingArrowInset > config.arrowInset
+                )
+                let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+                    edge: .trailing,
+                    boundaryX: rect.width,
+                    touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
+                    arrowVisibleWidth: config.arrowWidth,
+                    visualWidth: visualWidth,
+                    protectsSharedTransitionBoundary: trailingArrowInset > config.arrowInset
+                )
+                leadingArrowLayer.path = Self.arrowPath(
+                    edge: leadingPlacement.arrowPlacement == .interior ? .start : .end,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
+                trailingArrowLayer.path = Self.arrowPath(
+                    edge: trailingPlacement.arrowPlacement == .interior ? .end : .start,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
                 leadingArrowLayer.position = CGPoint(
-                    x: -(leadingArrowInset + config.arrowWidth / 2),
+                    x: leadingPlacement.touchTargetCenterX
+                        + leadingPlacement.arrowVisualOffsetX,
                     y: rect.height / 2
                 )
                 trailingArrowLayer.position = CGPoint(
-                    x: rect.width + trailingArrowInset + config.arrowWidth / 2,
+                    x: trailingPlacement.touchTargetCenterX
+                        + trailingPlacement.arrowVisualOffsetX,
                     y: rect.height / 2
                 )
             }
