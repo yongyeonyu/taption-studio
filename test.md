@@ -348,6 +348,14 @@ screenshot alone.
   Preserve current-session app/console logs and prove that no new Taption
   `.ips` appears. Keep XCUITest accessibility/control results separate from
   owner-finger visual, VoiceOver, Dynamic Type and hand-feel observations.
+  - Recorded iPad Debug subgate: clean main
+    `9029278b5c28297ac22a7276f25d23534e630e3a`, installed
+    `com.taption.studio` `00.01.72 (174)`, exact Speaker XCUITest `1 / 1` PASS,
+    crash inventory `34 -> 34`, and current-session automation logs collected.
+    The installed-app service exposed bundle/version/build but not the embedded
+    provenance file; the matching installed build product records the clean
+    SHA. Keep this item open for compact iPhone, signed Release, independent
+    embedded-SHA readback and the manual visual/accessibility gates above.
 
 - [ ] `SD8C4R2N7V` On the exact installed candidate, run the canonical
   `TEST_PLAN=speaker_diarization` beta-device console plan separately on the
