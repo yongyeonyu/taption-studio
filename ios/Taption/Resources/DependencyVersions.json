@@ -98,12 +98,6 @@
       "kind": "package"
     },
     {
-      "id": "taptioncutanalysiskit",
-      "name": "TaptionCutAnalysisKit",
-      "version": "1.2.0",
-      "kind": "package"
-    },
-    {
       "id": "taptioncutanalysisruntime",
       "name": "TaptionCutAnalysisRuntime",
       "version": "1.2.0",

@@ -12,6 +12,7 @@ from pathlib import Path
 
 
 SCHEMA_VERSION = 2
+NONSHIPPING_BUILD_PACKAGES = {"TaptionCutAnalysisKit"}
 
 
 def repo_root() -> Path:
@@ -207,6 +208,7 @@ def build_catalog(root: Path) -> dict[str, object]:
             "package",
         )
         for name in sorted(package_versions)
+        if name not in NONSHIPPING_BUILD_PACKAGES
     ]
     entries.append(
         entry(
