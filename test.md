@@ -343,9 +343,11 @@ screenshot alone.
   `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P`,
   `MS9G4M2Q7V`, `MS9F4Q2K7P`, `SM8T5M2Q7N` On the connected iPad, keep the
   dragged subtitle under the owner's original fingertip anchor through
-  reversals, first/last drops and edge scrolling. Record raw finger target,
-  grab offset, lifted range, p50/p95/max/count, same-session app/console logs,
-  exact frame result, Undo and save/reopen.
+  reversals, first/last drops and edge scrolling. On every sampled touch,
+  verify the timeline and subtitle editor show the same moving UUID and live
+  order. Record raw finger target, grab offset, lifted range,
+  p50/p95/max/count, same-session app/console logs, exact frame result, Undo and
+  save/reopen.
 
 - [ ] `SA8T5M2Q7N`, `TR8T4M2Q9V`, `TP8T5M2Q7V`, `SM8T4M2Q9V` On iPad and compact iPhone, verify whole-row
   movement and leading/trailing trim show and hit-test arrows only at live
