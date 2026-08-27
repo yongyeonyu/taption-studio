@@ -226,6 +226,31 @@ struct SubtitleStyleSettingsTests {
         )
     }
 
+    @Test func importedFamilyAndDisplayAliasesNormalizeToExactPostScriptFace() {
+        let imported = CustomFontAsset(
+            id: "creator",
+            filename: "font-creator.otf",
+            displayName: "Creator Display Label",
+            postScriptName: "CreatorDisplay-Regular",
+            familyName: "Creator Display",
+            createdAt: Date(timeIntervalSince1970: 1)
+        )
+        let snapshot = CustomFontLibrarySnapshot(importedFonts: [imported])
+
+        #expect(
+            SubtitleStyleFontCatalog.normalizedFamily(
+                "Creator Display",
+                customSnapshot: snapshot
+            ) == "CreatorDisplay-Regular"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.normalizedFamily(
+                "Creator Display Label",
+                customSnapshot: snapshot
+            ) == "CreatorDisplay-Regular"
+        )
+    }
+
     @Test func subtitleStyleColorRecommendationsMatchPickerContracts() {
         #expect(SubtitleStylePopupView.textColorRecommendations.count == 10)
         #expect(SubtitleStylePopupView.effectColorRecommendations.count == 10)
