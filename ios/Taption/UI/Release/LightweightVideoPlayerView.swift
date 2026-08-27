@@ -74,15 +74,37 @@ struct StandaloneLightweightVideoPlayerView: UIViewRepresentable {
 /// replacement host BEFORE dismantling the outgoing one, so the swap never
 /// reaches zero holders, while a genuine teardown (editor dismissed) still
 /// detaches the player on the next turn instead of retaining media resources.
+nonisolated struct LightweightCanvasPreviewDiagnosticSample: Equatable {
+    let sequence: Int
+    let directApplySucceeded: Bool
+    let surface: String
+    let requestedPosition: CGPoint
+    let requestedScaleX: Double
+    let requestedScaleY: Double
+    let requestedRenderTargetRect: CGRect
+    let modelFrame: CGRect
+    var presentationFrame: CGRect?
+    let inputUptime: TimeInterval
+    var firstVisiblePresentationUptime: TimeInterval?
+    var wasSupersededBeforePresentation: Bool
+}
+
 @MainActor
-final class LightweightPlayerLayerViewStore {
+final class LightweightPlayerLayerViewStore: NSObject {
     static let shared = LightweightPlayerLayerViewStore()
+    nonisolated static let canvasStillCaptureTimeout: Duration = .milliseconds(750)
 
     private var retainedView: LightweightPlayerLayerView?
     private var liveHostCount = 0
     private var mountedHostCount = 0
     private var reuseCount = 0
     private var pendingDetach = false
+    private var canvasStillCaptureGeneration = 0
+    private var canvasStillImageGenerator: AVAssetImageGenerator?
+    private var canvasStillFrameIdentity: String?
+    private var canvasStillPresentationDisplayLink: CADisplayLink?
+    private var canvasPreviewSequence = 0
+    private var canvasPreviewDiagnostics: [LightweightCanvasPreviewDiagnosticSample] = []
 
     func acquire(for player: AVPlayer) -> LightweightPlayerLayerView {
         pendingDetach = false
@@ -116,6 +138,7 @@ final class LightweightPlayerLayerViewStore {
                 return
             }
             self.pendingDetach = false
+            self.discardRetainedCanvasStillFrame()
             self.retainedView?.playerLayer.player = nil
             self.retainedView = nil
             self.log(phase: "detached", reused: false, view: nil)
@@ -131,18 +154,338 @@ final class LightweightPlayerLayerViewStore {
         displaySettings: VideoCanvasDisplaySettings,
         renderTargetRect: CGRect
     ) -> Bool {
-        guard liveHostCount > 0, let retainedView else { return false }
+        let inputUptime = ProcessInfo.processInfo.systemUptime
+        guard liveHostCount > 0, let retainedView else {
+            recordCanvasPreview(
+                applied: false,
+                surface: "none",
+                displaySettings: displaySettings,
+                renderTargetRect: renderTargetRect,
+                modelFrame: .null,
+                presentationFrame: nil,
+                inputUptime: inputUptime
+            )
+            return false
+        }
         retainedView.apply(
             displaySettings,
             renderTargetRect: renderTargetRect
         )
+        recordCanvasPreview(
+            applied: true,
+            surface: "player",
+            displaySettings: displaySettings,
+            renderTargetRect: renderTargetRect,
+            modelFrame: retainedView.playerLayer.frame,
+            presentationFrame: retainedView.playerLayer.presentation()?.frame,
+            inputUptime: inputUptime
+        )
         return true
+    }
+
+    /// Captures the player's currently presented project time once when canvas
+    /// adjustment begins. The generated image is limited to the mounted widget
+    /// resolution; no decode or allocation occurs in the gesture hot path.
+    func beginRetainedCanvasStillFrame(
+        frameIndex: Int,
+        fps: Double,
+        sessionIdentity: String,
+        onReady: @escaping (Bool) -> Void
+    ) {
+        cancelRetainedCanvasStillFrameCapture()
+        canvasPreviewDiagnostics.removeAll(keepingCapacity: true)
+        guard liveHostCount > 0,
+              let retainedView,
+              let player = retainedView.playerLayer.player,
+              let item = player.currentItem,
+              retainedView.bounds.width > 0,
+              retainedView.bounds.height > 0 else {
+            logCanvasStillCapture(
+                status: "fallback",
+                reason: "mounted_player_unavailable",
+                frameIndex: frameIndex
+            )
+            onReady(false)
+            return
+        }
+
+        let requestedTime = player.currentTime()
+        guard requestedTime.isNumeric, fps.isFinite, fps > 0 else {
+            logCanvasStillCapture(
+                status: "fallback",
+                reason: "player_time_unavailable",
+                frameIndex: frameIndex
+            )
+            onReady(false)
+            return
+        }
+        let playerFrame = FrameClockSync.frame(for: requestedTime, fps: fps)
+        guard playerFrame == frameIndex else {
+            AutomationLogger.shared.log(
+                "video_canvas_still_frame_capture",
+                fields: [
+                    "frame": .int(frameIndex),
+                    "player_frame": .int(playerFrame),
+                    "reason": .string("player_frame_mismatch"),
+                    "status": .string("fallback")
+                ]
+            )
+            onReady(false)
+            return
+        }
+
+        canvasStillCaptureGeneration &+= 1
+        let generation = canvasStillCaptureGeneration
+        let expectedVideoComposition = item.videoComposition
+        let identity = [
+            String(sessionIdentity.hashValue),
+            String(ObjectIdentifier(player).hashValue),
+            String(ObjectIdentifier(item).hashValue),
+            expectedVideoComposition.map {
+                String(ObjectIdentifier($0).hashValue)
+            } ?? "no-video-composition",
+            String(frameIndex)
+        ].joined(separator: ":")
+        canvasStillFrameIdentity = identity
+
+        let generator = AVAssetImageGenerator(asset: item.asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        if let videoComposition = item.videoComposition {
+            generator.videoComposition = videoComposition
+        }
+        let displayScale = max(1, retainedView.window?.screen.scale ?? UIScreen.main.scale)
+        let previewPointSize = CGSize(
+            width: max(retainedView.bounds.width, retainedView.playerLayer.bounds.width),
+            height: max(retainedView.bounds.height, retainedView.playerLayer.bounds.height)
+        )
+        generator.maximumSize = CGSize(
+            width: max(1, previewPointSize.width * displayScale),
+            height: max(1, previewPointSize.height * displayScale)
+        )
+        canvasStillImageGenerator = generator
+        startCanvasStillPresentationSampling()
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        generator.generateCGImagesAsynchronously(
+            forTimes: [NSValue(time: requestedTime)]
+        ) { [weak self, weak retainedView] _, image, _, result, error in
+            Task { @MainActor in
+                guard let self,
+                      generation == self.canvasStillCaptureGeneration,
+                      identity == self.canvasStillFrameIdentity,
+                      let retainedView,
+                      retainedView === self.retainedView,
+                      retainedView.playerLayer.player === player,
+                      player.currentItem === item,
+                      item.videoComposition === expectedVideoComposition else {
+                    return
+                }
+                self.canvasStillImageGenerator = nil
+                guard result == .succeeded,
+                      let image,
+                      self.liveHostCount > 0 else {
+                    self.canvasStillFrameIdentity = nil
+                    self.stopCanvasStillPresentationSampling()
+                    self.logCanvasStillCapture(
+                        status: "fallback",
+                        reason: error.map { String(describing: $0) }
+                            ?? "image_generation_failed",
+                        frameIndex: frameIndex
+                    )
+                    onReady(false)
+                    return
+                }
+
+                retainedView.installCanvasStillFrame(image, identity: identity)
+                AutomationLogger.shared.log(
+                    "video_canvas_still_frame_capture",
+                    fields: [
+                        "capture_milliseconds": .double(
+                            (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+                        ),
+                        "frame": .int(frameIndex),
+                        "pixel_height": .int(image.height),
+                        "pixel_width": .int(image.width),
+                        "status": .string("ready")
+                    ]
+                )
+                onReady(true)
+            }
+        }
+        Task { @MainActor [weak self, weak generator] in
+            try? await Task.sleep(for: Self.canvasStillCaptureTimeout)
+            guard let self,
+                  let generator,
+                  generation == self.canvasStillCaptureGeneration,
+                  identity == self.canvasStillFrameIdentity,
+                  let activeGenerator = self.canvasStillImageGenerator,
+                  activeGenerator === generator else {
+                return
+            }
+            self.canvasStillCaptureGeneration &+= 1
+            activeGenerator.cancelAllCGImageGeneration()
+            self.canvasStillImageGenerator = nil
+            self.canvasStillFrameIdentity = nil
+            self.stopCanvasStillPresentationSampling()
+            self.logCanvasStillCapture(
+                status: "fallback",
+                reason: "capture_timeout",
+                frameIndex: frameIndex
+            )
+            onReady(false)
+        }
+    }
+
+    /// Applies only the retained still layer. The real AVPlayerLayer remains at
+    /// its committed geometry behind it until release.
+    @discardableResult
+    func applyRetainedCanvasStillPreview(
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect
+    ) -> Bool {
+        guard liveHostCount > 0,
+              let retainedView,
+              retainedView.hasCanvasStillFrame else {
+            return false
+        }
+        let inputUptime = ProcessInfo.processInfo.systemUptime
+        retainedView.applyCanvasStillPreview(renderTargetRect: renderTargetRect)
+        recordCanvasPreview(
+            applied: true,
+            surface: "still",
+            displaySettings: displaySettings,
+            renderTargetRect: renderTargetRect,
+            modelFrame: retainedView.canvasStillModelFrame,
+            presentationFrame: retainedView.canvasStillPresentationFrame,
+            inputUptime: inputUptime
+        )
+        return true
+    }
+
+    /// Moves the real player to the final geometry before removing the still,
+    /// preventing a release flash or one-frame position jump.
+    func finishRetainedCanvasStillFrame(
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect
+    ) {
+        cancelRetainedCanvasStillFrameCapture()
+        guard let retainedView else { return }
+        retainedView.apply(displaySettings, renderTargetRect: renderTargetRect)
+        retainedView.removeCanvasStillFrame()
+        stopCanvasStillPresentationSampling()
+        canvasStillFrameIdentity = nil
+    }
+
+    func discardRetainedCanvasStillFrame() {
+        cancelRetainedCanvasStillFrameCapture()
+        retainedView?.removeCanvasStillFrame()
+        stopCanvasStillPresentationSampling()
+        canvasStillFrameIdentity = nil
+    }
+
+    var canvasPreviewDiagnosticSamples: [LightweightCanvasPreviewDiagnosticSample] {
+        canvasPreviewDiagnostics
     }
 
     /// Total hosts mounted, and how many of those reused the retained surface.
     /// A mode transition must raise both by the same amount.
     var diagnosticCounts: (mounted: Int, reused: Int, live: Int) {
         (mountedHostCount, reuseCount, liveHostCount)
+    }
+
+    private func cancelRetainedCanvasStillFrameCapture() {
+        canvasStillCaptureGeneration &+= 1
+        canvasStillImageGenerator?.cancelAllCGImageGeneration()
+        canvasStillImageGenerator = nil
+    }
+
+    private func startCanvasStillPresentationSampling() {
+        stopCanvasStillPresentationSampling()
+        let displayLink = CADisplayLink(
+            target: self,
+            selector: #selector(sampleCanvasStillPresentation(_:))
+        )
+        displayLink.add(to: .main, forMode: .common)
+        canvasStillPresentationDisplayLink = displayLink
+    }
+
+    private func stopCanvasStillPresentationSampling() {
+        canvasStillPresentationDisplayLink?.invalidate()
+        canvasStillPresentationDisplayLink = nil
+    }
+
+    @objc private func sampleCanvasStillPresentation(_ displayLink: CADisplayLink) {
+        guard let retainedView,
+              let index = canvasPreviewDiagnostics.lastIndex(where: {
+                  $0.directApplySucceeded && $0.firstVisiblePresentationUptime == nil
+              }) else {
+            return
+        }
+        for pendingIndex in canvasPreviewDiagnostics.indices where pendingIndex < index {
+            if canvasPreviewDiagnostics[pendingIndex].directApplySucceeded,
+               canvasPreviewDiagnostics[pendingIndex].firstVisiblePresentationUptime == nil {
+                canvasPreviewDiagnostics[pendingIndex].wasSupersededBeforePresentation = true
+            }
+        }
+        let sample = canvasPreviewDiagnostics[index]
+        let visibleFrame: CGRect
+        if sample.surface == "still", retainedView.hasCanvasStillFrame {
+            visibleFrame = retainedView.canvasStillPresentationFrame
+                ?? retainedView.canvasStillModelFrame
+        } else {
+            visibleFrame = retainedView.playerLayer.presentation()?.frame
+                ?? retainedView.playerLayer.frame
+        }
+        guard sample.requestedRenderTargetRect.approximatelyEquals(visibleFrame) else {
+            return
+        }
+        canvasPreviewDiagnostics[index].presentationFrame = visibleFrame
+        canvasPreviewDiagnostics[index].firstVisiblePresentationUptime = displayLink.timestamp
+    }
+
+    private func recordCanvasPreview(
+        applied: Bool,
+        surface: String,
+        displaySettings: VideoCanvasDisplaySettings,
+        renderTargetRect: CGRect,
+        modelFrame: CGRect,
+        presentationFrame: CGRect?,
+        inputUptime: TimeInterval
+    ) {
+        canvasPreviewSequence &+= 1
+        canvasPreviewDiagnostics.append(LightweightCanvasPreviewDiagnosticSample(
+            sequence: canvasPreviewSequence,
+            directApplySucceeded: applied,
+            surface: surface,
+            requestedPosition: displaySettings.effectivePosition,
+            requestedScaleX: displaySettings.effectiveScaleX,
+            requestedScaleY: displaySettings.effectiveScaleY,
+            requestedRenderTargetRect: renderTargetRect.standardized,
+            modelFrame: modelFrame,
+            presentationFrame: presentationFrame,
+            inputUptime: inputUptime,
+            firstVisiblePresentationUptime: nil,
+            wasSupersededBeforePresentation: false
+        ))
+        if canvasPreviewDiagnostics.count > 2_048 {
+            canvasPreviewDiagnostics.removeFirst()
+        }
+    }
+
+    private func logCanvasStillCapture(
+        status: String,
+        reason: String,
+        frameIndex: Int
+    ) {
+        AutomationLogger.shared.log(
+            "video_canvas_still_frame_capture",
+            fields: [
+                "frame": .int(frameIndex),
+                "reason": .string(reason),
+                "status": .string(status)
+            ]
+        )
     }
 
     private func log(
@@ -168,7 +511,10 @@ final class LightweightPlayerLayerViewStore {
 
 final class LightweightPlayerLayerView: UIView {
     let playerLayer = AVPlayerLayer()
+    let canvasStillLayer = CALayer()
     private var renderTargetRect: CGRect?
+    private var canvasStillRenderTargetRect: CGRect?
+    private(set) var canvasStillFrameIdentity: String?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -201,11 +547,21 @@ final class LightweightPlayerLayerView: UIView {
         playerLayer.magnificationFilter = .linear
         playerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         layer.addSublayer(playerLayer)
+
+        canvasStillLayer.backgroundColor = UIColor.black.cgColor
+        canvasStillLayer.contentsGravity = .resize
+        canvasStillLayer.contentsScale = UIScreen.main.scale
+        canvasStillLayer.minificationFilter = .linear
+        canvasStillLayer.magnificationFilter = .linear
+        canvasStillLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        canvasStillLayer.isHidden = true
+        layer.addSublayer(canvasStillLayer)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         updatePlayerLayerGeometry()
+        updateCanvasStillLayerGeometry()
     }
 
     private var lastAppliedDisplaySettings: VideoCanvasDisplaySettings?
@@ -252,6 +608,67 @@ final class LightweightPlayerLayerView: UIView {
         playerLayer.position = CGPoint(x: targetRect.midX, y: targetRect.midY)
     }
 
+    var hasCanvasStillFrame: Bool {
+        canvasStillFrameIdentity != nil
+            && canvasStillLayer.contents != nil
+            && !canvasStillLayer.isHidden
+    }
+
+    var canvasStillModelFrame: CGRect {
+        canvasStillLayer.frame
+    }
+
+    var canvasStillPresentationFrame: CGRect? {
+        canvasStillLayer.presentation()?.frame
+    }
+
+    func installCanvasStillFrame(_ image: CGImage, identity: String) {
+        canvasStillFrameIdentity = identity
+        canvasStillRenderTargetRect = playerLayer.frame.standardized
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        canvasStillLayer.contents = image
+        canvasStillLayer.isHidden = false
+        updateCanvasStillLayerGeometry()
+        CATransaction.commit()
+    }
+
+    func applyCanvasStillPreview(renderTargetRect: CGRect) {
+        let standardizedTarget = renderTargetRect.standardized
+        guard standardizedTarget.width.isFinite,
+              standardizedTarget.height.isFinite,
+              standardizedTarget.width > 0,
+              standardizedTarget.height > 0,
+              hasCanvasStillFrame else {
+            return
+        }
+        canvasStillRenderTargetRect = standardizedTarget
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        updateCanvasStillLayerGeometry()
+        CATransaction.commit()
+    }
+
+    func removeCanvasStillFrame() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        canvasStillLayer.isHidden = true
+        canvasStillLayer.contents = nil
+        canvasStillLayer.setAffineTransform(.identity)
+        CATransaction.commit()
+        canvasStillRenderTargetRect = nil
+        canvasStillFrameIdentity = nil
+    }
+
+    private func updateCanvasStillLayerGeometry() {
+        guard hasCanvasStillFrame,
+              let targetRect = canvasStillRenderTargetRect else {
+            return
+        }
+        canvasStillLayer.bounds = CGRect(origin: .zero, size: targetRect.size)
+        canvasStillLayer.position = CGPoint(x: targetRect.midX, y: targetRect.midY)
+    }
+
     private var resolvedRenderTargetRect: CGRect {
         guard let renderTargetRect,
               renderTargetRect.width.isFinite,
@@ -272,5 +689,14 @@ final class LightweightPlayerLayerView: UIView {
         case .stretch:
             return .resize
         }
+    }
+}
+
+private extension CGRect {
+    func approximatelyEquals(_ other: CGRect, tolerance: CGFloat = 0.5) -> Bool {
+        abs(minX - other.minX) <= tolerance
+            && abs(minY - other.minY) <= tolerance
+            && abs(width - other.width) <= tolerance
+            && abs(height - other.height) <= tolerance
     }
 }

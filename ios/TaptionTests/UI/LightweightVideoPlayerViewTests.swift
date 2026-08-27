@@ -131,4 +131,101 @@ struct LightweightVideoPlayerViewTests {
         #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: targetRect.size))
         #expect(view.playerLayer.position == CGPoint(x: targetRect.midX, y: targetRect.midY))
     }
+
+    @Test func retainedStillPreviewMovesWithoutMutatingThePlayerUntilFinish() throws {
+        let store = LightweightPlayerLayerViewStore()
+        let player = AVPlayer()
+        let view = store.acquire(for: player)
+        defer { store.release(view) }
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        view.layoutIfNeeded()
+        let image = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 32, height: 18))
+                .image { context in
+                    UIColor.red.setFill()
+                    context.cgContext.fill(CGRect(x: 0, y: 0, width: 32, height: 18))
+                }
+                .cgImage
+        )
+        view.installCanvasStillFrame(image, identity: "project:item:42")
+        let committedPlayerFrame = view.playerLayer.frame
+        let previewRect = CGRect(x: -24, y: 18, width: 400, height: 225)
+
+        let applied = store.applyRetainedCanvasStillPreview(
+            displaySettings: VideoCanvasDisplaySettings(
+                fitMethod: .custom,
+                linkedScale: 1.2,
+                positionX: 14,
+                positionY: -9
+            ),
+            renderTargetRect: previewRect
+        )
+
+        #expect(applied)
+        #expect(view.playerLayer.frame == committedPlayerFrame)
+        #expect(view.canvasStillLayer.bounds == CGRect(origin: .zero, size: previewRect.size))
+        #expect(view.canvasStillLayer.position == CGPoint(x: previewRect.midX, y: previewRect.midY))
+        let sample = try #require(store.canvasPreviewDiagnosticSamples.last)
+        #expect(sample.directApplySucceeded)
+        #expect(sample.surface == "still")
+        #expect(sample.requestedRenderTargetRect == previewRect)
+
+        let finalRect = CGRect(x: -12, y: 9, width: 360, height: 202.5)
+        store.finishRetainedCanvasStillFrame(
+            displaySettings: VideoCanvasDisplaySettings(fitMethod: .stretch),
+            renderTargetRect: finalRect
+        )
+
+        #expect(!view.hasCanvasStillFrame)
+        #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: finalRect.size))
+        #expect(view.playerLayer.position == CGPoint(x: finalRect.midX, y: finalRect.midY))
+    }
+
+    @Test func removingStillFrameClearsItsProjectIdentityAndPixels() throws {
+        let view = LightweightPlayerLayerView()
+        view.frame = CGRect(x: 0, y: 0, width: 160, height: 90)
+        view.layoutIfNeeded()
+        let image = try #require(
+            UIGraphicsImageRenderer(size: CGSize(width: 16, height: 9))
+                .image { context in
+                    UIColor.blue.setFill()
+                    context.cgContext.fill(CGRect(x: 0, y: 0, width: 16, height: 9))
+                }
+                .cgImage
+        )
+
+        view.installCanvasStillFrame(image, identity: "project-a:item-a:7")
+        #expect(view.hasCanvasStillFrame)
+        #expect(view.canvasStillFrameIdentity == "project-a:item-a:7")
+
+        view.removeCanvasStillFrame()
+
+        #expect(!view.hasCanvasStillFrame)
+        #expect(view.canvasStillFrameIdentity == nil)
+        #expect(view.canvasStillLayer.contents == nil)
+        #expect(view.canvasStillLayer.isHidden)
+    }
+
+    @Test func retainedStillCaptureTimeoutIsBoundedAndFailOpenBySourceContract() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/LightweightVideoPlayerView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains(
+            "canvasStillCaptureTimeout: Duration = .milliseconds(750)"
+        ))
+        #expect(source.contains(
+            "Task.sleep(for: Self.canvasStillCaptureTimeout)"
+        ))
+        #expect(source.contains("activeGenerator.cancelAllCGImageGeneration()"))
+        #expect(source.contains("reason: \"capture_timeout\""))
+        #expect(source.contains("onReady(false)"))
+    }
 }
