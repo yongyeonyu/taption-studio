@@ -492,6 +492,7 @@ nonisolated enum NLEWaveformDerivedAssembly {
         timelineFPS: Double,
         pointsPerSecond: Int,
         sourceKeyByClipID: [String: String],
+        minimumTimelineFrames: Int = 0,
         sourceRangeTolerancePeaks: Int = 2
     ) -> PlanOutcome {
         guard pointsPerSecond > 0 else {
@@ -518,7 +519,10 @@ nonisolated enum NLEWaveformDerivedAssembly {
         guard !audioRuns.isEmpty else {
             return .unavailable(reason: "no_audio_runs")
         }
-        let timelineEndFrame = videoClips.map(\.timelineEndFrame).max() ?? 0
+        let timelineEndFrame = max(
+            videoClips.map(\.timelineEndFrame).max() ?? 0,
+            minimumTimelineFrames
+        )
         let timelineDuration = FrameClockSync.time(
             for: timelineEndFrame,
             fps: normalizedTimelineFPS
@@ -638,6 +642,7 @@ nonisolated enum NLEWaveformDerivedAssembly {
     static func assemble(
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
+        minimumTimelineFrames: Int = 0,
         sourceKeyByClipID: [String: String],
         domains: [String: NLEWaveformSourcePeakDomain],
         sourceRangeTolerancePeaks: Int = 2
@@ -655,6 +660,7 @@ nonisolated enum NLEWaveformDerivedAssembly {
             timelineFPS: timelineFPS,
             pointsPerSecond: pointsPerSecond,
             sourceKeyByClipID: sourceKeyByClipID,
+            minimumTimelineFrames: minimumTimelineFrames,
             sourceRangeTolerancePeaks: sourceRangeTolerancePeaks
         )
         guard case .planned(let plan) = planOutcome else {
