@@ -55,6 +55,38 @@ extension ContentViewModel {
         return entries.joined(separator: ",")
     }
 
+    private func hardwareEncoderDiagnosticsLogFields(
+        _ diagnostics: HardwareVideoEncoderDiagnostics?
+    ) -> [String: AutomationLogValue] {
+        guard let diagnostics else {
+            return ["hardware_diagnostics_available": .bool(false)]
+        }
+        let optionalStatus: (Int32?) -> AutomationLogValue = { value in
+            .string(value.map { String(describing: $0) } ?? "nil")
+        }
+        let optionalFlag: (Bool?) -> AutomationLogValue = { value in
+            .string(value.map { String(describing: $0) } ?? "nil")
+        }
+        return [
+            "hardware_diagnostics_available": .bool(true),
+            "hardware_encoder_codec": .string(diagnostics.codecFourCC),
+            "hardware_encoder_width": .int(diagnostics.width),
+            "hardware_encoder_height": .int(diagnostics.height),
+            "hardware_encoder_fps": .double(diagnostics.frameRate),
+            "hardware_encoder_session_create_status": optionalStatus(diagnostics.sessionCreateStatus),
+            "hardware_encoder_supported_properties_status": optionalStatus(diagnostics.supportedPropertyQueryStatus),
+            "hardware_encoder_preserve_alpha_supported": optionalFlag(diagnostics.preserveAlphaPropertySupported),
+            "hardware_encoder_preserve_alpha_status": optionalStatus(diagnostics.preserveAlphaPropertyStatus),
+            "hardware_encoder_alpha_mode_supported": optionalFlag(diagnostics.alphaModePropertySupported),
+            "hardware_encoder_alpha_mode_status": optionalStatus(diagnostics.alphaModePropertyStatus),
+            "hardware_encoder_prepare_status": optionalStatus(diagnostics.prepareStatus),
+            "hardware_encoder_hardware_readback_status": optionalStatus(diagnostics.hardwareReadbackStatus),
+            "hardware_encoder_using_hardware": optionalFlag(diagnostics.usingHardware),
+            "hardware_encoder_id_readback_status": optionalStatus(diagnostics.encoderIDReadbackStatus),
+            "hardware_encoder_id": .string(diagnostics.encoderID ?? "nil")
+        ]
+    }
+
     @discardableResult
     func beginSubtitleVideoExportSession() -> UUID {
         let sessionID = UUID()
@@ -215,24 +247,28 @@ extension ContentViewModel {
                     let renderFramesPerSecond = renderElapsedSeconds > 0
                         ? Double(plan.totalFrames) / renderElapsedSeconds
                         : 0
-                    self.logAutomation(
-                        "subtitle_video_export_rendered",
-                        fields: [
-                            "status": .string("ok"),
-                            "output_format": .string(plan.outputFormat.rawValue),
-                            "output_filename": .string(plan.outputFilename),
-                            "render_width": .int(plan.renderWidth),
-                            "render_height": .int(plan.renderHeight),
-                            "total_frames": .int(plan.totalFrames),
-                            "elapsed_ms": .double(renderElapsedSeconds * 1000),
-                            "frames_per_second": .double(renderFramesPerSecond),
-                            "output_bytes": .int(Int(renderedBytes)),
-                            "encoding_backend": .string(renderResult.1.encodingBackend),
-                            "hardware_encoder_used": .bool(renderResult.1.hardwareEncoderUsed),
-                            "effective_encoder_id": .string(renderResult.1.effectiveEncoderID ?? "unknown"),
-                            "codec": .string(renderResult.1.codec)
-                        ]
+                    var renderedFields: [String: AutomationLogValue] = [
+                        "status": .string("ok"),
+                        "output_format": .string(plan.outputFormat.rawValue),
+                        "output_filename": .string(plan.outputFilename),
+                        "render_width": .int(plan.renderWidth),
+                        "render_height": .int(plan.renderHeight),
+                        "total_frames": .int(plan.totalFrames),
+                        "elapsed_ms": .double(renderElapsedSeconds * 1000),
+                        "frames_per_second": .double(renderFramesPerSecond),
+                        "output_bytes": .int(Int(renderedBytes)),
+                        "encoding_backend": .string(renderResult.1.encodingBackend),
+                        "hardware_encoder_used": .bool(renderResult.1.hardwareEncoderUsed),
+                        "effective_encoder_id": .string(renderResult.1.effectiveEncoderID ?? "unknown"),
+                        "codec": .string(renderResult.1.codec)
+                    ]
+                    renderedFields.merge(
+                        self.hardwareEncoderDiagnosticsLogFields(
+                            renderResult.1.hardwareEncoderDiagnostics
+                        ),
+                        uniquingKeysWith: { _, newValue in newValue }
                     )
+                    self.logAutomation("subtitle_video_export_rendered", fields: renderedFields)
                     self.logAutomation(
                         MemorySnapshot.eventName,
                         fields: MemorySnapshot.capture(reason: "subtitle_video_export_end")
@@ -265,19 +301,28 @@ extension ContentViewModel {
                         self.isSubtitleVideoExportPickerPresented = true
                     }
                     let failureReason: String
-                    if case .hardwareEncoderUnavailable(let technicalReason) = error {
+                    let hardwareDiagnostics = error.hardwareEncoderDiagnostics
+                    if case .hardwareEncoderUnavailable(
+                        let technicalReason,
+                        _
+                    ) = error {
                         failureReason = technicalReason
                     } else {
                         failureReason = error.localizedDescription
                     }
+                    var failureFields: [String: AutomationLogValue] = [
+                        "status": .string(error == .cancelled ? "cancelled" : "error"),
+                        "output_format": .string(plan.outputFormat.rawValue),
+                        "output_filename": .string(plan.outputFilename),
+                        "reason": .string(failureReason)
+                    ]
+                    failureFields.merge(
+                        self.hardwareEncoderDiagnosticsLogFields(hardwareDiagnostics),
+                        uniquingKeysWith: { _, newValue in newValue }
+                    )
                     self.logAutomation(
                         "subtitle_video_export_failed",
-                        fields: [
-                            "status": .string(error == .cancelled ? "cancelled" : "error"),
-                            "output_format": .string(plan.outputFormat.rawValue),
-                            "output_filename": .string(plan.outputFilename),
-                            "reason": .string(failureReason)
-                        ]
+                        fields: failureFields
                     )
                 }
             } catch {

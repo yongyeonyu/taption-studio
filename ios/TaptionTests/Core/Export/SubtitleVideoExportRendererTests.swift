@@ -886,6 +886,123 @@ struct SubtitleVideoExportRendererTests {
         #expect(source.contains("alpha_mode_status="))
         #expect(source.contains("hardware_readback="))
         #expect(source.contains("encoder_id_readback="))
+        #expect(source.contains("let diagnostics = logHardwareEncoderFailure(encoderError, encoder: encoder)"))
+        #expect(source.contains("attachingHardwareEncoderDiagnostics"))
+    }
+
+    @Test func alphaHardwareFailureRetainsItsDiagnosticSnapshot() throws {
+        let expected = HardwareVideoEncoderDiagnostics(
+            codec: kCMVideoCodecType_HEVCWithAlpha,
+            width: 640,
+            height: 360,
+            frameRate: 29.97,
+            sessionCreateStatus: -12903,
+            supportedPropertyQueryStatus: 0,
+            preserveAlphaPropertySupported: true,
+            preserveAlphaPropertyStatus: 0,
+            alphaModePropertySupported: true,
+            alphaModePropertyStatus: 0,
+            prepareStatus: 0,
+            hardwareReadbackStatus: -12903,
+            usingHardware: false,
+            encoderIDReadbackStatus: -12903,
+            encoderID: nil
+        )
+        let error = SubtitleVideoExportRenderError.hardwareEncoderUnavailable(
+            "required hardware readback failed",
+            diagnostics: expected
+        )
+
+        guard case .hardwareEncoderUnavailable(let reason, let diagnostics) = error else {
+            Issue.record("Expected a hardware encoder failure with diagnostics.")
+            return
+        }
+        guard let diagnostics else {
+            Issue.record("Expected the hardware encoder diagnostic snapshot to be retained.")
+            return
+        }
+        #expect(reason == "required hardware readback failed")
+        #expect(diagnostics == expected)
+    }
+
+    @Test func rendererFailuresRetainTheActiveHardwareDiagnosticSnapshot() {
+        let expected = HardwareVideoEncoderDiagnostics(
+            codec: kCMVideoCodecType_HEVCWithAlpha,
+            width: 640,
+            height: 360,
+            frameRate: 29.97,
+            sessionCreateStatus: 0,
+            supportedPropertyQueryStatus: 0,
+            preserveAlphaPropertySupported: true,
+            preserveAlphaPropertyStatus: 0,
+            alphaModePropertySupported: true,
+            alphaModePropertyStatus: 0,
+            prepareStatus: 0,
+            hardwareReadbackStatus: 0,
+            usingHardware: true,
+            encoderIDReadbackStatus: 0,
+            encoderID: "com.apple.videotoolbox.videoencoder.hevc-with-alpha"
+        )
+        let failures: [SubtitleVideoExportRenderError] = [
+            .hardwareEncoderUnavailable("unavailable", diagnostics: nil),
+            .writerUnavailable(),
+            .writerInputUnavailable(),
+            .unsupportedVideoCodec(),
+            .pixelBufferPoolUnavailable(),
+            .pixelBufferCreationFailed(),
+            .appendFailed(),
+            .finalizeFailed("finalize failed")
+        ]
+
+        for failure in failures {
+            #expect(
+                failure
+                    .attachingHardwareEncoderDiagnostics(expected)
+                    .hardwareEncoderDiagnostics == expected
+            )
+        }
+        #expect(
+            SubtitleVideoExportRenderError.cancelled
+                .attachingHardwareEncoderDiagnostics(expected) == .cancelled
+        )
+    }
+
+    @Test func alphaDiagnosticsAreFlattenedIntoExportAutomationEvents() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/ContentViewModel+ExportVideo.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("hardwareEncoderDiagnosticsLogFields"))
+        #expect(source.contains("subtitle_video_export_rendered"))
+        #expect(source.contains("subtitle_video_export_failed"))
+        for key in [
+            "hardware_diagnostics_available",
+            "hardware_encoder_codec",
+            "hardware_encoder_width",
+            "hardware_encoder_height",
+            "hardware_encoder_fps",
+            "hardware_encoder_session_create_status",
+            "hardware_encoder_supported_properties_status",
+            "hardware_encoder_preserve_alpha_supported",
+            "hardware_encoder_preserve_alpha_status",
+            "hardware_encoder_alpha_mode_supported",
+            "hardware_encoder_alpha_mode_status",
+            "hardware_encoder_prepare_status",
+            "hardware_encoder_hardware_readback_status",
+            "hardware_encoder_using_hardware",
+            "hardware_encoder_id_readback_status",
+            "hardware_encoder_id"
+        ] {
+            #expect(source.contains("\"\(key)\""))
+        }
     }
 
     @Test func cancelledHardwareExportRemovesOnlyItsScopedOutput() throws {
@@ -912,7 +1029,7 @@ struct SubtitleVideoExportRendererTests {
         #expect(
             source.components(
                 separatedBy: "catch HardwareVideoEncoderError.cancelled"
-            ).count - 1 == 3
+            ).count - 1 == 4
         )
         #expect(source.contains("logHardwareEncoderFailure(encoderError, encoder: encoder)"))
         #expect(
