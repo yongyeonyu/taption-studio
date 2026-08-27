@@ -22,14 +22,13 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         let segmentIndex: Int
         let lowerBound: Int
         let upperBound: Int
-        let segment: SubtitleSegment
 
         @inline(__always)
         func contains(frame: Int) -> Bool {
             frame >= lowerBound && frame < upperBound
         }
 
-        var projection: FrameClockSegmentProjection {
+        func projection(segment: SubtitleSegment) -> FrameClockSegmentProjection {
             FrameClockSegmentProjection(
                 id: id,
                 sourceOrder: sourceOrder,
@@ -41,6 +40,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
     }
 
+    /// Canonical source rows are retained once. Entries store only the frame
+    /// search keys and source offset, avoiding a second full copy of every
+    /// subtitle value while building each cold index.
+    private let subtitlesBySourceOrder: [SubtitleSegment]
     private let entriesByLowerBound: [Entry]
     private let prefixMaxUpperBound: [Int]
     private let prefixMaxRawEnd: [TimeInterval]
@@ -60,7 +63,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     private let sortedOffsetsByID: [UUID: Int]
 
     static func == (lhs: FrameClockSegmentIndex, rhs: FrameClockSegmentIndex) -> Bool {
-        guard lhs.entriesByLowerBound == rhs.entriesByLowerBound,
+        guard lhs.subtitlesBySourceOrder == rhs.subtitlesBySourceOrder,
+              lhs.entriesByLowerBound == rhs.entriesByLowerBound,
               lhs.prefixMaxUpperBound == rhs.prefixMaxUpperBound,
               lhs.prefixMaxRawEnd == rhs.prefixMaxRawEnd,
               lhs.firstEntry == rhs.firstEntry,
@@ -117,8 +121,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 sourceOrder: sourceOrder,
                 segmentIndex: segment.index,
                 lowerBound: range.lowerBound,
-                upperBound: range.upperBound,
-                segment: segment
+                upperBound: range.upperBound
             )
             entries.append(entry)
             maximumSegmentIndex = max(maximumSegmentIndex, entry.segmentIndex)
@@ -141,7 +144,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefix.append(maxUpper)
             maxRawEnd = Self.accumulatedRawEndMaximum(
                 maxRawEnd,
-                segment: entry.segment
+                segment: segment
             )
             rawEndPrefix.append(maxRawEnd)
             if let previousEntry {
@@ -149,8 +152,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                     alreadyOrdered = false
                 }
                 if Self.rawStartTimeOrderViolated(
-                    earlier: previousEntry,
-                    later: entry
+                    earlier: subtitles[previousEntry.sourceOrder],
+                    later: segment
                 ) {
                     rawTimesAlreadyOrdered = false
                 }
@@ -185,11 +188,12 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 prefix.append(maxUpper)
                 maxRawEnd = Self.accumulatedRawEndMaximum(
                     maxRawEnd,
-                    segment: entry.segment
+                    segment: subtitles[entry.sourceOrder]
                 )
                 rawEndPrefix.append(maxRawEnd)
             }
         }
+        subtitlesBySourceOrder = subtitles
         prefixMaxUpperBound = prefix
         prefixMaxRawEnd = rawEndPrefix
 
@@ -219,24 +223,22 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     /// cannot prove that a raw interval sweep is safe.
     @inline(__always)
     private static func rawStartTimeOrderViolated(
-        earlier: Entry,
-        later: Entry
+        earlier: SubtitleSegment,
+        later: SubtitleSegment
     ) -> Bool {
-        let earlierSegment = earlier.segment
-        let laterSegment = later.segment
-        guard earlierSegment.start.isFinite,
-              earlierSegment.end.isFinite,
-              laterSegment.start.isFinite,
-              laterSegment.end.isFinite else {
+        guard earlier.start.isFinite,
+              earlier.end.isFinite,
+              later.start.isFinite,
+              later.end.isFinite else {
             return true
         }
-        if earlierSegment.start != laterSegment.start {
-            return earlierSegment.start > laterSegment.start
+        if earlier.start != later.start {
+            return earlier.start > later.start
         }
-        if earlierSegment.end != laterSegment.end {
-            return earlierSegment.end > laterSegment.end
+        if earlier.end != later.end {
+            return earlier.end > later.end
         }
-        return earlierSegment.index > laterSegment.index
+        return earlier.index > later.index
     }
 
     /// `lastEntry` order: (upperBound, segmentIndex, sourceOrder). Total over
@@ -319,8 +321,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                     sourceOrder: position,
                     segmentIndex: segment.index,
                     lowerBound: frameRange.lowerBound,
-                    upperBound: frameRange.upperBound,
-                    segment: segment
+                    upperBound: frameRange.upperBound
                 )
             )
         }
@@ -328,8 +329,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             for index in 1..<replacements.count
             where Self.entryOrder(replacements[index], replacements[index - 1])
                 || Self.rawStartTimeOrderViolated(
-                    earlier: replacements[index - 1],
-                    later: replacements[index]
+                    earlier: newSegments[index - 1],
+                    later: newSegments[index]
                 ) {
                 return nil
             }
@@ -338,8 +339,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
            let first = replacements.first,
            (Self.entryOrder(first, entriesByLowerBound[range.lowerBound - 1])
             || Self.rawStartTimeOrderViolated(
-                earlier: entriesByLowerBound[range.lowerBound - 1],
-                later: first
+                earlier: subtitlesBySourceOrder[range.lowerBound - 1],
+                later: newSegments[0]
             )) {
             return nil
         }
@@ -347,8 +348,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
            let last = replacements.last,
            (Self.entryOrder(entriesByLowerBound[range.upperBound + 1], last)
             || Self.rawStartTimeOrderViolated(
-                earlier: last,
-                later: entriesByLowerBound[range.upperBound + 1]
+                earlier: newSegments[newSegments.count - 1],
+                later: subtitlesBySourceOrder[range.upperBound + 1]
             )) {
             return nil
         }
@@ -364,15 +365,32 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             let position = range.lowerBound + offsetIndex
             sortedEntries[position] = replacement
         }
+        var updatedSubtitles = subtitlesBySourceOrder
+        updatedSubtitles.replaceSubrange(range, with: newSegments)
         var offsetMap = sortedOffsetsByID
         if !preservesIDsAndOffsets {
-            let previousIDs = Set(entriesByLowerBound[range].map(\.id))
-            let replacementIDs = Set(replacements.map(\.id))
-            if previousIDs == replacementIDs {
+            let previousIDCounts = entriesByLowerBound[range].reduce(
+                into: [UUID: Int]()
+            ) { counts, entry in
+                counts[entry.id, default: 0] += 1
+            }
+            let replacementIDCounts = replacements.reduce(
+                into: [UUID: Int]()
+            ) { counts, entry in
+                counts[entry.id, default: 0] += 1
+            }
+            if previousIDCounts == replacementIDCounts {
                 // Reorder: membership and every remote offset are unchanged.
-                // Patch only the handful of IDs that traded local positions.
-                for position in range {
-                    offsetMap[sortedEntries[position].id] = position
+                // Patch only IDs whose first occurrence was inside the local
+                // range. A malformed duplicate may have an earlier remote
+                // occurrence that must remain the fail-soft lookup target.
+                for id in previousIDCounts.keys
+                where sortedOffsetsByID[id].map(range.contains) == true {
+                    if let position = range.first(where: {
+                        sortedEntries[$0].id == id
+                    }) {
+                        offsetMap[id] = position
+                    }
                 }
             } else {
                 offsetMap.removeAll(keepingCapacity: true)
@@ -394,7 +412,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             maxUpper = max(maxUpper, sortedEntries[position].upperBound)
             maxRawEnd = Self.accumulatedRawEndMaximum(
                 maxRawEnd,
-                segment: sortedEntries[position].segment
+                segment: updatedSubtitles[sortedEntries[position].sourceOrder]
             )
             let previousPrefix = prefixMaxUpperBound[position]
             let previousRawEndPrefix = prefixMaxRawEnd[position]
@@ -413,8 +431,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         let resolvedLastEntry: Entry?
         if let lastEntry,
-           let lastOffset = sortedOffsetsByID[lastEntry.id],
-           !range.contains(lastOffset) {
+           !range.contains(lastEntry.sourceOrder) {
             resolvedLastEntry = replacements.reduce(lastEntry) { current, candidate in
                 Self.latestEndOrder(current, candidate) ? candidate : current
             }
@@ -423,6 +440,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
 
         return FrameClockSegmentIndex(
+            subtitlesBySourceOrder: updatedSubtitles,
             entriesByLowerBound: sortedEntries,
             prefixMaxUpperBound: prefix,
             prefixMaxRawEnd: rawEndPrefix,
@@ -467,6 +485,9 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         var entries: [Entry] = []
         entries.reserveCapacity(resultCount)
         entries.append(contentsOf: entriesByLowerBound[..<prefixCount])
+        var resultSubtitles: [SubtitleSegment] = []
+        resultSubtitles.reserveCapacity(resultCount)
+        resultSubtitles.append(contentsOf: subtitlesBySourceOrder[..<prefixCount])
         var prefix: [Int] = []
         prefix.reserveCapacity(resultCount)
         prefix.append(contentsOf: prefixMaxUpperBound[..<prefixCount])
@@ -501,7 +522,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 removedFirstIDs.append(previous.id)
             }
         }
-        let previousLastOffset = lastEntry.flatMap { sortedOffsetsByID[$0.id] }
+        let previousLastOffset = lastEntry.map(\.sourceOrder)
         var resolvedLastEntry = previousLastOffset.map { $0 < prefixCount }
             == true ? lastEntry : nil
         for segment in newSegments {
@@ -511,10 +532,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 sourceOrder: entries.count,
                 segmentIndex: segment.index,
                 lowerBound: range.lowerBound,
-                upperBound: range.upperBound,
-                segment: segment
+                upperBound: range.upperBound
             )
             entries.append(entry)
+            resultSubtitles.append(segment)
             resolvedMaximumSegmentIndex = max(
                 resolvedMaximumSegmentIndex,
                 entry.segmentIndex
@@ -523,7 +544,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefix.append(maxUpper)
             maxRawEnd = Self.accumulatedRawEndMaximum(
                 maxRawEnd,
-                segment: entry.segment
+                segment: segment
             )
             rawEndPrefix.append(maxRawEnd)
             if offsetMap[entry.id].map({ $0 <= entry.sourceOrder }) != true {
@@ -543,8 +564,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             // Its frame projection is therefore still exact; only positional
             // source order (and synthesized gap display index) may shift.
             guard segment.id == previous.id,
-                  segment.start == previous.segment.start,
-                  segment.end == previous.segment.end else {
+                  segment.start == subtitlesBySourceOrder[previous.sourceOrder].start,
+                  segment.end == subtitlesBySourceOrder[previous.sourceOrder].end else {
                 return nil
             }
             let entry = Entry(
@@ -552,10 +573,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 sourceOrder: entries.count,
                 segmentIndex: segment.index,
                 lowerBound: previous.lowerBound,
-                upperBound: previous.upperBound,
-                segment: segment
+                upperBound: previous.upperBound
             )
             entries.append(entry)
+            resultSubtitles.append(segment)
             resolvedMaximumSegmentIndex = max(
                 resolvedMaximumSegmentIndex,
                 entry.segmentIndex
@@ -564,7 +585,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             prefix.append(maxUpper)
             maxRawEnd = Self.accumulatedRawEndMaximum(
                 maxRawEnd,
-                segment: entry.segment
+                segment: segment
             )
             rawEndPrefix.append(maxRawEnd)
             if let currentLatest = resolvedLastEntry {
@@ -586,8 +607,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             for position in checkStart..<checkEnd
             where Self.entryOrder(entries[position], entries[position - 1])
                 || Self.rawStartTimeOrderViolated(
-                    earlier: entries[position - 1],
-                    later: entries[position]
+                    earlier: resultSubtitles[entries[position - 1].sourceOrder],
+                    later: resultSubtitles[entries[position].sourceOrder]
                 ) {
                 return nil
             }
@@ -609,6 +630,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             }
         }
         return FrameClockSegmentIndex(
+            subtitlesBySourceOrder: resultSubtitles,
             entriesByLowerBound: entries,
             prefixMaxUpperBound: prefix,
             prefixMaxRawEnd: rawEndPrefix,
@@ -621,6 +643,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     private init(
+        subtitlesBySourceOrder: [SubtitleSegment],
         entriesByLowerBound: [Entry],
         prefixMaxUpperBound: [Int],
         prefixMaxRawEnd: [TimeInterval],
@@ -630,6 +653,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         sortedOffsetsMatchSourceOrder: Bool,
         sortedOffsetsByID: [UUID: Int]
     ) {
+        self.subtitlesBySourceOrder = subtitlesBySourceOrder
         self.entriesByLowerBound = entriesByLowerBound
         self.prefixMaxUpperBound = prefixMaxUpperBound
         self.prefixMaxRawEnd = prefixMaxRawEnd
@@ -646,23 +670,16 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             return nil
         }
         let previous = entriesByLowerBound[sortedOffset]
-        let replacementSegment = previous.segment.updatingText(text)
-        let replacement = Entry(
-            id: previous.id,
-            sourceOrder: sortedOffset,
-            segmentIndex: previous.segmentIndex,
-            lowerBound: previous.lowerBound,
-            upperBound: previous.upperBound,
-            segment: replacementSegment
-        )
-        var sortedEntries = entriesByLowerBound
-        sortedEntries[sortedOffset] = replacement
+        var updatedSubtitles = subtitlesBySourceOrder
+        updatedSubtitles[previous.sourceOrder] = updatedSubtitles[previous.sourceOrder]
+            .updatingText(text)
         return FrameClockSegmentIndex(
-            entriesByLowerBound: sortedEntries,
+            subtitlesBySourceOrder: updatedSubtitles,
+            entriesByLowerBound: entriesByLowerBound,
             prefixMaxUpperBound: prefixMaxUpperBound,
             prefixMaxRawEnd: prefixMaxRawEnd,
-            firstEntry: firstEntry?.id == segmentID ? replacement : firstEntry,
-            lastEntry: lastEntry?.id == segmentID ? replacement : lastEntry,
+            firstEntry: firstEntry,
+            lastEntry: lastEntry,
             maximumSegmentIndex: maximumSegmentIndex,
             sortedOffsetsMatchSourceOrder: sortedOffsetsMatchSourceOrder,
             sortedOffsetsByID: sortedOffsetsByID
@@ -687,7 +704,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     func activeSegmentProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
-        activeEntry(currentFrame: currentFrame)?.projection
+        guard let entry = activeEntry(currentFrame: currentFrame) else { return nil }
+        return entry.projection(segment: subtitlesBySourceOrder[entry.sourceOrder])
     }
 
     /// Returns the same timeline-navigation focus as the legacy full-array
@@ -760,7 +778,8 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
               entriesByLowerBound.indices.contains(offset) else {
             return nil
         }
-        return entriesByLowerBound[offset].segment
+        let entry = entriesByLowerBound[offset]
+        return subtitlesBySourceOrder[entry.sourceOrder]
     }
 
     func contains(id: UUID) -> Bool {

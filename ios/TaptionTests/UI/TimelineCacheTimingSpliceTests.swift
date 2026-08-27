@@ -66,7 +66,6 @@ struct TimelineCacheTimingSpliceTests {
             rawCanvasTotalFrames: 54_000,
             quantizationCorrectionFPS: fps
         )
-
         #expect(profiled == unprofiled)
         let samples = recordedProfile.map {
             [
@@ -910,6 +909,130 @@ struct TimelineCacheTimingSpliceTests {
             fps: fps
         )
         #expect(invalid.maxRawEnd(throughSortedOffset: 1) == nil)
+    }
+
+    @Test func lightweightFrameIndexRetainsSegmentsAndTextSplicesExactly() throws {
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 2, text: "A"),
+            SubtitleSegment(index: 2, start: 4, end: 5, text: "B")
+        ]
+        let index = FrameClockSegmentIndex(subtitles: subtitles, fps: fps)
+
+        #expect(index.segment(id: subtitles[0].id) == subtitles[0])
+        #expect(
+            index.activeSegmentProjection(currentFrame: 30)?.segment
+                == subtitles[0]
+        )
+
+        let replaced = try #require(
+            index.replacingText(segmentID: subtitles[1].id, with: "changed")
+        )
+        #expect(replaced.segment(id: subtitles[0].id) == subtitles[0])
+        #expect(replaced.segment(id: subtitles[1].id)?.text == "changed")
+        #expect(index.segment(id: subtitles[1].id)?.text == "B")
+    }
+
+    @Test func duplicateIDsKeepFirstLookupExactAcrossLocalReplacement() throws {
+        let duplicateID = UUID()
+        let otherID = UUID()
+        let before = [
+            SubtitleSegment(id: duplicateID, index: 1, start: 1, end: 2, text: "A1"),
+            SubtitleSegment(id: duplicateID, index: 2, start: 3, end: 4, text: "A2"),
+            SubtitleSegment(id: otherID, index: 3, start: 5, end: 6, text: "B1")
+        ]
+        let after = [
+            before[0],
+            SubtitleSegment(id: otherID, index: 2, start: 3, end: 4, text: "B2"),
+            SubtitleSegment(id: otherID, index: 3, start: 5, end: 6, text: "B3")
+        ]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let spliced = try #require(
+            resident.replacingContiguousEntries(
+                atSortedOffsets: 0...2,
+                with: after,
+                fps: fps
+            )
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: after, fps: fps))
+        #expect(spliced.segment(id: otherID) == after[1])
+    }
+
+    @Test func duplicateIDReorderPreservesAnEarlierRemoteFirstLookup() throws {
+        let duplicateID = UUID()
+        let otherID = UUID()
+        let before = [
+            SubtitleSegment(id: duplicateID, index: 1, start: 1, end: 2, text: "A1"),
+            SubtitleSegment(id: otherID, index: 2, start: 3, end: 4, text: "B1"),
+            SubtitleSegment(id: duplicateID, index: 3, start: 5, end: 6, text: "A2")
+        ]
+        let after = [
+            before[0],
+            SubtitleSegment(id: duplicateID, index: 2, start: 3, end: 4, text: "A2"),
+            SubtitleSegment(id: otherID, index: 3, start: 5, end: 6, text: "B1")
+        ]
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let spliced = try #require(
+            resident.replacingContiguousEntries(
+                atSortedOffsets: 1...2,
+                with: Array(after[1...2]),
+                fps: fps
+            )
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: after, fps: fps))
+        #expect(spliced.segment(id: duplicateID) == after[0])
+        #expect(spliced.segment(id: otherID) == after[2])
+    }
+
+    @Test func duplicateIDTailDeleteRecomputesTheActualLastEntry() throws {
+        let duplicateID = UUID()
+        let middleID = UUID()
+        let before = [
+            SubtitleSegment(id: duplicateID, index: 1, start: 1, end: 2, text: "A1"),
+            SubtitleSegment(id: middleID, index: 2, start: 3, end: 4, text: "B"),
+            SubtitleSegment(id: duplicateID, index: 3, start: 5, end: 9, text: "A2")
+        ]
+        let after = Array(before[..<2])
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let spliced = try #require(
+            resident.rebuildingTail(
+                replacingOffsets: 2..<3,
+                with: [],
+                suffixSegments: before[3...],
+                fps: fps
+            )
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: after, fps: fps))
+    }
+
+    @Test func duplicateIDRetimeRecomputesTheActualLastEntry() throws {
+        let duplicateID = UUID()
+        let middleID = UUID()
+        let before = [
+            SubtitleSegment(id: duplicateID, index: 1, start: 1, end: 2, text: "A1"),
+            SubtitleSegment(id: middleID, index: 2, start: 3, end: 4, text: "B"),
+            SubtitleSegment(id: duplicateID, index: 3, start: 5, end: 9, text: "A2")
+        ]
+        var after = before
+        after[2] = SubtitleSegment(
+            id: duplicateID,
+            index: 3,
+            start: 5,
+            end: 6,
+            text: "A2"
+        )
+        let resident = FrameClockSegmentIndex(subtitles: before, fps: fps)
+        let spliced = try #require(
+            resident.replacingContiguousEntries(
+                atSortedOffsets: 2...2,
+                with: [after[2]],
+                fps: fps
+            )
+        )
+
+        #expect(spliced == FrameClockSegmentIndex(subtitles: after, fps: fps))
     }
 
     @Test func sameFrameRawReorderingFailsOpenDuringTimingSplice() {
