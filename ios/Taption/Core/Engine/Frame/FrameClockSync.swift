@@ -77,6 +77,123 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         return true
     }
 
+    nonisolated struct Builder {
+        private var entries: [Entry] = []
+        private var offsetMap: [UUID: Int] = [:]
+        private var prefix: [Int] = []
+        private var rawEndPrefix: [TimeInterval] = []
+        private var alreadyOrdered = true
+        private var rawTimesAlreadyOrdered = true
+        private var previousEntry: Entry?
+        private var previousSegment: SubtitleSegment?
+        private var latestEntry: Entry?
+        private var maxUpper = Int.min
+        private var maxRawEnd = -TimeInterval.greatestFiniteMagnitude
+        private var maximumSegmentIndex = 0
+
+        init(capacity: Int) {
+            entries.reserveCapacity(capacity)
+            offsetMap.reserveCapacity(capacity)
+            prefix.reserveCapacity(capacity)
+            rawEndPrefix.reserveCapacity(capacity)
+        }
+
+        mutating func append(
+            segment: SubtitleSegment,
+            frameRange: ClosedRange<Int>
+        ) {
+            let sourceOrder = entries.count
+            let entry = Entry(
+                id: segment.id,
+                sourceOrder: sourceOrder,
+                segmentIndex: segment.index,
+                lowerBound: frameRange.lowerBound,
+                upperBound: frameRange.upperBound
+            )
+            entries.append(entry)
+            maximumSegmentIndex = max(maximumSegmentIndex, entry.segmentIndex)
+            if let existingOffset = offsetMap.updateValue(
+                sourceOrder,
+                forKey: entry.id
+            ) {
+                offsetMap[entry.id] = existingOffset
+            }
+            maxUpper = max(maxUpper, entry.upperBound)
+            prefix.append(maxUpper)
+            maxRawEnd = FrameClockSegmentIndex.accumulatedRawEndMaximum(
+                maxRawEnd,
+                segment: segment
+            )
+            rawEndPrefix.append(maxRawEnd)
+            if let previousEntry {
+                if FrameClockSegmentIndex.entryOrder(entry, previousEntry) {
+                    alreadyOrdered = false
+                }
+            }
+            if let previousSegment {
+                if FrameClockSegmentIndex.rawStartTimeOrderViolated(
+                    earlier: previousSegment,
+                    later: segment
+                ) {
+                    rawTimesAlreadyOrdered = false
+                }
+            }
+            previousEntry = entry
+            previousSegment = segment
+            if let currentLatest = latestEntry {
+                if FrameClockSegmentIndex.latestEndOrder(currentLatest, entry) {
+                    latestEntry = entry
+                }
+            } else {
+                latestEntry = entry
+            }
+        }
+
+        mutating func build(
+            subtitles: [SubtitleSegment]
+        ) -> FrameClockSegmentIndex {
+            precondition(
+                subtitles.count == entries.count,
+                "Frame projections must match the subtitle snapshot."
+            )
+            if !alreadyOrdered {
+                entries.sort(by: FrameClockSegmentIndex.entryOrder)
+                offsetMap.removeAll(keepingCapacity: true)
+                prefix.removeAll(keepingCapacity: true)
+                rawEndPrefix.removeAll(keepingCapacity: true)
+                maxUpper = Int.min
+                maxRawEnd = -TimeInterval.greatestFiniteMagnitude
+                for (offset, entry) in entries.enumerated() {
+                    if let existingOffset = offsetMap.updateValue(
+                        offset,
+                        forKey: entry.id
+                    ) {
+                        offsetMap[entry.id] = existingOffset
+                    }
+                    maxUpper = max(maxUpper, entry.upperBound)
+                    prefix.append(maxUpper)
+                    maxRawEnd = FrameClockSegmentIndex.accumulatedRawEndMaximum(
+                        maxRawEnd,
+                        segment: subtitles[entry.sourceOrder]
+                    )
+                    rawEndPrefix.append(maxRawEnd)
+                }
+            }
+            return FrameClockSegmentIndex(
+                subtitlesBySourceOrder: subtitles,
+                entriesByLowerBound: entries,
+                prefixMaxUpperBound: prefix,
+                prefixMaxRawEnd: rawEndPrefix,
+                firstEntry: entries.first,
+                lastEntry: latestEntry,
+                maximumSegmentIndex: maximumSegmentIndex,
+                sortedOffsetsMatchSourceOrder:
+                    alreadyOrdered && rawTimesAlreadyOrdered,
+                sortedOffsetsByID: offsetMap
+            )
+        }
+    }
+
     init(subtitles: [SubtitleSegment], fps: Double) {
         let rate = FrameTimeQuantizer.rate(for: fps)
         self.init(
@@ -98,112 +215,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             subtitles.count == frameRanges.count,
             "Frame projections must match the subtitle snapshot."
         )
-        var entries: [Entry] = []
-        entries.reserveCapacity(subtitles.count)
-        var offsetMap: [UUID: Int] = [:]
-        offsetMap.reserveCapacity(subtitles.count)
-        var prefix: [Int] = []
-        prefix.reserveCapacity(subtitles.count)
-        var rawEndPrefix: [TimeInterval] = []
-        rawEndPrefix.reserveCapacity(subtitles.count)
-        var alreadyOrdered = true
-        var rawTimesAlreadyOrdered = true
-        var previousEntry: Entry?
-        var latestEntry: Entry?
-        var maxUpper = Int.min
-        var maxRawEnd = -TimeInterval.greatestFiniteMagnitude
-        var maximumSegmentIndex = 0
-
+        var builder = Builder(capacity: subtitles.count)
         for (sourceOrder, segment) in subtitles.enumerated() {
-            let range = frameRanges[sourceOrder]
-            let entry = Entry(
-                id: segment.id,
-                sourceOrder: sourceOrder,
-                segmentIndex: segment.index,
-                lowerBound: range.lowerBound,
-                upperBound: range.upperBound
+            builder.append(
+                segment: segment,
+                frameRange: frameRanges[sourceOrder]
             )
-            entries.append(entry)
-            maximumSegmentIndex = max(maximumSegmentIndex, entry.segmentIndex)
-            // The overwhelmingly common cold-cache shape is already ordered.
-            // Build its ID and prefix sidecars in this same cache-hot pass;
-            // previously both required another complete walk over entries.
-            // If quantization reveals an order violation below, these are
-            // rebuilt once from the sorted entries to preserve exact legacy
-            // tie-breaking and first-ID semantics.
-            if let existingOffset = offsetMap.updateValue(
-                sourceOrder,
-                forKey: entry.id
-            ) {
-                // Preserve the first occurrence for malformed duplicate IDs,
-                // matching the previous fail-soft lookup semantics. Canonical
-                // rows take the single-probe insertion path.
-                offsetMap[entry.id] = existingOffset
-            }
-            maxUpper = max(maxUpper, entry.upperBound)
-            prefix.append(maxUpper)
-            maxRawEnd = Self.accumulatedRawEndMaximum(
-                maxRawEnd,
-                segment: segment
-            )
-            rawEndPrefix.append(maxRawEnd)
-            if let previousEntry {
-                if Self.entryOrder(entry, previousEntry) {
-                    alreadyOrdered = false
-                }
-                if Self.rawStartTimeOrderViolated(
-                    earlier: subtitles[previousEntry.sourceOrder],
-                    later: segment
-                ) {
-                    rawTimesAlreadyOrdered = false
-                }
-            }
-            previousEntry = entry
-            if let currentLatest = latestEntry {
-                if Self.latestEndOrder(currentLatest, entry) {
-                    latestEntry = entry
-                }
-            } else {
-                latestEntry = entry
-            }
         }
-        if alreadyOrdered {
-            entriesByLowerBound = entries
-        } else {
-            let sortedEntries = entries.sorted(by: Self.entryOrder)
-            entriesByLowerBound = sortedEntries
-            offsetMap.removeAll(keepingCapacity: true)
-            prefix.removeAll(keepingCapacity: true)
-            rawEndPrefix.removeAll(keepingCapacity: true)
-            maxUpper = Int.min
-            maxRawEnd = -TimeInterval.greatestFiniteMagnitude
-            for (offset, entry) in sortedEntries.enumerated() {
-                if let existingOffset = offsetMap.updateValue(
-                    offset,
-                    forKey: entry.id
-                ) {
-                    offsetMap[entry.id] = existingOffset
-                }
-                maxUpper = max(maxUpper, entry.upperBound)
-                prefix.append(maxUpper)
-                maxRawEnd = Self.accumulatedRawEndMaximum(
-                    maxRawEnd,
-                    segment: subtitles[entry.sourceOrder]
-                )
-                rawEndPrefix.append(maxRawEnd)
-            }
-        }
-        subtitlesBySourceOrder = subtitles
-        prefixMaxUpperBound = prefix
-        prefixMaxRawEnd = rawEndPrefix
-
-        firstEntry = entriesByLowerBound.first
-
-        lastEntry = latestEntry
-
-        self.maximumSegmentIndex = maximumSegmentIndex
-        sortedOffsetsMatchSourceOrder = alreadyOrdered && rawTimesAlreadyOrdered
-        sortedOffsetsByID = offsetMap
+        self = builder.build(subtitles: subtitles)
     }
 
     /// Sorted-array order: (lowerBound, segmentIndex, sourceOrder). Extracted so

@@ -19,6 +19,8 @@ enum SubtitleTimelineRows {
     struct ProjectedRows {
         let rows: [SubtitleSegment]
         let frameRanges: [ClosedRange<Int>]
+        let presentationSegments: [TimelineSnapshot.Segment]
+        let frameIndex: FrameClockSegmentIndex
     }
 
     static func rows(
@@ -81,10 +83,16 @@ enum SubtitleTimelineRows {
             mode: .nearest
         )
 
+        let projectedCapacity = segments.count * 2 + (includeTrailing ? 1 : 0)
         var displayRows: [SubtitleSegment] = []
-        displayRows.reserveCapacity(segments.count * 2 + (includeTrailing ? 1 : 0))
+        displayRows.reserveCapacity(projectedCapacity)
         var displayFrameRanges: [ClosedRange<Int>] = []
-        displayFrameRanges.reserveCapacity(displayRows.capacity)
+        displayFrameRanges.reserveCapacity(projectedCapacity)
+        var presentationSegments: [TimelineSnapshot.Segment] = []
+        presentationSegments.reserveCapacity(projectedCapacity)
+        var frameIndexBuilder = FrameClockSegmentIndex.Builder(
+            capacity: projectedCapacity
+        )
         var cursorFrame = 0
 
         for position in segments.indices {
@@ -94,37 +102,69 @@ enum SubtitleTimelineRows {
             let startFrame = sourceFrameRange.lowerBound
             let endFrame = sourceFrameRange.upperBound
             if startFrame > cursorFrame, includeLeading || cursorFrame > 0 {
-                displayRows.append(
-                    silenceSegment(
-                        startFrame: cursorFrame,
-                        endFrame: startFrame,
-                        rate: frameRate,
-                        index: displayRows.count + 1
+                let silence = silenceSegment(
+                    startFrame: cursorFrame,
+                    endFrame: startFrame,
+                    rate: frameRate,
+                    index: displayRows.count + 1
+                )
+                let silenceRange = cursorFrame...startFrame
+                displayRows.append(silence)
+                displayFrameRanges.append(silenceRange)
+                presentationSegments.append(
+                    TimelineSnapshot.presentationSegment(
+                        from: silence,
+                        rate: frameRate
                     )
                 )
-                displayFrameRanges.append(cursorFrame...startFrame)
+                frameIndexBuilder.append(
+                    segment: silence,
+                    frameRange: silenceRange
+                )
             }
             displayRows.append(segment)
             displayFrameRanges.append(sourceFrameRange)
+            presentationSegments.append(
+                TimelineSnapshot.presentationSegment(
+                    from: segment,
+                    rate: frameRate
+                )
+            )
+            frameIndexBuilder.append(
+                segment: segment,
+                frameRange: sourceFrameRange
+            )
             cursorFrame = max(cursorFrame, endFrame)
         }
 
         let totalFrames = max(durationFrames, cursorFrame)
         if includeTrailing, cursorFrame < totalFrames {
-            displayRows.append(
-                silenceSegment(
-                    startFrame: cursorFrame,
-                    endFrame: totalFrames,
-                    rate: frameRate,
-                    index: displayRows.count + 1
+            let silence = silenceSegment(
+                startFrame: cursorFrame,
+                endFrame: totalFrames,
+                rate: frameRate,
+                index: displayRows.count + 1
+            )
+            let silenceRange = cursorFrame...totalFrames
+            displayRows.append(silence)
+            displayFrameRanges.append(silenceRange)
+            presentationSegments.append(
+                TimelineSnapshot.presentationSegment(
+                    from: silence,
+                    rate: frameRate
                 )
             )
-            displayFrameRanges.append(cursorFrame...totalFrames)
+            frameIndexBuilder.append(
+                segment: silence,
+                frameRange: silenceRange
+            )
         }
 
         return ProjectedRows(
             rows: displayRows,
-            frameRanges: displayFrameRanges
+            frameRanges: displayFrameRanges,
+            presentationSegments: presentationSegments,
+            frameIndex: frameIndexBuilder.build(subtitles: displayRows)
         )
     }
 

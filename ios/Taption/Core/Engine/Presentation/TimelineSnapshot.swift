@@ -140,7 +140,7 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
         )
     }
 
-    private nonisolated static func presentationSegment(
+    nonisolated static func presentationSegment(
         from segment: SubtitleSegment,
         rate: FrameTimeRate
     ) -> Segment {

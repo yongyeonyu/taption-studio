@@ -2516,9 +2516,21 @@ final class ContentViewModel: ObservableObject {
                 )
             } ?? sourceSubtitles
         }
-        let (displayedFrameRanges, timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
+        // Extent projection and the displayed-row frame index intentionally
+        // share one traversal. The timeline-extent profile bucket therefore
+        // owns both costs; the legacy displayed-frame-index bucket below only
+        // records the handoff of the already-built immutable index.
+        let (
+            displayedFrameRanges,
+            timelineTotalFrames,
+            timelineDurationFrameTime,
+            displayedFrameIndex
+        ) = profiler.measure(\.timelineExtentMilliseconds) {
             var frameRanges: [ClosedRange<Int>] = []
             frameRanges.reserveCapacity(correctedSubtitles.count)
+            var frameIndexBuilder = FrameClockSegmentIndex.Builder(
+                capacity: correctedSubtitles.count
+            )
             var maximumSubtitleFrame = 0
             for subtitle in correctedSubtitles {
                 let range = FrameClockSync.segmentFrameRange(
@@ -2526,6 +2538,10 @@ final class ContentViewModel: ObservableObject {
                     rate: frameRate
                 )
                 frameRanges.append(range)
+                frameIndexBuilder.append(
+                    segment: subtitle,
+                    frameRange: range
+                )
                 maximumSubtitleFrame = max(
                     maximumSubtitleFrame,
                     range.upperBound
@@ -2538,14 +2554,23 @@ final class ContentViewModel: ObservableObject {
             return (
                 frameRanges,
                 totalFrames,
-                FrameTimeQuantizer.time(for: totalFrames, rate: frameRate)
+                FrameTimeQuantizer.time(for: totalFrames, rate: frameRate),
+                frameIndexBuilder.build(subtitles: correctedSubtitles)
             )
         }
         let projectedRows: SubtitleTimelineRows.ProjectedRows = profiler.measure(\.timelineRowsMilliseconds) {
             if correctedSubtitles.isEmpty && rawCanvasTotalFrames == 0 {
                 // 삭제 금지: the empty editor launch state must stay visually empty.
                 // Do not synthesize a fake 00:00-00:00.xx silence row before any media/subtitle is loaded.
-                return SubtitleTimelineRows.ProjectedRows(rows: [], frameRanges: [])
+                return SubtitleTimelineRows.ProjectedRows(
+                    rows: [],
+                    frameRanges: [],
+                    presentationSegments: [],
+                    frameIndex: FrameClockSegmentIndex(
+                        subtitles: [],
+                        frameRanges: []
+                    )
+                )
             }
             return SubtitleTimelineRows.projectedRows(
                 for: correctedSubtitles,
@@ -2583,16 +2608,12 @@ final class ContentViewModel: ObservableObject {
 
         let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
         let displayedSubtitleFrameIndex = profiler.measure(\.displayedFrameIndexMilliseconds) {
-            FrameClockSegmentIndex(
-                subtitles: correctedSubtitles,
-                frameRanges: displayedFrameRanges
-            )
+            displayedFrameIndex
         }
         let timelineSubtitleFrameIndex = profiler.measure(\.timelineFrameIndexMilliseconds) {
-            FrameClockSegmentIndex(
-                subtitles: timelineSubtitles,
-                frameRanges: timelineSubtitles.isEmpty ? [] : projectedRows.frameRanges
-            )
+            timelineSubtitles.isEmpty
+                ? FrameClockSegmentIndex(subtitles: [], frameRanges: [])
+                : projectedRows.frameIndex
         }
         let cache = profiler.measure(\.cacheAssemblyMilliseconds) {
             TimelineCache(
@@ -2602,11 +2623,9 @@ final class ContentViewModel: ObservableObject {
                 timelineDurationFrameTime: timelineDurationFrameTime,
                 editorSubtitles: rows,
                 timelineSubtitles: timelineSubtitles,
-                timelinePresentationSegments:
-                    TimelineSnapshot.presentationSegments(
-                        from: timelineSubtitles,
-                        normalizedFPS: normalizedFPS
-                    ),
+                timelinePresentationSegments: timelineSubtitles.isEmpty
+                    ? []
+                    : projectedRows.presentationSegments,
                 displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
                 timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
                 playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(

@@ -87,6 +87,61 @@ struct TimelineCacheTimingSpliceTests {
         #expect((recordedProfile?.totalMilliseconds ?? 0) > 0)
     }
 
+    @Test func fusedDisplayedFrameIndexMatchesStandaloneLegacyShapes() {
+        let duplicateID = UUID()
+        let cases: [[SubtitleSegment]] = [
+            [],
+            [
+                SubtitleSegment(
+                    index: 1,
+                    start: -3,
+                    end: -1,
+                    text: "Before zero"
+                ),
+                SubtitleSegment(
+                    index: 2,
+                    start: -0.25,
+                    end: 1.125,
+                    text: "Crosses zero"
+                )
+            ],
+            [
+                SubtitleSegment(
+                    id: duplicateID,
+                    index: 3,
+                    start: 5.125,
+                    end: 6.75,
+                    text: "Later duplicate"
+                ),
+                SubtitleSegment(
+                    index: 1,
+                    start: 0.125,
+                    end: 0.875,
+                    text: "Earlier row"
+                ),
+                SubtitleSegment(
+                    id: duplicateID,
+                    index: 2,
+                    start: 2.25,
+                    end: 3.5,
+                    text: "Earlier duplicate"
+                )
+            ]
+        ]
+        let rate = FrameTimeQuantizer.rate(for: fps)
+
+        for (offset, subtitles) in cases.enumerated() {
+            let cache = build(subtitles, fingerprint: 120 + offset)
+            let standalone = FrameClockSegmentIndex(
+                subtitles: cache.displayedSubtitles,
+                frameRanges: cache.displayedSubtitles.map {
+                    FrameClockSync.segmentFrameRange(for: $0, rate: rate)
+                }
+            )
+            #expect(cache.displayedSubtitleFrameIndex == standalone)
+        }
+    }
+
     @Test func coldThousandCaptionBuildFitsOneFrameOnProMotionDevice() {
         let subtitles = (0..<1_000).map { offset in
             let start = Double(offset) * 1.8

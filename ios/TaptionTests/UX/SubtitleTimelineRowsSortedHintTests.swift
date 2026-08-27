@@ -204,5 +204,19 @@ struct SubtitleTimelineRowsSortedHintTests {
                     FrameClockSync.segmentFrameRange(for: $0, fps: fractionalFPS)
                 }
         )
+        #expect(
+            projected.presentationSegments
+                == TimelineSnapshot.presentationSegments(
+                    from: legacyRows,
+                    normalizedFPS: fractionalFPS
+                )
+        )
+        #expect(
+            projected.frameIndex
+                == FrameClockSegmentIndex(
+                    subtitles: legacyRows,
+                    frameRanges: projected.frameRanges
+                )
+        )
     }
 }
