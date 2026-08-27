@@ -603,7 +603,7 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
-    @Test func densityStripKeepsSelectedArrowPairStableDuringOffsetOnlyPan() {
+    @Test func densityStripKeepsSelectedArrowPairStableDuringOffsetOnlyPan() throws {
         let segmentIDs = (0..<700).map { _ in UUID() }
         let selectedID = segmentIDs[350]
         let snapshot = TimelineSnapshot(
@@ -646,6 +646,34 @@ struct TimelineSegmentSurfaceHostTests {
             #expect(host.densityStripIsPresentedForTesting)
             #expect(host.fixedArrowNodeCount == 2)
         }
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .boundaryTrim,
+            activeBoundaryEdge: .end,
+            frameRanges: [
+                selectedID: .init(startFrame: 3_500, endFrame: 3_512)
+            ],
+            selectedSegmentID: selectedID
+        )
+        let retained = try #require(
+            host.boundaryArrowVisibilityForTesting(segmentID: selectedID)
+        )
+        #expect(retained.showsStartArrow)
+        #expect(!retained.showsEndArrow)
+        #expect(host.activeBoundaryArrowCountForTesting == 1)
+        #expect(host.fixedArrowNodeCount == 2)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:],
+            selectedSegmentID: selectedID
+        )
+        #expect(host.activeBoundaryArrowCountForTesting == 2)
+        #expect(host.fixedArrowNodeCount == 2)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
     @Test func lowZoomMoveMergesOverlappingCanonicalMaskRangesOnce() {
@@ -3420,6 +3448,71 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.fixedArrowNodeCount == 2)
         #expect(host.visibleNodeCount == 1)
         #expect(!host.visibleNodeGeometryDigestForTesting.isEmpty)
+    }
+
+    @Test func liveTrimTransfersOnlyDraggedArrowToTopLevelLiveGeometry() throws {
+        let segmentID = UUID()
+        let trimSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Live trim"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: trimSnapshot, frameInput: pausedFrameInput)
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .boundaryTrim,
+            activeBoundaryEdge: .end,
+            frameRanges: [
+                segmentID: .init(startFrame: 400, endFrame: 650)
+            ],
+            selectedSegmentID: segmentID
+        )
+
+        let retainedEndTrim = try #require(
+            host.boundaryArrowVisibilityForTesting(segmentID: segmentID)
+        )
+        #expect(retainedEndTrim.showsStartArrow)
+        #expect(!retainedEndTrim.showsEndArrow)
+        #expect(host.activeBoundaryArrowCountForTesting == 1)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(
+            host.frameRangeForTesting(segmentID: segmentID)
+                == .init(startFrame: 400, endFrame: 650)
+        )
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:],
+            selectedSegmentID: segmentID
+        )
+        let restored = try #require(
+            host.boundaryArrowVisibilityForTesting(segmentID: segmentID)
+        )
+        #expect(restored == .visible)
+        #expect(host.activeBoundaryArrowCountForTesting == 0)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(
+            host.frameRangeForTesting(segmentID: segmentID)
+                == .init(startFrame: 400, endFrame: 600)
+        )
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
     @Test func offsetOnlyPanKeepsArrowPixelsAlignedWithViewportAdmission() {

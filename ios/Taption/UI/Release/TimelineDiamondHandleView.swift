@@ -49,6 +49,9 @@ struct SubtitleBoundaryArrowHandleView: View {
     /// The retained vector subtitle scene can own the arrow pixels while this
     /// SwiftUI view remains mounted as the complete interactive hit target.
     var showsVisual: Bool = true
+    /// The retained live overlay owns this active arrow at transient geometry.
+    /// The SwiftUI target stays mounted but contributes no duplicate pixels.
+    var liveOverlayOwnsVisual: Bool = false
     let preservesKeyboardOnTouch: Bool
     let isPlaying: Bool
     let onTouchBegan: () -> Void
@@ -97,7 +100,8 @@ struct SubtitleBoundaryArrowHandleView: View {
             // SwiftUI handle owns edit-mode/exterior pixels and transient press
             // feedback so an opaque text editor cannot cover the arrows and a
             // press still changes colour immediately.
-            if longPressRouting.route != .reorder
+            if !liveOverlayOwnsVisual
+                && longPressRouting.route != .reorder
                 && (showsVisual || isExteriorPlacement || isInteractionActive) {
                 SubtitleBoundaryArrowShape(edge: glyphEdge)
                     .fill(Color(arrowVisualState.fill))

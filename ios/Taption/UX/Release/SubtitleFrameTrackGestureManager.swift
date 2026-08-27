@@ -309,6 +309,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var boundaryCommitPreviewAwaitingModel = false
     var lastPublishedLiveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
+    var lastPublishedLiveBoundaryEdge: SubtitleTimelineLiveBoundaryEdge?
     var lastPublishedLiveSelectedSegmentID: UUID?
     var lastPublishedLiveMovingSegmentID: UUID?
     var lastPublishedLiveMergePreviewSegmentIDs: Set<UUID> = []
@@ -454,6 +455,17 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         return UUID(uuidString: String(key.prefix(36)))
     }
 
+    func dragBoundaryEdge(from key: String?) -> SubtitleBoundaryEdge? {
+        guard let key else { return nil }
+        if key.contains("-\(SubtitleBoundaryEdge.start.rawValue)-") {
+            return .start
+        }
+        if key.contains("-\(SubtitleBoundaryEdge.end.rawValue)-") {
+            return .end
+        }
+        return nil
+    }
+
     var livePresentationSelectedSegmentID: UUID? {
         dragSegmentID(from: activeBoundaryDragKey)
             ?? dragSegmentID(from: activeSegmentMoveDragKey)
@@ -523,6 +535,14 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             return activeBoundaryDragKey == nil ? .none : .boundaryTrim
         }()
         let selectedSegmentID = livePresentationSelectedSegmentID
+        let activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge? = {
+            guard visualKind == .boundaryTrim else { return nil }
+            switch dragBoundaryEdge(from: activeBoundaryDragKey) {
+            case .start: return .start
+            case .end: return .end
+            case nil: return nil
+            }
+        }()
         let movingSegmentID = visualKind.isWholeSegmentMove
             ? livePresentationMovingSegmentID
             : nil
@@ -578,6 +598,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 != liveWholeSegmentMoveReplacementSegmentIDs
         guard rangesChanged
                 || visualKind != lastPublishedLiveVisualKind
+                || activeBoundaryEdge != lastPublishedLiveBoundaryEdge
                 || selectedSegmentID != lastPublishedLiveSelectedSegmentID
                 || movingSegmentID != lastPublishedLiveMovingSegmentID
                 || mergePreviewSegmentIDs != lastPublishedLiveMergePreviewSegmentIDs
@@ -589,6 +610,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             return
         }
         lastPublishedLiveVisualKind = visualKind
+        lastPublishedLiveBoundaryEdge = activeBoundaryEdge
         lastPublishedLiveSelectedSegmentID = selectedSegmentID
         lastPublishedLiveMovingSegmentID = movingSegmentID
         lastPublishedLiveMergePreviewSegmentIDs = mergePreviewSegmentIDs
@@ -624,6 +646,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         let publishSummary = livePresentationCoordinator?.publishLive(
             phase: .changed,
             visualKind: visualKind,
+            activeBoundaryEdge: activeBoundaryEdge,
             frameRanges: ranges,
             sourceGhostFrameRanges: sourceGhostFrameRanges,
             overwriteBoundaryFrames: overwriteBoundaryFrames,

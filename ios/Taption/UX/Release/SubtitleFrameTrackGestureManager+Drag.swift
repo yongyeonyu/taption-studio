@@ -48,6 +48,7 @@ extension SubtitleFrameTrackGestureManager {
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
         if !isContinuingSameBoundaryDrag {
             lastPublishedLiveVisualKind = .none
+            lastPublishedLiveBoundaryEdge = nil
             lastPublishedLiveSelectedSegmentID = nil
             lastPublishedLiveMovingSegmentID = nil
             lastPublishedLiveMergePreviewSegmentIDs = []
@@ -911,6 +912,7 @@ extension SubtitleFrameTrackGestureManager {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveBoundaryEdge = nil
         lastPublishedLiveSelectedSegmentID = nil
         lastPublishedLiveMovingSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []

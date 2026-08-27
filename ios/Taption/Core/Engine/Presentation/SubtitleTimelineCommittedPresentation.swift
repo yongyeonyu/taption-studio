@@ -45,6 +45,14 @@ struct SubtitleTimelineCommittedPresentationReceipt {
     let visibleNodeCount: Int
 }
 
+/// The one subtitle boundary whose arrow is owned by the live overlay during
+/// a trim. The opposite arrow remains canonical because that boundary has not
+/// moved.
+nonisolated enum SubtitleTimelineLiveBoundaryEdge: String, Equatable, Sendable {
+    case start
+    case end
+}
+
 /// One input-callback subtitle preview handed directly to the retained lane.
 ///
 /// This packet deliberately carries only frame overrides, a retained chrome
@@ -69,7 +77,7 @@ struct SubtitleTimelineLivePresentationPacket {
         /// remains down and uses the black-fill/white-text lift treatment.
         case segmentReorder
 
-        var isWholeSegmentMove: Bool {
+        nonisolated var isWholeSegmentMove: Bool {
             self == .segmentMove || self == .segmentReorder
         }
     }
@@ -77,6 +85,7 @@ struct SubtitleTimelineLivePresentationPacket {
     let generation: UInt64
     let phase: Phase
     let visualKind: VisualKind
+    let activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge?
     /// The packet contains an override for every retained timeline row. A
     /// continuing clip-reorder preview can therefore replace the prior frame
     /// columns in place instead of restoring the same canonical columns first.
@@ -385,6 +394,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     func publishLive(
         phase: SubtitleTimelineLivePresentationPacket.Phase,
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .none,
+        activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge? = nil,
         replacesAllFrameRanges: Bool = false,
         orderedFrameRangeTopologyID: UUID? = nil,
         orderedFrameRangeSegmentIDs: [UUID] = [],
@@ -410,6 +420,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             generation: liveGeneration,
             phase: phase,
             visualKind: visualKind,
+            activeBoundaryEdge: activeBoundaryEdge,
             replacesAllFrameRanges: replacesAllFrameRanges,
             orderedFrameRangeTopologyID: orderedFrameRangeTopologyID,
             orderedFrameRangeSegmentIDs: orderedFrameRangeSegmentIDs,

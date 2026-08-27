@@ -414,6 +414,68 @@ nonisolated struct SubtitleSegmentArrowSideVisibility: Equatable, Sendable {
     var usesExteriorPlacement: Bool { placement == .exterior }
 }
 
+/// Splits live arrow pixels between the canonical retained node and the one
+/// top-level overlay that follows transient geometry. This prevents a dragged
+/// edge from leaving a second arrow at its source position.
+nonisolated enum SubtitleSegmentTransientArrowOwnershipPolicy {
+    static func retainedVisibility(
+        baseline: SubtitleSegmentArrowSideVisibility,
+        segmentID: UUID,
+        activeSegmentID: UUID?,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge?
+    ) -> SubtitleSegmentArrowSideVisibility {
+        guard segmentID == activeSegmentID else { return baseline }
+        if visualKind.isWholeSegmentMove {
+            return .hidden
+        }
+        guard visualKind == .boundaryTrim else { return baseline }
+        switch activeBoundaryEdge {
+        case .start:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: false,
+                showsEndArrow: baseline.showsEndArrow,
+                placement: baseline.placement
+            )
+        case .end:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: baseline.showsStartArrow,
+                showsEndArrow: false,
+                placement: baseline.placement
+            )
+        case nil:
+            return baseline
+        }
+    }
+
+    static func liveVisibility(
+        segmentID: UUID,
+        activeSegmentID: UUID?,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge?
+    ) -> SubtitleSegmentArrowSideVisibility {
+        guard segmentID == activeSegmentID else { return .hidden }
+        if visualKind.isWholeSegmentMove {
+            return .visible
+        }
+        guard visualKind == .boundaryTrim else { return .hidden }
+        switch activeBoundaryEdge {
+        case .start:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: true,
+                showsEndArrow: false
+            )
+        case .end:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: false,
+                showsEndArrow: true
+            )
+        case nil:
+            return .hidden
+        }
+    }
+}
+
 /// The neighbouring segment on one side, in the renderer's own units.
 nonisolated struct SubtitleSegmentArrowNeighbor: Equatable, Sendable {
     /// Clear distance in points between the two facing boundaries; `0` when

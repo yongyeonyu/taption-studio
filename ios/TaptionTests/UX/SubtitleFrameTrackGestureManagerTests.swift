@@ -1346,9 +1346,33 @@ struct SubtitleFrameTrackGestureManagerTests {
 
         #expect(liveProbe.phases == [.changed, .changed])
         #expect(liveProbe.visualKinds == [.boundaryTrim, .segmentMove])
+        #expect(liveProbe.livePackets.map(\.activeBoundaryEdge) == [.end, nil])
         #expect(liveProbe.selectedSegmentIDs == [segmentID, segmentID])
         #expect(liveProbe.livePackets.map(\.movingSegmentID) == [nil, segmentID])
         #expect(manager.boundaryDragPreviewFrameRanges == ranges)
+    }
+
+    @Test func boundaryTrimPublishesTheDraggedStartEdge() throws {
+        let segmentID = UUID()
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.activeBoundaryDragKey =
+            "\(segmentID.uuidString)-start-singleEdge"
+
+        manager.applyBoundaryPreviewFrameRanges([
+            segmentID: SubtitleBoundaryFrameRange(
+                startFrame: 120,
+                endFrame: 240
+            )
+        ])
+
+        let packet = try #require(liveProbe.livePackets.last)
+        #expect(packet.visualKind == .boundaryTrim)
+        #expect(packet.activeBoundaryEdge == .start)
+        #expect(packet.selectedSegmentID == segmentID)
     }
 
     @Test func movingIdentityStaysIndependentFromSelectedNeighbor() throws {

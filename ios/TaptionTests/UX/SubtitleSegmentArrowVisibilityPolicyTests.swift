@@ -29,6 +29,88 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         )
     }
 
+    @Test func liveTrimSplitsDraggedAndCanonicalArrowOwnershipByEdge() {
+        let segmentID = UUID()
+
+        let retainedStart = SubtitleSegmentTransientArrowOwnershipPolicy
+            .retainedVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .start
+            )
+        let liveStart = SubtitleSegmentTransientArrowOwnershipPolicy
+            .liveVisibility(
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .start
+            )
+        #expect(!retainedStart.showsStartArrow)
+        #expect(retainedStart.showsEndArrow)
+        #expect(liveStart.showsStartArrow)
+        #expect(!liveStart.showsEndArrow)
+
+        let retainedEnd = SubtitleSegmentTransientArrowOwnershipPolicy
+            .retainedVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .end
+            )
+        let liveEnd = SubtitleSegmentTransientArrowOwnershipPolicy
+            .liveVisibility(
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .end
+            )
+        #expect(retainedEnd.showsStartArrow)
+        #expect(!retainedEnd.showsEndArrow)
+        #expect(!liveEnd.showsStartArrow)
+        #expect(liveEnd.showsEndArrow)
+    }
+
+    @Test func wholeMoveOwnsOnlyTheLiveArrowPairAndIdleRestoresCanonicalPair() {
+        let segmentID = UUID()
+        #expect(
+            SubtitleSegmentTransientArrowOwnershipPolicy.retainedVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .segmentMove,
+                activeBoundaryEdge: nil
+            ) == .hidden
+        )
+        #expect(
+            SubtitleSegmentTransientArrowOwnershipPolicy.liveVisibility(
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .segmentMove,
+                activeBoundaryEdge: nil
+            ) == .visible
+        )
+        #expect(
+            SubtitleSegmentTransientArrowOwnershipPolicy.retainedVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .none,
+                activeBoundaryEdge: nil
+            ) == .visible
+        )
+        #expect(
+            SubtitleSegmentTransientArrowOwnershipPolicy.liveVisibility(
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .none,
+                activeBoundaryEdge: nil
+            ) == .hidden
+        )
+    }
+
     @Test func wideSegmentShowsArrows() {
         #expect(
             SubtitleSegmentArrowVisibilityPolicy.showsArrows(
@@ -794,11 +876,9 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         // The exterior arrow must be the same handle on the same drag route:
         // mirrored geometry only, no second gesture path, diamonds untouched.
         let trackSource = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
-        #expect(
-            trackSource.contains(
-                "let usesExteriorBoundaryArrows =\n                        resolvedBoundaryArrowVisibility.usesExteriorPlacement"
-            )
-        )
+        #expect(trackSource.contains("let usesExteriorBoundaryArrows = liveBlockRange.map"))
+        #expect(trackSource.contains("renderedBlockEndX - renderedBlockStartX"))
+        #expect(trackSource.contains("isSelected: true"))
         #expect(trackSource.contains("isExteriorPlacement: usesExteriorBoundaryArrows,"))
         #expect(trackSource.contains("gestureManager.livePresentationMovingSegmentID"))
         #expect(trackSource.contains("selectedSegmentID: renderedSelectedSubtitleID"))
@@ -813,6 +893,42 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(handleSource.contains("SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth"))
         #expect(handleSource.contains("onBeginDrag(.singleEdge)"))
         #expect(!handleSource.contains(".singleEdgeMove"))
+    }
+
+    @Test func liveTrimReevaluatesPlacementAndWholeMoveKeepsFallbackChrome() throws {
+        let threshold = SubtitleSegmentArrowVisibilityPolicy
+            .minimumSegmentWidthForArrows(
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset
+            )
+        #expect(
+            SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                segmentWidth: threshold,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset,
+                isSelected: true
+            ) == .interior
+        )
+        #expect(
+            SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                segmentWidth: threshold - 1,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset,
+                isSelected: true
+            ) == .exterior
+        )
+
+        let trackSource = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        #expect(
+            trackSource.contains(
+                "let swiftUIOwnsWholeMoveFallbackChrome =\n                        !retainedVectorGeometryIsReady"
+            )
+        )
+        #expect(
+            trackSource.components(
+                separatedBy: "|| swiftUIOwnsWholeMoveFallbackChrome"
+            ).count >= 5
+        )
     }
 
     @Test func editingArrowSelectsItsSegmentBeforeTheFirstPreviewUpdate() throws {

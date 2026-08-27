@@ -2112,6 +2112,19 @@ struct SubtitleFrameTrackView: View, Equatable {
         }
         let isBoundaryWholeMovePreview = gestureManager.activeBoundaryDragKey?
             .hasSuffix("singleEdgeMove") == true
+        let activeBoundaryDragSegmentID = gestureManager.dragSegmentID(
+            from: gestureManager.activeBoundaryDragKey
+        )
+        let activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge? = {
+            guard !isBoundaryWholeMovePreview else { return nil }
+            switch gestureManager.dragBoundaryEdge(
+                from: gestureManager.activeBoundaryDragKey
+            ) {
+            case .start: return .start
+            case .end: return .end
+            case nil: return nil
+            }
+        }()
         let liveBoundaryDragPreviewFrameRanges =
             gestureManager.boundaryDragPreviewFrameRanges
         let displayFrameRanges = liveBoundaryDragPreviewFrameRanges
@@ -4211,8 +4224,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                     // not remove either target: each expands toward its own
                     // segment interior. The actively dragged segment also keeps
                     // its handles mounted below the threshold.
-                    let keepsBoundaryArrowsForDrag =
-                        gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) == block.segment.id
+                    let isActiveBoundaryDragSegment =
+                        activeBoundaryDragSegmentID == block.segment.id
+                    let keepsStartBoundaryArrowForDrag =
+                        isActiveBoundaryDragSegment
+                        && (isBoundaryWholeMovePreview
+                            || activeBoundaryEdge == .start)
+                    let keepsEndBoundaryArrowForDrag =
+                        isActiveBoundaryDragSegment
+                        && (isBoundaryWholeMovePreview
+                            || activeBoundaryEdge == .end)
                     let resolvedBoundaryArrowVisibility =
                         boundaryArrowVisibility[block.segment.id] ?? .hidden
                     let startDiamondKey = SubtitleBoundaryHandleKey(
@@ -4238,29 +4259,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                             ? .pairedBoundary
                             : .diamondMove
                     let showsStartBoundaryArrowForBlock =
-                        resolvedBoundaryArrowVisibility.showsStartArrow || keepsBoundaryArrowsForDrag
+                        resolvedBoundaryArrowVisibility.showsStartArrow
+                        || keepsStartBoundaryArrowForDrag
                     let showsEndBoundaryArrowForBlock =
-                        resolvedBoundaryArrowVisibility.showsEndArrow || keepsBoundaryArrowsForDrag
+                        resolvedBoundaryArrowVisibility.showsEndArrow
+                        || keepsEndBoundaryArrowForDrag
                     let isBoundaryArrowActive =
                         block.segment.id == renderedActiveSubtitleID
                         || block.segment.id == renderedSelectedSubtitleID
-                    // Owner directive 2026-07-29: the selected segment's pair
-                    // moves outside the block (each arrow mirrored across its
-                    // own boundary, still pointing at it) when the interior
-                    // pair no longer fits. Outside there is nothing to collide
-                    // with, so the narrow-segment vertical stack is dropped and
-                    // both handles keep the full-height touch target.
-                    let usesExteriorBoundaryArrows =
-                        resolvedBoundaryArrowVisibility.usesExteriorPlacement
-                    let boundaryArrowStackOffset = usesExteriorBoundaryArrows
-                        ? 0
-                        : blockLayout.arrowStackOffset
-                    let exteriorArrowCenterOffset = SubtitleSegmentArrowVisibilityPolicy
-                        .arrowCenterOffsetFromBoundary(
-                            placement: .exterior,
-                            arrowWidth: arrowSize.width,
-                            arrowInteriorInset: blockLayout.arrowInset
-                        )
                     let liveBlockRange = liveBoundaryDragPreviewFrameRanges?[
                         block.segment.id
                     ]
@@ -4280,6 +4286,37 @@ struct SubtitleFrameTrackView: View, Equatable {
                             totalFrames: totalFrames
                         )
                     } ?? blockLayout.endX
+                    // Owner directive 2026-07-29: the selected segment's pair
+                    // moves outside the block (each arrow mirrored across its
+                    // own boundary, still pointing at it) when the interior
+                    // pair no longer fits. Outside there is nothing to collide
+                    // with, so the narrow-segment vertical stack is dropped and
+                    // both handles keep the full-height touch target.
+                    let usesExteriorBoundaryArrows = liveBlockRange.map { _ in
+                        SubtitleSegmentArrowVisibilityPolicy
+                            .resolvedArrowPlacement(
+                                segmentWidth: max(
+                                    0,
+                                    renderedBlockEndX - renderedBlockStartX
+                                ),
+                                arrowWidth: arrowSize.width,
+                                arrowInteriorInset: blockLayout.arrowInset,
+                                isSelected: true
+                            ) == .exterior
+                    } ?? resolvedBoundaryArrowVisibility.usesExteriorPlacement
+                    let boundaryArrowStackOffset = usesExteriorBoundaryArrows
+                        ? 0
+                        : blockLayout.arrowStackOffset
+                    let exteriorArrowCenterOffset = SubtitleSegmentArrowVisibilityPolicy
+                        .arrowCenterOffsetFromBoundary(
+                            placement: .exterior,
+                            arrowWidth: arrowSize.width,
+                            arrowInteriorInset: blockLayout.arrowInset
+                        )
+                    let swiftUIOwnsWholeMoveFallbackChrome =
+                        !retainedVectorGeometryIsReady
+                        && isActiveBoundaryDragSegment
+                        && isBoundaryWholeMovePreview
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
@@ -4436,7 +4473,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
 
-                    if startBoundaryArrowOwnsActiveReorder || (
+                    if startBoundaryArrowOwnsActiveReorder
+                        || swiftUIOwnsWholeMoveFallbackChrome || (
                         !hidesCanonicalWholeMoveChrome && !isSegmentReorder && (
                         SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                             arrowsVisible: showsStartBoundaryArrowForBlock,
@@ -4465,7 +4503,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                         showsVisual:
                             swiftUIPageBuildsBaseArtwork
                             || ownsInlineEditingOverlay
-                            || usesExteriorBoundaryArrows,
+                            || usesExteriorBoundaryArrows
+                            || swiftUIOwnsWholeMoveFallbackChrome,
+                        liveOverlayOwnsVisual:
+                            retainedVectorGeometryIsReady
+                            && (startBoundaryArrowOwnsActiveReorder
+                                || (isActiveBoundaryDragSegment
+                                    && (isBoundaryWholeMovePreview
+                                        || activeBoundaryEdge == .start))),
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
@@ -4670,7 +4715,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 : Double(SubtitleSegmentVisualContract.inactiveHandleZ)
                         )
                     }
-                    if endBoundaryArrowOwnsActiveReorder || (
+                    if endBoundaryArrowOwnsActiveReorder
+                        || swiftUIOwnsWholeMoveFallbackChrome || (
                         !hidesCanonicalWholeMoveChrome && !isSegmentReorder && (
                         SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                             arrowsVisible: showsEndBoundaryArrowForBlock,
@@ -4697,7 +4743,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                         showsVisual:
                             swiftUIPageBuildsBaseArtwork
                             || ownsInlineEditingOverlay
-                            || usesExteriorBoundaryArrows,
+                            || usesExteriorBoundaryArrows
+                            || swiftUIOwnsWholeMoveFallbackChrome,
+                        liveOverlayOwnsVisual:
+                            retainedVectorGeometryIsReady
+                            && (endBoundaryArrowOwnsActiveReorder
+                                || (isActiveBoundaryDragSegment
+                                    && (isBoundaryWholeMovePreview
+                                        || activeBoundaryEdge == .end))),
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,

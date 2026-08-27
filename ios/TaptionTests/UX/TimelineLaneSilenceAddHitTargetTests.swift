@@ -694,7 +694,7 @@ struct TimelineLaneSilenceAddHitTargetTests {
         )
         let diamondFlags = try sourceSlice(
             in: hostSource,
-            from: "showsBoundaryArrows:\n                        !usesDirectMovingStyle",
+            from: "boundaryArrowVisibility: retainedArrowVisibility",
             to: "ownsStartSeam:"
         )
         #expect(diamondFlags.contains("showsStartDiamond:"))

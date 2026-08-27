@@ -290,7 +290,9 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         )
         #expect(
             handle.contains(
-                "if longPressRouting.route != .reorder\n                && (showsVisual || isExteriorPlacement || isInteractionActive) {"
+                "if !liveOverlayOwnsVisual\n"
+                    + "                && longPressRouting.route != .reorder\n"
+                    + "                && (showsVisual || isExteriorPlacement || isInteractionActive) {"
             )
         )
     }
@@ -315,10 +317,7 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         // its source arrows; crossed subtitles retain their existing chrome.
         #expect(
             host.contains(
-                "showsBoundaryArrows:\n"
-                    + "                        !usesDirectMovingStyle\n"
-                    + "                        && !(usesDensityStrip\n"
-                    + "                            && segment.id == effectiveSelectedSegmentID),"
+                "boundaryArrowVisibility: retainedArrowVisibility"
             )
         )
         #expect(

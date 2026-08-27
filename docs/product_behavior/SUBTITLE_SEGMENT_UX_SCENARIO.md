@@ -160,6 +160,12 @@ geometry, not zoom duration.
 - Neighbor-facing arrows yield when the required seam gap is unavailable.
 - A selected segment is exempt from neighbor-hiding rules.
 - The sorted visible block set is resolved in one linear pass.
+- During Trim, the dragged edge has exactly one arrow owner at its live frame;
+  its canonical/source-position arrow and hit target are absent. The unchanged
+  opposite edge may keep its canonical arrow.
+- During whole-segment Reorder, both arrows belong only to the live moving
+  segment. Cancel restores the canonical pair immediately, while release keeps
+  only the committed-position pair.
 
 Arrow hit targets remain usable at clip/subtitle edges and at the first and last
 visible segments. A quick arrow move remains Trim. Holding either arrow for the
