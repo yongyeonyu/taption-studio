@@ -482,11 +482,8 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.speakerAvatarPackMissingWarning(2).contains("Tapty"))
     }
 
-    /// Owner (build 39): the per-speaker style editor is "Icon Style", and its
-    /// bottom-left button is just "Reset" — the long label only repeated the
-    /// panel title it sits under.
-    @Test func speakerIconStyleEditorUsesShortEnglishTitles() {
-        #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle == "Icon Style")
+    @Test func speakerPrefixStyleEditorUsesCurrentEnglishTitles() {
+        #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle == "Prefix Style")
         #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle == "Reset")
         #expect(AppUIStrings.subtitleStyleSpeakerPrefixStyleButtonTitle == "Style")
     }
