@@ -155,7 +155,7 @@ extension ContentViewModel {
         // the restore ahead of every per-edit entry — and it must, because a
         // video close tears down the clips those entries' NLE snapshots
         // reference.
-        if canRestoreClosedEditorSession, restoreClosedEditorSession() {
+        if !closedEditorRestorePoints.isEmpty, restoreClosedEditorSession() {
             return true
         }
         let currentNLE = currentNLETimelineEditSnapshot()
