@@ -299,7 +299,8 @@ import Testing
             )
         }
         // Every badge placement is guarded — no unguarded ContextHelpBadgeOverlay
-        // anywhere in the app.
+        // anywhere in the app. The video-player overlay receives the already
+        // resolved value from the canvas owner rather than re-running policy.
         let appRoot = Self.iosRoot.appendingPathComponent("Taption")
         let enumerator = try #require(
             FileManager.default.enumerator(at: appRoot, includingPropertiesForKeys: nil)
@@ -308,16 +309,26 @@ import Testing
         for case let url as URL in enumerator where url.pathExtension == "swift" {
             let source = try String(contentsOf: url, encoding: .utf8)
             guard source.contains("ContextHelpBadgeOverlay(surface:") else { continue }
-            let relative = url.path.replacingOccurrences(of: appRoot.path + "/", with: "")
+            let pathComponents = url.pathComponents
+            guard let appRootIndex = pathComponents.lastIndex(of: appRoot.lastPathComponent) else {
+                continue
+            }
+            let relative = pathComponents[(appRootIndex + 1)...].joined(separator: "/")
             placementFiles.insert(relative)
-            #expect(
-                source.contains("ContextHelpBadgePolicy.showsBadges("),
-                "\(relative) places a badge without the shared visibility gate"
-            )
+            if relative == "UI/Release/VideoPlayerPanelView.swift" {
+                #expect(source.contains("if showsContextHelpBadge"))
+            } else {
+                #expect(
+                    source.contains("ContextHelpBadgePolicy.showsBadges("),
+                    "\(relative) places a badge without the shared visibility gate"
+                )
+            }
         }
-        #expect(placementFiles == Set(sites.map {
-            $0.replacingOccurrences(of: "Taption/", with: "")
-        }))
+        #expect(placementFiles == Set([
+            "UI/Release/VideoTimelinePanels.swift",
+            "UI/Release/WaveformPanelView.swift",
+            "UI/Release/VideoPlayerPanelView.swift"
+        ]))
     }
 
     // MARK: - Coverage: every owner-listed item has a slot
