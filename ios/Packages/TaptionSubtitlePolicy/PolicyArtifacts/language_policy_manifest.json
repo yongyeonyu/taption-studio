@@ -1,10 +1,10 @@
 {
   "schema": "aiss_taption.language_policy_manifest.v1",
   "policy_version": "01.02.00",
-  "bundle_sha256": "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad",
+  "bundle_sha256": "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55",
   "files": {
     "language_policy_registry_v1.json": "d37dcc6c03b3fb6e1387d78e4b6415217454a94316e0b3634a32da99e213735c",
-    "generic_policy.json": "fb739164b8137abead63881f7c2bed5657664e1a7ca09b5a04552082750e79ec",
+    "generic_policy.json": "f505427af238741057cc4a9208645d54242d055f969450c445562401ffef7e4a",
     "kor_dl.json": "47f41837236af644cae9f3efee47fdf62faadec73eb556e44b4fec84a6196eb2",
     "kor_lora.json": "080f1b46d026588272a17b65578dffd8504ae5e217f8784d9a0cce6a34f90445",
     "symbol_policy.json": "19315941865f1e14f2f6e2ce1a6b6351aad4f30ef189ae448e3474b362148558"

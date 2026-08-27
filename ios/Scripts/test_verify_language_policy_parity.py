@@ -21,7 +21,7 @@ class LanguagePolicyParityTests(unittest.TestCase):
         self.assertEqual(result["policy_version"], "01.02.00")
         self.assertEqual(
             result["bundle_sha256"],
-            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad",
+            "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55",
         )
         self.assertEqual(result["korean_profile"], "kor_lora+kor_dl")
         self.assertEqual(result["generic_profile"], "generic_policy")

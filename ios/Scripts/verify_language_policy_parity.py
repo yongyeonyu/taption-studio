@@ -9,7 +9,7 @@ from typing import Any
 
 
 EXPECTED_VERSION = "01.02.00"
-EXPECTED_BUNDLE_SHA256 = "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad"
+EXPECTED_BUNDLE_SHA256 = "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55"
 
 
 def sha256(path: Path) -> str:
@@ -69,6 +69,7 @@ def verify(artifact_root: Path, canonical_root: Path | None = None) -> dict[str,
 
     generic = load_json(artifact_root / "generic_policy.json")
     packaging = dict(generic.get("packaging") or {})
+    generic_timing = dict(generic.get("timing") or {})
     line_break = dict(generic.get("line_break") or {})
     if (
         generic.get("character_scale_from_korean") != 1.5
@@ -76,6 +77,11 @@ def verify(artifact_root: Path, canonical_root: Path | None = None) -> dict[str,
         or packaging.get("target_compact_chars_max") != 30
         or packaging.get("hard_max_compact_chars") != 39
         or packaging.get("orphan_line_max_chars") != 6
+        or generic_timing.get("max_cps") != 10.0
+        or generic_timing.get("hard_max_duration_min_sec") != 2.8
+        or generic_timing.get("hard_max_duration_sec") != 3.2
+        or generic_timing.get("min_duration_sec") != 0.3
+        or generic_timing.get("word_gap_break_sec") != 0.65
         or line_break.get("natural_break_min_compact_chars") != 14
         or line_break.get("use_language_specific_boundary_lexicon") is not False
     ):

@@ -22,7 +22,7 @@ import Testing
     @Test func completedCandidateMetadataMatchesActiveRuntimeWithoutAutoReplace() {
         #expect(SubtitleLearningPolicyLibrary.libraryVersion == "01.02.00")
         #expect(SubtitleLearningPolicyLibrary.sourceSHA256 ==
-            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
+            "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55")
         #expect(SubtitleLearningPolicyCandidate.candidateVersion == "01.02.00")
         #expect(SubtitleLearningPolicyCandidate.candidateAvailable)
         #expect(SubtitleLearningPolicyCandidate.candidateCanonicalSHA256 == SubtitleLearningPolicyLibrary.sourceSHA256)
@@ -45,7 +45,7 @@ import Testing
 
         #expect(bundle.manifest.policyVersion == "01.02.00")
         #expect(bundle.manifest.bundleSHA256 ==
-            "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad")
+            "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55")
         #expect(bundle.manifest.files.count == 5)
         for alias in ["ko", "ko-KR", "kor", "korean"] {
             let policy = bundle.resolve(languageTag: alias)
@@ -91,7 +91,9 @@ import Testing
             #expect(policy.dlLearningBatchReady == false)
             #expect(policy.loraReleaseEligible == false)
             #expect(policy.dlReleaseEligible == false)
-            #expect(policy.dlTiming == nil)
+            let timing = try #require(policy.dlTiming)
+            #expect(timing.maxCPS == 10.0)
+            #expect(timing.isStructurallyValid)
             #expect(policy.dlAllowedAdjustments.isEmpty)
             #expect(policy.packaging.targetCompactCharsMin == 24)
             #expect(policy.packaging.targetCompactCharsMax == 30)
@@ -113,7 +115,7 @@ import Testing
         #expect(loraOnly.loraReleaseEligible)
         #expect(!loraOnly.dlReleaseEligible)
         #expect(loraOnly.boundaryLexicon != nil)
-        #expect(loraOnly.dlTiming == nil)
+        #expect(loraOnly.dlTiming?.maxCPS == bundled.generic.timing.maxCPS)
 
         let dlOnly = bundle(
             basedOn: bundled,

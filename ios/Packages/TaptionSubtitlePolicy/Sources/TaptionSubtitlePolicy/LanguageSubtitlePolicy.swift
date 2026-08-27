@@ -288,6 +288,7 @@ public struct GenericLanguagePolicy: Decodable, Equatable, Sendable {
     public let characterScaleFromKorean: Double
     public let timingPriority: LanguageTimingPriorityPolicy
     public let packaging: LanguagePackagingPolicy
+    public let timing: LanguageDLTimingPolicy
     public let selection: LanguageSelectionPolicy
     public let lineBreak: LanguageLineBreakPolicy
     public let split: LanguageSplitPolicy
@@ -295,7 +296,7 @@ public struct GenericLanguagePolicy: Decodable, Equatable, Sendable {
     public let gapBridge: LanguageGapBridgePolicy
 
     enum CodingKeys: String, CodingKey {
-        case schema, packaging, selection, split, merge
+        case schema, packaging, timing, selection, split, merge
         case policyVersion = "policy_version"
         case profileID = "profile_id"
         case languageSpecificLoRAEnabled = "language_specific_lora_enabled"
@@ -356,9 +357,9 @@ public struct ResolvedLanguageSubtitlePolicy: Equatable, Sendable {
     public let loraReleaseEligible: Bool
     public let dlReleaseEligible: Bool
     public let packaging: LanguagePackagingPolicy
-    /// Present only when the resolved language has a shipped DL timing
-    /// payload. Generic fallback remains explicit instead of masquerading as
-    /// learned timing.
+    /// The independently resolved DL timing payload. A missing language DL
+    /// profile falls back to the generic timing contract without claiming a
+    /// language-specific DL identity.
     public let dlTiming: LanguageDLTimingPolicy?
     public let dlAllowedAdjustments: [String]
     public let selection: LanguageSelectionPolicy
@@ -557,7 +558,7 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
                 loraReleaseEligible: lora?.releaseEligible ?? false,
                 dlReleaseEligible: dl?.releaseEligible ?? false,
                 packaging: lora?.packaging ?? generic.packaging,
-                dlTiming: dl?.timing,
+                dlTiming: dl?.timing ?? generic.timing,
                 dlAllowedAdjustments: dl?.allowedAdjustments ?? [],
                 selection: dl?.selection ?? generic.selection,
                 lineBreak: lora?.lineBreak ?? generic.lineBreak,
@@ -582,7 +583,7 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
             loraReleaseEligible: false,
             dlReleaseEligible: false,
             packaging: generic.packaging,
-            dlTiming: nil,
+            dlTiming: generic.timing,
             dlAllowedAdjustments: [],
             selection: generic.selection,
             lineBreak: generic.lineBreak,
@@ -608,6 +609,7 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
               generic.packaging.hardMaxCompactChars == 39,
               generic.lineBreak.naturalBreakMinCompactChars == 14,
               generic.packaging.orphanLineMaxChars == 6,
+              generic.timing.isStructurallyValid,
               generic.languageSpecificLoRAEnabled == false,
               generic.languageSpecificDLEnabled == false,
               generic.timingPriority.order == exactOrder,
@@ -659,7 +661,7 @@ public struct LanguagePolicyBundle: Equatable, Sendable {
 
 public enum LanguageSubtitlePolicyLibrary: Sendable {
     public static let policyVersion = "01.02.00"
-    public static let bundleSHA256 = "efbcab2136e186e93e9384fbd2c1eee4a58b45d46b0c9b7a2c3f3071bd7b02ad"
+    public static let bundleSHA256 = "7aaf2f4d25d48135e0d5569ac4a4e9f76c74a07ad4ff98de3a01adeea2846c55"
 
     public static let bundledResult: Result<LanguagePolicyBundle, Error> = Result {
         let bundle = try LanguagePolicyBundle.bundled()

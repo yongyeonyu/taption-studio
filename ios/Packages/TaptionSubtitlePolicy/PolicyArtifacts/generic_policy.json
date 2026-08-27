@@ -29,6 +29,13 @@
     "orphan_line_max_chars": 6,
     "word_gap_break_sec": 0.65
   },
+  "timing": {
+    "hard_max_duration_min_sec": 2.8,
+    "hard_max_duration_sec": 3.2,
+    "min_duration_sec": 0.3,
+    "max_cps": 10.0,
+    "word_gap_break_sec": 0.65
+  },
   "selection": {
     "minimum_coverage_ratio": 0.985,
     "maximum_gap_p95_sec": 0.12
