@@ -103,6 +103,7 @@ nonisolated enum NLEClipStripPresentationPolicy {
 nonisolated struct NLEClipTrimHandlePlacement: Equatable, Sendable {
     let touchTargetCenterX: CGFloat
     let arrowVisualOffsetX: CGFloat
+    let arrowPlacement: SubtitleSegmentArrowPlacement
 }
 
 nonisolated struct NLEClipTrimInteractionSurfaceLayout: Equatable, Sendable {
@@ -124,109 +125,63 @@ nonisolated struct NLEClipTrimInteractionSurfaceLayout: Equatable, Sendable {
     }
 }
 
-/// Places the selected clip's trim controls outside the clip on both edges.
-/// The complete 52pt touch surface grows away from the clip, while the fixed
-/// arrow glyph keeps the same 3pt boundary gap used by subtitle arrows.
+/// Uses the subtitle-arrow placement contract for selected clip trim controls:
+/// interior for a readable clip, mirrored exterior fallback for a micro clip,
+/// and the same 72x52 interaction target around the fixed-size glyph.
 nonisolated enum NLEClipTrimEndcapPlacementPolicy {
-    static func touchesProjectBoundary(
-        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
-        timelineStartFrame: Int,
-        timelineEndFrame: Int,
-        totalFrames: Int
-    ) -> Bool {
-        switch edge {
-        case .leading:
-            timelineStartFrame <= 0
-        case .trailing:
-            timelineEndFrame >= max(1, totalFrames)
-        }
-    }
-
     static func placement(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         boundaryX: CGFloat,
-        touchesProjectBoundary: Bool,
         touchTargetSize: CGFloat,
         arrowVisibleWidth: CGFloat,
+        visualWidth: CGFloat = .greatestFiniteMagnitude,
         protectsSharedTransitionBoundary: Bool = false
     ) -> NLEClipTrimHandlePlacement {
-        _ = touchesProjectBoundary
-        let targetInset = max(0, touchTargetSize) / 2
-        let arrowInset = max(0, arrowVisibleWidth) / 2
-        let boundaryClearance = protectsSharedTransitionBoundary
+        let resolvedArrowInset = min(
+            BoundaryHandleInteractionTuning.arrowInteriorInset,
+            max(0, max(0, visualWidth) / 2 - max(0, arrowVisibleWidth) / 2)
+        )
+        let arrowPlacement = protectsSharedTransitionBoundary
+            ? SubtitleSegmentArrowPlacement.interior
+            : SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                segmentWidth: max(0, visualWidth),
+                arrowWidth: max(0, arrowVisibleWidth),
+                arrowInteriorInset: resolvedArrowInset,
+                isSelected: true
+            ) ?? .interior
+        let placementSign: CGFloat = arrowPlacement == .exterior ? -1 : 1
+        let boundaryInset = protectsSharedTransitionBoundary
             ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
                 + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
-            : BoundaryHandleInteractionTuning.arrowInteriorInset
-        let visualOffset = max(
-            0,
-            targetInset
-                - arrowInset
-                - boundaryClearance
+            : resolvedArrowInset
+        let arrowCenterOffset = placementSign * (
+            boundaryInset + max(0, arrowVisibleWidth) / 2
         )
+        let targetShift = placementSign * max(
+            0,
+            touchTargetSize - BoundaryHandleInteractionTuning.touchTargetSize
+        ) / 2
         switch edge {
         case .leading:
+            let arrowCenterX = boundaryX + arrowCenterOffset
             return NLEClipTrimHandlePlacement(
-                touchTargetCenterX: boundaryX - targetInset,
-                arrowVisualOffsetX: visualOffset
+                touchTargetCenterX: arrowCenterX + targetShift,
+                arrowVisualOffsetX: -targetShift,
+                arrowPlacement: arrowPlacement
             )
         case .trailing:
+            let arrowCenterX = boundaryX - arrowCenterOffset
             return NLEClipTrimHandlePlacement(
-                touchTargetCenterX: boundaryX + targetInset,
-                arrowVisualOffsetX: -visualOffset
+                touchTargetCenterX: arrowCenterX - targetShift,
+                arrowVisualOffsetX: targetShift,
+                arrowPlacement: arrowPlacement
             )
         }
-    }
-}
-
-/// The 52pt trim view remains mounted for accessibility and stable layout, but
-/// only the painted arrow owns a direct drag. Transparent padding otherwise
-/// steals a short/split clip's whole body tap/hold entry gesture beneath it.
-nonisolated enum NLEClipTrimArrowHitTestingPolicy {
-    static func hitRect(
-        in bounds: CGRect,
-        arrowVisualOffsetX: CGFloat,
-        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge? = nil,
-        protectsSharedTransitionBoundary: Bool = false
-    ) -> CGRect {
-        let width = min(
-            max(0, bounds.width),
-            BoundaryHandleInteractionTuning.arrowVisibleWidth
-        )
-        let height = min(
-            max(0, bounds.height),
-            BoundaryHandleInteractionTuning.arrowVisibleHeight
-        )
-        let rect = CGRect(
-            x: bounds.midX + arrowVisualOffsetX - width / 2,
-            y: bounds.midY - height / 2,
-            width: width,
-            height: height
-        )
-        _ = edge
-        _ = protectsSharedTransitionBoundary
-        return rect.intersection(bounds)
-    }
-}
-
-private struct NLEClipTrimVisibleArrowHitShape: Shape {
-    let arrowVisualOffsetX: CGFloat
-    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
-    let protectsSharedTransitionBoundary: Bool
-
-    func path(in rect: CGRect) -> Path {
-        Path(
-            NLEClipTrimArrowHitTestingPolicy.hitRect(
-                in: rect,
-                arrowVisualOffsetX: arrowVisualOffsetX,
-                edge: edge,
-                protectsSharedTransitionBoundary: protectsSharedTransitionBoundary
-            )
-        )
     }
 }
 
 nonisolated enum NLEClipTransitionBoundaryHitTestingPolicy {
-    static let visualSize: CGFloat = 21
+    static let visualSize: CGFloat = 18
     static let trimArrowClearance: CGFloat = 3
 
     static func hitRect(
@@ -264,6 +219,90 @@ private struct NLEClipTransitionBoundaryHitShape: Shape {
                 protectingTrimEdge: protectingTrimEdge
             )
         )
+    }
+}
+
+private struct NLEClipTransitionHandleChrome<Glyph: View>: View {
+    let size: CGFloat
+    let isSelected: Bool
+    let isPressed: Bool
+    let glyph: Glyph
+
+    init(
+        size: CGFloat,
+        isSelected: Bool,
+        isPressed: Bool,
+        @ViewBuilder glyph: () -> Glyph
+    ) {
+        self.size = size
+        self.isSelected = isSelected
+        self.isPressed = isPressed
+        self.glyph = glyph()
+    }
+
+    var body: some View {
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .diamond,
+            isSelected: isSelected || isPressed
+        )
+        let fill = Color(
+            red: visualState.fill.red,
+            green: visualState.fill.green,
+            blue: visualState.fill.blue
+        )
+        let outlineWidth = SubtitleSegmentVisualContract.diamondOutlineWidth(
+            isHighlighted: visualState.isHighlighted
+        )
+        ZStack {
+            Rectangle()
+                .fill(
+                    fill.opacity(
+                        Double(
+                            visualState.isHighlighted
+                                ? SubtitleSegmentVisualContract.selectedDiamondOpacity
+                                : SubtitleSegmentVisualContract.sharpSegmentOpacity
+                        )
+                    )
+                )
+                .overlay(
+                    Rectangle().stroke(
+                        Color.black.opacity(
+                            Double(SubtitleSegmentVisualContract.diamondOutlineOpacity)
+                        ),
+                        lineWidth: outlineWidth
+                    )
+                )
+            glyph
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(visualState.scale)
+    }
+}
+
+private struct NLEClipTransitionBoundaryButtonStyle: ButtonStyle {
+    let isSelected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.overlay {
+            NLEClipTransitionHandleChrome(
+                size: NLEClipTransitionBoundaryHitTestingPolicy.visualSize,
+                isSelected: isSelected,
+                isPressed: configuration.isPressed
+            ) {
+                Rectangle()
+                    .fill(
+                        Color.black.opacity(
+                            Double(SubtitleSegmentVisualContract.diamondOutlineOpacity)
+                        )
+                    )
+                    .frame(
+                        width: SubtitleSegmentVisualContract.diamondMarkWidth,
+                        height: SubtitleSegmentVisualContract.diamondOutlineWidth(
+                            isHighlighted: isSelected || configuration.isPressed
+                        )
+                    )
+            }
+        }
     }
 }
 
@@ -581,7 +620,7 @@ struct NLEClipStripView: View {
                 seamFrame: right.timelineStartFrame,
                 transition: transitionByPair[pair]
             )
-            // Applied transitions own their full overlap surface and 21pt
+            // Applied transitions own their full overlap surface and compact
             // center handle. Only an empty hard-cut boundary gets a separate
             // 44pt add target.
             return boundary.transition == nil ? boundary : nil
@@ -642,24 +681,17 @@ struct NLEClipStripView: View {
                     kind: segment.overlap.transition.kind
                 )
                     .fill(Color.green.opacity(0.50))
-                ZStack {
-                    Rectangle()
-                        .fill(editorInterfaceSettings.palette.panelBackground)
-                    Rectangle()
-                        .stroke(
-                            editorInterfaceSettings.palette.primaryText,
-                            lineWidth: 1
-                        )
+                NLEClipTransitionHandleChrome(
+                    size: bowtieVisualSize,
+                    isSelected: isSelected,
+                    isPressed: false
+                ) {
                     NLEClipTransitionTimelineMaskShape(
                         kind: segment.overlap.transition.kind
                     )
                         .fill(editorInterfaceSettings.palette.accentPrimary)
                         .padding(3)
                 }
-                    .frame(
-                        width: bowtieVisualSize,
-                        height: bowtieVisualSize
-                    )
                     .position(
                         x: max(0, min(width, contentX(forFrame: segment.overlap.editPointFrame) - startX)),
                         y: trimHandleSurfaceHeight / 2
@@ -717,19 +749,12 @@ struct NLEClipStripView: View {
         } label: {
             Rectangle()
                 .fill(Color.clear)
-                .overlay(
-                    Rectangle()
-                        .stroke(
-                            editorInterfaceSettings.palette.primaryText,
-                            lineWidth: 1.5
-                        )
-                )
             .frame(
                 width: NLEClipTransitionBoundaryHitTestingPolicy.visualSize,
                 height: NLEClipTransitionBoundaryHitTestingPolicy.visualSize
             )
             .frame(width: 44, height: 44)
-            // The glyph stays 21pt while the boundary remains a full 44pt
+            // The glyph stays 18pt while the boundary remains a full 44pt
             // tap-only target.
             .contentShape(
                 NLEClipTransitionBoundaryHitShape(
@@ -737,7 +762,11 @@ struct NLEClipStripView: View {
                 )
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(
+            NLEClipTransitionBoundaryButtonStyle(
+                isSelected: selectedTransitionPair == boundary.pair
+            )
+        )
         .accessibilityLabel(
             appUILocalization.text(AppUIStrings.clipTransitionBoundaryHandleTitle)
         )
@@ -749,7 +778,7 @@ struct NLEClipStripView: View {
         .accessibilityIdentifier("button.nle_clip.transition.\(boundary.id)")
         .position(
             x: contentX(forFrame: boundary.seamFrame),
-            // The clip bottom border crosses the 21pt square's center. The
+            // The clip bottom border crosses the 18pt square's center. The
             // surrounding target remains 44pt and trim arrows stay above it.
             y: Self.height
         )
@@ -788,7 +817,7 @@ struct NLEClipStripView: View {
         )
         let trimInteractionLayout = NLEClipTrimInteractionSurfaceLayout.resolve(
             visualWidth: visualWidth,
-            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize
+            touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         )
         let rootInteractionWidth = showsTrimHandles
             ? trimInteractionLayout.width
@@ -837,7 +866,7 @@ struct NLEClipStripView: View {
 
             if showsTrimHandles {
                 // Selection owns both trim inputs. With the retained vector
-                // base enabled these are clear 52pt touch targets and the
+                // base enabled these are clear 72x52 touch targets and the
                 // project-frame scene paints the matching arrows immediately.
                 // Adjacent clips still expose only the selected pair so one
                 // shared seam never becomes an ambiguous trim target.
@@ -847,20 +876,6 @@ struct NLEClipStripView: View {
                     surfaceWidth: rootInteractionWidth,
                     leadingBoundaryX: trimInteractionLayout.leadingBoundaryX,
                     trailingBoundaryX: trimInteractionLayout.trailingBoundaryX,
-                    leadingTouchesProjectBoundary:
-                        NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
-                            edge: .leading,
-                            timelineStartFrame: block.timelineStartFrame,
-                            timelineEndFrame: block.timelineEndFrame,
-                            totalFrames: totalFrames
-                        ),
-                    trailingTouchesProjectBoundary:
-                        NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
-                            edge: .trailing,
-                            timelineStartFrame: block.timelineStartFrame,
-                            timelineEndFrame: block.timelineEndFrame,
-                            totalFrames: totalFrames
-                        ),
                     protectsLeadingSharedTransitionBoundary:
                         protectedLeadingClipIDs.contains(block.id),
                     protectsTrailingSharedTransitionBoundary:
@@ -925,26 +940,24 @@ struct NLEClipStripView: View {
         surfaceWidth: CGFloat,
         leadingBoundaryX: CGFloat,
         trailingBoundaryX: CGFloat,
-        leadingTouchesProjectBoundary: Bool,
-        trailingTouchesProjectBoundary: Bool,
         protectsLeadingSharedTransitionBoundary: Bool,
         protectsTrailingSharedTransitionBoundary: Bool
     ) -> some View {
         let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
             boundaryX: leadingBoundaryX,
-            touchesProjectBoundary: leadingTouchesProjectBoundary,
-            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
+            touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
             arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            visualWidth: max(0, trailingBoundaryX - leadingBoundaryX),
             protectsSharedTransitionBoundary:
                 protectsLeadingSharedTransitionBoundary
         )
         let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .trailing,
             boundaryX: trailingBoundaryX,
-            touchesProjectBoundary: trailingTouchesProjectBoundary,
-            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
+            touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
             arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            visualWidth: max(0, trailingBoundaryX - leadingBoundaryX),
             protectsSharedTransitionBoundary:
                 protectsTrailingSharedTransitionBoundary
         )
@@ -954,8 +967,7 @@ struct NLEClipStripView: View {
                 edge: .leading,
                 totalFrames: totalFrames,
                 arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX,
-                protectsSharedTransitionBoundary:
-                    protectsLeadingSharedTransitionBoundary
+                arrowPlacement: leadingPlacement.arrowPlacement
             )
             .position(
                 x: leadingPlacement.touchTargetCenterX,
@@ -966,8 +978,7 @@ struct NLEClipStripView: View {
                 edge: .trailing,
                 totalFrames: totalFrames,
                 arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX,
-                protectsSharedTransitionBoundary:
-                    protectsTrailingSharedTransitionBoundary
+                arrowPlacement: trailingPlacement.arrowPlacement
             )
             .position(
                 x: trailingPlacement.touchTargetCenterX,
@@ -982,27 +993,21 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int,
         arrowVisualOffsetX: CGFloat,
-        protectsSharedTransitionBoundary: Bool
+        arrowPlacement: SubtitleSegmentArrowPlacement
     ) -> some View {
         let trimPhase = trimArrowHandlePhase(edge: edge)
         return NLEClipTrimArrowHandleView(
             edge: edge,
             phase: trimPhase,
             arrowVisualOffsetX: arrowVisualOffsetX,
+            arrowPlacement: arrowPlacement,
             // IMPORTANT!! The retained vector scene owns the visible arrow
             // whenever it is enabled, so it can transfer selection on the
             // current project-frame callback. This clear SwiftUI surface keeps
-            // the full 52pt trim hit target without painting a stale duplicate.
+            // the full 72x52 trim hit target without painting a stale duplicate.
             showsVisual: !usesRetainedVectorBase
         )
-            .contentShape(
-                NLEClipTrimVisibleArrowHitShape(
-                    arrowVisualOffsetX: arrowVisualOffsetX,
-                    edge: edge,
-                    protectsSharedTransitionBoundary:
-                        protectsSharedTransitionBoundary
-                )
-            )
+            .contentShape(Rectangle())
             // The UIKit scrub overlay yields this selected edge's complete
             // pass-through column. Own the resulting SwiftUI touch with a
             // high-priority zero-distance drag so physical input and XCUI
@@ -2229,6 +2234,7 @@ private struct NLEClipTrimArrowHandleView: View {
     let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     let phase: NLEClipTrimArrowHandlePhase
     let arrowVisualOffsetX: CGFloat
+    let arrowPlacement: SubtitleSegmentArrowPlacement
     let showsVisual: Bool
 
     var body: some View {
@@ -2267,15 +2273,18 @@ private struct NLEClipTrimArrowHandleView: View {
             }
         }
         .frame(
-            width: BoundaryHandleInteractionTuning.touchTargetSize,
+            width: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
             height: BoundaryHandleInteractionTuning.touchTargetSize
         )
         .accessibilityHidden(true)
     }
 
-    /// Exterior arrows point back toward the clip boundary, matching subtitle
-    /// segment exterior handles.
     private var glyphEdge: SubtitleBoundaryEdge {
-        edge == .leading ? .end : .start
+        switch (edge, arrowPlacement) {
+        case (.leading, .interior), (.trailing, .exterior):
+            return .start
+        case (.trailing, .interior), (.leading, .exterior):
+            return .end
+        }
     }
 }

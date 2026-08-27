@@ -122,16 +122,16 @@ struct NLEClipTrimStagedInteractionPolicyTests {
         let canvasSize = CGSize(width: 1_366, height: 119)
         let firstEdge = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: 528,
-            touchTargetWidth: 52,
+            touchTargetWidth: 72,
             canvasSize: canvasSize
         )
         let secondEdge = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: 735,
-            touchTargetWidth: 52,
+            touchTargetWidth: 72,
             canvasSize: canvasSize
         )
 
-        #expect(firstEdge == CGRect(x: 502, y: 0, width: 52, height: 119))
+        #expect(firstEdge == CGRect(x: 492, y: 0, width: 72, height: 119))
         #expect(firstEdge.contains(CGPoint(x: 529.5, y: 46)))
         #expect(secondEdge.contains(CGPoint(x: 741, y: 36.5)))
         #expect(!firstEdge.contains(CGPoint(x: 600, y: 46)))

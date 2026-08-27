@@ -8,8 +8,8 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
-    @Test func selectedTrimInteractionSurfaceContainsBothExteriorHandleTargets() {
-        let targetSize = BoundaryHandleInteractionTuning.touchTargetSize
+    @Test func selectedTrimInteractionSurfaceContainsBothSubtitleSizedTargets() {
+        let targetSize = SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         let layout = NLEClipTrimInteractionSurfaceLayout.resolve(
             visualWidth: 120,
             touchTargetSize: targetSize
@@ -17,16 +17,16 @@ struct NLEClipStripTimelineLayoutTests {
         let leading = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
             boundaryX: layout.leadingBoundaryX,
-            touchesProjectBoundary: false,
             touchTargetSize: targetSize,
-            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            visualWidth: 120
         )
         let trailing = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .trailing,
             boundaryX: layout.trailingBoundaryX,
-            touchesProjectBoundary: false,
             touchTargetSize: targetSize,
-            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            visualWidth: 120
         )
         #expect(leading.touchTargetCenterX - targetSize / 2 >= 0)
         #expect(trailing.touchTargetCenterX + targetSize / 2 <= layout.width)
@@ -848,7 +848,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(scrubCaptures(trailingEdgeX + handleSize))
     }
 
-    @Test func selectedClipTrimHandlesStayOutsideWithDedicatedEndMargins() throws {
+    @Test func selectedClipTrimHandlesMatchSubtitleInteriorAndMicroExteriorGeometry() throws {
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stripBody = try sourceSlice(
@@ -857,8 +857,8 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var visibleBlocks:"
         )
 
-        // Both selected edges use the same exterior geometry. Project ends
-        // deliberately overhang the time content and keep a full 52pt target.
+        // Wide clips use subtitle-style interior arrows; selected micro clips
+        // use the same mirrored exterior fallback and full 72x52 target.
         #expect(!stripBody.contains(".clipped()"))
         #expect(source.contains("NLEClipTrimEndcapPlacementPolicy.placement("))
         #expect(
@@ -868,58 +868,51 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(waveformSource.contains("protectsSharedTransitionBoundary:"))
 
-        let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let handleWidth = SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         let arrowWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth
         let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
             boundaryX: 0,
-            touchesProjectBoundary: true,
-            touchTargetSize: handleSize,
-            arrowVisibleWidth: arrowWidth
+            touchTargetSize: handleWidth,
+            arrowVisibleWidth: arrowWidth,
+            visualWidth: 120
         )
         let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .trailing,
             boundaryX: 1_024,
-            touchesProjectBoundary: true,
-            touchTargetSize: handleSize,
-            arrowVisibleWidth: arrowWidth
+            touchTargetSize: handleWidth,
+            arrowVisibleWidth: arrowWidth,
+            visualWidth: 120
         )
-        let interiorPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+        let microPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
             boundaryX: 480,
-            touchesProjectBoundary: false,
-            touchTargetSize: handleSize,
-            arrowVisibleWidth: arrowWidth
+            touchTargetSize: handleWidth,
+            arrowVisibleWidth: arrowWidth,
+            visualWidth: 20
         )
         let transitionPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
             boundaryX: 480,
-            touchesProjectBoundary: false,
-            touchTargetSize: handleSize,
+            touchTargetSize: handleWidth,
             arrowVisibleWidth: arrowWidth,
+            visualWidth: 20,
             protectsSharedTransitionBoundary: true
         )
-        let expectedVisualOffset =
-            handleSize / 2
-                - arrowWidth / 2
-                - BoundaryHandleInteractionTuning.arrowInteriorInset
-        let expectedTransitionVisualOffset =
-            handleSize / 2
-                - arrowWidth / 2
-                - (
-                    NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
-                        + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
-                )
-        #expect(leadingPlacement.touchTargetCenterX == -26)
-        #expect(leadingPlacement.arrowVisualOffsetX == expectedVisualOffset)
-        #expect(trailingPlacement.touchTargetCenterX == 1_050)
-        #expect(trailingPlacement.arrowVisualOffsetX == -expectedVisualOffset)
-        #expect(interiorPlacement.touchTargetCenterX == 454)
-        #expect(interiorPlacement.arrowVisualOffsetX == expectedVisualOffset)
-        #expect(
-            transitionPlacement.arrowVisualOffsetX
-                == expectedTransitionVisualOffset
-        )
+        let targetShift = (handleWidth - BoundaryHandleInteractionTuning.touchTargetSize) / 2
+        let interiorArrowOffset = BoundaryHandleInteractionTuning.arrowInteriorInset + arrowWidth / 2
+        let microArrowOffset = arrowWidth / 2
+        #expect(leadingPlacement.arrowPlacement == .interior)
+        #expect(leadingPlacement.touchTargetCenterX == interiorArrowOffset + targetShift)
+        #expect(leadingPlacement.arrowVisualOffsetX == -targetShift)
+        #expect(trailingPlacement.arrowPlacement == .interior)
+        #expect(trailingPlacement.touchTargetCenterX == 1_024 - interiorArrowOffset - targetShift)
+        #expect(trailingPlacement.arrowVisualOffsetX == targetShift)
+        #expect(microPlacement.arrowPlacement == .exterior)
+        #expect(microPlacement.touchTargetCenterX == 480 - microArrowOffset - targetShift)
+        #expect(microPlacement.arrowVisualOffsetX == targetShift)
+        #expect(transitionPlacement.arrowPlacement == .interior)
+        #expect(transitionPlacement.arrowVisualOffsetX == -targetShift)
 
         let leadingArrowCenter =
             leadingPlacement.touchTargetCenterX
@@ -928,30 +921,28 @@ struct NLEClipStripTimelineLayoutTests {
             trailingPlacement.touchTargetCenterX
                 + trailingPlacement.arrowVisualOffsetX
         #expect(
-            leadingArrowCenter + arrowWidth / 2
-                == -BoundaryHandleInteractionTuning.arrowInteriorInset
+            leadingArrowCenter - arrowWidth / 2
+                == BoundaryHandleInteractionTuning.arrowInteriorInset
         )
         #expect(
-            trailingArrowCenter - arrowWidth / 2
+            trailingArrowCenter + arrowWidth / 2
                 == 1_024
-                    + BoundaryHandleInteractionTuning.arrowInteriorInset
+                    - BoundaryHandleInteractionTuning.arrowInteriorInset
         )
         #expect(NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance == 3)
 
         let leadingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: leadingPlacement.touchTargetCenterX,
-            touchTargetWidth: handleSize,
+            touchTargetWidth: handleWidth,
             canvasSize: CGSize(width: 1_024, height: 160)
         )
         let trailingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
             centerX: trailingPlacement.touchTargetCenterX,
-            touchTargetWidth: handleSize,
+            touchTargetWidth: handleWidth,
             canvasSize: CGSize(width: 1_024, height: 160)
         )
-        #expect(leadingColumn.minX == -handleSize)
-        #expect(leadingColumn.maxX == 0)
-        #expect(trailingColumn.minX == 1_024)
-        #expect(trailingColumn.maxX == 1_024 + handleSize)
+        #expect(leadingColumn.width == handleWidth)
+        #expect(trailingColumn.width == handleWidth)
         #expect(leadingColumn.height == 160)
         #expect(trailingColumn.height == 160)
     }
@@ -977,36 +968,24 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
-    @Test func transparentTrimPaddingPreservesSplitClipBodyEntrySurface() throws {
-        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
-        let centered = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: 0
-        )
-        #expect(centered == CGRect(x: 14, y: 14, width: 24, height: 24))
-        #expect(centered.contains(CGPoint(x: 26, y: 26)))
-        #expect(!centered.contains(CGPoint(x: 26, y: 12)))
-
-        let projectStart = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: 11
-        )
-        #expect(projectStart == CGRect(x: 25, y: 14, width: 24, height: 24))
-
+    @Test func fullSubtitleSizedTrimTargetOwnsFirstDelta() throws {
         let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         #expect(stripSource.contains("private func clipBodyGesture("))
         #expect(!stripSource.contains("clipMoveDragGesture("))
-        #expect(stripSource.contains("NLEClipTrimVisibleArrowHitShape("))
+        #expect(!stripSource.contains("NLEClipTrimVisibleArrowHitShape"))
+        #expect(!stripSource.contains("NLEClipTrimArrowHitTestingPolicy"))
+        #expect(stripSource.contains("SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth"))
+        #expect(stripSource.contains(".contentShape(Rectangle())"))
         #expect(stripSource.contains("width: hitWidth"))
         #expect(stripSource.contains("height: trimHandleSurfaceHeight"))
         #expect(waveformSource.contains("height: availableHeight"))
     }
 
-    @Test func transitionBoundaryKeepsA44PointTapTargetAndBottomAligned21PointVisual() throws {
+    @Test func transitionBoundaryKeepsA44PointTapTargetAndBottomAligned18PointVisual() throws {
         let bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
         #expect(NLEClipTransitionBoundaryHitTestingPolicy.hitRect(in: bounds) == bounds)
-        #expect(NLEClipTransitionBoundaryHitTestingPolicy.visualSize == 21)
+        #expect(NLEClipTransitionBoundaryHitTestingPolicy.visualSize == 18)
 
         let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
         #expect(source.contains("width: NLEClipTransitionBoundaryHitTestingPolicy.visualSize"))
@@ -1019,21 +998,22 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func visibleTrimArrowKeepsPriorityAtSharedTransitionBoundary() {
-        let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
-        let ordinary = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: 11,
+        let sharedBoundary = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,
-            protectsSharedTransitionBoundary: false
-        )
-        let sharedBoundary = NLEClipTrimArrowHitTestingPolicy.hitRect(
-            in: bounds,
-            arrowVisualOffsetX: 11,
-            edge: .leading,
+            boundaryX: 100,
+            touchTargetSize: SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth,
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+            visualWidth: 20,
             protectsSharedTransitionBoundary: true
         )
-        #expect(sharedBoundary == ordinary)
-        #expect(sharedBoundary.width == BoundaryHandleInteractionTuning.arrowVisibleWidth)
+        let sharedArrowCenter = sharedBoundary.touchTargetCenterX
+            + sharedBoundary.arrowVisualOffsetX
+        #expect(sharedBoundary.arrowPlacement == .interior)
+        #expect(
+            sharedArrowCenter - BoundaryHandleInteractionTuning.arrowVisibleWidth / 2
+                == 100 + NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2
+                    + NLEClipTransitionBoundaryHitTestingPolicy.trimArrowClearance
+        )
 
         let transitionBounds = CGRect(x: 0, y: 0, width: 44, height: 44)
         #expect(
