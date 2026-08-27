@@ -1,30 +1,77 @@
 import CoreGraphics
 import Foundation
 
-/// Owner (07-29) 2: one user-visible reason a subtitle row shows its warning
-/// triangle, plus the numbers that produced it.
+/// One structured reason a subtitle row shows its warning triangle.
 ///
-/// The reason is carried as a catalog *source template* together with its
-/// substitutions instead of a finished sentence. A sentence with a number
-/// already interpolated into it ("Caption is too long (52/39 characters).")
-/// can never be found in `Language/screens/*.json`, so the previous shape was
-/// structurally unlocalizable. Keeping the template and the values apart lets
-/// the popup call `AppUILocalization.text(_:replacements:)` and still show the
-/// measured value next to the limit that was exceeded.
+/// Title and detail remain separate catalog sources so every presentation can
+/// preserve the same semantic hierarchy without parsing localized text.
 nonisolated struct SubtitleWarningDetail: Equatable, Sendable {
-    let source: String
-    let replacements: [String: String]
+    let titleSource: String
+    let titleReplacements: [String: String]
+    let detailSource: String
+    let detailReplacements: [String: String]
 
-    init(_ source: String, _ replacements: [String: String] = [:]) {
-        self.source = source
-        self.replacements = replacements
+    init(
+        titleSource: String,
+        titleReplacements: [String: String] = [:],
+        detailSource: String,
+        detailReplacements: [String: String] = [:]
+    ) {
+        self.titleSource = titleSource
+        self.titleReplacements = titleReplacements
+        self.detailSource = detailSource
+        self.detailReplacements = detailReplacements
     }
 
-    /// English rendering. Used for the status line and automation logs, which
-    /// are not localized surfaces.
+    var englishTitle: String {
+        applying(titleReplacements, to: titleSource)
+    }
+
+    var englishDetail: String {
+        applying(detailReplacements, to: detailSource)
+    }
+
+    /// Status and automation logs preserve the same title-before-detail order
+    /// as the visible diagnostic without localizing the log payload.
     var englishText: String {
+        "\(englishTitle)\n\(englishDetail)"
+    }
+
+    @MainActor
+    func localizedTitle(using localization: AppUILocalization) -> String {
+        localization.text(
+            titleSource,
+            replacements: localized(titleReplacements, for: localization.language)
+        )
+    }
+
+    @MainActor
+    func localizedDetail(using localization: AppUILocalization) -> String {
+        localization.text(
+            detailSource,
+            replacements: localized(detailReplacements, for: localization.language)
+        )
+    }
+
+    private func applying(_ replacements: [String: String], to source: String) -> String {
         replacements.reduce(source) { partial, entry in
             partial.replacingOccurrences(of: entry.key, with: entry.value)
+        }
+    }
+
+    private func localized(
+        _ replacements: [String: String],
+        for language: HelpLanguage
+    ) -> [String: String] {
+        replacements.mapValues { value in
+            guard let numericValue = Double(value) else { return value }
+            let formatter = NumberFormatter()
+            formatter.locale = Locale(identifier: language.rawValue)
+            formatter.numberStyle = .decimal
+            formatter.usesGroupingSeparator = false
+            formatter.minimumFractionDigits = 0
+            formatter.maximumFractionDigits = value.contains(".") ? 2 : 0
+            return formatter.string(from: NSNumber(value: numericValue)) ?? value
         }
     }
 }
@@ -41,8 +88,9 @@ nonisolated enum SubtitleWarningDetailFactory {
         switch finding.kind {
         case .tooLong:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTooLongTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningTooLongTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTooLongTemplate,
+                detailReplacements: [
                     "{observed}": integer(finding.observed),
                     "{limit}": integer(finding.limit),
                     "{excess}": integer(max(0, finding.observed - finding.limit))
@@ -50,16 +98,18 @@ nonisolated enum SubtitleWarningDetailFactory {
             )
         case .tooFast:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTooFastTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningTooFastTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTooFastTemplate,
+                detailReplacements: [
                     "{observed}": decimal(finding.observed),
                     "{limit}": decimal(finding.limit)
                 ]
             )
         case .tooShortDuration:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTooShortDurationTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningTooShortDurationTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTooShortDurationTemplate,
+                detailReplacements: [
                     "{observed}": decimal(finding.observed),
                     "{limit}": decimal(finding.limit),
                     "{excess}": decimal(max(0, finding.limit - finding.observed))
@@ -67,8 +117,9 @@ nonisolated enum SubtitleWarningDetailFactory {
             )
         case .tooManyLines:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTooManyLinesTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningTooManyLinesTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTooManyLinesTemplate,
+                detailReplacements: [
                     "{observed}": integer(finding.observed),
                     "{limit}": integer(finding.limit),
                     "{excess}": integer(max(0, finding.observed - finding.limit))
@@ -76,40 +127,48 @@ nonisolated enum SubtitleWarningDetailFactory {
             )
         case .wrapsOnCanvas:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailWrapsOnCanvasTemplate,
-                ["{observed}": integer(finding.observed)]
+                titleSource: AppUIStrings.subtitleWarningWrapsOnCanvasTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailWrapsOnCanvasTemplate,
+                detailReplacements: ["{observed}": integer(finding.observed)]
             )
         case .repeatedPhrase:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailRepeatedPhraseTemplate
+                titleSource: AppUIStrings.subtitleWarningRepeatedPhraseTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailRepeatedPhraseTemplate
             )
         case .adjacentDuplicate:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate
+                titleSource: AppUIStrings.subtitleWarningAdjacentDuplicateTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate
             )
         case .bracketUsage:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailBracketUsageTemplate
+                titleSource: AppUIStrings.subtitleWarningBracketUsageTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailBracketUsageTemplate
             )
         case .speakerDashFormat:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailSpeakerDashFormatTemplate
+                titleSource: AppUIStrings.subtitleWarningSpeakerDashFormatTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailSpeakerDashFormatTemplate
             )
         case .lowConfidence:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailLowConfidenceTemplate,
-                ["{limit}": decimal(finding.limit)]
+                titleSource: AppUIStrings.subtitleWarningLowConfidenceTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailLowConfidenceTemplate,
+                detailReplacements: ["{limit}": decimal(finding.limit)]
             )
         case .possibleMisspelling:
             guard let detail = finding.detail, !detail.isEmpty else {
                 return SubtitleWarningDetail(
-                    AppUIStrings.subtitleWarningDetailPossibleMisspellingTemplate,
-                    ["{count}": integer(max(1, finding.observed))]
+                    titleSource: AppUIStrings.subtitleWarningPossibleMisspellingTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailPossibleMisspellingTemplate,
+                    detailReplacements: ["{count}": integer(max(1, finding.observed))]
                 )
             }
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailPossibleMisspellingWordsTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningPossibleMisspellingTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailPossibleMisspellingWordsTemplate,
+                detailReplacements: [
                     "{count}": integer(max(1, finding.observed)),
                     "{detail}": detail
                 ]
@@ -117,12 +176,14 @@ nonisolated enum SubtitleWarningDetailFactory {
         case .possibleRecognitionError:
             guard let detail = finding.detail, !detail.isEmpty else {
                 return SubtitleWarningDetail(
-                    AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorTemplate
+                    titleSource: AppUIStrings.subtitleWarningPossibleRecognitionErrorTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorTemplate
                 )
             }
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorReasonTemplate,
-                ["{detail}": detail]
+                titleSource: AppUIStrings.subtitleWarningPossibleRecognitionErrorTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorReasonTemplate,
+                detailReplacements: ["{detail}": detail]
             )
         case .truncatedEnding, .anomalousWord, .spellingError:
             return linguisticDetail(for: finding)
@@ -139,43 +200,51 @@ nonisolated enum SubtitleWarningDetailFactory {
         switch finding.evidence {
         case .midWordCut:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTruncatedEndingMidWordTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningTruncatedEndingMidWordTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTruncatedEndingMidWordTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .hangingParticle:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailTruncatedEndingHangingParticleTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningTruncatedEndingHangingParticleTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailTruncatedEndingHangingParticleTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .brokenSyllable:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailAnomalousWordBrokenSyllableTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningAnomalousWordBrokenSyllableTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailAnomalousWordBrokenSyllableTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .repeatedCharacters:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailAnomalousWordRepeatedCharactersTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningAnomalousWordRepeatedCharactersTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailAnomalousWordRepeatedCharactersTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .mixedScript:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailAnomalousWordMixedScriptTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningAnomalousWordMixedScriptTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailAnomalousWordMixedScriptTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .nonwordRun:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailAnomalousWordNonwordRunTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningAnomalousWordNonwordRunTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailAnomalousWordNonwordRunTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .koreanConfusable:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailSpellingKoreanTemplate,
-                ["{detail}": sample]
+                titleSource: AppUIStrings.subtitleWarningSpellingTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailSpellingKoreanTemplate,
+                detailReplacements: ["{detail}": sample]
             )
         case .dictionary, .none:
             return SubtitleWarningDetail(
-                AppUIStrings.subtitleWarningDetailSpellingDictionaryTemplate,
-                [
+                titleSource: AppUIStrings.subtitleWarningSpellingTitle,
+                detailSource: AppUIStrings.subtitleWarningDetailSpellingDictionaryTemplate,
+                detailReplacements: [
                     "{count}": integer(max(1, finding.observed)),
                     "{detail}": sample
                 ]

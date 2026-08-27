@@ -1987,25 +1987,35 @@ struct SubtitleEditorPanelView: View {
         var messages = subtitleLintFindings[segmentID]?.map(\.warningDetail) ?? []
         if isOverlapping {
             messages.insert(
-                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTimingOverlapTemplate),
+                SubtitleWarningDetail(
+                    titleSource: AppUIStrings.subtitleWarningTimingOverlapTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailTimingOverlapTemplate
+                ),
                 at: 0
             )
         }
         if hasUnsavedTextChange && hasUnsavedTimingChange {
             messages.insert(
                 SubtitleWarningDetail(
-                    AppUIStrings.subtitleWarningDetailTextAndTimingChangedTemplate
+                    titleSource: AppUIStrings.subtitleWarningTextAndTimingChangedTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailTextAndTimingChangedTemplate
                 ),
                 at: 0
             )
         } else if hasUnsavedTextChange {
             messages.insert(
-                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTextChangedTemplate),
+                SubtitleWarningDetail(
+                    titleSource: AppUIStrings.subtitleWarningTextChangedTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailTextChangedTemplate
+                ),
                 at: 0
             )
         } else if hasUnsavedTimingChange {
             messages.insert(
-                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTimingChangedTemplate),
+                SubtitleWarningDetail(
+                    titleSource: AppUIStrings.subtitleWarningTimingChangedTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailTimingChangedTemplate
+                ),
                 at: 0
             )
         }
@@ -2013,8 +2023,9 @@ struct SubtitleEditorPanelView: View {
            subtitleLintFindings[segmentID]?.contains(where: { $0.kind == .lowConfidence }) != true {
             messages.append(
                 SubtitleWarningDetail(
-                    AppUIStrings.subtitleWarningDetailLowConfidenceTemplate,
-                    [
+                    titleSource: AppUIStrings.subtitleWarningLowConfidenceTitle,
+                    detailSource: AppUIStrings.subtitleWarningDetailLowConfidenceTemplate,
+                    detailReplacements: [
                         "{limit}": SubtitleWarningDetailFactory.decimal(
                             SubtitleConfidenceHighlightPolicy.lowConfidenceThreshold
                         )

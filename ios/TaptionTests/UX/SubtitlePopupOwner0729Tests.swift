@@ -197,6 +197,8 @@ struct SubtitlePopupOwner0729Tests {
         #expect(!policy.contains("fieldLabelColumnWidth"))
         #expect(policy.contains("verticalContentInset"))
         #expect(policy.contains("minimumContentViewportHeight"))
+        #expect(preview.contains("@ScaledMetric(relativeTo: .caption2)"))
+        #expect(warningPopoverBody.contains("@ScaledMetric(relativeTo: .caption)"))
         #expect(
             warningPopoverBody.contains(
                 "maxWidth: SubtitleEditorRowWarningPresentation.maximumPopoverWidth"
@@ -237,7 +239,8 @@ struct SubtitlePopupOwner0729Tests {
         let tooLong = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .tooLong, observed: 52, limit: 39)
         )
-        #expect(tooLong.source == AppUIStrings.subtitleWarningDetailTooLongTemplate)
+        #expect(tooLong.titleSource == AppUIStrings.subtitleWarningTooLongTitle)
+        #expect(tooLong.detailSource == AppUIStrings.subtitleWarningDetailTooLongTemplate)
         #expect(tooLong.englishText.contains("52"))
         #expect(tooLong.englishText.contains("39"))
         #expect(tooLong.englishText.contains("13"))  // excess
@@ -245,14 +248,18 @@ struct SubtitlePopupOwner0729Tests {
         let tooFast = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
         )
-        #expect(tooFast.source == AppUIStrings.subtitleWarningDetailTooFastTemplate)
+        #expect(tooFast.titleSource == AppUIStrings.subtitleWarningTooFastTitle)
+        #expect(tooFast.detailSource == AppUIStrings.subtitleWarningDetailTooFastTemplate)
         #expect(tooFast.englishText.contains("17.25"))
         #expect(tooFast.englishText.contains("10"))
 
         let tooShort = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .tooShortDuration, observed: 0.12, limit: 0.3)
         )
-        #expect(tooShort.source == AppUIStrings.subtitleWarningDetailTooShortDurationTemplate)
+        #expect(tooShort.titleSource == AppUIStrings.subtitleWarningTooShortDurationTitle)
+        #expect(
+            tooShort.detailSource == AppUIStrings.subtitleWarningDetailTooShortDurationTemplate
+        )
         #expect(tooShort.englishText.contains("0.12"))
         #expect(tooShort.englishText.contains("0.3"))
         #expect(tooShort.englishText.contains("0.18"))
@@ -260,20 +267,27 @@ struct SubtitlePopupOwner0729Tests {
         let tooManyLines = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .tooManyLines, observed: 4, limit: 2)
         )
-        #expect(tooManyLines.source == AppUIStrings.subtitleWarningDetailTooManyLinesTemplate)
+        #expect(tooManyLines.titleSource == AppUIStrings.subtitleWarningTooManyLinesTitle)
+        #expect(
+            tooManyLines.detailSource == AppUIStrings.subtitleWarningDetailTooManyLinesTemplate
+        )
         #expect(tooManyLines.englishText.contains("4"))
         #expect(tooManyLines.englishText.contains("2"))
 
         let wraps = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .wrapsOnCanvas, observed: 3, limit: 1)
         )
-        #expect(wraps.source == AppUIStrings.subtitleWarningDetailWrapsOnCanvasTemplate)
+        #expect(wraps.titleSource == AppUIStrings.subtitleWarningWrapsOnCanvasTitle)
+        #expect(wraps.detailSource == AppUIStrings.subtitleWarningDetailWrapsOnCanvasTemplate)
         #expect(wraps.englishText.contains("3"))
 
         let lowConfidence = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .lowConfidence, observed: 0, limit: 0.64)
         )
-        #expect(lowConfidence.source == AppUIStrings.subtitleWarningDetailLowConfidenceTemplate)
+        #expect(lowConfidence.titleSource == AppUIStrings.subtitleWarningLowConfidenceTitle)
+        #expect(
+            lowConfidence.detailSource == AppUIStrings.subtitleWarningDetailLowConfidenceTemplate
+        )
         #expect(lowConfidence.englishText.contains("0.64"))
     }
 
@@ -288,7 +302,7 @@ struct SubtitlePopupOwner0729Tests {
             )
         )
         #expect(
-            withWords.source
+            withWords.detailSource
                 == AppUIStrings.subtitleWarningDetailPossibleMisspellingWordsTemplate
         )
         #expect(withWords.englishText.contains("recieve, teh"))
@@ -298,7 +312,8 @@ struct SubtitlePopupOwner0729Tests {
             for: SubtitleLintFinding(kind: .possibleMisspelling, observed: 1, limit: 0)
         )
         #expect(
-            withoutWords.source == AppUIStrings.subtitleWarningDetailPossibleMisspellingTemplate
+            withoutWords.detailSource
+                == AppUIStrings.subtitleWarningDetailPossibleMisspellingTemplate
         )
 
         let withReason = SubtitleWarningDetailFactory.detail(
@@ -310,7 +325,7 @@ struct SubtitlePopupOwner0729Tests {
             )
         )
         #expect(
-            withReason.source
+            withReason.detailSource
                 == AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorReasonTemplate
         )
         #expect(withReason.englishText.contains("the sentence has no verb"))
@@ -319,7 +334,7 @@ struct SubtitlePopupOwner0729Tests {
             for: SubtitleLintFinding(kind: .possibleRecognitionError, observed: 1, limit: 0)
         )
         #expect(
-            withoutReason.source
+            withoutReason.detailSource
                 == AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorTemplate
         )
     }
@@ -331,26 +346,32 @@ struct SubtitlePopupOwner0729Tests {
         let repeated = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .repeatedPhrase, observed: 1, limit: 0)
         )
-        #expect(repeated.source == AppUIStrings.subtitleWarningDetailRepeatedPhraseTemplate)
+        #expect(repeated.titleSource == AppUIStrings.subtitleWarningRepeatedPhraseTitle)
+        #expect(repeated.detailSource == AppUIStrings.subtitleWarningDetailRepeatedPhraseTemplate)
         #expect(repeated.englishText.contains("3 or more"))
         #expect(repeated.englishText.contains("8 or more"))
 
         let duplicate = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .adjacentDuplicate, observed: 1, limit: 0)
         )
-        #expect(duplicate.source == AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate)
+        #expect(duplicate.titleSource == AppUIStrings.subtitleWarningAdjacentDuplicateTitle)
+        #expect(
+            duplicate.detailSource == AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate
+        )
         #expect(duplicate.englishText.lowercased().contains("punctuation"))
 
         let bracket = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .bracketUsage, observed: 1, limit: 0)
         )
-        #expect(bracket.source == AppUIStrings.subtitleWarningDetailBracketUsageTemplate)
+        #expect(bracket.titleSource == AppUIStrings.subtitleWarningBracketUsageTitle)
+        #expect(bracket.detailSource == AppUIStrings.subtitleWarningDetailBracketUsageTemplate)
         #expect(bracket.englishText.lowercased().contains("curly"))
 
         let dash = SubtitleWarningDetailFactory.detail(
             for: SubtitleLintFinding(kind: .speakerDashFormat, observed: 1, limit: 0)
         )
-        #expect(dash.source == AppUIStrings.subtitleWarningDetailSpeakerDashFormatTemplate)
+        #expect(dash.titleSource == AppUIStrings.subtitleWarningSpeakerDashFormatTitle)
+        #expect(dash.detailSource == AppUIStrings.subtitleWarningDetailSpeakerDashFormatTemplate)
         #expect(dash.englishText.lowercased().contains("two or more"))
     }
 
@@ -361,26 +382,46 @@ struct SubtitlePopupOwner0729Tests {
         // supplied separately. A pre-interpolated sentence would never match.
         let finding = SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
         let detail = SubtitleWarningDetailFactory.detail(for: finding)
-        #expect(detail.source.contains("{observed}"))
-        #expect(detail.source.contains("{limit}"))
-        #expect(!detail.source.contains("17.25"))
-        #expect(detail.replacements["{observed}"] == "17.25")
-        #expect(detail.replacements["{limit}"] == "10")
+        #expect(!detail.titleSource.contains("{observed}"))
+        #expect(detail.detailSource.contains("{observed}"))
+        #expect(detail.detailSource.contains("{limit}"))
+        #expect(!detail.detailSource.contains("17.25"))
+        #expect(detail.detailReplacements["{observed}"] == "17.25")
+        #expect(detail.detailReplacements["{limit}"] == "10")
     }
 
     @MainActor
     @Test
     func koreanPopupCopyResolvesFromTheCatalogAndKeepsTheMeasuredValues() {
         let detail = SubtitleWarningDetailFactory.detail(
-            for: SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
+            for: SubtitleLintFinding(kind: .tooFast, observed: 11.48, limit: 10)
         )
-        let korean = AppUILocalization(language: .korean)
-            .text(detail.source, replacements: detail.replacements)
-        #expect(korean != detail.source)
-        #expect(korean.contains("17.25"))
-        #expect(korean.contains("10"))
-        #expect(!korean.contains("{observed}"))
-        #expect(!korean.contains("{limit}"))
+        let localization = AppUILocalization(language: .korean)
+        let koreanTitle = detail.localizedTitle(using: localization)
+        let koreanDetail = detail.localizedDetail(using: localization)
+        #expect(koreanTitle == "읽는 속도가 너무 빠릅니다")
+        #expect(
+            koreanDetail
+                == "초당 11.48자로, 허용 한도는 초당 10자입니다. "
+                + "자막을 더 오래 띄우거나 글자를 줄여 다 읽을 수 있게 하세요."
+        )
+        #expect(!koreanTitle.contains("—"))
+        #expect(!koreanDetail.contains("—"))
+        #expect(!koreanDetail.contains("{observed}"))
+        #expect(!koreanDetail.contains("{limit}"))
+    }
+
+    @MainActor
+    @Test
+    func localizedDiagnosticsUseTheSelectedUILanguagesDecimalSeparator() {
+        let detail = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooFast, observed: 11.48, limit: 10)
+        )
+        let german = detail.localizedDetail(
+            using: AppUILocalization(language: .german)
+        )
+        #expect(german.contains("11,48"))
+        #expect(german.contains("10"))
     }
 
     @Test

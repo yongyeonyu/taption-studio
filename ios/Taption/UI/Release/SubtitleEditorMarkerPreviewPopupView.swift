@@ -33,6 +33,7 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
 
     @Environment(\.editorInterfaceSettings) private var settings
     @Environment(\.appUILocalization) private var appUILocalization
+    @ScaledMetric(relativeTo: .caption2) private var dynamicTypeScale: CGFloat = 1
     @State private var measuredContentHeight: CGFloat =
         SubtitleEditorMarkerPreviewPopupPolicy.minimumContentViewportHeight
 
@@ -170,12 +171,13 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
     ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 9 * dynamicTypeScale, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 12)
+                .frame(width: 12 * dynamicTypeScale)
             Text(normalized(value))
                 .font(.system(
-                    size: TaptionTypographyMetrics.compactPreviewFontSize,
+                    size: TaptionTypographyMetrics.compactPreviewFontSize
+                        * dynamicTypeScale,
                     weight: .medium
                 ))
                 .foregroundStyle(settings.palette.primaryText)
@@ -188,28 +190,35 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
         _ detail: SubtitleWarningDetail,
         hugsTextWidth: Bool
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(alignment: .top, spacing: 4) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9 * dynamicTypeScale, weight: .bold))
                 .foregroundStyle(
                     isCriticalWarning
                         ? settings.palette.destructiveAccent
                         : settings.palette.clipEmphasisAccent
                 )
-                .frame(width: 12)
-            Text(
-                appUILocalization.text(
-                    detail.source,
-                    replacements: detail.replacements
-                )
-            )
-            .font(.system(
-                size: TaptionTypographyMetrics.compactPreviewFontSize,
-                weight: .medium
-            ))
-            .foregroundStyle(settings.palette.primaryText)
+                .frame(width: 12 * dynamicTypeScale)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(detail.localizedTitle(using: appUILocalization))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.compactPreviewFontSize
+                            * dynamicTypeScale,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(settings.palette.primaryText)
+                Text(detail.localizedDetail(using: appUILocalization))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.compactPreviewFontSize
+                            * dynamicTypeScale,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(settings.palette.secondaryText)
+            }
             .lineLimit(nil)
             .fixedSize(horizontal: hugsTextWidth, vertical: true)
+            .accessibilityElement(children: .combine)
         }
     }
 

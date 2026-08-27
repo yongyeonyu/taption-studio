@@ -55,24 +55,20 @@ struct SubtitleEditorRowColorPolicyTests {
         )
     }
 
-    @Test func warningDetailsAreNumberedAndStatusMessageIncludesEveryReason() {
+    @Test func warningDetailsAreStructuredAndStatusMessageIncludesEveryReason() {
         let messages = [
-            "Subtitle timing overlaps another caption.",
-            "Caption wraps to 2 lines on the Canvas."
+            "Timing overlap\nSubtitle timing overlaps another caption.",
+            "Wraps on the video\nCaption wraps to 2 lines on the Canvas."
         ]
 
-        #expect(
-            SubtitleEditorRowWarningPresentation.numberedDetails(messages) ==
-                "1. Subtitle timing overlaps another caption.\n"
-                + "2. Caption wraps to 2 lines on the Canvas."
-        )
         #expect(
             SubtitleEditorRowWarningPresentation.statusMessage(
                 displayIndex: 7,
                 warningMessages: messages
             ) ==
-                "Subtitle 7 warning: Subtitle timing overlaps another caption. "
-                + "• Caption wraps to 2 lines on the Canvas."
+                "Subtitle 7 warning: Timing overlap\n"
+                + "Subtitle timing overlaps another caption. • Wraps on the video\n"
+                + "Caption wraps to 2 lines on the Canvas."
         )
         #expect(
             SubtitleEditorRowWarningPresentation.statusMessage(
@@ -105,6 +101,19 @@ struct SubtitleEditorRowColorPolicyTests {
         // triangle now forwards English renderings of the detail templates and
         // the popup itself moved onto the row.
         #expect(componentsSource.contains("warningDetails.map(\\.englishText)"))
+        #expect(componentsSource.contains("diagnostic.title"))
+        #expect(componentsSource.contains("diagnostic.detail"))
+        #expect(componentsSource.contains("palette.secondaryText"))
+        let markerSource = try String(
+            contentsOf: sourceRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(markerSource.contains(".accessibilityHidden(true)"))
+        #expect(markerSource.contains(".accessibilityElement(children: .combine)"))
+        #expect(!rowSource.contains("numberedDetail"))
+        #expect(!rowSource.contains("numberedDetails"))
         #expect(rowSource.contains(".popover("))
         #expect(rowSource.contains(".presentationCompactAdaptation(.popover)"))
         #expect(componentsSource.contains("popover.subtitle_warning"))

@@ -297,9 +297,10 @@ struct SubtitleLinguisticWarningPolicyTests {
                     evidence: evidence
                 )
             )
-            #expect(!detail.source.isEmpty, "\(evidence) has no reason template")
+            #expect(!detail.titleSource.isEmpty, "\(evidence) has no title template")
+            #expect(!detail.detailSource.isEmpty, "\(evidence) has no reason template")
             #expect(
-                !detail.source.contains("샘플단어"),
+                !detail.detailSource.contains("샘플단어"),
                 "\(evidence) baked the sample into the template instead of substituting it"
             )
             #expect(detail.englishText.contains("샘플단어"), "\(evidence) dropped the sample")
@@ -316,7 +317,7 @@ struct SubtitleLinguisticWarningPolicyTests {
                     detail: "x",
                     evidence: evidence
                 )
-            ).source
+            ).detailSource
         }
         #expect(Set(sources).count == sources.count)
     }

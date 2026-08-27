@@ -518,8 +518,11 @@ extension SubtitleEditorRowView {
             )
             .accessibilityValue(
                 warningDetails
-                    .map { appUILocalization.text($0.source, replacements: $0.replacements) }
-                    .joined(separator: " ")
+                    .map {
+                        "\($0.localizedTitle(using: appUILocalization)). "
+                            + $0.localizedDetail(using: appUILocalization)
+                    }
+                    .joined(separator: "\n")
             )
             .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
         } else {
@@ -1222,6 +1225,7 @@ struct SubtitleEditorRowWarningPopover: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @ScaledMetric(relativeTo: .caption) private var dynamicTypeScale: CGFloat = 1
 
     private var accent: Color {
         severity == .critical
@@ -1250,19 +1254,22 @@ struct SubtitleEditorRowWarningPopover: View {
     var body: some View {
         let messageFontSize = SubtitleEditorRowWarningPresentation.messageFontSize(
             for: editorInterfaceSettings
-        )
-        let localizedMessages = warningDetails.map {
-            appUILocalization.text($0.source, replacements: $0.replacements)
+        ) * dynamicTypeScale
+        let localizedDiagnostics = warningDetails.map {
+            (
+                title: $0.localizedTitle(using: appUILocalization),
+                detail: $0.localizedDetail(using: appUILocalization)
+            )
         }
         ViewThatFits(in: .horizontal) {
             warningContent(
                 messageFontSize: messageFontSize,
-                localizedMessages: localizedMessages,
+                localizedDiagnostics: localizedDiagnostics,
                 hugsTextWidth: true
             )
             warningContent(
                 messageFontSize: messageFontSize,
-                localizedMessages: localizedMessages,
+                localizedDiagnostics: localizedDiagnostics,
                 hugsTextWidth: false
             )
         }
@@ -1273,7 +1280,11 @@ struct SubtitleEditorRowWarningPopover: View {
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .presentationBackground(Color.clear)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(localizedMessages.joined(separator: " "))
+        .accessibilityValue(
+            localizedDiagnostics
+                .map { "\($0.title). \($0.detail)" }
+                .joined(separator: "\n")
+        )
         .accessibilityIdentifier("popover.subtitle_warning")
     }
 
@@ -1282,7 +1293,7 @@ struct SubtitleEditorRowWarningPopover: View {
     /// reason selects the second candidate and wraps within that same ceiling.
     private func warningContent(
         messageFontSize: CGFloat,
-        localizedMessages: [String],
+        localizedDiagnostics: [(title: String, detail: String)],
         hugsTextWidth: Bool
     ) -> some View {
         VStack(alignment: stackAlignment, spacing: 8) {
@@ -1316,17 +1327,18 @@ struct SubtitleEditorRowWarningPopover: View {
             // height-bounded and scrolls inside that bound.
             ScrollView(.vertical) {
                 VStack(alignment: stackAlignment, spacing: 6) {
-                    ForEach(Array(localizedMessages.enumerated()), id: \.offset) { index, message in
-                        Text(
-                            SubtitleEditorRowWarningPresentation.numberedDetail(
-                                index: index,
-                                message: message
-                            )
-                        )
-                            .font(.system(size: messageFontSize, weight: .regular))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            .multilineTextAlignment(textAlignment)
-                            .fixedSize(horizontal: hugsTextWidth, vertical: true)
+                    ForEach(Array(localizedDiagnostics.enumerated()), id: \.offset) { _, diagnostic in
+                        VStack(alignment: stackAlignment, spacing: 2) {
+                            Text(diagnostic.title)
+                                .font(.system(size: messageFontSize, weight: .semibold))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            Text(diagnostic.detail)
+                                .font(.system(size: messageFontSize, weight: .regular))
+                                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        }
+                        .multilineTextAlignment(textAlignment)
+                        .fixedSize(horizontal: hugsTextWidth, vertical: true)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .fixedSize(horizontal: hugsTextWidth, vertical: true)

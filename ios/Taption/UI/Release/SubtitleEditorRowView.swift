@@ -21,19 +21,6 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
         isTimingOverlapping ? .critical : .warning
     }
 
-    static func numberedDetails(_ warningMessages: [String]) -> String {
-        warningMessages.enumerated()
-            .map { numberedDetail(index: $0.offset, message: $0.element) }
-            .joined(separator: "\n")
-    }
-
-    /// Owner (07-29) 2: the popup renders one `Text` per reason so a long
-    /// explanation wraps inside its own paragraph instead of merging into the
-    /// next numbered item. The numbering stays identical to `numberedDetails`.
-    static func numberedDetail(index: Int, message: String) -> String {
-        "\(index + 1). \(message)"
-    }
-
     static func statusMessage(
         displayIndex: Int,
         warningMessages: [String]
