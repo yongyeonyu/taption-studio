@@ -18,8 +18,15 @@ screenshot alone.
 - A missing fixture, locked or disconnected device, unavailable translation
   runtime or owner-only interaction is an unmet precondition, not a product
   verdict.
-- `TF8M4Q2K7P` remains in `temp.md` because its HEVC-alpha source issue is not
-  closed. Its later physical closeout must reuse the export matrix below.
+- `MV8H4Q2T7P` moved the physical-device gates below out of `temp.md`. Source,
+  package, Simulator and generic-build work remains owned by `temp.md` until it
+  reaches admission; moving a gate here does not assert that its source is
+  complete.
+- `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
+  not closed. Its r3 Debug iPhone binary passed the real hardware HEVC-alpha
+  behavior gate, but that run does not identify the later dirty source as an
+  exact release candidate. Physical closeout of the newly admitted candidate
+  must reuse the export matrix below.
 
 ## Candidate 168 and PV-007
 
@@ -214,6 +221,204 @@ screenshot alone.
   `ios/Reports/QE9M4Q2K7P-source-complete-audit-r4.xcresult`. These records
   admit the physical pass but do not replace it.
 
+## Storage, fixture and Cut Analysis physical matrix
+
+- [ ] `TC9M4Q2K7P`, `CS9D4M2Q7P` On one admitted iPad candidate, inventory
+  every app-owned temporary-storage class before and after Clear Cache. Record
+  logical, allocated and reclaimable bytes plus file counts by owner; prove the
+  E5RT root is removed or honestly deferred, the filesystem rescan agrees, and
+  iPadOS Documents & Data is observed again after its accounting refresh.
+  Preserve installed Whisper models, projects and active work, and separately
+  record 240 Hz editing, export throughput, memory and thermal results.
+
+- [ ] `VC9M4Q2K7P`, `CF9R1M2Q7P` On the same admitted iPad, use the exact local
+  fixture `taption_test_sample_자막입힘.MP4`, bind its checksum to the installed
+  bundle/version/build/SHA, UI actions, requested/effective language, app JSONL
+  and console log, and repeat Auto Caption plus Cut Analysis. Read back cue
+  timing against speech/burned subtitles and require the red-to-green split and
+  persisted boundary at first-changed frame `90`, not recovery frame `91`.
+
+- [ ] `CR9V4M2Q7W`, `VH8T5M2Q7N`, `VD8T5M2Q7N` On the final
+  admitted candidate, separately read back the app identity and run Cut
+  Analysis with the canonical sealed runtime. In Help > Detailed Version on
+  iPad and compact iPhone, prove the exact rendered order `App Information ->
+  Packages -> Libraries`; the App rows `App Version -> Build -> Source Commit
+  -> Date`; every manifest dependency partitioned once; LoRA and DL under
+  Libraries; no visible Done button or reserved trailing control; left-aligned
+  title, scrolling, scrim-tap dismissal and accessibility Escape.
+
+- [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` After corpus admission and source/runtime
+  parity pass, run the physical-iPad Cut Analysis lane with representative
+  short, controlled-ladder, Audi 4K/59.94 and 76,074-frame long sources at low,
+  nominal and high sensitivity. Keep one warm-up plus seven balanced cold runs
+  per lane and record exact detected/persisted frames, save/reopen, phase
+  p50/p95/max, first boundary, total time, Vision requests, scratch/cache bytes,
+  peak footprint, cancellation, progress, background/foreground recovery,
+  energy/thermal state, current-session logs and owner-touch behavior.
+
+## Popup, Settings and subtitle-style physical matrix
+
+- [ ] `AB9M4Q2K7P`, `AC9P4M2Q7X`, `UI8S4Q2K7M`, `SG9M4Q2K7P`,
+  `CS9B4M2Q7Y`, `SL9U4M2Q7Z`, `PM9K4Q2V7X`, `SB8T4M2Q9V`,
+  `PB8T4M2Q9V`, `SS9T4M2Q8A` On iPad and compact iPhone, verify the retired Auto
+  Caption controls and listed row/card/menu outlines are absent, shared trailing
+  alignment and popup title/tab/footer geometry remain exact, the unified
+  Text | Border | Shadow navigation works, and the shared per-tab and Start All
+  controls preserve every retained toggle, model lifecycle, progress and
+  selection action.
+
+- [ ] `SL9G4M2Q8C`, `PS9G4M2Q8D`, `PV9G4M2Q8F`, `PV9A4Q2K7M`,
+  `TS9M4Q2K7P`, `TS9W4Q2K7A`, `ZR9M4Q2K7P`, `PH9C4M2Q7U`,
+  `BM9G4M2Q7S` Verify slider gestures and columns, preview-option taps and
+  three-button geometry, multiplier-only sensitivity presentation, the restored
+  red zoom button, distinct front/rear playhead colors and equal iPad bottom-menu
+  optical gaps. Bind screenshots and touch results to each installed identity.
+
+- [ ] `CT9U4M2Q7V`, `SP8K4M2Q7V`, `PT9K4M2Q7V`, `PB9K4M2Q7V`,
+  `TU9M4Q2K7P` Verify factory/custom theme color editing, Prefix Style preview,
+  fullscreen and transparent/burned exports, Settings-matching typography and
+  footer Save reachability, plus Clip Transition popup geometry and cancellation
+  on physical iPad and compact iPhone. Keep source/output readback and touch
+  observations as separate evidence.
+
+- [ ] `CI9G4M2Q8G`, `CI8T5M2Q7N`, `ST9L4M2Q7P`, `MI9P4D2Q7R`,
+  `SI8T4M2Q9V` On iPad and compact iPhone, verify the clip/transition special
+  icons, relocated Subtitle Time Format row, Project/File bottom-menu remap and
+  exactly four 110% Touch Widget glyphs. Preserve original actions, ordering,
+  cell geometry, hit targets and every unaffected glyph.
+
+- [ ] `LP8T5M2Q7N`, `LG8T5M2Q7N` On iPad and compact iPhone, compare Settings
+  and Subtitle Learning side by side: shared cards, toggles, value fields and
+  footer actions; Correction Note back navigation; light, dark, split and
+  custom themes; Dynamic Type; VoiceOver order and action reachability. In the
+  row-warning popup and marker preview, prove title precedes detail, the Korean
+  CPS value and limit use locale-aware numbers, no numbered prefix or joined em
+  dash remains, and compact/regular scrolling preserves both lines.
+
+## Font, avatar and support-flow physical matrix
+
+- [ ] `CF9G4M2Q8B`, `FI9K4M2Q7V`, `FT8T3K9Q2M`, `FC8T4M2Q9V`,
+  `FD8T4M2Q9V`, `FL8T4M2Q9V`, `FP9K4M2Q7V` On iPad, run the same Files-picker
+  session with local-only fixtures
+  `/Users/u_mo_c/Downloads/Hakgyoansim_OcarinaR.ttf` (SHA-256
+  `81757e29122c9073f4007465ca172c4cfc87ecd110173f365f4c7eab61cc97df`)
+  and `/Users/u_mo_c/Downloads/Hakgyoansim_OcarinaOTFR.otf` (SHA-256
+  `c3519a3e7c28f953dd24045e4b26b959e076b2dd7ff7bdca4d03b6993132a400`).
+  Prove picker presentation, import-stage diagnostics, app-owned copy, immediate
+  and relaunch listing/registration, distinct face rendering, scroll-to-last,
+  deletion, preview/project reopen and both output routes. Repeat the visible
+  list/render/export checks on compact iPhone. Never bundle or commit the fonts.
+
+- [ ] `AP8T4M2Q9V`, `AT9G4M2Q8E`, `AB8T5M2Q7N`, `AV8T5M2Q7N` Verify the avatar reference
+  template opens the system save browser and produces an exact `1800 x 1800`
+  PNG at the chosen location. Prove the duplicate top-level pack importer is
+  absent while the More Avatars importer remains. Separately prove saved avatar
+  border styling in player/export and refresh of the special-button badge plus
+  5x5 menu on iPad and compact iPhone.
+
+- [ ] `AS8T5M2Q7N` On iPad and compact iPhone, verify Border Shape order
+  `None -> Circle -> Square`, persistence and player/subtitle-only/burned-video
+  parity. Prove the live line preview, adaptive English/Korean popup layout,
+  bottom-right footer, outside-tap dismissal, Dynamic Type and VoiceOver with
+  no clipped or off-screen control.
+
+- [ ] `BR9K4M2Q7V` On physical iPhone and iPad, verify Report a Problem consent,
+  bounded/redacted attachment readback, Mail-account availability, account
+  selection, recipient/Bcc, Send and Cancel. Actual delivery/read receipt is a
+  separate external result.
+
+## Voice, navigation and direct-manipulation physical matrix
+
+- [ ] `VD9T4M2Q7P`, `VP9H4M2Q7P`, `VS9R4M2Q7P` Verify Voice shows no touch-widget
+  popup, leaves the full trackpad draggable, starts live replacement for the
+  selected subtitle, commits after one second of verified silence, restores on
+  re-tap cancel/failure and keeps playback plus boundary controls usable.
+
+- [ ] `PS8L4Q2K7M`, `FS9X4M2Q7P` Reproduce save-failure Home navigation on the
+  admitted iPad and bind the resulting app/container and iCloud logs. Reuse the
+  fullscreen-seek gate to prove the dismiss control is inside the control bar,
+  remains touchable and preserves frame-exact play/seek restoration.
+
+- [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
+  `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P`,
+  `MS9G4M2Q7V`, `MS9F4Q2K7P`, `SM8T5M2Q7N` On the connected iPad, keep the
+  dragged subtitle under the owner's original fingertip anchor through
+  reversals, first/last drops and edge scrolling. Record raw finger target,
+  grab offset, lifted range, p50/p95/max/count, same-session app/console logs,
+  exact frame result, Undo and save/reopen.
+
+- [ ] `SA8T5M2Q7N`, `TR8T4M2Q9V`, `TP8T5M2Q7V`, `SM8T4M2Q9V` On iPad and compact iPhone, verify whole-row
+  movement and leading/trailing trim show and hit-test arrows only at live
+  positions across attached seams, snapping, cancel and release, including
+  retained/fallback and dense/edit/normal surfaces. In Subtitle Time Edit,
+  prove the Time/Frame selector shape, absence of sign-toggle buttons and
+  signed-value entry, then exercise previous/following checkbox combinations,
+  duration-only selected-row behavior, signed cross-zero leading/trailing
+  filler, cancel, one Undo, save/reopen, player, waveform and export frame truth.
+
+- [ ] `WD8T4M2Q9V`, `VP8T5M2Q7N`, `VR8T5M2Q7N` Compare continuous physical drags on iPad and
+  iPhone: upper-waveform one-finger navigation must match Touch Widget direction
+  and frame truth, while every video-canvas drag sample must visibly move the
+  retained still surface before release and hand off to the real player with no
+  jump or flash. Reset Canvas must immediately synchronize all three sliders,
+  reject late pre-reset callbacks and preserve the reset values after reopen.
+  Record current-session latency and presentation evidence.
+
+## On-device runtime-only gates
+
+- [ ] `EN8V5Q2K7P`, `LG9F4M2Q7P` On physical iPad and compact iPhone, use
+  admitted English and supported-language audio fixtures to prove learned-
+  artifact-independent fallback, exact word/VAD/midpoint/cut frame timing,
+  source/runtime policy identity, save/reopen and SRT/FCPXML parity without
+  hard-coded language exceptions.
+
+- [ ] `AP8K4M2Q7X`, `AT8T4M2Q9V` On one admitted build and fixed source/device/
+  charger/thermal state, compare logged stage timestamps with displayed elapsed
+  and estimate. Require coordinator-only Auto Caption-to-next-stage handoff p95
+  at or below `100 ms`, classify any post-analyzer Cut tail separately, and
+  record peak RSS/thermal behavior.
+
+- [ ] `SC8T5M2Q7N` On Apple Intelligence-capable hardware, verify sentence
+  suggestions only when the on-device Foundation Models runtime is available;
+  verify the honest unavailable state while deterministic/dictionary word
+  correction continues when it is unavailable.
+
+- [ ] `TR8T5M2Q7N` On physical iPhone and iPad, verify Apple Translation pair
+  availability, system model download permission, translation, offline reuse,
+  cancellation, stale-result rejection, memory and thermal behavior. Simulator
+  menu/export proof does not close this runtime gate.
+
+## Clip trim and Clip Edit owner-finger matrix
+
+- [ ] `CT8H4M2Q7V`, `CM8H4N2Q7V`, `CA8H4P2Q7V`, `CS8H4P2Q7V`,
+  `CE8H4P2Q7V`, `CV8T5M2Q7N` On regular iPad and compact iPhone, verify
+  immediate trim from
+  touch-down, no neighboring-clip ripple, subtitle-parity arrow geometry and
+  outward direction, the smaller diamond-styled boundary handle, and the
+  three-row per-clip subtitle viewport. Verify exact eight-card slots for 8 and
+  9+ clips, stable slot width for 1 and 7 clips, the explicit compact 44 pt
+  fallback, mixed-aspect fit without stretching, and stable selection, scroll,
+  lift and reorder geometry through split-view/orientation resize. Keep
+  horizontal filmstrip movement and vertical subtitle scrolling axis-separated;
+  confirm reset/cancel/commit, frame truth, Undo/save/reopen and current-session
+  console markers. XCUITest remains prohibited.
+
+## Subtitle file-export physical matrix
+
+- [ ] `SE8T5M2Q7N`, `SF8T5M2Q7N` On iPad and compact iPhone, verify the final
+  footer `Export SRT Subtitles` route for both video-backed and subtitle-only
+  projects, then export video-backed SRT files
+  through the real Files browser and prove the exact media stem is preserved
+  for spaces, Unicode, dots, apostrophes and hyphens. Record system collision
+  renaming separately, then verify project-sidecar/save/reopen readback and the
+  exported subtitle contents without substituting an autosave or fallback
+  project name.
+
+- [ ] `RP8T5M2Q7N` On iPad and compact iPhone, delete managed projects through
+  every supported exact-path, alias and in-flight persistence state and verify
+  matching Home recents disappear without removing unrelated rows. Reopen the
+  app and confirm the same canonical recent-project state.
+
 ## Encoded-video export and performance matrix
 
 - [ ] `EN18HOT148`, `TE18ENGIN1`, `GH18ENCOPT`, `ENC7H3M9Q2`,
@@ -232,5 +437,8 @@ screenshot alone.
     build-143 `551,936 ms` baseline and the build-148 heat report.
   - Force hardware unavailability once and prove the localized notice appears
     before any encode or output-file creation.
-  - `TF8M4Q2K7P` may consume this matrix only after its unresolved alpha source
-    work is fixed and a new candidate is explicitly admitted.
+  - `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` may consume this matrix only
+    after the unresolved alpha source work is fixed and a new candidate is
+    explicitly admitted. On that exact build also complete independent
+    bundle/version/build/SHA readback, launch, current-session app and console
+    logs, direct touch and non-empty subtitle-only alpha MOV readback.
