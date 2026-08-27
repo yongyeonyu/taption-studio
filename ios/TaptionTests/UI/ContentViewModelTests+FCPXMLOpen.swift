@@ -674,6 +674,27 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func newFCPXMLProjectAndCanonicalSRTUseExactMediaStem() async throws {
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { _, _ in }
+        )
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+
+        let url = model.fcpxmlProjectSaveURL()
+
+        #expect(url.lastPathComponent == "Summer Trip 01.fcpxml")
+        #expect(url.deletingLastPathComponent().lastPathComponent == "Summer Trip 01")
+        #expect(TaptionFCPXMLProjectWriter.srtSidecarURL(for: url).lastPathComponent == "Summer Trip 01.srt")
+    }
+
     @Test func dirtyFCPXMLProjectExitSavesBeforeClearingEditorSession() async throws {
         let localProject = makeLocalProjectStore()
         try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
