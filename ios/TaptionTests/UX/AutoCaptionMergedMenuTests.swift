@@ -436,6 +436,65 @@ struct AutoCaptionMergedMenuTests {
             == EditorInterfaceSettings.defaultWaveformVADPresetLevel)
     }
 
+    @Test func analysisSettingCardsAreBorderlessWhileInnerControlsKeepTheirBorders() throws {
+        let menu = try sourceFile(Self.menuPath)
+        let preset = try sourceSlice(
+            menu,
+            from: "private var presetRow: some View {",
+            to: "private var vadFooter: some View {"
+        )
+        let precision = try sourceSlice(
+            menu,
+            from: "private var precisionRow: some View {",
+            to: "private func cutAnalysisProgressText("
+        )
+        let speakerLimit = try sourceSlice(
+            menu,
+            from: "private var speakerLimitSettingRow: some View {",
+            to: "private var speakerEngineSection: some View {"
+        )
+        let speakerLearning = try sourceSlice(
+            menu,
+            from: "private var speakerLearningSettingRow: some View {",
+            to: "// MARK: - Shared controls"
+        )
+        let toggle = try sourceSlice(
+            menu,
+            from: "private func settingToggleRow(",
+            to: "private func stepButton("
+        )
+        let stepButton = try sourceSlice(
+            menu,
+            from: "private func stepButton(",
+            to: "private func footerButton("
+        )
+        let detailLog = try sourceSlice(
+            menu,
+            from: "private var detailedRunLog: some View {",
+            to: "private func detailedStageStatusText("
+        )
+
+        // The numeric badges remain the only stroke inside these card bodies.
+        #expect(countOccurrences(of: ".stroke(", in: preset) == 1)
+        #expect(countOccurrences(of: ".stroke(", in: precision) == 1)
+        #expect(countOccurrences(of: ".stroke(", in: speakerLimit) == 1)
+        #expect(!speakerLearning.contains(".stroke("))
+        #expect(!toggle.contains(".stroke("))
+        for row in [preset, precision, speakerLimit, speakerLearning, toggle] {
+            #expect(row.contains("editorInterfaceSettings.palette.panelBackgroundAlt"))
+            #expect(row.contains("TaptionDesignMetrics.cardCornerRadius"))
+        }
+
+        // Shared +/- controls and the detailed run log retain their own
+        // meaningful borders; this request removes only outer setting cards.
+        #expect(stepButton.contains(".stroke("))
+        #expect(detailLog.contains(".stroke("))
+        #expect(preset.contains("button.waveform_vad_run.preset.decrease"))
+        #expect(precision.contains("button.clip_analysis.precision.increase"))
+        #expect(speakerLimit.contains("button.speaker_recognition.limit.increase"))
+        #expect(speakerLearning.contains("toggle.settings.speaker_learning_enabled"))
+    }
+
     // MARK: - 6. One entry point
 
     @Test func onlyOneBottomMenuEntryOpensTheMergedMenu() throws {

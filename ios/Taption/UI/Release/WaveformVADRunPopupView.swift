@@ -791,13 +791,6 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
     }
 
     /// This tab keeps only its own VAD 시작. 적용 moved to the pinned bar's
@@ -917,13 +910,6 @@ struct WaveformVADRunPopupView: View {
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
     }
 
@@ -1154,13 +1140,6 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
     }
 
     /// STT-style engine picker. Rows come from
@@ -1314,12 +1293,6 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
     }
 
@@ -1413,13 +1386,6 @@ struct WaveformVADRunPopupView: View {
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
     }
 
