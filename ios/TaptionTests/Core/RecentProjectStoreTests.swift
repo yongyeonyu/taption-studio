@@ -311,6 +311,105 @@ struct RecentProjectStoreTests {
         #expect(entries.first?.lastTemporarySaveAt == nil)
     }
 
+    @Test func metadataSurvivesRecentProjectRefreshAndTemporarySaveUpdates() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appending(path: "Metadata Safe.fcpxml")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "Metadata Safe",
+            rawIdentity: projectURL.path
+        )
+        let stored = RecentProjectEntry(
+            id: "stored",
+            displayName: "Metadata Safe",
+            path: projectURL.standardizedFileURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 1),
+            sourceKind: .fcpxmlProject,
+            autosaveContext: context,
+            lastTemporarySaveAt: Date(timeIntervalSince1970: 2),
+            subtitlePath: "/metadata/subtitles.srt",
+            videoPath: "/metadata/video.mp4",
+            thumbnailFrame: 42,
+            photoLibraryVideoIdentifier: "photos-metadata",
+            memo: "Keep this memo"
+        )
+        defaults.set(
+            try JSONEncoder().encode([stored]),
+            forKey: RecentProjectStore.defaultStorageKey
+        )
+
+        var refreshed = try #require(
+            store.recordProject(
+                url: projectURL,
+                now: Date(timeIntervalSince1970: 3),
+                sourceKind: .fcpxmlProject
+            ).first
+        )
+        assertMetadataIsPreserved(refreshed)
+
+        refreshed = try #require(
+            store.updateTemporarySave(
+                for: context,
+                savedAt: Date(timeIntervalSince1970: 4)
+            ).first
+        )
+        assertMetadataIsPreserved(refreshed)
+
+        refreshed = try #require(
+            store.mergeManagedProjects([
+                LocalAISSProjectFile(
+                    url: projectURL,
+                    modifiedAt: Date(timeIntervalSince1970: 5)
+                )
+            ]).first
+        )
+        assertMetadataIsPreserved(refreshed)
+
+        let subtitleURL = directory.appending(path: "Metadata Safe.srt")
+        try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(
+            to: subtitleURL,
+            atomically: true,
+            encoding: .utf8
+        )
+        let mediaStored = RecentProjectEntry(
+            id: "media-stored",
+            displayName: "Metadata Safe",
+            path: subtitleURL.standardizedFileURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 6),
+            sourceKind: .mediaSession,
+            subtitlePath: subtitleURL.standardizedFileURL.path,
+            thumbnailFrame: 73,
+            photoLibraryVideoIdentifier: "photos-media",
+            memo: "Keep media memo"
+        )
+        defaults.set(
+            try JSONEncoder().encode([mediaStored]),
+            forKey: RecentProjectStore.defaultStorageKey
+        )
+
+        let mediaRefreshed = try #require(
+            store.recordMediaSession(
+                subtitleURL: subtitleURL,
+                videoURL: nil,
+                photoLibraryVideoIdentifier: "photos-media",
+                displayName: "Metadata Safe",
+                autosaveContext: nil,
+                now: Date(timeIntervalSince1970: 7)
+            ).first
+        )
+        #expect(mediaRefreshed.thumbnailFrame == 73)
+        #expect(mediaRefreshed.memo == "Keep media memo")
+    }
+
     @Test func clearRemovesStoredRecentProjects() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -328,6 +427,14 @@ struct RecentProjectStoreTests {
         #expect(entries.isEmpty)
         #expect(store.load().isEmpty)
         #expect(defaults.data(forKey: RecentProjectStore.defaultStorageKey) == nil)
+    }
+
+    private func assertMetadataIsPreserved(_ entry: RecentProjectEntry) {
+        #expect(entry.subtitlePath == "/metadata/subtitles.srt")
+        #expect(entry.videoPath == "/metadata/video.mp4")
+        #expect(entry.thumbnailFrame == 42)
+        #expect(entry.photoLibraryVideoIdentifier == "photos-metadata")
+        #expect(entry.memo == "Keep this memo")
     }
 
     @Test func loadDropsLegacyProjectEntriesWithoutBackwardCompatibility() throws {
@@ -374,5 +481,110 @@ struct RecentProjectStoreTests {
         #expect(resolved.standardizedFileURL.path == projectURL.standardizedFileURL.path)
         #expect(access.url.standardizedFileURL.path == projectURL.standardizedFileURL.path)
         #expect(access.usedBookmark == true)
+    }
+
+    @Test func managedDeletionPurgesPathSymlinkAndBookmarkAliasesButKeepsUnrelatedRows() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let projectFolder = root.appending(path: "Same Name", directoryHint: .isDirectory)
+        let projectURL = projectFolder.appending(path: "Same Name.fcpxml")
+        let aliasURL = root.appending(path: "project-alias.fcpxml")
+        let unrelatedFolder = root.appending(path: "Copy", directoryHint: .isDirectory)
+        let unrelatedURL = unrelatedFolder.appending(path: "Copy.fcpxml")
+        try FileManager.default.createDirectory(at: projectFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: unrelatedFolder, withIntermediateDirectories: true)
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        try "{}".write(to: unrelatedURL, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: aliasURL, withDestinationURL: projectURL)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let recorded = try #require(store.recordProject(url: projectURL).first)
+        let entries = [
+            recorded,
+            RecentProjectEntry(
+                id: "symlink",
+                displayName: "Same Name",
+                path: aliasURL.path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 2),
+                sourceKind: .fcpxmlProject
+            ),
+            RecentProjectEntry(
+                id: "bookmark",
+                displayName: "Renamed History",
+                path: root.appending(path: "Old Name.fcpxml").path,
+                bookmarkData: recorded.bookmarkData,
+                lastOpenedAt: Date(timeIntervalSince1970: 3),
+                sourceKind: .fcpxmlProject
+            ),
+            RecentProjectEntry(
+                id: "unrelated",
+                displayName: "Same Name",
+                path: unrelatedURL.path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 4),
+                sourceKind: .fcpxmlProject
+            ),
+            RecentProjectEntry(
+                id: "media-session",
+                displayName: "Same Name",
+                path: projectURL.path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: 5),
+                sourceKind: .mediaSession,
+                subtitlePath: projectURL.path,
+                videoPath: root.appending(path: "video.mp4").path
+            )
+        ]
+        defaults.set(
+            try JSONEncoder().encode(entries),
+            forKey: RecentProjectStore.defaultStorageKey
+        )
+        let browserEntry = RecentProjectEntry(
+            id: projectURL.path,
+            displayName: "Same Name",
+            path: projectURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(),
+            sourceKind: .fcpxmlProject
+        )
+
+        let matchingIDs = store.matchingManagedProjectEntryIDs(for: browserEntry)
+        #expect(matchingIDs == Set([recorded.id, "symlink", "bookmark"]))
+
+        let remaining = store.removeProjects(ids: matchingIDs)
+        #expect(Set(remaining.map(\.id)) == Set(["unrelated", "media-session"]))
+        #expect(RecentProjectStore(defaults: defaults).load() == remaining)
+    }
+
+    @Test func folderBackedIdentityMatchesItsCanonicalProjectFile() {
+        let store = RecentProjectStore()
+        let folderURL = URL(fileURLWithPath: "/taption-test-root/project/Folder Project")
+        let fileURL = folderURL.appending(path: "Folder Project.fcpxml")
+        let folderEntry = RecentProjectEntry(
+            id: "folder",
+            displayName: "Folder Project",
+            path: folderURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(),
+            sourceKind: .fcpxmlProject
+        )
+        let fileEntry = RecentProjectEntry(
+            id: "file",
+            displayName: "Folder Project",
+            path: fileURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(),
+            sourceKind: .fcpxmlProject
+        )
+
+        #expect(
+            store.canonicalProjectIdentity(for: folderEntry)
+                .matches(store.canonicalProjectIdentity(for: fileEntry))
+        )
     }
 }

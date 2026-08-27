@@ -133,6 +133,16 @@ nonisolated struct ResolvedRecentProjectAccess: Sendable {
     }
 }
 
+nonisolated struct RecentProjectCanonicalIdentity: Equatable, Sendable {
+    let projectPaths: Set<String>
+    let containerPaths: Set<String>
+
+    func matches(_ other: RecentProjectCanonicalIdentity) -> Bool {
+        !projectPaths.isDisjoint(with: other.projectPaths)
+            || !containerPaths.isDisjoint(with: other.containerPaths)
+    }
+}
+
 struct RecentProjectStore {
     static let defaultStorageKey = "easy_caption.recent_projects.v1"
     static let defaultLimit = 10
@@ -176,7 +186,12 @@ struct RecentProjectStore {
                 lastOpenedAt: existing?.lastOpenedAt ?? project.modifiedAt,
                 sourceKind: .fcpxmlProject,
                 autosaveContext: existing?.autosaveContext,
-                lastTemporarySaveAt: existing?.lastTemporarySaveAt
+                lastTemporarySaveAt: existing?.lastTemporarySaveAt,
+                subtitlePath: existing?.subtitlePath,
+                videoPath: existing?.videoPath,
+                thumbnailFrame: existing?.thumbnailFrame,
+                photoLibraryVideoIdentifier: existing?.photoLibraryVideoIdentifier,
+                memo: existing?.memo
             )
         }
         let projectPaths = Set(projectEntries.map(\.path))
@@ -211,7 +226,12 @@ struct RecentProjectStore {
             lastOpenedAt: now,
             sourceKind: sourceKind,
             autosaveContext: autosaveContext ?? existing?.autosaveContext,
-            lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt
+            lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt,
+            subtitlePath: existing?.subtitlePath,
+            videoPath: existing?.videoPath,
+            thumbnailFrame: existing?.thumbnailFrame,
+            photoLibraryVideoIdentifier: existing?.photoLibraryVideoIdentifier,
+            memo: existing?.memo
         )
         let updated = normalized([entry] + current)
         save(updated)
@@ -259,7 +279,9 @@ struct RecentProjectStore {
             lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt,
             subtitlePath: subtitlePath,
             videoPath: videoPath,
-            photoLibraryVideoIdentifier: photoIdentifier
+            thumbnailFrame: existing?.thumbnailFrame,
+            photoLibraryVideoIdentifier: photoIdentifier,
+            memo: existing?.memo
         )
         let updated = normalized([entry] + current)
         save(updated)
@@ -287,7 +309,9 @@ struct RecentProjectStore {
                 lastTemporarySaveAt: savedAt,
                 subtitlePath: entry.subtitlePath,
                 videoPath: entry.videoPath,
-                photoLibraryVideoIdentifier: entry.photoLibraryVideoIdentifier
+                thumbnailFrame: entry.thumbnailFrame,
+                photoLibraryVideoIdentifier: entry.photoLibraryVideoIdentifier,
+                memo: entry.memo
             )
         }
         guard didUpdate else { return current }
@@ -306,6 +330,29 @@ struct RecentProjectStore {
     func removeProjects(path: String) -> [RecentProjectEntry] {
         let normalizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
         let updated = load().filter { $0.path != normalizedPath }
+        save(updated)
+        return updated
+    }
+
+    /// Resolves every durable path spelling for a managed project while the
+    /// project still exists. Deletion callers capture the matching ids before
+    /// removing the folder so a bookmark or symlink cannot become
+    /// unresolvable between the filesystem mutation and the recent-list purge.
+    func matchingManagedProjectEntryIDs(for entry: RecentProjectEntry) -> Set<String> {
+        let deletedIdentity = canonicalProjectIdentity(for: entry)
+        return Set(load().compactMap { candidate in
+            guard candidate.sourceKind != .mediaSession,
+                  deletedIdentity.matches(canonicalProjectIdentity(for: candidate)) else {
+                return nil
+            }
+            return candidate.id
+        })
+    }
+
+    @discardableResult
+    func removeProjects(ids: Set<String>) -> [RecentProjectEntry] {
+        guard !ids.isEmpty else { return load() }
+        let updated = load().filter { !ids.contains($0.id) }
         save(updated)
         return updated
     }
@@ -329,6 +376,34 @@ struct RecentProjectStore {
             didAccessSecurityScope: didAccessSecurityScope,
             usedBookmark: bookmarkResolution != nil,
             bookmarkWasStale: bookmarkResolution?.isStale ?? false
+        )
+    }
+
+    func canonicalProjectIdentity(for entry: RecentProjectEntry) -> RecentProjectCanonicalIdentity {
+        var urls = [storedURL(for: entry)]
+        if let bookmarkedURL = resolveBookmark(for: entry)?.url {
+            urls.append(bookmarkedURL)
+        }
+
+        var projectPaths = Set<String>()
+        var containerPaths = Set<String>()
+        for url in urls {
+            let standardized = url.standardizedFileURL
+            let resolved = standardized.resolvingSymlinksInPath()
+            for candidate in [standardized, resolved] {
+                projectPaths.insert(candidate.path)
+                let stem = candidate.deletingPathExtension().lastPathComponent
+                let parent = candidate.deletingLastPathComponent().standardizedFileURL
+                if candidate.pathExtension.isEmpty || parent.lastPathComponent == stem {
+                    containerPaths.insert(
+                        (candidate.pathExtension.isEmpty ? candidate : parent).path
+                    )
+                }
+            }
+        }
+        return RecentProjectCanonicalIdentity(
+            projectPaths: projectPaths,
+            containerPaths: containerPaths
         )
     }
 
