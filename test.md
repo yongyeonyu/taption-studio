@@ -326,6 +326,15 @@ screenshot alone.
   deletion, preview/project reopen and both output routes. Repeat the visible
   list/render/export checks on compact iPhone. Never bundle or commit the fonts.
 
+- [ ] `SP8C4R2N7V` On the exact installed candidate, record
+  version/build/embedded-SHA readback and repeat Subtitle Style > Speaker
+  open/close on the crash-origin iPad Pro 12.9-inch (6th generation,
+  `iPad14,6`) and compact iPhone. Visit every speaker slot and exercise prefix,
+  avatar, playback, border and color controls, then Save, Cancel and reopen.
+  Preserve current-session app/console logs and prove that no new Taption
+  `.ips` appears. Keep XCUITest accessibility/control results separate from
+  owner-finger visual, VoiceOver, Dynamic Type and hand-feel observations.
+
 - [ ] `AP8T4M2Q9V`, `AT9G4M2Q8E`, `AB8T5M2Q7N`, `AV8T5M2Q7N` Verify the avatar reference
   template opens the system save browser and produces an exact `1800 x 1800`
   PNG at the chosen location. Prove the duplicate top-level pack importer is

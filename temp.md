@@ -1,3 +1,121 @@
+# Clip Edit full subtitles, touch states and synchronized clip focus
+
+- [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
+  presentation, preserve a clear tap-versus-lift visual state, and make one
+  clip tap move the playhead, video player and subtitle editor to one exact
+  frame. Do not implement until the four owner decisions below are answered.
+
+  **Current behavior and cause analysis**
+
+  1. `ClipEditSubtitlePreviewPolicy.textsByClipID` already sends every non-gap,
+     non-empty subtitle overlapping each clip in deterministic time order. The
+     visible `ClipEditSubtitleViewport` then constrains that complete array to
+     a fixed three-row, `76 pt` viewport and constrains every row to one line
+     with tail truncation. Therefore “show all subtitles” can mean either all
+     rows at once or the complete text of each row; these require different
+     layout contracts and must not be guessed.
+  2. A thumbnail tap and a tap inside its subtitle viewport already select the
+     clip. Selection uses the theme's semantic selection outline, while a
+     qualified lift uses the destructive outline. The current source does not
+     guarantee that every custom theme renders the first state as literal
+     yellow.
+  3. Clip lift already uses a `0.5 s` long press and the lifted thumbnail uses
+     the red movement outline. Stable-ID thumbnail order is published inside
+     the input callback; the more expensive document/subtitle/player preview
+     is coalesced to the physical display cadence. Preserve this owner instead
+     of adding a second drag state machine or moving whole-document work onto
+     the pointer path.
+  4. A clip tap currently selects the coordinator clip and seeks exactly to
+     `clip.timelineStartFrame` with `clearsSelection: false`. It does not
+     explicitly resolve and publish a subtitle-editor target, so an earlier
+     subtitle selection can remain while the playhead and player move to the
+     new clip. The missing contract is one atomic clip-focus plan containing
+     the stable clip ID, exact target frame and resolved subtitle ID or explicit
+     no-subtitle result.
+
+  **Proposed solution after owner answers**
+
+  1. Keep `ClipEditSubtitlePreviewPolicy` as the full ordered data owner and
+     change only the viewport/text presentation selected in decision 1. Do not
+     duplicate subtitle slicing, mutate subtitle data or replace the canonical
+     clip projection cache.
+  2. Treat the approved hit region as one stable clip item with explicit
+     `idle -> selected -> qualified drag` presentation: a completed single tap
+     publishes the yellow selection state; holding for `0.5 s` promotes the
+     same touch to the red lifted state; every delivered drag sample moves the
+     lifted card and crossed cards immediately; release publishes the terminal
+     sample and commits the displayed order once. A qualified drag must not
+     emit a trailing tap.
+  3. Resolve a clip tap once, then synchronously publish the same exact frame to
+     the playhead/timeline, AVPlayer-backed video surface and subtitle-editor
+     selection before the input callback returns. Preserve current play/pause
+     state unless decision 3 explicitly changes it. A clip without an eligible
+     subtitle must use the approved deterministic fallback rather than retain
+     a stale editor row.
+  4. Keep the pointer hot path allocation-bounded and free of subtitle
+     rematerialization, persistence, composition rebuilds and full-document
+     sorting. Measure synchronous input work separately from physical display
+     presentation: record p50, p95, maximum, count, overruns, display stalls,
+     preview seek latency, composition rebuild count, CPU, peak RSS and thermal
+     state on the representative saved project.
+
+  **Initial owner and focused-test allowlist**
+
+  1. UI/gesture/layout:
+     `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`.
+  2. Presentation data and selection plan only when required by the approved
+     answers:
+     `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift`,
+     `ios/Taption/ContentView.swift` and
+     `ios/Taption/UI/Release/ContentViewModel+NLEClipReorderMode.swift`.
+     Do not expand into package policy, project persistence, subtitle mutation,
+     composition or localization owners unless a focused reproduction proves
+     that the existing bridge cannot satisfy the contract.
+  3. Focused proof begins with
+     `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`,
+     `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift`,
+     `ios/TaptionTests/UX/EditorInputCallbackVisibilityContractTests.swift`
+     and the relevant Clip Edit selectors in
+     `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`. Pin all-row
+     ordering, the approved text layout, exact `0.5 s` promotion, yellow/red
+     state ownership, no trailing tap, first/middle/last drag, terminal release
+     publication and atomic clip/playhead/player/editor frame identity.
+
+  **Evidence gates**
+
+  1. Focused tests and a generic iOS build are source gates. Compact-iPhone and
+     regular-iPad Simulator checks must prove layout, scrolling, hit regions,
+     Dynamic Type and VoiceOver without XCUITest.
+  2. Physical acceptance uses real media and subtitles on the exact installed
+     candidate. The synchronous work target is `max <= 4.167 ms`; on a 120-Hz
+     display, visible presentation is separately measured at
+     `p95 <= 8.333 ms`, with zero timeouts and zero per-sample composition or
+     static-surface rebuilds. A synthetic benchmark, app state alone or a
+     static screenshot does not prove motion.
+  3. After the source/Simulator lane is complete, move the owner-finger device
+     gate to `test.md`: tap every clip class, verify the agreed subtitle display
+     and yellow selection, hold through `0.5 s`, drag both directions and over
+     multiple slots, reverse direction, edge-scroll, release/cancel, then prove
+     exact playhead/video/subtitle-editor synchronization and one Confirm
+     Undo/save transaction after reopen.
+
+  **Owner decisions pending**
+
+  1. “All subtitles” presentation: all rows at once, complete multi-line text
+     inside the existing three-row scroll viewport, or the current one-line
+     rows with the entire list reachable by scrolling.
+  2. Tap/hold hit region and color ownership: whole clip card versus thumbnail
+     only versus independently draggable subtitle rows; fixed semantic
+     yellow/red versus each custom theme's authored selection/destructive
+     colors.
+  3. Clip-tap target: exact clip start, first subtitle start or the horizontal
+     tap position; also decide play/pause preservation and the no-subtitle
+     editor fallback.
+  4. “240 Hz” acceptance: the existing `4.167 ms` synchronous work budget plus
+     `8.333 ms` physical 120-Hz presentation gate, a weaker p95-only input
+     target, or a literal 240-fps screen requirement that the current iPad
+     display cannot present.
+
 # Cut-analysis v1.3 performance, memory and accuracy program
 
 Current status (2026-08-27): sealed `TaptionCutAnalysisRuntime 1.2.0` remains
@@ -545,38 +663,43 @@ become the new canonical 1.3.0 runtime.
   `TaptionThemeKit 25 / 25`, `TaptionAvatarPolicy 9 / 9`,
   `TaptionBottomMenuKit 9 / 9`, `TaptionSpeechPolicy 10 / 10` and
   `TaptionCutAnalysisKit 115 / 115`. Version, dependency, release-note and
-  documentation validators also pass for `00.01.71 (172)`. The full app unit
-  run executed `6633` tests: `6630` passed. The iPhone-only orientation and
-  snapshot failures reran `6 / 6` PASS on their iPad destination, but
-  `TimelineCacheTimingSpliceTests.coldThousandCaptionBuildFitsOneFrameOnProMotionDevice`
-  remains an exact-candidate performance failure. A stable five-iteration
-  Simulator rerun measured p95 `5.646...6.065 ms` against the `4.167 ms`
-  budget. The exact-SHA physical iPad Debug lane then reproduced the failure
-  over `24` forced cold builds: p50 `6.372 ms`, p95 `6.851 ms`, max
-  `7.410 ms`, with nominal thermal state. Stage p95 is `1.256 ms` for the
-  displayed frame index, `2.534 ms` for the timeline frame index and
-  `1.003 ms` for cache assembly. Evidence is under
-  `ios/Reports/BetaDeviceTest/RC8Q4N2V7P-ipad-1000-cold-b6a949489/`.
+  documentation validators also pass for `00.01.71 (172)`.
 
-  Do not upload this candidate or weaken the budget. The performance result
-  expands the owner beyond the already approved splice patch. Before source
-  edits, approve the minimal allowlist
-  `ios/Taption/UI/Release/ContentViewModel.swift`,
-  `ios/Taption/Core/Engine/Frame/FrameClockSync.swift`, and the focused
-  `ios/TaptionTests/UI/TimelineCacheTimingSpliceTests.swift` plus
-  `TimelineCacheTimingEditRebuildPinTests.swift`. Add
-  `TimelineSnapshot.swift` only if stage profiling proves presentation segment
-  requantization must change. Generic Release build, signed archive and the new
-  HEVC-alpha hardware proof remain separate pending gates after this blocker.
+  The failed candidate's cold-build result is preserved as the red baseline:
+  five Simulator runs measured p95 `5.646...6.065 ms`, and the exact-SHA
+  physical iPad lane measured 24 cold builds at p50 `6.372 ms`, p95
+  `6.851 ms`, max `7.410 ms` with nominal thermal state. The approved storage
+  optimization is now pushed on `main` as `62b464b6f`; it retains canonical
+  subtitle values once in `FrameClockSegmentIndex`, keeps fail-soft duplicate
+  ID behavior and adds duplicate-ID regressions. The independent Speaker popup
+  compile-complexity repair is pushed as `edee2853f` without changing UI,
+  identifiers, bindings or save meaning.
+
+  Post-fix focused evidence is PASS: `RC8Q4N2V7P-approved-focus-r5` is
+  `107 / 107`, and four additional clean timeline repeats r6 through r9 are
+  each `47 / 47`, giving five consecutive final passes. Generic iOS
+  build-for-testing is PASS. The current-main full app run executed `6639`
+  tests; the cold-thousand-caption budget test passed. Only the known
+  destination-specific orientation and snapshot checks failed on the iPhone
+  Simulator, then reran `6 / 6` PASS on an exact iPad Pro 12.9-inch
+  (6th generation) Simulator. The temporary simulator was deleted afterward.
+
+  This admits the source and Simulator lanes, not a release candidate. The
+  current `00.01.71 (172)` installed binaries still identify the failed
+  `b6a9494898137c0e4d31d19b608518004dd62e15` source. Cut a new version/build,
+  then measure the cold-build budget and Speaker crash regression on that exact
+  physical candidate. Generic Release build, signing, HEVC-alpha hardware
+  proof, archive, TestFlight processing/internal-group visibility and device
+  install/readback remain separate pending gates.
 
   The previous physical behavior belongs to the r3 Debug binary and does not
   admit a release candidate. Failed candidate `00.01.71 (172)` is bound to app
   source SHA `b6a9494898137c0e4d31d19b608518004dd62e15`; later
   documentation-only commits do not change that binary identity. No archive or
-  TestFlight upload exists. After the performance fix is approved, cut a new
-  version/build and archive only its exact clean SHA, then connect the processed
-  build to the internal beta group, verify tester visibility, install/read back
-  on iPad and keep physical gates in `test.md`.
+  TestFlight upload exists. Admit only a new version/build whose exact clean
+  SHA passes the remaining device gates, then connect the processed build to
+  the internal beta group, verify tester visibility, install/read back on iPad
+  and keep physical gates in `test.md`.
 
 # Clean-room Taption Agent Editing Command Layer review
 
@@ -670,3 +793,650 @@ become the new canonical 1.3.0 runtime.
   coupling; no in-app HTTP/browser bridge; no MCP, App Intents, Mac companion
   or remote-provider transport; and no upload without explicit consent and
   separate approval.
+
+# ChatGPT-plan Codex connection review for iPad
+
+- [ ] `CG8P4M2Q7V` Add a supported, privacy-explicit path for the currently
+  inactive ChatGPT subtitle-translation provider without using a manually
+  supplied OpenAI API key. This entry is review and design only. It does not
+  authorize implementation, a branch, a commit, a push, transport deployment
+  or enabling the current disabled provider.
+
+  **Verified desktop reference.** The reviewed
+  `/Users/u_mo_c/Downloads/ai_subtitle_studio` checkout does not embed the
+  ChatGPT website, copy browser cookies or call its OpenAI API adapter for the
+  subscription route. `core/llm/codex_provider.py` finds an installed official
+  Codex executable and launches `codex exec` with `--ephemeral`, a read-only
+  sandbox, an isolated temporary working directory and JSON output/schema
+  controls. Prompt text is written to standard input, the result is parsed from
+  a temporary JSON file and the directory is removed after the run. The empty
+  API-key route in `core/llm/openai_provider.py` delegates to that provider.
+  Authentication is inherited from a prior `codex login` on the Mac; the
+  reviewed machine reports `Logged in using ChatGPT`. This is still an OpenAI
+  cloud request and sends the supplied subtitle text to OpenAI.
+
+  **Cause and iPad constraint.** Taption already has an inactive `.openAI`
+  provider identity, immutable source-revision-bound translation requests,
+  translated-track persistence and stale-result rejection, but no approved
+  remote provider or credential/transport boundary. An iPad app cannot launch
+  the Mac Codex CLI or read its locally stored login credentials. OpenAI's
+  current public `Sign in with ChatGPT` contract gives participating third-party
+  apps identity information only; it is not a model-inference entitlement.
+  The Apple Intelligence ChatGPT extension is a user-facing Siri/Writing Tools
+  integration and does not expose a public structured batch-translation API to
+  Taption. Do not reverse-engineer either flow, copy Codex credentials, scrape
+  ChatGPT in `WKWebView` or label an identity-only login as model access.
+
+  **Recommended non-API architecture.** Treat the following as separately
+  approved stages and integrate transport ownership with `PIRE827B02` P4
+  instead of creating a second generic agent gateway:
+
+  1. P0: obtain OpenAI terms/legal and App Review confirmation for using a
+     user-owned, ChatGPT-authenticated Codex CLI as a local companion service.
+     Define state, coordinator, runtime, pairing, transport and transient-data
+     ownership in `FEATURE_BOUNDARIES.md` and register them in `CODEMAP.md`.
+     The shipping iPad app must remain fully useful through Apple Translation
+     when no Mac is paired.
+  2. P1: ship a separately owned Mac companion. The owner signs into the
+     official Codex client on that Mac; Taption never receives, copies or stores
+     an OpenAI access token, refresh token, API key, browser cookie or Codex
+     credential file. The iPad discovers only the user's companion over the
+     local network with Bonjour, requests local-network permission, pairs by an
+     explicit one-time code or QR challenge and pins mutually authenticated
+     session keys. Pairing, revocation and companion availability must remain
+     visible in Settings.
+  3. P2: send one bounded immutable translation job containing request ID,
+     source revision, stable cue IDs, source/target language tags, output style
+     and only the subtitle text the user explicitly approves. The Mac runs one
+     ephemeral, read-only Codex task in an empty temporary directory and
+     returns strict schema-validated JSON keyed by the original cue IDs. It
+     must not invent or alter timing, order, speaker, avatar, style or project
+     metadata. The iPad rejects missing, duplicate, extra, stale or malformed
+     results with zero partial publication.
+  4. P3: feed an accepted result through the existing
+     `AutoCaptionTranslationCoordinator`, `SubtitleTranslationTrackBuilder`
+     and track-store/export owners. Canonical source subtitles remain
+     unchanged; cancellation, save/reopen, preview and SRT export retain the
+     existing contracts. Mac unavailable, CLI missing, not logged in, quota,
+     timeout, local-network denial and pairing failure are explicit states with
+     Apple Translation fallback.
+  5. An iPad-only non-API fallback may export a bounded request document to the
+     ChatGPT app/share sheet and import a strict result document after the user
+     returns. Treat this as manual interchange, not a connected provider, and
+     do not promise automatic response delivery or background completion.
+
+  **Expected future owner/allowlist.** Before source edits, limit P0 to
+  `docs/project_reference/FEATURE_BOUNDARIES.md` and
+  `docs/project_reference/CODEMAP.md`. A later approved iOS implementation may
+  add a UI-free translation transport/request protocol under the existing
+  translation owner, a narrow app coordinator adapter, the current Translation
+  provider/settings surfaces, localization catalog entries, app privacy/local
+  network declarations and focused tests. The Mac companion is a separate
+  target or repository with its own lifecycle, signing, distribution and test
+  owner; it is not an executable bundled into the iPad app. Any general edit
+  proposal or document mutation remains owned by the staged `PIRE827B02`
+  command/proposal/receipt boundary.
+
+  **Focused tests and evidence gates.** Prove zero API key, browser cookie,
+  copied OpenAI token and copied Codex credential in source, app storage, logs
+  and built artifacts; explicit pairing/revocation; rejection of unpaired,
+  replayed, tampered and stale messages; protected local transport; exact cue
+  count/ID/order and strict JSON schema; no timing/metadata mutation; per-run
+  consent and zero media/audio/voice transfer; bounded text/job size, timeout,
+  cancellation, memory and thermal behavior; temporary-file deletion; CLI
+  missing/login/quota/offline fallback; source-revision cancellation; and
+  translation-track save/reopen/preview/SRT parity. Keep source tests, Mac/iPad
+  integration, physical local-network behavior, OpenAI terms approval and App
+  Review acceptance as separate evidence gates.
+
+  **Explicit exclusions.** No direct OpenAI API integration; no embedded
+  ChatGPT web UI, cookie/session scraping or private URL scheme; no copying or
+  exporting Codex credentials to iPad; no public Internet relay or server; no
+  media/audio upload; no automatic application of model output; no canonical
+  subtitle mutation; no broad `PIRE827B02` implementation; and no provider
+  enablement before the terms, privacy, pairing and failure-path gates pass.
+
+# Full-surface button and feature QE matrix
+
+- [ ] `QE8A4M2Q7V` Build and execute an exhaustive, mechanically tracked QE
+  matrix for every shipping Taption button, menu action and user-reachable
+  feature. Use the regular iPad as the complete execution surface and run only
+  compact-layout, availability and behavior differences on iPhone. This is a
+  test-and-repair program, not permission to redesign UI or change product
+  behavior.
+
+  **Cause analysis and coverage contract**
+
+  1. Existing XCUITest files cover important flows, but there is no single
+     release-bound inventory proving that every currently reachable action was
+     discovered, executed and matched to an expected state/output. A green
+     smoke test therefore cannot establish full-app QE coverage.
+  2. Generate the inventory from current app-owned menu/action catalogs,
+     accessibility identifiers and conditional feature routes, then reconcile
+     it against the rendered iPad hierarchy. Every inventory row must name the
+     entry screen, control identifier, prerequisites, action, immediate visible
+     result, durable/output result when applicable, cleanup and device scope.
+     Hidden, disabled and unavailable controls require an explicit expected
+     reason; they are not silently counted as PASS.
+  3. Cover launch/home/project create-open-rename-duplicate-delete, media and
+     subtitle import, player/fullscreen/canvas, timeline/clip/subtitle editing,
+     Undo/Redo, waveform/VAD/Cut Analysis, Auto Caption/STT/speaker, style/font/
+     avatar, translation/learning/proofreading, settings/theme/cache/help,
+     save/reopen, SRT/FCPXML/video/subtitle-video export, Files/Photos/share/mail
+     routes, cancellation, interruption, error recovery and accessibility
+     reachability. Deterministic cases own acceptance; randomized interaction
+     may supplement them but cannot replace a named case.
+
+  **Approved execution policy**
+
+  1. Execute the complete matrix on physical iPad. On physical iPhone execute
+     compact-only layout, unavailable-feature fallback and any route whose
+     behavior differs from iPad; do not duplicate identical full flows solely
+     to inflate counts.
+  2. External effects must be real: create the exported Files/Photos assets,
+     perform the configured share/mail delivery, model/language download and
+     deletion, iCloud/project publication and other reachable integrations.
+     Use only explicitly provisioned QE accounts, destinations and disposable
+     QE-owned data. Never delete or overwrite the owner's projects, media,
+     learned data, models or messages, and never expose credentials or user
+     content in logs. A route lacking a safe test account, destination or
+     reversible fixture is an unmet prerequisite, not a PASS.
+  3. System permission/dialog handling must verify both allowed and denied
+     recovery where the OS permits deterministic reset. TestFlight upload,
+     Internal-group assignment and tester visibility remain release-pipeline
+     gates under the repository release rules rather than an in-app button
+     case.
+
+  **Implementation and repair workflow**
+
+  1. Reuse and extend `ios/TaptionUITests/`; add one test-only QE catalog or
+     suite only if the current named tests cannot provide a one-to-one case
+     inventory. Reuse canonical device runners, disposable projects and
+     fixtures. Add a production accessibility identifier only when a specific
+     action is otherwise unreachable, through that control's existing owner;
+     do not add test-only product behavior, hidden bypasses or arbitrary waits.
+  2. Each case must fail closed on missing prerequisites, zero executed tests,
+     stale app identity, unavailable UI, unexpected alert, timeout, crash,
+     wrong frame/state/output, failed readback or cleanup failure. Capture the
+     exact candidate version/build/SHA, device/OS, xcresult counts, screenshots
+     or recording, app log, console log, crash report and created-output
+     readback appropriate to that case.
+  3. On failure, preserve the failing row, reproduce and classify it, identify
+     the smallest CODEMAP owner/allowlist, add the nearest focused non-UI test,
+     implement only that repair, then rerun the exact failed XCUITest and its
+     affected category. Do not weaken an assertion, skip the action or accept a
+     screenshot-only result to make the case green.
+  4. Delete each passing case row from this `temp.md` item immediately after its
+     exact-candidate evidence is stored under `ios/Reports/`. Keep failed,
+     blocked and not-run rows with their first unproved gate. Delete this
+     heading when no automated case remains. Move only genuinely owner-finger,
+     sustained-motion, output-pixel, audio-quality, VoiceOver-reading-order or
+     thermal observations to `test.md`; XCUITest must not claim those results.
+
+  **Initial case groups**
+
+  - [ ] App shell, Home, project lifecycle and destructive disposable-data flows.
+  - [ ] Media/subtitle import, permission denial/recovery and missing-media relink.
+  - [ ] Player, fullscreen, canvas, timeline, clip and subtitle edit controls.
+  - [ ] Auto Caption, VAD, Cut Analysis, speaker, voice and AI/model lifecycle.
+  - [ ] Subtitle style, fonts, avatars, translation, learning and proofreading.
+  - [ ] Settings, custom theme, cache/storage, Help and accessibility actions.
+  - [ ] Save/reopen, Undo/Redo and exact project/frame persistence.
+  - [ ] SRT/FCPXML/video exports plus real Files, Photos, share and mail effects.
+  - [ ] Compact-iPhone differences, cancellation, interruption and recovery.
+
+# Keep the active translation presentation consistent across playback, Clip Edit and video output
+
+- [ ] `TL8R4M2Q7V` Fix the post-translation presentation split where the
+  subtitle editor and SRT use the active combined translation presentation,
+  while the video-player overlay, Clip Edit subtitle list and subtitle-video
+  output fall back to canonical source-only text. This entry records diagnosis
+  and an implementation plan only; do not edit source until the owner starts
+  the queued batch.
+
+  **Current physical-device evidence.** The connected iPad has
+  `com.taption.studio` `00.01.71 (172)` installed. The current app-container
+  automation log is preserved at
+  `ios/Reports/DeviceLog/TL8R4M2Q7V/20260828-013902-ipad-TL8R4M2Q7V-latest.jsonl`.
+  It records Translation publishing successfully at
+  `2026-08-27T16:30:29.792Z` with `status=ready/ok`, followed by installation
+  of a 504-row translated editor presentation at revision
+  `7509028755252549312`. Playback then published localized boundary visual
+  transactions at `16:33:10.976Z`, `16:33:13.952Z` and `16:33:16.320Z`. The
+  same session rendered and saved the HEVC-with-alpha subtitle video
+  successfully at `16:34:55.769Z`/`16:34:56.082Z`, and exported the 504-cue
+  SRT successfully at `16:35:27.904Z`. These facts prove that translation,
+  playback dispatch and both exporters completed; they do not prove that the
+  rendered text was the same. The observed iPad pixels and exported files are
+  the product-failure evidence: editor/SRT combined text, but player, Clip Edit
+  and subtitle video source-only text.
+
+  **Cause analysis.** The active translation track and its
+  `.presentationSegments()` are valid: `ContentView` applies
+  `subtitlesApplyingPreparedBilingualTrack(_:)` to editor, panel and timeline
+  presentation arrays, while the SRT export path applies the same overlay by
+  stable cue ID. Three downstream consumers bypass that presentation:
+
+  1. `ContentViewModel+PlaybackSubtitleSync.swift` resolves boundary and scrub
+     transactions from the canonical `timelineSubtitleFrameIndex`. The video
+     overlay initially receives the translated segment from `ContentView`, but
+     the next `PlaybackActiveSubtitleVisualTransactionBus` event replaces it
+     with the canonical source-only segment.
+  2. `makeNLEClipReorderDocumentSnapshot()` correctly captures canonical
+     subtitles for frame-exact Clip Edit mutation, but
+     `ClipReorderModeCoordinator.begin` and `refreshThumbnails` also use that
+     canonical array for `ClipEditSubtitlePreviewPolicy.textsByClipID`, so the
+     presentation-only subtitle rows lose the active translation.
+  3. `requestSubtitleVideoExport` and `requestVideoWithSubtitlesExport` in
+     `ContentViewModel+ExportVideo.swift` pass
+     `correctedSubtitlesForCurrentFPS()` directly to the render plan. The SRT
+     path overlays the active translated text after frame correction, which
+     explains why only SRT currently matches the editor.
+
+  **Implementation plan.** Preserve one canonical project document and reuse
+  the existing valid active translation track as a presentation overlay; do
+  not copy translated text into canonical subtitles.
+
+  1. Add one immutable effective subtitle-presentation snapshot/resolver,
+     keyed by canonical subtitle source revision, active translation track,
+     output style and FPS. It must preserve stable ID, half-open frame range,
+     timing, order, speaker, avatar and style metadata, replacing text only.
+     Build or invalidate it when translation state changes; playback lookup
+     must remain indexed and must not map the full document on every tick.
+  2. Make playback boundary and timeline/global-canvas scrub visual
+     transactions resolve their segment and text from that same effective
+     presentation. Initial overlay state and every transaction must share the
+     same presentation revision. Disabled, missing or stale translation tracks
+     must fail closed to canonical text without changing frame lookup.
+  3. Keep `ClipReorderDocumentSnapshot.subtitles` canonical for reorder,
+     remapping, Cancel, Apply, Undo and save. Pass a separate immutable
+     presentation-only subtitle array or stable-ID text map into the
+     coordinator for thumbnail creation and refresh. Clip movement must never
+     persist translated display text into the source document.
+  4. For subtitle-only and burned-subtitle video requests, first obtain the
+     frame-correct canonical export rows, then overlay the active translation
+     presentation by stable ID and freeze that array at request start. The plan
+     and renderer must receive the same frozen rows; no translation request or
+     mutable-track read may occur during rendering. Keep the existing SRT path
+     unchanged.
+  5. Add privacy-safe diagnostics at presentation activation and playback,
+     Clip Edit and video-export entry points: presentation revision, track ID
+     or hash, output style, source/output cue counts and combined-row count.
+     Never log subtitle text. No UI layout, user-visible copy, translation
+     provider, canonical persistence or frame policy change is part of this
+     repair.
+
+  **Expected owner/allowlist.** Start with
+  `ios/Taption/UI/Release/ContentViewModel+SubtitleTranslation.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+PlaybackSubtitleSync.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+NLEClipReorderMode.swift`,
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift`
+  and `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`.
+  `ios/Taption/ContentView.swift` is conditional and may change only if the
+  shared immutable presentation snapshot cannot be wired through the existing
+  model bridge. Focused tests are limited initially to
+  `ios/TaptionTests/UI/ContentViewModelTests+SubtitleTranslation.swift`,
+  `ios/TaptionTests/UX/PlaybackSubtitleSyncTests.swift`,
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`,
+  `ios/TaptionTests/Core/Export/VideoPlayerSubtitleExportParityTests.swift` and
+  the nearest existing ContentViewModel export test. Do not change the
+  translation provider/coordinator, track store, SRT exporter, rendering
+  package, NLE edit algorithms, localization or project schema. If the fix
+  requires another owner, stop before editing it and request that exact
+  allowlist expansion.
+
+  **Focused verification and evidence gates.** Add regressions proving that an
+  active combined track produces identical cue text in editor presentation,
+  paused player, playback-boundary and scrub transactions, Clip Edit rows,
+  subtitle-only render input, burned-video render input and SRT, while the
+  canonical source array remains byte-for-byte unchanged. Cover translated-
+  only and combined output styles, enable/disable, selected-track change,
+  stale source revision, gap rows, multiline text, speaker/avatar preservation,
+  Clip Edit Cancel/Apply, export snapshot immutability, save/reopen and exact
+  frame/FPS parity. Run the focused tests, generic iOS build and regular-iPad/
+  compact-iPhone Simulator checks. Final physical proof on one exact candidate
+  must compare the same named cues while paused, scrubbing and playing, in Clip
+  Edit, in the saved subtitle video, in burned video and in the exported SRT;
+  install/readback, render completion and pixel/text parity remain separate
+  facts. The current `00.01.71 (172)` log is failure evidence, not fix proof.
+
+  **Confirmed owner decisions (`IV8R4M2Q7V`).** The effective translated
+  presentation applies identically to the normal player, fullscreen player and
+  Clip Edit. The currently selected Preview Language is authoritative and a
+  language change republishes those surfaces immediately, including during
+  playback or an open Clip Edit session, without closing the mode. Live editor
+  and player presentation follows the Auto Translation output style; its
+  combined form remains `Translation` on the first line and `(Original)` on
+  the second. Export-only ordering choices from `TX8R4M2Q7V` never change the
+  live editor/player presentation or canonical subtitle text.
+
+# Choose original, combined or translated text for video and SRT export
+
+- [ ] `TX8R4M2Q7V` When at least one valid translated subtitle track exists,
+  add export-time menus for video destination and text presentation. Text must
+  support `Original`, `Original (Translation)`, `Translation (Original)` and
+  `Translation`; neither combined-line order is hard-coded. The export choice
+  must be independent from the Auto Translation tab's preview/generation
+  style, so a user viewing a combined track can still save a translation-only
+  SRT. This is a queued extension of `TL8R4M2Q7V`, not authorization to
+  implement it now.
+
+  **Cause analysis.** `SubtitleTranslationOutputStyle` currently has only
+  `.translatedOnly` and `.translationAndOriginal`, and it is stored on the
+  translated track as generation/presentation state. The ordinary SRT path
+  automatically applies the active bilingual presentation, the dedicated
+  translation-SRT path filters tracks to the current stored output style, and
+  the subtitle-video entry point has no independent text-selection step.
+  Consequently, output choice is coupled to the current preview state: there
+  is no explicit original-only route while translation is active, no shared
+  output contract for both combined-line orders across SRT and video, and no
+  guaranteed way to save translation-only text after choosing a combined
+  presentation.
+
+  **Proposed solution.** Add one transient, export-only presentation choice;
+  do not add `Original` to `SubtitleTranslationOutputStyle` and do not mutate
+  or regenerate the translated track. Derive all four text projections from
+  the same immutable canonical source rows plus the selected valid track's
+  translated cue text, preserving stable cue IDs, order, exact half-open frame
+  timing, speaker/avatar/style metadata and source FPS. Freeze the selected
+  projection when the export request begins. A stale, incomplete or mismatched
+  track must offer only Original and must never partially mix rows.
+
+  Keep subtitle-only video and burned-video as explicit selectable
+  destinations rather than hard-coding the text menu to only one of them. When
+  a valid translated track exists, the export flow also lets the user select
+  either combined-line order. Without a valid track, retain the existing
+  direct original export. The SRT chooser is independent of the editor
+  presentation; each invocation can therefore save Original, either combined
+  order or Translation without changing the current preview. Reuse the
+  effective presentation resolver from `TL8R4M2Q7V` instead of creating a
+  second subtitle projection or changing canonical persistence.
+
+  **Expected owner/allowlist.** Begin with
+  `ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+Export.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+SubtitleTranslation.swift` and the
+  narrow popup/routing seam in `ios/Taption/ContentView.swift` or its existing
+  export-popup owner. New visible and accessibility text must be authored in
+  `ios/Taption/Core/Common/Utilities/AppUIStrings.swift` and
+  `Language/screens/subtitles.json`, then generated through the localization
+  pipeline. Focused tests start with
+  `ContentViewModelTests+SubtitleTranslation.swift`,
+  `ContentViewModelTests+SaveExport.swift`,
+  `SubtitleStyleFooterButtonContractTests.swift`,
+  `VideoPlayerSubtitleExportParityTests.swift` and translation-SRT exporter
+  tests. Do not change translation providers, track persistence, project
+  schema, NLE data, rendering geometry or source subtitle text. Stop for an
+  exact owner expansion if a complete implementation needs another path.
+
+  **Verification.** Prove the four text choices create exact expected cue text
+  for plain and speaker-tagged SRT, transparent subtitle video and burned video;
+  output selection does not change editor/preview state; a combined selection
+  still permits a later translation-only SRT; canonical source rows remain
+  byte-for-byte unchanged; cancel causes zero output; stale/incomplete tracks
+  fail closed; export requests are immutable after launch; filename collision,
+  Files/Photos completion and save/reopen behavior remain intact. Cover
+  multiline/parentheses, Unicode, multiple target tracks, gap rows and exact
+  frame/FPS parity. Run localization validation, focused tests, generic iOS
+  build and regular-iPad/compact-iPhone Simulator checks, then keep physical
+  output-file and pixel/text comparison as a separate gate.
+
+  **Confirmed owner decisions (`IV8R4M2Q7V`).** Use one export-settings popup
+  containing output destination, language scope/language and text-presentation
+  sections. Video destination and combined-line order are export-time choices;
+  neither is fixed globally. When several completed translations exist, the
+  video popup adds `One Language` and `All Selected Languages`: One Language
+  requires one explicit target, while All Selected Languages renders separate
+  videos sequentially in the stored target order. Original output hides the
+  irrelevant language scope and never creates duplicate original videos.
+
+  Original SRT emits exactly `<video>.srt`. Translation emits
+  `<video>_<localized language>.srt`; the two combined variants emit
+  `<video>_<localized language>_Original-Translation.srt` and
+  `<video>_<localized language>_Translation-Original.srt`, with the mode suffix
+  localized at the filename presentation boundary. The initial export popup
+  selection follows the current Preview Language and Auto Translation output
+  style each time and is not remembered. `MT8R4M2Q7V` owns multi-track SRT
+  publication and translation execution order.
+
+- [ ] `MT8R4M2Q7V` Extend Auto Translation with an explicit `Multiple
+  Translations` On/Off control below `Translated only` / `Translation +
+  original`, ordered multi-language selection, sequential translation,
+  multi-file SRT publication and reusable user defaults. Factory language
+  selection is English only. Integrate this with `TX8R4M2Q7V`; do not create a
+  parallel translation or export system.
+
+  **Current capability and gap.** The existing project state already stores an
+  ordered `targetLanguageTags` array. `Translated only` accepts up to five
+  targets, `AutoCaptionTranslationCoordinator` translates that array
+  sequentially, and `SubtitleTranslationSRTExporter` can atomically publish
+  completed target tracks using `<exact media stem>_<localized language
+  name>.srt`. `Translation + original` currently truncates the target list to
+  one, however, and the UI exposes no explicit single/multiple mode. There is
+  also no user-level owner for loading/saving a preferred ordered language set,
+  no factory translation-language field, and no approved destination contract
+  for an automatic external Files write at translation completion.
+
+  **Proposed state and UI contract.** Extend the existing translation owner
+  with an explicit single/multiple selection mode. Multiple Translations is
+  available only for `Translated only`; `Translation + original` retains one
+  target. Off presents one target and never silently deletes stored completed
+  tracks; On presents checkable
+  language rows and preserves the user's selection order as the execution and
+  filename order. The mode, current project targets and translated tracks stay
+  project-owned. Add a small user-preference store containing only the default
+  mode and ordered default target tags; never put translated text or track data
+  in `UserDefaults`. `Load My Defaults` applies the saved valid languages and
+  visibly checks them, `Save as My Defaults` stores the current mode/order, and
+  Factory Defaults resolves to Multiple Translations Off with English checked.
+  Switching to the combined style must not overwrite the saved multi-language
+  defaults or delete completed tracks. Unsupported, source-equal,
+  duplicate or unavailable languages remain unchecked with an explicit reason.
+
+  Place the localized Multiple Translations toggle and default actions directly
+  below the existing output-style segmented control using the current Settings
+  popup components and semantic tokens. Turning On must not start translation;
+  the existing Start action snapshots the ordered target list and processes one
+  target at a time. Cancellation stops the active target and schedules no later
+  target. Preserve the coordinator's current bounded sequential execution and
+  source-revision/stale-result rejection; do not parallelize language models or
+  publish partial cue rows.
+
+  **SRT publication contract.** `Export Translation SRT` snapshots every
+  selected language with a complete, non-stale track and emits one file per
+  language in selection order, using the exact video stem and localized
+  language name. The export presentation choice from `TX8R4M2Q7V` applies to
+  every selected track independently, so Original, either combined order and
+  Translation remain available without changing preview state. Filename
+  normalization, collision detection, UTF-8 round-trip and atomic file
+  publication stay owned by `SubtitleTranslationSRTExporter`. Each successfully
+  completed language is saved automatically into the current Taption project
+  folder. A failure is recorded and shown, but later selected languages
+  continue; successfully written language files remain valid and `Export
+  Translation SRT` can emit all selected completed languages again. Never
+  create an incomplete per-language file.
+
+  **Expected owner/allowlist.** Start with
+  `ios/Taption/Core/Common/SubtitleTranslation/SubtitleTranslationTrack.swift`,
+  one narrow new or existing user-preference store under
+  `ios/Taption/Core/Common/Utilities/`,
+  `ios/Taption/Core/Common/Utilities/FactoryDefaults.swift`,
+  `ios/Taption/Resources/FactoryDefaults.json`,
+  `ios/Taption/UI/Release/ContentViewModel+SubtitleTranslation.swift`,
+  `ios/Taption/UI/Release/Features/SubtitleTranslation/SubtitleTranslationTabView.swift`,
+  `ios/Taption/UI/Release/Features/SubtitleTranslation/AutoCaptionTranslationCoordinator.swift`,
+  `ios/Taption/Core/Common/SubtitleTranslation/SubtitleTranslationSRTExporter.swift`
+  only if its existing plan API cannot express the selected export
+  presentation, the current `ContentView` translation exporter seam, and the
+  narrow pending-intent/project-folder bridge in
+  `ios/Taption/UI/Release/ContentViewModel+LocalProjectSave.swift` required to
+  resume publication after an owner-approved project save.
+  Author new visible/accessibility strings in `AppUIStrings.swift` and
+  `Language/screens/subtitles.json`, then regenerate the catalog and all
+  shipping localization files. Backward decoding of existing project sidecars
+  is mandatory. Do not change the Apple provider, canonical subtitles, timing,
+  speaker/avatar/style data, project frame model or renderer.
+
+  **Focused verification.** Add pure tests for Off=one target, On=ordered
+  multi-select, selection-order stability, duplicate/source-equal rejection,
+  legacy sidecar decoding, user-default load/save, factory English-only reset,
+  sequential non-overlapping provider calls, cancellation before later targets,
+  stale revision zero publication and per-language progress. Prove one SRT per
+  selected completed track with exact Unicode media stem/language filename,
+  deterministic order, defined replacement/collision behavior, no incomplete
+  file, selected export presentation, and continuation after one language
+  fails. UI contracts must fix toggle/default/button identifiers,
+  checked-state restoration, Dynamic Type, VoiceOver order and compact
+  scrolling. Run localization and documentation validation, focused tests,
+  generic build and regular-iPad/compact-iPhone Simulator; external Files
+  output and reopened-file contents remain a separate physical gate.
+
+  **Confirmed owner decisions (`IV8R4M2Q7V`).** Multiple Translations does not
+  override the combined style's one-language limit. Automatic SRT files are
+  durable in the current Taption project folder. If no project folder exists,
+  request project save first and resume the same generation/revision-bound
+  translation and automatic-publication intent only after save succeeds; Save
+  cancellation or failure produces no external SRT and does not start a second
+  translation run. Write each successfully completed language immediately and
+  atomically. An exact existing `<video>_<language>.srt` is replaced atomically.
+  One target failure is reported but does not stop later targets.
+
+  Factory Defaults is Multiple Translations Off with English checked. A new
+  project automatically applies the saved user default, falling back to that
+  factory value; `Load My Defaults` visibly reapplies it. Turning Multiple
+  Translations Off keeps the first selected language active while preserving
+  the remaining selections, completed tracks and saved default; turning it
+  back On restores the checks. Execution order is check order. Removing and
+  rechecking a language moves it to the end; no drag reorder or alphabetical
+  reordering is added.
+
+# Defer Clip Transition changes until Apply
+
+- [ ] `DT8R4M2Q7V` Opening the Clip Transition popup must not make a new
+  dissolve visible before the user presses Apply. Keep popup values as an
+  isolated draft and publish the transition to the document, playback
+  composition, Undo and save owners only through the existing Apply action.
+
+  **Cause analysis.** For a hard-cut boundary,
+  `beginNLEClipTransitionEdit(pair:)` initializes the popup draft to factory
+  Dissolve and immediately calls `publishNLEClipTransitionDraftPreview()`.
+  That method writes the draft mutation into
+  `nleClipTransitionPreviewTransitions`, pauses playback and schedules a
+  `clip_transition_preview` multisource rebuild. Playback and visible timeline
+  projection prefer that preview array over canonical `nleClipTransitions`, so
+  the popup appears to apply Dissolve even though the persistent document has
+  not yet changed. Effect, duration and audio setters publish the same preview,
+  and the asynchronous audio-availability completion republishes it once more.
+  The current source therefore preserves document/Undo/save atomicity but does
+  not preserve the requested visible Apply boundary.
+
+  **Proposed solution.** Keep `ClipTransitionEditPresentation` and
+  `ClipTransitionEditSession` as the only popup draft owners. In strict
+  Apply-only mode, opening the popup and changing effect, duration or audio
+  updates only that draft; audio probing may enable/disable its control but
+  must not publish a transition, rebuild composition, move subtitles or change
+  the canonical frame projection. Existing canonical transitions remain
+  visible underneath while being edited; a new hard cut remains a hard cut.
+  Apply freezes the latest draft and uses the existing frame-native mutation
+  once, producing one document publication, one Undo entry, one presentation
+  rebuild and one autosave request. Cancel/scrim dismissal clears the draft
+  with zero document mutation and no preview-cleanup rebuild. Direct transition
+  handle resize remains outside this popup contract and retains its existing
+  gesture preview/one-release commit behavior.
+
+  Preserve exact source FPS, transition center frame, subtitle seam projection,
+  audio mode, insufficient-media clamping, imported unknown-effect retention,
+  playback/export/FCPXML parity and existing popup layout/copy. Do not create a
+  second transition model or move state into `ContentViewModel`.
+
+  **Expected owner/allowlist.** The minimum source owner is
+  `ios/Taption/UI/Release/ContentViewModel+NLEClipTransition.swift`; edit
+  `ios/Taption/UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift`
+  only if an explicit draft-preview policy belongs in feature state. The
+  focused test owner is
+  `ios/TaptionTests/UX/ClipTransitionEditorTests.swift`. No package algorithm,
+  renderer, project writer, localization, popup layout or shared Settings
+  component change is expected; stop before expanding to those owners.
+
+  **Focused verification.** Fix regressions for a new hard cut and an existing
+  transition proving: popup open leaves canonical and effective playback
+  transitions unchanged; effect/duration/audio edits and delayed audio-probe
+  completion cause no preview composition publication or rebuild; Cancel and
+  scrim dismissal leave document/subtitles/Undo/save exact; Apply publishes the
+  latest draft exactly once at the projected frame-native center with one Undo
+  and one autosave; Apply=None removes an existing transition only after Apply;
+  topology invalidation discards the draft; direct resize preview remains
+  unchanged. Then run the focused tests, generic iOS build and regular-iPad/
+  compact-iPhone Simulator checks. Final owner-finger proof must distinguish
+  popup-open pixels, control edits, Cancel and Apply on the same hard-cut
+  fixture; a source assertion alone is not visible-behavior proof.
+
+  **Confirmed owner decision.** Use Apply-only preview policy A: opening the
+  popup and every effect, duration and audio control change updates the draft
+  only. The video and effective playback transition remain unchanged until
+  Apply. Cancel or outside dismissal discards the draft with zero visible or
+  persistent transition mutation.
+
+# Snap subtitle trim edges to adjacent subtitles without a silence row
+
+- [ ] `SN8R4M2Q7V` While continuously dragging a subtitle segment's start or
+  end handle, magnetic snapping must work at the immediately adjacent
+  subtitle boundary even when no explicit silence segment exists between the
+  two subtitles. The user must not need to release and touch the handle again.
+
+  **Cause analysis.** The generic candidate builder in
+  `SubtitleBoundarySnapping.candidates` intentionally suppresses the immediate
+  neighbour boundary when it is equal to the dragged edge's original frame,
+  and `SubtitleBoundarySnapFeedback.resolve` excludes that original frame from
+  the normal snap lookup. The boundary-drag fallback
+  `singleGapAttachmentFrameIfNearOneGapClose` can restore the neighbouring
+  boundary only when the previous subtitle ends strictly before the current
+  start or the next subtitle starts strictly after the current end. Its
+  zero-gap row count is already valid, but those strict `<`/`>` guards reject a
+  directly attached subtitle seam. Therefore moving away from and back toward
+  a contiguous seam during the same touch has no eligible attachment target,
+  while a timeline containing one generated silence row does snap.
+
+  **Proposed solution.** Extend the existing boundary-attachment path from
+  “one silence row” to “zero or one silence row.” Treat the immediate previous
+  subtitle's end or next subtitle's start as an eligible attachment frame when
+  it is equal to the dragged edge's original boundary as well as when a real
+  gap separates them. Reuse the current four-frame proximity policy, magnet
+  enablement, preview publication, feedback/haptic path and release correction;
+  do not weaken the generic self-boundary exclusion or add a duplicate global
+  snap candidate. Entering the threshold during one uninterrupted drag must
+  publish the snapped edge and guide before that input callback returns;
+  leaving the threshold must resume the raw frame, and re-entering must snap
+  again. Release commits the last visible frame exactly once.
+
+  Snapping changes only the selected edge. It must not create a synthetic
+  silence row, move or resize the adjacent subtitle, ripple later subtitles,
+  open an overwrite/merge popup at the attachment seam, or change timing,
+  speaker, avatar, text, selection, minimum-duration, overlap, Undo or save
+  semantics. Existing snapping across one explicit silence row, playhead/VAD/
+  cut priority and magnet-strength behavior remain unchanged. Normal mode and
+  active subtitle-text edit mode must share the same drag path.
+
+  **Expected owner/allowlist.** The minimum source owner is
+  `ios/Taption/UX/Release/SubtitleFrameTrackGestureManager+Drag.swift`, with
+  focused coverage in
+  `ios/TaptionTests/UX/SubtitleFrameTrackGestureManagerTests.swift`. Do not edit
+  the package snap kernel, `SubtitleBoundarySnapping.swift`, timeline row
+  generation, document model or renderer unless a focused reproduction proves
+  the zero-or-one-row attachment path cannot satisfy the contract; stop for
+  owner approval before expanding to any of those paths.
+
+  **Focused verification.** Add start-edge and end-edge fixtures whose adjacent
+  real subtitles share the exact same frame. During one held drag, prove
+  outside-threshold raw movement, threshold entry snap, threshold exit and
+  re-entry snap with same-callback preview and `subtitle` feedback. Prove the
+  final release frame equals the visible snapped seam, no merge proposal is
+  requested, the neighbour is byte-for-byte unchanged, and only one boundary
+  commit/Undo/save transaction occurs. Retain explicit-silence-row coverage and
+  add magnet-Off, minimum-duration, overlap/crossing, repeated-sample and both
+  normal/edit-mode regressions. Then run the focused test, generic iOS build,
+  and regular-iPad/compact-iPhone Simulator drag checks without XCUITest.
+  Owner-finger verification on iPad must repeat the full leave/re-enter/release
+  gesture without lifting and compare zero-gap and one-gap seams as a separate
+  physical gate.
