@@ -16,6 +16,10 @@
 - Makes Clip Edit trims start immediately without moving neighboring clips,
   aligns arrows and compact boundary handles with subtitle controls, shows a
   three-row scrollable subtitle viewport and keeps exact eight-card geometry.
+- Keeps Clip Transition popup changes draft-only until Apply, leaves the
+  hard-cut square handle in its idle chrome and preserves the applied bow-tie.
+- Snaps subtitle trim edges back to an immediately adjacent zero-gap seam
+  during the same held drag without moving, merging or overwriting its neighbor.
 - Persists subtitle-time overflow as canonical black/silent timeline filler,
   supports explicit previous/following movement, and preserves frame truth,
   one Undo, save/reopen, waveform, player and export ownership.
@@ -83,6 +87,14 @@
   iPhone automation cannot hit Dynamic Island system chrome. Owner-finger,
   VoiceOver, Dynamic Type and signed-Release repetition remain pending and are
   not implied by these Debug XCUITest results.
+- The Clip Transition and zero-gap subtitle-snap batch is focused PASS: 11 / 11
+  Debug unit tests on the connected iPad, 15 / 15 on compact iPhone Simulator,
+  15 / 15 on regular iPad Simulator and the full subtitle gesture-manager suite
+  at 86 / 86 on regular iPad Simulator. Generic iOS build is PASS. A non-
+  XCUITest iPad Simulator check kept the underlying transition value at None
+  while the popup draft selected Dissolve at 0.6 seconds / 18 frames, then kept
+  None and the idle square chrome after Cancel. Signed-candidate owner-finger,
+  output-frame, save/reopen and current-session log proof remain in `test.md`.
 - Package evidence remains PASS because this candidate changes no package:
   `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,

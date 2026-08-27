@@ -127,7 +127,6 @@ extension ContentViewModel {
                 "status": .string("presented")
             ]
         )
-        publishNLEClipTransitionDraftPreview()
         let sessionID = session.id
         let topologyRevision = nleTimelineClipsRevision
         let transitionRevision = nleClipTransitionsRevision
@@ -149,7 +148,6 @@ extension ContentViewModel {
         }
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview()
     }
 
     func setNLEClipTransitionDuration(seconds requestedSeconds: Double) {
@@ -176,7 +174,6 @@ extension ContentViewModel {
             requestedFrames > presentation.maximumDurationFrames
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview()
     }
 
     func setNLEClipTransitionAudioEnabled(_ enabled: Bool) {
@@ -185,30 +182,10 @@ extension ContentViewModel {
             ? .equalPower
             : .none
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview()
     }
 
     func cancelNLEClipTransitionEdit() {
-        guard let session = nleClipTransitionEditSession,
-              let presentation = nleClipTransitionEditPresentation else {
-            clearNLEClipTransitionEditSession()
-            return
-        }
-        let stopFrame = nleClipTransitionEditPointFrame(
-            pair: presentation.pair,
-            transitions: session.beforeTimeline.nleClipTransitions
-        ) ?? session.originalPlayheadFrame
-        nleClipTransitionPreviewTransitions = nil
-        nleClipTransitionPreviewLoopRange = nil
-        nleClipTransitionEditPresentation = nil
-        nleClipTransitionEditSession = nil
-        playbackController.pause()
-        setPlaybackActive(false)
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: "clip_transition_cancel",
-            focusFrame: stopFrame,
-            preservesExistingSpeechRanges: true
-        )
+        clearNLEClipTransitionEditSession()
     }
 
     func applyNLEClipTransitionEdit() {
@@ -560,40 +537,6 @@ extension ContentViewModel {
         nleClipTransitionCoordinator = coordinator
     }
 
-    private func publishNLEClipTransitionDraftPreview() {
-        guard let presentation = nleClipTransitionEditPresentation,
-              let session = nleClipTransitionEditSession else { return }
-        let requested: NLEClipTransition? = presentation.effect.kind.map { kind in
-            NLEClipTransition(
-                leftClipID: presentation.pair.leftClipID,
-                rightClipID: presentation.pair.rightClipID,
-                kind: kind,
-                audioMode: presentation.audioMode,
-                durationFrames: presentation.durationFrames
-            )
-        }
-        let mutation = NLEClipTransitionEngineAdapter.mutation(
-            requested: requested,
-            pair: presentation.pair,
-            transitions: session.beforeTimeline.nleClipTransitions,
-            clips: nleTimelineClips
-        )
-        nleClipTransitionPreviewTransitions = mutation.transitions
-        nleClipTransitionPreviewLoopRange = nil
-        let editPointFrame = nleClipTransitionEditPointFrame(
-            pair: presentation.pair,
-            transitions: mutation.transitions
-        ) ?? session.originalPlayheadFrame
-        playbackController.pause()
-        setPlaybackActive(false)
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: "clip_transition_preview",
-            focusFrame: editPointFrame,
-            preservesExistingSpeechRanges: true,
-            startsPlaybackWhenReady: false
-        )
-    }
-
     private func nleClipTransitionEditPointFrame(
         pair: NLEClipTransitionPair,
         transitions: [NLEClipTransition]
@@ -633,7 +576,6 @@ extension ContentViewModel {
             presentation.audioMode = .none
         }
         nleClipTransitionEditPresentation = presentation
-        publishNLEClipTransitionDraftPreview()
     }
 
     private func nleClipHasAudio(id: String) async -> Bool? {

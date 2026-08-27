@@ -280,14 +280,12 @@ private struct NLEClipTransitionHandleChrome<Glyph: View>: View {
 }
 
 private struct NLEClipTransitionBoundaryButtonStyle: ButtonStyle {
-    let isSelected: Bool
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.overlay {
             NLEClipTransitionHandleChrome(
                 size: NLEClipTransitionBoundaryHitTestingPolicy.visualSize,
-                isSelected: isSelected,
-                isPressed: configuration.isPressed
+                isSelected: false,
+                isPressed: false
             ) {
                 Rectangle()
                     .fill(
@@ -298,7 +296,7 @@ private struct NLEClipTransitionBoundaryButtonStyle: ButtonStyle {
                     .frame(
                         width: SubtitleSegmentVisualContract.diamondMarkWidth,
                         height: SubtitleSegmentVisualContract.diamondOutlineWidth(
-                            isHighlighted: isSelected || configuration.isPressed
+                            isHighlighted: false
                         )
                     )
             }
@@ -784,11 +782,7 @@ struct NLEClipStripView: View {
                 )
             )
         }
-        .buttonStyle(
-            NLEClipTransitionBoundaryButtonStyle(
-                isSelected: selectedTransitionPair == boundary.pair
-            )
-        )
+        .buttonStyle(NLEClipTransitionBoundaryButtonStyle())
         .accessibilityLabel(
             appUILocalization.text(AppUIStrings.clipTransitionBoundaryHandleTitle)
         )

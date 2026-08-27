@@ -268,7 +268,7 @@ extension SubtitleFrameTrackGestureManager {
         let previewTargetFrame = singleGapAttachmentFrame ?? adjustedTargetFrame
         activeBoundaryDragFrame = previewTargetFrame
         // Deletion/overwrite popups are only for real overwritten subtitle
-        // segments. A single silence gap close must preview as a plain snap.
+        // segments. A zero-or-one-gap attachment must preview as a plain snap.
         let proposal: SubtitleSegmentMergeProposal?
         if singleGapAttachmentFrame != nil {
             proposal = nil
@@ -347,7 +347,7 @@ extension SubtitleFrameTrackGestureManager {
             activeOverwriteSweepResolution = nil
             updateBoundaryMergePreview(proposal)
         }
-        let displaySnapFeedback = previewTargetFrame == adjustedTargetFrame && resolvedSnapFeedback != nil
+        let resolvedDisplaySnapFeedback = previewTargetFrame == adjustedTargetFrame && resolvedSnapFeedback != nil
             ? resolvedSnapFeedback
             : SubtitleBoundarySnapFeedback.resolve(
                 from: source,
@@ -366,6 +366,16 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
+        let displaySnapFeedback = resolvedDisplaySnapFeedback
+            ?? singleGapAttachmentFrame.map { attachmentFrame in
+                SubtitleBoundarySnapFeedback(
+                    segmentID: segmentID,
+                    edge: edge,
+                    behavior: behavior,
+                    snapFrame: attachmentFrame,
+                    candidateKind: "subtitle"
+                )
+            }
         if behavior == .singleEdgeMove,
            enableMagnetSnapping,
            let insertionCursorFrame = segmentMoveInsertionCursorFrame {
@@ -667,10 +677,10 @@ extension SubtitleFrameTrackGestureManager {
             finalTargetSource = "segment_move_cursor_frame"
         }
         // Deletion/overwrite popups are only for real overwritten subtitle
-        // segments. When the release lands on a single silence-gap close
-        // (finalTargetFrame == the gap-attachment boundary of the neighbouring
-        // real subtitle), the drag must finish as a plain snap-extend that
-        // ignores the silence gap — never a 덮치기/overwrite proposal. This
+        // segments. When the release lands on a zero-or-one-gap attachment
+        // (finalTargetFrame == the neighbouring real subtitle boundary), the
+        // drag must finish as a plain snap-extend — never a 덮치기/overwrite
+        // proposal. This
         // mirrors the preview path's `singleGapAttachmentFrame == nil` gating
         // so preview and release agree.
         let usesSingleGapAttachment =
@@ -1297,7 +1307,7 @@ extension SubtitleFrameTrackGestureManager {
         case .start:
             guard let previousRealIndex = rows[..<index].lastIndex(where: { !$0.isGap }),
                   let previousRange = ranges[rows[previousRealIndex].id],
-                  previousRange.endFrame < currentRange.startFrame else {
+                  previousRange.endFrame <= currentRange.startFrame else {
                 return nil
             }
             let gapRows = rows[(previousRealIndex + 1)..<index].filter(\.isGap)
@@ -1309,7 +1319,7 @@ extension SubtitleFrameTrackGestureManager {
         case .end:
             guard let nextRealIndex = rows[(index + 1)...].firstIndex(where: { !$0.isGap }),
                   let nextRange = ranges[rows[nextRealIndex].id],
-                  nextRange.startFrame > currentRange.endFrame else {
+                  nextRange.startFrame >= currentRange.endFrame else {
                 return nil
             }
             let gapRows = rows[(index + 1)..<nextRealIndex].filter(\.isGap)

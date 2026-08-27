@@ -1833,6 +1833,249 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(nearAttachment == 30)
     }
 
+    @Test func zeroGapAttachmentAcceptsBothExactAdjacentSeams() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Next")
+        let subtitles = [previous, current, next]
+
+        let startAttachment = SubtitleFrameTrackGestureManager
+            .singleGapAttachmentFrameIfNearOneGapClose(
+                source: subtitles,
+                segmentID: current.id,
+                edge: .start,
+                requestedFrame: 33,
+                fps: 30
+            )
+        let endAttachment = SubtitleFrameTrackGestureManager
+            .singleGapAttachmentFrameIfNearOneGapClose(
+                source: subtitles,
+                segmentID: current.id,
+                edge: .end,
+                requestedFrame: 57,
+                fps: 30
+            )
+        let magnetOff = SubtitleFrameTrackGestureManager
+            .singleGapAttachmentFrameIfNearOneGapClose(
+                source: subtitles,
+                segmentID: current.id,
+                edge: .start,
+                requestedFrame: 33,
+                fps: 30,
+                enableMagnetSnapping: false
+            )
+
+        #expect(startAttachment == 30)
+        #expect(endAttachment == 60)
+        #expect(magnetOff == nil)
+    }
+
+    @Test func overlappingNeighborsAreNotZeroGapAttachmentTargets() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.2, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 1.8, end: 3.0, text: "Next")
+
+        let startAttachment = SubtitleFrameTrackGestureManager
+            .singleGapAttachmentFrameIfNearOneGapClose(
+                source: [previous, current],
+                segmentID: current.id,
+                edge: .start,
+                requestedFrame: 36,
+                fps: 30
+            )
+        let endAttachment = SubtitleFrameTrackGestureManager
+            .singleGapAttachmentFrameIfNearOneGapClose(
+                source: [current, next],
+                segmentID: current.id,
+                edge: .end,
+                requestedFrame: 54,
+                fps: 30
+            )
+
+        #expect(startAttachment == nil)
+        #expect(endAttachment == nil)
+    }
+
+    @Test func zeroGapStartDragSnapsAgainWithoutLiftingAndFinishesWithoutMerge() {
+        var finishedTargetFrame: Int?
+        var didRequestMergeProposal = false
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            },
+            onRequestSubtitleMergeProposal: { _ in
+                didRequestMergeProposal = true
+            }
+        )
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")
+        let subtitles = [previous, current]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "zero-gap-start.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdge,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        for targetFrame in [40, 40] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .start,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 40)
+        #expect(manager.activeBoundarySnapFeedback == nil)
+
+        for targetFrame in [33, 33] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .start,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "subtitle")
+        #expect(manager.activeBoundaryMergePreview == nil)
+
+        for targetFrame in [40, 40, 32, 32] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .start,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 30)
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdge,
+            targetFrame: 32,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 90
+        )
+
+        #expect(finishedTargetFrame == 30)
+        #expect(!didRequestMergeProposal)
+    }
+
+    @Test func zeroGapEndDragSnapsAgainWithoutLiftingAndFinishesWithoutMerge() {
+        var finishedTargetFrame: Int?
+        var didRequestMergeProposal = false
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            },
+            onRequestSubtitleMergeProposal: { _ in
+                didRequestMergeProposal = true
+            }
+        )
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
+        let subtitles = [current, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "zero-gap-end.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        for targetFrame in [20, 20] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 20)
+        #expect(manager.activeBoundarySnapFeedback == nil)
+
+        for targetFrame in [27, 27] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "subtitle")
+        #expect(manager.activeBoundaryMergePreview == nil)
+
+        for targetFrame in [20, 20, 28, 28] {
+            manager.updateBoundaryDrag(
+                segmentID: current.id,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: targetFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: 90
+            )
+        }
+        #expect(manager.activeBoundaryDragFrame == 30)
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 30)
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 28,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 90
+        )
+
+        #expect(finishedTargetFrame == 30)
+        #expect(!didRequestMergeProposal)
+    }
+
     @Test func explicitGapEndDragFarFromBoundaryDoesNotSnapWithoutMergePopup() {
         var finishedTargetFrame: Int?
         var didRequestMergeProposal = false

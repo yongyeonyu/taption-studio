@@ -996,6 +996,34 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
+    @Test func hardCutBoundaryUsesIdleChromeForSelectionAndPress() throws {
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let style = try sourceSlice(
+            in: source,
+            from: "private struct NLEClipTransitionBoundaryButtonStyle",
+            to: "struct NLEClipTransitionBowtieShape"
+        )
+        let boundary = try sourceSlice(
+            in: source,
+            from: "private func sharedTransitionBoundaryControl(",
+            to: "private func protectedTrimEdge("
+        )
+        let appliedTransition = try sourceSlice(
+            in: source,
+            from: "private func transitionSegmentControl(",
+            to: "private func sharedTransitionBoundaryControl("
+        )
+
+        #expect(style.contains("isSelected: false"))
+        #expect(style.contains("isPressed: false"))
+        #expect(style.contains("isHighlighted: false"))
+        #expect(!style.contains("let isSelected"))
+        #expect(!style.contains("configuration.isPressed"))
+        #expect(boundary.contains("NLEClipTransitionBoundaryButtonStyle()"))
+        #expect(!boundary.contains("isSelected: selectedTransitionPair"))
+        #expect(appliedTransition.contains("isSelected: isSelected"))
+    }
+
     @Test func visibleTrimArrowKeepsPriorityAtSharedTransitionBoundary() {
         let sharedBoundary = NLEClipTrimEndcapPlacementPolicy.placement(
             edge: .leading,

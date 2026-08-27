@@ -424,6 +424,24 @@ screenshot alone.
   duration-only selected-row behavior, signed cross-zero leading/trailing
   filler, cancel, one Undo, save/reopen, player, waveform and export frame truth.
 
+- [ ] `DT8R4M2Q7V`, `DH8R4M2Q7V` On the same hard-cut fixture and exact signed
+  candidate, verify with owner-finger input that opening Clip Transition and
+  changing effect, duration or audio leaves the video and effective transition
+  unchanged until Apply; Cancel and outside dismissal must remain zero-mutation.
+  Apply must publish the latest draft once. The 18pt square hard-cut handle must
+  keep its idle color while ordinary, pressed, selected, popup-open and after
+  Cancel, while its 44pt target and routing remain usable; an applied bow-tie
+  retains its existing selected appearance. Record current-session pixels,
+  frame truth, Undo, save/reopen and console logs separately from source tests.
+
+- [ ] `SN8R4M2Q7V` On physical iPad, hold one start-edge drag and one end-edge
+  drag continuously while leaving, entering, leaving and re-entering the
+  four-frame magnet threshold at an exact adjacent-subtitle seam. Compare a
+  zero-gap seam with one explicit silence row: both must show the snapped edge
+  and subtitle guide before release, commit the last visible frame once, leave
+  the neighbour unchanged and never open an overwrite/merge popup. Repeat with
+  magnet Off and record frame truth, Undo, save/reopen and current-session logs.
+
 - [ ] `WD8T4M2Q9V`, `VP8T5M2Q7N`, `VR8T5M2Q7N` Compare continuous physical drags on iPad and
   iPhone: upper-waveform one-finger navigation must match Touch Widget direction
   and frame truth, while every video-canvas drag sample must visibly move the

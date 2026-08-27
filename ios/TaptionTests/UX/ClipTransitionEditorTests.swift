@@ -51,6 +51,7 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation?.durationFrames == 30)
         #expect(model.nleClipTransitionEditPresentation?.audioMode == .equalPower)
         #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
     }
 
     @Test func unavailableAudioProbeDoesNotEraseAnExistingAudioMode() async {
@@ -267,10 +268,40 @@ struct ClipTransitionEditorTests {
         model.beginNLEClipTransitionEdit(pair: pair)
         model.setNLEClipTransitionEffect(.none)
         #expect(model.nleClipTransitions == [existing])
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
 
         model.cancelNLEClipTransitionEdit()
         #expect(model.nleClipTransitions == [existing])
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
         #expect(model.nleClipTransitionEditPresentation == nil)
+        #expect(!model.canUndoSubtitleEdit)
+    }
+
+    @Test func noneDraftRemovesExistingTransitionOnlyOnApply() {
+        let existing = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            durationFrames: 15
+        )
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.nleClipTransitions = [existing]
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.none)
+
+        #expect(model.nleClipTransitions == [existing])
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(!model.canUndoSubtitleEdit)
+
+        model.applyNLEClipTransitionEdit()
+
+        #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.nleClipTransitionEditPresentation == nil)
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleClipTransitions == [existing])
     }
 
     @Test func replacingTimelineRetainsUnknownFutureTransitionAsHardCut() throws {
@@ -298,25 +329,36 @@ struct ClipTransitionEditorTests {
             .projection.unsupportedTransitions == [unknown])
     }
 
-    @Test func popupDraftPausesAtTheEditPointWithoutCreatingALoop() throws {
+    @Test func popupDraftKeepsPlaybackProjectionUnchangedUntilApply() throws {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30
         model.nleTimelineClips = transitionClips
-        model.setPlaybackActive(true)
+        model.videoState.currentFrame = 12
+        let subtitlesBefore = model.subtitles
 
         model.beginNLEClipTransitionEdit(pair: pair)
-        #expect(!model.isPlaying)
+        #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
         #expect(model.nleClipTransitionPreviewLoopRange == nil)
+        #expect(model.videoState.currentFrame == 12)
 
         model.setNLEClipTransitionEffect(.dissolve)
         model.setNLEClipTransitionDuration(seconds: 0.7)
-        #expect(!model.isPlaying)
+        model.setNLEClipTransitionAudioEnabled(true)
+        #expect(model.nleClipTransitionEditPresentation?.durationFrames == 21)
+        #expect(model.nleClipTransitions.isEmpty)
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
         #expect(model.nleClipTransitionPreviewLoopRange == nil)
+        #expect(model.videoState.currentFrame == 12)
+        #expect(model.subtitles == subtitlesBefore)
+        #expect(!model.canUndoSubtitleEdit)
 
         let source = try sourceText("Taption/UI/Release/ContentViewModel+NLEClipTransition.swift")
-        #expect(source.contains("playbackController.pause()"))
-        #expect(source.contains("startsPlaybackWhenReady: false"))
-        #expect(!source.contains("halfSecondFrames"))
+        #expect(!source.contains("publishNLEClipTransitionDraftPreview"))
+        #expect(!source.contains("reason: \"clip_transition_preview\""))
+        #expect(!source.contains("reason: \"clip_transition_cancel\""))
+        #expect(source.contains("reason: \"clip_transition_resize_preview\""))
+        #expect(source.contains("reason: \"clip_transition_apply\""))
     }
 
     @Test func popupScrimCancelsWhileTheCardConsumesInteriorTaps() throws {
