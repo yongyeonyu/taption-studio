@@ -558,7 +558,12 @@ struct SubtitlePrefixStyleTests {
 
         #expect(source.contains("size: TaptionTypographyMetrics.screenTitleFontSize"))
         #expect(source.contains("size: TaptionTypographyMetrics.metadataFontSize"))
-        #expect(source.contains("size: TaptionTypographyMetrics.bodyFontSize") == false)
+        let speakerName = try #require(source.range(
+            of: "Text(displaySpeakerName(for: speakerIndex, slot: slot))"
+        ))
+        let speakerNameRole = source[speakerName.lowerBound...].prefix(while: { $0 != "}" })
+        #expect(speakerNameRole.contains("size: TaptionTypographyMetrics.bodyFontSize"))
+        #expect(speakerNameRole.contains("weight: .semibold"))
     }
 
     @Test func prefixSpacingKeepsCurrentGapAtZeroAndScalesAcrossTheFullRange() throws {
