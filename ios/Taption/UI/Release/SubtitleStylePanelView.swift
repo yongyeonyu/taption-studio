@@ -3,22 +3,10 @@ import UIKit
 import UniformTypeIdentifiers
 import PhotosUI
 
-struct SpeakerAvatarReferenceTemplateDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.png] }
+struct SubtitleStyleFileExportRequest: Identifiable, Equatable {
+    let fileURL: URL
 
-    let pngData: Data
-
-    init(pngData: Data) {
-        self.pngData = pngData
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        pngData = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: pngData)
-    }
+    var id: URL { fileURL }
 }
 
 enum SubtitleStyleFileImportRoute: String, Identifiable, Equatable {
@@ -29,18 +17,34 @@ enum SubtitleStyleFileImportRoute: String, Identifiable, Equatable {
 }
 
 private struct SubtitleStyleDocumentPicker: UIViewControllerRepresentable {
-    let allowedContentTypes: [UTType]
-    let allowsMultipleSelection: Bool
+    enum Mode {
+        case importing(
+            allowedContentTypes: [UTType],
+            allowsMultipleSelection: Bool
+        )
+        case exporting(fileURL: URL)
+    }
+
+    let mode: Mode
     let onCompletion: (Result<[URL], Error>) -> Void
     let onCancellation: () -> Void
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: allowedContentTypes,
-            asCopy: true
-        )
+        let picker: UIDocumentPickerViewController
+        switch mode {
+        case .importing(let allowedContentTypes, let allowsMultipleSelection):
+            picker = UIDocumentPickerViewController(
+                forOpeningContentTypes: allowedContentTypes,
+                asCopy: true
+            )
+            picker.allowsMultipleSelection = allowsMultipleSelection
+        case .exporting(let fileURL):
+            picker = UIDocumentPickerViewController(
+                forExporting: [fileURL],
+                asCopy: true
+            )
+        }
         picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = allowsMultipleSelection
         picker.view.accessibilityIdentifier = "picker.subtitle_style.files"
         return picker
     }
@@ -49,6 +53,9 @@ private struct SubtitleStyleDocumentPicker: UIViewControllerRepresentable {
         _ uiViewController: UIDocumentPickerViewController,
         context: Context
     ) {
+        guard case .importing(_, let allowsMultipleSelection) = mode else {
+            return
+        }
         uiViewController.allowsMultipleSelection = allowsMultipleSelection
     }
 
@@ -135,14 +142,7 @@ struct SubtitleStylePopupView: View {
     @State var isAvatarPhotoPickerPresented = false
     @State var selectedAvatarPhotoItems: [PhotosPickerItem] = []
     @State var avatarImportMessage: String?
-    /// Keep the exporter document non-optional so the same tap can replace its
-    /// payload and present the system save browser without racing a nil item
-    /// through SwiftUI's exporter update cycle.
-    @State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
-        pngData: Data()
-    )
-    @State var pendingAvatarReferenceTemplateExportID: UUID?
-    @State var isAvatarReferenceTemplateExporterPresented = false
+    @State var activeAvatarReferenceTemplateExportRequest: SubtitleStyleFileExportRequest?
     @State var customFontLibrarySnapshot = CustomFontLibrarySnapshot()
     @State var activeFileImportRoute: SubtitleStyleFileImportRoute?
     @State var activeFontSelectionTarget: SubtitleStyleFontSelectionTarget?
@@ -502,8 +502,10 @@ struct SubtitleStylePopupView: View {
         }
         .sheet(item: $activeFileImportRoute) { route in
             SubtitleStyleDocumentPicker(
-                allowedContentTypes: fileImportContentTypes(for: route),
-                allowsMultipleSelection: route == .avatar,
+                mode: .importing(
+                    allowedContentTypes: fileImportContentTypes(for: route),
+                    allowsMultipleSelection: route == .avatar
+                ),
                 onCompletion: { result in
                     handleFileImportResult(route: route, result)
                 },
@@ -516,17 +518,27 @@ struct SubtitleStylePopupView: View {
             )
             .ignoresSafeArea()
         }
-        .onChange(of: pendingAvatarReferenceTemplateExportID) { _, requestID in
-            guard requestID != nil else { return }
-            isAvatarReferenceTemplateExporterPresented = true
+        .sheet(item: $activeAvatarReferenceTemplateExportRequest) { request in
+            SubtitleStyleDocumentPicker(
+                mode: .exporting(fileURL: request.fileURL),
+                onCompletion: { result in
+                    handleAvatarReferenceTemplateExportResult(
+                        result.map { $0.first ?? request.fileURL }
+                    )
+                    discardAvatarReferenceTemplateExport(request)
+                },
+                onCancellation: {
+                    avatarImportMessage = nil
+                    discardAvatarReferenceTemplateExport(request)
+                }
+            )
+            .ignoresSafeArea()
         }
-        .fileExporter(
-            isPresented: $isAvatarReferenceTemplateExporterPresented,
-            document: avatarReferenceTemplateDocument,
-            contentType: .png,
-            defaultFilename: uiText(AppUIStrings.speakerAvatarReferenceTemplateFilename),
-            onCompletion: handleAvatarReferenceTemplateExportResult
-        )
+        .onDisappear {
+            discardAvatarReferenceTemplateExport(
+                activeAvatarReferenceTemplateExportRequest
+            )
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style")
     }

@@ -87,16 +87,14 @@ struct SubtitleStylePopupViewTests {
         #expect(source.contains("SpeakerAvatarFrameResolver.previewPresentation("))
         #expect(source.contains(".onChange(of: shouldAnimateSpeakerPreview)"))
         #expect(source.contains("previewAnimationStartDate = Date()"))
-        #expect(source.contains(".fileExporter("))
-        #expect(
-            source.contains(
-                "@State var avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument("
-            )
-        )
-        #expect(source.contains("@State var pendingAvatarReferenceTemplateExportID: UUID?"))
-        #expect(source.contains(".onChange(of: pendingAvatarReferenceTemplateExportID)"))
-        #expect(speaker.contains("pendingAvatarReferenceTemplateExportID = UUID()"))
-        #expect(!source.contains("SpeakerAvatarReferenceTemplateDocument?"))
+        #expect(!speaker.contains(".fileExporter("))
+        #expect(!source.contains(".fileExporter("))
+        #expect(source.contains("forExporting: [fileURL]"))
+        #expect(source.contains(".sheet(item: $activeAvatarReferenceTemplateExportRequest)"))
+        #expect(source.contains("mode: .exporting(fileURL: request.fileURL)"))
+        #expect(speaker.contains("pngData.write(to: exportURL, options: .atomic)"))
+        #expect(speaker.contains("SubtitleStyleFileExportRequest(fileURL: exportURL)"))
+        #expect(speaker.contains("FileManager.default.removeItem(at: request.fileURL)"))
         #expect(source.contains("TouchWidgetPopupPlacementPolicy("))
         #expect(source.contains("viewport: placement.availableRect.size"))
         #expect(source.contains(".offset(y: -placement.sanitizedKeyboardHeight / 2)"))
@@ -494,6 +492,36 @@ struct SubtitleStylePopupViewTests {
                 selectedTab: .speaker
             )
         )
+    }
+
+    @Test func speakerCardKeepsMoreAvatarsButCharacterPackImportLivesOnlyInLibrary() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"
+            ),
+            encoding: .utf8
+        )
+        let cardStart = try #require(source.range(of: "func speakerSlotCard(for index: Int)"))
+        let cardEnd = try #require(
+            source.range(of: "func speakerPrefixStyleButton(", range: cardStart.upperBound..<source.endIndex)
+        )
+        let card = source[cardStart.lowerBound..<cardEnd.lowerBound]
+        let libraryStart = try #require(source.range(of: "func speakerAvatarLibraryOverlay("))
+        let libraryEnd = try #require(
+            source.range(of: "func builtInSpeakerAvatarTokens(", range: libraryStart.upperBound..<source.endIndex)
+        )
+        let library = source[libraryStart.lowerBound..<libraryEnd.lowerBound]
+
+        #expect(card.contains("subtitleStyleSpeakerAvatarMoreTitle"))
+        #expect(!card.contains("subtitleStyleSpeakerAvatarImportTitle"))
+        #expect(!card.contains("requestAvatarPackImport"))
+        #expect(library.contains("subtitleStyleSpeakerAvatarImportTitle"))
+        #expect(library.contains("requestAvatarPackImport(speakerIndex: speakerIndex)"))
+        #expect(source.contains("func requestAvatarPackImport(speakerIndex: Int)"))
     }
 
     @Test func previewDirectTogglesShareCompactWidthWithoutOpeningMenus() throws {

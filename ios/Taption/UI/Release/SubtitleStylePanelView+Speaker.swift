@@ -385,22 +385,6 @@ extension SubtitleStylePopupView {
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
                 )
-
-                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
-                    requestAvatarPackImport(speakerIndex: index)
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 10)
-                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
-                )
             }
 
             speakerSettingsSectionTitle(
@@ -1701,14 +1685,39 @@ extension SubtitleStylePopupView {
             )
             return
         }
-        avatarReferenceTemplateDocument = SpeakerAvatarReferenceTemplateDocument(
-            pngData: pngData
+        discardAvatarReferenceTemplateExport(
+            activeAvatarReferenceTemplateExportRequest
         )
-        pendingAvatarReferenceTemplateExportID = UUID()
+        let exportURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                uiText(AppUIStrings.speakerAvatarReferenceTemplateFilename)
+            )
+            .appendingPathExtension("png")
+        do {
+            try pngData.write(to: exportURL, options: .atomic)
+            activeAvatarReferenceTemplateExportRequest =
+                SubtitleStyleFileExportRequest(fileURL: exportURL)
+        } catch {
+            avatarImportMessage = appUILocalization.text(
+                AppUIStrings.subtitleStyleSpeakerAvatarTemplateExportFailedTemplate,
+                replacements: [
+                    "{reason}": appUILocalization.text(error.localizedDescription)
+                ]
+            )
+        }
+    }
+
+    func discardAvatarReferenceTemplateExport(
+        _ request: SubtitleStyleFileExportRequest?
+    ) {
+        guard let request else { return }
+        try? FileManager.default.removeItem(at: request.fileURL)
+        if activeAvatarReferenceTemplateExportRequest == request {
+            activeAvatarReferenceTemplateExportRequest = nil
+        }
     }
 
     func handleAvatarReferenceTemplateExportResult(_ result: Result<URL, Error>) {
-        pendingAvatarReferenceTemplateExportID = nil
         switch result {
         case .success:
             avatarImportMessage = nil
