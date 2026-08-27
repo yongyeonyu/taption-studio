@@ -1809,13 +1809,6 @@ struct ContentView: View {
                     )
                 }
             },
-            onInstallBilingualSubtitleTrack: { captions, sourceRevision, targetLanguage in
-                model.installPreparedBilingualSubtitleTrack(
-                    captions,
-                    sourceRevision: sourceRevision,
-                    targetLanguage: targetLanguage
-                )
-            },
             onPrepareEnglishTranslation: {
                 model.prepareBilingualSubtitleTrack(targetLanguage: "en", sourceLanguage: nil)
             },

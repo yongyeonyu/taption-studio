@@ -140,14 +140,12 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             onApplyWordCorrections: { _ in },
-            onInstallBilingualTrack: { _, _, _ in true },
+            onPrepareEnglishTranslation: {},
             onDismiss: {}
         )
         // Instantiation-level check: the sheet content (NavigationStack,
-        // learning view, bilingual-prep bar, translationTask attachment)
-        // builds and hosts without crashing in the simulator. Tapping the
-        // prepare control end-to-end needs on-device language packs and stays
-        // in the Dex device lane (handoff/pending-tests.md).
+        // learning view and shared bilingual-prep forwarding action) builds
+        // and hosts without crashing in the simulator.
         let window = host(hostView)
         let hostedView = window.rootViewController?.view
         #expect(hostedView != nil)
@@ -163,12 +161,15 @@ struct SubtitleLearningEntryPointTests {
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
             onApplyWordCorrections: { _ in },
-            onInstallBilingualTrack: { _, _, _ in true },
+            onPrepareEnglishTranslation: {},
             onDismiss: {}
         )
 
         let compactWindow = host(
-            hostView.environment(\.horizontalSizeClass, .compact),
+            hostView
+                .environment(\.horizontalSizeClass, .compact)
+                .environment(\.dynamicTypeSize, .accessibility3)
+                .environment(\.colorScheme, .dark),
             size: CGSize(width: 393, height: 852)
         )
         #expect(compactWindow.rootViewController?.view.subviews.isEmpty == false)
@@ -198,6 +199,18 @@ struct SubtitleLearningEntryPointTests {
             ),
             encoding: .utf8
         )
+        let languageSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift"
+            ),
+            encoding: .utf8
+        )
+        let noteSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+            ),
+            encoding: .utf8
+        )
 
         for source in [settingsSource, learningSource] {
             #expect(source.contains("PopupViewportPolicy.primaryEditorLayout("))
@@ -208,6 +221,52 @@ struct SubtitleLearningEntryPointTests {
         }
         #expect(learningSource.contains("horizontalSizeClass == .compact"))
         #expect(!learningSource.contains("EditorSettingsPopupView.Metrics.regularPopup"))
+        #expect(learningSource.contains("SettingsPopupCard"))
+        #expect(learningSource.contains("SettingsPopupFooterActionButton"))
+        #expect(learningSource.contains("settingsPopupValueChrome"))
+        #expect(learningSource.contains("taptionSoftControlChrome"))
+        #expect(languageSource.contains("SettingsPopupCard"))
+        #expect(languageSource.contains("SettingsPopupSectionLabel"))
+        #expect(languageSource.contains("SettingsPopupToggleControl"))
+        #expect(languageSource.contains("SettingsPopupFooterActionButton"))
+        #expect(noteSource.contains("SettingsPopupCard"))
+        #expect(noteSource.contains("SettingsPopupSectionLabel"))
+        #expect(noteSource.contains("SettingsPopupToggleControl"))
+        #expect(noteSource.contains("SettingsPopupFooterActionButton"))
+        #expect(noteSource.contains("settingsPopupValueChrome"))
+        #expect(noteSource.contains("model.rules.firstIndex(where: { $0.id == rule.id })"))
+        #expect(noteSource.contains("model.deleteRules(at: IndexSet(integer: currentIndex))"))
+
+        for source in [learningSource, languageSource, noteSource] {
+            #expect(!source.contains("chromeWash("))
+            #expect(!source.contains(".borderedProminent"))
+            #expect(!source.contains("List {"))
+            #expect(!source.contains("Form {"))
+        }
+        #expect(!learningSource.contains("import Translation"))
+        #expect(!learningSource.contains("TranslationSession"))
+        #expect(!learningSource.contains("PendingTranslation"))
+        #expect(!learningSource.contains("BilingualSubtitleTrackBuilder"))
+        #expect(!learningSource.contains("onInstallBilingualTrack"))
+        #expect(learningSource.contains("onPrepareEnglishTranslation"))
+        #expect(learningSource.contains("value.subtitle_learning.translation_target"))
+    }
+
+    @Test func legacyTranslationActionForwardsToSharedCoordinatorCallback() {
+        var prepared = false
+        let hostView = SubtitleLearningHostView(
+            captions: [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
+            ],
+            subtitleSourceRevision: 1,
+            currentLanguageTag: "ko-KR",
+            onApplyWordCorrections: { _ in },
+            onPrepareEnglishTranslation: { prepared = true },
+            onDismiss: {}
+        )
+
+        hostView.onPrepareEnglishTranslation()
+        #expect(prepared)
     }
 
     @Test func correctionNoteDestinationRestoresNavigationAndUsesPopupPalette() throws {

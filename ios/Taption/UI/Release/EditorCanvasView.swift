@@ -363,7 +363,6 @@ struct EditorCanvasView: View {
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void
-    let onInstallBilingualSubtitleTrack: ([BilingualCaption], Int, String) -> Bool
     // Phase 3 (A4 #11): trigger the English bilingual-translation prep (ABC button).
     let onPrepareEnglishTranslation: () -> Void
     let onRefreshSubtitleLint: () -> Void
@@ -1482,7 +1481,7 @@ struct EditorCanvasView: View {
                     subtitleSourceRevision: subtitleSourceRevision,
                     currentLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
                     onApplyWordCorrections: onApplyWordCorrections,
-                    onInstallBilingualTrack: onInstallBilingualSubtitleTrack,
+                    onPrepareEnglishTranslation: onPrepareEnglishTranslation,
                     onDismiss: {
                         isSubtitleLearningPresented = false
                         onRefreshSubtitleLint()

@@ -1,5 +1,4 @@
 import SwiftUI
-import Translation
 
 /// Navigation host reached from Settings. It owns the learning and correction
 /// note models for the lifetime of the sheet while the editor remains the sole
@@ -12,37 +11,25 @@ struct SubtitleLearningHostView: View {
     let subtitleSourceRevision: Int
     let currentLanguageTag: String?
     let onApplyWordCorrections: (String?) -> Void
-    let onInstallBilingualTrack: ([BilingualCaption], Int, String) -> Bool
+    let onPrepareEnglishTranslation: () -> Void
     let onDismiss: () -> Void
 
     @StateObject private var model: SubtitleLearningViewModel
     @State private var showsCorrectionNote = false
-    @State private var translationTarget = "en"
-    @State private var translationConfiguration: TranslationSession.Configuration?
-    @State private var pendingTranslation: PendingTranslation?
-    @State private var translationStatus: String?
-
-    private struct PendingTranslation: Identifiable {
-        let id = UUID()
-        let targetLanguage: String
-        let sourceLanguage: String?
-        let sourceRevision: Int
-        let captions: [SourceCaption]
-    }
 
     init(
         captions: [SubtitleSegment],
         subtitleSourceRevision: Int,
         currentLanguageTag: String?,
         onApplyWordCorrections: @escaping (String?) -> Void,
-        onInstallBilingualTrack: @escaping ([BilingualCaption], Int, String) -> Bool,
+        onPrepareEnglishTranslation: @escaping () -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.captions = captions
         self.subtitleSourceRevision = subtitleSourceRevision
         self.currentLanguageTag = currentLanguageTag
         self.onApplyWordCorrections = onApplyWordCorrections
-        self.onInstallBilingualTrack = onInstallBilingualTrack
+        self.onPrepareEnglishTranslation = onPrepareEnglishTranslation
         self.onDismiss = onDismiss
 
         let currentLanguage = SubtitleLearningRuntime.languageKey(for: currentLanguageTag)
@@ -109,9 +96,6 @@ struct SubtitleLearningHostView: View {
                 .toolbar(.visible, for: .navigationBar)
             }
         }
-        .translationTask(translationConfiguration) { session in
-            await translatePendingCaptions(with: session)
-        }
         .accessibilityIdentifier("popup.subtitle_learning")
     }
 
@@ -151,7 +135,7 @@ struct SubtitleLearningHostView: View {
     private var learningTitle: some View {
         Text(appUILocalization.text("Subtitle Learning"))
             .font(.system(
-                size: TaptionControlMetrics.popupTitleFontSize,
+                size: TaptionTypographyMetrics.screenTitleFontSize,
                 weight: .semibold
             ))
             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
@@ -185,34 +169,31 @@ struct SubtitleLearningHostView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
         .accessibilityLabel(appUILocalization.text("Close"))
         .accessibilityIdentifier("button.subtitle_learning.close")
     }
 
     @ViewBuilder
     private func bilingualExportCard(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
-            if compact {
-                VStack(spacing: PopupViewportPolicy.primaryEditorConstrainedStackSpacing) {
-                    translationTargetField
-                    prepareBilingualButton(expandsWidth: true)
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                if compact {
+                    VStack(spacing: PopupViewportPolicy.primaryEditorConstrainedStackSpacing) {
+                        translationTargetValue
+                        prepareBilingualButton(expandsWidth: true)
+                    }
+                } else {
+                    HStack(spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                        translationTargetValue
+                        prepareBilingualButton(expandsWidth: false)
+                    }
                 }
-            } else {
-                HStack(spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
-                    translationTargetField
-                    prepareBilingualButton(expandsWidth: false)
-                }
-            }
 
-            Text(appUILocalization.text("Translation is prepared off the editing path. SRT and FCPXML exports keep the original line above the translated line."))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-
-            if let translationStatus {
-                Text(appUILocalization.text(translationStatus))
+                Text(appUILocalization.text("Translation + original places the translation first and the original in parentheses on the second line."))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
                         weight: .regular
@@ -220,59 +201,27 @@ struct SubtitleLearningHostView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
         }
-        .padding(TaptionDesignMetrics.standardSpacing)
-        .background(editorInterfaceSettings.palette.chromeWash(0.035))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
     }
 
-    private var translationTargetField: some View {
-        TextField(
-            appUILocalization.text("Translation target (for example, en or ja)"),
-            text: $translationTarget
-        )
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .regular
-        ))
-        .padding(.horizontal, 10)
-        .frame(height: PopupViewportPolicy.primaryEditorFooterControlHeight)
-        .background(editorInterfaceSettings.palette.subtleControlFill)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-        )
-    }
-
-    private func prepareBilingualButton(expandsWidth: Bool) -> some View {
-        Button(appUILocalization.text("Prepare Bilingual Export")) {
-            prepareTranslation()
-        }
-        .buttonStyle(.plain)
+    private var translationTargetValue: some View {
+        Text(appUILocalization.text("English"))
         .font(.system(
             size: TaptionTypographyMetrics.buttonFontSize,
             weight: .semibold
         ))
-        .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-        .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
-        .frame(maxWidth: expandsWidth ? .infinity : nil)
-        .frame(height: PopupViewportPolicy.primaryEditorFooterControlHeight)
-        .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .settingsPopupValueChrome()
+        .accessibilityIdentifier("value.subtitle_learning.translation_target")
+    }
+
+    private func prepareBilingualButton(expandsWidth: Bool) -> some View {
+        SettingsPopupFooterActionButton(
+            title: appUILocalization.text("Prepare Bilingual Export"),
+            accessibilityID: "button.subtitle_learning.prepare_bilingual",
+            isProminent: true,
+            action: onPrepareEnglishTranslation
         )
-        .accessibilityIdentifier("button.subtitle_learning.prepare_bilingual")
+        .frame(maxWidth: expandsWidth ? .infinity : nil)
     }
 
     private func learningHeaderButton(
@@ -280,101 +229,15 @@ struct SubtitleLearningHostView: View {
         accessibilityID: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.plain)
-            .font(TaptionButtonFamily.touchWidgetAction.metrics.font())
-            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
-            .padding(
-                .horizontal,
-                TaptionButtonFamily.touchWidgetAction.metrics.horizontalPadding
-            )
-            .frame(height: TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight)
-            .background(editorInterfaceSettings.palette.subtleControlFill)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                    style: .continuous
-                )
-            )
-            .taptionButtonFamilyHitTarget(.touchWidgetAction)
-            .accessibilityIdentifier(accessibilityID)
+        SettingsPopupFooterActionButton(
+            title: title,
+            accessibilityID: accessibilityID,
+            isProminent: false,
+            action: action
+        )
     }
 
     private func captionsForTraining(language: String) -> [SubtitleSegment] {
         language == SubtitleLearningRuntime.languageKey(for: currentLanguageTag) ? captions : []
-    }
-
-    private func prepareTranslation() {
-        let target = translationTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !target.isEmpty else { return }
-        let sources = captions.compactMap { segment -> SourceCaption? in
-            guard !segment.isGap else { return nil }
-            return SourceCaption(
-                id: segment.id,
-                start: segment.start,
-                end: segment.end,
-                text: segment.text
-            )
-        }
-        guard !sources.isEmpty else {
-            translationStatus = AppUIStrings.subtitleLearningNoCaptionsMessage
-            return
-        }
-        pendingTranslation = PendingTranslation(
-            targetLanguage: target,
-            sourceLanguage: currentLanguageTag,
-            sourceRevision: subtitleSourceRevision,
-            captions: sources
-        )
-        translationStatus = AppUIStrings.subtitleLearningPreparingTranslationMessage
-        let source = Locale.Language(
-            identifier: TranslateStage.translationLanguageID(currentLanguageTag)
-        )
-        let destination = Locale.Language(
-            identifier: TranslateStage.translationLanguageID(target)
-        )
-        if translationConfiguration?.source == source,
-           translationConfiguration?.target == destination {
-            translationConfiguration?.invalidate()
-        } else {
-            translationConfiguration = TranslationSession.Configuration(
-                source: source,
-                target: destination
-            )
-        }
-    }
-
-    private func translatePendingCaptions(with session: TranslationSession) async {
-        guard let request = pendingTranslation else { return }
-        do {
-            try await session.prepareTranslation()
-        } catch {
-            guard pendingTranslation?.id == request.id else { return }
-            translationStatus = AppUIStrings.subtitleLearningTranslationUnavailableMessage
-            return
-        }
-        let stage = TranslateStage(targetLanguage: request.targetLanguage, session: session)
-        let translated = await BilingualSubtitleTrackBuilder.build(
-            request.captions,
-            using: stage,
-            sourceLanguage: request.sourceLanguage
-        )
-        guard pendingTranslation?.id == request.id else { return }
-        let translatedCount = translated.filter {
-            !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
-        }.count
-        let installed = onInstallBilingualTrack(
-            translated,
-            request.sourceRevision,
-            request.targetLanguage
-        )
-        translationStatus = if installed {
-            translatedCount > 0
-                ? AppUIStrings.subtitleLearningBilingualReadyMessage(translatedCount)
-                : AppUIStrings.subtitleLearningOriginalCaptionsMessage
-        } else {
-            AppUIStrings.subtitleLearningCaptionsChangedMessage
-        }
-        pendingTranslation = nil
     }
 }
