@@ -335,6 +335,21 @@ screenshot alone.
   `.ips` appears. Keep XCUITest accessibility/control results separate from
   owner-finger visual, VoiceOver, Dynamic Type and hand-feel observations.
 
+- [ ] `SD8C4R2N7V` On the exact installed candidate, run the canonical
+  `TEST_PLAN=speaker_diarization` beta-device console plan separately on the
+  iPad Pro 12.9-inch (6th generation, `iPad14,6`) and compact iPhone. Record
+  version/build/embedded SHA, requested and effective engine, fixture contract,
+  progress, completion, assigned speaker IDs within the admitted `1...4`
+  range, unchanged subtitle count/order/text/timing envelope, current console
+  logs and absence of a new Taption `.ips`. The no-ground-truth lane requires
+  media of at least 1,790 seconds with exactly 1,000 non-gap subtitles and a
+  paired SRT. The ground-truth lane additionally requires a matching
+  `.srt.taption.json` with labeled samples and at least two expected speakers;
+  record permutation-invariant quality metrics. Run every release-admitted
+  engine as a separate result. This runtime gate is independent of the
+  `SP8C4R2N7V` Speaker-style popup gate and cannot be closed by XCUITest or
+  Simulator evidence.
+
 - [ ] `AP8T4M2Q9V`, `AT9G4M2Q8E`, `AB8T5M2Q7N`, `AV8T5M2Q7N` Verify the avatar reference
   template opens the system save browser and produces an exact `1800 x 1800`
   PNG at the chosen location. Prove the duplicate top-level pack importer is
