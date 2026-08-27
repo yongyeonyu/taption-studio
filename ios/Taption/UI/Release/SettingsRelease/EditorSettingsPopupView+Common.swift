@@ -63,15 +63,14 @@ extension EditorSettingsPopupView {
 
                 Spacer(minLength: 10)
 
-                Button(action: action) {
-                    TaptionStandardToggleSwitch(isOn: isOn)
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title)
-                .accessibilityHint(detail)
-                .accessibilityValue(isOn ? "on" : "off")
-                .accessibilityIdentifier(accessibilityID)
+                SettingsPopupToggleControl(
+                    title: title,
+                    detail: detail,
+                    isOn: isOn,
+                    isEnabled: true,
+                    accessibilityID: accessibilityID,
+                    action: action
+                )
             }
         }
     }
@@ -158,74 +157,18 @@ extension EditorSettingsPopupView {
 
                 Spacer(minLength: 8)
 
-                Button {
-                    value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
-                } label: {
-                    Text(minLabel)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight,
-                            alignment: .trailing
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(value.wrappedValue <= range.lowerBound)
-                .accessibilityLabel(decreaseAccessibilityLabel)
-                .accessibilityIdentifier("\(accessibilityID).decrease")
-
-                Slider(value: value, in: range, step: step)
-                    .tint(editorInterfaceSettings.palette.accentPrimary)
-                    .accessibilityValue(valueText)
-                    .accessibilityIdentifier(accessibilityID)
-                    .frame(width: Metrics.sliderControlWidth)
-
-                Button {
-                    value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
-                } label: {
-                    Text(maxLabel)
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .regular
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                        .frame(
-                            width: TaptionControlMetrics.minimumTouchTargetHeight,
-                            height: TaptionControlMetrics.minimumTouchTargetHeight,
-                            alignment: .leading
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(value.wrappedValue >= range.upperBound)
-                .accessibilityLabel(increaseAccessibilityLabel)
-                .accessibilityIdentifier("\(accessibilityID).increase")
-
-                Text(valueText)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(width: valueWidth, height: Metrics.valueBadgeHeight)
-                    .background(editorInterfaceSettings.palette.badgeBackground)
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                            style: .continuous
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-                    )
+                SettingsPopupSliderValueControl(
+                    value: value,
+                    range: range,
+                    step: step,
+                    valueText: valueText,
+                    minLabel: minLabel,
+                    maxLabel: maxLabel,
+                    decreaseAccessibilityLabel: decreaseAccessibilityLabel,
+                    increaseAccessibilityLabel: increaseAccessibilityLabel,
+                    accessibilityID: accessibilityID,
+                    valueWidth: valueWidth
+                )
             }
         }
     }

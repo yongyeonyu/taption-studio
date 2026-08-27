@@ -170,7 +170,7 @@ struct TaptionButtonFamilyMetricsTests {
                 ]
             ),
             (
-                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
                 [
                     "TaptionButtonFamily.listRowAction.metrics.font()",
                     "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight",
@@ -236,14 +236,14 @@ struct TaptionButtonFamilyMetricsTests {
     }
 
     @Test func settingsFooterKeepsAutoCaptionSizeAndBottomInset() throws {
-        let common = try source(
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift"
+        let components = try source(
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift"
         )
         let settings = try source(
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift"
         )
         #expect(
-            common.contains(
+            components.contains(
                 "TaptionButtonFamily.touchWidgetAction.metrics.visibleHeight"
             )
         )
@@ -251,7 +251,7 @@ struct TaptionButtonFamilyMetricsTests {
         #expect(settings.contains("popupLayout.footerSupplementalInset"))
         #expect(settings.contains(".padding(.bottom, popupLayout.footerSupplementalInset)"))
         #expect(settings.contains(".layoutPriority(1)"))
-        #expect(common.contains(".accessibilityValue(valueText)"))
+        #expect(components.contains(".accessibilityValue(valueText)"))
     }
 
     /// The modal card popups were ALREADY the dominant metric, so they were not

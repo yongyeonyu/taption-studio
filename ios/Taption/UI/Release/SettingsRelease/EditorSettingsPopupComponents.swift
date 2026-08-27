@@ -1,5 +1,171 @@
 import SwiftUI
 
+struct SettingsPopupSectionLabel: View {
+    let title: String
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Text(title)
+            .font(.system(
+                size: EditorSettingsPopupView.Metrics.titleFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+    }
+}
+
+private struct SettingsPopupValueChrome: ViewModifier {
+    let width: CGFloat?
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: width)
+            .frame(minHeight: EditorSettingsPopupView.Metrics.valueBadgeHeight)
+            .background(editorInterfaceSettings.palette.badgeBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+            )
+    }
+}
+
+extension View {
+    func settingsPopupValueChrome(width: CGFloat? = nil) -> some View {
+        modifier(SettingsPopupValueChrome(width: width))
+    }
+}
+
+struct SettingsPopupSliderValueControl: View {
+    let value: Binding<Double>
+    let range: ClosedRange<Double>
+    let step: Double
+    let valueText: String
+    let minLabel: String
+    let maxLabel: String
+    let decreaseAccessibilityLabel: String
+    let increaseAccessibilityLabel: String
+    let accessibilityID: String
+    var valueWidth: CGFloat = EditorSettingsPopupView.Metrics.sliderValueBadgeWidth
+    var isEnabled = true
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                sliderControls
+                valueBadge
+            }
+
+            VStack(alignment: .trailing, spacing: 4) {
+                sliderControls
+                valueBadge
+            }
+        }
+    }
+
+    private var sliderControls: some View {
+        HStack(alignment: .center, spacing: 10) {
+            boundButton(
+                title: minLabel,
+                accessibilityLabel: decreaseAccessibilityLabel,
+                accessibilityID: "\(accessibilityID).decrease",
+                alignment: .trailing,
+                isEnabled: isEnabled && value.wrappedValue > range.lowerBound
+            ) {
+                value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
+            }
+
+            Slider(value: value, in: range, step: step)
+                .tint(editorInterfaceSettings.palette.accentPrimary)
+                .disabled(!isEnabled)
+                .accessibilityValue(valueText)
+                .accessibilityIdentifier(accessibilityID)
+                .frame(width: EditorSettingsPopupView.Metrics.sliderControlWidth)
+
+            boundButton(
+                title: maxLabel,
+                accessibilityLabel: increaseAccessibilityLabel,
+                accessibilityID: "\(accessibilityID).increase",
+                alignment: .leading,
+                isEnabled: isEnabled && value.wrappedValue < range.upperBound
+            ) {
+                value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
+            }
+        }
+    }
+
+    private var valueBadge: some View {
+        Text(valueText)
+            .font(.system(
+                size: TaptionTypographyMetrics.timecodeFontSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .settingsPopupValueChrome(width: valueWidth)
+    }
+
+    private func boundButton(
+        title: String,
+        accessibilityLabel: String,
+        accessibilityID: String,
+        alignment: Alignment,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight,
+                    alignment: alignment
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
+struct SettingsPopupToggleControl: View {
+    let title: String
+    let detail: String?
+    let isOn: Bool
+    let isEnabled: Bool
+    let accessibilityID: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            TaptionStandardToggleSwitch(isOn: isOn)
+                .opacity(isEnabled ? 1 : 0.42)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityHint(detail ?? "")
+        .accessibilityValue(isOn ? "on" : "off")
+        .accessibilityIdentifier(accessibilityID)
+    }
+}
+
 struct SettingsPopupCard<Content: View>: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let content: Content
@@ -72,6 +238,7 @@ struct SettingsPopupSegmentedControl<Value: Hashable>: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("\(accessibilityID).\(index)")
             }
         }

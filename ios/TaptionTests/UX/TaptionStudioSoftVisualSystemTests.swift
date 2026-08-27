@@ -52,14 +52,23 @@ struct TaptionStudioSoftVisualSystemTests {
         let contentView = try source("Taption/ContentView.swift")
         #expect(contentView.contains(".toggleStyle(.taptionStandard)"))
 
-        for path in [
-            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
-            "Taption/UI/Release/WaveformVADRunPopupView.swift",
-            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        for (path, sharedControl) in [
+            (
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Common.swift",
+                "SettingsPopupToggleControl("
+            ),
+            (
+                "Taption/UI/Release/WaveformVADRunPopupView.swift",
+                "TaptionStandardToggleSwitch(isOn:"
+            ),
+            (
+                "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+                "TaptionStandardToggleSwitch(isOn:"
+            )
         ] {
             let ownerSource = try source(path)
             #expect(
-                ownerSource.contains("TaptionStandardToggleSwitch(isOn:"),
+                ownerSource.contains(sharedControl),
                 "Manual toggle owner does not use the shared switch: \(path)"
             )
         }
