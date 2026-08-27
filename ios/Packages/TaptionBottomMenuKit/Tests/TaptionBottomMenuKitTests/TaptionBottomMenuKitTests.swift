@@ -37,6 +37,11 @@ struct TaptionBottomMenuKitTests {
             PhoneTabBarCatalog.tabActionIDs
                 == [.openFiles, .voice, .youTubeChapters, .style, .stt]
         )
+        #expect(PhoneTabBarCatalog.moreMenuActionIDs.contains(.subtitleExport))
+        #expect(
+            PhoneTabBarCatalog.bottomMenuItemID(for: .subtitleExport)
+                == .subtitleExport
+        )
     }
 
     @Test func phoneMappingAndAutomationIdentifiersStayStable() {
@@ -46,6 +51,10 @@ struct TaptionBottomMenuKitTests {
         #expect(
             PhoneTabBarCatalog.accessibilityID(for: .youTubeChapters)
                 == "button.youtube_chapters"
+        )
+        #expect(
+            PhoneTabBarCatalog.accessibilityID(for: .subtitleExport)
+                == "button.phone_more_menu.subtitle_export"
         )
         var identifiers = PhoneTabBarActionID.allCases.map {
             PhoneTabBarCatalog.accessibilityID(for: $0)

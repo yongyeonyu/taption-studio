@@ -65,6 +65,7 @@ public enum PhoneTabBarActionID: String, CaseIterable, Equatable, Hashable, Send
     case projectImport = "project_import"
     case projectOpen = "project_open"
     case save
+    case subtitleExport = "subtitle_export"
     case fcpxmlIPad = "fcpxml_ipad"
     case fcpxmlMacBook = "fcpxml_macbook"
     case fcpxmlExcludeVideo = "fcpxml_exclude_video"
@@ -92,6 +93,7 @@ public enum PhoneTabBarCatalog {
 
     public static let moreMenuActionIDs: [PhoneTabBarActionID] = [
         .save,
+        .subtitleExport,
         .openVideo,
         .projectExport,
         .projectImport,
@@ -113,6 +115,7 @@ public enum PhoneTabBarCatalog {
         case .openVideo: return .openVideo
         case .projectExport, .projectImport, .projectOpen: return .openProject
         case .save: return .save
+        case .subtitleExport: return .subtitleExport
         case .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo: return .fcpxml
         case .luma: return .luma
         case .voice: return .voice
