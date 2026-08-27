@@ -168,7 +168,7 @@ struct NLEClipCutBoundaryDeleteArmingPolicyTests {
                 "NLEClipCutBoundaryDeleteArmingStore.shared.noteCutCreated("
             )
         )
-        #expect(splitSource.contains("seamFrame: result.splitFrame"))
+        #expect(splitSource.contains("seamFrame: projectedSplitFrame"))
 
         let joinSource = try sourceText(
             "Taption/UI/Release/ContentViewModel+NLEClipJoining.swift"

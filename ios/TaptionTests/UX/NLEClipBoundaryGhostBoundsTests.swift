@@ -148,15 +148,11 @@ struct NLEClipBoundaryGhostBoundsTests {
             clipID: "clip_b", edge: .leading, direction: .shorten,
             frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
         )
-        // A leading shorten is a *ripple* trim (see `adjustingClip`, restored by
-        // "fix: restore gapless clip trim interactions"): the clip stays snapped to
-        // its previous boundary and loses the head from its duration, so the start
-        // does not move to the ghost frame and the following clips shift left.
-        // What the ghost and the commit still share is the magnitude, which is the
-        // clamp this suite exists to prove.
+        // Fixed-neighbour trim moves the selected leading boundary exactly to
+        // the ghost and leaves every other clip unchanged.
         #expect(commit?.appliedFrameDelta == output.commit?.frameDelta)
-        #expect(commit?.timelineStartFrame == 120) // unchanged — no gap opens
-        #expect(commit?.timelineEndFrame == 121)   // start + minimumFrames
+        #expect(commit?.timelineStartFrame == output.ghostBoundaryFrame)
+        #expect(commit?.timelineEndFrame == 210)
     }
 
     @Test func leadingLengthenGhostMatchesGapCloseDestination() throws {
@@ -181,13 +177,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(snap?.timelineStartFrame == output.ghostBoundaryFrame)
     }
 
-    @Test func leadingLengthenWithoutGapCommitsSourceHeadRoomAndKeepsStartPinned() throws {
-        // Owner 2026-07-25 ("클립 시작 위치 유지 + 뒤로 밀기"): on a gapless
-        // ripple timeline the leading lengthen room is the source head material
-        // (`sourceStartFrame`), NOT the preceding gap. The ghost travels by that
-        // room and the release commit consumes it: the clip's timeline start
-        // stays pinned, the in-point moves earlier, and everything after the
-        // clip ripples right by the inserted frames.
+    @Test func leadingLengthenWithoutGapHasNoGhostTravelOrCommit() throws {
         let clips = [
             clip(id: "clip_a", order: 0, start: 0, end: 90),
             clip(id: "clip_b", order: 1, start: 90, end: 180,
@@ -197,7 +187,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         ]
         let availability = try #require(adjustment(for: "clip_b", in: clips))
         #expect(availability.previousGapFrames == 0)
-        #expect(availability.leadingLengthenRoomFrames == 30)
+        #expect(availability.leadingLengthenRoomFrames == 0)
         let bounds = ghostBounds(edge: .leading, start: 90, end: 180, availability: availability)
 
         let output = NLEClipBoundaryGhostPolicy.resolve(
@@ -205,23 +195,14 @@ struct NLEClipBoundaryGhostBoundsTests {
             totalFrames: totalFrames, contentWidth: contentWidth,
             lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
         )
-        #expect(output.ghostBoundaryFrame == 60) // start − leading room
-        #expect(output.commit?.direction == .lengthen)
-        #expect(output.commit?.frameDelta == 30)
-
-        let commit = try #require(
+        #expect(output.ghostBoundaryFrame == 90)
+        #expect(output.commit == nil)
+        #expect(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b", edge: .leading, direction: .lengthen,
                 frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
-            )
+            ) == nil
         )
-        // Ghost travel and commit magnitude agree (the clamp this suite proves);
-        // the boundary itself stays pinned while the tail and followers ripple.
-        #expect(commit.appliedFrameDelta == output.commit?.frameDelta)
-        #expect(commit.clips.map(\.timelineStartFrame) == [0, 90, 210])
-        #expect(commit.clips.map(\.timelineEndFrame) == [90, 210, 270])
-        #expect(commit.clips[1].sourceStartFrame == 0)
-        #expect(commit.clips[1].sourceEndFrame == 120)
     }
 
     // MARK: - Wiring guards (shadow renders and reports through the ghost path)
