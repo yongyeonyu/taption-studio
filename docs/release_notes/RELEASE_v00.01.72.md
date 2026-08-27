@@ -37,6 +37,9 @@
   source gate inside the 4.167 ms frame-work budget.
 - Splits the Speaker style slot composition into shallow typed sections to
   prevent compiler exhaustion without changing UI, identifiers or save data.
+- Recycles replaced subtitle-segment layers without leaving detached sibling
+  layers, and makes fixed-center diagnostics distinguish a stationary playhead
+  from translated timeline content.
 
 ## Evidence status
 
@@ -49,6 +52,10 @@
   passed; the two destination-specific orientation/snapshot checks failed on
   iPhone Simulator and then passed `6 / 6` on an iPad Pro 12.9-inch
   (6th generation) Simulator.
+- The subtitle-segment layer-recycling lane is `64 / 64` PASS and the corrected
+  D3 model-geometry/report lane is `37 / 37` PASS. D3 intentionally leaves
+  retained CALayer offset, visible pixels, compositor acknowledgement, actual
+  touch and player timebase unproved for the matching physical-device gate.
 - Package evidence remains PASS because this candidate changes no package:
   `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
