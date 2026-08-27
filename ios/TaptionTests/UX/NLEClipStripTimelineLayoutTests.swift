@@ -2236,9 +2236,32 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains("@State private var isResolutionSliderEditing = false"))
         #expect(overlaySource.contains("@State private var isAspectSliderEditing = false"))
         #expect(overlaySource.contains("@State private var isFitSliderEditing = false"))
+        #expect(overlaySource.contains("@State private var sliderInteractionGeneration = 0"))
+        #expect(
+            overlaySource.components(
+                separatedBy: "guard interactionGeneration == sliderInteractionGeneration"
+            ).count == 7
+        )
         #expect(overlaySource.contains("guard !isResolutionSliderEditing,"))
         #expect(overlaySource.contains("!isAspectSliderEditing,"))
         #expect(overlaySource.contains("!isFitSliderEditing else"))
+        let resetCanvasPresentation = try sourceSlice(
+            in: overlaySource,
+            from: "private func resetCanvasPresentation()",
+            to: "private func resolutionValueText("
+        )
+        #expect(resetCanvasPresentation.contains("sliderInteractionGeneration &+= 1"))
+        #expect(resetCanvasPresentation.contains("isResolutionSliderEditing = false"))
+        #expect(resetCanvasPresentation.contains("isAspectSliderEditing = false"))
+        #expect(resetCanvasPresentation.contains("isFitSliderEditing = false"))
+        #expect(resetCanvasPresentation.contains("syncSliderValues(from: next)"))
+        #expect(
+            sourceOrder(
+                in: String(resetCanvasPresentation),
+                first: "isFitSliderEditing = false",
+                second: "syncSliderValues(from: next)"
+            )
+        )
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(!overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         // Owner: the Canvas/조정 visible boxes share the speaker-filter pill's

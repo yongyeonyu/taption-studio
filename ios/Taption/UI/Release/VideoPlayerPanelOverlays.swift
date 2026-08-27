@@ -763,6 +763,7 @@ struct VideoCanvasControlsMenuView: View {
     @State private var isResolutionSliderEditing = false
     @State private var isAspectSliderEditing = false
     @State private var isFitSliderEditing = false
+    @State private var sliderInteractionGeneration = 0
 
     var body: some View {
         // The popup must participate in layout while it is open. Rendering it
@@ -933,6 +934,7 @@ struct VideoCanvasControlsMenuView: View {
     private var canvasSettingsScrollContent: some View {
         VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 settingsSection(uiText(AppUIStrings.videoCanvasResolutionSectionTitle)) {
+                    let interactionGeneration = sliderInteractionGeneration
                     let options = resolutionOptions
                     if !options.isEmpty {
                         Text(resolutionValueText(options: options))
@@ -944,6 +946,9 @@ struct VideoCanvasControlsMenuView: View {
                             in: 0...Double(max(0, options.count - 1)),
                             step: 1
                         ) { editing in
+                            guard interactionGeneration == sliderInteractionGeneration else {
+                                return
+                            }
                             isResolutionSliderEditing = editing
                             if !editing {
                                 applyResolutionSlider(options: options, commit: true)
@@ -953,6 +958,9 @@ struct VideoCanvasControlsMenuView: View {
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasResolutionSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_resolution")
                         .onChange(of: resolutionSliderValue) { _, _ in
+                            guard interactionGeneration == sliderInteractionGeneration else {
+                                return
+                            }
                             guard isResolutionSliderEditing else { return }
                             applyResolutionSlider(options: options)
                         }
@@ -960,6 +968,7 @@ struct VideoCanvasControlsMenuView: View {
                 }
 
                 settingsSection(uiText(AppUIStrings.videoCanvasAspectSectionTitle)) {
+                    let interactionGeneration = sliderInteractionGeneration
                     // Source and Custom stay as explicit choices. The standard
                     // ratios below are a single slider so the menu remains
                     // usable on compact iPad/iPhone layouts.
@@ -991,6 +1000,9 @@ struct VideoCanvasControlsMenuView: View {
                             in: 0...Double(max(0, ratios.count - 1)),
                             step: 1
                         ) { editing in
+                            guard interactionGeneration == sliderInteractionGeneration else {
+                                return
+                            }
                             isAspectSliderEditing = editing
                             if !editing {
                                 applyAspectSlider(ratios: ratios, commit: true)
@@ -1000,6 +1012,9 @@ struct VideoCanvasControlsMenuView: View {
                         .accessibilityLabel(uiText(AppUIStrings.videoCanvasAspectSectionTitle))
                         .accessibilityIdentifier("slider.video.canvas_aspect")
                         .onChange(of: aspectSliderValue) { _, _ in
+                            guard interactionGeneration == sliderInteractionGeneration else {
+                                return
+                            }
                             guard isAspectSliderEditing else { return }
                             applyAspectSlider(ratios: ratios)
                         }
@@ -1011,6 +1026,7 @@ struct VideoCanvasControlsMenuView: View {
                 }
 
                 settingsSection(uiText(AppUIStrings.videoCanvasFitSectionTitle)) {
+                    let interactionGeneration = sliderInteractionGeneration
                     settingsButton(
                         title: uiText(VideoCanvasFitMethod.custom.title),
                         systemImage: rowIcon(settings.fitMethod == .custom)
@@ -1029,6 +1045,9 @@ struct VideoCanvasControlsMenuView: View {
                         in: 0...Double(max(0, fitMethods.count - 1)),
                         step: 1
                     ) { editing in
+                        guard interactionGeneration == sliderInteractionGeneration else {
+                            return
+                        }
                         isFitSliderEditing = editing
                         if !editing {
                             applyFitSlider(methods: fitMethods, commit: true)
@@ -1038,6 +1057,9 @@ struct VideoCanvasControlsMenuView: View {
                     .accessibilityLabel(uiText(AppUIStrings.videoCanvasFitSectionTitle))
                     .accessibilityIdentifier("slider.video.canvas_fit_method")
                     .onChange(of: fitSliderValue) { _, _ in
+                        guard interactionGeneration == sliderInteractionGeneration else {
+                            return
+                        }
                         guard isFitSliderEditing else { return }
                         applyFitSlider(methods: fitMethods)
                     }
@@ -1309,6 +1331,10 @@ struct VideoCanvasControlsMenuView: View {
         // Publish the visible control state in this same button callback. The
         // parent model update arrives afterward and must not be required to
         // make the three sliders look reset.
+        sliderInteractionGeneration &+= 1
+        isResolutionSliderEditing = false
+        isAspectSliderEditing = false
+        isFitSliderEditing = false
         syncSliderValues(from: next)
         isCanvasSizeEditorPresented = false
         guard next != settings else { return }
