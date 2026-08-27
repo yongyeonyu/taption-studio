@@ -422,11 +422,22 @@ struct SubtitleEditorScrollFollowPolicyTests {
             isAssigned: true,
             avatarImage: image,
             avatarCropMode: .original,
+            avatarBorderStyle: SpeakerAvatarBorderStyle(
+                lineStyle: .dotted,
+                colorHex: "#123456",
+                width: 8
+            ),
+            avatarBorderColor: .systemRed,
+            avatarSquareCornerRadius: 9,
             avatarUsesTemplateTint: true
         )
 
         #expect(badge.avatarImage != nil)
         #expect(badge.avatarCropMode == .original)
+        #expect(badge.avatarBorderStyle.lineStyle == .dotted)
+        #expect(badge.avatarBorderStyle.width == 8)
+        #expect(badge.avatarBorderColor?.isEqual(UIColor.systemRed) == true)
+        #expect(badge.avatarSquareCornerRadius == 9)
         #expect(badge.avatarUsesTemplateTint)
     }
 
