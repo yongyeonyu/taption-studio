@@ -775,12 +775,34 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let pan = try Self.slice(
             trackpadView,
             from: "    private func navigateTrackpadLikeGlobalCanvas(",
-            to: "    private func trackpadGlobalCanvasX("
+            to: "private struct TimelineTrackpadDotPatternView"
         )
-        for body in [scrub, pan] {
-            #expect(body.contains("TimelineTrackpadPanDirection.viewportDelta("))
-            #expect(body.contains("isInverted: editorInterfaceSettings.invertsTrackpadDirection"))
-        }
+        #expect(scrub.contains("TimelineTrackpadPanDirection.viewportDelta("))
+        #expect(
+            scrub.contains(
+                "isInverted: editorInterfaceSettings.invertsTrackpadDirection"
+            )
+        )
+        #expect(pan.contains("NLEDragSkimmingPolicy.touchWidgetNavigationFrame("))
+        #expect(
+            pan.contains(
+                "isInverted: editorInterfaceSettings.invertsTrackpadDirection"
+            )
+        )
+        let navigationPolicy = try Self.source(
+            "Taption/Core/Engine/Policy/NLEDragSkimmingPolicy.swift"
+        )
+        let touchWidgetNavigation = try Self.slice(
+            navigationPolicy,
+            from: "    static func touchWidgetNavigationFrame(",
+            to: "    static func speechRangesForBoundaryDrag("
+        )
+        #expect(
+            touchWidgetNavigation.contains(
+                "TimelineTrackpadPanDirection.viewportDelta("
+            )
+        )
+        #expect(touchWidgetNavigation.contains("isInverted: isInverted"))
         // The position map for taps is independent of drag inversion.
         #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
     }
