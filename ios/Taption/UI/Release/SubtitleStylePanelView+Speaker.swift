@@ -306,18 +306,40 @@ extension SubtitleStylePopupView {
         let slotColor = SpeakerPalette.color(hex: draft.speakerColorHex(for: index))
         let slotName = "S\(index + 1) (\(displaySpeakerName(for: index, slot: slot)))"
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(slotColor)
-                    .frame(width: 8, height: 8)
-                Text(slotName)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.panelTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(slotColor)
-            }
+            speakerSlotHeader(slotName: slotName, color: slotColor)
+            speakerSlotInfoSection(for: index, slot: slot)
+            speakerSlotAvatarSection(for: index)
+            speakerSlotPlaybackSection(for: index)
+            speakerSlotAppearanceSection(for: index, slot: slot)
+            speakerSlotImportStatus
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.chromeWash(0.015))
+        .taptionSoftCardChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.06)
+        )
+        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
+    }
 
+    private func speakerSlotHeader(slotName: String, color: Color) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(slotName)
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(color)
+        }
+    }
+
+    private func speakerSlotInfoSection(
+        for index: Int,
+        slot: SpeakerSlot
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             speakerSettingsSectionTitle(
                 uiText(AppUIStrings.subtitleStyleSpeakerInfoSectionTitle)
             )
@@ -325,10 +347,13 @@ extension SubtitleStylePopupView {
             HStack(spacing: 8) {
                 speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
 
-                TextField(uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)), text: Binding(
-                    get: { draft.speakerPrefix(for: index) },
-                    set: { draft.setSpeakerPrefix($0, for: index) }
-                ))
+                TextField(
+                    uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)),
+                    text: Binding(
+                        get: { draft.speakerPrefix(for: index) },
+                        set: { draft.setSpeakerPrefix($0, for: index) }
+                    )
+                )
                 .textFieldStyle(.plain)
                 .font(.system(
                     size: TaptionTypographyMetrics.bodyFontSize,
@@ -345,7 +370,11 @@ extension SubtitleStylePopupView {
 
                 speakerPrefixStyleButton(for: index, slot: slot)
             }
+        }
+    }
 
+    private func speakerSlotAvatarSection(for index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             speakerSettingsSectionTitle(
                 uiText(AppUIStrings.subtitleStyleSpeakerAvatarSectionTitle)
             )
@@ -386,7 +415,11 @@ extension SubtitleStylePopupView {
                     border: editorInterfaceSettings.palette.chromeOutline(0.14)
                 )
             }
+        }
+    }
 
+    private func speakerSlotPlaybackSection(for index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             speakerSettingsSectionTitle(
                 uiText(AppUIStrings.subtitleStyleSpeakerPlaybackSectionTitle)
             )
@@ -404,7 +437,14 @@ extension SubtitleStylePopupView {
                     speakerIndex: index
                 )
             }
+        }
+    }
 
+    private func speakerSlotAppearanceSection(
+        for index: Int,
+        slot: SpeakerSlot
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             speakerSettingsSectionTitle(
                 uiText(AppUIStrings.subtitleStyleSpeakerAppearanceSectionTitle)
             )
@@ -436,24 +476,21 @@ extension SubtitleStylePopupView {
                 recommendations: Self.srtColorRecommendations
             )
             .accessibilityIdentifier("row.subtitle_style.speaker_color.\(slot.id)")
-
-            if let avatarImportMessage, !avatarImportMessage.isEmpty {
-                Text(avatarImportMessage)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 2)
-            }
         }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.chromeWash(0.015))
-        .taptionSoftCardChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.06)
-        )
-        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
+    }
+
+    @ViewBuilder
+    private var speakerSlotImportStatus: some View {
+        if let avatarImportMessage, !avatarImportMessage.isEmpty {
+            Text(avatarImportMessage)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+        }
     }
 
     /// Owner request: the prefix keeps its own font/background, edited next to

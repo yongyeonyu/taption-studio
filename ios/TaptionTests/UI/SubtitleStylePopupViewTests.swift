@@ -516,7 +516,13 @@ struct SubtitleStylePopupViewTests {
         )
         let library = source[libraryStart.lowerBound..<libraryEnd.lowerBound]
 
-        #expect(card.contains("subtitleStyleSpeakerAvatarMoreTitle"))
+        #expect(card.contains("speakerSlotHeader(slotName: slotName, color: slotColor)"))
+        #expect(card.contains("speakerSlotInfoSection(for: index, slot: slot)"))
+        #expect(card.contains("speakerSlotAvatarSection(for: index)"))
+        #expect(card.contains("speakerSlotPlaybackSection(for: index)"))
+        #expect(card.contains("speakerSlotAppearanceSection(for: index, slot: slot)"))
+        #expect(card.contains("speakerSlotImportStatus"))
+        #expect(source.contains("subtitleStyleSpeakerAvatarMoreTitle"))
         #expect(!card.contains("subtitleStyleSpeakerAvatarImportTitle"))
         #expect(!card.contains("requestAvatarPackImport"))
         #expect(library.contains("subtitleStyleSpeakerAvatarImportTitle"))
