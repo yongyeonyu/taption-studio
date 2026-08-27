@@ -1549,16 +1549,6 @@ struct STTManagedModelRow: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-                .stroke(
-                    isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55),
-                    lineWidth: 1
-                )
-        )
     }
 
     private func rowAction(
@@ -1592,13 +1582,6 @@ struct STTManagedModelRow: View {
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                     style: .continuous
                 )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                    style: .continuous
-                )
-                    .stroke(editorInterfaceSettings.palette.popupBorder.opacity(enabled ? 0.65 : 0.28), lineWidth: 1)
             )
         }
         .buttonStyle(.plain)

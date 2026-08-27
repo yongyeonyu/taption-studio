@@ -155,6 +155,21 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(countOccurrences(of: "TaptionTypographyMetrics.metadataFontSize", in: row) >= 2)
     }
 
+    @Test func managedModelRowAndActionsAreBorderlessWithoutLosingTheirStateChrome() throws {
+        let row = try managedModelRowBody()
+
+        // Only the STT1/STT2 capsule keeps a stroke. The managed row and its
+        // Download/Update, Cancel and Delete actions retain their fills,
+        // clipping, enabled state and hit geometry without separate borders.
+        #expect(countOccurrences(of: ".stroke(", in: row) == 1)
+        #expect(row.contains(".clipShape(Capsule())"))
+        #expect(row.contains("isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13)"))
+        #expect(row.contains("progress.stt_model_row_fill"))
+        #expect(row.contains(".frame(width: 54)"))
+        #expect(row.contains(".disabled(!enabled)"))
+        #expect(row.contains("destructive ? editorInterfaceSettings.palette.destructiveAccent"))
+    }
+
     // MARK: - 3. STT2 Cross-Validation rename
 
     @Test func crossValidationSwitchShipsTheRenamedLocalizedTitle() {
