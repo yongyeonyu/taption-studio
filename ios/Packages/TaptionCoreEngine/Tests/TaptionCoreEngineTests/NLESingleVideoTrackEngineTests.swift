@@ -105,7 +105,7 @@ struct NLESingleVideoTrackEngineTests {
         }
         #expect(original[1].timelineEndFrame == 90)
         #expect(trim.clips.first { $0.id == "b" }?.timelineEndFrame == 80)
-        #expect(trim.clips.first { $0.id == "c" }?.timelineStartFrame == 80)
+        #expect(trim.clips.first { $0.id == "c" }?.timelineStartFrame == 90)
 
         let moved = NLESingleVideoTrackEngine.apply(
             .moveToIndex(clipID: "a", sameTrackIndex: 2),
@@ -131,6 +131,77 @@ struct NLESingleVideoTrackEngineTests {
         #expect(removal.clips.filter(\.isVideo).map(\.id) == ["a", "c"])
         #expect(removal.clips.filter(\.isVideo).map(\.timelineStartFrame) == [0, 30])
         #expect(removal.clips.first { $0.id == "audio" } == audio)
+    }
+
+    @Test func trimChangesOnlySelectedClipAndStopsAtStationaryNeighbors() throws {
+        let original = [
+            clip("a", 0, 30, order: 0),
+            clip("b", 40, 100, order: 1, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
+            clip("c", 110, 140, order: 2)
+        ]
+
+        let cases: [
+            (
+                edge: NLEClipEdge,
+                direction: NLEClipAdjustmentDirection,
+                requested: Int,
+                expectedStart: Int,
+                expectedEnd: Int,
+                expectedSourceStart: Int,
+                expectedSourceEnd: Int,
+                applied: Int
+            )
+        ] = [
+            (.leading, .shorten, 10, 50, 100, 40, 90, 10),
+            (.trailing, .shorten, 10, 40, 90, 30, 80, 10),
+            (.leading, .lengthen, 20, 30, 100, 20, 90, 10),
+            (.trailing, .lengthen, 20, 40, 110, 30, 100, 10)
+        ]
+
+        for item in cases {
+            let outcome = NLESingleVideoTrackEngine.apply(
+                .trim(
+                    clipID: "b",
+                    edge: item.edge,
+                    direction: item.direction,
+                    frameDelta: item.requested,
+                    minimumFrameCount: 1
+                ),
+                to: original,
+                timelineFPS: 30
+            )
+            guard case let .success(.trimmed(result)) = outcome else {
+                Issue.record("Expected trim, got \(outcome)")
+                continue
+            }
+            let selected = try #require(result.clips.first { $0.id == "b" })
+            #expect(selected.timelineStartFrame == item.expectedStart)
+            #expect(selected.timelineEndFrame == item.expectedEnd)
+            #expect(selected.sourceStartFrame == item.expectedSourceStart)
+            #expect(selected.sourceEndFrame == item.expectedSourceEnd)
+            #expect(result.appliedFrameDelta == item.applied)
+            #expect(result.clips.first { $0.id == "a" } == original[0])
+            #expect(result.clips.first { $0.id == "c" } == original[2])
+        }
+
+        let adjacent = [
+            clip("a", 0, 40, order: 0),
+            clip("b", 40, 100, order: 1, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
+            clip("c", 100, 140, order: 2)
+        ]
+        #expect(
+            NLESingleVideoTrackEngine.apply(
+                .trim(
+                    clipID: "b",
+                    edge: .trailing,
+                    direction: .lengthen,
+                    frameDelta: 1,
+                    minimumFrameCount: 1
+                ),
+                to: adjacent,
+                timelineFPS: 30
+            ) == .failure(.operationUnavailable)
+        )
     }
 
     @Test func validationFailsClosedWithoutMutatingInput() {

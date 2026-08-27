@@ -208,7 +208,7 @@ public enum NLESingleVideoTrackEngine {
                 context: context,
                 timelineFPS: timelineFPS
             ).map(NLESingleVideoTrackOutcome.trimmed)
-        case .addCut(let id, let frame, let minimum):
+        case .addCut(_, let frame, let minimum):
             guard minimum < Int.max else { return .failure(.operationUnavailable) }
             outcome = cut(
                 timelineFrame: frame,
@@ -532,26 +532,29 @@ public enum NLESingleVideoTrackEngine {
             ? context.orderedVideo[targetIndex + 1]
             : nil
         let previousGap = max(0, clip.timelineStartFrame - (previous?.timelineEndFrame ?? 0))
+        let nextGap = next.map {
+            max(0, $0.timelineStartFrame - clip.timelineEndFrame)
+        }
         let currentCount = clip.timelineFrameCount
         let applied: Int
         var start = clip.timelineStartFrame
         var end = clip.timelineEndFrame
 
         switch (edge, direction) {
-        case (.leading, .shorten), (.trailing, .shorten):
+        case (.leading, .shorten):
+            applied = min(frameDelta, max(0, currentCount - minimum))
+            guard applied > 0 else { return nil }
+            start += applied
+        case (.trailing, .shorten):
             applied = min(frameDelta, max(0, currentCount - minimum))
             guard applied > 0 else { return nil }
             end -= applied
         case (.leading, .lengthen):
-            applied = min(frameDelta, sourceHeadRoom)
+            applied = min(frameDelta, sourceHeadRoom, previousGap)
             guard applied > 0 else { return nil }
-            let gap = min(applied, previousGap)
-            start -= gap
-            let (newEnd, overflow) = end.addingReportingOverflow(applied - gap)
-            guard !overflow else { return nil }
-            end = newEnd
+            start -= applied
         case (.trailing, .lengthen):
-            applied = min(frameDelta, sourceTailRoom)
+            applied = min(frameDelta, sourceTailRoom, nextGap ?? sourceTailRoom)
             guard applied > 0 else { return nil }
             let (newEnd, overflow) = end.addingReportingOverflow(applied)
             guard !overflow else { return nil }
@@ -574,7 +577,7 @@ public enum NLESingleVideoTrackEngine {
             guard !overflow else { return nil }
             sourceEnd = min(clip.sourceMediaFrameCount, requestedSourceEnd)
         }
-        var video = context.orderedVideo.map { current in
+        let video = context.orderedVideo.map { current in
             current.id == clipID
                 ? current.remapped(
                     timelineStartFrame: start,
@@ -583,34 +586,6 @@ public enum NLESingleVideoTrackEngine {
                     sourceEndFrame: sourceEnd
                 )
                 : current
-        }
-        let rippleDelta: Int
-        switch (edge, direction) {
-        case (_, .shorten): rippleDelta = -applied
-        case (.leading, .lengthen): rippleDelta = max(0, end - clip.timelineEndFrame)
-        case (.trailing, .lengthen):
-            rippleDelta = next.map { max(0, end - $0.timelineStartFrame) } ?? 0
-        }
-        if rippleDelta != 0 {
-            var shifted: [NLETimelineClip] = []
-            shifted.reserveCapacity(video.count)
-            for current in video {
-                guard current.id != clipID,
-                      current.timelineStartFrame >= clip.timelineEndFrame else {
-                    shifted.append(current)
-                    continue
-                }
-                let (shiftedStart, startOverflow) = current.timelineStartFrame
-                    .addingReportingOverflow(rippleDelta)
-                let (shiftedEnd, endOverflow) = current.timelineEndFrame
-                    .addingReportingOverflow(rippleDelta)
-                guard !startOverflow, !endOverflow else { return nil }
-                shifted.append(current.remapped(
-                    timelineStartFrame: shiftedStart,
-                    timelineEndFrame: shiftedEnd
-                ))
-            }
-            video = shifted
         }
         let output = replacingVideoTrack(in: context, with: video)
         return NLETrimResult(
