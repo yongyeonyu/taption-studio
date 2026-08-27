@@ -1,8 +1,8 @@
-# Taption 00.01.71 (172)
+# Taption 00.01.72 (173)
 
-- Release app version: `00.01.71`
-- Document version: `00.01.71-ios`
-- App build number: `172`
+- Release app version: `00.01.72`
+- Document version: `00.01.72-ios`
+- App build number: `173`
 - Engine source contract: `TaptionCoreEngine 01.22.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -32,21 +32,36 @@
   groups Help version details accessibly and removes obsolete popup chrome.
 - Hardens HEVC-with-alpha diagnostics and failure cleanup without adopting a
   new Cut Analysis runtime; v1.3 remains corpus-gated and unsealed.
+- Retains canonical subtitle values once in the cold frame index, preserves
+  fail-soft duplicate-ID behavior and keeps the thousand-caption cold-build
+  source gate inside the 4.167 ms frame-work budget.
+- Splits the Speaker style slot composition into shallow typed sections to
+  prevent compiler exhaustion without changing UI, identifiers or save data.
 
 ## Evidence status
 
-- Version/document agreement and documentation validation pass. The release
-  checkpoint executed `1 / 1` test successfully in
-  `ios/Reports/RC8Q4N2V7P-version-focused-r2.xcresult`.
-- Pre-cut source evidence at `f7bfbadf28b627d17716544ecd484101e11781e8`
-  includes `70 / 70` subtitle-render/export parity tests and `23 / 23` lint
-  policy/engine tests. Candidate-specific package, focused app, Simulator,
-  Release archive and signing gates must be rerun after this bump.
+- Version/document agreement and the isolated release checkpoint must pass for
+  this candidate before install or distribution.
+- Candidate-source focused evidence is PASS: `107 / 107`, followed by four
+  additional timeline repeats at `47 / 47` each. Generic iOS build-for-testing
+  is PASS.
+- The full app run executed `6639` tests. The cold-thousand-caption budget test
+  passed; the two destination-specific orientation/snapshot checks failed on
+  iPhone Simulator and then passed `6 / 6` on an iPad Pro 12.9-inch
+  (6th generation) Simulator.
+- Package evidence remains PASS because this candidate changes no package:
+  `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
+  `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
+  `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,
+  `TaptionSpeechPolicy 10 / 10` and `TaptionCutAnalysisKit 115 / 115`.
 - TestFlight archive/export/upload, App Store Connect processing and internal
   tester visibility are pending and remain separate facts.
 - iPad/iPhone install, independent bundle/version/build/embedded-SHA readback,
   launch/log and automated XCUITest execution are pending. Owner-finger motion,
   optical layout, VoiceOver, output-pixel and thermal observations remain
   separate physical gates even when automation passes.
+- Exact-candidate physical cold-build, Speaker popup crash regression and
+  replacement HEVC-with-alpha hardware proof are pending and must not reuse the
+  failed `00.01.71 (172)` binary.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.
