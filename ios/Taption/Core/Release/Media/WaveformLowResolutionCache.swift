@@ -349,6 +349,63 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         )
     }
 
+    /// Adds preview-only leading and trailing silence without stretching the
+    /// decoded source peaks. The source sample cadence stays unchanged so a
+    /// translated speech range and its waveform remain on the same frame.
+    nonisolated func paddingWithSilence(
+        leadingDuration: TimeInterval,
+        toDuration duration: TimeInterval
+    ) -> WaveformLowResolutionCache {
+        let resolvedLeadingDuration = max(0, leadingDuration)
+        let resolvedDuration = max(
+            descriptor.duration + resolvedLeadingDuration,
+            duration
+        )
+        guard resolvedLeadingDuration > 0,
+              descriptor.sourcePointsPerSecond.isFinite,
+              descriptor.sourcePointsPerSecond > 0,
+              descriptor.sourcePeakCount > 0 else {
+            return extendingWithSilence(toDuration: resolvedDuration)
+        }
+        let leadingPeakCount = Int(ceil(
+            resolvedLeadingDuration * descriptor.sourcePointsPerSecond
+        ))
+        let targetPeakCount = max(
+            leadingPeakCount + descriptor.sourcePeakCount,
+            Int(ceil(resolvedDuration * descriptor.sourcePointsPerSecond))
+        )
+        let paddedLevels = levels.map { level in
+            let decimation = max(1, level.decimation)
+            let leadingLevelCount = Int(ceil(
+                Double(leadingPeakCount) / Double(decimation)
+            ))
+            let targetLevelCount = max(
+                leadingLevelCount + level.peaks.count,
+                Int(ceil(Double(targetPeakCount) / Double(decimation)))
+            )
+            let trailingLevelCount = max(
+                0,
+                targetLevelCount - leadingLevelCount - level.peaks.count
+            )
+            return WaveformCacheLevel(
+                decimation: level.decimation,
+                peaks: Array(repeating: .zero, count: leadingLevelCount)
+                    + level.peaks
+                    + Array(repeating: .zero, count: trailingLevelCount)
+            )
+        }
+        return WaveformLowResolutionCache(
+            descriptor: WaveformCacheDescriptor(
+                sourceID: descriptor.sourceID,
+                duration: resolvedDuration,
+                fps: descriptor.fps,
+                sourcePeakCount: targetPeakCount,
+                sourcePointsPerSecond: descriptor.sourcePointsPerSecond
+            ),
+            levels: paddedLevels
+        )
+    }
+
     nonisolated static func build(
         peaks: [Float],
         duration: TimeInterval,

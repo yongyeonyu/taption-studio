@@ -42,6 +42,30 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertTrue(extended.levels[2].peaks.suffix(1).allSatisfy { $0 == 0 })
     }
 
+    func testPreviewPaddingShiftsEveryWaveformLevelAfterLeadingSilence() {
+        let cache = WaveformLowResolutionCache.build(
+            peaks: [0.25, 1, 0.5, 0.75],
+            duration: 2,
+            fps: 30,
+            sourceID: "front-and-tail.mov",
+            maxLevels: 3
+        )
+
+        let padded = cache.paddingWithSilence(
+            leadingDuration: 1,
+            toDuration: 4
+        )
+
+        XCTAssertEqual(padded.descriptor.duration, 4, accuracy: 0.0001)
+        XCTAssertEqual(padded.descriptor.sourcePointsPerSecond, 2, accuracy: 0.0001)
+        XCTAssertEqual(padded.levels.map(\.peakCount), [8, 4, 2])
+        XCTAssertEqual(Array(padded.levels[0].peaks[2..<6]), cache.levels[0].peaks)
+        XCTAssertTrue(padded.levels[0].peaks.prefix(2).allSatisfy { $0 == 0 })
+        XCTAssertTrue(padded.levels[0].peaks.suffix(2).allSatisfy { $0 == 0 })
+        XCTAssertEqual(Array(padded.levels[1].peaks[1..<3]), cache.levels[1].peaks)
+        XCTAssertEqual(Array(padded.levels[2].peaks[1..<2]), cache.levels[2].peaks)
+    }
+
     func testLevelSelectionKeepsDetailWhenZoomedInAndCoarsensWhenZoomedOut() {
         let peaks = (0..<64).map { Float(($0 % 8) + 1) / 8 }
         let cache = WaveformLowResolutionCache.build(
