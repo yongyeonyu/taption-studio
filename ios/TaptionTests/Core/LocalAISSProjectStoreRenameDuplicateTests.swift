@@ -43,8 +43,14 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         let assets = projectFolder.appendingPathComponent("\(stem).assets", isDirectory: true)
         let subtitles = assets.appendingPathComponent("subtitles", isDirectory: true)
         try fileManager.createDirectory(at: subtitles, withIntermediateDirectories: true)
+        let canonicalSRT = assets.appendingPathComponent("\(stem).srt")
         try "1\n00:00:00,000 --> 00:00:01,000\nHello\n".write(
-            to: assets.appendingPathComponent("\(stem).srt"),
+            to: canonicalSRT,
+            atomically: true,
+            encoding: .utf8
+        )
+        try #"{"schema":"fixture-sidecar"}"#.write(
+            to: SubtitleMetadataSidecar.sidecarURL(forSRTURL: canonicalSRT),
             atomically: true,
             encoding: .utf8
         )
@@ -122,8 +128,16 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         // Stem-derived canonical SRT was renamed with the project; fixed-name
         // and per-track files stayed put.
         let newAssets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: newURL)
-        #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("Renamed Project.srt").path))
-        #expect(!FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("My Project.srt").path))
+        let renamedSRT = newAssets.appendingPathComponent("Renamed Project.srt")
+        let oldSRT = newAssets.appendingPathComponent("My Project.srt")
+        #expect(FileManager.default.fileExists(atPath: renamedSRT.path))
+        #expect(!FileManager.default.fileExists(atPath: oldSRT.path))
+        #expect(FileManager.default.fileExists(
+            atPath: SubtitleMetadataSidecar.sidecarURL(forSRTURL: renamedSRT).path
+        ))
+        #expect(!FileManager.default.fileExists(
+            atPath: SubtitleMetadataSidecar.sidecarURL(forSRTURL: oldSRT).path
+        ))
         #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("subtitles/final.srt").path))
         #expect(FileManager.default.fileExists(atPath: newAssets.appendingPathComponent("taption-project.json").path))
 

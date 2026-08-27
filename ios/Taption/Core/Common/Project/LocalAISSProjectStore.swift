@@ -971,10 +971,9 @@ nonisolated struct LocalAISSProjectStore {
 
     /// Reads the project manifest and rewrites every asset-directory reference
     /// from `<fromAssetStem>.assets` to `<toAssetStem>.assets`.
-    /// Renames the stem-derived files inside an assets directory. Today that
-    /// is the canonical `<stem>.srt`; per-track subtitle files and the VAD
-    /// asset use fixed names and stay put. A missing file is not an error —
-    /// older projects may predate the sidecar.
+    /// Renames the stem-derived files inside an assets directory. Per-track
+    /// subtitle files and the VAD asset use fixed names and stay put. A
+    /// missing file is not an error — older projects may predate a sidecar.
     private func renameStemDerivedAssetFiles(
         in assetsURL: URL,
         oldStem: String,
@@ -982,13 +981,18 @@ nonisolated struct LocalAISSProjectStore {
     ) throws {
         let oldSRT = assetsURL.appendingPathComponent("\(oldStem).srt")
         let newSRT = assetsURL.appendingPathComponent("\(newStem).srt")
-        if fileManager.fileExists(atPath: oldSRT.path) {
-            try fileManager.moveItem(at: oldSRT, to: newSRT)
-        }
         let oldBackupSRT = assetsURL.appendingPathComponent("\(oldStem).backup.srt")
         let newBackupSRT = assetsURL.appendingPathComponent("\(newStem).backup.srt")
-        if fileManager.fileExists(atPath: oldBackupSRT.path) {
-            try fileManager.moveItem(at: oldBackupSRT, to: newBackupSRT)
+        let stemDerivedPairs = [
+            (oldSRT, newSRT),
+            (oldBackupSRT, newBackupSRT),
+            (
+                SubtitleMetadataSidecar.sidecarURL(forSRTURL: oldSRT),
+                SubtitleMetadataSidecar.sidecarURL(forSRTURL: newSRT)
+            )
+        ]
+        for (oldURL, newURL) in stemDerivedPairs where fileManager.fileExists(atPath: oldURL.path) {
+            try fileManager.moveItem(at: oldURL, to: newURL)
         }
     }
 
