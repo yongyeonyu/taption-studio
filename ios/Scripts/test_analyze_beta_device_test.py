@@ -224,6 +224,64 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             summary["failures"],
         )
 
+    def test_alpha_requires_three_samples_at_each_of_three_cues(self) -> None:
+        result = self.run_analyzer([{
+            "event": "beta_device_test_completed",
+            "status": "ok",
+            "workflow": "burned_subtitle_export",
+            "export_mode": "alpha",
+            "audio_mode": "passthrough",
+            "expected_codec": "hevc",
+            "output_codec_fourcc": "hvc1",
+            "source_audio_track_count": 1,
+            "output_audio_track_count": 0,
+            "source_audio_codec_fourcc": "aac ",
+            "output_audio_codec_fourcc": "",
+            "audio_contract_preserved": True,
+            "alpha_channel_preserved": True,
+            "alpha_frame_probe_count": 3,
+            "alpha_frame_pass_count": 3,
+            "alpha_sample_count": 8,
+            "alpha_sample_pass_count": 8,
+            "cancellation_clean": True,
+        }])
+
+        self.assertNotEqual(result.returncode, 0)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["encoded_video_alpha_sample_count"], 8)
+        self.assertEqual(summary["encoded_video_alpha_sample_pass_count"], 8)
+        self.assertIn(
+            "encoded_video_alpha_multiframe_contract_failed",
+            summary["failures"],
+        )
+
+    def test_alpha_accepts_three_passing_samples_at_each_of_three_cues(self) -> None:
+        result = self.run_analyzer([{
+            "event": "beta_device_test_completed",
+            "status": "ok",
+            "workflow": "burned_subtitle_export",
+            "export_mode": "alpha",
+            "audio_mode": "passthrough",
+            "expected_codec": "hevc",
+            "output_codec_fourcc": "hvc1",
+            "source_audio_track_count": 1,
+            "output_audio_track_count": 0,
+            "source_audio_codec_fourcc": "aac ",
+            "output_audio_codec_fourcc": "",
+            "audio_contract_preserved": True,
+            "alpha_channel_preserved": True,
+            "alpha_frame_probe_count": 3,
+            "alpha_frame_pass_count": 3,
+            "alpha_sample_count": 9,
+            "alpha_sample_pass_count": 9,
+            "cancellation_clean": True,
+        }])
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["encoded_video_alpha_sample_count"], 9)
+        self.assertEqual(summary["encoded_video_alpha_sample_pass_count"], 9)
+
     def test_forced_hardware_unavailable_requires_failure_and_notice(self) -> None:
         result = self.run_analyzer([{
             "event": "beta_device_test_completed",

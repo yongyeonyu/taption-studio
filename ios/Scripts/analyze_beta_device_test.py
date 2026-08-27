@@ -1402,10 +1402,18 @@ def main() -> int:
                 alpha_pass_count = int(
                     field(encoded_export, "alpha_frame_pass_count", 0) or 0
                 )
+                alpha_sample_count = int(
+                    field(encoded_export, "alpha_sample_count", 0) or 0
+                )
+                alpha_sample_pass_count = int(
+                    field(encoded_export, "alpha_sample_pass_count", 0) or 0
+                )
                 if (
                     not field(encoded_export, "alpha_channel_preserved", False)
-                    or alpha_probe_count < 3
-                    or alpha_pass_count != alpha_probe_count
+                    or alpha_probe_count != 3
+                    or alpha_pass_count != 3
+                    or alpha_sample_count != 9
+                    or alpha_sample_pass_count != 9
                 ):
                     failures.append("encoded_video_alpha_multiframe_contract_failed")
             if not field(encoded_export, "cancellation_clean", False):
@@ -1896,6 +1904,8 @@ def main() -> int:
         "encoded_video_alpha_channel_preserved": field(completed[-1], "alpha_channel_preserved") if completed else None,
         "encoded_video_alpha_frame_probe_count": field(completed[-1], "alpha_frame_probe_count") if completed else None,
         "encoded_video_alpha_frame_pass_count": field(completed[-1], "alpha_frame_pass_count") if completed else None,
+        "encoded_video_alpha_sample_count": field(completed[-1], "alpha_sample_count") if completed else None,
+        "encoded_video_alpha_sample_pass_count": field(completed[-1], "alpha_sample_pass_count") if completed else None,
         "encoded_video_cancellation_clean": field(completed[-1], "cancellation_clean") if completed else None,
         "workflow_completed_count": len(workflow_completed),
         "workflow_failure_count": len(workflow_failures),

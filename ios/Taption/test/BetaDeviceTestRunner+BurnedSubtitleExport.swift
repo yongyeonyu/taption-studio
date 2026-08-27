@@ -4,6 +4,47 @@ import Foundation
 import AVFoundation
 import CoreGraphics
 
+nonisolated enum BetaDeviceTestAlphaCueSamplingPolicy {
+    static let samplesPerCue = 3
+
+    static func sampleTimes(
+        start: TimeInterval,
+        end: TimeInterval,
+        sourceFPS: Double
+    ) -> [TimeInterval] {
+        guard start.isFinite,
+              end.isFinite,
+              sourceFPS.isFinite,
+              sourceFPS > 0,
+              end > start else {
+            return []
+        }
+        let halfFrame = 0.5 / sourceFPS
+        let first = start + halfFrame
+        let last = end - halfFrame
+        guard last > first else { return [] }
+        return [first, (first + last) / 2, last]
+    }
+
+    static func contains(
+        presentationTime: TimeInterval,
+        cueStart: TimeInterval,
+        cueEnd: TimeInterval
+    ) -> Bool {
+        presentationTime.isFinite
+            && cueStart.isFinite
+            && cueEnd.isFinite
+            && presentationTime >= cueStart
+            && presentationTime < cueEnd
+    }
+
+    static func hasDistinctPresentationTimes(_ times: [TimeInterval]) -> Bool {
+        times.count == samplesPerCue
+            && times.allSatisfy(\.isFinite)
+            && Set(times).count == samplesPerCue
+    }
+}
+
 extension ContentViewModel {
     func performBurnedSubtitleExportBetaDeviceTest(
         configuration: BetaDeviceTestConfiguration,
@@ -212,35 +253,73 @@ extension ContentViewModel {
             && outputDimensions.height > 0
         let outputAudioCodec = await betaDeviceTestCodecFourCC(outputAudioTrack) ?? ""
         let outputAlphaMetadata = await betaDeviceTestAlphaMetadata(outputVideoTrack)
-        let alphaProbeTimes: [TimeInterval]
-        if isAlphaExport, realSubtitles.count >= 3 {
-            alphaProbeTimes = [
-                realSubtitles[0],
-                realSubtitles[realSubtitles.count / 2],
-                realSubtitles[realSubtitles.count - 1]
-            ].map { $0.start + 0.5 / max(outputFPS, 30) }
+        let alphaProbeTimeGroups: [(
+            cueStart: TimeInterval,
+            cueEnd: TimeInterval,
+            sampleTimes: [TimeInterval]
+        )]
+        let renderedCueTimings = BurnedSubtitleVideoExportRenderer.quantizedCueTimings(
+            for: realSubtitles,
+            fps: videoState.normalizedFPS,
+            duration: sourceDuration
+        )
+        if isAlphaExport, renderedCueTimings.count >= 3 {
+            alphaProbeTimeGroups = [
+                renderedCueTimings[0],
+                renderedCueTimings[renderedCueTimings.count / 2],
+                renderedCueTimings[renderedCueTimings.count - 1]
+            ].map { timing -> (
+                cueStart: TimeInterval,
+                cueEnd: TimeInterval,
+                sampleTimes: [TimeInterval]
+            ) in
+                return (
+                    cueStart: timing.startTime,
+                    cueEnd: timing.endTime,
+                    sampleTimes: BetaDeviceTestAlphaCueSamplingPolicy.sampleTimes(
+                        start: timing.startTime,
+                        end: timing.endTime,
+                        sourceFPS: videoState.normalizedFPS
+                    )
+                )
+            }
         } else {
-            alphaProbeTimes = []
+            alphaProbeTimeGroups = []
         }
         var alphaFramePassCount = 0
         var alphaSampleCount = 0
         var alphaSamplePassCount = 0
-        for probeTime in alphaProbeTimes {
-            let probe = await betaDeviceTestAlphaProbe(
-                outputURL,
-                at: probeTime
-            )
-            alphaSampleCount += probe.sampleCount
-            alphaSamplePassCount += probe.passingSampleCount
-            if probe.passed {
+        for group in alphaProbeTimeGroups {
+            var cueProbePassed = group.sampleTimes.count
+                == BetaDeviceTestAlphaCueSamplingPolicy.samplesPerCue
+            var cuePresentationTimes: [TimeInterval] = []
+            for probeTime in group.sampleTimes {
+                let probe = await betaDeviceTestAlphaProbe(
+                    outputURL,
+                    at: probeTime,
+                    cueStart: group.cueStart,
+                    cueEnd: group.cueEnd
+                )
+                alphaSampleCount += probe.sampleCount
+                alphaSamplePassCount += probe.passingSampleCount
+                cueProbePassed = cueProbePassed && probe.passed
+                if let presentationTime = probe.presentationTime {
+                    cuePresentationTimes.append(presentationTime)
+                }
+            }
+            cueProbePassed = cueProbePassed
+                && BetaDeviceTestAlphaCueSamplingPolicy.hasDistinctPresentationTimes(
+                    cuePresentationTimes
+                )
+            if cueProbePassed {
                 alphaFramePassCount += 1
             }
         }
         let alphaChannelPreserved = !isAlphaExport
             || (outputAlphaMetadata.containsAlphaChannel
                 && outputAlphaMetadata.isPremultiplied
-                && alphaProbeTimes.count >= 3
-                && alphaFramePassCount == alphaProbeTimes.count)
+                && alphaProbeTimeGroups.count == 3
+                && alphaFramePassCount == alphaProbeTimeGroups.count)
         let expectedDurationTolerance = 1.0 / max(outputFPS, 1) + 0.001
         let durationMatches = sourceDuration > 0
             && abs(outputDuration - sourceDuration) <= expectedDurationTolerance
@@ -335,7 +414,7 @@ extension ContentViewModel {
             fields: [
                 "export_mode": .string(configuration.encodedVideoMode.rawValue),
                 "transparent_and_visible_pixels": .bool(alphaChannelPreserved),
-                "alpha_frame_probe_count": .int(alphaProbeTimes.count),
+                "alpha_frame_probe_count": .int(alphaProbeTimeGroups.count),
                 "alpha_frame_pass_count": .int(alphaFramePassCount),
                 "alpha_sample_count": .int(alphaSampleCount),
                 "alpha_sample_pass_count": .int(alphaSamplePassCount),
@@ -451,7 +530,7 @@ extension ContentViewModel {
         )
         completedFields["audio_contract_preserved"] = .bool(audioPreserved)
         completedFields["alpha_channel_preserved"] = .bool(alphaChannelPreserved)
-        completedFields["alpha_frame_probe_count"] = .int(alphaProbeTimes.count)
+        completedFields["alpha_frame_probe_count"] = .int(alphaProbeTimeGroups.count)
         completedFields["alpha_frame_pass_count"] = .int(alphaFramePassCount)
         completedFields["alpha_sample_count"] = .int(alphaSampleCount)
         completedFields["alpha_sample_pass_count"] = .int(alphaSamplePassCount)
@@ -581,13 +660,20 @@ extension ContentViewModel {
 
     private func betaDeviceTestAlphaProbe(
         _ url: URL,
-        at seconds: TimeInterval
-    ) async -> (passed: Bool, sampleCount: Int, passingSampleCount: Int) {
+        at seconds: TimeInterval,
+        cueStart: TimeInterval,
+        cueEnd: TimeInterval
+    ) async -> (
+        passed: Bool,
+        sampleCount: Int,
+        passingSampleCount: Int,
+        presentationTime: TimeInterval?
+    ) {
         let asset = AVURLAsset(url: url)
         guard let tracks = try? await asset.loadTracks(withMediaType: .video),
               let track = tracks.first,
               let reader = try? AVAssetReader(asset: asset) else {
-            return (false, 0, 0)
+            return (false, 0, 0, nil)
         }
         let output = AVAssetReaderTrackOutput(
             track: track,
@@ -595,21 +681,34 @@ extension ContentViewModel {
                 kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)
             ]
         )
-        guard reader.canAdd(output) else { return (false, 0, 0) }
+        guard reader.canAdd(output) else { return (false, 0, 0, nil) }
         reader.add(output)
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: max(0, seconds), preferredTimescale: 600),
             duration: CMTime(seconds: 1, preferredTimescale: 600)
         )
-        guard reader.startReading() else { return (false, 0, 0) }
+        guard reader.startReading() else { return (false, 0, 0, nil) }
         defer { reader.cancelReading() }
 
-        let requiredSampleCount = 3
+        let requiredSampleCount = 1
         var sampleCount = 0
         var passingSampleCount = 0
+        var acceptedPresentationTime: TimeInterval?
         while sampleCount < requiredSampleCount,
               let sample = output.copyNextSampleBuffer() {
+            let presentationTime = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+            if presentationTime.isFinite, presentationTime >= cueEnd {
+                break
+            }
+            guard BetaDeviceTestAlphaCueSamplingPolicy.contains(
+                presentationTime: presentationTime,
+                cueStart: cueStart,
+                cueEnd: cueEnd
+            ) else {
+                continue
+            }
             sampleCount += 1
+            acceptedPresentationTime = presentationTime
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sample) else {
                 continue
             }
@@ -625,7 +724,8 @@ extension ContentViewModel {
                 && sampleCount == requiredSampleCount
                 && passingSampleCount == requiredSampleCount,
             sampleCount,
-            passingSampleCount
+            passingSampleCount,
+            acceptedPresentationTime
         )
     }
 

@@ -147,6 +147,98 @@ struct BetaDeviceTestPlanRequestChannelTests {
         #expect(fallback.encodedVideoConfigurationValid)
     }
 
+    @Test func alphaCueSamplingUsesThreeDistinctInteriorTimes() throws {
+        let times = BetaDeviceTestAlphaCueSamplingPolicy.sampleTimes(
+            start: 2,
+            end: 2.5,
+            sourceFPS: 59.94
+        )
+
+        #expect(times.count == 3)
+        #expect(times == times.sorted())
+        #expect(Set(times).count == 3)
+        #expect(try #require(times.first) > 2)
+        #expect(try #require(times.last) < 2.5)
+    }
+
+    @Test func alphaCueSamplingFailsClosedWhenCueCannotContainInteriorSamples() {
+        #expect(
+            BetaDeviceTestAlphaCueSamplingPolicy.sampleTimes(
+                start: 2,
+                end: 2,
+                sourceFPS: 59.94
+            ).isEmpty
+        )
+        #expect(
+            BetaDeviceTestAlphaCueSamplingPolicy.sampleTimes(
+                start: 2,
+                end: 2.01,
+                sourceFPS: 59.94
+            ).isEmpty
+        )
+        #expect(
+            BetaDeviceTestAlphaCueSamplingPolicy.sampleTimes(
+                start: 2,
+                end: 2.5,
+                sourceFPS: 0
+            ).isEmpty
+        )
+    }
+
+    @Test func alphaCueSamplingAcceptsOnlyHalfOpenCuePresentationTimes() {
+        #expect(
+            BetaDeviceTestAlphaCueSamplingPolicy.contains(
+                presentationTime: 2.25,
+                cueStart: 2,
+                cueEnd: 2.5
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.contains(
+                presentationTime: 2.5,
+                cueStart: 2,
+                cueEnd: 2.5
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.contains(
+                presentationTime: 1.99,
+                cueStart: 2,
+                cueEnd: 2.5
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.contains(
+                presentationTime: .nan,
+                cueStart: 2,
+                cueEnd: 2.5
+            )
+        )
+    }
+
+    @Test func alphaCueSamplingRequiresThreeDistinctDecodedPresentationTimes() {
+        #expect(
+            BetaDeviceTestAlphaCueSamplingPolicy.hasDistinctPresentationTimes(
+                [2.01, 2.25, 2.49]
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.hasDistinctPresentationTimes(
+                [2.01, 2.01, 2.49]
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.hasDistinctPresentationTimes(
+                [2.01, 2.49]
+            )
+        )
+        #expect(
+            !BetaDeviceTestAlphaCueSamplingPolicy.hasDistinctPresentationTimes(
+                [2.01, .nan, 2.49]
+            )
+        )
+    }
+
     @Test func unknownPlanNameDelegatesToExistingParserFallback() {
         let decision = decide(#"{"schema_version": 1, "plan": "does_not_exist"}"#)
 
