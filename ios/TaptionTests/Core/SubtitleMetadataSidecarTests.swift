@@ -52,7 +52,7 @@ struct SubtitleMetadataSidecarTests {
             for: 0
         )
         style.setSpeakerAvatarPlaybackMode(.automatic, for: 0)
-        style.setSpeakerAvatarCropMode(.original, for: 0)
+        style.setSpeakerAvatarCropMode(.none, for: 0)
 
         let snapshot = try #require(
             SubtitleMetadataSidecar.snapshot(
@@ -77,7 +77,7 @@ struct SubtitleMetadataSidecarTests {
                 .voiceActivityFrames == [0, 255, 255, 0]
         )
         #expect(application.subtitles[1].speaker == "02")
-        #expect(application.styleSettings.speakerAvatarProjectConfiguration.shape == .square)
+        #expect(application.styleSettings.speakerAvatarProjectConfiguration.shape == .none)
         #expect(SubtitleMetadataSidecar.currentVersion == 2)
     }
 
