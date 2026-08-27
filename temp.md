@@ -38,10 +38,17 @@ holdout truth row that must not guide tuning. B4's 20 proposed hard/gradual rows
 were independently rechecked in `AR9M4Q2K7P-owner-b4-review-20260827.md`; the
 result is `4` hard, `1` gradual, `11` no-transition and `4` ambiguous,
 materially contradicting B4's automatic `9 / 11` proposal split. Nothing was
-admitted. After grouping twelve overlapping A3 windows into six media-level
-decisions, the complete deduplicated owner queue remains `81` decision groups
-(`72` tune, `9` holdout), so the seven exact rows must be approved or rejected
-first before the remaining grouped review.
+admitted. Grouping twelve overlapping A3 windows into six media-level decisions
+produced an initial lower bound of `81` decision groups (`72` tune, `9`
+holdout), but the complete B4 coarse-interval diagnostic in
+`AR9M4Q2K7P-b4-full-interval-scene-scan-20260827.md` shows that this is not a
+complete exact-frame queue: 18 retained intervals completed, nine emitted
+scene peaks above the diagnostic threshold, and 14 of the 19 peaks scoring at
+least `0.5` fall outside every A3 candidate window. A single B3 interval may
+therefore contain multiple transitions. The seven existing exact rows still
+require approval or rejection first, while every remaining coarse interval
+must be localized against source PTS before the final decision count can be
+sealed.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
