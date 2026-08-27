@@ -22,16 +22,23 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
 }
 
 struct HelpVersionEntry: Identifiable, Equatable, Sendable {
-    enum Section: String, Equatable, Sendable {
-        case library
-        case package
-    }
-
     let id: String
     let titleKey: String?
     let fallbackTitle: String
     let value: String?
-    let section: Section?
+}
+
+struct HelpVersionGroup: Identifiable, Equatable, Sendable {
+    enum Kind: String, CaseIterable, Equatable, Sendable {
+        case appInformation = "app_information"
+        case packages
+        case libraries
+    }
+
+    let kind: Kind
+    let entries: [HelpVersionEntry]
+
+    var id: Kind { kind }
 }
 
 enum HelpVersionCatalog {
@@ -39,55 +46,70 @@ enum HelpVersionCatalog {
     private static let dependencyResourceExtension = "json"
     private static let dependencySchemaVersion = 2
 
-    static var entries: [HelpVersionEntry] {
+    static var groups: [HelpVersionGroup] {
         let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
         let policyVersion = SubtitleLearningPolicyLibrary.libraryVersion
+        let dependencies = dependencyGroups
+        let packageEntries = dependencies.first(where: { $0.kind == .packages })?.entries ?? []
+        let libraryEntries = dependencies.first(where: { $0.kind == .libraries })?.entries ?? []
+
         return [
-            entry("app", AppUIStrings.helpVersionAppKey, AppUIStrings.helpVersionAppTitle, AppVersion.bundleReleaseTag),
-            entry("build", AppUIStrings.helpVersionBuildKey, AppUIStrings.helpVersionBuildTitle, AppVersion.bundleBuildNumber),
-            entry("commit", AppUIStrings.helpVersionCommitKey, AppUIStrings.helpVersionCommitTitle, BuildInfo.commitSHA),
-            entry("source-date", AppUIStrings.helpVersionSourceDateKey, AppUIStrings.helpVersionSourceDateTitle, BuildInfo.sourceDate)
-        ] + dependencyEntries + [
-            entry(
-                "lora",
-                AppUIStrings.helpVersionLoRAPolicyKey,
-                AppUIStrings.helpVersionLoRAPolicyTitle,
-                policyValue(profileID: koreanPolicy?.loraPolicyID, policyVersion: policyVersion)
+            HelpVersionGroup(
+                kind: .appInformation,
+                entries: [
+                    entry("app", AppUIStrings.helpVersionAppKey, AppUIStrings.helpVersionAppTitle, AppVersion.bundleReleaseTag),
+                    entry("build", AppUIStrings.helpVersionBuildKey, AppUIStrings.helpVersionBuildTitle, AppVersion.bundleBuildNumber),
+                    entry("commit", AppUIStrings.helpVersionCommitKey, AppUIStrings.helpVersionCommitTitle, BuildInfo.commitSHA),
+                    entry("date", AppUIStrings.helpVersionDateKey, AppUIStrings.helpVersionDateTitle, BuildInfo.sourceDate)
+                ]
             ),
-            entry(
-                "dl",
-                AppUIStrings.helpVersionDLPolicyKey,
-                AppUIStrings.helpVersionDLPolicyTitle,
-                policyValue(profileID: koreanPolicy?.dlPolicyID, policyVersion: policyVersion)
+            HelpVersionGroup(kind: .packages, entries: packageEntries),
+            HelpVersionGroup(
+                kind: .libraries,
+                entries: libraryEntries + [
+                    entry(
+                        "lora",
+                        AppUIStrings.helpVersionLoRAPolicyKey,
+                        AppUIStrings.helpVersionLoRAPolicyTitle,
+                        policyValue(profileID: koreanPolicy?.loraPolicyID, policyVersion: policyVersion)
+                    ),
+                    entry(
+                        "dl",
+                        AppUIStrings.helpVersionDLPolicyKey,
+                        AppUIStrings.helpVersionDLPolicyTitle,
+                        policyValue(profileID: koreanPolicy?.dlPolicyID, policyVersion: policyVersion)
+                    )
+                ]
             )
         ]
     }
 
-    static var dependencyEntries: [HelpVersionEntry] {
+    static var dependencyGroups: [HelpVersionGroup] {
         let data = Bundle.main.url(
             forResource: dependencyResourceName,
             withExtension: dependencyResourceExtension
         ).flatMap { try? Data(contentsOf: $0) }
-        return dependencyEntries(from: data)
+        return dependencyGroups(from: data)
     }
 
-    static func dependencyEntries(from data: Data?) -> [HelpVersionEntry] {
+    static func dependencyGroups(from data: Data?) -> [HelpVersionGroup] {
         guard let data,
               let entries = try? decodeDependencyEntries(from: data) else {
-            return [
-                HelpVersionEntry(
-                    id: "dependency-catalog-unavailable",
-                    titleKey: AppUIStrings.helpVersionDetailsTitleKey,
-                    fallbackTitle: AppUIStrings.helpVersionDetailsTitle,
-                    value: nil,
-                    section: nil
-                )
-            ]
+            return unavailableDependencyGroups
         }
-        return entries
+        return [
+            HelpVersionGroup(
+                kind: .packages,
+                entries: entries.filter { $0.kind == .package }.map(\.entry)
+            ),
+            HelpVersionGroup(
+                kind: .libraries,
+                entries: entries.filter { $0.kind == .library }.map(\.entry)
+            )
+        ]
     }
 
-    static func decodeDependencyEntries(from data: Data) throws -> [HelpVersionEntry] {
+    private static func decodeDependencyEntries(from data: Data) throws -> [DecodedDependencyEntry] {
         let manifest = try JSONDecoder().decode(DependencyManifest.self, from: data)
         guard manifest.schemaVersion == dependencySchemaVersion else {
             throw DependencyManifestError.unsupportedSchema
@@ -99,12 +121,30 @@ enum HelpVersionCatalog {
                   let version = normalizedValue(dependency.version) else {
                 throw DependencyManifestError.invalidEntry
             }
-            return HelpVersionEntry(
-                id: "dependency-\(dependency.id)",
-                titleKey: nil,
-                fallbackTitle: name,
-                value: version,
-                section: dependency.kind.section
+            return DecodedDependencyEntry(
+                kind: dependency.kind,
+                entry: HelpVersionEntry(
+                    id: "dependency-\(dependency.id)",
+                    titleKey: nil,
+                    fallbackTitle: name,
+                    value: version
+                )
+            )
+        }
+    }
+
+    private static var unavailableDependencyGroups: [HelpVersionGroup] {
+        [.packages, .libraries].map { kind in
+            HelpVersionGroup(
+                kind: kind,
+                entries: [
+                    HelpVersionEntry(
+                        id: "dependency-catalog-unavailable-\(kind.rawValue)",
+                        titleKey: AppUIStrings.helpVersionDependencyCatalogKey,
+                        fallbackTitle: AppUIStrings.helpVersionDependencyCatalogTitle,
+                        value: nil
+                    )
+                ]
             )
         }
     }
@@ -119,8 +159,7 @@ enum HelpVersionCatalog {
             id: id,
             titleKey: titleKey,
             fallbackTitle: fallbackTitle,
-            value: normalizedValue(value),
-            section: nil
+            value: normalizedValue(value)
         )
     }
 
@@ -146,19 +185,17 @@ enum HelpVersionCatalog {
         enum Kind: String, Decodable {
             case library
             case package
-
-            var section: HelpVersionEntry.Section {
-                switch self {
-                case .library: return .library
-                case .package: return .package
-                }
-            }
         }
 
         let id: String
         let name: String
         let version: String
         let kind: Kind
+    }
+
+    private struct DecodedDependencyEntry {
+        let kind: Dependency.Kind
+        let entry: HelpVersionEntry
     }
 
     private enum DependencyManifestError: Error {

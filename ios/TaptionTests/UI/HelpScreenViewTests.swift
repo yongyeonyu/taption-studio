@@ -250,7 +250,7 @@ struct HelpScreenViewTests {
         #expect(lookedUp == ["help_sample"])
     }
 
-    @Test func detailedVersionSectionHeadingsExposeStableAccessibilityMetadata() throws {
+    @Test func detailedVersionGroupsExposeStableAccessibleHierarchyWithoutHeaderButton() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -261,11 +261,21 @@ struct HelpScreenViewTests {
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
         #expect(source.contains(".accessibilityAddTraits(.isHeader)"))
-        #expect(
-            source.contains(
-                "heading.help.version_details.\\(entry.section?.rawValue ?? \"unknown\")"
-            )
-        )
+        #expect(source.contains("ForEach(groups)"))
+        #expect(source.contains("heading.help.version_details.\\(group.kind.rawValue)"))
+        #expect(source.contains("group.help.version_details.\\(group.kind.rawValue)"))
+        #expect(source.contains("row.help.version_details.\\(entry.id)"))
+        #expect(source.contains(".accessibilityElement(children: .combine)"))
+        #expect(source.contains(".accessibilityAction(.escape)"))
+        #expect(source.contains(".onTapGesture(perform: onDismiss)"))
+        #expect(source.contains(".accessibilityHidden(true)"))
+        #expect(source.contains("ViewThatFits(in: .horizontal)"))
+        #expect(source.contains("ScrollView"))
+        #expect(source.contains("private var versionRowLeadingInset: CGFloat"))
+        #expect(source.contains(".padding(.leading, versionRowLeadingInset)"))
+        #expect(source.contains("horizontalSizeClass == .compact ? 340 : 520"))
+        #expect(!source.contains("button.help.version_details.done"))
+        #expect(!source.contains("HelpVersionDetailsView(entries:"))
     }
 
     @Test func openSourceTabsKeepIndependentDocumentScrollHostsMounted() throws {

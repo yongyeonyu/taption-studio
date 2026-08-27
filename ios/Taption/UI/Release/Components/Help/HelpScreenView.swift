@@ -106,7 +106,7 @@ struct HelpScreenView: View {
                 .zIndex(1)
             }
             if isVersionDetailsPresented {
-                HelpVersionDetailsView(entries: HelpVersionCatalog.entries) {
+                HelpVersionDetailsView(groups: HelpVersionCatalog.groups) {
                     isVersionDetailsPresented = false
                 }
                 .transition(.opacity)
@@ -414,10 +414,13 @@ private struct HelpVersionDetailsView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    let entries: [HelpVersionEntry]
+    let groups: [HelpVersionGroup]
     let onDismiss: () -> Void
 
     private var palette: EditorChromePalette { editorInterfaceSettings.palette }
+    private var versionRowLeadingInset: CGFloat {
+        TaptionDesignMetrics.standardPadding + TaptionDesignMetrics.compactSpacing
+    }
 
     var body: some View {
         ZStack {
@@ -428,68 +431,64 @@ private struct HelpVersionDetailsView: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: 0) {
-                HStack {
-                    Text(localized(AppUIStrings.helpVersionDetailsTitleKey, AppUIStrings.helpVersionDetailsTitle))
-                        .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
-                        .foregroundStyle(palette.primaryText)
-                    Spacer()
-                    Button(action: onDismiss) {
-                        Text(appUILocalization.text(AppUIStrings.helpCloseTitle))
-                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                            .foregroundStyle(palette.accentPrimaryStroke)
-                            .padding(.horizontal, 12)
-                            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                            .background(palette.subtleControlFill)
-                            .taptionSoftControlChrome(border: palette.border)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("button.help.version_details.done")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                Text(localized(AppUIStrings.helpVersionDetailsTitleKey, AppUIStrings.helpVersionDetailsTitle))
+                    .font(.system(size: TaptionTypographyMetrics.screenTitleFontSize, weight: .semibold))
+                    .foregroundStyle(palette.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, TaptionDesignMetrics.standardPadding)
+                    .padding(.vertical, TaptionDesignMetrics.standardSpacing)
 
                 Divider().background(palette.border)
 
                 ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            if entry.section != nil,
-                               index == 0 || entries[index - 1].section != entry.section {
-                                Text(sectionTitle(entry.section))
-                                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .bold))
-                                    .foregroundStyle(palette.secondaryText)
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+                        ForEach(groups) { group in
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(groupTitle(group.kind))
+                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .bold))
+                                    .foregroundStyle(palette.primaryText)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 16)
-                                    .padding(.top, 14)
-                                    .padding(.bottom, 5)
+                                    .padding(.horizontal, TaptionDesignMetrics.standardPadding)
+                                    .padding(.vertical, TaptionDesignMetrics.compactSpacing)
                                     .accessibilityAddTraits(.isHeader)
                                     .accessibilityIdentifier(
-                                        "heading.help.version_details.\(entry.section?.rawValue ?? "unknown")"
+                                        "heading.help.version_details.\(group.kind.rawValue)"
                                     )
-                            }
-                            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                                Text(
-                                    entry.titleKey.map {
-                                        localized($0, entry.fallbackTitle)
-                                    } ?? entry.fallbackTitle
-                                )
-                                    .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
-                                    .foregroundStyle(palette.primaryText)
-                                Spacer(minLength: 12)
-                                Text(entry.value ?? localized(AppUIStrings.helpVersionUnavailableKey, AppUIStrings.helpVersionUnavailableTitle))
-                                    .font(.system(size: TaptionTypographyMetrics.timecodeFontSize, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(entry.value == nil ? palette.secondaryText : palette.accentPrimaryStroke)
-                                    .multilineTextAlignment(.trailing)
-                                    .textSelection(.enabled)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 11)
 
-                            if entry.id != entries.last?.id {
-                                Divider().background(palette.border.opacity(0.55))
+                                ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
+                                    versionRow(entry)
+                                        .padding(.leading, versionRowLeadingInset)
+                                        .padding(.trailing, TaptionDesignMetrics.standardPadding)
+                                        .padding(.vertical, TaptionDesignMetrics.compactSpacing)
+                                        .accessibilityElement(children: .combine)
+                                        .accessibilityIdentifier("row.help.version_details.\(entry.id)")
+
+                                    if index < group.entries.count - 1 {
+                                        Divider()
+                                            .background(palette.border.opacity(0.55))
+                                            .padding(.leading, versionRowLeadingInset)
+                                    }
+                                }
                             }
+                            .background(palette.cardBackground)
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.popupSectionCornerRadius,
+                                    style: .continuous
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.popupSectionCornerRadius,
+                                    style: .continuous
+                                )
+                                .stroke(palette.cardBorder, lineWidth: TaptionDesignMetrics.standardBorderWidth)
+                            )
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("group.help.version_details.\(group.kind.rawValue)")
                         }
                     }
+                    .padding(TaptionDesignMetrics.standardPadding)
                 }
                 .background(palette.scrollSurface(replacingDark: Color.clear))
             }
@@ -497,6 +496,9 @@ private struct HelpVersionDetailsView: View {
             .taptionMainScreenPopupChrome(palette: palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.help.version_details")
+            .accessibilityAction(.escape) {
+                onDismiss()
+            }
             .padding(12)
         }
     }
@@ -505,21 +507,65 @@ private struct HelpVersionDetailsView: View {
         appUILocalization.text(key: key, source: source)
     }
 
-    private func sectionTitle(_ section: HelpVersionEntry.Section?) -> String {
-        switch section {
-        case .library:
+    private func groupTitle(_ kind: HelpVersionGroup.Kind) -> String {
+        switch kind {
+        case .appInformation:
             return localized(
-                AppUIStrings.helpVersionLibrariesTitleKey,
-                AppUIStrings.helpVersionLibrariesTitle
+                AppUIStrings.helpVersionAppInformationTitleKey,
+                AppUIStrings.helpVersionAppInformationTitle
             )
-        case .package:
+        case .packages:
             return localized(
                 AppUIStrings.helpVersionPackagesTitleKey,
                 AppUIStrings.helpVersionPackagesTitle
             )
-        case nil:
-            return ""
+        case .libraries:
+            return localized(
+                AppUIStrings.helpVersionLibrariesTitleKey,
+                AppUIStrings.helpVersionLibrariesTitle
+            )
         }
+    }
+
+    @ViewBuilder
+    private func versionRow(_ entry: HelpVersionEntry) -> some View {
+        let title = entry.titleKey.map { localized($0, entry.fallbackTitle) }
+            ?? entry.fallbackTitle
+        let value = entry.value
+            ?? localized(AppUIStrings.helpVersionUnavailableKey, AppUIStrings.helpVersionUnavailableTitle)
+
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: TaptionDesignMetrics.standardSpacing) {
+                versionTitle(title)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+                versionValue(value, isAvailable: entry.value != nil)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                versionTitle(title)
+                versionValue(value, isAvailable: entry.value != nil)
+            }
+        }
+    }
+
+    private func versionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
+            .foregroundStyle(palette.primaryText)
+    }
+
+    private func versionValue(_ value: String, isAvailable: Bool) -> some View {
+        Text(value)
+            .font(.system(
+                size: TaptionTypographyMetrics.timecodeFontSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
+            .foregroundStyle(isAvailable ? palette.accentPrimaryStroke : palette.secondaryText)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 }
 

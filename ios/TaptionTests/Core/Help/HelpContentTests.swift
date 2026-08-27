@@ -317,10 +317,11 @@ struct HelpContentTests {
     }
 
     @Test func helpVersionDetailsExposeAppLibraryEngineAndLearningContracts() {
-        let entries = HelpVersionCatalog.entries
-        let ids = Set(entries.map(\.id))
+        let groups = HelpVersionCatalog.groups
+        let dependencyGroups = HelpVersionCatalog.dependencyGroups
+        let dependencyEntries = dependencyGroups.flatMap(\.entries)
         let dependencyVersions = Dictionary(
-            uniqueKeysWithValues: HelpVersionCatalog.dependencyEntries.compactMap { entry in
+            uniqueKeysWithValues: dependencyEntries.compactMap { entry in
                 entry.value.map { (entry.id, $0) }
             }
         )
@@ -328,7 +329,6 @@ struct HelpContentTests {
             "dependency-taptionavatarpolicy": "01.00.00",
             "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
-            "dependency-taptioncutanalysiskit": "1.2.0",
             "dependency-taptioncutanalysisruntime": "1.2.0",
             "dependency-taptiondav1d": "1.0.0",
             "dependency-taptionspeechpolicy": "01.02.00",
@@ -352,67 +352,99 @@ struct HelpContentTests {
             "dependency-library-libfvad": "v1.0-14-g532ab66"
         ]
 
-        #expect(ids.contains("app"))
-        #expect(ids.contains("build"))
-        #expect(ids.contains("commit"))
-        #expect(ids.contains("lora"))
-        #expect(ids.contains("dl"))
-        #expect(HelpVersionCatalog.dependencyEntries.count == 25)
+        #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries])
+        #expect(groups[0].entries.map(\.id) == ["app", "build", "commit", "date"])
+        #expect(dependencyGroups.map(\.kind) == [.packages, .libraries])
+        #expect(dependencyEntries.count == 24)
+        #expect(Set(dependencyEntries.map(\.id)).count == dependencyEntries.count)
         #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
-            HelpVersionCatalog.dependencyEntries.first {
+            dependencyEntries.first {
                 $0.id == "dependency-taptioncoreengine"
             }?.fallbackTitle == "TaptionCoreEngine"
         )
-        #expect(HelpVersionCatalog.dependencyEntries.allSatisfy { $0.titleKey == nil })
-        let sections = HelpVersionCatalog.dependencyEntries.compactMap(\.section)
-        #expect(sections.count == HelpVersionCatalog.dependencyEntries.count)
-        let firstPackageIndex = sections.firstIndex(of: .package)
-        #expect(firstPackageIndex != nil)
-        if let firstPackageIndex {
-            #expect(sections[..<firstPackageIndex].allSatisfy { $0 == .library })
-            #expect(sections[firstPackageIndex...].allSatisfy { $0 == .package })
-        }
+        #expect(dependencyEntries.allSatisfy { $0.titleKey == nil })
+        let packageEntries = dependencyGroups[0].entries
+        let libraryEntries = dependencyGroups[1].entries
+        #expect(packageEntries.count == 17)
+        #expect(libraryEntries.count == 7)
         #expect(
-            HelpVersionCatalog.dependencyEntries.first {
+            packageEntries.filter {
                 $0.id == "dependency-taptioncutanalysisruntime"
-            }?.section == .package
+            }.count == 1
         )
-        for section in [HelpVersionEntry.Section.library, .package] {
-            let names = HelpVersionCatalog.dependencyEntries
-                .filter { $0.section == section }
-                .map(\.fallbackTitle)
+        #expect(
+            packageEntries.contains {
+                $0.id == "dependency-taptioncutanalysiskit"
+            } == false
+        )
+        for entries in [packageEntries, libraryEntries] {
+            let names = entries.map(\.fallbackTitle)
             #expect(
                 names == names.sorted {
                     $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
                 }
             )
         }
-        #expect(entries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
-        #expect(entries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
+        let displayedLibraryEntries = groups[2].entries
+        #expect(displayedLibraryEntries.dropLast(2) == libraryEntries[...])
+        #expect(displayedLibraryEntries.suffix(2).map(\.id) == ["lora", "dl"])
+        #expect(displayedLibraryEntries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
+        #expect(displayedLibraryEntries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
     }
 
     @Test func dependencyVersionCatalogFailsVisiblyForMissingOrInvalidData() {
-        let missing = HelpVersionCatalog.dependencyEntries(from: nil)
-        #expect(missing.count == 1)
-        #expect(missing[0].id == "dependency-catalog-unavailable")
-        #expect(missing[0].value == nil)
-        #expect(missing[0].titleKey == AppUIStrings.helpVersionDetailsTitleKey)
+        let missing = HelpVersionCatalog.dependencyGroups(from: nil)
+        #expect(missing.map(\.kind) == [.packages, .libraries])
+        #expect(missing.allSatisfy { $0.entries.count == 1 })
+        #expect(
+            missing.flatMap(\.entries).map(\.id) == [
+                "dependency-catalog-unavailable-packages",
+                "dependency-catalog-unavailable-libraries"
+            ]
+        )
+        #expect(missing.flatMap(\.entries).allSatisfy { $0.value == nil })
+        #expect(
+            missing.flatMap(\.entries).allSatisfy {
+                $0.titleKey == AppUIStrings.helpVersionDependencyCatalogKey
+            }
+        )
 
         let invalidSchema = Data(
             #"{"schemaVersion":1,"entries":[]}"#.utf8
         )
         #expect(
-            HelpVersionCatalog.dependencyEntries(from: invalidSchema)
+            HelpVersionCatalog.dependencyGroups(from: invalidSchema)
                 == missing
         )
         let duplicate = Data(
             #"{"schemaVersion":2,"entries":[{"id":"same","name":"A","version":"1","kind":"library"},{"id":"same","name":"B","version":"2","kind":"package"}]}"#.utf8
         )
         #expect(
-            HelpVersionCatalog.dependencyEntries(from: duplicate)
+            HelpVersionCatalog.dependencyGroups(from: duplicate)
                 == missing
         )
+    }
+
+    @Test func helpVersionGroupLabelsUseAuthoredKoreanCopy() {
+        let korean = AppUILocalization(language: .korean)
+
+        #expect(korean.text(
+            key: AppUIStrings.helpVersionAppInformationTitleKey,
+            source: AppUIStrings.helpVersionAppInformationTitle
+        ) == "앱 정보")
+        #expect(korean.text(
+            key: AppUIStrings.helpVersionPackagesTitleKey,
+            source: AppUIStrings.helpVersionPackagesTitle
+        ) == "패키지")
+        #expect(korean.text(
+            key: AppUIStrings.helpVersionLibrariesTitleKey,
+            source: AppUIStrings.helpVersionLibrariesTitle
+        ) == "라이브러리")
+        #expect(korean.text(
+            key: AppUIStrings.helpVersionDateKey,
+            source: AppUIStrings.helpVersionDateTitle
+        ) == "날짜")
     }
 
     @Test func helpPrivacyPolicyContainsCanonicalOwnerAndRetentionFields() async throws {
