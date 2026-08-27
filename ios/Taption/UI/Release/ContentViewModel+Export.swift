@@ -83,7 +83,7 @@ extension ContentViewModel {
     /// Subtitle Style's explicit SRT export is not the project Save action.
     /// Always present a new subtitle-only destination even when a video/NLE
     /// project is loaded; this intentionally bypasses the FCPXML package path.
-    func requestSubtitleSRTExport() {
+    func requestSubtitleSRTExport(requestSource: String = "subtitle_style") {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
         pendingSRTSavePurpose = .regular
         srtExportStatusBeforeRequest = statusMessage
@@ -94,11 +94,14 @@ extension ContentViewModel {
             "srt_export_requested",
             fields: [
                 "subtitle_count": .int(subtitles.count),
-                "request_source": .string("subtitle_style"),
+                "request_source": .string(requestSource),
                 "status": .string("ready")
             ]
         )
-        routeConfirmedSRTSave(.saveAs)
+        routeConfirmedSRTSave(
+            .saveAs,
+            suggestedFilename: exactLoadedMediaSRTFilename
+        )
     }
 
     var exactLoadedMediaStem: String? {
@@ -115,7 +118,10 @@ extension ContentViewModel {
         exactLoadedMediaStem.map { "\($0).srt" }
     }
 
-    func routeConfirmedSRTSave(_ action: SRTSaveAction) {
+    func routeConfirmedSRTSave(
+        _ action: SRTSaveAction,
+        suggestedFilename: String? = nil
+    ) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else {
             pendingSRTSaveAction = nil
             pendingSRTSaveFormat = nil
@@ -128,14 +134,16 @@ extension ContentViewModel {
                 suggestedMode: configuredSRTSaveFormat,
                 targetFilename: action == .save
                     ? activeSRTSaveFilename
-                    : SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
+                    : suggestedFilename
+                        ?? SRTExport.nextSaveAsFilename(for: activeSRTSaveURL)
             )
             return
         }
 
         performConfirmedSRTSave(
             action,
-            saveFormat: canUseSpeakerColorTaggedSRT ? configuredSRTSaveFormat : .plain
+            saveFormat: canUseSpeakerColorTaggedSRT ? configuredSRTSaveFormat : .plain,
+            suggestedFilename: suggestedFilename
         )
     }
 
@@ -152,8 +160,15 @@ extension ContentViewModel {
         }
         guard let action = pendingSRTSaveAction else { return }
         let selectedFormat: SRTSpeakerColorMode = useSpeakerColors ? .speakerColorTags : .plain
+        let suggestedFilename = action == .saveAs
+            ? subtitleSpeakerSavePrompt?.targetFilename
+            : nil
         subtitleSpeakerSavePrompt = nil
-        performConfirmedSRTSave(action, saveFormat: selectedFormat)
+        performConfirmedSRTSave(
+            action,
+            saveFormat: selectedFormat,
+            suggestedFilename: suggestedFilename
+        )
     }
 
     func cancelSpeakerTaggedSRTSavePrompt() {
@@ -169,7 +184,8 @@ extension ContentViewModel {
 
     private func performConfirmedSRTSave(
         _ action: SRTSaveAction,
-        saveFormat: SRTSpeakerColorMode
+        saveFormat: SRTSpeakerColorMode,
+        suggestedFilename: String? = nil
     ) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else {
             pendingSRTSaveAction = nil
@@ -203,7 +219,8 @@ extension ContentViewModel {
             )
         case .saveAs:
             presentSRTExporter(
-                defaultFilename: SRTExport.nextSaveAsFilename(for: activeSRTSaveURL),
+                defaultFilename: suggestedFilename
+                    ?? SRTExport.nextSaveAsFilename(for: activeSRTSaveURL),
                 action: action
             )
         }

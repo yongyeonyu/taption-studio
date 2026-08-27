@@ -3,6 +3,7 @@ import SwiftUI
 nonisolated enum SubtitleStyleFooterExportDestination: String, CaseIterable, Sendable {
     case transparentMOV
     case videoWithSubtitles
+    case srt
 }
 
 struct SubtitleStyleFooterExportPopupView: View {
@@ -77,6 +78,16 @@ struct SubtitleStyleFooterExportPopupView: View {
                 }
                 .accessibilityIdentifier(
                     "button.subtitle_style.footer_export.videoWithSubtitles"
+                )
+
+                STTPopupCommandButton(
+                    title: AppUIStrings.subtitleStyleExportSRTTitle,
+                    systemImage: "doc.text"
+                ) {
+                    onExport(.srt)
+                }
+                .accessibilityIdentifier(
+                    "button.subtitle_style.footer_export.srt"
                 )
             }
             .padding(TaptionDesignMetrics.standardPadding)

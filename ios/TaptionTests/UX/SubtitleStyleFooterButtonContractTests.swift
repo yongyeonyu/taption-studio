@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// Style defaults remain inside the style panel. Video export is owned by the
-/// Home footer beside Save and always routes through a completed project save.
+/// Style defaults remain inside the style panel. The Home footer owns the
+/// subtitle-only and video export destinations beside Save.
 struct SubtitleStyleFooterButtonContractTests {
     @Test func footerButtonLabelsMatchTheirCallbacks() throws {
         let footer = try footerSource()
@@ -67,19 +67,29 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(padSource.contains("AppUIStrings.subtitleStyleFooterExportAccessibilityTitle"))
     }
 
-    @Test func homeFooterExportMenuHasExactlyTheTwoApprovedDestinations() throws {
+    @Test func homeFooterExportMenuHasExactlyTheThreeApprovedDestinations() throws {
         let source = try sourceFile(
             "Taption/UI/Release/SubtitleStylePanelView+Export.swift"
         )
         #expect(SubtitleStyleFooterExportDestination.allCases == [
             .transparentMOV,
-            .videoWithSubtitles
+            .videoWithSubtitles,
+            .srt
         ])
         #expect(source.contains("struct SubtitleStyleFooterExportPopupView: View"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportTransparentMOVTitle"))
         #expect(source.contains("AppUIStrings.subtitleStyleExportVideoTitle"))
+        #expect(source.contains("AppUIStrings.subtitleStyleExportSRTTitle"))
         #expect(source.contains("onExport(.transparentMOV)"))
         #expect(source.contains("onExport(.videoWithSubtitles)"))
+        #expect(source.contains("onExport(.srt)"))
+        #expect(source.contains("button.subtitle_style.footer_export.srt"))
+        #expect(source.contains("systemImage: \"doc.text\""))
+        let transparentIndex = try #require(source.range(of: "onExport(.transparentMOV)")?.lowerBound)
+        let videoIndex = try #require(source.range(of: "onExport(.videoWithSubtitles)")?.lowerBound)
+        let srtIndex = try #require(source.range(of: "onExport(.srt)")?.lowerBound)
+        #expect(transparentIndex < videoIndex)
+        #expect(videoIndex < srtIndex)
         #expect(source.contains("ProjectMenuPopupPlacement.cardWidth"))
         #expect(source.contains("ProjectMenuPopupPlacement.leadingInset"))
         #expect(source.contains("ProjectMenuPopupPlacement.bottomInset"))
@@ -125,6 +135,18 @@ struct SubtitleStyleFooterButtonContractTests {
         )
         #expect(saveIndex < transparentIndex)
         #expect(saveIndex < burnedIndex)
+
+        let srtBranchIndex = try #require(
+            transaction.range(of: "if destination == .srt")?.lowerBound
+        )
+        let videoGuardIndex = try #require(
+            transaction.range(of: "guard isVideoLoaded")?.lowerBound
+        )
+        let srtRequestIndex = try #require(
+            transaction.range(of: "requestSubtitleSRTExport(requestSource: \"main_footer_export_menu\")")?.lowerBound
+        )
+        #expect(srtBranchIndex < videoGuardIndex)
+        #expect(srtRequestIndex < videoGuardIndex)
     }
 
     @Test func koreanCatalogCarriesTheRepairedFooterLabels() throws {
@@ -134,6 +156,7 @@ struct SubtitleStyleFooterButtonContractTests {
         #expect(strings.contains("\"subtitle_style.load_saved_default\" = \"내 기본값 불러오기\";"))
         #expect(strings.contains("\"subtitleStyleMyDefaultsTitle\" = \"내 기본값\";"))
         #expect(strings.contains("\"subtitleStyleSaveAsUserDefaultTitle\" = \"내 기본값으로 저장\";"))
+        #expect(strings.contains("\"subtitleStyleExportSRTTitle\" = \"SRT 자막 출력\";"))
         #expect(!strings.contains("subtitle_style.move_right"))
     }
 

@@ -310,7 +310,7 @@ extension ContentViewModel {
            existing.pathExtension.lowercased() == "fcpxml" {
             return existing.standardizedFileURL
         }
-        let stem = SubtitleAutosaveBackupStore.sanitizedStem(localProjectNameCandidate)
+        let stem = exactLoadedMediaStem ?? localProjectNameCandidate
         return localProjectStore.newFCPXMLProjectURL(projectName: stem)
     }
 

@@ -21,8 +21,83 @@ extension ContentViewModelTests {
 
         #expect(model.pendingSRTSaveAction == .saveAs)
         #expect(model.isSRTExportPresented)
-        #expect(model.srtExportFilename.hasSuffix(".srt"))
+        #expect(model.srtExportFilename == "subtitle-style-video.srt")
+        #expect(model.srtExportDocument.preferredFilename == "subtitle-style-video.srt")
+        #expect(model.subtitleEditorFilename == "subtitle-style-video.srt")
         #expect(model.loadedAISSProjectURL == nil)
+    }
+
+    @Test func footerSRTExportWorksWithoutVideoAndSkipsProjectSave() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Subtitle only")
+        ]
+
+        model.requestSubtitleStyleFooterExport(
+            destination: .srt,
+            styleSettings: .desktopDefault
+        )
+
+        #expect(model.isSRTExportPresented)
+        #expect(model.srtExportFilename == "edited_subtitles_00.srt")
+        #expect(model.explicitProjectSaveTask == nil)
+        #expect(recorder.events.allSatisfy { $0.0 != "fcpxml_project_saved" })
+        #expect(recorder.events.contains { event, fields in
+            event == "srt_export_requested"
+                && fields["request_source"] == .string("main_footer_export_menu")
+        })
+    }
+
+    @Test func footerSRTExportKeepsExactFilenameThroughSpeakerPrompt() {
+        let model = ContentViewModel(previewMode: false)
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/Summer Trip 01.mp4")
+        model.editorInterfaceSettings = model.editorInterfaceSettings
+            .updatingSubtitleSaveFormat(.speakerColorTags)
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
+        ]
+
+        model.requestSubtitleStyleFooterExport(
+            destination: .srt,
+            styleSettings: .desktopDefault
+        )
+
+        #expect(model.subtitleSpeakerSavePrompt?.targetFilename == "Summer Trip 01.srt")
+        model.confirmSpeakerTaggedSRTSave(useSpeakerColors: true)
+        #expect(model.srtExportFilename == "Summer Trip 01.srt")
+        #expect(model.srtExportDocument.preferredFilename == "Summer Trip 01.srt")
+        #expect(model.isSRTExportPresented)
+    }
+
+    @Test func importedSRTSaveKeepsItsNameWhileVideoBackedExportUsesVideoName() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let importedURL = directory.appendingPathComponent("User's Captions.srt")
+        try "Original".write(to: importedURL, atomically: true, encoding: .utf8)
+        let videoURL = directory.appendingPathComponent("Family  Trip.mp4")
+        let existingExportURL = directory.appendingPathComponent("Family  Trip.srt")
+        try Data().write(to: videoURL)
+        try Data().write(to: existingExportURL)
+        let model = ContentViewModel(previewMode: false)
+        model.selectedSrtURL = importedURL
+        model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Updated")]
+
+        model.requestProjectSave()
+        #expect(model.activeSRTSaveURL?.lastPathComponent == "User's Captions.srt")
+        #expect(try String(contentsOf: importedURL, encoding: .utf8).contains("Updated"))
+
+        model.selectedVideoURL = videoURL
+        model.requestSubtitleSRTExport()
+        #expect(model.srtExportFilename == "Family  Trip.srt")
+        #expect(model.srtExportFilename != "Family  Trip_00.srt")
     }
 
     @Test func importedAISSProjectSaveBacksUpOnlyFinalTrackEvenWithVideoLoaded() throws {
@@ -1067,9 +1142,9 @@ extension ContentViewModelTests {
         let projects = localProject.store.projectFiles()
         #expect(projects.count == 1)
         let projectName = projects.first?.url.deletingPathExtension().lastPathComponent ?? ""
-        #expect(projectName.hasPrefix("Home-Exit-Media"))
+        #expect(projectName.hasPrefix("Home Exit Media"))
         if case .string(let loggedFilename) = autoCreated.first?.1["project_filename"] {
-            #expect(loggedFilename.contains("Home-Exit-Media"))
+            #expect(loggedFilename.contains("Home Exit Media"))
         } else {
             Issue.record("Expected auto-create project_filename string")
         }

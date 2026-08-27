@@ -310,13 +310,25 @@ extension ContentViewModel {
         styleSettings: SubtitleStyleSettings
     ) {
         guard !blocksPersistenceForNLEClipReorder(silent: false) else { return }
+        let normalizedSettings = styleSettings.normalized
+        if destination == .srt {
+            applySubtitleStyleSettings(normalizedSettings)
+            logAutomation(
+                "subtitle_style_footer_export_requested",
+                fields: [
+                    "destination": .string(destination.rawValue),
+                    "status": .string("direct_subtitle_export")
+                ]
+            )
+            requestSubtitleSRTExport(requestSource: "main_footer_export_menu")
+            return
+        }
         guard isVideoLoaded else {
             statusMessage = destination == .videoWithSubtitles
                 ? AppUIStrings.videoWithSubtitlesExportNoVideoMessage
                 : AppUIStrings.subtitleVideoExportUnavailableMessage
             return
         }
-        let normalizedSettings = styleSettings.normalized
         applySubtitleStyleSettings(normalizedSettings)
         if let activeSaveTask = explicitProjectSaveTask {
             subtitleStyleFooterExportWaitTask?.cancel()
@@ -381,6 +393,8 @@ extension ContentViewModel {
                 )
             case .videoWithSubtitles:
                 self.requestVideoWithSubtitlesExport(styleSettings: normalizedSettings)
+            case .srt:
+                return
             }
         }
     }

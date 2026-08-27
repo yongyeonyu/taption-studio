@@ -2806,7 +2806,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     var srtExportDocument: SRTExportDocument {
-        SRTExportDocument(content: srtExportContent(for: effectiveSRTSaveFormat))
+        SRTExportDocument(
+            content: srtExportContent(for: effectiveSRTSaveFormat),
+            preferredFilename: srtExportFilename
+        )
     }
 
     var activeSRTSaveURL: URL? {
@@ -2821,6 +2824,9 @@ final class ContentViewModel: ObservableObject {
             return projectURL.deletingPathExtension()
                 .appendingPathExtension("srt")
                 .lastPathComponent
+        }
+        if let exactLoadedMediaSRTFilename {
+            return exactLoadedMediaSRTFilename
         }
         return AppUIStrings.subtitleEditorUntitledFilename
     }
