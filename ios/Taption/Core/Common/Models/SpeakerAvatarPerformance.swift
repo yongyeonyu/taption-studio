@@ -113,15 +113,24 @@ nonisolated enum SpeakerAvatarPlaybackMode: String, CaseIterable, Codable, Senda
 }
 
 nonisolated enum SpeakerAvatarProjectShape: String, CaseIterable, Codable, Sendable {
+    case none
     case circle
     case square
 
     var cropMode: SpeakerAvatarCropMode {
-        self == .circle ? .circle : .original
+        switch self {
+        case .none: .none
+        case .circle: .circle
+        case .square: .original
+        }
     }
 
     init(cropMode: SpeakerAvatarCropMode) {
-        self = cropMode == .circle ? .circle : .square
+        switch cropMode {
+        case .none: self = .none
+        case .circle: self = .circle
+        case .original: self = .square
+        }
     }
 }
 

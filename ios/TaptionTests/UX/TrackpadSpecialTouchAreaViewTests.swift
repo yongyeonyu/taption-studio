@@ -186,6 +186,67 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(target.segment.id == active.id)
     }
 
+    @Test func openExpressionPickerIdentityChangesWithSavedAvatarAppearance() throws {
+        var original = SubtitleStyleSettings.desktopDefault
+        original.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "Saved appearance",
+            speaker: "00",
+            speakerLineAssignments: ["00"]
+        )
+        let originalTarget = try #require(
+            TrackpadSpeakerAvatarTargetResolver.resolve(
+                subtitles: [segment],
+                selectedSubtitleID: segment.id,
+                settings: original
+            )
+        )
+
+        var saved = original
+        saved.setSpeakerAvatarCropMode(.original, for: 0)
+        saved.setSpeakerAvatarBackgroundColorHex("#123456", for: 0)
+        saved.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dotted,
+                colorHex: "#FEDCBA",
+                width: 8
+            ),
+            for: 0
+        )
+        let savedTarget = try #require(
+            TrackpadSpeakerAvatarTargetResolver.resolve(
+                subtitles: [segment],
+                selectedSubtitleID: segment.id,
+                settings: saved
+            )
+        )
+
+        #expect(originalTarget.segment.id == savedTarget.segment.id)
+        #expect(originalTarget.presentationID != savedTarget.presentationID)
+        #expect(savedTarget.presentationID.cropMode == SpeakerAvatarCropMode.original.rawValue)
+        #expect(savedTarget.presentationID.backgroundColorHex == "#123456")
+        #expect(savedTarget.presentationID.borderLineStyle == "dotted")
+        #expect(savedTarget.presentationID.borderWidth == 8)
+        #expect(savedTarget.presentationID.borderColorHex == "#FEDCBA")
+
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains(".id(speakerAvatarTarget.presentationID)"))
+        #expect(!source.contains("Timer"))
+    }
+
     @Test func gapOrMissingActiveSubtitleFallsBackToSelectedAvatarTarget() throws {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.setSpeakerAvatarCharacter(

@@ -1540,6 +1540,18 @@ struct SubtitleRowSpeakerBadgeButton: View {
         let avatarBackgroundColor = isPremiumActive
             ? subtitleStyleSettings?.speakerAvatarBackgroundColorHex(forSpeakerID: speaker).map { SpeakerPalette.color(hex: $0) }
             : nil
+        let avatarSlotIndex = SubtitleStyleSettings.slotIndex(forSpeakerID: speaker) ?? 0
+        let avatarCropMode = subtitleStyleSettings?.speakerAvatarCropMode(
+            for: avatarSlotIndex
+        ) ?? .circle
+        let avatarBorderStyle = subtitleStyleSettings?.speakerAvatarBorderStyle(
+            for: avatarSlotIndex
+        ) ?? .none
+        let avatarBorderColor = subtitleStyleSettings.map {
+            SpeakerPalette.color(
+                hex: $0.speakerAvatarBorderColorHex(for: avatarSlotIndex)
+            )
+        }
         let displayName = isPremiumActive
             ? subtitleStyleSettings?.speakerDisplayName(forSpeakerID: speaker)
             : nil
@@ -1551,11 +1563,16 @@ struct SubtitleRowSpeakerBadgeButton: View {
                         token: avatarToken,
                         accentColor: accentColor,
                         size: min(iconWidth, lineHeight) - 2,
-                        cropMode: subtitleStyleSettings?.speakerAvatarCropMode(
-                            for: SubtitleStyleSettings.slotIndex(forSpeakerID: speaker) ?? 0
-                        ) ?? .circle,
-                        showsBorder: false,
-                        backgroundColor: avatarBackgroundColor
+                        cropMode: avatarCropMode,
+                        showsBorder: avatarCropMode != .none && avatarBorderStyle.isVisible,
+                        backgroundColor: avatarBackgroundColor,
+                        borderColor: avatarBorderColor,
+                        borderStyle: avatarBorderStyle,
+                        squareCornerRadius: min(
+                            min(iconWidth, lineHeight) / 2,
+                            CGFloat(subtitleStyleSettings?.backgroundCornerRadius ?? 0)
+                                * min(iconWidth, lineHeight) / 44
+                        )
                     )
                 } else {
                     Text(iconLabel)
@@ -1665,6 +1682,7 @@ struct SubtitleRowSpeakerPickerView: View {
     /// Owner 2026-08-04 #11: option rows abut (spacing 0) so no dead band sits
     /// between two adjacent finger targets.
     var body: some View {
+        let normalizedSettings = subtitleStyleSettings?.normalized
         VStack(
             alignment: .leading,
             spacing: SubtitleEditorSpeakerPickerHitTargetMetrics.optionRowSpacing
@@ -1681,19 +1699,32 @@ struct SubtitleRowSpeakerPickerView: View {
             }
 
             ForEach(SpeakerPresentation.slots) { slot in
+                let slotIndex = SubtitleStyleSettings.slotIndex(forSpeakerID: slot.id) ?? 0
                 let displayName = isPremiumActive
-                    ? subtitleStyleSettings?.speakerDisplayName(forSpeakerID: slot.id)
+                    ? normalizedSettings?.speakerDisplayName(forSpeakerID: slot.id)
                     : nil
                 let avatarToken = isPremiumActive
-                    ? subtitleStyleSettings?.speakerAvatarToken(forSpeakerID: slot.id)
+                    ? normalizedSettings?.speakerAvatarToken(forSpeakerID: slot.id)
                     : nil
+                let avatarBorderStyle = normalizedSettings?.speakerAvatarBorderStyle(
+                    for: slotIndex
+                ) ?? .default
                 optionRow(
                     label: displayName ?? appUILocalization.text(slot.name),
                     shortLabel: slot.shortLabel,
                     avatarToken: avatarToken,
                     avatarBackgroundColor: isPremiumActive
-                        ? subtitleStyleSettings?.speakerAvatarBackgroundColorHex(forSpeakerID: slot.id).map { SpeakerPalette.color(hex: $0) }
+                        ? normalizedSettings?.speakerAvatarBackgroundColorHex(forSpeakerID: slot.id).map { SpeakerPalette.color(hex: $0) }
                         : nil,
+                    avatarCropMode: normalizedSettings?.speakerAvatarCropMode(for: slotIndex) ?? .circle,
+                    avatarBorderColor: normalizedSettings.map {
+                        SpeakerPalette.color(hex: $0.speakerAvatarBorderColorHex(for: slotIndex))
+                    },
+                    avatarBorderStyle: avatarBorderStyle,
+                    avatarSquareCornerRadius: min(
+                        10,
+                        CGFloat(normalizedSettings?.backgroundCornerRadius ?? 10) * 20 / 44
+                    ),
                     accentColor: SpeakerPalette.color(
                         hex: editorInterfaceSettings.palette.speakerSlotChromeHex(for: slot.colorHex)
                     ),
@@ -1731,6 +1762,10 @@ struct SubtitleRowSpeakerPickerView: View {
         shortLabel: String,
         avatarToken: String?,
         avatarBackgroundColor: Color? = nil,
+        avatarCropMode: SpeakerAvatarCropMode = .circle,
+        avatarBorderColor: Color? = nil,
+        avatarBorderStyle: SpeakerAvatarBorderStyle = .default,
+        avatarSquareCornerRadius: CGFloat = 10,
         accentColor: Color,
         isCurrent: Bool,
         accessibilitySuffix: String,
@@ -1743,9 +1778,12 @@ struct SubtitleRowSpeakerPickerView: View {
                         token: avatarToken,
                         accentColor: accentColor,
                         size: 20,
-                        cropMode: .circle,
-                        showsBorder: true,
-                        backgroundColor: avatarBackgroundColor
+                        cropMode: avatarCropMode,
+                        showsBorder: avatarCropMode != .none && avatarBorderStyle.isVisible,
+                        backgroundColor: avatarBackgroundColor,
+                        borderColor: avatarBorderColor,
+                        borderStyle: avatarBorderStyle,
+                        squareCornerRadius: avatarSquareCornerRadius
                     )
                     .frame(width: 26, height: 20)
                 } else {

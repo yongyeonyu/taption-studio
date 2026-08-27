@@ -1040,6 +1040,9 @@ struct SubtitleEditorPanelView: View {
                 let slotIndex = SubtitleStyleSettings.slotIndex(
                     forSpeakerID: speakerID
                 )
+                let avatarBorderStyle = slotIndex.map {
+                    subtitleStyleSettings.speakerAvatarBorderStyle(for: $0)
+                } ?? .none
                 return SubtitleEditorScrubTranscriptSpeakerBadge(
                     label: emojiToken ?? slot?.shortLabel ?? "--",
                     color: slot.map {
@@ -1058,6 +1061,17 @@ struct SubtitleEditorPanelView: View {
                         let hex = subtitleStyleSettings.speakerAvatarBackgroundColorHex(for: $0)
                         return hex.isEmpty ? nil : UIColor(SpeakerPalette.color(hex: hex))
                     },
+                    avatarBorderStyle: avatarBorderStyle,
+                    avatarBorderColor: slotIndex.map {
+                        UIColor(
+                            SpeakerPalette.color(
+                                hex: subtitleStyleSettings.speakerAvatarBorderColorHex(for: $0)
+                            )
+                        )
+                    },
+                    avatarSquareCornerRadius: CGFloat(
+                        subtitleStyleSettings.backgroundCornerRadius
+                    ),
                     avatarUsesTemplateTint: symbolImage != nil
                 )
             }

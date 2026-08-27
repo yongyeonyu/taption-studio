@@ -213,6 +213,43 @@ nonisolated struct TrackpadSpeakerAvatarTarget: Sendable {
             .capabilities(for: character)
             .hasExpressions
     }
+
+    var presentationID: TrackpadSpeakerAvatarPresentationID {
+        let borderStyle = settings.speakerAvatarBorderStyle(
+            for: speakerSlotIndex
+        )
+        return TrackpadSpeakerAvatarPresentationID(
+            segmentID: segment.id,
+            lineIndex: lineIndex,
+            speakerSlotIndex: speakerSlotIndex,
+            character: character,
+            cropMode: settings.speakerAvatarProjectConfiguration.shape.cropMode.rawValue,
+            speakerColorHex: settings.speakerColorHex(for: speakerSlotIndex),
+            backgroundColorHex: settings.speakerAvatarBackgroundColorHex(
+                for: speakerSlotIndex
+            ),
+            borderLineStyle: borderStyle.lineStyle.rawValue,
+            borderWidth: borderStyle.width,
+            borderColorHex: settings.speakerAvatarBorderColorHex(
+                for: speakerSlotIndex
+            ),
+            squareCornerRadius: settings.backgroundCornerRadius
+        )
+    }
+}
+
+nonisolated struct TrackpadSpeakerAvatarPresentationID: Hashable, Sendable {
+    let segmentID: UUID
+    let lineIndex: Int
+    let speakerSlotIndex: Int
+    let character: SpeakerAvatarCharacterReference
+    let cropMode: String
+    let speakerColorHex: String
+    let backgroundColorHex: String
+    let borderLineStyle: String
+    let borderWidth: Int
+    let borderColorHex: String
+    let squareCornerRadius: Int
 }
 
 nonisolated enum TrackpadSpeakerAvatarTargetResolver {
@@ -351,6 +388,7 @@ struct TrackpadSpecialTouchAreaView: View {
                     onChooseSpeakerAvatarExpression(choice, scope)
                     isSpeakerAvatarExpressionPickerPresented = false
                 }
+                .id(speakerAvatarTarget.presentationID)
                 .presentationCompactAdaptation(.sheet)
                 .presentationDetents([.medium, .large])
             }

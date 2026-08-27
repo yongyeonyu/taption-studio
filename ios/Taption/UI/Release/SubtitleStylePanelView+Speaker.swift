@@ -1,6 +1,48 @@
 import SwiftUI
 import PhotosUI
 
+enum SpeakerAvatarBorderStylePopupLayout {
+    nonisolated static let preferredWidth: CGFloat = 520
+    nonisolated static let preferredHeight: CGFloat = 560
+    nonisolated static let horizontalMargin: CGFloat = 18
+    nonisolated static let verticalMargin: CGFloat = 12
+    nonisolated static let minimumGridCellWidth: CGFloat = 72
+
+    nonisolated static func panelWidth(
+        containerWidth: CGFloat,
+        safeAreaLeading: CGFloat,
+        safeAreaTrailing: CGFloat
+    ) -> CGFloat {
+        max(
+            1,
+            min(
+                preferredWidth,
+                containerWidth
+                    - safeAreaLeading
+                    - safeAreaTrailing
+                    - horizontalMargin * 2
+            )
+        )
+    }
+
+    nonisolated static func panelHeight(
+        containerHeight: CGFloat,
+        safeAreaTop: CGFloat,
+        safeAreaBottom: CGFloat
+    ) -> CGFloat {
+        max(
+            1,
+            min(
+                preferredHeight,
+                containerHeight
+                    - safeAreaTop
+                    - safeAreaBottom
+                    - verticalMargin * 2
+            )
+        )
+    }
+}
+
 enum SpeakerAvatarImageSheetIssueText {
     static func validationProblem(
         _ error: SpeakerAvatarPackValidationError,
@@ -383,36 +425,26 @@ extension SubtitleStylePopupView {
                 uiText(AppUIStrings.subtitleStyleSpeakerAppearanceSectionTitle)
             )
 
-            if horizontalSizeClass == .compact {
-                HStack(spacing: 8) {
-                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
-                    speakerAvatarCropRow(for: index)
-                }
-                HStack(spacing: 8) {
-                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
-                    speakerAvatarBorderStyleButton(for: index)
-                }
-                colorSelector(
-                    title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle),
-                    selection: speakerAvatarBackgroundColorBinding(for: index),
-                    recommendations: Self.avatarBackgroundColorRecommendations,
-                    includeTransparent: true
+            VStack(alignment: .leading, spacing: 6) {
+                speakerRowLabel(
+                    uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle)
                 )
-            } else {
-                HStack(spacing: 8) {
-                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
-                    speakerAvatarCropRow(for: index)
-                    Spacer(minLength: 6)
-                    speakerRowLabel(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
-                    speakerAvatarBorderStyleButton(for: index)
-                }
-                colorSelector(
-                    title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle),
-                    selection: speakerAvatarBackgroundColorBinding(for: index),
-                    recommendations: Self.avatarBackgroundColorRecommendations,
-                    includeTransparent: true
-                )
+                speakerAvatarCropRow(for: index)
             }
+            HStack(spacing: 8) {
+                speakerRowLabel(
+                    uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle)
+                )
+                speakerAvatarBorderStyleButton(for: index)
+            }
+            colorSelector(
+                title: uiText(
+                    AppUIStrings.subtitleStyleSpeakerAvatarBackgroundColorTitle
+                ),
+                selection: speakerAvatarBackgroundColorBinding(for: index),
+                recommendations: Self.avatarBackgroundColorRecommendations,
+                includeTransparent: true
+            )
 
             colorSelector(
                 title: uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle),
@@ -481,6 +513,13 @@ extension SubtitleStylePopupView {
 
     func speakerAvatarCropRow(for index: Int) -> some View {
         HStack(spacing: 6) {
+            speakerAvatarCropModeButton(
+                title: uiText(
+                    AppUIStrings.subtitleStyleSpeakerAvatarBorderShapeNoneTitle
+                ),
+                mode: .none,
+                speakerIndex: index
+            )
             speakerAvatarCropModeButton(
                 title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarCircleTitle),
                 mode: .circle,
@@ -779,95 +818,257 @@ extension SubtitleStylePopupView {
         ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(
-            width: horizontalSizeClass == .compact ? 92 : 84,
-            height: TaptionControlMetrics.minimumTouchTargetHeight
+            maxWidth: .infinity,
+            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
         )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
         .taptionSoftControlChrome(
             border: editorInterfaceSettings.palette.chromeOutline(0.14)
         )
+        .accessibilityIdentifier(
+            "button.subtitle_style.avatar_border_shape.\(mode.rawValue)"
+        )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
     func speakerAvatarBorderStyleOverlay(for speakerIndex: Int) -> some View {
-        editorInterfaceSettings.palette.overlayScrim
-            .ignoresSafeArea()
-            .onTapGesture {
-                activeAvatarBorderStyleSpeakerIndex = nil
-            }
+        GeometryReader { proxy in
+            let safeArea = proxy.safeAreaInsets
+            let panelWidth = SpeakerAvatarBorderStylePopupLayout.panelWidth(
+                containerWidth: proxy.size.width,
+                safeAreaLeading: safeArea.leading,
+                safeAreaTrailing: safeArea.trailing
+            )
+            let panelHeight = SpeakerAvatarBorderStylePopupLayout.panelHeight(
+                containerHeight: proxy.size.height,
+                safeAreaTop: safeArea.top,
+                safeAreaBottom: safeArea.bottom
+            )
+            let safeWidth = max(
+                0,
+                proxy.size.width - safeArea.leading - safeArea.trailing
+            )
+            let safeHeight = max(
+                0,
+                proxy.size.height - safeArea.top - safeArea.bottom
+            )
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderStyleTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.screenTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                Spacer()
-                Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarDoneTitle)) {
-                    activeAvatarBorderStyleSpeakerIndex = nil
-                }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .padding(.horizontal, 12)
-                .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
+            ZStack {
+                editorInterfaceSettings.palette.overlayScrim
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        activeAvatarBorderStyleSpeakerIndex = nil
+                    }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(
+                        uiText(
+                            AppUIStrings
+                                .subtitleStyleSpeakerAvatarBorderStyleTitle
+                        )
                     )
-                )
-            }
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(
+                            editorInterfaceSettings.palette.chromeInk(1)
+                        )
 
-            controlRow(title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderLineTitle)) {
-                HStack(spacing: 6) {
-                    ForEach(SpeakerAvatarBorderLineStyle.allCases, id: \.rawValue) { lineStyle in
-                        avatarBorderLineStyleButton(
-                            lineStyle,
-                            speakerIndex: speakerIndex
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text(
+                                uiText(
+                                    AppUIStrings
+                                        .subtitleStyleSpeakerAvatarBorderLineTitle
+                                )
+                            )
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(
+                                    editorInterfaceSettings.palette.chromeInk(0.78)
+                                )
+
+                            LazyVGrid(
+                                columns: [
+                                    GridItem(
+                                        .adaptive(
+                                            minimum:
+                                                SpeakerAvatarBorderStylePopupLayout
+                                                .minimumGridCellWidth
+                                        ),
+                                        spacing: 8
+                                    )
+                                ],
+                                alignment: .leading,
+                                spacing: 8
+                            ) {
+                                avatarBorderLineStylePreview(
+                                    for: speakerIndex
+                                )
+                                ForEach(
+                                    SpeakerAvatarBorderLineStyle.allCases,
+                                    id: \.rawValue
+                                ) { lineStyle in
+                                    avatarBorderLineStyleButton(
+                                        lineStyle,
+                                        speakerIndex: speakerIndex
+                                    )
+                                }
+                            }
+
+                            sliderRow(
+                                uiText(
+                                    AppUIStrings
+                                        .subtitleStyleSpeakerAvatarBorderWidthTitle
+                                ),
+                                value: avatarBorderWidthBinding(
+                                    for: speakerIndex
+                                ),
+                                range: SpeakerAvatarBorderStyle
+                                    .supportedWidthRange,
+                                step: 1,
+                                valueLabel: {
+                                    appUILocalization.text(
+                                        AppUIStrings
+                                            .subtitleStyleAvatarBorderWidthTemplate,
+                                        replacements: [
+                                            "{width}": String($0)
+                                        ]
+                                    )
+                                }
+                            )
+                            .disabled(
+                                draft.speakerAvatarBorderStyle(
+                                    for: speakerIndex
+                                ).lineStyle == .none
+                            )
+
+                            colorSelector(
+                                title: uiText(
+                                    AppUIStrings
+                                        .subtitleStyleSpeakerAvatarBorderColorTitle
+                                ),
+                                selection: avatarBorderColorBinding(
+                                    for: speakerIndex
+                                ),
+                                recommendations: Self.srtColorRecommendations
+                            )
+                            .disabled(
+                                draft.speakerAvatarBorderStyle(
+                                    for: speakerIndex
+                                ).lineStyle == .none
+                            )
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityIdentifier(
+                        "scroll.subtitle_style.avatar_border_style"
+                    )
+
+                    HStack {
+                        Spacer()
+                        Button(
+                            uiText(
+                                AppUIStrings
+                                    .subtitleStyleSpeakerAvatarDoneTitle
+                            )
+                        ) {
+                            activeAvatarBorderStyleSpeakerIndex = nil
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(
+                            editorInterfaceSettings.palette.accentOnPrimary
+                        )
+                        .frame(
+                            minHeight:
+                                TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .padding(.horizontal, 12)
+                        .background(
+                            editorInterfaceSettings.palette
+                                .accentPrimaryStrongFill
+                        )
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius:
+                                    TaptionDesignMetrics.controlCornerRadius,
+                                style: .continuous
+                            )
+                        )
+                        .accessibilityIdentifier(
+                            "button.subtitle_style.avatar_border_style.done"
                         )
                     }
                 }
+                .padding(16)
+                .frame(
+                    width: panelWidth,
+                    height: panelHeight,
+                    alignment: .topLeading
+                )
+                .taptionMainScreenPopupChrome(
+                    palette: editorInterfaceSettings.palette
+                )
+                .position(
+                    x: safeArea.leading + safeWidth / 2,
+                    y: safeArea.top + safeHeight / 2
+                )
             }
+        }
+    }
 
-            sliderRow(
-                uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderWidthTitle),
-                value: avatarBorderWidthBinding(for: speakerIndex),
-                range: SpeakerAvatarBorderStyle.supportedWidthRange,
-                step: 1,
-                valueLabel: {
-                    appUILocalization.text(
-                        AppUIStrings.subtitleStyleAvatarBorderWidthTemplate,
-                        replacements: ["{width}": String($0)]
-                    )
-                }
+    func avatarBorderLineStylePreview(
+        for speakerIndex: Int
+    ) -> some View {
+        let style = draft.speakerAvatarBorderStyle(
+            for: speakerIndex
+        ).normalized
+        let usesGuide = style.lineStyle == .none
+        return Circle()
+            .stroke(
+                usesGuide
+                    ? editorInterfaceSettings.palette.chromeOutline(0.18)
+                    : speakerAvatarBorderColor(for: speakerIndex),
+                style: usesGuide
+                    ? StrokeStyle(lineWidth: 1, dash: [3, 3])
+                    : avatarBorderPreviewStrokeStyle(style)
             )
-            .disabled(
-                draft.speakerAvatarBorderStyle(for: speakerIndex).lineStyle == .none
+            .frame(width: 36, height: 36)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
             )
+            .accessibilityHidden(true)
+    }
 
-            colorSelector(
-                title: uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderColorTitle),
-                selection: avatarBorderColorBinding(for: speakerIndex),
-                recommendations: Self.srtColorRecommendations
+    func avatarBorderPreviewStrokeStyle(
+        _ style: SpeakerAvatarBorderStyle
+    ) -> StrokeStyle {
+        let lineWidth = CGFloat(style.normalized.width)
+        switch style.normalized.lineStyle {
+        case .none, .solid:
+            return StrokeStyle(lineWidth: lineWidth)
+        case .dashed:
+            return StrokeStyle(
+                lineWidth: lineWidth,
+                lineCap: .round,
+                dash: [lineWidth * 3, lineWidth * 2]
             )
-            .disabled(
-                draft.speakerAvatarBorderStyle(for: speakerIndex).lineStyle == .none
+        case .dotted:
+            return StrokeStyle(
+                lineWidth: lineWidth,
+                lineCap: .round,
+                dash: [0, lineWidth * 2.2]
             )
         }
-        .padding(16)
-        .frame(
-            width: horizontalSizeClass == .compact ? 360 : 520,
-            alignment: .topLeading
-        )
-        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .padding(.horizontal, 18)
     }
 
     func avatarBorderLineStyleButton(
@@ -876,26 +1077,31 @@ extension SubtitleStylePopupView {
     ) -> some View {
         let isSelected = draft.speakerAvatarBorderStyle(for: speakerIndex).lineStyle
             == lineStyle
-        return Button(avatarBorderLineStyleTitle(lineStyle)) {
+        return Button {
             var style = draft.speakerAvatarBorderStyle(for: speakerIndex)
             style.lineStyle = lineStyle
             draft.setSpeakerAvatarBorderStyle(style, for: speakerIndex)
+        } label: {
+            Text(avatarBorderLineStyleTitle(lineStyle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .padding(.horizontal, 6)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
         .foregroundStyle(
             isSelected
                 ? editorInterfaceSettings.palette.accentOnPrimary
                 : editorInterfaceSettings.palette.chromeInk(0.78)
         )
-        .frame(
-            minWidth: horizontalSizeClass == .compact ? 56 : 66,
-            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-        )
-        .padding(.horizontal, 6)
         .background(
             isSelected
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -904,6 +1110,10 @@ extension SubtitleStylePopupView {
         .taptionSoftControlChrome(
             border: editorInterfaceSettings.palette.chromeOutline(0.14)
         )
+        .accessibilityIdentifier(
+            "button.subtitle_style.avatar_border_line.\(lineStyle.rawValue)"
+        )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     func avatarBorderLineStyleTitle(

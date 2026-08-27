@@ -589,6 +589,49 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         #expect(!picker.contains(".padding(.top, 10)"))
     }
 
+    @Test func SpeakerPickerAvatarUsesTheSavedProjectShapeAndBorderStyle() throws {
+        let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        let picker = try sourceSlice(
+            in: rowSource,
+            from: "struct SubtitleRowSpeakerPickerView: View",
+            to: "struct SubtitleEditorRowContextMenuModifier"
+        )
+
+        #expect(picker.contains("let normalizedSettings = subtitleStyleSettings?.normalized"))
+        #expect(picker.contains("speakerAvatarCropMode(for: slotIndex)"))
+        #expect(picker.contains("speakerAvatarBorderStyle("))
+        #expect(picker.contains("speakerAvatarBorderColorHex(for: slotIndex)"))
+        #expect(picker.contains("cropMode: avatarCropMode"))
+        #expect(picker.contains("avatarCropMode != .none && avatarBorderStyle.isVisible"))
+        #expect(!picker.contains("cropMode: .circle"))
+        #expect(!picker.contains("showsBorder: true"))
+    }
+
+    @Test func SpeakerBadgeAndRetainedTranscriptUseSavedAvatarBorderStyle() throws {
+        let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+        let badge = try sourceSlice(
+            in: rowSource,
+            from: "struct SubtitleRowSpeakerBadgeButton: View",
+            to: "struct SubtitleRowSpeakerPickerView: View"
+        )
+        let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        let scrubSource = try sourceText(
+            "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
+        )
+
+        #expect(badge.contains("speakerAvatarBorderStyle("))
+        #expect(badge.contains("speakerAvatarBorderColorHex("))
+        #expect(badge.contains("showsBorder: avatarCropMode != .none"))
+        #expect(!badge.contains("showsBorder: false"))
+        #expect(panelSource.contains("avatarBorderStyle: avatarBorderStyle"))
+        #expect(panelSource.contains("avatarBorderColor: slotIndex.map"))
+        #expect(scrubSource.contains("drawSpeakerAvatarBorder("))
+        #expect(scrubSource.contains("case .dashed:"))
+        #expect(scrubSource.contains("case .dotted:"))
+        #expect(scrubSource.contains("context.strokeEllipse(in: borderFrame)"))
+        #expect(scrubSource.contains("roundedRect: borderFrame"))
+    }
+
     /// #11: the badge trigger and every option row take their touch margin from
     /// one metric set, and the option rows abut so no dead band sits between two
     /// adjacent targets.

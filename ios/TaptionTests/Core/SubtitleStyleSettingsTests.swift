@@ -372,7 +372,7 @@ struct SubtitleStyleSettingsTests {
         #expect(restored.speakerS1Image.isEmpty)
     }
 
-    @Test func avatarShapeIsProjectWideWhileBorderStyleRemainsPerSpeaker() {
+    @Test func avatarShapeIsProjectWideWhileBorderStyleRemainsPerSpeaker() throws {
         var style = SubtitleStyleSettings()
         style.setSpeakerAvatarCropMode(.original, for: 2)
 
@@ -394,6 +394,24 @@ struct SubtitleStyleSettingsTests {
         #expect(style.speakerAvatarBorderStyle(for: 2).colorHex == "#ABCDEF")
         #expect(style.speakerAvatarBorderStyle(for: 2).width == 8)
 
+        style.setSpeakerAvatarCropMode(.none, for: 1)
+
+        #expect(style.speakerAvatarProjectConfiguration.shape == .none)
+        for slot in SpeakerPresentation.slots.indices {
+            #expect(style.speakerAvatarCropMode(for: slot) == .none)
+        }
+        #expect(style.speakerAvatarBorderStyle(for: 2).lineStyle == .dashed)
+        #expect(style.speakerAvatarBorderStyle(for: 2).colorHex == "#ABCDEF")
+        #expect(style.speakerAvatarBorderStyle(for: 2).width == 8)
+
+        let encoded = try JSONEncoder().encode(style.normalized)
+        let restored = try JSONDecoder().decode(
+            SubtitleStyleSettings.self,
+            from: encoded
+        ).normalized
+        #expect(restored.speakerAvatarProjectConfiguration.shape == .none)
+        #expect(restored.speakerAvatarBorderStyle(for: 2).lineStyle == .dashed)
+
         style.setSpeakerAvatarCropMode(.circle, for: 0)
 
         #expect(style.speakerAvatarProjectConfiguration.shape == .circle)
@@ -401,6 +419,8 @@ struct SubtitleStyleSettingsTests {
             #expect(style.speakerAvatarCropMode(for: slot) == .circle)
         }
         #expect(style.speakerAvatarBorderStyle(for: 2).lineStyle == .dashed)
+        #expect(SpeakerAvatarProjectShape.circle.rawValue == "circle")
+        #expect(SpeakerAvatarProjectShape.square.rawValue == "square")
     }
 
     @Test func legacyAvatarBorderBooleansMigrateIntoPerSpeakerStyles() throws {
@@ -419,6 +439,25 @@ struct SubtitleStyleSettingsTests {
 
         #expect(style.speakerAvatarBorderStyle(for: 0).lineStyle == .none)
         #expect(style.speakerAvatarBorderStyle(for: 1) == .default)
+    }
+
+    @Test func legacyAvatarCropModeMigratesIntoProjectWideShape() throws {
+        for (rawValue, expectedShape) in [
+            ("original", SpeakerAvatarProjectShape.square),
+            ("none", SpeakerAvatarProjectShape.none),
+            ("circle", SpeakerAvatarProjectShape.circle)
+        ] {
+            let data = try #require(
+                "{\"speakerS1AvatarCropMode\":\"\(rawValue)\"}".data(using: .utf8)
+            )
+            let style = try JSONDecoder().decode(
+                SubtitleStyleSettings.self,
+                from: data
+            ).normalized
+
+            #expect(style.speakerAvatarProjectConfiguration.shape == expectedShape)
+            #expect(style.speakerAvatarCropMode(for: 0) == expectedShape.cropMode)
+        }
     }
 
     @Test func avatarBackgroundRemainsPerSpeaker() {

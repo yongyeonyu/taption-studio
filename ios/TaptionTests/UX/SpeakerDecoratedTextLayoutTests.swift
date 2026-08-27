@@ -1,8 +1,61 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import Taption
 
 struct SpeakerDecoratedTextLayoutTests {
+    @MainActor
+    @Test func borderShapeNoneKeepsAvatarVisibleWithoutBackgroundOrBorder()
+    throws {
+        let token = SpeakerAvatarFrameToken.make(
+            character: SpeakerAvatarBuiltInPacks.defaultCharacter,
+            selection: SpeakerAvatarTileSelection(pack: .talking, tile: 1)
+        )
+        func image(
+            background: Color,
+            border: Color,
+            style: SpeakerAvatarBorderStyle
+        ) throws -> CGImage {
+            let renderer = ImageRenderer(
+                content: SpeakerAvatarBadgeView(
+                    token: token,
+                    accentColor: .orange,
+                    size: 88,
+                    cropMode: .none,
+                    backgroundColor: background,
+                    borderColor: border,
+                    borderStyle: style
+                )
+            )
+            renderer.scale = 1
+            return try #require(renderer.cgImage)
+        }
+
+        let first = try image(
+            background: .red,
+            border: .purple,
+            style: SpeakerAvatarBorderStyle(
+                lineStyle: .dashed,
+                colorHex: "#FF00FF",
+                width: 8
+            )
+        )
+        let second = try image(
+            background: .blue,
+            border: .green,
+            style: SpeakerAvatarBorderStyle(
+                lineStyle: .solid,
+                colorHex: "#00FF00",
+                width: 1
+            )
+        )
+        let firstData = try #require(first.dataProvider?.data)
+        let secondData = try #require(second.dataProvider?.data)
+
+        #expect((firstData as Data) == (secondData as Data))
+        #expect((firstData as Data).contains { $0 != 0 })
+    }
+
     @Test func longestLineFramePolicyAppliesToMultilineOrIconAlignmentMode() {
         #expect(
             SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
@@ -37,7 +90,7 @@ struct SpeakerDecoratedTextLayoutTests {
             SpeakerAvatarBuiltInPacks.defaultCharacter,
             for: 0
         )
-        settings.setSpeakerAvatarCropMode(.original, for: 0)
+        settings.setSpeakerAvatarCropMode(.none, for: 0)
         let avatarToken = settings.speakerImage(for: 0)
 
         let lines = SpeakerDecoratedTextLayout.lines(
@@ -49,7 +102,7 @@ struct SpeakerDecoratedTextLayoutTests {
         #expect(lines.count == 2)
         #expect(lines[0].prefixText == "Alice:")
         #expect(lines[0].avatarToken == avatarToken)
-        #expect(lines[0].avatarCropMode == .original)
+        #expect(lines[0].avatarCropMode == SpeakerAvatarCropMode.none)
         #expect(lines[0].avatarShowsBorder == true)
         #expect(lines[0].avatarBorderStyle == .default)
         #expect(lines[0].avatarBorderColorHex == "#579DFF")

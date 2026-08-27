@@ -61,6 +61,9 @@ struct SubtitleEditorScrubTranscriptSpeakerBadge {
     let avatarImage: UIImage?
     let avatarCropMode: SpeakerAvatarCropMode
     let avatarBackgroundColor: UIColor?
+    let avatarBorderStyle: SpeakerAvatarBorderStyle
+    let avatarBorderColor: UIColor?
+    let avatarSquareCornerRadius: CGFloat
     let avatarUsesTemplateTint: Bool
 
     init(
@@ -70,6 +73,9 @@ struct SubtitleEditorScrubTranscriptSpeakerBadge {
         avatarImage: UIImage?,
         avatarCropMode: SpeakerAvatarCropMode,
         avatarBackgroundColor: UIColor? = nil,
+        avatarBorderStyle: SpeakerAvatarBorderStyle = .none,
+        avatarBorderColor: UIColor? = nil,
+        avatarSquareCornerRadius: CGFloat = 0,
         avatarUsesTemplateTint: Bool
     ) {
         self.label = label
@@ -78,6 +84,9 @@ struct SubtitleEditorScrubTranscriptSpeakerBadge {
         self.avatarImage = avatarImage
         self.avatarCropMode = avatarCropMode
         self.avatarBackgroundColor = avatarBackgroundColor
+        self.avatarBorderStyle = avatarBorderStyle.normalized
+        self.avatarBorderColor = avatarBorderColor
+        self.avatarSquareCornerRadius = max(0, avatarSquareCornerRadius)
         self.avatarUsesTemplateTint = avatarUsesTemplateTint
     }
 }
@@ -668,6 +677,9 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     avatarImage,
                     cropMode: badge.avatarCropMode,
                     backgroundColor: badge.avatarBackgroundColor,
+                    borderStyle: badge.avatarBorderStyle,
+                    borderColor: badge.avatarBorderColor ?? badge.color,
+                    squareCornerRadius: badge.avatarSquareCornerRadius,
                     usesTemplateTint: badge.avatarUsesTemplateTint,
                     tintColor: badge.color,
                     in: badgeFrame.insetBy(dx: 1, dy: 1)
@@ -692,6 +704,9 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         _ sourceImage: UIImage,
         cropMode: SpeakerAvatarCropMode,
         backgroundColor: UIColor?,
+        borderStyle: SpeakerAvatarBorderStyle,
+        borderColor: UIColor,
+        squareCornerRadius: CGFloat,
         usesTemplateTint: Bool,
         tintColor: UIColor,
         in frame: CGRect
@@ -702,9 +717,31 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             : sourceImage
         guard image.size.width > 0, image.size.height > 0,
               let context = UIGraphicsGetCurrentContext() else { return }
+        let avatarSize = min(frame.width, frame.height)
+        let resolvedCornerRadius = backgroundColor == nil
+            ? 0
+            : min(
+                avatarSize / 2,
+                squareCornerRadius * avatarSize / 44
+            )
         context.saveGState()
         let targetFrame: CGRect
         switch cropMode {
+        case .none:
+            let scale = min(
+                frame.width / image.size.width,
+                frame.height / image.size.height
+            )
+            let scaledSize = CGSize(
+                width: image.size.width * scale,
+                height: image.size.height * scale
+            )
+            targetFrame = CGRect(
+                x: frame.midX - scaledSize.width / 2,
+                y: frame.midY - scaledSize.height / 2,
+                width: scaledSize.width,
+                height: scaledSize.height
+            )
         case .circle:
             let side = min(frame.width, frame.height)
             let clipFrame = CGRect(
@@ -732,7 +769,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         case .original:
             UIBezierPath(
                 roundedRect: frame,
-                cornerRadius: 3
+                cornerRadius: resolvedCornerRadius
             ).addClip()
             let scale = min(
                 frame.width / image.size.width,
@@ -749,12 +786,74 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 height: scaledSize.height
             )
         }
-        if let backgroundColor {
+        if cropMode != .none, let backgroundColor {
             backgroundColor.setFill()
             context.fill(frame)
         }
         context.interpolationQuality = usesTemplateTint ? .high : .medium
         image.draw(in: targetFrame)
+        context.restoreGState()
+
+        drawSpeakerAvatarBorder(
+            cropMode: cropMode,
+            borderStyle: borderStyle,
+            borderColor: borderColor,
+            cornerRadius: resolvedCornerRadius,
+            in: frame
+        )
+    }
+
+    private func drawSpeakerAvatarBorder(
+        cropMode: SpeakerAvatarCropMode,
+        borderStyle: SpeakerAvatarBorderStyle,
+        borderColor: UIColor,
+        cornerRadius: CGFloat,
+        in frame: CGRect
+    ) {
+        let normalizedStyle = borderStyle.normalized
+        guard cropMode != .none, normalizedStyle.isVisible,
+              let context = UIGraphicsGetCurrentContext() else { return }
+        let avatarSize = min(frame.width, frame.height)
+        let lineWidth = max(
+            1,
+            avatarSize * CGFloat(normalizedStyle.width) / 44
+        )
+        let borderFrame = frame.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
+        context.saveGState()
+        context.setStrokeColor(borderColor.cgColor)
+        context.setLineWidth(lineWidth)
+        context.setLineCap(.round)
+        switch normalizedStyle.lineStyle {
+        case .none, .solid:
+            context.setLineDash(phase: 0, lengths: [])
+        case .dashed:
+            context.setLineDash(
+                phase: 0,
+                lengths: [lineWidth * 3, lineWidth * 2]
+            )
+        case .dotted:
+            context.setLineDash(
+                phase: 0,
+                lengths: [0, lineWidth * 2.2]
+            )
+        }
+        switch cropMode {
+        case .none:
+            break
+        case .circle:
+            context.strokeEllipse(in: borderFrame)
+        case .original:
+            let borderCornerRadius = max(0, cornerRadius - lineWidth / 2)
+            context.addPath(
+                CGPath(
+                    roundedRect: borderFrame,
+                    cornerWidth: borderCornerRadius,
+                    cornerHeight: borderCornerRadius,
+                    transform: nil
+                )
+            )
+            context.strokePath()
+        }
         context.restoreGState()
     }
 

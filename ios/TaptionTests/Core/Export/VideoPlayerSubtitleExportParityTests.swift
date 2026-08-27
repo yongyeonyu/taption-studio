@@ -729,6 +729,100 @@ struct VideoPlayerSubtitleExportParityTests {
         #expect((previewData as Data) == (stillData as Data))
     }
 
+    @Test func avatarBorderShapesKeepPlayerAndExportParityWhileNoneIgnoresChrome()
+    throws {
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "Border shape parity",
+            speaker: "00"
+        )
+        let sourceSize = CGSize(width: 640, height: 360)
+
+        for cropMode in SpeakerAvatarCropMode.allCases {
+            var settings = paritySettings
+            settings.isBackgroundEnabled = false
+            settings.setSpeakerAvatarCharacter(
+                SpeakerAvatarBuiltInPacks.defaultCharacter,
+                for: 0
+            )
+            settings.setSpeakerAvatarCropMode(cropMode, for: 0)
+            settings.setSpeakerAvatarBackgroundColorHex("#FF0000", for: 0)
+            settings.setSpeakerAvatarBorderStyle(
+                SpeakerAvatarBorderStyle(
+                    lineStyle: .dashed,
+                    colorHex: "#FF00FF",
+                    width: 8
+                ),
+                for: 0
+            )
+            let preview = try VideoPlayerSubtitleOverlayRasterizer.render(
+                text: subtitle.text,
+                segment: subtitle,
+                settings: settings,
+                sourceVideoSize: sourceSize,
+                projectFrame: 0,
+                fps: 30
+            )
+            let still = try SubtitleVideoExportRenderer.makeOverlayImage(
+                segment: subtitle,
+                projectFrame: 0,
+                fps: 30,
+                width: preview.plan.renderWidth,
+                height: preview.plan.renderHeight,
+                settings: settings,
+                referenceHeight: CGFloat(preview.plan.referenceVideoHeight)
+            )
+            let previewData = try #require(preview.image.dataProvider?.data)
+            let stillData = try #require(still.dataProvider?.data)
+            #expect((previewData as Data) == (stillData as Data))
+        }
+
+        var firstNone = paritySettings
+        firstNone.isBackgroundEnabled = false
+        firstNone.setSpeakerAvatarCharacter(
+            SpeakerAvatarBuiltInPacks.defaultCharacter,
+            for: 0
+        )
+        firstNone.setSpeakerAvatarCropMode(.none, for: 0)
+        firstNone.setSpeakerAvatarBackgroundColorHex("#FF0000", for: 0)
+        firstNone.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .dashed,
+                colorHex: "#FF00FF",
+                width: 8
+            ),
+            for: 0
+        )
+        var secondNone = firstNone
+        secondNone.setSpeakerAvatarBackgroundColorHex("#0000FF", for: 0)
+        secondNone.setSpeakerAvatarBorderStyle(
+            SpeakerAvatarBorderStyle(
+                lineStyle: .solid,
+                colorHex: "#00FF00",
+                width: 1
+            ),
+            for: 0
+        )
+
+        let firstFrame = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: subtitle.text,
+            segment: subtitle,
+            settings: firstNone,
+            sourceVideoSize: sourceSize
+        )
+        let secondFrame = try VideoPlayerSubtitleOverlayRasterizer.render(
+            text: subtitle.text,
+            segment: subtitle,
+            settings: secondNone,
+            sourceVideoSize: sourceSize
+        )
+        let firstData = try #require(firstFrame.image.dataProvider?.data)
+        let secondData = try #require(secondFrame.image.dataProvider?.data)
+        #expect((firstData as Data) == (secondData as Data))
+    }
+
     @Test func avatarCentersWithKoreanSubtitleText() throws {
         var settings = paritySettings
         settings.alignment = .left

@@ -185,6 +185,187 @@ struct SubtitleStylePopupViewTests {
         #expect(!source.contains("speakerAvatarBorderButton("))
     }
 
+    @Test func avatarBorderShapeAndStylePopupUseTheApprovedAdaptiveContract()
+    throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift"
+                ),
+            encoding: .utf8
+        )
+        let shapeNone = try #require(
+            source.range(
+                of: "subtitleStyleSpeakerAvatarBorderShapeNoneTitle"
+            )
+        )
+        let circle = try #require(
+            source.range(
+                of: "subtitleStyleSpeakerAvatarCircleTitle",
+                range: shapeNone.upperBound..<source.endIndex
+            )
+        )
+        let square = try #require(
+            source.range(
+                of: "subtitleStyleSpeakerAvatarOriginalTitle",
+                range: circle.upperBound..<source.endIndex
+            )
+        )
+        #expect(shapeNone.lowerBound < circle.lowerBound)
+        #expect(circle.lowerBound < square.lowerBound)
+
+        let overlayStart = try #require(
+            source.range(of: "func speakerAvatarBorderStyleOverlay(")
+        )
+        let overlayEnd = try #require(
+            source.range(
+                of: "func avatarBorderLineStylePreview(",
+                range: overlayStart.upperBound..<source.endIndex
+            )
+        )
+        let overlay = source[
+            overlayStart.lowerBound..<overlayEnd.lowerBound
+        ]
+        let title = try #require(
+            overlay.range(
+                of: "subtitleStyleSpeakerAvatarBorderStyleTitle"
+            )
+        )
+        let scroll = try #require(overlay.range(of: "ScrollView(.vertical)"))
+        let preview = try #require(
+            overlay.range(of: "avatarBorderLineStylePreview(")
+        )
+        let lineChoices = try #require(
+            overlay.range(
+                of: "SpeakerAvatarBorderLineStyle.allCases",
+                range: preview.upperBound..<overlay.endIndex
+            )
+        )
+        let done = try #require(
+            overlay.range(
+                of: "button.subtitle_style.avatar_border_style.done"
+            )
+        )
+        #expect(title.lowerBound < scroll.lowerBound)
+        #expect(preview.lowerBound < lineChoices.lowerBound)
+        #expect(scroll.lowerBound < done.lowerBound)
+        #expect(overlay.contains("GeometryReader { proxy in"))
+        #expect(overlay.contains("LazyVGrid("))
+        #expect(overlay.contains(".adaptive("))
+        #expect(overlay.contains("proxy.safeAreaInsets"))
+        #expect(overlay.contains("activeAvatarBorderStyleSpeakerIndex = nil"))
+        #expect(!overlay.contains("controlRow(title:"))
+        #expect(!overlay.contains(
+            "width: horizontalSizeClass == .compact ? 360 : 520"
+        ))
+        #expect(source.contains(
+            "button.subtitle_style.avatar_border_line.\\(lineStyle.rawValue)"
+        ))
+        #expect(source.contains(".accessibilityAddTraits(isSelected ? .isSelected : [])"))
+    }
+
+    @Test func avatarBorderStylePopupBoundsFitSupportedContainers() {
+        let fixtures: [(
+            width: CGFloat,
+            height: CGFloat,
+            leading: CGFloat,
+            trailing: CGFloat,
+            top: CGFloat,
+            bottom: CGFloat
+        )] = [
+            (390, 844, 0, 0, 59, 34),
+            (844, 390, 59, 59, 0, 21),
+            (1_024, 1_366, 0, 0, 24, 20),
+            (320, 568, 0, 0, 20, 0)
+        ]
+
+        for fixture in fixtures {
+            let panelWidth = SpeakerAvatarBorderStylePopupLayout.panelWidth(
+                containerWidth: fixture.width,
+                safeAreaLeading: fixture.leading,
+                safeAreaTrailing: fixture.trailing
+            )
+            let panelHeight = SpeakerAvatarBorderStylePopupLayout.panelHeight(
+                containerHeight: fixture.height,
+                safeAreaTop: fixture.top,
+                safeAreaBottom: fixture.bottom
+            )
+            #expect(
+                panelWidth
+                    + SpeakerAvatarBorderStylePopupLayout.horizontalMargin * 2
+                    <= fixture.width - fixture.leading - fixture.trailing
+            )
+            #expect(
+                panelHeight
+                    + SpeakerAvatarBorderStylePopupLayout.verticalMargin * 2
+                    <= fixture.height - fixture.top - fixture.bottom
+            )
+        }
+    }
+
+    @Test func avatarBorderShapeCopyIsAuthoredInEnglishAndKorean() {
+        #expect(
+            AppUILocalization(language: .english).text(
+                AppUIStrings.subtitleStyleSpeakerAvatarCropTitle
+            ) == "Border Shape"
+        )
+        #expect(
+            AppUILocalization(language: .korean).text(
+                AppUIStrings.subtitleStyleSpeakerAvatarCropTitle
+            ) == "테두리 모양"
+        )
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "subtitleStyleSpeakerAvatarBorderShapeNoneTitle",
+                language: .english
+            ) == "None"
+        )
+        #expect(
+            AppLanguageCatalog.authoredText(
+                variable: "subtitleStyleSpeakerAvatarBorderShapeNoneTitle",
+                language: .korean
+            ) == "없음"
+        )
+    }
+
+    @Test func borderShapeNoneHasDedicatedPreviewEditorAndExportRenderingPaths()
+    throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let badge = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Common/SpeakerAvatarViews.swift"
+            ),
+            encoding: .utf8
+        )
+        let editor = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift"
+            ),
+            encoding: .utf8
+        )
+        let export = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift"
+            ),
+            encoding: .utf8
+        )
+
+        for source in [badge, editor, export] {
+            #expect(source.contains("case .none:"))
+        }
+        #expect(badge.contains("cropMode != .none && showsBorder"))
+        #expect(editor.contains("if cropMode != .none, let backgroundColor"))
+        #expect(export.contains(
+            "guard cropMode != .none, normalizedBorderStyle.isVisible"
+        ))
+    }
+
     @Test func speakerTabStaysHiddenWhenSpeakerSettingsAreHidden() {
         let tabIDs = SubtitleStylePopupView.availableTabIDs(showsSpeakerSettings: false)
 

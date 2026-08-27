@@ -2302,8 +2302,10 @@ enum SubtitleVideoExportRenderer {
                 min(rect.width / 2, rect.height / 2),
                 max(0, squareCornerRadius)
             )
-        let avatarPath: CGPath = {
+        let avatarPath: CGPath? = {
             switch cropMode {
+            case .none:
+                return nil
             case .circle:
                 return CGPath(ellipseIn: rect, transform: nil)
             case .original:
@@ -2317,9 +2319,11 @@ enum SubtitleVideoExportRenderer {
         }()
 
         context.saveGState()
-        context.addPath(avatarPath)
-        context.clip()
-        if let backgroundColor {
+        if let avatarPath {
+            context.addPath(avatarPath)
+            context.clip()
+        }
+        if cropMode != .none, let backgroundColor, let avatarPath {
             context.setFillColor(backgroundColor)
             context.addPath(avatarPath)
             context.fillPath()
@@ -2331,6 +2335,13 @@ enum SubtitleVideoExportRenderer {
         // preview and export. Reflect inside the resolved avatar rect so its
         // position and clipping stay unchanged while its pixels are upright.
         switch cropMode {
+        case .none:
+            drawUprightAvatarPixels(
+                image,
+                in: aspectFitRect(for: image, in: rect),
+                reflectedWithin: rect,
+                context: context
+            )
         case .circle:
             drawUprightAvatarPixels(
                 image,
@@ -2348,7 +2359,7 @@ enum SubtitleVideoExportRenderer {
         }
         context.restoreGState()
 
-        guard normalizedBorderStyle.isVisible else { return }
+        guard cropMode != .none, normalizedBorderStyle.isVisible else { return }
         context.saveGState()
         context.setStrokeColor(borderColor)
         let lineWidth = max(
@@ -2373,6 +2384,8 @@ enum SubtitleVideoExportRenderer {
         }
         let borderRect = rect.insetBy(dx: lineWidth / 2, dy: lineWidth / 2)
         switch cropMode {
+        case .none:
+            return
         case .circle:
             context.strokeEllipse(in: borderRect)
         case .original:

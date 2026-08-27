@@ -859,7 +859,8 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     /// True when any presentation slot carries a user-set prefix or avatar.
     nonisolated var hasSpeakerAppearanceCustomization: Bool {
         speakerAvatarProjectConfiguration.normalized
-            != SpeakerAvatarProjectConfiguration.empty.normalized
+            != TaptionFactoryDefaults.current.subtitleStyle
+                .speakerAvatarProjectConfiguration.normalized
             || SpeakerPresentation.slots.indices.contains { index in
             !speakerPrefix(for: index).isEmpty
                 || !speakerImage(for: index).isEmpty
@@ -933,6 +934,30 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             [SpeakerAvatarBorderStyle].self,
             forKey: .speakerAvatarBorderStyles
         ) ?? legacyAvatarBorders.map { $0 ? .default : .none }
+        let legacyAvatarCropModes = [
+            try container.decodeIfPresent(
+                SpeakerAvatarCropMode.self,
+                forKey: .speakerS1AvatarCropMode
+            ) ?? .circle,
+            try container.decodeIfPresent(
+                SpeakerAvatarCropMode.self,
+                forKey: .speakerS2AvatarCropMode
+            ) ?? .circle,
+            try container.decodeIfPresent(
+                SpeakerAvatarCropMode.self,
+                forKey: .speakerS3AvatarCropMode
+            ) ?? .circle,
+            try container.decodeIfPresent(
+                SpeakerAvatarCropMode.self,
+                forKey: .speakerS4AvatarCropMode
+            ) ?? .circle
+        ]
+        let decodedAvatarProjectConfiguration = try container.decodeIfPresent(
+            SpeakerAvatarProjectConfiguration.self,
+            forKey: .speakerAvatarProjectConfiguration
+        ) ?? SpeakerAvatarProjectConfiguration(
+            shape: SpeakerAvatarProjectShape(cropMode: legacyAvatarCropModes[0])
+        )
         self.init(
             fontFamily: try container.decodeIfPresent(String.self, forKey: .fontFamily) ?? SubtitleStyleFontCatalog.defaultFontFamily,
             fontSize: try container.decodeIfPresent(Int.self, forKey: .fontSize) ?? 42,
@@ -975,10 +1000,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS2AvatarShowsBorder: legacyAvatarBorders[1],
             speakerS3AvatarShowsBorder: legacyAvatarBorders[2],
             speakerS4AvatarShowsBorder: legacyAvatarBorders[3],
-            speakerS1AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS1AvatarCropMode) ?? .circle,
-            speakerS2AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS2AvatarCropMode) ?? .circle,
-            speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle,
-            speakerS4AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS4AvatarCropMode) ?? .circle,
+            speakerS1AvatarCropMode: legacyAvatarCropModes[0],
+            speakerS2AvatarCropMode: legacyAvatarCropModes[1],
+            speakerS3AvatarCropMode: legacyAvatarCropModes[2],
+            speakerS4AvatarCropMode: legacyAvatarCropModes[3],
             speakerS1AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS1AvatarBackgroundColorHex) ?? "",
             speakerS2AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS2AvatarBackgroundColorHex) ?? "",
             speakerS3AvatarBackgroundColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS3AvatarBackgroundColorHex) ?? "",
@@ -988,10 +1013,7 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS2PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS2PrefixStyle) ?? .inherited,
             speakerS3PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS3PrefixStyle) ?? .inherited,
             speakerS4PrefixStyle: try container.decodeIfPresent(SubtitlePrefixStyle.self, forKey: .speakerS4PrefixStyle) ?? .inherited,
-            speakerAvatarProjectConfiguration: try container.decodeIfPresent(
-                SpeakerAvatarProjectConfiguration.self,
-                forKey: .speakerAvatarProjectConfiguration
-            ) ?? .empty
+            speakerAvatarProjectConfiguration: decodedAvatarProjectConfiguration
         )
     }
 

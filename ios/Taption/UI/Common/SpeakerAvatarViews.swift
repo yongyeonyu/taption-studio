@@ -35,6 +35,10 @@ struct SpeakerAvatarBadgeView: View {
             .antialiased(interpolation != .none)
 
         switch cropMode {
+        case .none:
+            imageView
+                .scaledToFit()
+                .frame(width: size, height: size)
         case .circle:
             ZStack {
                 Circle().fill(backgroundColor ?? .clear)
@@ -80,20 +84,9 @@ struct SpeakerAvatarBadgeView: View {
         }
     }
 
+    @ViewBuilder
     private var legacyBuiltInAvatarView: some View {
-        ZStack {
-            Circle()
-                .fill(accentColor.opacity(0.18))
-                .frame(width: size, height: size)
-                .overlay {
-                    if resolvedBorderIsVisible {
-                        Circle().strokeBorder(
-                            resolvedBorderColor,
-                            style: resolvedStrokeStyle
-                        )
-                    }
-                }
-
+        let content = Group {
             if isEmoji(token) {
                 Text(token)
                     .font(.system(size: max(9, size * 0.56)))
@@ -103,10 +96,29 @@ struct SpeakerAvatarBadgeView: View {
                     .foregroundStyle(accentColor)
             }
         }
+        if cropMode == .none {
+            content
+                .frame(width: size, height: size)
+        } else {
+            ZStack {
+                Circle()
+                    .fill(accentColor.opacity(0.18))
+                    .frame(width: size, height: size)
+                    .overlay {
+                        if resolvedBorderIsVisible {
+                            Circle().strokeBorder(
+                                resolvedBorderColor,
+                                style: resolvedStrokeStyle
+                            )
+                        }
+                    }
+                content
+            }
+        }
     }
 
     private var resolvedBorderIsVisible: Bool {
-        showsBorder && borderStyle.normalized.isVisible
+        cropMode != .none && showsBorder && borderStyle.normalized.isVisible
     }
 
     private var resolvedBorderColor: Color {

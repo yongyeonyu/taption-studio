@@ -48,6 +48,7 @@ private nonisolated enum SpeakerAvatarImageDecoder {
 }
 
 enum SpeakerAvatarCropMode: String, CaseIterable, Codable, Sendable {
+    case none
     case circle
     case original
 }
