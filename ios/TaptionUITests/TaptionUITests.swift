@@ -4630,6 +4630,54 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testSpeakerStylePopupCoversAllSlotsAndSaveCancelReopen() throws {
+        let environment = [
+            "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
+            "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "speaker",
+            "AISS_DEBUG_PREMIUM_OVERRIDE": "premium"
+        ]
+        let app = launchAppWithStagedTrackpadFixture(extraEnvironment: environment)
+        let panel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
+        XCTAssertTrue(app.buttons["button.subtitle_style.tab.speaker"].exists, "Missing Speaker tab")
+
+        let speakerToggle = app.switches["toggle.subtitle_style.speaker"].firstMatch
+        XCTAssertTrue(speakerToggle.waitForExistence(timeout: 5), "Missing speaker toggle")
+        if speakerToggle.value as? String != "1" {
+            speakerToggle.tap()
+        }
+
+        for id in ["00", "01", "02", "03"] {
+            app.buttons["button.subtitle_style.speaker_slot.\(id)"].tap()
+            XCTAssertTrue(app.otherElements["card.subtitle_style.speaker.\(id)"].waitForExistence(timeout: 3), "Missing speaker card \(id)")
+            XCTAssertTrue(app.textFields["field.subtitle_style.speaker.prefix.\(id)"].exists, "Missing speaker prefix \(id)")
+            XCTAssertTrue(app.buttons["button.subtitle_style.speaker.prefix_style.\(id)"].exists, "Missing speaker prefix style \(id)")
+            XCTAssertTrue(app.otherElements["row.subtitle_style.speaker_color.\(id)"].exists, "Missing speaker color row \(id)")
+            app.buttons["button.subtitle_style.avatar_border_shape.circle"].tap()
+            app.buttons["button.subtitle_style.avatar_border_style"].tap()
+            let borderLine = app.buttons["button.subtitle_style.avatar_border_line.solid"].firstMatch
+            XCTAssertTrue(borderLine.waitForExistence(timeout: 2), "Missing solid border control for \(id)")
+            borderLine.tap()
+            let borderDone = app.buttons["button.subtitle_style.avatar_border_style.done"].firstMatch
+            XCTAssertTrue(borderDone.waitForExistence(timeout: 2), "Missing border Done control for \(id)")
+            borderDone.tap()
+        }
+
+        attachDeviceScreenshot(name: "speaker-style-all-slots-before-save")
+        app.buttons["button.subtitle_style.save"].tap()
+        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Speaker style panel did not close after Save")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(panel.waitForExistence(timeout: 8), "Speaker style panel did not reopen")
+        attachDeviceScreenshot(name: "speaker-style-reopened-before-outside-cancel")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10)).tap()
+        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Speaker style panel did not dismiss on outside tap")
+        app.buttons["button.style"].tap()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "Speaker style panel did not reopen after cancel")
+    }
+
+    @MainActor
     func testPhoneLandscapePopupBudgetsStayInsideViewport() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         let styleEnvironment = ["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]
