@@ -30,14 +30,190 @@ public nonisolated enum HardwareVideoPipelinePolicy {
     }
 }
 
+public nonisolated struct HardwareVideoEncoderDiagnostics: Equatable, Sendable {
+    public let codec: UInt32
+    public let width: Int
+    public let height: Int
+    public let frameRate: Double
+    public let sessionCreateStatus: Int32?
+    public let supportedPropertyQueryStatus: Int32?
+    public let preserveAlphaPropertySupported: Bool?
+    public let preserveAlphaPropertyStatus: Int32?
+    public let alphaModePropertySupported: Bool?
+    public let alphaModePropertyStatus: Int32?
+    public let prepareStatus: Int32?
+    public let hardwareReadbackStatus: Int32?
+    public let usingHardware: Bool?
+    public let encoderIDReadbackStatus: Int32?
+    public let encoderID: String?
+
+    public init(
+        codec: UInt32,
+        width: Int,
+        height: Int,
+        frameRate: Double,
+        sessionCreateStatus: Int32? = nil,
+        supportedPropertyQueryStatus: Int32? = nil,
+        preserveAlphaPropertySupported: Bool? = nil,
+        preserveAlphaPropertyStatus: Int32? = nil,
+        alphaModePropertySupported: Bool? = nil,
+        alphaModePropertyStatus: Int32? = nil,
+        prepareStatus: Int32? = nil,
+        hardwareReadbackStatus: Int32? = nil,
+        usingHardware: Bool? = nil,
+        encoderIDReadbackStatus: Int32? = nil,
+        encoderID: String? = nil
+    ) {
+        self.codec = codec
+        self.width = width
+        self.height = height
+        self.frameRate = frameRate
+        self.sessionCreateStatus = sessionCreateStatus
+        self.supportedPropertyQueryStatus = supportedPropertyQueryStatus
+        self.preserveAlphaPropertySupported = preserveAlphaPropertySupported
+        self.preserveAlphaPropertyStatus = preserveAlphaPropertyStatus
+        self.alphaModePropertySupported = alphaModePropertySupported
+        self.alphaModePropertyStatus = alphaModePropertyStatus
+        self.prepareStatus = prepareStatus
+        self.hardwareReadbackStatus = hardwareReadbackStatus
+        self.usingHardware = usingHardware
+        self.encoderIDReadbackStatus = encoderIDReadbackStatus
+        self.encoderID = encoderID
+    }
+
+    public var codecFourCC: String {
+        let bytes: [UInt8] = [
+            UInt8((codec >> 24) & 0xff),
+            UInt8((codec >> 16) & 0xff),
+            UInt8((codec >> 8) & 0xff),
+            UInt8(codec & 0xff)
+        ]
+        return String(bytes: bytes, encoding: .ascii) ?? String(codec)
+    }
+}
+
+internal nonisolated enum HardwareVideoEncoderPropertyValue: Equatable, Sendable {
+    case boolean(Bool)
+    case string(String)
+    case other
+    case missing
+}
+
+internal nonisolated struct HardwareVideoEncoderSessionProbeInput: Equatable, Sendable {
+    let supportedPropertyQueryStatus: Int32
+    let supportedPropertyDictionaryPresent: Bool
+    let preserveAlphaPropertySupported: Bool?
+    let alphaModePropertySupported: Bool?
+    let preserveAlphaPropertyStatus: Int32?
+    let alphaModePropertyStatus: Int32?
+}
+
+internal nonisolated enum HardwareVideoEncoderSessionProbe {
+    static func supportedProperties(
+        queryStatus: Int32,
+        preserveAlphaPresent: Bool,
+        alphaModePresent: Bool
+    ) -> (preserveAlpha: Bool?, alphaMode: Bool?) {
+        guard queryStatus == noErr else { return (nil, nil) }
+        return (preserveAlphaPresent, alphaModePresent)
+    }
+
+    static func alphaModeFailureReason(
+        preservesAlpha: Bool,
+        input: HardwareVideoEncoderSessionProbeInput
+    ) -> String? {
+        guard preservesAlpha else { return nil }
+        guard input.supportedPropertyQueryStatus == noErr else {
+            return "required hardware encoder supported-property query failed ("
+                + "\(input.supportedPropertyQueryStatus))"
+        }
+        guard input.supportedPropertyDictionaryPresent else {
+            return "required hardware encoder supported-property dictionary was unavailable"
+        }
+        guard input.alphaModePropertySupported == true else {
+            return "required hardware encoder alpha-mode property is unsupported"
+        }
+        guard let alphaModePropertyStatus = input.alphaModePropertyStatus else {
+            return "required hardware encoder alpha-mode property status unavailable"
+        }
+        guard alphaModePropertyStatus == noErr else {
+            return "required hardware encoder alpha-mode property failed (\(alphaModePropertyStatus))"
+        }
+        return nil
+    }
+
+    static func configureAlphaProperties(
+        preservesAlpha: Bool,
+        querySupportedProperties: () -> (
+            status: Int32,
+            dictionaryPresent: Bool,
+            preserveAlphaPresent: Bool,
+            alphaModePresent: Bool
+        ),
+        setPreserveAlpha: () -> Int32,
+        setAlphaMode: () -> Int32
+    ) -> (input: HardwareVideoEncoderSessionProbeInput, failureReason: String?) {
+        let query = querySupportedProperties()
+        let supported = supportedProperties(
+            queryStatus: query.status,
+            preserveAlphaPresent: query.preserveAlphaPresent,
+            alphaModePresent: query.alphaModePresent
+        )
+        var input = HardwareVideoEncoderSessionProbeInput(
+            supportedPropertyQueryStatus: query.status,
+            supportedPropertyDictionaryPresent: query.dictionaryPresent,
+            preserveAlphaPropertySupported: supported.preserveAlpha,
+            alphaModePropertySupported: supported.alphaMode,
+            preserveAlphaPropertyStatus: nil,
+            alphaModePropertyStatus: nil
+        )
+        guard preservesAlpha else { return (input, nil) }
+
+        if query.status != noErr || !query.dictionaryPresent || supported.alphaMode != true {
+            return (input, alphaModeFailureReason(preservesAlpha: true, input: input))
+        }
+
+        input = HardwareVideoEncoderSessionProbeInput(
+            supportedPropertyQueryStatus: query.status,
+            supportedPropertyDictionaryPresent: query.dictionaryPresent,
+            preserveAlphaPropertySupported: supported.preserveAlpha,
+            alphaModePropertySupported: supported.alphaMode,
+            preserveAlphaPropertyStatus: supported.preserveAlpha == true ? setPreserveAlpha() : nil,
+            alphaModePropertyStatus: setAlphaMode()
+        )
+        return (input, alphaModeFailureReason(preservesAlpha: true, input: input))
+    }
+
+    static func usingHardware(
+        readbackStatus: Int32,
+        value: HardwareVideoEncoderPropertyValue
+    ) -> Bool {
+        readbackStatus == noErr && value == .boolean(true)
+    }
+
+    static func encoderID(
+        readbackStatus: Int32,
+        value: HardwareVideoEncoderPropertyValue
+    ) -> String? {
+        guard readbackStatus == noErr else { return nil }
+        guard case .string(let value) = value else { return nil }
+        return value.isEmpty ? nil : value
+    }
+}
+
 public nonisolated enum HardwareVideoEncoderError: LocalizedError, Equatable, Sendable {
     case cancelled
-    case failed(String)
+    case failed(String, diagnostics: HardwareVideoEncoderDiagnostics? = nil)
+
+    public var diagnostics: HardwareVideoEncoderDiagnostics? {
+        guard case .failed(_, let diagnostics) = self else { return nil }
+        return diagnostics
+    }
 
     public var errorDescription: String? {
         switch self {
         case .cancelled: return "Encoding was cancelled."
-        case .failed(let detail): return detail
+        case .failed(let detail, _): return detail
         }
     }
 }
@@ -74,11 +250,40 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
     private let preservesAlpha: Bool
     private let sourceFrameCount: Int?
     private let maximumQueuedFrameCount: Int
+    private var sessionCreateStatus: OSStatus?
+    private var supportedPropertyQueryStatus: OSStatus?
+    private var preserveAlphaPropertySupported: Bool?
+    private var preserveAlphaPropertyStatus: OSStatus?
+    private var alphaModePropertySupported: Bool?
+    private var alphaModePropertyStatus: OSStatus?
+    private var prepareStatus: OSStatus?
+    private var hardwareReadbackStatus: OSStatus?
+    private var encoderIDReadbackStatus: OSStatus?
 
     public private(set) var encoderID: String?
     public private(set) var usingHardware = false
     public private(set) var prioritizeEncodingSpeedOverQualityApplied = false
     public private(set) var formatDescription: CMFormatDescription?
+
+    public var diagnosticsSnapshot: HardwareVideoEncoderDiagnostics {
+        HardwareVideoEncoderDiagnostics(
+            codec: codec,
+            width: width,
+            height: height,
+            frameRate: frameRate,
+            sessionCreateStatus: sessionCreateStatus,
+            supportedPropertyQueryStatus: supportedPropertyQueryStatus,
+            preserveAlphaPropertySupported: preserveAlphaPropertySupported,
+            preserveAlphaPropertyStatus: preserveAlphaPropertyStatus,
+            alphaModePropertySupported: alphaModePropertySupported,
+            alphaModePropertyStatus: alphaModePropertyStatus,
+            prepareStatus: prepareStatus,
+            hardwareReadbackStatus: hardwareReadbackStatus,
+            usingHardware: hardwareReadbackStatus == nil ? nil : usingHardware,
+            encoderIDReadbackStatus: encoderIDReadbackStatus,
+            encoderID: encoderID
+        )
+    }
 
     public init(
         codec: CMVideoCodecType,
@@ -123,8 +328,9 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             refcon: Unmanaged.passUnretained(callbackBox).toOpaque(),
             compressionSessionOut: &createdSession
         )
+        sessionCreateStatus = status
         guard status == noErr, let createdSession else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder creation failed (\(status))")
+            throw failure("required hardware encoder creation failed (\(status))")
         }
         session = createdSession
         callbackBox.receive = { [weak self] status, sampleBuffer in
@@ -158,7 +364,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         lock.lock()
         guard queuedFrameCount < maximumQueuedFrameCount else {
             lock.unlock()
-            throw HardwareVideoEncoderError.failed("required hardware encoder pipeline is full")
+            throw failure("required hardware encoder pipeline is full")
         }
         queuedFrameCount += 1
         lock.unlock()
@@ -175,7 +381,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             lock.lock()
             queuedFrameCount = max(0, queuedFrameCount - 1)
             lock.unlock()
-            throw HardwareVideoEncoderError.failed("required hardware encoder rejected frame (\(status))")
+            throw failure("required hardware encoder rejected frame (\(status))")
         }
     }
 
@@ -206,7 +412,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             untilPresentationTimeStamp: .invalid
         )
         guard status == noErr else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder completion failed (\(status))")
+            throw failure("required hardware encoder completion failed (\(status))")
         }
     }
 
@@ -226,7 +432,7 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             &pixelBuffer
         )
         guard bufferStatus == kCVReturnSuccess, let pixelBuffer else {
-            throw HardwareVideoEncoderError.failed(
+            throw failure(
                 "required hardware encoder format hint buffer creation failed (\(bufferStatus))"
             )
         }
@@ -250,8 +456,9 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             refcon: Unmanaged.passUnretained(callbackBox).toOpaque(),
             compressionSessionOut: &freshSession
         )
+        sessionCreateStatus = sessionStatus
         guard sessionStatus == noErr, let freshSession else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder recreation failed (\(sessionStatus))")
+            throw failure("required hardware encoder recreation failed (\(sessionStatus))")
         }
         session = freshSession
         try configureSession()
@@ -262,11 +469,11 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         while semaphore.wait(timeout: .now() + .milliseconds(50)) == .timedOut {
             if Task.isCancelled { throw HardwareVideoEncoderError.cancelled }
             guard DispatchTime.now().uptimeNanoseconds < deadline else {
-                throw HardwareVideoEncoderError.failed("required hardware encoder produced no compressed sample")
+                throw failure("required hardware encoder produced no compressed sample")
             }
         }
         guard let sample = try consumeNextCallbackResult() else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder produced an empty sample")
+            throw failure("required hardware encoder produced an empty sample")
         }
         return sample
     }
@@ -275,13 +482,13 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         lock.lock()
         guard !callbackResults.isEmpty else {
             lock.unlock()
-            throw HardwareVideoEncoderError.failed("required hardware encoder callback queue was empty")
+            throw failure("required hardware encoder callback queue was empty")
         }
         let result = callbackResults.removeFirst()
         queuedFrameCount = max(0, queuedFrameCount - 1)
         lock.unlock()
         guard result.status == noErr else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder callback failed (\(result.status))")
+            throw failure("required hardware encoder callback failed (\(result.status))")
         }
         guard let sample = result.sampleBuffer else { return nil }
         if formatDescription == nil {
@@ -292,6 +499,55 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
 
     private func configureSession() throws {
         prioritizeEncodingSpeedOverQualityApplied = false
+        supportedPropertyQueryStatus = nil
+        preserveAlphaPropertySupported = nil
+        preserveAlphaPropertyStatus = nil
+        alphaModePropertySupported = nil
+        alphaModePropertyStatus = nil
+        prepareStatus = nil
+        hardwareReadbackStatus = nil
+        encoderIDReadbackStatus = nil
+        usingHardware = false
+        encoderID = nil
+
+        let alphaConfiguration = HardwareVideoEncoderSessionProbe.configureAlphaProperties(
+            preservesAlpha: preservesAlpha,
+            querySupportedProperties: {
+                var supportedProperties: CFDictionary?
+                let status = VTSessionCopySupportedPropertyDictionary(
+                    session,
+                    supportedPropertyDictionaryOut: &supportedProperties
+                )
+                let dictionary = supportedProperties as NSDictionary?
+                return (
+                    status,
+                    supportedProperties != nil,
+                    dictionary?.object(forKey: kVTCompressionPropertyKey_PreserveAlphaChannel) != nil,
+                    dictionary?.object(forKey: kVTCompressionPropertyKey_AlphaChannelMode) != nil
+                )
+            },
+            setPreserveAlpha: {
+                VTSessionSetProperty(
+                    session,
+                    key: kVTCompressionPropertyKey_PreserveAlphaChannel,
+                    value: kCFBooleanTrue
+                )
+            },
+            setAlphaMode: {
+                VTSessionSetProperty(
+                    session,
+                    key: kVTCompressionPropertyKey_AlphaChannelMode,
+                    value: kVTAlphaChannelMode_PremultipliedAlpha
+                )
+            }
+        )
+        supportedPropertyQueryStatus = alphaConfiguration.input.supportedPropertyQueryStatus
+        preserveAlphaPropertySupported = alphaConfiguration.input.preserveAlphaPropertySupported
+        preserveAlphaPropertyStatus = alphaConfiguration.input.preserveAlphaPropertyStatus
+        alphaModePropertySupported = alphaConfiguration.input.alphaModePropertySupported
+        alphaModePropertyStatus = alphaConfiguration.input.alphaModePropertyStatus
+        if let reason = alphaConfiguration.failureReason { throw failure(reason) }
+
         try setRequiredProperty(kVTCompressionPropertyKey_RealTime, value: kCFBooleanFalse, name: "real-time")
         try setRequiredProperty(kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse, name: "frame-reordering")
         try setRequiredProperty(kVTCompressionPropertyKey_AverageBitRate, value: averageBitRate as CFNumber, name: "bit-rate")
@@ -311,14 +567,6 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
             }
             _ = setOptionalProperty(kVTCompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
         #endif
-        if preservesAlpha {
-            _ = setOptionalProperty(kVTCompressionPropertyKey_PreserveAlphaChannel, value: kCFBooleanTrue)
-            try setRequiredProperty(
-                kVTCompressionPropertyKey_AlphaChannelMode,
-                value: kVTAlphaChannelMode_PremultipliedAlpha,
-                name: "alpha-mode"
-            )
-        }
         let colors = HEVCExportSettingsBuilder.colorProperties(colorSpace)
         if let primaries = colors[AVVideoColorPrimariesKey] as? String {
             try setRequiredProperty(kVTCompressionPropertyKey_ColorPrimaries, value: primaries as CFString, name: "color-primaries")
@@ -329,37 +577,75 @@ public nonisolated final class HardwareVideoEncoder: @unchecked Sendable {
         if let matrix = colors[AVVideoYCbCrMatrixKey] as? String {
             try setRequiredProperty(kVTCompressionPropertyKey_YCbCrMatrix, value: matrix as CFString, name: "YCbCr-matrix")
         }
-        let prepareStatus = VTCompressionSessionPrepareToEncodeFrames(session)
-        guard prepareStatus == noErr else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder preparation failed (\(prepareStatus))")
+        let formatPrepareStatus = VTCompressionSessionPrepareToEncodeFrames(session)
+        prepareStatus = formatPrepareStatus
+        guard formatPrepareStatus == noErr else {
+            throw failure(
+                "required hardware encoder preparation failed (\(formatPrepareStatus))"
+            )
         }
 
-        var hardwareValue: CFTypeRef?
-        _ = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
-            allocator: nil,
-            valueOut: &hardwareValue
+        let hardwareReadback = copySessionProperty(
+            kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder
         )
-        usingHardware = (hardwareValue as? NSNumber)?.boolValue == true
-        guard usingHardware else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder property was not confirmed")
+        hardwareReadbackStatus = hardwareReadback.status
+        let hardwareValue: HardwareVideoEncoderPropertyValue
+        if let number = hardwareReadback.value as? NSNumber {
+            hardwareValue = .boolean(number.boolValue)
+        } else if hardwareReadback.value == nil {
+            hardwareValue = .missing
+        } else {
+            hardwareValue = .other
         }
-        var encoderIDValue: CFTypeRef?
-        _ = VTSessionCopyProperty(
-            session,
-            key: kVTCompressionPropertyKey_EncoderID,
-            allocator: nil,
-            valueOut: &encoderIDValue
+        usingHardware = HardwareVideoEncoderSessionProbe.usingHardware(
+            readbackStatus: hardwareReadback.status,
+            value: hardwareValue
         )
-        encoderID = (encoderIDValue as? String) ?? (encoderIDValue as? NSString).map(String.init)
+        guard usingHardware else {
+            throw failure("required hardware encoder property was not confirmed")
+        }
+        let encoderIDReadback = copySessionProperty(
+            kVTCompressionPropertyKey_EncoderID
+        )
+        encoderIDReadbackStatus = encoderIDReadback.status
+        let encoderIDValue: HardwareVideoEncoderPropertyValue
+        if let value = encoderIDReadback.value as? String {
+            encoderIDValue = .string(value)
+        } else if let value = encoderIDReadback.value as? NSString {
+            encoderIDValue = .string(String(value))
+        } else if encoderIDReadback.value == nil {
+            encoderIDValue = .missing
+        } else {
+            encoderIDValue = .other
+        }
+        encoderID = HardwareVideoEncoderSessionProbe.encoderID(
+            readbackStatus: encoderIDReadback.status,
+            value: encoderIDValue
+        )
     }
 
     private func setRequiredProperty(_ key: CFString, value: CFTypeRef, name: String) throws {
         let status = VTSessionSetProperty(session, key: key, value: value)
         guard status == noErr else {
-            throw HardwareVideoEncoderError.failed("required hardware encoder \(name) property failed (\(status))")
+            throw failure("required hardware encoder \(name) property failed (\(status))")
         }
+    }
+
+    private func failure(_ message: String) -> HardwareVideoEncoderError {
+        .failed(message, diagnostics: diagnosticsSnapshot)
+    }
+
+    private func copySessionProperty(
+        _ key: CFString
+    ) -> (status: OSStatus, value: CFTypeRef?) {
+        var copiedValue: Unmanaged<CFTypeRef>?
+        let status = VTSessionCopyProperty(
+            session,
+            key: key,
+            allocator: nil,
+            valueOut: &copiedValue
+        )
+        return (status, copiedValue?.takeRetainedValue())
     }
 
     private func setOptionalProperty(_ key: CFString, value: CFTypeRef) -> Bool {
