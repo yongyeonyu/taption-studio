@@ -83,7 +83,7 @@ struct AppUILocalizationTests {
     @Test func speakerIconStyleEditorCarriesKoreanCopy() {
         let korean = AppUILocalization(language: .korean)
 
-        #expect(korean.text(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle) == "아이콘 스타일")
+        #expect(korean.text(AppUIStrings.subtitleStyleSpeakerPrefixStyleTitle) == "접두어 스타일")
         #expect(korean.text(AppUIStrings.subtitleStyleSpeakerPrefixStyleResetTitle) == "재설정")
     }
 

@@ -354,6 +354,21 @@
       "sourceLine": 746
     },
     {
+      "variable": "derived_taptionfcpxmlprojectwriter_983_bd8a440b",
+      "source": "Invalid Taption project subtitle translation state.",
+      "eng": "Invalid Taption project subtitle translation state.",
+      "kor": "Taption 프로젝트 자막 번역 상태가 올바르지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "sourceFile": "ios/Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift",
+      "sourceLine": 983
+    },
+    {
       "variable": "derived_taptionprojectfoldertransfererror_assets",
       "source": "This Taption project is missing its assets.",
       "eng": "This Taption project is missing its assets.",

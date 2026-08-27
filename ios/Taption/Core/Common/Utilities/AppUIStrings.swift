@@ -22,67 +22,87 @@ enum AppUIStrings {
     static let subtitleWarningTimingOverlap =
         "Subtitle timing overlaps another caption."
     static let showSubtitleWarningsAccessibilityTitle = "Show subtitle warnings"
-    // Owner (07-29) 2: the warning popup has to say WHY the caption was
-    // flagged, with the measured value next to the limit it broke. `{observed}`
-    // is the measurement, `{limit}` the active packaging-policy threshold and
-    // `{excess}` how far over the line the caption is. The values are supplied
-    // by `SubtitleWarningDetailFactory`, never baked into the sentence, so the
-    // template stays a catalog-resolvable source string.
+    // Subtitle diagnostics keep their short title and measured explanation as
+    // separate catalog sources. `{observed}` is the measurement, `{limit}` the
+    // active policy threshold and `{excess}` the amount beyond that threshold.
+    static let subtitleWarningTooLongTitle = "Too long"
     static let subtitleWarningDetailTooLongTemplate =
-        "Too long — {observed} characters, {limit} allowed. Cut about {excess} characters or split the caption. Spaces and line breaks are not counted."
+        "{observed} characters, {limit} allowed. Cut about {excess} characters or split the caption. Spaces and line breaks are not counted."
+    static let subtitleWarningTooFastTitle = "Reads too fast"
     static let subtitleWarningDetailTooFastTemplate =
-        "Reads too fast — {observed} characters per second, {limit} allowed. Hold the caption on screen longer, or shorten the text so a viewer can finish it."
+        "{observed} characters per second, {limit} allowed. Hold the caption on screen longer, or shorten the text so a viewer can finish it."
+    static let subtitleWarningTooShortDurationTitle = "On screen too briefly"
     static let subtitleWarningDetailTooShortDurationTemplate =
-        "On screen too briefly — {observed} seconds, {limit} is the minimum. Extend the end time by about {excess} seconds, or merge this caption with the one next to it."
+        "{observed} seconds, {limit} is the minimum. Extend the end time by about {excess} seconds, or merge this caption with the one next to it."
+    static let subtitleWarningTooManyLinesTitle = "Too many lines"
     static let subtitleWarningDetailTooManyLinesTemplate =
-        "Too many lines — the text has {observed} lines, {limit} allowed. Remove {excess} line break(s)."
+        "The text has {observed} lines, {limit} allowed. Remove {excess} line break(s)."
+    static let subtitleWarningWrapsOnCanvasTitle = "Wraps on the video"
     static let subtitleWarningDetailWrapsOnCanvasTemplate =
-        "Wraps on the video — at the current subtitle font size and video width this caption renders on {observed} lines. Shorten the text or reduce the font size to keep it on one line."
+        "At the current subtitle font size and video width this caption renders on {observed} lines. Shorten the text or reduce the font size to keep it on one line."
+    static let subtitleWarningRepeatedPhraseTitle = "Repeated phrase"
     static let subtitleWarningDetailRepeatedPhraseTemplate =
-        "Repeated phrase — the same run of words (3 or more) or characters (8 or more) appears twice in a row inside this caption. That is normally a recognition stutter; delete the repeat."
+        "The same run of words (3 or more) or characters (8 or more) appears twice in a row inside this caption. That is normally a recognition stutter; delete the repeat."
+    static let subtitleWarningAdjacentDuplicateTitle = "Duplicates the caption next to it"
     static let subtitleWarningDetailAdjacentDuplicateTemplate =
-        "Duplicates the caption next to it — ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio."
+        "Ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio."
+    static let subtitleWarningBracketUsageTitle = "Contains a bracket"
     static let subtitleWarningDetailBracketUsageTemplate =
-        "Contains a bracket — this caption includes a round, square or curly bracket. Recognition often writes sound tags such as (laughs) that are not meant to be burned in; remove it unless the bracket is intentional."
+        "This caption includes a round, square or curly bracket. Recognition often writes sound tags such as (laughs) that are not meant to be burned in; remove it unless the bracket is intentional."
+    static let subtitleWarningSpeakerDashFormatTitle = "Speaker dash formatting"
     static let subtitleWarningDetailSpeakerDashFormatTemplate =
-        "Speaker dash formatting — one line carries two or more standalone dashes, or only some lines of this caption start with a dash. Use exactly one leading dash per speaker line."
+        "One line carries two or more standalone dashes, or only some lines of this caption start with a dash. Use exactly one leading dash per speaker line."
+    static let subtitleWarningLowConfidenceTitle = "Low recognition confidence"
     static let subtitleWarningDetailLowConfidenceTemplate =
-        "Low recognition confidence — the recognizer scored this caption below {limit}. Listen back and correct the wording before export."
+        "The recognizer scored this caption below {limit}. Listen back and correct the wording before export."
+    static let subtitleWarningPossibleMisspellingTitle = "Possible misspelling"
     static let subtitleWarningDetailPossibleMisspellingTemplate =
-        "Possible misspelling — the spell checker flagged {count} word(s) in this low-confidence caption."
+        "The spell checker flagged {count} word(s) in this low-confidence caption."
     static let subtitleWarningDetailPossibleMisspellingWordsTemplate =
-        "Possible misspelling — the spell checker flagged {count} word(s) in this low-confidence caption: {detail}."
+        "The spell checker flagged {count} word(s) in this low-confidence caption: {detail}."
+    static let subtitleWarningPossibleRecognitionErrorTitle = "Possible recognition error"
     static let subtitleWarningDetailPossibleRecognitionErrorTemplate =
-        "Possible recognition error — the on-device language model flagged this low-confidence caption. Compare it against the audio."
+        "The on-device language model flagged this low-confidence caption. Compare it against the audio."
     static let subtitleWarningDetailPossibleRecognitionErrorReasonTemplate =
-        "Possible recognition error — the on-device language model reviewed this low-confidence caption and reported: {detail}"
+        "The on-device language model reviewed this low-confidence caption and reported: {detail}"
     // Owner (build 38): 끝말 잘림/어색, 맞춤법 틀림 and 단어 이상. `{detail}` is
     // the offending fragment taken verbatim from the caption, so the reader can
     // see which word is meant without hunting for it in the row.
+    static let subtitleWarningTruncatedEndingMidWordTitle = "Cut off mid-word"
     static let subtitleWarningDetailTruncatedEndingMidWordTemplate =
-        "Cut off mid-word — this caption ends inside a word ({detail}) and the next caption finishes it. Move the break to a word boundary, or merge the two captions."
+        "This caption ends inside a word ({detail}) and the next caption finishes it. Move the break to a word boundary, or merge the two captions."
+    static let subtitleWarningTruncatedEndingHangingParticleTitle = "Awkward split"
     static let subtitleWarningDetailTruncatedEndingHangingParticleTemplate =
-        "Awkward split — the particle {detail} is separated from the word it belongs to. Move the break so the word and its particle stay in the same caption."
+        "The particle {detail} is separated from the word it belongs to. Move the break so the word and its particle stay in the same caption."
+    static let subtitleWarningAnomalousWordBrokenSyllableTitle = "Broken syllable"
     static let subtitleWarningDetailAnomalousWordBrokenSyllableTemplate =
-        "Broken syllable — {detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio."
+        "{detail} contains a stray Hangul letter that never formed a complete syllable. Retype the word, or re-recognize this stretch of audio."
+    static let subtitleWarningAnomalousWordRepeatedCharactersTitle = "Stuttered word"
     static let subtitleWarningDetailAnomalousWordRepeatedCharactersTemplate =
-        "Stuttered word — {detail} repeats the same character four or more times. That is normally a recognition artifact; correct the spelling."
+        "{detail} repeats the same character four or more times. That is normally a recognition artifact; correct the spelling."
+    static let subtitleWarningAnomalousWordMixedScriptTitle = "Mixed alphabets"
     static let subtitleWarningDetailAnomalousWordMixedScriptTemplate =
-        "Mixed alphabets — {detail} combines writing systems that do not occur together inside one word. Check it against the audio."
+        "{detail} combines writing systems that do not occur together inside one word. Check it against the audio."
+    static let subtitleWarningAnomalousWordNonwordRunTitle = "Not a word"
     static let subtitleWarningDetailAnomalousWordNonwordRunTemplate =
-        "Not a word — {detail} has no readable letter pattern. That is normally a recognition artifact; correct it or delete it."
+        "{detail} has no readable letter pattern. That is normally a recognition artifact; correct it or delete it."
+    static let subtitleWarningSpellingTitle = "Spelling"
     static let subtitleWarningDetailSpellingKoreanTemplate =
-        "Spelling — {detail}. This form is not standard Korean; correct it before export."
+        "{detail}. This form is not standard Korean; correct it before export."
     static let subtitleWarningDetailSpellingDictionaryTemplate =
-        "Spelling — the on-device dictionary does not know {count} word(s) in this caption: {detail}. Correct them, or leave them if they are names."
+        "The on-device dictionary does not know {count} word(s) in this caption: {detail}. Correct them, or leave them if they are names."
+    static let subtitleWarningTimingOverlapTitle = "Timing overlap"
     static let subtitleWarningDetailTimingOverlapTemplate =
-        "Timing overlap — this caption's time range runs into another caption, so both would be on screen at once. Move a start or end time; most subtitle formats reject overlapping cues."
+        "This caption's time range runs into another caption, so both would be on screen at once. Move a start or end time; most subtitle formats reject overlapping cues."
+    static let subtitleWarningTextChangedTitle = "Text edited"
     static let subtitleWarningDetailTextChangedTemplate =
-        "Text edited — the text no longer matches the recognized or imported source and has not been saved yet. Save the project to keep the edit."
+        "The text no longer matches the recognized or imported source and has not been saved yet. Save the project to keep the edit."
+    static let subtitleWarningTimingChangedTitle = "Timing edited"
     static let subtitleWarningDetailTimingChangedTemplate =
-        "Timing edited — the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edit."
+        "The start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edit."
+    static let subtitleWarningTextAndTimingChangedTitle = "Text and timing edited"
     static let subtitleWarningDetailTextAndTimingChangedTemplate =
-        "Text and timing edited — both the text and the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edits."
+        "Both the text and the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edits."
     static let settingsMenuTitle = "Settings"
     /// Phone Phase 1 tab bar (batch 2026-08-04 #10): the 더보기 tab/popup.
     static let moreMenuTitle = "More"
@@ -450,6 +470,18 @@ enum AppUIStrings {
     static let subtitleCutsAndGapsUnavailableMessage = "Load a video and subtitles first."
     static let subtitleCutsAndGapsAlreadyAlignedMessage = "Subtitle timing is already aligned."
     static let subtitleEditorPanelTitle = "Subtitle Editor"
+    static let subtitleProofreadingTitle = "Proofreading"
+    static let subtitleProofreadingWordSuggestionsTitle = "Word Suggestions"
+    static let subtitleProofreadingSentenceSuggestionsTitle = "Sentence Suggestions"
+    static let subtitleProofreadingLoadingMessage = "Preparing sentence suggestions…"
+    static let subtitleProofreadingUnavailableMessage =
+        "Sentence suggestions require Apple Intelligence on this device."
+    static let subtitleProofreadingLanguageUnavailableMessage =
+        "The subtitle language could not be identified or is not supported for sentence suggestions."
+    static let subtitleProofreadingRequestFailedMessage =
+        "Sentence suggestions could not be prepared. Try again."
+    static let subtitleProofreadingNoSuggestionsMessage = "No suggestions available."
+    static let subtitleProofreadingCloseTitle = "Close Proofreading"
     static let subtitleEditorUntitledFilename = "Untitled subtitles"
     static func subtitleEditorCount(_ count: Int) -> String {
         "Subtitles: \(count)"
@@ -684,6 +716,7 @@ enum AppUIStrings {
     static let subtitleStyleFooterExportAccessibilityTitle = "Video Export"
     static let subtitleStyleExportTransparentMOVTitle = "Subtitle Video Export"
     static let subtitleStyleExportVideoTitle = "All Video Export"
+    static let subtitleStyleExportSRTTitle = "Export SRT Subtitles"
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
     static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
@@ -719,7 +752,8 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarTemplateDetail = "Use the 1800 × 1800 guide to draw a pack or attach it as an AI reference. The guide is never shown in avatars."
     static let subtitleStyleSpeakerAvatarTemplateDownloadTitle = "Download Template"
     static let subtitleStyleSpeakerAvatarTemplateExportFailedTemplate = "Template export failed: {reason}"
-    static let subtitleStyleSpeakerAvatarCropTitle = "Shape"
+    static let subtitleStyleSpeakerAvatarCropTitle = "Border Shape"
+    static let subtitleStyleSpeakerAvatarBorderShapeNoneTitle = "None"
     static let subtitleStyleSpeakerAvatarBorderTitle = "Border Style"
     static let subtitleStyleSpeakerAvatarBorderStyleTitle = "Avatar Border Style"
     static let subtitleStyleSpeakerAvatarBorderLineTitle = "Line Style"
@@ -881,14 +915,23 @@ enum AppUIStrings {
     static let subtitleStyleSavedMessage = "Subtitle style saved."
     static let subtitleStyleFontImportSuccessTemplate = "Font added: {font}"
     static let subtitleStyleFontImportFailedTemplate = "Font import failed: {reason}"
+    static let subtitleStyleFontPickerFailedMessage = "The font picker could not complete the selection."
+    static let subtitleStyleFontSourceReadFailedMessage = "The selected font file could not be read."
+    static let subtitleStyleFontCopyFailedMessage = "The font could not be saved in the app."
+    static let subtitleStyleFontDeleteAccessibilityTemplate = "Delete {font}"
+    static let subtitleStyleFontDeleteFailedTemplate = "Font deletion failed for {font}: {reason}"
+    static let subtitleStyleFontDeleteFailedMessage = "The saved font could not be deleted."
     static let subtitleStyleFontUnsupportedFileMessage = "Choose a .ttf or .otf font file."
     static let subtitleStyleFontInvalidFileMessage = "The selected file is not a valid font."
     static let subtitleStyleFontMissingNameMessage = "The selected font has no usable name."
     static let subtitleStyleFontRegistrationFailedTemplate = "The selected font could not be registered: {reason}"
     static let subtitleStyleFontRegistrationFailedMessage = "The selected font could not be registered."
+    static let subtitleStyleFontRegistrationDiagnosticTemplate = "The selected font could not be registered ({domain}, code {code})."
     static let subtitleStyleFontLibraryLoadFailedTemplate = "Saved fonts could not be loaded: {reason}"
     static let subtitleStyleFontLibraryLoadFailedMessage = "Saved fonts could not be loaded."
+    static let subtitleStyleFontLibrarySaveFailedMessage = "Saved fonts could not be updated."
     static let subtitleStyleFontUnavailableTemplate = "Saved font {font} is unavailable. Using the default font."
+    static let subtitleStyleFontUnavailableMessage = "A saved font is unavailable. Using the default font."
     static let subtitleVideoExportTitle = "Subtitle Video"
     // Owner (07-30, build 668 sweep): the export tab's "Current Video" info
     // block and the "Render Width" picker were deleted — the render width is
@@ -1023,6 +1066,8 @@ enum AppUIStrings {
     static let subtitleTimeEditApplyTitle = "Apply"
     static let subtitleTimeEditTimeModeTitle = "Time"
     static let subtitleTimeEditFrameModeTitle = "Frame"
+    static let subtitleTimeEditMovePreviousTitle = "Move all previous subtitles"
+    static let subtitleTimeEditMoveFollowingTitle = "Move all following subtitles"
 
     static func frameJumpRangeTitle(_ range: String) -> String {
         "Frame range: \(range)"
@@ -1252,6 +1297,12 @@ enum AppUIStrings {
     static let autoCaptionRunFailuresTemplate = "Failed: {value1}"
     static let autoCaptionNoFunctionsSelectedTitle = "No functions selected"
     static let autoCaptionOverallProgressTitle = "Overall progress"
+    static let autoCaptionElapsedTimeTemplate = "Elapsed time {value1}"
+    static let autoCaptionEstimatedTimeRemainingTemplate =
+        "Estimated time remaining {value1}"
+    static let autoCaptionCalculatingEstimatedTimeTitle = "Calculating estimated time"
+    static let autoCaptionRunTimingAccessibilityTemplate =
+        "Elapsed time {value1}. Estimated time remaining {value2}."
     static let autoCaptionDetailedProgressTitle = "Detailed progress"
     static let autoCaptionRunWaitingReason = "Waiting"
     static let autoCaptionRunRunningReason = "Running"
@@ -1259,6 +1310,47 @@ enum AppUIStrings {
     static let autoCaptionRunUnavailableReason = "Unavailable"
     static let autoCaptionRunFailedReason = "Failed"
     static let autoCaptionRunCancelledReason = "Cancelled"
+    static let autoTranslationTitle = "Auto Translation"
+    static let autoTranslationDetail =
+        "Create independent translated subtitle tracks with Apple Translation. The source subtitles stay unchanged."
+    static let autoTranslationOutputStyleTitle = "Output Style"
+    static let autoTranslationTranslatedOnlyTitle = "Translated only"
+    static let autoTranslationWithOriginalTitle = "Translation + original"
+    static let autoTranslationSourceLanguageTitle = "Source Language"
+    static let autoTranslationTargetLanguagesTitle = "Target Languages"
+    static let autoTranslationSearchPlaceholder = "Search languages"
+    static let autoTranslationInstalledTitle = "Installed"
+    static let autoTranslationDownloadRequiredTitle = "Download required"
+    static let autoTranslationUnsupportedTitle = "Unsupported"
+    static let autoTranslationAppleProviderTitle = "Apple Translation"
+    static let autoTranslationAppleProviderDetail =
+        "Runs on this device. Apple may ask to download a language model."
+    static let autoTranslationChatGPTUnavailableTitle = "ChatGPT (Not configured)"
+    static let autoTranslationChatGPTUnavailableDetail =
+        "Remote translation is not active in this version."
+    static let autoTranslationNoTargetDetail =
+        "Select at least one target language before starting."
+    static let autoTranslationTargetLimitTemplate =
+        "Select up to {value1} target languages."
+    static let autoTranslationStartTitle = "Start Translation"
+    static let autoTranslationCancelTitle = "Cancel Translation"
+    static let autoTranslationExportTitle = "Export Translation SRT"
+    static let autoTranslationPreviewTitle = "Preview Language"
+    static let autoTranslationRemoveLanguageTitle = "Remove language"
+    static let autoTranslationCaptionProgressTemplate =
+        "{value1}/{value2} captions"
+    static let autoTranslationNoSourceFailure = "No source subtitles"
+    static let autoTranslationInvalidTargetsFailure =
+        "Choose valid target languages"
+    static let autoTranslationSourceTargetMatchFailure =
+        "Source and target languages must differ"
+    static let autoTranslationProviderUnavailableFailure =
+        "Translation provider unavailable"
+    static let autoTranslationIncompleteResponsesFailure =
+        "Some captions were not translated"
+    static let autoTranslationStaleSourceFailure =
+        "Subtitles changed during translation"
+    static let autoTranslationProviderFailure = "Translation provider failed"
     static let cutAnalysisPreparingStageTitle = "Preparing"
     static let cutAnalysisDecodingStageTitle = "Decoding frames"
     static let cutAnalysisAnalyzingStageTitle = "Analyzing boundaries"

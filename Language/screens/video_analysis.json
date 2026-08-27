@@ -214,6 +214,19 @@
       "template": true
     },
     {
+      "variable": "autoCaptionCalculatingEstimatedTimeTitle",
+      "source": "Calculating estimated time",
+      "eng": "Calculating estimated time",
+      "kor": "예상 시간 계산 중",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionDetailedProgressTitle",
       "source": "Detailed progress",
       "eng": "Detailed progress",
@@ -225,6 +238,34 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionElapsedTimeTemplate",
+      "source": "Elapsed time {value1}",
+      "eng": "Elapsed time {value1}",
+      "kor": "경과 시간 {value1}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "autoCaptionEstimatedTimeRemainingTemplate",
+      "source": "Estimated time remaining {value1}",
+      "eng": "Estimated time remaining {value1}",
+      "kor": "예상 남은 시간 {value1}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
     },
     {
       "variable": "autoCaptionNoFunctionsSelectedTitle",
@@ -251,6 +292,20 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionRunTimingAccessibilityTemplate",
+      "source": "Elapsed time {value1}. Estimated time remaining {value2}.",
+      "eng": "Elapsed time {value1}. Estimated time remaining {value2}.",
+      "kor": "경과 시간 {value1}. 예상 남은 시간 {value2}.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
     },
     {
       "variable": "autoCaptionOverallProgressTitle",
@@ -1434,6 +1489,218 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationTitle",
+      "source": "Auto Translation",
+      "eng": "Auto Translation",
+      "kor": "자동 번역",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationDetail",
+      "source": "Create independent translated subtitle tracks with Apple Translation. The source subtitles stay unchanged.",
+      "eng": "Create independent translated subtitle tracks with Apple Translation. The source subtitles stay unchanged.",
+      "kor": "Apple 번역으로 독립된 번역 자막 트랙을 만듭니다. 원문 자막은 변경하지 않습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationOutputStyleTitle",
+      "source": "Output Style",
+      "eng": "Output Style",
+      "kor": "출력 방식",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationTranslatedOnlyTitle",
+      "source": "Translated only",
+      "eng": "Translated only",
+      "kor": "번역문만",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationWithOriginalTitle",
+      "source": "Translation + original",
+      "eng": "Translation + original",
+      "kor": "번역문 + 원문",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationSourceLanguageTitle",
+      "source": "Source Language",
+      "eng": "Source Language",
+      "kor": "원문 언어",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationTargetLanguagesTitle",
+      "source": "Target Languages",
+      "eng": "Target Languages",
+      "kor": "번역 언어",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationSearchPlaceholder",
+      "source": "Search languages",
+      "eng": "Search languages",
+      "kor": "언어 검색",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationInstalledTitle",
+      "source": "Installed",
+      "eng": "Installed",
+      "kor": "설치됨",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationDownloadRequiredTitle",
+      "source": "Download required",
+      "eng": "Download required",
+      "kor": "다운로드 필요",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationUnsupportedTitle",
+      "source": "Unsupported",
+      "eng": "Unsupported",
+      "kor": "지원 안 됨",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationAppleProviderTitle",
+      "source": "Apple Translation",
+      "eng": "Apple Translation",
+      "kor": "Apple 번역",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationAppleProviderDetail",
+      "source": "Runs on this device. Apple may ask to download a language model.",
+      "eng": "Runs on this device. Apple may ask to download a language model.",
+      "kor": "이 기기에서 실행됩니다. Apple이 언어 모델 다운로드를 요청할 수 있습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationChatGPTUnavailableTitle",
+      "source": "ChatGPT (Not configured)",
+      "eng": "ChatGPT (Not configured)",
+      "kor": "ChatGPT (미설정)",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationChatGPTUnavailableDetail",
+      "source": "Remote translation is not active in this version.",
+      "eng": "Remote translation is not active in this version.",
+      "kor": "이 버전에서는 원격 번역을 사용할 수 없습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationNoTargetDetail",
+      "source": "Select at least one target language before starting.",
+      "eng": "Select at least one target language before starting.",
+      "kor": "시작하기 전에 번역 언어를 1개 이상 선택하세요.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationTargetLimitTemplate",
+      "source": "Select up to {value1} target languages.",
+      "eng": "Select up to {value1} target languages.",
+      "kor": "번역 언어는 최대 {value1}개까지 선택할 수 있습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "autoTranslationStartTitle",
+      "source": "Start Translation",
+      "eng": "Start Translation",
+      "kor": "번역 시작",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationCancelTitle",
+      "source": "Cancel Translation",
+      "eng": "Cancel Translation",
+      "kor": "번역 취소",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationExportTitle",
+      "source": "Export Translation SRT",
+      "eng": "Export Translation SRT",
+      "kor": "번역 SRT 내보내기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationPreviewTitle",
+      "source": "Preview Language",
+      "eng": "Preview Language",
+      "kor": "미리보기 언어",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationRemoveLanguageTitle",
+      "source": "Remove language",
+      "eng": "Remove language",
+      "kor": "언어 제거",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationCaptionProgressTemplate",
+      "source": "{value1}/{value2} captions",
+      "eng": "{value1}/{value2} captions",
+      "kor": "자막 {value1}/{value2}개",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "autoTranslationNoSourceFailure",
+      "source": "No source subtitles",
+      "eng": "No source subtitles",
+      "kor": "번역할 원본 자막이 없습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationInvalidTargetsFailure",
+      "source": "Choose valid target languages",
+      "eng": "Choose valid target languages",
+      "kor": "유효한 번역 언어를 선택하세요",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationSourceTargetMatchFailure",
+      "source": "Source and target languages must differ",
+      "eng": "Source and target languages must differ",
+      "kor": "원본 언어와 번역 언어는 달라야 합니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationProviderUnavailableFailure",
+      "source": "Translation provider unavailable",
+      "eng": "Translation provider unavailable",
+      "kor": "번역 기능을 사용할 수 없습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationIncompleteResponsesFailure",
+      "source": "Some captions were not translated",
+      "eng": "Some captions were not translated",
+      "kor": "일부 자막이 번역되지 않았습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationStaleSourceFailure",
+      "source": "Subtitles changed during translation",
+      "eng": "Subtitles changed during translation",
+      "kor": "번역 중 원본 자막이 변경되었습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationProviderFailure",
+      "source": "Translation provider failed",
+      "eng": "Translation provider failed",
+      "kor": "번역 처리에 실패했습니다",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     }
   ]
 }
