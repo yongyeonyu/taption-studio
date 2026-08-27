@@ -2251,6 +2251,76 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    @Test func recycledSubtitleNodesRemoveBothHostLayerSiblingsBeyondPoolCapacity() {
+        let segmentCount = 80
+        let segments = (0..<segmentCount).map { index in
+            TimelineSnapshot.Segment(
+                id: UUID(),
+                startFrame: 100,
+                endFrame: 200,
+                isGap: false,
+                text: "Overlap \(index)"
+            )
+        }
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        let baselineHostLayerCount = host.layer.sublayers?.count ?? 0
+        host.applyFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 1_000,
+                fps: 30,
+                segments: segments,
+                clips: []
+            ),
+            frameInput: TimelineFrameInput(
+                playheadTime: 5,
+                playheadFrame: 150,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.visibleNodeCount == segmentCount)
+
+        let replacement = TimelineSnapshot.Segment(
+            id: UUID(),
+            startFrame: 800,
+            endFrame: 900,
+            isGap: false,
+            text: "Replacement"
+        )
+        host.applyFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 2,
+                totalFrames: 1_000,
+                fps: 30,
+                segments: [replacement],
+                clips: []
+            ),
+            frameInput: TimelineFrameInput(
+                playheadTime: 28,
+                playheadFrame: 850,
+                contentOffsetX: -600,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+
+        #expect(host.residentNodeCountForTesting == 1)
+        #expect(host.reusableNodeCountForTesting == 63)
+        let retainedNodeCount = host.residentNodeCountForTesting
+            + host.reusableNodeCountForTesting
+        #expect(
+            (host.layer.sublayers?.count ?? 0) - baselineHostLayerCount
+                == retainedNodeCount * 2
+        )
+    }
+
     /// A render-clock tick can still carry the pre-commit scene snapshot for
     /// the remainder of the input callback. It must update only the current
     /// frame geometry, never roll the just-published subtitle document back.

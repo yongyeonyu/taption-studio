@@ -6177,6 +6177,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             diamondChromeRootLayer.isHidden = true
         }
 
+        func removeFromParentLayer() {
+            rootLayer.removeFromSuperlayer()
+            diamondChromeRootLayer.removeFromSuperlayer()
+        }
+
         private static let disabledActions: [String: CAAction] = [
             "position": NSNull(),
             "bounds": NSNull(),
@@ -6835,6 +6840,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     /// to project without allocating inside the gesture.
     var residentNodeCountForTesting: Int {
         nodesBySegmentID.count
+    }
+
+    var reusableNodeCountForTesting: Int {
+        reusableNodes.count
     }
 
     var lastCommittedSubtitleRevisionForTesting: Int {
@@ -9933,7 +9942,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         if reusableNodes.count < Self.maximumReusableSegmentNodeCount {
             reusableNodes.append(node)
         } else {
-            node.rootLayer.removeFromSuperlayer()
+            node.removeFromParentLayer()
         }
     }
 
