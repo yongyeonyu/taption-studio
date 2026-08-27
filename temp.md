@@ -794,6 +794,169 @@ become the new canonical 1.3.0 runtime.
   or remote-provider transport; and no upload without explicit consent and
   separate approval.
 
+# Evaluate AI translation routes available on iPad
+
+- [ ] `AI8R4M2Q7V` Evaluate and stage an AI-assisted Auto Translation provider
+  path for iPad across four distinct routes: a supported remote API, a
+  downloaded on-device LLM, user-driven ChatGPT side-by-side copy/paste, and
+  optional Shortcuts automation of that interchange. This item records the
+  2026-08-28 feasibility review and owner decisions only. It does not authorize
+  provider enablement, model download, external subtitle transfer, a server,
+  source edits, a build or Git operations.
+
+  **Current cause and integration boundary.** Taption already owns canonical
+  source-revision-bound translation tracks, stable cue IDs, exact timing and
+  metadata validation, atomic sidecar persistence, SRT export and an Apple
+  Translation coordinator. `SubtitleTranslationProviderID.openAI` exists but
+  is deliberately disabled; the current coordinator is coupled to a SwiftUI
+  `TranslationSession`, and `FEATURE_BOUNDARIES.md` explicitly forbids a remote
+  fallback, credential or subtitle upload until a separate boundary is
+  approved. The missing layer is therefore a provider-neutral immutable
+  request/proposal adapter, not another translation-track store or a direct
+  mutation path. Reuse `TL8R4M2Q7V`, `TX8R4M2Q7V` and `MT8R4M2Q7V` for live
+  presentation, export projection and ordered multi-language execution, and
+  integrate the prior non-API companion review `CG8P4M2Q7V` instead of
+  duplicating it.
+
+  **Route comparison and recommended order.**
+
+  1. **Supported API — reliable unattended route.** Use the OpenAI Responses
+     API through a separately owned server/credential boundary and request
+     Structured Outputs keyed by Taption cue IDs. Never embed an API key in the
+     iPad binary or app storage. Each run requires explicit external-transfer
+     consent and sends only the selected subtitle text, source/target language
+     and opaque cue IDs; it never uploads video, audio, voice, project files or
+     credentials. Freeze the source revision, split work into bounded batches,
+     validate exact ID/count/order and merge only a complete proposal. Set the
+     narrowest supported retention controls, keep subtitle text out of logs,
+     and expose cost, network, quota, timeout, retry, cancellation and provider
+     failure without partial publication. This is the only currently documented
+     route suitable for fully automatic ChatGPT/OpenAI inference from Taption.
+
+  2. **On-device Edge LLM — private but device-constrained route.** Keep the
+     existing Apple Translation framework as the shipping local baseline. The
+     first LLM candidate is Apple's Foundation Models framework on an Apple
+     Intelligence-capable iPad, guarded by runtime availability and supported-
+     locale checks; it must beat the baseline on a sealed multilingual subtitle
+     corpus before it can be selected. Its context window and OS/model behavior
+     are version-dependent, so translate bounded cue batches and preserve cue
+     identity outside the prompt. A later optional MLX Swift provider may
+     download one pinned, checksummed and separately licensed quantized model
+     such as a benchmark candidate from the official Qwen family or
+     TranslateGemma. Exact model, weights, quantization and redistribution terms
+     require separate approval; add Wi-Fi/on-demand download, size display,
+     deletion, integrity, free-space, memory, thermal and cancellation policy.
+     Do not bundle a multi-gigabyte model or use a noncommercial/research-only
+     artifact in the paid app without explicit legal admission.
+
+  3. **ChatGPT side-by-side copy/paste — recommended no-API first slice.** Add
+     a provider-neutral `Prepare External AI Request` action that freezes a
+     bounded stable-ID JSON request, includes an exact translation instruction
+     and copies it through an explicit user action. The user opens ChatGPT and
+     arranges it beside Taption with iPad multitasking, pastes the request,
+     copies the result and returns it through a visible `UIPasteControl` or
+     document importer. Taption cannot force ChatGPT into a chosen split-window
+     position, read its result in the background or depend on an undocumented
+     `chatgpt://` URL. The imported JSON must pass schema, cue ID/count/order,
+     source revision and content-bound checks, then show a diff/proposal before
+     one explicit Apply. Clipboard content should be local-only when supported,
+     expire promptly and be clearable; no clipboard polling or surprise read.
+
+  4. **Shortcuts/App Intents — optional assisted automation only.** Expose two
+     Taption App Intents: one returns the frozen request text and one accepts a
+     result for validation and preview. A user-authored Shortcut may place a
+     compatible ChatGPT action between them only when the installed ChatGPT
+     version publicly exposes an input-and-result action that can be inspected
+     at runtime. No official developer contract for a ChatGPT iPad URL scheme,
+     share result callback or App Intent was found in this review, so Taption
+     must not ship a silent dependency on it. Without such an action, Shortcuts
+     may prepare/copy/open instructions but the user must paste and return the
+     answer. Do not use Accessibility/UI scripting, screen scraping, browser
+     cookies, clipboard polling or private URL schemes. Fully unattended
+     translation remains Route 1 or Route 2.
+
+  **Shared clean result contract.** All four routes build the same immutable
+  provider-neutral request from current non-gap source cues and return one
+  `SubtitleTranslationProposal`. The proposal contains request/generation ID,
+  source revision, provider/model provenance, source/target BCP-47 tags and
+  translated text keyed by existing stable cue ID. It cannot carry altered
+  timing, ordering, speaker, avatar, style or project metadata. Missing,
+  duplicate, extra, reordered, malformed, stale or cancelled results reject
+  with zero mutation. Preview and explicit Apply publish through the existing
+  coordinator, track builder and store as one accepted translation track and
+  one durability transaction; canonical subtitles remain unchanged.
+
+  **Priority and expected owner/allowlist.** P0 defines provider-neutral state,
+  coordinator/runtime, consent and persistence boundaries in
+  `docs/project_reference/FEATURE_BOUNDARIES.md` and registers the owner in
+  `docs/project_reference/CODEMAP.md`. P1 implements only the manual external-
+  AI request/import bridge and strict parser, because it needs no Taption-held
+  API credential and can validate the product contract early. P2 selects either
+  the secure API adapter or Apple Foundation Models after the owner decides
+  privacy/cost/device coverage; P3 benchmarks a separately downloaded MLX model;
+  P4 adds optional App Intents and retains the `CG8P4M2Q7V` Mac-companion route
+  as a separately approved transport. Likely owners are the current
+  `Core/Common/SubtitleTranslation/` contract/store, a new UI-free provider
+  runtime under `Core/Release/Translation/`, the current Auto Translation
+  coordinator/tab bridge, one dedicated consent/settings owner, localization
+  catalog files and focused tests. `ContentViewModel` remains a composition
+  bridge and must not own credentials, provider sessions, model downloads,
+  prompt state, jobs or caches. Exact paths require a fresh CODEMAP allowlist
+  before implementation.
+
+  **Focused tests and evidence gates.** Use a shared conformance suite for
+  exact cue identity/count/order, source-revision stale rejection, malformed or
+  adversarial output, cancellation, batch limits, multi-language sequencing,
+  no timing/metadata mutation, preview/apply parity, one accepted publication,
+  save/reopen/SRT/video-presentation parity and privacy-safe diagnostics. API
+  tests use a local fake transport and prove zero embedded key and zero upload
+  before consent; live service, billing/retention and network failures remain
+  separate opt-in evidence. Edge tests cover unsupported language/device,
+  model absence/download/checksum/delete, memory warning, thermal state and a
+  sealed quality/latency corpus on representative iPads. Manual/Shortcuts tests
+  cover clipboard permission-safe controls, round-trip JSON, app interruption,
+  no ChatGPT installation/action, explicit Apply and accessibility/Dynamic
+  Type. Simulator, physical iPad, external service and output-file evidence are
+  reported separately.
+
+  **Research sources.** OpenAI documents Responses/Structured Outputs and
+  warns that API keys must not be exposed in client-side code; its API data
+  controls describe default abuse-monitoring retention and opt-in training.
+  Apple documents in-app Translation, Foundation Models availability/language
+  checks, the model context boundary, user-managed iPad windowing,
+  `UIApplication` URL opening, privacy-aware paste controls and App Intents.
+  MLX Swift is an Apple `ml-explore` MIT project; every downloaded model remains
+  subject to its own exact license and artifact audit. Sources:
+  [OpenAI Responses](https://developers.openai.com/api/reference/cli/resources/beta/subresources/responses),
+  [OpenAI API-key safety](https://platform.openai.com/docs/api-reference/backward-compatibility),
+  [OpenAI API data controls](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint),
+  [Apple Translation](https://developer.apple.com/documentation/translation),
+  [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel),
+  [Apple Foundation Models languages](https://developer.apple.com/documentation/foundationmodels/supporting-languages-and-locales-with-foundation-models),
+  [Apple model context](https://developer.apple.com/documentation/technotes/tn3193-managing-the-on-device-foundation-model-s-context-window),
+  [Apple iPad windowing](https://support.apple.com/en-ie/125309),
+  [Apple paste controls](https://developer.apple.com/documentation/uikit/uipastecontrol),
+  [Apple App Intents](https://developer.apple.com/documentation/appintents/app-intents),
+  [MLX Swift](https://github.com/ml-explore/mlx-swift),
+  [Qwen3-1.7B artifact](https://huggingface.co/Qwen/Qwen3-1.7B), and
+  [TranslateGemma overview](https://blog.google/innovation-and-ai/technology/developers-tools/translategemma/).
+
+  **Owner decisions required before implementation.** Choose the first
+  shipping slice (manual bridge, secure API or on-device), the external-text
+  consent cadence, whether a backend is acceptable, minimum supported iPad
+  class/OS for an Edge route, the exact imported result format, model download
+  size/cellular policy and whether optional user-built Shortcuts support is in
+  scope. Until those choices are explicit, keep Apple Translation as the only
+  enabled provider.
+
+  **Explicit exclusions.** No API key in the app; no ChatGPT subscription or
+  identity login presented as API entitlement; no forced split-window layout;
+  no ChatGPT UI/WebView embedding, cookie/session scraping, private URL scheme,
+  Accessibility automation or background clipboard reading; no automatic
+  application of unvalidated model output; no media/audio/voice upload; no
+  canonical subtitle mutation; no duplicated translation store/export system;
+  and no unlicensed or unbenchmarked model artifact.
+
 # ChatGPT-plan Codex connection review for iPad
 
 - [ ] `CG8P4M2Q7V` Add a supported, privacy-explicit path for the currently
@@ -1378,6 +1541,60 @@ become the new canonical 1.3.0 runtime.
   Apply. Cancel or outside dismissal discards the draft with zero visible or
   persistent transition mutation.
 
+# Keep the hard-cut transition handle out of the red selected state
+
+- [ ] `DH8R4M2Q7V` The square handle between two clips must never turn red.
+  Opening the Clip Transition popup, pressing or selecting the handle,
+  cancelling the popup and applying or removing a transition must not put that
+  square hard-cut handle into the subtitle-diamond selected color state. Queue
+  this with `DT8R4M2Q7V`; do not implement it as a second transition state
+  system.
+
+  **Observed symptom and cause analysis.** The owner reports that entering the
+  Dissolve popup and cancelling leaves the square handle red. In current source,
+  `sharedTransitionBoundaryControl` first calls `onSelectClipTransition`, whose
+  editor callback stores the pair in the view-local
+  `selectedNLEClipTransitionPair`, and then opens the popup. The square uses
+  `NLEClipTransitionBoundaryButtonStyle(isSelected:)`; that style passes both
+  pair selection and `configuration.isPressed` to
+  `NLEClipTransitionHandleChrome`, which resolves the shared subtitle diamond's
+  selected palette. Cancelling the transition draft clears feature-owned draft
+  and preview state but intentionally does not clear the editor's selected pair,
+  so the selected red chrome remains. Clearing the pair only on Cancel would
+  hide this one symptom but would still make the square red while pressed or
+  while the popup is open, contradicting the explicit never-red contract.
+
+  **Proposed solution.** Keep `selectedNLEClipTransitionPair` as the existing
+  routing identity for the special edit action, playhead focus and popup owner;
+  do not change selection, transition data, draft, Apply, Cancel or frame
+  semantics. Make only the square hard-cut/add-transition handle render the
+  normal idle diamond visual regardless of internal pair selection or button
+  press. Remove the square style's selected-color input instead of clearing
+  model state as a color workaround. Do not alter the bow-tie control for an
+  already-applied transition, clip/subtitle trim handles, red destination
+  guides, error colors or theme palette definitions. Do not add a replacement
+  highlight, animation or UI state.
+
+  **Expected owner/allowlist.** The minimum source owner is
+  `ios/Taption/UI/Release/NLEClipStripView.swift`; focused verification belongs
+  in `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift` and, only for
+  the combined `DT8R4M2Q7V` popup lifecycle, the existing
+  `ios/TaptionTests/UX/ClipTransitionEditorTests.swift`. No ThemeKit package,
+  coordinator, document, renderer, localization or persistence change is
+  required. Stop before expanding that allowlist if live reproduction shows a
+  second red layer outside the square button style.
+
+  **Focused verification.** Pin that the hard-cut square consumes the idle
+  visual for ordinary, pressed, selected, popup-open, Cancel and outside-
+  dismissal states; its 18pt visual, 44pt hit target, seam position, tap routing
+  and accessibility ID/value remain exact. Confirm Cancel leaves no transition
+  document/preview mutation, while Apply still replaces the square with the
+  existing applied-transition presentation. Verify the applied bow-tie's
+  existing selection behavior and every unrelated red timeline guide are
+  unchanged. Run the focused source tests and regular-iPad/compact-iPhone
+  Simulator visual check; the owner's current observation is failure evidence,
+  not fix proof.
+
 # Snap subtitle trim edges to adjacent subtitles without a silence row
 
 - [ ] `SN8R4M2Q7V` While continuously dragging a subtitle segment's start or
@@ -1440,3 +1657,139 @@ become the new canonical 1.3.0 runtime.
   Owner-finger verification on iPad must repeat the full leave/re-enter/release
   gesture without lifting and compare zero-gap and one-gap seams as a separate
   physical gate.
+
+# Add a persistent Noise Filter and Clear Voice audio derivative
+
+- [ ] `NF8R4M2Q7V` Add a **Noise Filter** tab immediately after VAD in the
+  merged Auto Caption popup. Let the owner reduce background noise and raise
+  speech clarity, render a separate filtered audio derivative, and apply that
+  derivative without altering or deleting the original media audio. This is
+  the first narrow delivery slice of existing `FEAT-011`; do not create a
+  competing general-purpose audio-lane implementation.
+
+  **Current-state cause analysis.** Taption already links the pinned WebRTC
+  Audio Processing Module and exposes `Noise Reduction (WebRTC APM)` inside the
+  VAD tab, but `WebRTCAPMNoiseSuppressor` feeds only the VAD analysis input.
+  The current C++ bridge enables noise suppression at one level while disabling
+  high-pass filtering and both gain controllers, and it does not write a
+  reusable project asset. Separately,
+  `WhisperRecognitionAudioExtractor` creates temporary 16 kHz mono raw and
+  processed CAF files using a simple amplitude noise gate, RMS gain and peak
+  guard. That path is recognition-only, deleted on close, and explicitly does
+  not change player or export audio. There is therefore no single project-owned
+  filter state, offline enhancement job, durable derivative store or active
+  original/filtered audio selection. Adding only a tab would expose a control
+  that cannot satisfy playback, reopen and export truth.
+
+  **Recommended engine decision.** Use the already admitted and bundled
+  `webrtc-audio-processing` v2.1 source pin
+  `846fe90a289f58b7c9303a635142aa2c7caa93e5` for the first production path.
+  Extend the existing bridge with a bounded offline profile combining its
+  noise suppressor, full-band high-pass filter, AGC2 adaptive digital gain and
+  limiter; echo cancellation remains disabled. This keeps processing on device,
+  adds no model download, and reuses the current BSD/PATENTS and Apache-2.0
+  notice boundary. Do not ship standalone RNNoise in this item: its reviewed
+  source is BSD-3-Clause, but the current Taption audit still blocks the
+  separately downloaded model artifact because it has no independently named
+  license. Do not ship DeepFilterNet in phase one. Its reviewed source HEAD
+  `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0 and the
+  project includes 48 kHz full-band pretrained models, but its weights,
+  redistribution notice, Rust/iOS ABI, binary size, memory and physical-device
+  thermal behavior require a separate hidden benchmark and acceptance gate.
+
+  **Research basis.** The implementation must pin and retain these primary
+  sources rather than copying remembered parameters:
+
+  - [WebRTC AudioProcessing configuration](https://webrtc.googlesource.com/src/+/refs/heads/main/api/audio/audio_processing.h)
+    documents 10 ms PCM processing, noise-suppression levels, high-pass
+    filtering, AGC2 adaptive/fixed digital gain and limiting.
+  - [ITU-T P.835](https://www.itu.int/rec/T-REC-P.835/en) requires speech,
+    background-noise and overall quality to be judged separately; stronger
+    suppression must not pass merely because the background became quieter.
+  - [RNNoise hybrid DSP/DNN paper](https://arxiv.org/abs/1709.08243) and the
+    [official Xiph source](https://gitlab.xiph.org/xiph/rnnoise) remain a
+    research comparison, not release authorization.
+  - [DeepFilterNet official repository](https://github.com/Rikorose/DeepFilterNet)
+    and [INTERSPEECH 2023 paper](https://www.isca-archive.org/interspeech_2023/schroter23b_interspeech.html)
+    define the optional full-band neural comparison. Code and model artifacts
+    must still be admitted independently before any Taption target links them.
+
+  **Required feature boundary before source implementation.** First register
+  an app-owned audio-enhancement boundary in
+  `docs/project_reference/FEATURE_BOUNDARIES.md` and route it in `CODEMAP.md`:
+  immutable `AudioEnhancementSettings` and active-selection state; a coordinator
+  owning draft, run, cancellation and generation/revision rejection; a runtime
+  owning deterministic streaming PCM processing; and an asset store owning
+  temporary output, checksum validation, atomic publication, project reopen,
+  replacement and deletion. `ContentViewModel` may connect the menu, player,
+  analysis and save owners but must not become the filter state machine or
+  cache owner.
+
+  **Proposed processing and persistence contract.** A run snapshots the exact
+  source-asset identity, audio-track identity, project revision, engine pin and
+  normalized settings. Decode through the existing audio extraction boundary,
+  process bounded chunks off the main actor, write a temporary derivative and
+  validate sample count, duration, start time, channel layout, peak/clipping,
+  checksum and cancellation before an atomic rename. Only a fully validated
+  result may become active. Failure, cancellation, app background expiration,
+  memory pressure or stale source revision leaves the currently active audio
+  unchanged and removes only the unfinished temporary file. Store the original
+  reference and filtered derivative separately with a versioned manifest;
+  never rewrite the video or original audio. Changing filter settings marks the
+  previous derivative stale but keeps it active until the replacement succeeds.
+  Bypass returns immediately to original audio without deleting the derivative.
+
+  Preserve exact video/source FPS, clip ranges, audio start and end frames,
+  transitions, subtitles, waveform alignment and project duration. A filtered
+  derivative must not add encoder priming drift, change subtitle timing, alter
+  canonical transcript text or upload media. Multi-clip projects require a
+  stable per-source derivative identity and the same NLE trim/order mapping;
+  concatenating the timeline into a second informal media authority is
+  forbidden.
+
+  **Proposed UI contract.** The tab order becomes Auto Caption, VAD, Noise
+  Filter, Cut Analysis, Speaker Recognition and Auto Translation. The Noise
+  Filter tab owns only a draft until its explicit Run/Apply action finishes.
+  Show enabled state, processing profile/strength, original-versus-filtered A/B
+  preview, progress, cancellation, active engine/version, measured input/output
+  level and remove/bypass actions through existing Settings popup components
+  and semantic tokens. Do not move the existing VAD sensitivity controls or
+  silently run filtering when media is opened. Author every visible and
+  accessibility string in `Language/screens/video_analysis.json`, then
+  regenerate the catalog and shipping localizations.
+
+  **Expected owner/allowlist after decisions.** P0 documentation is limited to
+  `FEATURE_BOUNDARIES.md` and `CODEMAP.md`. The likely source set is one narrow
+  new feature directory under `Core/Release/AudioEnhancement/`, the existing
+  `ios/ThirdParty/WebRTCAPM/Bridge/` and `SOURCE.md`,
+  `WebRTCAPMNoiseSuppressor.swift` only if retained as the compatibility
+  adapter, `WaveformVADRunPopupView.swift`, the current Auto Caption menu host,
+  a dedicated project asset store plus the narrow AISS/FCPXML save/open fields,
+  and only the playback/NLE/export audio-source adapters required by the
+  approved application scope. Reuse the current Whisper extraction and shared
+  clip-audio cache as inputs; do not leave persistent ownership inside
+  `ContentViewModel+WhisperRecognitionExecution.swift`. Stop for owner approval
+  if the final route crosses an unlisted composition or export owner.
+
+  **Focused evidence gates.** Use deterministic clean-speech plus stationary,
+  impulsive, fan, traffic, keyboard and music/background fixtures across Korean
+  and English voices. Prove original immutability; atomic derivative creation;
+  input/output sample-count and frame-duration equality; no clipping/NaN/DC
+  drift; cancellation/stale revision/low-space/interruption cleanup; manifest
+  checksum and backward-compatible save/reopen; bypass/reactivation; multiclip
+  trim/order; waveform/VAD/STT/speaker/player/export routing selected by the
+  approved scope; and one save transaction per completed Apply. Compare Off,
+  current VAD-only APM, each production profile and the hidden DeepFilterNet
+  candidate using level/clipping, recognition WER/CER, runtime factor, peak RSS,
+  energy and thermal data plus blinded P.835 SIG/BAK/OVRL ratings. A quieter
+  output with worse speech or frame drift is FAIL. Run focused tests, generic
+  build and regular-iPad/compact-iPhone Simulator layout; actual audio quality,
+  headphones/speaker A/B, background completion and low-end-device thermal
+  behavior remain separate physical gates. No XCUITest can substitute for the
+  listening and file-readback evidence.
+
+  **Owner decisions required before implementation.** Confirm the downstream
+  application scope, derivative channel/format contract, control depth, default
+  state and whether DeepFilterNet remains research-only. Until these decisions
+  are answered, do not edit `FEATURE_BOUNDARIES.md`, source, dependencies,
+  project schema, binary artifacts or localization.
