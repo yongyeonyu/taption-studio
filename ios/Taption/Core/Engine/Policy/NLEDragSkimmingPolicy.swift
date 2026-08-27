@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 
 enum NLEDragSkimmingSurface: Sendable {
     case globalCanvasDrag
@@ -29,22 +30,6 @@ enum NLEDragSkimmingPolicy {
         case .globalCanvasDrag, .waveformDrag, .widgetPlayheadDrag, .subtitleSegmentMove, .subtitleBoundaryResize:
             return layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
         }
-    }
-
-    /// A waveform drag moves the timeline content with the finger. Positive
-    /// finger travel therefore resolves to an earlier project frame beneath
-    /// the fixed playhead. This route deliberately has no direction-setting
-    /// input: waveform travel is always physical and direct.
-    static func waveformFrameDelta(
-        fingerTranslationX: CGFloat,
-        contentWidth: CGFloat,
-        totalFrames: Int
-    ) -> Int {
-        FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
-            dragPointsX: fingerTranslationX,
-            contentWidth: contentWidth,
-            totalFrames: totalFrames
-        )
     }
 
     static func globalCanvasOverviewFrame(
@@ -98,6 +83,55 @@ enum NLEDragSkimmingPolicy {
             atViewportX: targetContentX + layout.contentOffsetX,
             layout: layout,
             totalFrames: resolvedTotalFrames,
+            surface: surface
+        )
+    }
+
+    /// The single one-finger navigation mapping used by the Touch Widget and
+    /// every upper timeline navigation surface. Input remains in physical
+    /// touch points until the shared direction/viewport conversion, so equal
+    /// translations resolve through the same zoom damping and sensitivity.
+    static func touchWidgetNavigationFrame(
+        anchorFrame: Int,
+        touchTranslationX: CGFloat,
+        touchSurfaceWidth: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        zoomScale: Double,
+        isFitToView: Bool,
+        horizontalSensitivityMultiplier: CGFloat,
+        isInverted: Bool,
+        surface: NLEDragSkimmingSurface
+    ) -> Int {
+        let viewportTranslationX = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: touchTranslationX,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth,
+            isInverted: isInverted
+        )
+        let dampenedScale = pow(
+            max(zoomScale, TimelineZoomState.fitScale),
+            0.75
+        )
+        let fitToViewSensitivityMultiplier = TimelineTrackpadPanDirection
+            .navigationSensitivityMultiplier(isFitToView: isFitToView)
+        let zoomSensitivityMultiplier =
+            TouchWidgetTrackpadNavigationPolicy.zoomSensitivityMultiplier(
+                currentScale: zoomScale,
+                minimumScale: TimelineZoomState.fitScale,
+                maximumScale: TimelineZoomState.maximumScale
+            )
+        return translatedFrame(
+            anchorFrame: anchorFrame,
+            viewportTranslationX: viewportTranslationX,
+            layout: layout,
+            totalFrames: totalFrames,
+            dampedTouchWidth: layout.viewportWidth * dampenedScale,
+            sensitivity:
+                TouchWidgetTrackpadNavigationPolicy.globalCanvasPanSensitivity
+                * horizontalSensitivityMultiplier
+                * fitToViewSensitivityMultiplier
+                * zoomSensitivityMultiplier,
             surface: surface
         )
     }

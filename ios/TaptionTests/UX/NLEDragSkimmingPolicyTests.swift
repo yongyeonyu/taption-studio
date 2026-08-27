@@ -11,17 +11,50 @@ struct NLEDragSkimmingPolicyTests {
         #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .subtitleSegmentMove))
     }
 
-    @Test func waveformFingerAndContentTravelUseTheSamePhysicalDirection() {
-        #expect(NLEDragSkimmingPolicy.waveformFrameDelta(
-            fingerTranslationX: 120,
-            contentWidth: 1_200,
-            totalFrames: 600
-        ) == -60)
-        #expect(NLEDragSkimmingPolicy.waveformFrameDelta(
-            fingerTranslationX: -120,
-            contentWidth: 1_200,
-            totalFrames: 600
-        ) == 60)
+    @Test func upperNavigationSurfacesMatchTouchWidgetMappingAndDirection() {
+        let totalFrames = 1_000
+        let zoomState = TimelineZoomState(scale: TimelineZoomState.fitScale)
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 500,
+            totalFrames: totalFrames,
+            zoomState: zoomState
+        )
+        let resolvedFrames = [
+            NLEDragSkimmingSurface.widgetPlayheadDrag,
+            .waveformDrag,
+            .globalCanvasDrag
+        ].map { surface in
+            NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+                anchorFrame: 500,
+                touchTranslationX: 100,
+                touchSurfaceWidth: 1_000,
+                layout: layout,
+                totalFrames: totalFrames,
+                zoomScale: zoomState.scale,
+                isFitToView: zoomState.isFitToView,
+                horizontalSensitivityMultiplier: 1,
+                isInverted: true,
+                surface: surface
+            )
+        }
+
+        #expect(Set(resolvedFrames).count == 1)
+        #expect(resolvedFrames[0] < 500)
+
+        let nonInvertedFrame = NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+            anchorFrame: 500,
+            touchTranslationX: 100,
+            touchSurfaceWidth: 1_000,
+            layout: layout,
+            totalFrames: totalFrames,
+            zoomScale: zoomState.scale,
+            isFitToView: zoomState.isFitToView,
+            horizontalSensitivityMultiplier: 1,
+            isInverted: false,
+            surface: .waveformDrag
+        )
+        #expect(nonInvertedFrame > 500)
     }
 
     @Test func boundaryResizeKeepsVADSnappingContract() {
@@ -90,5 +123,39 @@ struct NLEDragSkimmingPolicyTests {
         )
 
         #expect(frame == 563)
+    }
+
+    @Test func sharedUpperNavigationMappingPreservesZoomParityAndClamps() {
+        let totalFrames = 1_000
+        let zoomState = TimelineZoomState(scale: 4)
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 500,
+            totalFrames: totalFrames,
+            zoomState: zoomState
+        )
+        func frame(
+            anchor: Int = 500,
+            translation: CGFloat = 180,
+            surface: NLEDragSkimmingSurface
+        ) -> Int {
+            NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
+                anchorFrame: anchor,
+                touchTranslationX: translation,
+                touchSurfaceWidth: 1_000,
+                layout: layout,
+                totalFrames: totalFrames,
+                zoomScale: zoomState.scale,
+                isFitToView: zoomState.isFitToView,
+                horizontalSensitivityMultiplier: 1.25,
+                isInverted: false,
+                surface: surface
+            )
+        }
+
+        #expect(frame(surface: .widgetPlayheadDrag) == frame(surface: .waveformDrag))
+        #expect(frame(surface: .widgetPlayheadDrag) == frame(surface: .globalCanvasDrag))
+        #expect(frame(anchor: 999, translation: 100_000, surface: .waveformDrag) == 1_000)
+        #expect(frame(anchor: 0, translation: -100_000, surface: .globalCanvasDrag) == 0)
     }
 }
