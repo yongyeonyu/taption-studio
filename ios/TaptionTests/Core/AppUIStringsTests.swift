@@ -45,7 +45,7 @@ struct AppUIStringsTests {
             rootDirectory: root
         )
         let compressed = try Data(contentsOf: cacheURL)
-        #expect(compressed.starts(with: [0x1f, 0x8b]))
+        #expect(TaptionGzip.compatibleStorageFormat(of: compressed) == .versioned)
 
         #expect(
             AppLanguageTranslationCache.load(
@@ -61,9 +61,10 @@ struct AppUIStringsTests {
         )
 
         let legacyPayload = try #require(
-            TaptionGzip.decompressed(
+            TaptionGzip.decodeCompatible(
                 compressed,
-                maximumOutputByteCount: 8 * 1_024 * 1_024
+                maximumOutputByteCount: 8 * 1_024 * 1_024,
+                allowsRaw: false
             )
         )
         try legacyPayload.write(to: cacheURL, options: .atomic)
@@ -73,7 +74,11 @@ struct AppUIStringsTests {
                 rootDirectory: root
             )["editorHomeMenuTitle"] == "Inicio"
         )
-        #expect((try Data(contentsOf: cacheURL)).starts(with: [0x1f, 0x8b]))
+        #expect(
+            TaptionGzip.compatibleStorageFormat(
+                of: try Data(contentsOf: cacheURL)
+            ) == .versioned
+        )
     }
 
     @Test func editableTemplatesLocalizeRuntimeValuesWithoutLosingDetails() {
