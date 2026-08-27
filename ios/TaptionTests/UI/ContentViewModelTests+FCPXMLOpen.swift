@@ -410,7 +410,7 @@ extension ContentViewModelTests {
         #expect(model.autoCutBoundaryDuringVADEnabled)
         #expect(!model.subtitleAutoSnapToCutEnabled)
         #expect(!model.autoCaptionAlignsCutsAndGapsOnStart)
-        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 1.2)
+        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 1.0)
         #expect(model.selectedSpeakerDiarizationEngine == .acousticWindowClusterV2)
 
         let resolution = try #require(
