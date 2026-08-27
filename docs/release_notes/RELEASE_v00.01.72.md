@@ -68,17 +68,21 @@
   groups and 9 / 9 decoded samples PASS with MOV / `hvc1`, alpha metadata,
   transparent plus visible pixels, hardware encoder readback and clean
   cancellation. Its pulled run-store integrity and workflow verdict are PASS.
-- The Speaker-style crash repair on clean main
+- The Speaker-style crash repair on clean app-source main
   `9029278b5c28297ac22a7276f25d23534e630e3a` has an exact iPad Debug
-  automation PASS: `testSpeakerStylePopupCoversAllSlotsAndSaveCancelReopen`
-  is 1 / 1 PASS on the crash-origin iPad Pro 12.9-inch (6th generation), with
-  all four slot cards, prefix, color, border, Save, relaunch and outside-dismiss
-  paths exercised. Installed-app readback is `com.taption.studio`,
-  `00.01.72 (174)`; the matching installed build product records the same clean
-  SHA, and the device crash inventory stayed `34 -> 34` with current-session
-  automation logs collected. Compact-iPhone, owner-finger, VoiceOver, Dynamic
-  Type and signed-Release repetition remain pending and are not implied by this
-  Debug XCUITest result.
+  and compact-iPhone Debug automation PASS:
+  `testSpeakerStylePopupCoversAllSlotsAndSaveCancelReopen` is 1 / 1 PASS on
+  both the crash-origin iPad Pro 12.9-inch (6th generation) and iPhone 14 Pro,
+  with all four slot cards, prefix, color, border, Save, relaunch and
+  outside-dismiss paths exercised. Installed-app readback is
+  `com.taption.studio`, `00.01.72 (174)` on both devices; the matching installed
+  build product records the clean app-source SHA. The iPad crash inventory
+  stayed `34 -> 34`, the iPhone inventory stayed `0 -> 0`, and current-session
+  automation logs were collected from both. Test-only commit
+  `a1f2ca07b` makes outside-dismiss coordinates relative to the popup so compact
+  iPhone automation cannot hit Dynamic Island system chrome. Owner-finger,
+  VoiceOver, Dynamic Type and signed-Release repetition remain pending and are
+  not implied by these Debug XCUITest results.
 - Package evidence remains PASS because this candidate changes no package:
   `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
@@ -91,9 +95,8 @@
   Speaker subgate above. Owner-finger motion, optical layout, VoiceOver,
   output-pixel and thermal observations remain separate physical gates even
   when automation passes.
-- Exact signed-Release cold-build, D3 performance repair/recheck, compact-iPhone
-  Speaker regression and Release repetition of both the Speaker repair and the
-  passing Debug HEVC-alpha proof are pending and must not reuse the failed
-  `00.01.71 (172)` binary.
+- Exact signed-Release cold-build, D3 performance repair/recheck and Release
+  repetition of both the Speaker repair and the passing Debug HEVC-alpha proof
+  are pending and must not reuse the failed `00.01.71 (172)` binary.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.
