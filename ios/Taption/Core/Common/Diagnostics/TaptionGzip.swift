@@ -1,5 +1,9 @@
 import Compression
+import CryptoKit
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 /// Minimal gzip (RFC 1952) encoder so diagnostics log packages can be saved
 /// compressed. Apple's `COMPRESSION_ZLIB` buffer API emits a raw DEFLATE stream
@@ -11,6 +15,12 @@ nonisolated enum TaptionGzip {
         case invalidArchive
         case sizeLimitExceeded
         case codecFailure
+    }
+
+    enum CompatibleStorageFormat: Equatable, Sendable {
+        case versioned
+        case legacyGzip
+        case raw
     }
 
     struct CRC32Accumulator {
@@ -29,6 +39,178 @@ nonisolated enum TaptionGzip {
     }
 
     private static let streamChunkByteCount = 64 * 1024
+    private static let versionedMagic = Data([0x54, 0x50, 0x47, 0x5a]) // TPGZ
+    private static let versionedSchema: UInt16 = 1
+    private static let versionedCodecGzip: UInt16 = 1
+    private static let versionedHeaderByteCount = 56
+
+    static func compatibleStorageFormat(
+        of data: Data
+    ) -> CompatibleStorageFormat {
+        if data.starts(with: versionedMagic) {
+            return .versioned
+        }
+        if data.starts(with: [0x1f, 0x8b]) {
+            return .legacyGzip
+        }
+        return .raw
+    }
+
+    /// Decodes the versioned temporary-storage envelope while retaining read
+    /// compatibility with the previous plain gzip and raw cache generations.
+    /// A versioned payload must pass both gzip CRC/ISIZE and the outer SHA-256
+    /// checksum before any bytes are returned to its owner.
+    static func decodeCompatible(
+        _ stored: Data,
+        maximumOutputByteCount: Int,
+        allowsRaw: Bool = true
+    ) -> Data? {
+        guard maximumOutputByteCount >= 0 else { return nil }
+        switch compatibleStorageFormat(of: stored) {
+        case .versioned:
+            guard let header = versionedHeader(in: stored),
+                  header.uncompressedByteCount <= UInt64(maximumOutputByteCount),
+                  header.compressedByteCount
+                    <= UInt64(Int.max - versionedHeaderByteCount),
+                  stored.count - versionedHeaderByteCount
+                    == Int(header.compressedByteCount) else {
+                return nil
+            }
+            let payload = stored.subdata(
+                in: versionedHeaderByteCount..<stored.count
+            )
+            guard let decoded = decompressed(
+                payload,
+                maximumOutputByteCount: maximumOutputByteCount
+            ),
+            UInt64(decoded.count) == header.uncompressedByteCount,
+            sha256(decoded) == header.uncompressedSHA256 else {
+                return nil
+            }
+            return decoded
+        case .legacyGzip:
+            return decompressed(
+                stored,
+                maximumOutputByteCount: maximumOutputByteCount
+            )
+        case .raw:
+            guard allowsRaw, stored.count <= maximumOutputByteCount else {
+                return nil
+            }
+            return stored
+        }
+    }
+
+    /// Writes the current lossless cache envelope through bounded streaming
+    /// gzip work, verifies the complete candidate and only then atomically
+    /// replaces the destination. Existing plain-gzip readers remain available
+    /// through `decodeCompatible` during migration.
+    @discardableResult
+    static func writeVersionedCompressedAtomically(
+        _ data: Data,
+        to destinationURL: URL,
+        maximumInputByteCount: Int64,
+        fileManager: FileManager = .default
+    ) throws -> Int64 {
+        guard Int64(data.count) <= maximumInputByteCount else {
+            throw StreamError.sizeLimitExceeded
+        }
+        let parent = destinationURL.deletingLastPathComponent()
+        try fileManager.createDirectory(
+            at: parent,
+            withIntermediateDirectories: true
+        )
+        let token = UUID().uuidString
+        let sourceURL = parent.appendingPathComponent(".tpgz-source-\(token)")
+        let gzipURL = parent.appendingPathComponent(".tpgz-gzip-\(token)")
+        let stagedURL = parent.appendingPathComponent(".tpgz-staged-\(token)")
+        defer {
+            try? fileManager.removeItem(at: sourceURL)
+            try? fileManager.removeItem(at: gzipURL)
+            try? fileManager.removeItem(at: stagedURL)
+        }
+        try data.write(to: sourceURL, options: .atomic)
+        _ = try compressFile(
+            at: sourceURL,
+            to: gzipURL,
+            maximumInputByteCount: maximumInputByteCount
+        )
+        let compressedByteCount = Int64(
+            try gzipURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        )
+        guard compressedByteCount >= 18 else {
+            throw StreamError.invalidArchive
+        }
+        guard fileManager.createFile(atPath: stagedURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let source = try FileHandle(forReadingFrom: gzipURL)
+        let destination = try FileHandle(forWritingTo: stagedURL)
+        defer {
+            try? source.close()
+            try? destination.close()
+        }
+        do {
+            try destination.write(contentsOf: versionedHeaderData(
+                uncompressedByteCount: UInt64(data.count),
+                compressedByteCount: UInt64(compressedByteCount),
+                uncompressedSHA256: sha256(data)
+            ))
+            while true {
+                try Task.checkCancellation()
+                let chunk = try source.read(upToCount: streamChunkByteCount)
+                    ?? Data()
+                guard !chunk.isEmpty else { break }
+                try destination.write(contentsOf: chunk)
+            }
+            try destination.synchronize()
+        } catch {
+            try? fileManager.removeItem(at: stagedURL)
+            throw error
+        }
+        _ = try verifyVersionedFile(
+            at: stagedURL,
+            maximumStoredByteCount: maximumInputByteCount * 2
+                + Int64(versionedHeaderByteCount + 1_024),
+            maximumOutputByteCount: maximumInputByteCount
+        )
+        try publishAtomically(
+            stagedURL,
+            to: destinationURL,
+            fileManager: fileManager
+        )
+        return Int64(data.count)
+    }
+
+    @discardableResult
+    static func verifyVersionedFile(
+        at url: URL,
+        maximumStoredByteCount: Int64,
+        maximumOutputByteCount: Int64
+    ) throws -> Int64 {
+        let values = try url.resourceValues(forKeys: [
+            .isRegularFileKey,
+            .fileSizeKey
+        ])
+        guard values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize >= versionedHeaderByteCount,
+              Int64(fileSize) <= maximumStoredByteCount,
+              maximumOutputByteCount >= 0,
+              maximumOutputByteCount <= Int64(Int.max) else {
+            throw StreamError.sizeLimitExceeded
+        }
+        let stored = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard compatibleStorageFormat(of: stored) == .versioned,
+              let decoded = decodeCompatible(
+                stored,
+                maximumOutputByteCount: Int(maximumOutputByteCount),
+                allowsRaw: false
+              ) else {
+            throw StreamError.invalidArchive
+        }
+        return Int64(decoded.count)
+    }
 
     /// Returns the gzip-compressed bytes of `data`, or nil if DEFLATE failed
     /// (callers fall back to writing the plain payload).
@@ -538,6 +720,110 @@ nonisolated enum TaptionGzip {
         data.append(UInt8((value >> 8) & 0xff))
         data.append(UInt8((value >> 16) & 0xff))
         data.append(UInt8((value >> 24) & 0xff))
+    }
+
+    private struct VersionedHeader {
+        let uncompressedByteCount: UInt64
+        let compressedByteCount: UInt64
+        let uncompressedSHA256: Data
+    }
+
+    private static func versionedHeaderData(
+        uncompressedByteCount: UInt64,
+        compressedByteCount: UInt64,
+        uncompressedSHA256: Data
+    ) -> Data {
+        precondition(uncompressedSHA256.count == 32)
+        var result = versionedMagic
+        appendLittleEndianUInt16(versionedSchema, to: &result)
+        appendLittleEndianUInt16(versionedCodecGzip, to: &result)
+        appendLittleEndianUInt64(uncompressedByteCount, to: &result)
+        appendLittleEndianUInt64(compressedByteCount, to: &result)
+        result.append(uncompressedSHA256)
+        return result
+    }
+
+    private static func versionedHeader(in data: Data) -> VersionedHeader? {
+        guard data.count >= versionedHeaderByteCount,
+              data.starts(with: versionedMagic),
+              littleEndianUInt16(in: data, at: 4) == versionedSchema,
+              littleEndianUInt16(in: data, at: 6) == versionedCodecGzip else {
+            return nil
+        }
+        return VersionedHeader(
+            uncompressedByteCount: littleEndianUInt64(in: data, at: 8),
+            compressedByteCount: littleEndianUInt64(in: data, at: 16),
+            uncompressedSHA256: data.subdata(in: 24..<56)
+        )
+    }
+
+    private static func appendLittleEndianUInt16(
+        _ value: UInt16,
+        to data: inout Data
+    ) {
+        data.append(UInt8(value & 0xff))
+        data.append(UInt8((value >> 8) & 0xff))
+    }
+
+    private static func appendLittleEndianUInt64(
+        _ value: UInt64,
+        to data: inout Data
+    ) {
+        for shift in stride(from: 0, through: 56, by: 8) {
+            data.append(UInt8((value >> UInt64(shift)) & 0xff))
+        }
+    }
+
+    private static func littleEndianUInt16(
+        in data: Data,
+        at index: Data.Index
+    ) -> UInt16 {
+        UInt16(data[index]) | (UInt16(data[index + 1]) << 8)
+    }
+
+    private static func littleEndianUInt64(
+        in data: Data,
+        at index: Data.Index
+    ) -> UInt64 {
+        (0..<8).reduce(UInt64(0)) { partial, offset in
+            partial | (UInt64(data[index + offset]) << UInt64(offset * 8))
+        }
+    }
+
+    static func sha256Hex(_ data: Data) -> String {
+        sha256(data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func sha256(_ data: Data) -> Data {
+        Data(SHA256.hash(data: data))
+    }
+
+    private static func publishAtomically(
+        _ stagedURL: URL,
+        to destinationURL: URL,
+        fileManager: FileManager
+    ) throws {
+        if fileManager.fileExists(atPath: destinationURL.path) {
+            _ = try fileManager.replaceItemAt(
+                destinationURL,
+                withItemAt: stagedURL,
+                backupItemName: nil,
+                options: .usingNewMetadataOnly
+            )
+        } else {
+            try fileManager.moveItem(at: stagedURL, to: destinationURL)
+        }
+        try? setTemporaryFileAttributes(destinationURL)
+        #if canImport(Darwin)
+        let descriptor = open(
+            destinationURL.deletingLastPathComponent().path,
+            O_RDONLY
+        )
+        if descriptor >= 0 {
+            _ = fsync(descriptor)
+            _ = close(descriptor)
+        }
+        #endif
     }
 
     private static let crc32Table: [UInt32] = {

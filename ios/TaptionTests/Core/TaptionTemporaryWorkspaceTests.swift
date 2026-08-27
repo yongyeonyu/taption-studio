@@ -340,7 +340,9 @@ struct TaptionTemporaryWorkspaceTests {
 
         let removed = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: true,
-            cachesDirectoryURL: caches
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: caches.appendingPathComponent("Documents"),
+            temporaryDirectoryURL: caches.appendingPathComponent("tmp")
         )
         #expect(removed.byteCount == 17)
         #expect(FileManager.default.fileExists(atPath: active.path))
@@ -703,6 +705,198 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(entry.skippedActiveFileCount == 1)
     }
 
+    @Test func inventoryPartitionsEveryManagedStorageRootAndActiveStaging() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
+        let encodedStagingEntry = TaptionManagedCacheWorkspace
+            .encodedMediaStagingDirectory(cachesDirectoryURL: caches)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let encodedStagingFile = encodedStagingEntry.appendingPathComponent("active.bin")
+        let previewStagingFile = TaptionManagedCacheWorkspace
+            .previewProxyStagingDirectory(cachesDirectoryURL: caches)
+            .appendingPathComponent("idle.bin")
+        let betaFile = TaptionManagedCacheWorkspace
+            .betaDeviceTestDirectory(cachesDirectoryURL: caches)
+            .appendingPathComponent("device.json")
+        let waveformFile = caches
+            .appendingPathComponent("TaptionWaveformPeakCache", isDirectory: true)
+            .appendingPathComponent("peaks.bin")
+        let languageFile = caches
+            .appendingPathComponent("TaptionUILanguageCache", isDirectory: true)
+            .appendingPathComponent("language.json")
+        let helpFile = caches
+            .appendingPathComponent("TaptionHelpTranslationCache", isDirectory: true)
+            .appendingPathComponent("help.json")
+        let modelDownloadFile = documents
+            .appendingPathComponent("WhisperModels/Menu/repository/.cache", isDirectory: true)
+            .appendingPathComponent(
+                "huggingface/download/model/partial.bin",
+                isDirectory: false
+            )
+        let automationFile = documents
+            .appendingPathComponent("TaptionTests", isDirectory: true)
+            .appendingPathComponent("run.jsonl")
+        let exportFile = temporary
+            .appendingPathComponent("TaptionProjectExports", isDirectory: true)
+            .appendingPathComponent("export.tmp")
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let coverageFile = temporary
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("device.profraw")
+        let files = [
+            encodedStagingFile,
+            previewStagingFile,
+            betaFile,
+            waveformFile,
+            languageFile,
+            helpFile,
+            modelDownloadFile,
+            automationFile,
+            exportFile,
+            coverageFile
+        ]
+        for (index, file) in files.enumerated() {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(repeating: UInt8(index + 1), count: index + 1).write(to: file)
+        }
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-7_200)],
+            ofItemAtPath: coverageFile.path
+        )
+        TaptionManagedCacheTransactionCoordinator.beginEncodedMediaStaging(
+            encodedStagingEntry
+        )
+        defer {
+            TaptionManagedCacheTransactionCoordinator.endEncodedMediaStaging(
+                encodedStagingEntry
+            )
+        }
+
+        let activeInventory = TaptionManagedCacheWorkspace.inventory(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            temporaryDirectoryURL: temporary,
+            now: now
+        )
+        let expectedOwners: Set<TaptionTemporaryStorageOwner> = [
+            .encodedMediaStaging,
+            .previewProxyStaging,
+            .betaDeviceTest,
+            .waveform,
+            .uiLanguage,
+            .helpTranslation,
+            .modelDownloadStaging,
+            .automationEvidence,
+            .importExportStaging,
+            .developerCoverage
+        ]
+        #expect(expectedOwners.isSubset(of: Set(activeInventory.map(\.owner))))
+        let activeStaging = try #require(activeInventory.first {
+            $0.owner == .encodedMediaStaging
+        })
+        #expect(activeStaging.logicalByteCount == 0)
+        #expect(activeStaging.reclaimableByteCount == 0)
+        #expect(activeStaging.skippedActiveFileCount == 1)
+        #expect(activeInventory.first { $0.owner == .waveform }?.logicalByteCount == 4)
+        #expect(activeInventory.first { $0.owner == .uiLanguage }?.logicalByteCount == 5)
+        #expect(activeInventory.first { $0.owner == .helpTranslation }?.logicalByteCount == 6)
+        #expect(activeInventory.first { $0.owner == .modelDownloadStaging }?.logicalByteCount == 7)
+        #expect(activeInventory.first { $0.owner == .automationEvidence }?.logicalByteCount == 8)
+        #expect(activeInventory.first { $0.owner == .importExportStaging }?.logicalByteCount == 9)
+        #expect(activeInventory.first { $0.owner == .developerCoverage }?.logicalByteCount == 10)
+
+        TaptionManagedCacheTransactionCoordinator.endEncodedMediaStaging(
+            encodedStagingEntry
+        )
+        let idleStaging = try #require(
+            TaptionManagedCacheWorkspace.inventory(
+                cachesDirectoryURL: caches,
+                documentsDirectoryURL: documents,
+                temporaryDirectoryURL: temporary,
+                now: now
+            ).first { $0.owner == .encodedMediaStaging }
+        )
+        #expect(idleStaging.logicalByteCount == 1)
+        #expect(idleStaging.fileCount == 1)
+        #expect(idleStaging.skippedActiveFileCount == 0)
+    }
+
+    @Test func modelDownloadStagingUsageAndClearPreserveInstalledModels() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        let applicationSupport = root.appendingPathComponent(
+            "Application Support",
+            isDirectory: true
+        )
+        let temporary = root.appendingPathComponent("tmp", isDirectory: true)
+        let installed = documents
+            .appendingPathComponent("WhisperModels/Menu/repository/model", isDirectory: true)
+            .appendingPathComponent("config.json", isDirectory: false)
+        let currentStaging = installed
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(".cache", isDirectory: true)
+            .appendingPathComponent("huggingface/download/current.bin", isDirectory: false)
+        let legacyStaging = applicationSupport
+            .appendingPathComponent(
+                "WhisperModels/Menu/legacy/.cache/huggingface/download/legacy.bin",
+                isDirectory: false
+            )
+        for (url, byteCount) in [(installed, 11), (currentStaging, 13), (legacyStaging, 17)] {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data(repeating: 1, count: byteCount).write(to: url)
+        }
+
+        let usage = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            applicationSupportDirectoryURL: applicationSupport,
+            temporaryDirectoryURL: temporary
+        )
+        #expect(usage.byteCount == 30)
+        #expect(usage.fileCount == 2)
+        let activeUsage = TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            applicationSupportDirectoryURL: applicationSupport,
+            temporaryDirectoryURL: temporary,
+            includesModelDownloadStagingInReclaimableByteCount: false
+        )
+        #expect(activeUsage.byteCount == 30)
+        #expect(activeUsage.reclaimableByteCount == 0)
+        let inventory = TaptionManagedCacheWorkspace.inventory(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents,
+            applicationSupportDirectoryURL: applicationSupport,
+            temporaryDirectoryURL: temporary
+        ).filter { $0.owner == .modelDownloadStaging }
+        #expect(inventory.reduce(Int64(0)) { $0 + $1.logicalByteCount } == 30)
+        #expect(inventory.reduce(0) { $0 + $1.fileCount } == 2)
+
+        let removed = TaptionManagedCacheWorkspace.clearModelDownloadStaging(
+            documentsDirectoryURL: documents,
+            applicationSupportDirectoryURL: applicationSupport
+        )
+        #expect(removed.byteCount == 30)
+        #expect(removed.fileCount == 2)
+        #expect(FileManager.default.fileExists(atPath: installed.path))
+        #expect(!FileManager.default.fileExists(atPath: currentStaging.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyStaging.path))
+    }
+
     @Test func legacyResetIsOneTimeAndPreservesCanonicalFiles() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -831,6 +1025,13 @@ struct TaptionTemporaryWorkspaceTests {
         try FileManager.default.createDirectory(at: newest, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 13).write(to: oldest.appendingPathComponent("a.bin"))
         try Data(repeating: 2, count: 13).write(to: newest.appendingPathComponent("b.bin"))
+        let retainedAllocatedByteCount = Int64(
+            try #require(
+                newest.appendingPathComponent("b.bin").resourceValues(
+                    forKeys: [.totalFileAllocatedSizeKey]
+                ).totalFileAllocatedSize
+            )
+        )
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSince1970: 1)],
             ofItemAtPath: oldest.path
@@ -842,7 +1043,7 @@ struct TaptionTemporaryWorkspaceTests {
 
         let removed = TaptionManagedCacheWorkspace.enforceAggregateBudget(
             cachesDirectoryURL: caches,
-            maximumByteCount: 13
+            maximumByteCount: retainedAllocatedByteCount
         )
         #expect(removed.byteCount == 13)
         #expect(!FileManager.default.fileExists(atPath: oldest.path))
@@ -914,5 +1115,185 @@ struct TaptionTemporaryWorkspaceTests {
         releasePublish.signal()
         #expect(publishFinished.wait(timeout: .now() + 1) == .success)
         #expect(budgetFinished.wait(timeout: .now() + 1) == .success)
+    }
+
+    @Test func versionedTemporaryStorageRoundTripsLegacyAndRejectsCorruption() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("payload.cache")
+        let payload = Data(repeating: 0x4a, count: 128 * 1_024)
+        let legacy = try #require(TaptionGzip.compressed(payload))
+
+        #expect(TaptionGzip.compatibleStorageFormat(of: payload) == .raw)
+        #expect(TaptionGzip.compatibleStorageFormat(of: legacy) == .legacyGzip)
+        #expect(TaptionGzip.decodeCompatible(
+            payload,
+            maximumOutputByteCount: payload.count
+        ) == payload)
+        #expect(TaptionGzip.decodeCompatible(
+            legacy,
+            maximumOutputByteCount: payload.count
+        ) == payload)
+
+        _ = try TaptionGzip.writeVersionedCompressedAtomically(
+            payload,
+            to: destination,
+            maximumInputByteCount: Int64(payload.count)
+        )
+        let stored = try Data(contentsOf: destination)
+        #expect(TaptionGzip.compatibleStorageFormat(of: stored) == .versioned)
+        #expect(TaptionGzip.decodeCompatible(
+            stored,
+            maximumOutputByteCount: payload.count,
+            allowsRaw: false
+        ) == payload)
+
+        var corrupted = stored
+        corrupted[corrupted.index(before: corrupted.endIndex)] ^= 0xff
+        #expect(TaptionGzip.decodeCompatible(
+            corrupted,
+            maximumOutputByteCount: payload.count,
+            allowsRaw: false
+        ) == nil)
+    }
+
+    @Test func migrationJournalPublishesVerifiedVersionAndReportsSavings() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = caches.appendingPathComponent("legacy-waveform.json")
+        let payload = Data(repeating: 0x31, count: 256 * 1_024)
+        try FileManager.default.createDirectory(
+            at: caches,
+            withIntermediateDirectories: true
+        )
+        try payload.write(to: source)
+        let candidate = TaptionTemporaryStorageMigrationCandidate(
+            owner: .waveform,
+            url: source,
+            maximumExpandedByteCount: payload.count
+        )
+
+        let report = await Task.detached {
+            await TaptionManagedCacheWorkspace.migrateTemporaryStorageIfIdle(
+                isIdle: { true },
+                cachesDirectoryURL: caches,
+                candidates: [candidate],
+                availableCapacity: { _ in Int64.max }
+            )
+        }.value
+
+        let stored = try Data(contentsOf: source)
+        #expect(report.completedCount == 1)
+        #expect(report.deferredCount == 0)
+        #expect(report.failedCount == 0)
+        #expect(TaptionGzip.compatibleStorageFormat(of: stored) == .versioned)
+        #expect(TaptionGzip.decodeCompatible(
+            stored,
+            maximumOutputByteCount: payload.count,
+            allowsRaw: false
+        ) == payload)
+        #expect(stored.count < payload.count)
+        #expect(FileManager.default.fileExists(
+            atPath: TaptionManagedCacheWorkspace.storageSchemaMarkerURL(
+                cachesDirectoryURL: caches
+            ).path
+        ))
+    }
+
+    @Test func migrationDefersActiveAndLowSpaceFilesWithoutChangingOriginal() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = caches.appendingPathComponent("legacy.json")
+        let payload = Data(repeating: 0x58, count: 64 * 1_024)
+        try FileManager.default.createDirectory(
+            at: caches,
+            withIntermediateDirectories: true
+        )
+        try payload.write(to: source)
+        let candidate = TaptionTemporaryStorageMigrationCandidate(
+            owner: .uiLanguage,
+            url: source,
+            maximumExpandedByteCount: payload.count
+        )
+
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(source)
+        let activeReport = await Task.detached {
+            await TaptionManagedCacheWorkspace.migrateTemporaryStorageIfIdle(
+                isIdle: { true },
+                cachesDirectoryURL: caches,
+                candidates: [candidate],
+                availableCapacity: { _ in Int64.max }
+            )
+        }.value
+        TaptionManagedCacheTransactionCoordinator.endActiveStorage(source)
+        #expect(activeReport.entries.first?.state == .deferredActive)
+        #expect(try Data(contentsOf: source) == payload)
+
+        let lowSpaceReport = await Task.detached {
+            await TaptionManagedCacheWorkspace.migrateTemporaryStorageIfIdle(
+                isIdle: { true },
+                cachesDirectoryURL: caches,
+                candidates: [candidate],
+                availableCapacity: { _ in 0 }
+            )
+        }.value
+        #expect(lowSpaceReport.entries.first?.state == .deferredLowSpace)
+        #expect(try Data(contentsOf: source) == payload)
+    }
+
+    @Test func cancelledVerifiedMigrationPreservesOriginalAndResumes() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = caches.appendingPathComponent("legacy-help.json")
+        let payload = Data(repeating: 0x61, count: 96 * 1_024)
+        try FileManager.default.createDirectory(
+            at: caches,
+            withIntermediateDirectories: true
+        )
+        try payload.write(to: source)
+        let candidate = TaptionTemporaryStorageMigrationCandidate(
+            owner: .helpTranslation,
+            url: source,
+            maximumExpandedByteCount: payload.count
+        )
+
+        let cancelled = await Task.detached {
+            await TaptionManagedCacheWorkspace.migrateTemporaryStorageIfIdle(
+                isIdle: { true },
+                cachesDirectoryURL: caches,
+                candidates: [candidate],
+                availableCapacity: { _ in Int64.max },
+                shouldCancel: { $0.state == .verified }
+            )
+        }.value
+        #expect(cancelled.entries.first?.state == .failed)
+        #expect(cancelled.entries.first?.lastError == "cancelled")
+        #expect(try Data(contentsOf: source) == payload)
+        let stagedPath = try #require(cancelled.entries.first?.candidatePath)
+        #expect(FileManager.default.fileExists(atPath: stagedPath))
+
+        let resumed = await Task.detached {
+            await TaptionManagedCacheWorkspace.migrateTemporaryStorageIfIdle(
+                isIdle: { true },
+                cachesDirectoryURL: caches,
+                candidates: [candidate],
+                availableCapacity: { _ in Int64.max }
+            )
+        }.value
+        let stored = try Data(contentsOf: source)
+        #expect(resumed.completedCount == 1)
+        #expect(TaptionGzip.compatibleStorageFormat(of: stored) == .versioned)
+        #expect(TaptionGzip.decodeCompatible(
+            stored,
+            maximumOutputByteCount: payload.count,
+            allowsRaw: false
+        ) == payload)
     }
 }

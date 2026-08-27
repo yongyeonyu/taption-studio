@@ -53,13 +53,22 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
     }
 }
 
-nonisolated enum TaptionTemporaryStorageOwner: String, CaseIterable, Sendable {
+nonisolated enum TaptionTemporaryStorageOwner: String, CaseIterable, Hashable, Sendable {
     case workspace = "workspace"
     case autosave = "autosave"
     case waveform = "waveform"
+    case uiLanguage = "ui_language"
+    case helpTranslation = "help_translation"
     case encodedMedia = "encoded_media"
+    case encodedMediaStaging = "encoded_media_staging"
     case previewProxy = "preview_proxy"
+    case previewProxyStaging = "preview_proxy_staging"
+    case modelDownloadStaging = "model_download_staging"
     case nativeModelCache = "native_model_cache"
+    case betaDeviceTest = "beta_device_test"
+    case automationEvidence = "automation_evidence"
+    case importExportStaging = "import_export_staging"
+    case developerCoverage = "developer_coverage"
 }
 
 nonisolated struct TaptionTemporaryStorageInventory: Equatable, Sendable {
@@ -72,28 +81,135 @@ nonisolated struct TaptionTemporaryStorageInventory: Equatable, Sendable {
     let skippedActiveFileCount: Int
 }
 
-private nonisolated struct TaptionTemporaryStorageSchemaMarker: Codable {
-    let generation: Int
+nonisolated enum TaptionTemporaryStorageMigrationState: String, Codable, Sendable {
+    case pending
+    case staging
+    case verified
+    case publishedPendingRetire
+    case complete
+    case deferredActive
+    case deferredLowSpace
+    case failed
+}
+
+nonisolated struct TaptionTemporaryStorageMigrationEntry: Codable, Equatable, Sendable {
+    let owner: String
+    let sourcePath: String
+    let candidatePath: String
+    var sourceByteCount: Int64?
+    var sourceSHA256: String?
+    var candidateByteCount: Int64?
+    var candidateSHA256: String?
+    var state: TaptionTemporaryStorageMigrationState
+    var lastError: String?
+    var attempt: Int
+
+    var id: String { "\(owner)|\(sourcePath)" }
+}
+
+nonisolated struct TaptionTemporaryStorageMigrationCandidate: Equatable, Sendable {
+    let owner: TaptionTemporaryStorageOwner
+    let url: URL
+    let maximumExpandedByteCount: Int
+    let allowsRaw: Bool
+
+    init(
+        owner: TaptionTemporaryStorageOwner,
+        url: URL,
+        maximumExpandedByteCount: Int,
+        allowsRaw: Bool = true
+    ) {
+        self.owner = owner
+        self.url = url.standardizedFileURL
+        self.maximumExpandedByteCount = maximumExpandedByteCount
+        self.allowsRaw = allowsRaw
+    }
+}
+
+nonisolated struct TaptionTemporaryStorageMigrationReport: Equatable, Sendable {
+    let entries: [TaptionTemporaryStorageMigrationEntry]
+    let beforeInventory: [TaptionTemporaryStorageInventory]
+    let afterInventory: [TaptionTemporaryStorageInventory]
+
+    var completedCount: Int {
+        entries.filter { $0.state == .complete }.count
+    }
+
+    var deferredCount: Int {
+        entries.filter {
+            $0.state == .deferredActive || $0.state == .deferredLowSpace
+        }.count
+    }
+
+    var failedCount: Int {
+        entries.filter { $0.state == .failed }.count
+    }
+}
+
+nonisolated struct TaptionTemporaryStorageSchemaMarker: Codable, Equatable, Sendable {
+    var generation: Int
     var completedOwners: Set<String>
+    var journalSchemaVersion: Int
+    var entries: [TaptionTemporaryStorageMigrationEntry]
+
+    init(
+        generation: Int,
+        completedOwners: Set<String>,
+        journalSchemaVersion: Int = 1,
+        entries: [TaptionTemporaryStorageMigrationEntry] = []
+    ) {
+        self.generation = generation
+        self.completedOwners = completedOwners
+        self.journalSchemaVersion = journalSchemaVersion
+        self.entries = entries
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case generation
+        case completedOwners
+        case journalSchemaVersion
+        case entries
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        generation = try container.decode(Int.self, forKey: .generation)
+        completedOwners = try container.decodeIfPresent(
+            Set<String>.self,
+            forKey: .completedOwners
+        ) ?? []
+        journalSchemaVersion = try container.decodeIfPresent(
+            Int.self,
+            forKey: .journalSchemaVersion
+        ) ?? 1
+        entries = try container.decodeIfPresent(
+            [TaptionTemporaryStorageMigrationEntry].self,
+            forKey: .entries
+        ) ?? []
+    }
 }
 
 private nonisolated final class TaptionManagedCacheActivePathRegistry:
     @unchecked Sendable
 {
-    private let lock = NSLock()
+    private let condition = NSCondition()
     private var referenceCounts: [String: Int] = [:]
+    private var exclusivePaths: Set<String> = []
 
     func begin(_ url: URL) {
-        lock.lock()
         let path = url.standardizedFileURL.path
+        condition.lock()
+        while exclusivePaths.contains(where: { Self.overlaps($0, path) }) {
+            condition.wait()
+        }
         referenceCounts[path, default: 0] += 1
-        lock.unlock()
+        condition.unlock()
     }
 
     @discardableResult
     func end(_ url: URL) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
+        condition.lock()
+        defer { condition.unlock() }
         let path = url.standardizedFileURL.path
         guard let count = referenceCounts[path] else { return false }
         if count > 1 {
@@ -101,19 +217,62 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
         } else {
             referenceCounts.removeValue(forKey: path)
         }
+        condition.broadcast()
         return true
     }
 
+    func beginExclusiveIfIdle(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        condition.lock()
+        defer { condition.unlock() }
+        guard !referenceCounts.keys.contains(where: { Self.overlaps($0, path) }),
+              !exclusivePaths.contains(where: { Self.overlaps($0, path) }) else {
+            return false
+        }
+        exclusivePaths.insert(path)
+        return true
+    }
+
+    @discardableResult
+    func endExclusive(_ url: URL) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        let removed = exclusivePaths.remove(url.standardizedFileURL.path) != nil
+        if removed {
+            condition.broadcast()
+        }
+        return removed
+    }
+
     func contains(_ url: URL) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return referenceCounts[url.standardizedFileURL.path] != nil
+        condition.lock()
+        defer { condition.unlock() }
+        let path = url.standardizedFileURL.path
+        return referenceCounts.keys.contains { Self.overlaps($0, path) }
+            || exclusivePaths.contains { Self.overlaps($0, path) }
+    }
+
+    func blocksMutation(_ url: URL) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        let path = url.standardizedFileURL.path
+        return referenceCounts.keys.contains {
+            $0 == path || path.hasPrefix($0 + "/")
+        } || exclusivePaths.contains {
+            $0 == path || path.hasPrefix($0 + "/")
+        }
     }
 
     var isEmpty: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return referenceCounts.isEmpty
+        condition.lock()
+        defer { condition.unlock() }
+        return referenceCounts.isEmpty && exclusivePaths.isEmpty
+    }
+
+    private static func overlaps(_ lhs: String, _ rhs: String) -> Bool {
+        lhs == rhs
+            || lhs.hasPrefix(rhs + "/")
+            || rhs.hasPrefix(lhs + "/")
     }
 }
 
@@ -202,10 +361,52 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
             || previewProxyStagingEntries.contains(url)
     }
 
+    static func blocksStorageMutation(_ url: URL) -> Bool {
+        activeStorageEntries.blocksMutation(url)
+            || encodedMediaStagingEntries.blocksMutation(url)
+            || previewProxyStagingEntries.blocksMutation(url)
+    }
+
     static var hasActiveStorage: Bool {
         !activeStorageEntries.isEmpty
             || !encodedMediaStagingEntries.isEmpty
             || !previewProxyStagingEntries.isEmpty
+    }
+
+    static func withActiveStorage<T>(
+        _ url: URL,
+        _ operation: () throws -> T
+    ) rethrows -> T {
+        beginActiveStorage(url)
+        defer { endActiveStorage(url) }
+        return try operation()
+    }
+
+    static func withActiveStorage<T>(
+        _ url: URL,
+        _ operation: () async throws -> T
+    ) async rethrows -> T {
+        beginActiveStorage(url)
+        defer { endActiveStorage(url) }
+        return try await operation()
+    }
+
+    static func beginExclusiveStorageIfIdle(_ url: URL) -> Bool {
+        activeStorageEntries.beginExclusiveIfIdle(url)
+    }
+
+    @discardableResult
+    static func endExclusiveStorage(_ url: URL) -> Bool {
+        activeStorageEntries.endExclusive(url)
+    }
+
+    static func withExclusiveStorageIfIdle<T>(
+        _ url: URL,
+        _ operation: () throws -> T
+    ) rethrows -> T? {
+        guard beginExclusiveStorageIfIdle(url) else { return nil }
+        defer { endExclusiveStorage(url) }
+        return try operation()
     }
 
     @discardableResult
@@ -552,13 +753,131 @@ enum TaptionManagedCacheWorkspace {
         }
     }
 
+    /// Hugging Face leaves resumable download bytes under hidden `.cache`
+    /// directories beside installed Whisper models. Installed model artifacts
+    /// live outside these roots, so only the discovered `.cache` directories
+    /// participate in temporary-storage accounting and cleanup.
+    nonisolated static func modelDownloadStagingDirectories(
+        fileManager: FileManager = .default,
+        documentsDirectoryURL: URL? = nil,
+        applicationSupportDirectoryURL: URL? = nil
+    ) -> [URL] {
+        let documents = documentsDirectoryURL
+            ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+        let applicationSupport = applicationSupportDirectoryURL
+            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        var seenPaths: Set<String> = []
+        var directories: [URL] = []
+        for container in [documents, applicationSupport].compactMap({ $0 }) {
+            let menuRoot = container
+                .appendingPathComponent("WhisperModels", isDirectory: true)
+                .appendingPathComponent("Menu", isDirectory: true)
+            guard fileManager.fileExists(atPath: menuRoot.path),
+                  let enumerator = fileManager.enumerator(
+                      at: menuRoot,
+                      includingPropertiesForKeys: [
+                          .isDirectoryKey,
+                          .isSymbolicLinkKey
+                      ],
+                      options: []
+                  ) else {
+                continue
+            }
+            for case let url as URL in enumerator {
+                guard url.lastPathComponent == ".cache",
+                      let values = try? url.resourceValues(forKeys: [
+                          .isDirectoryKey,
+                          .isSymbolicLinkKey
+                      ]),
+                      values.isDirectory == true,
+                      values.isSymbolicLink != true else {
+                    continue
+                }
+                enumerator.skipDescendants()
+                let path = url.standardizedFileURL.path
+                guard seenPaths.insert(path).inserted else { continue }
+                directories.append(url)
+            }
+        }
+        return directories
+    }
+
+    nonisolated static func modelDownloadStagingUsage(
+        fileManager: FileManager = .default,
+        documentsDirectoryURL: URL? = nil,
+        applicationSupportDirectoryURL: URL? = nil,
+        isReclaimable: Bool = true
+    ) -> TaptionTemporaryWorkspaceUsage {
+        let total = modelDownloadStagingDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL
+        ).reduce(TaptionTemporaryWorkspaceUsage.empty) { partial, directory in
+            partial.adding(directoryUsage(
+                directory,
+                fileManager: fileManager,
+                includesHiddenFiles: true
+            ))
+        }
+        return TaptionTemporaryWorkspaceUsage(
+            byteCount: total.byteCount,
+            fileCount: total.fileCount,
+            allocatedByteCount: total.allocatedByteCount,
+            reclaimableByteCount: isReclaimable ? total.reclaimableByteCount : 0
+        )
+    }
+
+    @discardableResult
+    nonisolated static func clearModelDownloadStaging(
+        fileManager: FileManager = .default,
+        documentsDirectoryURL: URL? = nil,
+        applicationSupportDirectoryURL: URL? = nil
+    ) -> TaptionTemporaryWorkspaceUsage {
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for directory in modelDownloadStagingDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL
+        ) {
+            let before = directoryUsage(
+                directory,
+                fileManager: fileManager,
+                includesHiddenFiles: true
+            )
+            _ = removeContentsPreservingActive(
+                of: directory,
+                fileManager: fileManager
+            )
+            let after = directoryUsage(
+                directory,
+                fileManager: fileManager,
+                includesHiddenFiles: true
+            )
+            removed = removed.adding(TaptionTemporaryWorkspaceUsage(
+                byteCount: max(0, before.byteCount - after.byteCount),
+                fileCount: max(0, before.fileCount - after.fileCount),
+                allocatedByteCount: max(
+                    0,
+                    before.allocatedByteCount - after.allocatedByteCount
+                ),
+                reclaimableByteCount: max(
+                    0,
+                    before.reclaimableByteCount - after.reclaimableByteCount
+                )
+            ))
+        }
+        return removed
+    }
+
     nonisolated static func usage(
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
         documentsDirectoryURL: URL? = nil,
+        applicationSupportDirectoryURL: URL? = nil,
         temporaryDirectoryURL: URL? = nil,
         now: Date = Date(),
-        includesE5RTInReclaimableByteCount: Bool = true
+        includesE5RTInReclaimableByteCount: Bool = true,
+        includesModelDownloadStagingInReclaimableByteCount: Bool = true
     ) -> TaptionTemporaryWorkspaceUsage {
         let autosaveUsage = directoryUsage(
             autosaveBackupDirectory(
@@ -627,6 +946,12 @@ enum TaptionManagedCacheWorkspace {
             allocatedByteCount: autosaveUsage.allocatedByteCount,
             reclaimableByteCount: 0
         ))
+        total = total.adding(modelDownloadStagingUsage(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL,
+            isReclaimable: includesModelDownloadStagingInReclaimableByteCount
+        ))
         for directory in automationDocumentDirectories(
             fileManager: fileManager,
             documentsDirectoryURL: documentsDirectoryURL
@@ -670,10 +995,16 @@ enum TaptionManagedCacheWorkspace {
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
         documentsDirectoryURL: URL? = nil,
-        temporaryDirectoryURL: URL? = nil
+        applicationSupportDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil,
+        now: Date = Date()
     ) -> [TaptionTemporaryStorageInventory] {
         var roots: [(TaptionTemporaryStorageOwner, URL)] = [
             (.encodedMedia, encodedMediaCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.encodedMediaStaging, encodedMediaStagingDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )),
@@ -681,7 +1012,15 @@ enum TaptionManagedCacheWorkspace {
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )),
+            (.previewProxyStaging, previewProxyStagingDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
             (.nativeModelCache, e5rtCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )),
+            (.betaDeviceTest, betaDeviceTestDirectory(
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
             )),
@@ -697,15 +1036,40 @@ enum TaptionManagedCacheWorkspace {
         roots.append(contentsOf: recreatableCacheDirectories(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
-        ).map { (.waveform, $0) })
-        if let documentsDirectoryURL {
-            roots.append(contentsOf: automationDocumentDirectories(
-                fileManager: fileManager,
-                documentsDirectoryURL: documentsDirectoryURL
-            ).map { (.workspace, $0) })
-        }
+        ).map { (recreatableCacheOwner(for: $0), $0) })
+        roots.append(contentsOf: automationDocumentDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL
+        ).map { (.automationEvidence, $0) })
+        roots.append(contentsOf: modelDownloadStagingDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL
+        ).map { (.modelDownloadStaging, $0) })
+        roots.append(contentsOf: temporaryArtifactDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        ).map { (.importExportStaging, $0) })
+        roots.append(contentsOf: staleDeveloperCoverageProfileDirectories(
+            fileManager: fileManager,
+            temporaryDirectoryURL: temporaryDirectoryURL,
+            now: now
+        ).map { (.developerCoverage, $0) })
         return roots.map { owner, root in
             inventoryEntry(owner: owner, root: root, fileManager: fileManager)
+        }
+    }
+
+    private nonisolated static func recreatableCacheOwner(
+        for directory: URL
+    ) -> TaptionTemporaryStorageOwner {
+        switch directory.lastPathComponent {
+        case "TaptionUILanguageCache":
+            return .uiLanguage
+        case "TaptionHelpTranslationCache":
+            return .helpTranslation
+        default:
+            return .waveform
         }
     }
 
@@ -762,19 +1126,23 @@ enum TaptionManagedCacheWorkspace {
                             ).contentModificationDate) ?? .distantPast,
                             usage: TaptionTemporaryWorkspaceUsage(
                                 byteCount: entryUsage.logicalByteCount,
-                                fileCount: entryUsage.fileCount
+                                fileCount: entryUsage.fileCount,
+                                allocatedByteCount: entryUsage.allocatedByteCount,
+                                reclaimableByteCount: entryUsage.reclaimableByteCount
                             )
                         ))
                     }
                 }
-                var total = candidates.reduce(Int64(0)) { $0 + $1.usage.byteCount }
+                var total = candidates.reduce(Int64(0)) {
+                    $0 + $1.usage.allocatedByteCount
+                }
                 var removed = TaptionTemporaryWorkspaceUsage.empty
                 for candidate in candidates.sorted(by: { $0.modifiedAt < $1.modifiedAt }) {
                     guard total > maximumByteCount else {
                         break
                     }
                     guard (try? fileManager.removeItem(at: candidate.url)) != nil else { continue }
-                    total -= candidate.usage.byteCount
+                    total -= candidate.usage.allocatedByteCount
                     removed = removed.adding(candidate.usage)
                 }
                 return removed
@@ -845,6 +1213,378 @@ enum TaptionManagedCacheWorkspace {
         return true
     }
 
+    nonisolated static func storageSchemaMarkerURL(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(
+            fileManager: fileManager,
+            override: cachesDirectoryURL
+        ).appendingPathComponent(".taption-storage-schema.json")
+    }
+
+    /// Migrates only app-owned structured/cache payloads whose readers use the
+    /// compatible codec. Native media, model payloads, diagnostics gzip and
+    /// canonical project assets are intentionally absent from this inventory.
+    nonisolated static func temporaryStorageMigrationCandidates(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> [TaptionTemporaryStorageMigrationCandidate] {
+        let autosave = regularFiles(
+            under: autosaveBackupDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        ).filter {
+            let name = $0.lastPathComponent.lowercased()
+            return name.hasSuffix(".json")
+                || name.hasSuffix(".json.gz")
+                || name.hasSuffix(".srt")
+                || name.hasSuffix(".srt.gz")
+        }.map {
+            TaptionTemporaryStorageMigrationCandidate(
+                owner: .autosave,
+                url: $0,
+                maximumExpandedByteCount: 32 * 1_024 * 1_024
+            )
+        }
+
+        let metadataNames: Set<String> = ["metadata.json", "metadata.json.gz"]
+        let encoded = regularFiles(
+            under: encodedMediaCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        ).filter {
+            metadataNames.contains($0.lastPathComponent.lowercased())
+        }.map {
+            TaptionTemporaryStorageMigrationCandidate(
+                owner: .encodedMedia,
+                url: $0,
+                maximumExpandedByteCount: 1 * 1_024 * 1_024
+            )
+        }
+        let previews = regularFiles(
+            under: previewProxyCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        ).filter {
+            metadataNames.contains($0.lastPathComponent.lowercased())
+        }.map {
+            TaptionTemporaryStorageMigrationCandidate(
+                owner: .previewProxy,
+                url: $0,
+                maximumExpandedByteCount: 1 * 1_024 * 1_024
+            )
+        }
+
+        var recreatable: [TaptionTemporaryStorageMigrationCandidate] = []
+        for directory in recreatableCacheDirectories(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ) {
+            let owner = recreatableCacheOwner(for: directory)
+            let maximumExpandedByteCount: Int = switch owner {
+            case .uiLanguage:
+                8 * 1_024 * 1_024
+            case .helpTranslation:
+                16 * 1_024 * 1_024
+            default:
+                64 * 1_024 * 1_024
+            }
+            recreatable.append(contentsOf: regularFiles(
+                under: directory,
+                fileManager: fileManager
+            ).map {
+                TaptionTemporaryStorageMigrationCandidate(
+                    owner: owner,
+                    url: $0,
+                    maximumExpandedByteCount: maximumExpandedByteCount
+                )
+            })
+        }
+        return (autosave + encoded + previews + recreatable).sorted {
+            if $0.owner.rawValue == $1.owner.rawValue {
+                return $0.url.path < $1.url.path
+            }
+            return $0.owner.rawValue < $1.owner.rawValue
+        }
+    }
+
+    nonisolated static func migrateTemporaryStorageIfIdle(
+        isIdle: @Sendable () -> Bool,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        documentsDirectoryURL: URL? = nil,
+        applicationSupportDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil,
+        generation: Int = 2,
+        candidates explicitCandidates: [TaptionTemporaryStorageMigrationCandidate]? = nil,
+        availableCapacity: @Sendable (URL) -> Int64? = defaultAvailableCapacity,
+        shouldCancel: @Sendable (TaptionTemporaryStorageMigrationEntry) -> Bool = {
+            _ in Task.isCancelled
+        }
+    ) async -> TaptionTemporaryStorageMigrationReport {
+        let before = inventory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        )
+        guard !isExecutingOnMainThread(), isIdle() else {
+            return TaptionTemporaryStorageMigrationReport(
+                entries: [],
+                beforeInventory: before,
+                afterInventory: before
+            )
+        }
+        let markerURL = storageSchemaMarkerURL(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        var marker = readStorageSchemaMarker(
+            at: markerURL,
+            generation: generation
+        )
+        let candidates = explicitCandidates
+            ?? temporaryStorageMigrationCandidates(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        let candidateIDs = Set(candidates.map {
+            "\($0.owner.rawValue)|\($0.url.standardizedFileURL.path)"
+        })
+        marker.entries.removeAll {
+            !candidateIDs.contains($0.id) && $0.state == .complete
+        }
+
+        for candidate in candidates {
+            guard isIdle() else { break }
+            let sourceURL = candidate.url.standardizedFileURL
+            guard fileManager.fileExists(atPath: sourceURL.path) else {
+                continue
+            }
+            let candidateURL = migrationCandidateURL(for: sourceURL)
+            let backupURL = migrationBackupURL(for: sourceURL)
+            let entryID = "\(candidate.owner.rawValue)|\(sourceURL.path)"
+            let index: Int
+            if let existing = marker.entries.firstIndex(where: { $0.id == entryID }) {
+                index = existing
+            } else {
+                marker.entries.append(TaptionTemporaryStorageMigrationEntry(
+                    owner: candidate.owner.rawValue,
+                    sourcePath: sourceURL.path,
+                    candidatePath: candidateURL.path,
+                    sourceByteCount: nil,
+                    sourceSHA256: nil,
+                    candidateByteCount: nil,
+                    candidateSHA256: nil,
+                    state: .pending,
+                    lastError: nil,
+                    attempt: 0
+                ))
+                index = marker.entries.count - 1
+            }
+
+            guard TaptionManagedCacheTransactionCoordinator
+                .beginExclusiveStorageIfIdle(sourceURL) else {
+                marker.entries[index].state = .deferredActive
+                marker.entries[index].lastError = nil
+                try? writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+                continue
+            }
+            defer {
+                TaptionManagedCacheTransactionCoordinator
+                    .endExclusiveStorage(sourceURL)
+            }
+
+            do {
+                let values = try sourceURL.resourceValues(forKeys: [
+                    .isRegularFileKey,
+                    .fileSizeKey
+                ])
+                let maximumStoredByteCount = Int64(
+                    candidate.maximumExpandedByteCount
+                ) * 2 + 65_536
+                guard values.isRegularFile == true,
+                      let fileSize = values.fileSize,
+                      fileSize >= 0,
+                      Int64(fileSize) <= maximumStoredByteCount else {
+                    throw TaptionGzip.StreamError.sizeLimitExceeded
+                }
+                let stored = try Data(
+                    contentsOf: sourceURL,
+                    options: .mappedIfSafe
+                )
+                guard let decoded = TaptionGzip.decodeCompatible(
+                    stored,
+                    maximumOutputByteCount: candidate.maximumExpandedByteCount,
+                    allowsRaw: candidate.allowsRaw
+                ) else {
+                    throw TaptionGzip.StreamError.invalidArchive
+                }
+
+                if TaptionGzip.compatibleStorageFormat(of: stored) == .versioned {
+                    try? fileManager.removeItem(at: candidateURL)
+                    try? fileManager.removeItem(at: backupURL)
+                    marker.entries[index].sourceByteCount = Int64(stored.count)
+                    marker.entries[index].sourceSHA256 = TaptionGzip.sha256Hex(stored)
+                    marker.entries[index].candidateByteCount = Int64(stored.count)
+                    marker.entries[index].candidateSHA256 = TaptionGzip.sha256Hex(stored)
+                    marker.entries[index].state = .complete
+                    marker.entries[index].lastError = nil
+                    try writeStorageSchemaMarker(
+                        marker,
+                        to: markerURL,
+                        fileManager: fileManager
+                    )
+                    continue
+                }
+
+                let requiredCapacity = min(
+                    Int64.max,
+                    max(1 * 1_024 * 1_024, Int64(stored.count) * 2 + 65_536)
+                )
+                if let capacity = availableCapacity(sourceURL),
+                   capacity < requiredCapacity {
+                    marker.entries[index].state = .deferredLowSpace
+                    marker.entries[index].lastError = nil
+                    try writeStorageSchemaMarker(
+                        marker,
+                        to: markerURL,
+                        fileManager: fileManager
+                    )
+                    continue
+                }
+
+                marker.entries[index].attempt += 1
+                marker.entries[index].sourceByteCount = Int64(stored.count)
+                marker.entries[index].sourceSHA256 = TaptionGzip.sha256Hex(stored)
+                marker.entries[index].state = .staging
+                marker.entries[index].lastError = nil
+                try writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+                if shouldCancel(marker.entries[index]) {
+                    throw CancellationError()
+                }
+
+                var canReuseCandidate = false
+                if fileManager.fileExists(atPath: candidateURL.path),
+                   (try? TaptionGzip.verifyVersionedFile(
+                        at: candidateURL,
+                        maximumStoredByteCount: Int64(
+                            candidate.maximumExpandedByteCount * 2 + 65_536
+                        ),
+                        maximumOutputByteCount: Int64(
+                            candidate.maximumExpandedByteCount
+                        )
+                   )) == Int64(decoded.count) {
+                    canReuseCandidate = true
+                }
+                if !canReuseCandidate {
+                    try? fileManager.removeItem(at: candidateURL)
+                    _ = try TaptionGzip.writeVersionedCompressedAtomically(
+                        decoded,
+                        to: candidateURL,
+                        maximumInputByteCount: Int64(
+                            candidate.maximumExpandedByteCount
+                        ),
+                        fileManager: fileManager
+                    )
+                }
+                let candidateStored = try Data(
+                    contentsOf: candidateURL,
+                    options: .mappedIfSafe
+                )
+                guard TaptionGzip.decodeCompatible(
+                    candidateStored,
+                    maximumOutputByteCount: candidate.maximumExpandedByteCount,
+                    allowsRaw: false
+                ) == decoded else {
+                    throw TaptionGzip.StreamError.invalidArchive
+                }
+                marker.entries[index].candidateByteCount = Int64(
+                    candidateStored.count
+                )
+                marker.entries[index].candidateSHA256 = TaptionGzip.sha256Hex(
+                    candidateStored
+                )
+                marker.entries[index].state = .verified
+                try writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+                if shouldCancel(marker.entries[index]) {
+                    throw CancellationError()
+                }
+
+                try? fileManager.removeItem(at: backupURL)
+                _ = try fileManager.replaceItemAt(
+                    sourceURL,
+                    withItemAt: candidateURL,
+                    backupItemName: backupURL.lastPathComponent,
+                    options: .usingNewMetadataOnly
+                )
+                marker.entries[index].state = .publishedPendingRetire
+                try writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+                try? fileManager.removeItem(at: backupURL)
+                marker.entries[index].state = .complete
+                marker.entries[index].lastError = nil
+                try writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+            } catch is CancellationError {
+                marker.entries[index].state = .failed
+                marker.entries[index].lastError = "cancelled"
+                try? writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+            } catch {
+                marker.entries[index].state = .failed
+                marker.entries[index].lastError = String(describing: error)
+                try? writeStorageSchemaMarker(
+                    marker,
+                    to: markerURL,
+                    fileManager: fileManager
+                )
+            }
+        }
+
+        let after = inventory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL,
+            documentsDirectoryURL: documentsDirectoryURL,
+            applicationSupportDirectoryURL: applicationSupportDirectoryURL,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        )
+        return TaptionTemporaryStorageMigrationReport(
+            entries: marker.entries.filter { candidateIDs.contains($0.id) },
+            beforeInventory: before,
+            afterInventory: after
+        )
+    }
+
     /// The reconciliation lane must be called from a background/idle task;
     /// it intentionally refuses main-actor and active-work invocations.
     nonisolated static func reconcileIfIdle(
@@ -854,11 +1594,18 @@ enum TaptionManagedCacheWorkspace {
         temporaryDirectoryURL: URL? = nil
     ) async -> Bool {
         guard !isExecutingOnMainThread(), isIdle() else { return false }
-        return (try? resetLegacyStorageIfNeeded(
+        guard (try? resetLegacyStorageIfNeeded(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL,
             temporaryDirectoryURL: temporaryDirectoryURL
-        )) == true
+        )) == true else { return false }
+        let migration = await migrateTemporaryStorageIfIdle(
+            isIdle: isIdle,
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL,
+            temporaryDirectoryURL: temporaryDirectoryURL
+        )
+        return migration.failedCount == 0 && migration.deferredCount == 0
     }
 
     @discardableResult
@@ -1248,7 +1995,7 @@ enum TaptionManagedCacheWorkspace {
                 .fileSizeKey,
                 .totalFileAllocatedSizeKey
             ],
-            options: [.skipsHiddenFiles]
+            options: owner == .modelDownloadStaging ? [] : [.skipsHiddenFiles]
         )
         var logicalByteCount: Int64 = 0
         var allocatedByteCount: Int64 = 0
@@ -1298,11 +2045,106 @@ enum TaptionManagedCacheWorkspace {
         #endif
     }
 
+    private nonisolated static func regularFiles(
+        under root: URL,
+        fileManager: FileManager
+    ) -> [URL] {
+        guard fileManager.fileExists(atPath: root.path),
+              let enumerator = fileManager.enumerator(
+                at: root,
+                includingPropertiesForKeys: [
+                    .isRegularFileKey,
+                    .isSymbolicLinkKey
+                ],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return []
+        }
+        var result: [URL] = []
+        for case let url as URL in enumerator {
+            guard let values = try? url.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .isSymbolicLinkKey
+            ]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true else {
+                continue
+            }
+            result.append(url.standardizedFileURL)
+        }
+        return result.sorted { $0.path < $1.path }
+    }
+
+    private nonisolated static func migrationCandidateURL(
+        for sourceURL: URL
+    ) -> URL {
+        sourceURL.deletingLastPathComponent().appendingPathComponent(
+            ".\(sourceURL.lastPathComponent).taption-v1.candidate"
+        )
+    }
+
+    private nonisolated static func migrationBackupURL(
+        for sourceURL: URL
+    ) -> URL {
+        sourceURL.deletingLastPathComponent().appendingPathComponent(
+            ".\(sourceURL.lastPathComponent).taption-v1.legacy"
+        )
+    }
+
+    private nonisolated static func readStorageSchemaMarker(
+        at markerURL: URL,
+        generation: Int
+    ) -> TaptionTemporaryStorageSchemaMarker {
+        guard let data = try? Data(contentsOf: markerURL),
+              var marker = try? JSONDecoder().decode(
+                TaptionTemporaryStorageSchemaMarker.self,
+                from: data
+              ) else {
+            return TaptionTemporaryStorageSchemaMarker(
+                generation: generation,
+                completedOwners: []
+            )
+        }
+        if marker.generation != generation {
+            marker = TaptionTemporaryStorageSchemaMarker(
+                generation: generation,
+                completedOwners: []
+            )
+        }
+        return marker
+    }
+
+    private nonisolated static func writeStorageSchemaMarker(
+        _ marker: TaptionTemporaryStorageSchemaMarker,
+        to markerURL: URL,
+        fileManager: FileManager
+    ) throws {
+        try fileManager.createDirectory(
+            at: markerURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(marker).write(to: markerURL, options: .atomic)
+        let handle = try FileHandle(forWritingTo: markerURL)
+        defer { try? handle.close() }
+        try handle.synchronize()
+        try handle.close()
+    }
+
+    private nonisolated static func defaultAvailableCapacity(
+        _ url: URL
+    ) -> Int64? {
+        try? url.deletingLastPathComponent().resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey]
+        ).volumeAvailableCapacityForImportantUsage
+    }
+
     nonisolated static func removeContentsPreservingActive(
         of url: URL,
         fileManager: FileManager
     ) -> Bool {
-        if TaptionManagedCacheTransactionCoordinator.isActiveStorage(url) {
+        if TaptionManagedCacheTransactionCoordinator.blocksStorageMutation(url) {
             return true
         }
         guard fileManager.fileExists(atPath: url.path) else { return false }
@@ -1377,7 +2219,8 @@ enum TaptionManagedCacheWorkspace {
 
     private nonisolated static func directoryUsage(
         _ directory: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        includesHiddenFiles: Bool = false
     ) -> TaptionTemporaryWorkspaceUsage {
         guard fileManager.fileExists(atPath: directory.path) else { return .empty }
         let enumerator = fileManager.enumerator(
@@ -1387,7 +2230,7 @@ enum TaptionManagedCacheWorkspace {
                 .fileSizeKey,
                 .totalFileAllocatedSizeKey
             ],
-            options: [.skipsHiddenFiles]
+            options: includesHiddenFiles ? [] : [.skipsHiddenFiles]
         )
         var bytes: Int64 = 0
         var allocatedBytes: Int64 = 0
