@@ -102,6 +102,13 @@ struct PhoneBottomMenuBarView: View {
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.width < 520
+            let outerHorizontalInset: CGFloat = compact ? 14 : 28
+            let tabRowHorizontalInset: CGFloat = compact ? 12 : 16
+            let tabItemWidth = PhoneTabBarLayoutPolicy.itemWidth(
+                containerWidth: proxy.size.width,
+                horizontalInset: outerHorizontalInset + tabRowHorizontalInset,
+                itemCount: visibleTabActionIDs.count + 1
+            )
             let transportReservedWidth: CGFloat = compact ? compactTransportReserveWidth : expandedTransportReserveWidth
             let transportButtonSize: CGFloat = compact ? compactTransportButtonSize : expandedTransportButtonSize
             let transportIconSize: CGFloat = compact ? compactTransportIconSize : expandedTransportIconSize
@@ -200,8 +207,8 @@ struct PhoneBottomMenuBarView: View {
                 // File/Exit corner buttons it stays UNDER the lifted transport:
                 // where the nine compact transport buttons overlap the band on
                 // short devices, playback keeps the touch.
-                tabBarRow
-                    .padding(.horizontal, compact ? 12 : 16)
+                tabBarRow(itemWidth: tabItemWidth)
+                    .padding(.horizontal, tabRowHorizontalInset)
                     .padding(.top, 2)
                     .padding(.bottom, menuBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -241,7 +248,7 @@ struct PhoneBottomMenuBarView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
             }
-            .padding(.horizontal, compact ? 14 : 28)
+            .padding(.horizontal, outerHorizontalInset)
             .padding(.top, barVerticalPadding)
             .padding(.bottom, barBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -270,14 +277,20 @@ struct PhoneBottomMenuBarView: View {
     /// the shared bottom-menu chrome: the ACTIVE tab promotes to primary ink
     /// with the 2pt palette-accent underline (batch #9d polish), and every hit
     /// target spans at least `TaptionControlMetrics.minimumTouchTargetHeight`.
-    private var tabBarRow: some View {
-        HStack(spacing: 2) {
-            ForEach(PhoneTabBarCatalog.tabActionIDs, id: \.rawValue) { actionID in
-                if actionID != .voice || showsVoiceMenu {
-                    phoneTabItem(actionID)
-                }
+    private var visibleTabActionIDs: [PhoneTabBarActionID] {
+        PhoneTabBarCatalog.tabActionIDs.filter { actionID in
+            actionID != .voice || showsVoiceMenu
+        }
+    }
+
+    private func tabBarRow(itemWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(visibleTabActionIDs, id: \.rawValue) { actionID in
+                phoneTabItem(actionID)
+                    .frame(width: itemWidth)
             }
             moreTabButton
+                .frame(width: itemWidth)
         }
     }
 
@@ -431,5 +444,19 @@ struct PhoneBottomMenuBarView: View {
         voiceBlinkTimer = Timer.scheduledTimer(withTimeInterval: 0.62, repeats: true) { _ in
             voiceBlinkActive.toggle()
         }
+    }
+}
+
+nonisolated enum PhoneTabBarLayoutPolicy {
+    static func itemWidth(
+        containerWidth: CGFloat,
+        horizontalInset: CGFloat,
+        itemCount: Int
+    ) -> CGFloat {
+        guard itemCount > 0 else { return 0 }
+        return max(
+            0,
+            (containerWidth - horizontalInset * 2) / CGFloat(itemCount)
+        )
     }
 }

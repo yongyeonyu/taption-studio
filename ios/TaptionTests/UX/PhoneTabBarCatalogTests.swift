@@ -156,6 +156,23 @@ struct PhoneTabBarCatalogTests {
         #expect(shared.contains("PhoneTabBarCatalog.moreMenuActionIDs"))
     }
 
+    @Test func compactTabBarFitsFiveActionsAndMoreInEqualFingerSlots() {
+        let itemWidth = PhoneTabBarLayoutPolicy.itemWidth(
+            containerWidth: 375,
+            horizontalInset: 14 + 12,
+            itemCount: PhoneTabBarCatalog.tabActionIDs.count + 1
+        )
+
+        #expect(itemWidth >= 44)
+        #expect(
+            abs(
+                itemWidth * CGFloat(PhoneTabBarCatalog.tabActionIDs.count + 1)
+                    + CGFloat((14 + 12) * 2)
+                    - 375
+            ) < 0.001
+        )
+    }
+
     // MARK: - phone status toasts ride the ONE center-toast lane
 
     @Test func phoneStatusToastsExtendTheExistingCenterToastLane() throws {
