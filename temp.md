@@ -15,6 +15,12 @@ agreement. Twelve additional ambiguous A3 items overlap B3 coarse intervals and
 can be grouped for review. Exact adjacent-frame owner adjudication and corpus
 sealing remain open; see
 `ios/Reports/CO9P4M2Q7X-corpus/AD8M4Q2K7P-independent-cross-review.md`.
+Owner-free integrity validation is complete in
+`ios/Reports/CO9P4M2Q7X-corpus/AR9M4Q2K7P-mechanical-validation-20260827.md`:
+manifest/inventory/A3/B3/B4 identities and splits agree, all redaction-ledger
+artifact hashes match, no private paths appear in the redacted ledgers, and the
+admission readback is still `0` exact labels with `sealed = false`. This is a
+mechanical-integrity PASS only, not a corpus or accuracy seal.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
