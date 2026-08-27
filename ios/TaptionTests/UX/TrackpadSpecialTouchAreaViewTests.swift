@@ -445,6 +445,8 @@ struct TrackpadSpecialTouchAreaViewTests {
         ))
         #expect(touchpadSource.contains("ZStack(alignment: .bottom)"))
         #expect(touchpadSource.contains("var filmstripTopInset: CGFloat = 0"))
+        #expect(standardSource.contains("ClipReorderTouchpadLayout.presentationHeight("))
+        #expect(!touchpadSource.contains(".offset(y: proxy.size.height - presentationHeight)"))
         #expect(touchpadSource.contains(".padding(.top, layout.topInset)"))
         #expect(touchpadSource.contains("ClipReorderDragActivationPolicy.minimumPressDuration"))
         #expect(touchpadSource.contains("static let minimumPressDuration: TimeInterval = 0.5"))
@@ -463,6 +465,25 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(touchpadSource.contains("filmstripSeekBar"))
         #expect(touchpadSource.contains("descriptor.subtitleTexts"))
         #expect(touchpadSource.contains("ClipEditSubtitleViewport("))
+        #expect(standardSource.contains(
+            "&& !context.clipReorderModePresentation.isActive"
+        ))
+        #expect(standardSource.contains("filmstripTopInset: 0"))
+        #expect(standardSource.contains("let clipReorderOverlayHeight ="))
+        #expect(standardSource.contains("clipReorderTouchpadArea("))
+        #expect(standardSource.contains(
+            "context.editorUIMode != .landscapeEditing"
+        ))
+        #expect(standardSource.contains("totalWidth: timelineContentWidth\n                        )"))
+        #expect(!standardSource.contains("showsControlColumn: !usesLandscapeEditingControlColumn\n                        )"))
+        #expect(standardSource.contains("height: proxy.size.height"))
+        #expect(standardSource.contains("alignment: putsTouchWidgetAboveTimeline ? .top : .bottom"))
+        #expect(touchpadSource.contains(
+            "footer(moveAvailability: moveAvailability, isCompact: isCompact)\n                        .padding(.horizontal, horizontalPadding)"
+        ))
+        #expect(!touchpadSource.contains(
+            "}\n                .padding(.horizontal, horizontalPadding)\n                .padding(.bottom, 12)"
+        ))
         #expect(touchpadSource.contains("ClipEditHorizontalPanLane("))
         #expect(touchpadSource.contains(
             "accessibilityIdentifier(\"trackpad.clip_edit.horizontal_pan.\\(clipID)\")"
@@ -487,6 +508,93 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(landscapeFrameSource.contains(
             "if !timelineContext.clipReorderModePresentation.isActive"
         ))
+        #expect(landscapeControlsSource.components(
+            separatedBy: ".accessibilityHidden(context.clipReorderModePresentation.isActive)"
+        ).count == 4)
+        #expect(landscapeControlsSource.components(
+            separatedBy: ".opacity(context.clipReorderModePresentation.isActive ? 0 : 1)"
+        ).count == 3)
+    }
+
+    @Test func clipEditSubtitleListAndInvisiblePanLaneKeepTheirInputContracts() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift"
+                ),
+            encoding: .utf8
+        )
+        let subtitleStart = try #require(source.range(
+            of: "private struct ClipEditSubtitleViewport: View"
+        ))
+        let laneStart = try #require(source.range(
+            of: "private struct ClipEditHorizontalPanLane: View"
+        ))
+        let laneEnd = try #require(source.range(
+            of: "nonisolated enum ClipReorderDragActivationPolicy"
+        ))
+        let liftedStart = try #require(source.range(
+            of: "private func liftedThumbnail("
+        ))
+        let liftedEnd = try #require(source.range(
+            of: "private func thumbnailArtwork("
+        ))
+        let subtitleSource = String(source[subtitleStart.lowerBound..<laneStart.lowerBound])
+        let laneSource = String(source[laneStart.lowerBound..<laneEnd.lowerBound])
+        let liftedSource = String(source[liftedStart.lowerBound..<liftedEnd.lowerBound])
+
+        #expect(subtitleSource.contains("ScrollView(.vertical"))
+        #expect(subtitleSource.contains("ClipEditSubtitleViewportLayoutPolicy.rowSpacing"))
+        #expect(subtitleSource.contains(".scrollPosition($verticalScrollPosition)"))
+        #expect(subtitleSource.contains("ClipEditPanAxisPolicy.lockedAxis("))
+        #expect(subtitleSource.contains("panAxis == .vertical"))
+        #expect(subtitleSource.contains("verticalScrollPosition.scrollTo(y: boundedOffset)"))
+        #expect(subtitleSource.contains(".accessibilityScrollAction"))
+        #expect(subtitleSource.contains("onHorizontalPan(value.translation.width)"))
+        #expect(subtitleSource.contains("onHorizontalPan(nil)"))
+        #expect(!subtitleSource.contains("prefix(3)"))
+
+        #expect(laneSource.contains("Color.clear"))
+        #expect(!laneSource.contains(".fill("))
+        #expect(!laneSource.contains(".stroke("))
+        #expect(laneSource.contains(".contentShape(Rectangle())"))
+        #expect(laneSource.contains("DragGesture(minimumDistance: 4)"))
+        #expect(laneSource.contains("ClipEditPanAxisPolicy.lockedAxis("))
+        #expect(laneSource.contains("onHorizontalPan(value.translation.width)"))
+        #expect(laneSource.contains("onHorizontalPan(nil)"))
+        #expect(laneSource.contains(
+            "accessibilityIdentifier(\"trackpad.clip_edit.horizontal_pan.\\(clipID)\")"
+        ))
+        #expect(source.contains("static let horizontalPanLaneHeight: CGFloat = 20"))
+        #expect(source.contains("static let compactFooterHeight: CGFloat = 92"))
+        #expect(source.contains("VStack(spacing: 4)"))
+        #expect(source.contains("selectionControls(moveAvailability: moveAvailability, compact: true)"))
+        #expect(source.contains("mutationControls(compact: true)"))
+        #expect(source.components(
+            separatedBy: ".frame(height: horizontalPanLaneHeight)"
+        ).count == 3)
+
+        #expect(liftedSource.contains("slotWidth: CGFloat"))
+        #expect(liftedSource.contains("ClipEditSubtitleViewport("))
+        #expect(liftedSource.contains("texts: descriptor.subtitleTexts"))
+        #expect(!liftedSource.contains("prefix(3)"))
+        #expect(!liftedSource.contains(".scaleEffect("))
+        #expect(source.contains("ClipReorderCardSlotLayoutPolicy.resolve("))
+        #expect(source.components(separatedBy: "slotWidth: cardLayout.slotWidth").count == 3)
+        #expect(source.contains(".scrollDisabled(true)"))
+        #expect(source.contains(
+            "setFilmstripOffset(horizontalPanStartOffsetX - translationX)"
+        ))
+        #expect(source.contains("horizontalPanOwnerClipID == clipID"))
+        #expect(source.contains("horizontalPanOwnerClipID != clipID"))
+        #expect(source.contains("resetHorizontalPanOwner()"))
+        #expect(source.components(separatedBy: ".onDisappear(perform: resetPanState)").count == 3)
+        #expect(!source.contains("filmstripPanGesture"))
+        #expect(source.contains(".accessibilityElement(children: .contain)"))
+        #expect(!source.contains(".accessibilityElement(children: .ignore)"))
     }
 
     @Test func onlyFourSpecialButtonVisualsAreTenPercentLarger() throws {

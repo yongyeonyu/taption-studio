@@ -282,7 +282,8 @@ struct SubtitleSegmentsPanelView: View {
                     && isPlaybackWidgetAtTop
                     && !putsTouchWidgetAboveTimeline
                     && !usesPhonePortraitRestructure
-                let usesLandscapeEditingControlColumn = context.showsEmbeddedTouchControls
+                let usesLandscapeEditingControlColumn = !context.clipReorderModePresentation.isActive
+                    && context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
                     editorUIMode: context.editorUIMode,
                     isTimelineTextEditingOrPreservingKeyboard: context.isTimelineTextEditingOrPreservingKeyboard,
@@ -315,7 +316,8 @@ struct SubtitleSegmentsPanelView: View {
                     // The landscape-editing control column renders its own zoom
                     // row; never let both mount (duplicate zoom ids).
                     showsEmbeddedTouchControls: context.showsEmbeddedTouchControls
-                        && !usesLandscapeEditingControlColumn,
+                        && !usesLandscapeEditingControlColumn
+                        && !context.clipReorderModePresentation.isActive,
                     putsTouchWidgetAboveTimeline: putsTouchWidgetAboveTimeline,
                     trackpadHeight: metrics.touchWidgetHeight
                 )
@@ -331,6 +333,13 @@ struct SubtitleSegmentsPanelView: View {
                     )
                     : 0
                 let timelineContentWidth = max(1, proxy.size.width - reservedLandscapeControlColumnWidth)
+                let clipReorderOverlayHeight = ClipReorderTouchpadLayout.presentationHeight(
+                    containerHeight: max(
+                        0,
+                        metrics.touchWidgetHeight - phoneZoomStripLaneHeight
+                    ),
+                    isCompact: proxy.size.width < 600
+                )
                 ZStack(alignment: .topLeading) {
                     VStack(spacing: 0) {
                         if showsTouchWidgetArea, putsTouchWidgetAboveTimeline {
@@ -338,6 +347,7 @@ struct SubtitleSegmentsPanelView: View {
                                 trackpadHeight: metrics.trackpadHeight,
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
+                                    && !context.clipReorderModePresentation.isActive
                             )
                             // Portrait integrated edit mode lets the special
                             // control column extend downward over the timeline
@@ -372,12 +382,27 @@ struct SubtitleSegmentsPanelView: View {
                                     metrics.touchWidgetHeight - phoneZoomStripLaneHeight
                                 ),
                                 totalWidth: timelineContentWidth,
-                                showsControlColumn: !usesLandscapeEditingControlColumn,
+                                showsControlColumn: !usesLandscapeEditingControlColumn
+                                    && !context.clipReorderModePresentation.isActive,
                                 showsZoomToolbar: !showsPhoneZoomStrip
                             )
                         }
                     }
                     .frame(width: timelineContentWidth, height: proxy.size.height, alignment: .topLeading)
+
+                    if context.clipReorderModePresentation.isActive,
+                       context.editorUIMode != .landscapeEditing {
+                        clipReorderTouchpadArea(
+                            trackpadHeight: clipReorderOverlayHeight,
+                            totalWidth: timelineContentWidth
+                        )
+                        .frame(
+                            width: timelineContentWidth,
+                            height: proxy.size.height,
+                            alignment: putsTouchWidgetAboveTimeline ? .top : .bottom
+                        )
+                        .zIndex(90)
+                    }
 
                     if usesLandscapeEditingControlColumn {
                         let columnHeight = metrics.landscapeEditingControlColumnHeight
@@ -782,26 +807,6 @@ struct SubtitleSegmentsPanelView: View {
             )
             .allowsHitTesting(!context.clipReorderModePresentation.isActive)
 
-            if context.clipReorderModePresentation.isActive {
-                ClipReorderTouchpadView(
-                    filmstripTopInset: showsControlColumn
-                        ? specialColumnLayout.specialAreaFrame.minY
-                        : 0,
-                    onSelect: callbacks.onSelectNLEClipReorderThumbnail,
-                    onMove: callbacks.onMoveNLEClipReorderThumbnail,
-                    onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
-                    onReset: callbacks.onResetNLEClipReorderMode,
-                    onCancel: callbacks.onCancelNLEClipReorderMode,
-                    onConfirm: callbacks.onConfirmNLEClipReorderMode,
-                    onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode
-                )
-                .padding(
-                    showsControlColumnOnLeft ? .leading : .trailing,
-                    showsControlColumn ? specialColumnLayout.controlColumnFrame.width : 0
-                )
-                .zIndex(70)
-            }
-
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
         // Owner 2026-07-29: the trackpad help "?" sits in the bottom corner
@@ -1089,6 +1094,23 @@ struct SubtitleSegmentsPanelView: View {
                 routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
             )
         }
+    }
+
+    private func clipReorderTouchpadArea(
+        trackpadHeight: CGFloat,
+        totalWidth: CGFloat
+    ) -> some View {
+        ClipReorderTouchpadView(
+            filmstripTopInset: 0,
+            onSelect: callbacks.onSelectNLEClipReorderThumbnail,
+            onMove: callbacks.onMoveNLEClipReorderThumbnail,
+            onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
+            onReset: callbacks.onResetNLEClipReorderMode,
+            onCancel: callbacks.onCancelNLEClipReorderMode,
+            onConfirm: callbacks.onConfirmNLEClipReorderMode,
+            onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode
+        )
+        .frame(width: totalWidth, height: trackpadHeight)
     }
 
     private func trackpadControlColumn(

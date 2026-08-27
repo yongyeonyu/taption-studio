@@ -75,6 +75,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
                 )
                 .allowsHitTesting(!context.clipReorderModePresentation.isActive)
+                .accessibilityHidden(context.clipReorderModePresentation.isActive)
 
                 if context.clipReorderModePresentation.isActive {
                     ClipReorderTouchpadView(
@@ -231,6 +232,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }
         .allowsHitTesting(!context.clipReorderModePresentation.isActive)
+        .opacity(context.clipReorderModePresentation.isActive ? 0 : 1)
+        .accessibilityHidden(context.clipReorderModePresentation.isActive)
     }
 
     /// Flexible cell: even when the slot height clamps the square button size,
@@ -417,6 +420,9 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.trackpad.special.frame")
+        .allowsHitTesting(!context.clipReorderModePresentation.isActive)
+        .opacity(context.clipReorderModePresentation.isActive ? 0 : 1)
+        .accessibilityHidden(context.clipReorderModePresentation.isActive)
     }
 
     private var selectedSpeakerAvatarTarget: TrackpadSpeakerAvatarTarget? {
