@@ -1887,21 +1887,23 @@ become the new canonical 1.3.0 runtime.
   original/filtered audio selection. Adding only a tab would expose a control
   that cannot satisfy playback, reopen and export truth.
 
-  **Recommended engine decision.** Use the already admitted and bundled
-  `webrtc-audio-processing` v2.1 source pin
-  `846fe90a289f58b7c9303a635142aa2c7caa93e5` for the first production path.
-  Extend the existing bridge with a bounded offline profile combining its
-  noise suppressor, full-band high-pass filter, AGC2 adaptive digital gain and
-  limiter; echo cancellation remains disabled. This keeps processing on device,
-  adds no model download, and reuses the current BSD/PATENTS and Apache-2.0
-  notice boundary. Do not ship standalone RNNoise in this item: its reviewed
-  source is BSD-3-Clause, but the current Taption audit still blocks the
-  separately downloaded model artifact because it has no independently named
-  license. Do not ship DeepFilterNet in phase one. Its reviewed source HEAD
-  `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0 and the
-  project includes 48 kHz full-band pretrained models, but its weights,
-  redistribution notice, Rust/iOS ABI, binary size, memory and physical-device
-  thermal behavior require a separate hidden benchmark and acceptance gate.
+  **Confirmed two-engine release decision.** Offer both the already admitted
+  and bundled `webrtc-audio-processing` v2.1 source pin
+  `846fe90a289f58b7c9303a635142aa2c7caa93e5` and an independently admitted
+  DeepFilterNet runtime in the first release, with an explicit engine selector.
+  Extend the WebRTC bridge with a bounded offline profile combining its noise
+  suppressor, full-band high-pass filter, AGC2 adaptive digital gain and
+  limiter; echo cancellation remains disabled. DeepFilterNet is not admitted
+  merely by this product decision: its reviewed source HEAD
+  `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0, but the
+  exact 48 kHz pretrained weight artifact, redistribution notice, Rust/iOS ABI,
+  binary size, memory and physical-device thermal behavior must each pass the
+  separate dependency and model-artifact gate before it can ship. If that gate
+  fails, stop and report the first-release conflict instead of silently
+  substituting another model or weakening the two-engine contract. Standalone
+  RNNoise remains excluded: its reviewed source is BSD-3-Clause, but the
+  separately downloaded model artifact still lacks an independently named
+  license in the current Taption audit.
 
   **Research basis.** The implementation must pin and retain these primary
   sources rather than copying remembered parameters:
@@ -1934,16 +1936,20 @@ become the new canonical 1.3.0 runtime.
   **Proposed processing and persistence contract.** A run snapshots the exact
   source-asset identity, audio-track identity, project revision, engine pin and
   normalized settings. Decode through the existing audio extraction boundary,
-  process bounded chunks off the main actor, write a temporary derivative and
-  validate sample count, duration, start time, channel layout, peak/clipping,
-  checksum and cancellation before an atomic rename. Only a fully validated
-  result may become active. Failure, cancellation, app background expiration,
-  memory pressure or stale source revision leaves the currently active audio
-  unchanged and removes only the unfinished temporary file. Store the original
-  reference and filtered derivative separately with a versioned manifest;
-  never rewrite the video or original audio. Changing filter settings marks the
-  previous derivative stale but keeps it active until the replacement succeeds.
-  Bypass returns immediately to original audio without deleting the derivative.
+  process bounded chunks off the main actor, preserve the source channel count
+  and channel layout without a mono downmix, and write a temporary lossless
+  ALAC `.m4a` derivative. Validate decoded sample equality, duration, start
+  time, channel layout, ALAC readback, peak/clipping, checksum and cancellation
+  before an atomic rename. An engine that cannot preserve the source channel
+  contract is unsupported for that asset and must fail without publication.
+  Only a fully validated result may become active. Failure, cancellation, app
+  background expiration, memory pressure or stale source revision leaves the
+  currently active audio unchanged and removes only the unfinished temporary
+  file. Store the original reference and filtered derivative separately with a
+  versioned manifest; never rewrite the video or original audio. Changing
+  filter settings marks the previous derivative stale but keeps it active until
+  the replacement succeeds. Bypass returns immediately to original audio
+  without deleting the derivative.
 
   Preserve exact video/source FPS, clip ranges, audio start and end frames,
   transitions, subtitles, waveform alignment and project duration. A filtered
@@ -1953,15 +1959,26 @@ become the new canonical 1.3.0 runtime.
   concatenating the timeline into a second informal media authority is
   forbidden.
 
+  After Apply, the selected derivative becomes the effective audio source for
+  player playback, waveform generation, VAD, Auto Caption, speaker recognition
+  and every video-output route. All consumers must resolve the same active
+  audio identity and frame mapping; no consumer may retain a hidden original-
+  audio fallback while the filter is active. Bypass restores the original to
+  all consumers together. SRT and subtitle-only data remain text/timing assets
+  and are not modified by the audio selection.
+
   **Proposed UI contract.** The tab order becomes Auto Caption, VAD, Noise
-  Filter, Cut Analysis, Speaker Recognition and Auto Translation. The Noise
-  Filter tab owns only a draft until its explicit Run/Apply action finishes.
-  Show enabled state, processing profile/strength, original-versus-filtered A/B
-  preview, progress, cancellation, active engine/version, measured input/output
-  level and remove/bypass actions through existing Settings popup components
-  and semantic tokens. Do not move the existing VAD sensitivity controls or
-  silently run filtering when media is opened. Author every visible and
-  accessibility string in `Language/screens/video_analysis.json`, then
+  Filter, Cut Analysis, Speaker Recognition and Auto Translation. Noise Filter
+  defaults to Off and opening the tab never starts work. The tab owns only a
+  draft until the user explicitly runs processing and then applies the fully
+  validated result. Offer Weak, Balanced and Strong presets, independent noise-
+  reduction and speech-enhancement sliders, an original-versus-filtered A/B
+  listening control, and a first-release selector for WebRTC APM versus
+  DeepFilterNet. Show progress, cancellation, active engine/version, measured
+  input/output level and remove/bypass actions through existing Settings popup
+  components and semantic tokens. Do not move the existing VAD sensitivity
+  controls or silently run filtering when media is opened. Author every visible
+  and accessibility string in `Language/screens/video_analysis.json`, then
   regenerate the catalog and shipping localizations.
 
   **Expected owner/allowlist after decisions.** P0 documentation is limited to
@@ -1994,8 +2011,12 @@ become the new canonical 1.3.0 runtime.
   behavior remain separate physical gates. No XCUITest can substitute for the
   listening and file-readback evidence.
 
-  **Owner decisions required before implementation.** Confirm the downstream
-  application scope, derivative channel/format contract, control depth, default
-  state and whether DeepFilterNet remains research-only. Until these decisions
-  are answered, do not edit `FEATURE_BOUNDARIES.md`, source, dependencies,
-  project schema, binary artifacts or localization.
+  **Confirmed owner decisions.** Apply one active derivative consistently to
+  player, waveform, VAD, Auto Caption, speaker recognition and video output.
+  Preserve the original channel count/layout, save the derivative as lossless
+  ALAC `.m4a`, provide Weak/Balanced/Strong presets plus noise and speech
+  sliders and A/B listening, default the feature to Off, and require explicit
+  Run and Apply. Ship WebRTC APM and DeepFilterNet as user-selectable engines in
+  the first release. The remaining implementation-time decisions are the
+  default selected engine and the exact admitted DeepFilterNet weight artifact;
+  do not edit dependencies or binary artifacts until those gates are closed.
