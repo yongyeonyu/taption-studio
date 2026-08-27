@@ -12,15 +12,16 @@ reviewed the same media, but B3 authored no exact boundary frame. The two lanes
 therefore share `0` exact proposals; only A3 frame `12873` at `214.550 s` for
 record `7f936757d803` falls inside its B3 coarse interval, which is not an exact
 agreement. Twelve additional ambiguous A3 items overlap B3 coarse intervals and
-can be grouped for review. Exact adjacent-frame owner adjudication and corpus
-sealing remain open; see
+can be grouped for review. Partial adjacent-frame owner adjudication is now
+recorded; remaining candidate adjudication and corpus sealing stay open; see
 `ios/Reports/CO9P4M2Q7X-corpus/AD8M4Q2K7P-independent-cross-review.md`.
 Owner-free integrity validation is complete in
 `ios/Reports/CO9P4M2Q7X-corpus/AR9M4Q2K7P-mechanical-validation-20260827.md`:
 manifest/inventory/A3/B3/B4 identities and splits agree, all redaction-ledger
-artifact hashes match, no private paths appear in the redacted ledgers, and the
-admission readback is still `0` exact labels with `sealed = false`. This is a
-mechanical-integrity PASS only, not a corpus or accuracy seal.
+artifact hashes match and no private paths appear in the redacted ledgers. Its
+then-current admission readback was `0` exact labels with `sealed = false`;
+the partial owner admission below supersedes only that count. This remains a
+mechanical-integrity PASS, not a corpus or accuracy seal.
 Owner-free focused validation is also complete in
 `ios/Reports/CO9P4M2Q7X-corpus/CO9P4M2Q7X-focused-validation-20260827.md`:
 `TaptionCutAnalysisKit` is `115 / 115` PASS, the ladder build/evaluation scripts
@@ -38,7 +39,7 @@ holdout truth row that must not guide tuning. B4's 20 proposed hard/gradual rows
 were independently rechecked in `AR9M4Q2K7P-owner-b4-review-20260827.md`; the
 result is `4` hard, `1` gradual, `11` no-transition and `4` ambiguous,
 materially contradicting B4's automatic `9 / 11` proposal split. Nothing was
-admitted. A subsequent PTS audit in
+admitted at that review checkpoint. A subsequent PTS audit in
 `AR9M4Q2K7P-b4-pts-correction-20260827.md` rejects B4's average-FPS frame
 conversion for irregular-rate sources: three visually retained hard cuts map to
 exact decoded first-new frames `2015`, `2015` and `1953`, while the retained
@@ -57,10 +58,16 @@ high-score peaks is complete in
 four-frame strips classify `13` as exact hard-cut candidates (one already in
 A3), `4` as hard-cut events whose first-new frame is one frame earlier, and `2`
 as no scene transition. Three independent reviewers covered disjoint sets; no
-label was admitted. The seven existing exact rows and the new exact/adjacent
-proposals still require approval or rejection, while lower-score and zero-peak
-coarse intervals remain unsealed and prevent treating this diagnostic subset
-as the final decision count.
+label was admitted at that review checkpoint. The owner has since approved the
+prepared decision groups `1`, `2` and `3`. The owner ledger and
+`AR9M4Q2K7P-owner-admission-20260827.md` now admit `40` decisions: `26` hard
+cuts, `1` gradual transition and `13` no-transition decisions. This yields
+`27` exact transition labels (`25` tune, `2` holdout); all `3` holdout
+decisions remain isolated from tuning. Five candidate-specific ambiguous
+events and the remaining lower-score, zero-peak and coarse intervals stay
+pending. The corpus remains `sealed = false`, so this partial admission does
+not authorize a v1.3 runtime seal, source adoption, TestFlight upload or device
+delivery.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
