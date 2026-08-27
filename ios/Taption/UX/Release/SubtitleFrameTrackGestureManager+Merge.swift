@@ -131,6 +131,7 @@ extension SubtitleFrameTrackGestureManager {
         totalFrames: Int,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0,
+        contentWidth: CGFloat? = nil,
         contentOffsetX: CGFloat? = nil
     ) -> Int? {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
@@ -158,6 +159,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         let resolvedTargetStartFrame = fingerAnchoredTargetStartFrame(
             fallback: targetFrame,
+            contentWidth: contentWidth,
             contentOffsetX: contentOffsetX,
             totalFrames: totalFrames
         )
@@ -197,6 +199,7 @@ extension SubtitleFrameTrackGestureManager {
         totalFrames: Int,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0,
+        contentWidth: CGFloat? = nil,
         contentOffsetX: CGFloat? = nil
     ) {
         updateSegmentMoveDragScreenX(translationX: translationX)
@@ -234,6 +237,7 @@ extension SubtitleFrameTrackGestureManager {
         }
         let resolvedTargetStartFrame = fingerAnchoredTargetStartFrame(
             fallback: targetFrame,
+            contentWidth: contentWidth,
             contentOffsetX: contentOffsetX,
             totalFrames: totalFrames
         )
@@ -367,25 +371,55 @@ extension SubtitleFrameTrackGestureManager {
 
     private func fingerAnchoredTargetStartFrame(
         fallback: Int?,
+        contentWidth: CGFloat?,
         contentOffsetX: CGFloat?,
         totalFrames: Int
     ) -> Int? {
+        let currentContentWidth = contentWidth.flatMap { value in
+            value.isFinite && value > 0 ? value : nil
+        } ?? segmentMoveFingerContentWidth
         guard segmentMoveUsesFingerAnchoredGeometry,
               let screenX = activeSegmentMoveDragScreenX,
               let grabOffsetFrames = segmentMoveGrabOffsetFrames,
-              let contentWidth = segmentMoveFingerContentWidth,
+              let currentContentWidth,
               let contentOffsetX,
               contentOffsetX.isFinite else {
             return fallback
         }
+        let previousContentWidth = segmentMoveFingerContentWidth
+        let previousContentOffsetX = segmentMoveLatestFingerContentOffsetX
         let transform = TimelineFrameXTransform(
-            contentWidth: contentWidth,
+            contentWidth: currentContentWidth,
             totalFrames: totalFrames
         )
         let touchedFrame = transform.viewportFrame(
             atViewportX: screenX,
             contentOffsetX: contentOffsetX
         )
+        if let previousContentWidth,
+           previousContentWidth != currentContentWidth,
+           let previousContentOffsetX {
+            let pendingFrameDelta = wholeSegmentMoveAutoScrollFrameDelta
+            let previousTouchedFrame = TimelineFrameXTransform(
+                contentWidth: previousContentWidth,
+                totalFrames: totalFrames
+            ).viewportFrame(
+                atViewportX: screenX,
+                contentOffsetX: previousContentOffsetX
+            )
+            let layoutReflectedPendingScroll = pendingFrameDelta != 0
+                && touchedFrame == previousTouchedFrame + pendingFrameDelta
+            segmentMoveInitialContentOffsetX = contentOffsetX
+            segmentMoveLatestFingerContentOffsetX = contentOffsetX
+            if layoutReflectedPendingScroll {
+                wholeSegmentMoveAutoScrollContentOffsetDelta = 0
+                wholeSegmentMoveAutoScrollFrameDelta = 0
+            } else {
+                wholeSegmentMoveAutoScrollContentOffsetDelta = -transform
+                    .contentDelta(forFrameDelta: pendingFrameDelta)
+            }
+        }
+        segmentMoveFingerContentWidth = currentContentWidth
         // Rebase only the auto-scroll distance that this layout snapshot
         // actually reflects. In fixed-center mode the playhead can advance
         // while this gesture closure still carries its old content offset;
@@ -393,7 +427,7 @@ extension SubtitleFrameTrackGestureManager {
         // while the held subtitle froze and then snapped back on release.
         segmentMoveLatestFingerContentOffsetX = contentOffsetX
         refreshFingerAnchoredAutoScrollFrameDelta(
-            contentWidth: contentWidth,
+            contentWidth: currentContentWidth,
             totalFrames: totalFrames
         )
         return touchedFrame - grabOffsetFrames

@@ -2991,6 +2991,408 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(committedTargets == [150])
     }
 
+    @Test func directTouchSegmentMoveKeepsItsGrabPointAcrossZoomAndReversal() throws {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Moving"
+        )
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 90,
+            endFrame: 150,
+            fps: 30,
+            index: 2
+        )
+        let trailing = SubtitleSegment(
+            index: 3,
+            start: 5,
+            end: 6,
+            text: "Trailing"
+        )
+        let rows = [moving, gap, trailing]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 8,
+            currentFrame: 0,
+            totalFrames: 240,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "finger-anchor-zoom.mp4"
+        )
+
+        for enablesMagnetSnapping in [false, true] {
+            let manager = SubtitleFrameTrackGestureManager()
+            let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+            let probe = LivePresentationProbe()
+            coordinator.register(probe)
+            manager.configureLivePresentationCoordinator(coordinator)
+            manager.beginSegmentLongPressMerge(
+                segmentID: moving.id,
+                subtitles: rows,
+                videoState: videoState,
+                inputRoute: "test",
+                dragScreenX: 70,
+                contentWidth: 240,
+                totalFrames: 240,
+                contentOffsetX: 0,
+                pinsMidpointToPlayhead: false
+            )
+            #expect(manager.segmentMoveGrabOffsetFrames == 10)
+
+            let zoomedRightWidth: CGFloat = 480
+            let rightFingerX: CGFloat = 100
+            let rightOffsetX: CGFloat = -100
+            let rightTarget = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: 30,
+                targetFrame: nil,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 240,
+                enableMagnetSnapping: enablesMagnetSnapping,
+                contentWidth: zoomedRightWidth,
+                contentOffsetX: rightOffsetX
+            )
+            let rightRange = try #require(
+                manager.boundaryDragPreviewFrameRanges?[moving.id]
+            )
+            #expect(rightTarget == 90)
+            #expect(rightRange == SubtitleBoundaryFrameRange(
+                startFrame: 90,
+                endFrame: 120
+            ))
+            let rightPacket = try #require(probe.livePackets.last)
+            #expect(rightPacket.selectedSegmentID == moving.id)
+            #expect(rightPacket.frameRanges[moving.id] == rightRange)
+            let rightGrabX = TimelineFrameXTransform(
+                contentWidth: zoomedRightWidth,
+                totalFrames: 240
+            ).contentX(forFrame: rightRange.startFrame + 10) + rightOffsetX
+            #expect(abs(rightGrabX - rightFingerX) < 0.001)
+
+            let zoomedLeftWidth: CGFloat = 360
+            let leftFingerX: CGFloat = 30
+            let leftOffsetX: CGFloat = -30
+            let leftTarget = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: -40,
+                targetFrame: nil,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: 240,
+                enableMagnetSnapping: enablesMagnetSnapping,
+                contentWidth: zoomedLeftWidth,
+                contentOffsetX: leftOffsetX
+            )
+            let leftRange = try #require(
+                manager.boundaryDragPreviewFrameRanges?[moving.id]
+            )
+            #expect(leftTarget == 30)
+            #expect(leftRange == SubtitleBoundaryFrameRange(
+                startFrame: 30,
+                endFrame: 60
+            ))
+            let leftPacket = try #require(probe.livePackets.last)
+            #expect(leftPacket.selectedSegmentID == moving.id)
+            #expect(leftPacket.frameRanges[moving.id] == leftRange)
+            let leftGrabX = TimelineFrameXTransform(
+                contentWidth: zoomedLeftWidth,
+                totalFrames: 240
+            ).contentX(forFrame: leftRange.startFrame + 10) + leftOffsetX
+            #expect(abs(leftGrabX - leftFingerX) < 0.001)
+            #expect(manager.segmentMoveGrabOffsetFrames == 10)
+
+            manager.cancelSegmentLongPressMerge(segmentID: moving.id)
+            #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        }
+    }
+
+    @Test func directTouchSegmentMoveKeepsItsAnchorThroughZoomAndEdgeScroll() throws {
+        let moving = SubtitleSegment(
+            index: 1,
+            start: 2,
+            end: 3,
+            text: "Zoomed edge scroll"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 2,
+            duration: 20,
+            currentFrame: 20,
+            totalFrames: 200,
+            fps: 10,
+            resolution: .zero,
+            sourceName: "zoomed-edge-scroll.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        var finishedTargetFrame: Int?
+        manager.configureCallbacks(
+            Self.callbacks(
+                onFinishSubtitleSegmentMove: { _, frame in
+                    finishedTargetFrame = frame
+                }
+            )
+        )
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: [moving],
+            videoState: videoState,
+            dragScreenX: 250,
+            contentWidth: 1_000,
+            totalFrames: 200,
+            contentOffsetX: 0,
+            pinsMidpointToPlayhead: false
+        )
+        #expect(manager.segmentMoveGrabOffsetFrames == 30)
+
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 1_000,
+            contentOffsetX: 0
+        ) == 40)
+
+        manager.consumeWholeSegmentMoveAutoScroll(
+            -100,
+            contentWidth: 1_000,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0
+        )
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+        #expect(
+            manager.boundaryDragPreviewFrameRanges?[moving.id]?.startFrame
+                == 60
+        )
+
+        // A zoom-only snapshot has not reflected the pending edge distance,
+        // so the compensation remains active at the new scale.
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 2_000,
+            contentOffsetX: -350
+        ) == 60)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+
+        // The next layout reflects that edge distance. The held point remains
+        // frame 30 inside the moving block without applying it twice.
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 2_000,
+            contentOffsetX: -550
+        ) == 60)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 0)
+
+        manager.consumeWholeSegmentMoveAutoScroll(
+            -200,
+            contentWidth: 2_000,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0
+        )
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+        #expect(
+            manager.boundaryDragPreviewFrameRanges?[moving.id]?.startFrame
+                == 80
+        )
+
+        // A stale closure still carries the previous offset, so the edge
+        // distance remains pending. The following reflected layout consumes
+        // it exactly once at the zoomed scale.
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 2_000,
+            contentOffsetX: -550
+        ) == 80)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 20)
+        #expect(manager.updateSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 2_000,
+            contentOffsetX: -750
+        ) == 80)
+        #expect(manager.wholeSegmentMoveAutoScrollFrameDelta == 0)
+
+        manager.finishSegmentLongPressMerge(
+            segmentID: moving.id,
+            translationX: 100,
+            targetFrame: nil,
+            subtitles: [moving],
+            videoState: videoState,
+            totalFrames: 200,
+            enableMagnetSnapping: false,
+            contentWidth: 2_000,
+            contentOffsetX: -750
+        )
+        #expect(finishedTargetFrame == 80)
+    }
+
+    @Test func denseDirectTouchMove240SamplesStayInsideInputBudget() throws {
+        let fps = 30.0
+        let realSegmentCount = 644
+        var rows: [SubtitleSegment] = []
+        rows.reserveCapacity(realSegmentCount * 2)
+        for slot in 0..<realSegmentCount {
+            let startFrame = slot * 4
+            rows.append(SubtitleSegment(
+                index: rows.count + 1,
+                start: FrameClockSync.time(for: startFrame, fps: fps),
+                end: FrameClockSync.time(for: startFrame + 2, fps: fps),
+                text: "Dense \(slot)"
+            ))
+            rows.append(SubtitleTimelineRows.silenceSegment(
+                startFrame: startFrame + 2,
+                endFrame: startFrame + 4,
+                fps: fps,
+                index: rows.count + 1
+            ))
+        }
+        let totalFrames = realSegmentCount * 4
+        let moving = rows[realSegmentCount]
+        let movingRange = FrameClockSync.segmentFrameRange(
+            for: moving,
+            fps: fps
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: FrameClockSync.time(for: totalFrames, fps: fps),
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: .zero,
+            sourceName: "dense-direct-touch.mp4"
+        )
+        let contentWidth = CGFloat(totalFrames * 2)
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let touchedFrame = movingRange.lowerBound + 1
+        let touchContentX = transform.contentX(forFrame: touchedFrame)
+        let initialViewportX: CGFloat = 200
+        let contentOffsetX = initialViewportX - touchContentX
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let probe = LivePresentationProbe()
+        coordinator.register(probe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.beginSegmentLongPressMerge(
+            segmentID: moving.id,
+            subtitles: rows,
+            videoState: videoState,
+            inputRoute: "dense_direct_touch",
+            dragScreenX: touchContentX,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            contentOffsetX: contentOffsetX,
+            pinsMidpointToPlayhead: false
+        )
+        #expect(rows.count == 1_288)
+        #expect(manager.segmentMoveGrabOffsetFrames == 1)
+
+        var samples: [Double] = []
+        samples.reserveCapacity(240)
+        var priorPacketCount = probe.livePackets.count
+        for sample in 0..<240 {
+            let cycle = sample / 119
+            let phase = sample % 119
+            let ramp = phase < 60 ? phase : 118 - phase
+            let magnitude = Int(
+                SubtitleSegmentLongPressMergeGesturePolicy
+                    .minimumHorizontalTranslation
+            ) + 4 + ramp * 4
+            let direction = cycle.isMultiple(of: 2) ? 1 : -1
+            let translationX = CGFloat(direction * magnitude)
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            let previewStartFrame = manager.updateSegmentLongPressMerge(
+                segmentID: moving.id,
+                translationX: translationX,
+                targetFrame: nil,
+                subtitles: rows,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: cycle.isMultiple(of: 2),
+                contentWidth: contentWidth,
+                contentOffsetX: contentOffsetX
+            )
+            samples.append(
+                (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+            )
+
+            let packet = try #require(probe.livePackets.last)
+            let movingPacketRange = try #require(
+                packet.frameRanges[moving.id]
+            )
+            #expect(previewStartFrame == movingPacketRange.startFrame)
+            #expect(packet.movingSegmentID == moving.id)
+            #expect(packet.selectedSegmentID == moving.id)
+            #expect(probe.livePackets.count == priorPacketCount + 1)
+            priorPacketCount = probe.livePackets.count
+            let presentedGrabX = transform.contentX(
+                forFrame: movingPacketRange.startFrame + 1
+            ) + contentOffsetX
+            #expect(
+                abs(
+                    presentedGrabX
+                        - (initialViewportX + translationX)
+                ) < 0.001
+            )
+        }
+
+        let sorted = samples.sorted()
+        let p50 = sorted[Int(
+            (Double(sorted.count - 1) * 0.50).rounded()
+        )]
+        let p95 = sorted[Int(
+            (Double(sorted.count - 1) * 0.95).rounded()
+        )]
+        let maximum = samples.max() ?? 0
+        print(
+            "subtitle_direct_move_dense_240hz"
+                + " rows=\(rows.count)"
+                + " samples=\(samples.count)"
+                + " p50_ms=\(p50)"
+                + " p95_ms=\(p95)"
+                + " max_ms=\(maximum)"
+        )
+        #expect(samples.count == 240)
+        #expect(p95 <= 4.167)
+        manager.cancelSegmentLongPressMerge(segmentID: moving.id)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+    }
+
     @Test func segmentMoveMovesCrossedRightSideGapWithInsertionCursor() {
         let manager = SubtitleFrameTrackGestureManager()
         let leadingSubtitle = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Leading")

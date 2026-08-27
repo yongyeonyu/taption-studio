@@ -1794,6 +1794,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             totalFrames: totalFrames,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            contentWidth: layout.contentWidth,
             contentOffsetX: layout.contentOffsetX
         )
         return true
@@ -1830,6 +1831,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             totalFrames: totalFrames,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+            contentWidth: layout.contentWidth,
             contentOffsetX: layout.contentOffsetX
         )
         return true
@@ -1979,6 +1981,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         editorInterfaceSettings.enableMagnetSnapping,
                     magnetSnappingStrengthStep:
                         editorInterfaceSettings.magnetSnappingStrengthStep,
+                    contentWidth: layout.contentWidth,
                     contentOffsetX: layout.contentOffsetX
                 )
             },
@@ -1994,6 +1997,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         editorInterfaceSettings.enableMagnetSnapping,
                     magnetSnappingStrengthStep:
                         editorInterfaceSettings.magnetSnappingStrengthStep,
+                    contentWidth: layout.contentWidth,
                     contentOffsetX: layout.contentOffsetX
                 )
             },
@@ -3996,6 +4000,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4022,6 +4027,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4589,6 +4595,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4617,6 +4624,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4829,6 +4837,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4857,6 +4866,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4957,6 +4967,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
@@ -4986,6 +4997,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 totalFrames: totalFrames,
                                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
+                                contentWidth: layout.contentWidth,
                                 contentOffsetX: layout.contentOffsetX
                             )
                         },
