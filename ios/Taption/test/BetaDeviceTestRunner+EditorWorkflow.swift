@@ -63,6 +63,65 @@ extension ContentViewModel {
         let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next", source: "Beta Device Test")
         subtitles = [previous, current, next]
         selectedSubtitleID = current.id
+        let segmentMoveManager = timelineInteraction.subtitleGestureManager
+        let liveMoveTranslationX =
+            SubtitleSegmentLongPressMergeGesturePolicy
+                .minimumHorizontalTranslation + 8
+        let liveMoveTargetStartFrame = 75
+        let expectedLivePreviewStartFrame = 75
+        segmentMoveManager.beginSegmentLongPressMerge(
+            segmentID: current.id,
+            subtitles: subtitles,
+            videoState: videoState,
+            inputRoute: "beta_device_test_body_drag",
+            pinsMidpointToPlayhead: false
+        )
+        let livePreviewStartFrame = segmentMoveManager
+            .updateSegmentLongPressMerge(
+                segmentID: current.id,
+                translationX: liveMoveTranslationX,
+                targetFrame: liveMoveTargetStartFrame,
+                subtitles: subtitles,
+                videoState: videoState,
+                totalFrames: videoState.totalFrames,
+                enableMagnetSnapping: false
+            ) ?? -1
+        let liveSegmentMovePassed =
+            segmentMoveManager.activeSegmentMoveVisualKind == .segmentReorder
+            && livePreviewStartFrame == expectedLivePreviewStartFrame
+            && segmentMoveManager
+                .liveWholeSegmentMoveReplacementSegmentIDs
+                .contains(current.id)
+        logBetaDeviceTestAssertion(
+            "segment_move_manager_live_presentation",
+            passed: liveSegmentMovePassed,
+            fields: [
+                "moving_segment_id": .string(current.id.uuidString),
+                "input_route": .string("beta_device_test_body_drag"),
+                "expected_preview_start_frame": .int(
+                    expectedLivePreviewStartFrame
+                ),
+                "actual_preview_start_frame": .int(livePreviewStartFrame),
+                "visual_kind": .string(
+                    segmentMoveManager.activeSegmentMoveVisualKind.rawValue
+                ),
+                "replacement_segment_count": .int(
+                    segmentMoveManager
+                        .liveWholeSegmentMoveReplacementSegmentIDs.count
+                )
+            ],
+            proofLogger: proofLogger
+        )
+        if configuration.visualSnapshotsEnabled {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            await captureBetaDeviceTestVisualSnapshot(
+                label: "editor_segment_move_manager_live",
+                configuration: configuration,
+                proofLogger: proofLogger,
+                skipsWhenEditorNotFrontSurface: true
+            )
+        }
+        segmentMoveManager.cancelSegmentLongPressMerge(segmentID: current.id)
         beginSubtitleSegmentMove(segmentID: current.id)
         finishSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
         let moveResult = subtitles.first(where: { $0.id == current.id }).map {
@@ -105,7 +164,12 @@ extension ContentViewModel {
             )
         }
 
-        let assertionFailureCount = [boundaryPassed, movePassed, lHandleProof.passed].filter { !$0 }.count
+        let assertionFailureCount = [
+            boundaryPassed,
+            liveSegmentMovePassed,
+            movePassed,
+            lHandleProof.passed
+        ].filter { !$0 }.count
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("editor_workflow")
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)

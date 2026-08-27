@@ -108,9 +108,10 @@ The visual stack is fixed from back to front:
 Independent Reorder hides the stale canonical pixels for the moving subtitle
 or silence segment and every crossed real or silence segment whose frame range
 changes. It then shows exactly one `100%`-opaque live replacement per changed
-item. Only the item under the finger uses black fill and a solid red outline,
-with white current subtitle text or the silence segment's existing `+`; it also
-keeps both teal move arrows. Every crossed item keeps its existing styling at
+item. Only the item under the finger uses the resolved theme's near-black move
+fill and solid destructive-red outline, with near-white move ink for every
+subtitle line or the silence segment's existing `+`; it also keeps both
+theme-authored move arrows. Every crossed item keeps its existing styling at
 its new geometry. Old-position bodies, duplicate text, secondary outlines on
 the moving item and extended boundary guide lines are absent. Every crossed
 item moves to its new slot in the same input callback.

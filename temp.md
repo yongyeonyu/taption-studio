@@ -450,7 +450,7 @@ become the new canonical 1.3.0 runtime.
 
 - [ ] `SM7K2Q9R4L`, `PH6M9K2Q4R`, `MB8Q2K7R4N`, `EC7M2Q9K4R`,
   `UV8K3Q7R2M`, `SY8K3M7Q2R`, `DI8S4N2Q7M`, `SD9M4Q2K7P`, `MS9G4M2Q7V`,
-  `MS9F4Q2K7P`, `SM8T5M2Q7N`
+  `MS9F4Q2K7P`
   Long-press and `<<` / `>>` chord must continue to enter one shared subtitle
   move session, but direct dragging must adopt the clip-segment move UX: the
   picked subtitle stays under the owner's fingertip with its original grab
@@ -484,38 +484,6 @@ become the new canonical 1.3.0 runtime.
   representative dense project. Add
   finger-anchor, direction reversal, first/last drop, edge-scroll, cache-refresh,
   single-release commit, no-op/cancel and clip/subtitle UX-parity regressions.
-  `SM8T5M2Q7N` further requires the subtitle currently moving in the subtitle
-  editor to use a theme-authored near-black background and near-white text in
-  every built-in, split and valid custom theme. Current retained rendering
-  correctly gives the directly moving `.segmentReorder` item one exclusive
-  style, but its body, every real-subtitle text line and the silence `+` branch
-  hard-code `UIColor.black` and `UIColor.white`; its diagnostics and tests also
-  compare those literals. The result bypasses the selected theme even though
-  the red outline and move arrows already come through semantic palette values.
-
-  Add `subtitleMoveFill` and `subtitleMoveText` semantic component colors to
-  the app theme adapter, sourced only from each resolved TaptionThemeKit
-  palette's existing neutral `surface.*` and `ink.*` colors. For a dark editor,
-  use its recessed dark surface with its primary light ink; for a light editor,
-  invert its primary dark ink against its light app surface. Split themes follow
-  the subtitle editor's upper-surface appearance, and custom themes follow their
-  validated resolved appearance. Pass the resolved pair once through
-  `TimelineSegmentSurfaceLayerConfig` and use it for the moving body, every
-  retained/overflow text line, silence `+`, lazy-line fail-closed reassertion
-  and diagnostic inspection without reading the theme or allocating per input
-  frame. Keep the existing destructive-red outline, move arrows, opacity,
-  geometry, crossed-row canonical styling and one-release commit unchanged;
-  both special-button movement and direct long-press Reorder must consume the
-  same themed `.segmentReorder` presentation rather than fork it.
-
-  Add exact semantic-routing tests for every bundled palette plus representative
-  light-upper/dark-upper split and custom palettes, require the fill to be the
-  darker member and text the lighter member with at least `4.5:1` contrast, and
-  prove every multiline/overflow line and silence `+` uses the same pair during
-  move and returns to canonical styling on confirm/cancel. Update literal-color
-  diagnostics to compare the configured pair, then verify the moving subtitle
-  visually in Simulator across dark, light, split and custom themes without
-  XCUITest.
   `MS9F4Q2K7P` further requires the directly touched moving subtitle to remain
   attached to the exact original point under the fingertip before, while and
   after crossing any silence segment. Current source already computes
