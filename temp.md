@@ -116,6 +116,183 @@
      target, or a literal 240-fps screen requirement that the current iPad
      display cannot present.
 
+# Increase separation between the complete Clip Edit subtitle rows
+
+- [ ] `SG8R4M2Q7V` Keep every subtitle belonging to each Clip Edit clip in the
+  ordered subtitle list, and increase only the empty vertical space between
+  adjacent subtitle rows so each cue is visibly distinct. Integrate this with
+  the subtitle-presentation decision in `CE8D4S2K7V`; do not create another
+  subtitle list or clip projection.
+
+  **Current behavior and cause analysis.**
+  `ClipEditSubtitlePreviewPolicy.textsByClipID` already supplies every non-gap,
+  non-empty subtitle overlapping each clip in deterministic time order, and
+  `ClipEditSubtitleViewport` iterates the complete array without `prefix(3)`.
+  The viewport shows three fixed `20 pt` rows at a time and provides vertical
+  scrolling for later rows, but each `Text` is currently forced through
+  `.lineLimit(1)` and tail truncation. That is why a long cue appears with an
+  ellipsis even though the complete cue remains in the underlying array.
+  Adjacent rows use the shared `TaptionDesignMetrics.compactSpacing` token,
+  currently `8 pt`; this is the only intentional visual separator. The same
+  viewport is used by fixed cards and the floating dragged card, so a second
+  rendering path is unnecessary.
+
+  **Proposed solution.** Preserve the full ordered array and the existing
+  vertical-scroll/axis-lock behavior. Change the row-to-row spacing from the
+  compact semantic token to the next shared semantic spacing step,
+  `TaptionDesignMetrics.standardSpacing` (`12 pt`). Remove the one-line limit
+  and tail truncation so each cue wraps to its complete natural multi-line
+  height, with `20 pt` retained only as the minimum row height. Derive scroll
+  bounds and VoiceOver movement from measured cumulative row heights plus the
+  shared spacing rather than `rowCount * 20`, and apply the identical policy to
+  fixed and lifted cards. Do not add cards, borders, divider lines, per-row
+  backgrounds or raw duplicated spacing literals. Do not truncate cue text or
+  the underlying list, alter cue timing/order or change the transparent
+  horizontal pan lane.
+
+  **Confirmed owner decisions and remaining fit rule.** Present three cues at
+  a time and keep every later cue reachable by vertical scrolling; never
+  abbreviate a cue with an ellipsis. Use `12 pt` between adjacent cues and let
+  each row grow vertically until its entire sentence is visible. One compact-
+  height edge case still requires an explicit fit rule before implementation:
+  three unusually long wrapped cues can require more height than the Clip Edit
+  surface physically owns. Do not silently reintroduce truncation, shrink text
+  or remove the horizontal pan lane to make that case fit.
+
+  **Expected owner/allowlist.** Limit source to
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`
+  and focused tests to
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift` and
+  `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift`. Do not change
+  ThemeKit token values, Clip Edit package policy, coordinator data,
+  persistence, localization or canonical subtitles. The current semantic
+  `12 pt` token is sufficient; stop for owner approval if a new design token
+  or data-dependent card height becomes necessary.
+
+  **Focused verification.** Pin complete stable time ordering with zero list
+  or text truncation; three-cue presentation; `20 pt` minimum rows with exact
+  multi-line text; `12 pt` inter-row gaps; cumulative variable-height scroll
+  bounds for zero, three, four and five-or-more cues; one-cue VoiceOver scroll
+  steps; identical fixed/lifted-card presentation; vertical subtitle
+  navigation versus horizontal filmstrip pan; and compact-height/footer/hit-
+  target stability.
+  Run focused tests and regular-iPad/compact-iPhone Simulator visual checks.
+  Physical owner-finger spacing and axis separation remain a later device gate
+  for the exact candidate, not something source assertions can prove.
+
+# Bring Clip Edit horizontal panning inside the interaction budget
+
+- [ ] `CL8R4M2Q7V` Reproduce and repair the owner-reported very slow left/right
+  filmstrip drag in Clip Edit on the connected physical iPad. The synchronous
+  input callback must stay within the existing 240-Hz work budget, while actual
+  visible motion is judged separately against the physical 120-Hz display
+  budget. Integrate this performance lane with `CE8D4S2K7V`; do not redesign
+  Clip Edit or change its subtitle, selection or reorder semantics.
+
+  **Current evidence and missing measurement.** The live device inventory on
+  2026-08-28 reports an attached iPad Pro 12.9-inch (6th generation). The
+  owner's direct observation is valid product-failure evidence for slow motion,
+  but there is no same-session numeric trace yet. Existing
+  `nle_clip_edit_input_latency` instrumentation begins only after the 0.5-second
+  lift into clip-reorder drag, and presentation latency measures document-order
+  publication; neither records ordinary horizontal filmstrip pan. Historical
+  logs prove projects with hundreds of clips exist, but they do not prove the
+  current pan latency or its cause. Do not claim a baseline PASS/FAIL number
+  until the exact installed version/build/SHA, representative project, gesture
+  sample counts and visible timestamps are captured together.
+
+  **Current source path and competing hypotheses.** Both the subtitle viewport
+  and its transparent lower lane deliver cumulative SwiftUI `DragGesture`
+  translation to `applyHorizontalPanTranslation`. Every accepted sample calls
+  `filmstripScrollPosition.scrollTo(x:)`; `onScrollGeometryChange` then writes
+  the observed content offset back into `@State` owned by the complete
+  `ClipReorderTouchpadView`. The horizontal strip is currently an eager
+  `HStack` containing every clip card, including image, subtitle viewport and
+  gestures. The cheapest distinguishing measurements must separate:
+
+  1. nested vertical-scroll/axis-lock gesture delivery producing too few or
+     delayed horizontal samples;
+  2. `scrollTo` plus geometry readback causing a high-frequency parent-state
+     invalidation loop;
+  3. eager all-card layout/materialization making each offset publication grow
+     with clip/subtitle count;
+  4. thumbnail decode, main-actor contention, memory pressure or thermal state
+     rather than the pan algorithm itself.
+
+  **Measurement-first repair plan.** Add bounded, privacy-safe horizontal-pan
+  instrumentation separate from reorder drag: gesture/session ID, input
+  surface, input inter-arrival, callback start/end, requested and clamped
+  offset, geometry-observed offset, first visible presentation time, update and
+  layout/readback counts, dropped/coalesced samples, main-actor stalls,
+  thumbnail/card materialization count, CPU, peak RSS, thermal state and any
+  composition/static-surface rebuild. Record p50, p95, maximum and count for
+  synchronous work and visible presentation independently. Do not log media or
+  subtitle text and do not allocate/log once per sample beyond a preallocated
+  bounded recorder.
+
+  Select the smallest repair from the trace. If the state/readback loop is the
+  cause, isolate the high-frequency content offset from the parent SwiftUI
+  observation graph and directly mutate one retained scroll surface without
+  animation on every delivered sample; publish seek-bar/readback state at the
+  display boundary without feeding it back into the same input callback. If
+  eager materialization is proven, virtualize offscreen cards and derive
+  fixed-slot target centers from the existing pure slot geometry rather than
+  requiring every card frame to exist; retain exact stable-ID reorder,
+  lift-under-finger and edge-scroll behavior. If gesture arbitration is the
+  cause, fix only horizontal-versus-vertical ownership without enlarging or
+  moving hit regions. Never throttle away terminal input, freeze visible
+  content until release, change drag distance/sensitivity, perform document
+  work per sample or add a timer/task hop before visibility.
+
+  **Performance and behavior acceptance.** On the physical iPad, synchronous
+  work must have `p95 <= 4.167 ms` and `max <= 4.167 ms`; visible presentation
+  must have `p95 <= 8.333 ms` on its 120-Hz panel, with the terminal sample
+  visible before the gesture ends and zero timeouts/display stalls. A 240-Hz
+  work budget does not claim that the 120-Hz screen presents 240 frames per
+  second. Pan direction and sensitivity must match the existing Touch Widget
+  navigation mapping exactly; both directions and direction reversal must be
+  symmetric, endpoints must clamp exactly, and the subtitle-region and
+  transparent-lane paths must agree. There must be zero clip-order mutation,
+  document publication, Undo/save, composition rebuild or subtitle
+  rematerialization during ordinary pan.
+
+  **Confirmed owner decisions.** The reported slow interaction is ordinary
+  horizontal filmstrip navigation initiated from either the subtitle viewport
+  or the transparent lower pan lane. Both delayed/stuttering presentation and
+  insufficient travel distance are failures. Match Touch Widget sensitivity,
+  require input `p95` and `max` at or below `4.167 ms`, and require visible
+  presentation `p95` at or below `8.333 ms`. If measurement proves the current
+  SwiftUI scroll path cannot meet those limits, a directly updated
+  `UIScrollView` adapter is approved only inside the existing Clip Edit owner.
+  The validation matrix is the connected physical iPad plus compact-iPhone
+  Simulator regression; Simulator evidence does not replace physical motion
+  or timing proof.
+
+  **Expected owner/allowlist.** Start with
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`
+  and focused tests in
+  `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`,
+  `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift` and the nearest
+  existing input-callback/performance test. A narrow retained-scroll adapter
+  may be added only under the same ClipReorderMode feature owner if measurement
+  proves `ScrollPosition` cannot meet the budget; request that exact new-file
+  allowlist before creating it. Do not edit `ContentViewModel`, package edit
+  policy, project persistence, thumbnail decode, localization or global
+  timeline scrolling without a trace that proves that owner is responsible.
+
+  **Verification sequence.** First capture a cold and warm physical baseline
+  on the exact installed candidate using real media and representative small,
+  medium and hundreds-of-clips projects: slow drag, fast drag, repeated
+  reversal, both input surfaces and both endpoints. Then add pure offset/
+  clamp/direction tests, high-card-count bounded-work tests, same-callback
+  requested-offset publication and regressions for vertical subtitle scroll,
+  tap selection, 0.5-second lift, multi-slot reorder, edge-scroll and terminal
+  release. Run focused tests, serialized generic build and Simulator behavior,
+  install/read back the new exact candidate, then repeat the identical physical
+  matrix and store raw metrics, screen recording, app log and console log under
+  `ios/Reports/CL8R4M2Q7V/`. Report source/build, install/readback, automated
+  results, owner-finger motion and numeric budget verdict as separate facts.
+
 # Cut-analysis v1.3 performance, memory and accuracy program
 
 Current status (2026-08-27): sealed `TaptionCutAnalysisRuntime 1.2.0` remains
@@ -930,6 +1107,8 @@ become the new canonical 1.3.0 runtime.
   [OpenAI Responses](https://developers.openai.com/api/reference/cli/resources/beta/subresources/responses),
   [OpenAI API-key safety](https://platform.openai.com/docs/api-reference/backward-compatibility),
   [OpenAI API data controls](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint),
+  [Gemini API-key security](https://ai.google.dev/gemini-api/docs/api-key),
+  [Firebase AI Logic for Apple clients](https://firebase.google.com/docs/ai-logic),
   [Apple Translation](https://developer.apple.com/documentation/translation),
   [Apple Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel),
   [Apple Foundation Models languages](https://developer.apple.com/documentation/foundationmodels/supporting-languages-and-locales-with-foundation-models),
@@ -941,15 +1120,34 @@ become the new canonical 1.3.0 runtime.
   [Qwen3-1.7B artifact](https://huggingface.co/Qwen/Qwen3-1.7B), and
   [TranslateGemma overview](https://blog.google/innovation-and-ai/technology/developers-tools/translategemma/).
 
-  **Owner decisions required before implementation.** Choose the first
-  shipping slice (manual bridge, secure API or on-device), the external-text
-  consent cadence, whether a backend is acceptable, minimum supported iPad
-  class/OS for an Edge route, the exact imported result format, model download
-  size/cellular policy and whether optional user-built Shortcuts support is in
-  scope. Until those choices are explicit, keep Apple Translation as the only
-  enabled provider.
+  **Confirmed owner decisions.** The first implementation must cover both
+  on-device AI routes rather than selecting only one: Apple's Foundation
+  Models runtime and a separately downloaded Edge LLM remain distinct,
+  selectable providers. External subtitle transfer is approved once when each
+  provider is connected, not silently per run. Manual ChatGPT interchange uses
+  stable-cue-ID JSON, tries the system share surface first and falls back to
+  side-by-side instructions when no compatible handoff exists. Taption App
+  Intents may connect a compatible public ChatGPT Shortcut action when one is
+  discoverable, with manual copy/paste as the required fallback. Every imported
+  or generated translation is a proposal and reaches the document only after
+  the user reviews a preview and taps Apply.
 
-  **Explicit exclusions.** No API key in the app; no ChatGPT subscription or
+  The owner also requested a Settings field that accepts OpenAI or Gemini
+  credentials and makes the selected provider immediately usable without a
+  Taption-operated API server. That intent is recorded but the credential
+  transport remains the sole blocking architecture decision: both providers'
+  production guidance says not to expose raw provider keys in a mobile client.
+  OpenAI requires the secret to remain in a server or key-management service;
+  Google's supported Swift client route is Firebase AI Logic with its proxy,
+  managed service identity and enforced App Check rather than a raw Gemini key
+  stored in the app. Keychain storage protects the key at rest but cannot keep
+  it secret while the client uses it. Do not implement a raw-key field until
+  the owner chooses the final supported transport. Model artifact, download
+  size, cellular policy and the minimum device/OS matrix are selected during
+  the Edge-model admission step, not inferred here.
+
+  **Explicit exclusions until the credential decision is closed.** No raw
+  provider API key in the production app; no ChatGPT subscription or
   identity login presented as API entitlement; no forced split-window layout;
   no ChatGPT UI/WebView embedding, cookie/session scraping, private URL scheme,
   Accessibility automation or background clipboard reading; no automatic
@@ -1583,6 +1781,14 @@ become the new canonical 1.3.0 runtime.
   coordinator, document, renderer, localization or persistence change is
   required. Stop before expanding that allowlist if live reproduction shows a
   second red layer outside the square button style.
+
+  **Confirmed owner decisions.** Preserve the selected clip pair internally
+  after Cancel, but render the square hard-cut handle with its normal base
+  color in every state. Press feedback may change only scale and opacity
+  slightly; it must never change to red or another selected color. Keep the
+  existing selected appearance of the bow-tie handle for an already-applied
+  dissolve unchanged. These decisions affect only square-handle chrome and do
+  not change transition selection, draft, Apply or Cancel behavior.
 
   **Focused verification.** Pin that the hard-cut square consumes the idle
   visual for ordinary, pressed, selected, popup-open, Cancel and outside-
