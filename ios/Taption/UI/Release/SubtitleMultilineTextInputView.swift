@@ -70,6 +70,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
     var onFocusRequested: (() -> Void)? = nil
+    var onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
@@ -101,6 +102,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         onEscapePressed: (() -> Void)? = nil,
         onTabPressed: (() -> Void)? = nil,
         onFocusRequested: (() -> Void)? = nil,
+        onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil,
         isInputLocked: Bool = false,
         allowsFocusAcquisition: Bool = true,
         keepsKeyboardLocked: Bool = false
@@ -128,6 +130,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         self.onEscapePressed = onEscapePressed
         self.onTabPressed = onTabPressed
         self.onFocusRequested = onFocusRequested
+        self.onDoubleTapSelection = onDoubleTapSelection
         self.isInputLocked = isInputLocked
         self.allowsFocusAcquisition = allowsFocusAcquisition
         self.keepsKeyboardLocked = keepsKeyboardLocked
@@ -165,6 +168,14 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.accessibilityIdentifier = accessibilityIdentifier
         textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: textView)
+        let proofreadingDoubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleProofreadingDoubleTap(_:))
+        )
+        proofreadingDoubleTap.numberOfTapsRequired = 2
+        proofreadingDoubleTap.cancelsTouchesInView = false
+        proofreadingDoubleTap.delegate = context.coordinator
+        textView.addGestureRecognizer(proofreadingDoubleTap)
         textView.onReturnWithoutShift = { [weak textView] in
             guard let textView else { return }
             guard !context.coordinator.consumesReturn(in: textView) else { return }
@@ -403,7 +414,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         )
     }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         private static let focusRetryDelay: TimeInterval = 0.08
         private static let maximumFocusRetryAttempts = 12
 
@@ -419,6 +430,42 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
+        }
+
+        @objc func handleProofreadingDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let textView = recognizer.view as? UITextView else { return }
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self, let textView,
+                      let text = textView.text,
+                      let range = SubtitleProofreadingPolicy.wordRange(
+                        validating: textView.selectedRange,
+                        in: text
+                      ) else {
+                    return
+                }
+                let glyphRange = textView.layoutManager.glyphRange(
+                    forCharacterRange: range,
+                    actualCharacterRange: nil
+                )
+                let anchor = textView.layoutManager.boundingRect(
+                    forGlyphRange: glyphRange,
+                    in: textView.textContainer
+                ).offsetBy(
+                    dx: textView.textContainerInset.left,
+                    dy: textView.textContainerInset.top
+                )
+                self.parent.onDoubleTapSelection?(
+                    range,
+                    textView.convert(anchor.insetBy(dx: -2, dy: -1), to: nil)
+                )
+            }
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
 
         func installDiagnostics(on textView: SubtitleMultilineUITextView) {

@@ -194,6 +194,63 @@ extension ContentViewModelTests {
         #expect(!model.unsavedSubtitleChanges.hasTimingChange(for: segmentID))
     }
 
+    @Test func proofreadingReplacementCreatesOneUndoAndPreservesCueMetadata() throws {
+        let model = ContentViewModel(previewMode: true)
+        let target = SubtitleSegment(
+            index: 1,
+            start: 1.25,
+            end: 3.5,
+            text: "이렇게 하면 되요",
+            speaker: "S2",
+            speakerLineAssignments: ["S2"],
+            source: "proofreading-fixture"
+        )
+        let untouched = SubtitleSegment(
+            index: 2,
+            start: 4,
+            end: 5,
+            text: "다른 자막",
+            speaker: "S1"
+        )
+        model.subtitles = [target, untouched]
+        let coordinator = SubtitleProofreadingCoordinator { _, _ in
+            (.unavailable, [])
+        }
+        let range = try #require(
+            SubtitleProofreadingPolicy.wordRange(
+                containingUTF16Offset: (target.text as NSString)
+                    .range(of: "되요").location,
+                in: target.text
+            )
+        )
+        coordinator.begin(
+            SubtitleProofreadingRequest(
+                segmentID: target.id,
+                sourceText: target.text,
+                sourceRevision: model.subtitleSourceRevision,
+                wordRange: range,
+                anchorScreenRect: .zero
+            )
+        )
+        let replacement = try #require(coordinator.wordReplacement("돼요"))
+
+        model.updateSubtitleText(for: replacement.0, to: replacement.1)
+
+        let updated = try #require(model.subtitles.first)
+        #expect(updated.text == "이렇게 하면 돼요")
+        #expect(updated.start == target.start)
+        #expect(updated.end == target.end)
+        #expect(updated.speaker == target.speaker)
+        #expect(updated.speakerLineAssignments == target.speakerLineAssignments)
+        #expect(updated.speakerAvatarLinePerformances == target.speakerAvatarLinePerformances)
+        #expect(updated.source == target.source)
+        #expect(model.subtitles[1] == untouched)
+        #expect(model.subtitleUndoCount == 1)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [target, untouched])
+        #expect(!model.undoSubtitleEdit())
+    }
+
     @Test func textOnlyEditPatchesTimelineAndScriptCachesWithoutTimingRebuild() {
         let model = ContentViewModel(previewMode: false)
         let segments = (0..<12).map { index in

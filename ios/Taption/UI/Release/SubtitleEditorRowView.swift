@@ -1,5 +1,25 @@
 import SwiftUI
 
+nonisolated enum SubtitleProofreadingPendingCommitCancellation {
+    static let name = Notification.Name(
+        "com.taption.subtitle-proofreading.cancel-pending-text-commit"
+    )
+    private static let segmentIDKey = "segment_id"
+
+    @MainActor
+    static func post(segmentID: UUID) {
+        NotificationCenter.default.post(
+            name: name,
+            object: nil,
+            userInfo: [segmentIDKey: segmentID]
+        )
+    }
+
+    static func segmentID(from notification: Notification) -> UUID? {
+        notification.userInfo?[segmentIDKey] as? UUID
+    }
+}
+
 nonisolated enum SubtitleEditorRowWarningPresentation {
     enum Severity: Equatable {
         case warning
@@ -45,6 +65,7 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
 
 struct SubtitleEditorRowView: View, Equatable {
     let segment: SubtitleSegment
+    let subtitlesRevision: Int
     let accentTheme: EditorAccentTheme
     let paletteIdentity: String
     let displayIndex: Int
@@ -92,6 +113,8 @@ struct SubtitleEditorRowView: View, Equatable {
     let onTabPressed: (() -> Void)?
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    var onRequestProofreading: (SubtitleProofreadingRequest) -> Void = { _ in }
+    var onProofreadingSourceTextChanged: (UUID, String) -> Void = { _, _ in }
     var onShowWarnings: (UUID, Int, [String]) -> Void = { _, _, _ in }
     // Owner P2/P3/P4: user marker frames that fall inside this segment. When
     // non-empty the row shows a checkered flag; a tap jumps the playhead to the
@@ -151,6 +174,7 @@ struct SubtitleEditorRowView: View, Equatable {
 
     init(
         segment: SubtitleSegment,
+        subtitlesRevision: Int = 0,
         accentTheme: EditorAccentTheme,
         paletteIdentity: String,
         displayIndex: Int,
@@ -189,6 +213,8 @@ struct SubtitleEditorRowView: View, Equatable {
         onKeyboardReturnCommit: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil,
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
+        onRequestProofreading: @escaping (SubtitleProofreadingRequest) -> Void = { _ in },
+        onProofreadingSourceTextChanged: @escaping (UUID, String) -> Void = { _, _ in },
         onShowWarnings: @escaping (UUID, Int, [String]) -> Void = { _, _, _ in },
         markerFramesInSegment: [Int] = [],
         markerForSegment: TimelineMarker? = nil,
@@ -197,6 +223,7 @@ struct SubtitleEditorRowView: View, Equatable {
         fps: Double = FrameClockSync.defaultFPS
     ) {
         self.segment = segment
+        self.subtitlesRevision = subtitlesRevision
         self.accentTheme = accentTheme
         self.paletteIdentity = paletteIdentity
         self.displayIndex = displayIndex
@@ -235,6 +262,8 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onKeyboardReturnCommit = onKeyboardReturnCommit
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
+        self.onRequestProofreading = onRequestProofreading
+        self.onProofreadingSourceTextChanged = onProofreadingSourceTextChanged
         self.onShowWarnings = onShowWarnings
         self.markerFramesInSegment = markerFramesInSegment
         self.markerForSegment = markerForSegment
@@ -250,7 +279,8 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.segment == rhs.segment &&
+            lhs.segment == rhs.segment &&
+            lhs.subtitlesRevision == rhs.subtitlesRevision &&
             lhs.accentTheme == rhs.accentTheme &&
             lhs.paletteIdentity == rhs.paletteIdentity &&
             lhs.displayIndex == rhs.displayIndex &&
@@ -298,26 +328,16 @@ struct SubtitleEditorRowView: View, Equatable {
                 .onTapGesture {
                     selectRowIfDisplayMode()
                 }
+                .onTapGesture(count: 2) {
+                    guard allowsContentEditing, !segment.isGap else { return }
+                    isContextActionDialogPresented = true
+                }
                 .allowsHitTesting(!isEditingText)
                 // Owner B7 (07-18): the alternating / gap / overlap fill reaches the
                 // panel's physical leading edge (through the gutter before the time
                 // tags), matching the selection chrome. Cancels the row content's
                 // `rowContentLeadingPadding` the same way the selected fill does.
                 .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
-        )
-        .simultaneousGesture(
-            TapGesture(count: 2).onEnded {
-                    applyTapIntent(
-                        SubtitleEditorTapGesturePolicy.intent(
-                            target: .rowChrome,
-                            tapCount: 2,
-                            isGap: segment.isGap,
-                            isTextEditing: isEditingText,
-                            hasActiveEditingSession: hasActiveEditingSessionOnAnotherRow
-                        )
-                    )
-                },
-            including: allowsContentEditing && !isEditingText ? .all : .none
         )
         .background {
             if selectionChromeRole == .selected {
@@ -528,6 +548,19 @@ struct SubtitleEditorRowView: View, Equatable {
                 draftText = newValue
             }
         }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: SubtitleProofreadingPendingCommitCancellation.name
+            )
+        ) { notification in
+            guard SubtitleProofreadingPendingCommitCancellation.segmentID(
+                from: notification
+            ) == segment.id else {
+                return
+            }
+            pendingTextCommitTask?.cancel()
+            pendingTextCommitTask = nil
+        }
     }
 
     func requestTextFocus() {
@@ -672,10 +705,6 @@ struct SubtitleEditorRowView: View, Equatable {
     func handleSubtitleTextTap(count: Int) {
         guard allowsContentEditing else {
             onSelectRow(segment.id)
-            return
-        }
-        if count >= 2, !segment.isGap, !isEditingText {
-            isContextActionDialogPresented = true
             return
         }
         applyTapIntent(

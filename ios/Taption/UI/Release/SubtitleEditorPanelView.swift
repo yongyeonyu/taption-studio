@@ -172,6 +172,7 @@ struct SubtitleEditorPanelView: View {
     @FocusState private var isSearchFieldFocused: Bool
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
+    @StateObject private var proofreadingCoordinator = SubtitleProofreadingCoordinator()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -674,6 +675,11 @@ struct SubtitleEditorPanelView: View {
                 markerPreviewPopupStack(panelWidth: panelProxy.size.width)
             }
         }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { panelProxy in
+                proofreadingOverlay(panelProxy: panelProxy)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
@@ -845,9 +851,16 @@ struct SubtitleEditorPanelView: View {
             }
         }
         .onChange(of: sourceName) { _, _ in
+            proofreadingCoordinator.dismiss()
             playbackBusOverride = nil
             retainedPlaybackHandoffTargetID = nil
             markerPreviewScrubDismissedAnchorID = nil
+        }
+        .onChange(of: selectedSubtitleID) { _, targetID in
+            proofreadingCoordinator.invalidate(targetSegmentID: targetID)
+        }
+        .onChange(of: activeEditingSubtitleEditorID) { _, targetID in
+            proofreadingCoordinator.invalidate(targetSegmentID: targetID)
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying,
@@ -877,6 +890,9 @@ struct SubtitleEditorPanelView: View {
             // Publish the new projection at its first result immediately and
             // mirror that offset to the retained transcript in the same turn.
             scrollToContentOffset(0, animated: false)
+        }
+        .onChange(of: subtitlesRevision) { _, revision in
+            proofreadingCoordinator.invalidate(sourceRevision: revision)
         }
         .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
         .onPreferenceChange(
@@ -1310,6 +1326,7 @@ struct SubtitleEditorPanelView: View {
         ZStack {
             SubtitleEditorRowView(
                 segment: segment,
+                subtitlesRevision: subtitlesRevision,
                 accentTheme: editorInterfaceSettings.accentTheme,
                 paletteIdentity: editorInterfaceSettings.paletteIdentity,
                 displayIndex: displayIndex,
@@ -1359,6 +1376,15 @@ struct SubtitleEditorPanelView: View {
                 onKeyboardEscapePressed: onKeyboardEscapePressed,
                 onKeyboardReturnCommit: onKeyboardReturnCommit,
                 onContextAction: onSegmentContextAction,
+                onRequestProofreading: { request in
+                    proofreadingCoordinator.begin(request)
+                },
+                onProofreadingSourceTextChanged: { segmentID, sourceText in
+                    proofreadingCoordinator.invalidate(
+                        segmentID: segmentID,
+                        sourceText: sourceText
+                    )
+                },
                 onShowWarnings: onShowSubtitleWarnings,
                 markerFramesInSegment: markerFramesInSegment,
                 markerForSegment: markerForSegment,
@@ -1499,6 +1525,82 @@ struct SubtitleEditorPanelView: View {
             return
         }
         markerPreviewScrubDismissedAnchorID = anchorID
+    }
+
+    @ViewBuilder
+    private func proofreadingOverlay(panelProxy: GeometryProxy) -> some View {
+        if let session = proofreadingCoordinator.session {
+            let panelFrame = panelProxy.frame(in: .global)
+            let anchor = session.anchorScreenRect.offsetBy(
+                dx: -panelFrame.minX,
+                dy: -panelFrame.minY
+            )
+            let placement = SubtitleProofreadingPopupPlacement.resolve(
+                panelFrame: panelFrame,
+                anchorScreenRect: session.anchorScreenRect,
+                placesAboveOnCompactWidth: horizontalSizeClass == .compact
+            )
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { proofreadingCoordinator.dismiss() }
+
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+                .fill(editorInterfaceSettings.palette.accentPrimary.opacity(0.28))
+                .frame(width: max(1, anchor.width), height: max(1, anchor.height))
+                .offset(x: anchor.minX, y: anchor.minY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+                SubtitleProofreadingPopupView(
+                    session: session,
+                    width: placement.width,
+                    maximumHeight: placement.maximumHeight,
+                    fillsMaximumHeight: horizontalSizeClass == .compact,
+                    onSelectWord: applyProofreadingWord,
+                    onSelectSentence: applyProofreadingSentence,
+                    onDismiss: { proofreadingCoordinator.dismiss() }
+                )
+                .offset(x: placement.x, y: placement.y)
+            }
+        }
+    }
+
+    private func applyProofreadingWord(_ candidate: String) {
+        guard let session = proofreadingCoordinator.session,
+              session.sourceRevision == subtitlesRevision,
+              subtitles.contains(where: {
+                $0.id == session.segmentID
+                    && ($0.text == session.sourceText
+                        || activeEditingSubtitleEditorID == session.segmentID)
+              }),
+              let replacement = proofreadingCoordinator.wordReplacement(candidate) else {
+            proofreadingCoordinator.dismiss()
+            return
+        }
+        SubtitleProofreadingPendingCommitCancellation.post(segmentID: replacement.0)
+        onEditText(replacement.0, replacement.1)
+        proofreadingCoordinator.dismiss()
+    }
+
+    private func applyProofreadingSentence(_ candidate: String) {
+        guard let session = proofreadingCoordinator.session,
+              session.sourceRevision == subtitlesRevision,
+              subtitles.contains(where: {
+                $0.id == session.segmentID
+                    && ($0.text == session.sourceText
+                        || activeEditingSubtitleEditorID == session.segmentID)
+              }),
+              let replacement = proofreadingCoordinator.sentenceReplacement(candidate) else {
+            proofreadingCoordinator.dismiss()
+            return
+        }
+        SubtitleProofreadingPendingCommitCancellation.post(segmentID: replacement.0)
+        onEditText(replacement.0, replacement.1)
+        proofreadingCoordinator.dismiss()
     }
 
     @ViewBuilder

@@ -130,6 +130,22 @@ public nonisolated struct SpellCheckStage: TextEnhancementStage {
     }
 
     @MainActor
+    static func guesses(
+        forWordRange range: NSRange,
+        in text: String,
+        language: String?
+    ) -> [String] {
+        guard let checkerLanguage = checkerLanguage(for: language) else {
+            return []
+        }
+        return UITextChecker().guesses(
+            forWordRange: range,
+            in: text,
+            language: checkerLanguage
+        ) ?? []
+    }
+
+    @MainActor
     private static func misspelledWords(
         in text: String,
         checker: UITextChecker,

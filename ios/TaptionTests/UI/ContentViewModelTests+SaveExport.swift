@@ -681,6 +681,75 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 1)
     }
 
+    @Test func acceptedProofreadingCandidateSavesExactlyOnceAtEditModeExit() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer {
+            try? FileManager.default.removeItem(
+                at: localProject.directory.deletingLastPathComponent()
+            )
+        }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "proofreading-autosave-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Proofreading Autosave.mov"
+        )
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1.2,
+            text: "이렇게 하면 되요",
+            speaker: "S1"
+        )
+        model.subtitles = [subtitle]
+        model.resetSubtitleSaveBaseline()
+        let range = try #require(
+            SubtitleProofreadingPolicy.wordRange(
+                containingUTF16Offset: (subtitle.text as NSString)
+                    .range(of: "되요").location,
+                in: subtitle.text
+            )
+        )
+        let replacement = try #require(
+            SubtitleProofreadingPolicy.replacingWord(
+                in: subtitle.text,
+                range: range,
+                with: "돼요"
+            )
+        )
+
+        model.setSubtitleEditingSessionActive(true)
+        model.updateSubtitleText(for: subtitle.id, to: replacement)
+        await waitForViewModelTasks()
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.isEmpty)
+
+        model.setSubtitleEditingSessionActive(false)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains {
+                $0.0 == "fcpxml_project_saved"
+                    && $0.1["reason"] == .string("edit_mode_exit")
+            }
+        })
+
+        let saves = recorder.events.filter { $0.0 == "fcpxml_project_saved" }
+        #expect(saves.count == 1)
+        #expect(model.subtitles.first?.text == "이렇게 하면 돼요")
+        #expect(model.subtitleUndoCount == 1)
+    }
+
     @Test func selectionOnlyWorkspaceChangeDoesNotStartAutosave() async {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(

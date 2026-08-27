@@ -178,7 +178,7 @@ nonisolated enum SubtitleEditorSpeakerPickerHitTargetMetrics {
 
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     var onSingleTap: () -> Void
-    var onDoubleTap: () -> Void
+    var onDoubleTap: (CGPoint, UIView) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -212,11 +212,11 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: () -> Void
-        var onDoubleTap: () -> Void
+        var onDoubleTap: (CGPoint, UIView) -> Void
 
         init(
             onSingleTap: @escaping () -> Void,
-            onDoubleTap: @escaping () -> Void
+            onDoubleTap: @escaping (CGPoint, UIView) -> Void
         ) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
@@ -244,7 +244,8 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
         }
 
         @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
-            onDoubleTap()
+            guard let view = recognizer.view else { return }
+            onDoubleTap(recognizer.location(in: view), view)
         }
     }
 }
@@ -290,6 +291,10 @@ extension SubtitleEditorRowView {
                             editEntryCorrelationID: PencilEditEntryDiagnostics
                                 .correlationID(for: segment.id),
                             onTextChanged: { newValue in
+                                onProofreadingSourceTextChanged(
+                                    segment.id,
+                                    newValue
+                                )
                                 scheduleTextCommit(for: newValue)
                             },
                             onReturnWithoutShift: {
@@ -310,6 +315,23 @@ extension SubtitleEditorRowView {
                             onTabPressed: onTabPressed,
                             onFocusRequested: {
                                 onBeginTextEditing(segment.id)
+                            },
+                            onDoubleTapSelection: { range, anchorScreenRect in
+                                guard SubtitleProofreadingPolicy.wordRange(
+                                    validating: range,
+                                    in: draftText
+                                ) != nil else {
+                                    return
+                                }
+                                onRequestProofreading(
+                                    SubtitleProofreadingRequest(
+                                        segmentID: segment.id,
+                                        sourceText: draftText,
+                                        sourceRevision: subtitlesRevision,
+                                        wordRange: range,
+                                        anchorScreenRect: anchorScreenRect
+                                    )
+                                )
                             },
                             allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
@@ -345,8 +367,26 @@ extension SubtitleEditorRowView {
                                     onSingleTap: {
                                         handleSubtitleTextTap(count: 1)
                                     },
-                                    onDoubleTap: {
-                                        handleSubtitleTextTap(count: 2)
+                                    onDoubleTap: { location, view in
+                                        guard let request = SubtitleProofreadingTextHitLayout.request(
+                                            segmentID: segment.id,
+                                            sourceText: draftText,
+                                            sourceRevision: subtitlesRevision,
+                                            displayLines: subtitleEditorTextLayout.displayLines,
+                                            font: UIFont.systemFont(
+                                                ofSize: EditorTextScaleMetrics.editorFontSize(
+                                                    for: editorInterfaceSettings
+                                                ),
+                                                weight: subtitleTextUIFontWeight
+                                            ),
+                                            textAlignment: .natural,
+                                            lineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing,
+                                            location: location,
+                                            in: view
+                                        ) else {
+                                            return
+                                        }
+                                        onRequestProofreading(request)
                                     }
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -989,6 +1029,12 @@ extension SubtitleEditorRowView {
     }
 
     var subtitleTextFontWeight: Font.Weight {
+        SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(editModeRowEmphasis)
+            ? .semibold
+            : .regular
+    }
+
+    var subtitleTextUIFontWeight: UIFont.Weight {
         SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(editModeRowEmphasis)
             ? .semibold
             : .regular
