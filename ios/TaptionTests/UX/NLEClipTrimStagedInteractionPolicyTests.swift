@@ -34,10 +34,12 @@ struct NLEClipTrimStagedInteractionPolicyTests {
         #expect(output.commit == nil)
     }
 
-    @Test func touchRoutingUsesOneSharedTwoPointDragThreshold() {
+    @Test func touchRoutingBeginsOnFirstNonzeroHorizontalDelta() {
         #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 0) == .arm)
-        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 1.99) == .arm)
-        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -1.99) == .arm)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 0.01) == .drag)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -0.01) == .drag)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 1) == .drag)
+        #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -1) == .drag)
         #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: 2) == .drag)
         #expect(NLEClipTrimTouchRoutingPolicy.intent(translationX: -2) == .drag)
     }
@@ -47,8 +49,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .trailing,
                 translationX: -140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 0
             )
         )
@@ -56,8 +56,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .leading,
                 translationX: 140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 0
             )
         )
@@ -72,8 +70,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .trailing,
                 translationX: 140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 600
             )
         )
@@ -81,8 +77,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .leading,
                 translationX: -140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 600
             )
         )
@@ -90,8 +84,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .trailing,
                 translationX: 140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 0
             )
         )
@@ -99,8 +91,6 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .leading,
                 translationX: -140,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 0
             )
         )
@@ -109,9 +99,21 @@ struct NLEClipTrimStagedInteractionPolicyTests {
             !NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                 edge: .trailing,
                 translationX: 0,
-                totalFrames: 1_800,
-                contentWidth: 900,
                 lengthenRoomFrames: 600
+            )
+        )
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .trailing,
+                translationX: 0.01,
+                lengthenRoomFrames: 1
+            )
+        )
+        #expect(
+            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
+                edge: .leading,
+                translationX: 0.01,
+                lengthenRoomFrames: 0
             )
         )
     }

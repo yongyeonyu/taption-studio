@@ -50,14 +50,11 @@ nonisolated enum NLEClipTrimTouchIntent: Equatable, Sendable {
     case drag
 }
 
-/// Owns the threshold that changes a clip-edge touch from a stationary arm into
-/// a trim drag. Both UIKit delivery and the staged preview/commit path consult
-/// this policy so input routing cannot silently drift between gesture systems.
+/// A stationary touch remains available to the merge hold. The first non-zero
+/// horizontal delta belongs to trim immediately, matching subtitle arrows.
 nonisolated enum NLEClipTrimTouchRoutingPolicy {
-    static let dragActivationDistance: CGFloat = 2
-
     static func intent(translationX: CGFloat) -> NLEClipTrimTouchIntent {
-        abs(translationX) < dragActivationDistance ? .arm : .drag
+        translationX == 0 ? .arm : .drag
     }
 }
 
@@ -67,11 +64,8 @@ nonisolated enum NLEClipTrimTouchRoutingPolicy {
 /// press fired first:
 ///
 /// - Shortening can never request a clip merge, so it always outranks the press.
-/// - Lengthening outranks the press while the dragged edge still has room to
-///   grow (owner 2026-07-25 "클립에 해당하는 영상의 끝까지 늘어나게 해줘"):
-///   both edges room out at their source-media end — trailing at the material
-///   after the out-point, leading at the material before the in-point (owner
-///   2026-07-25 "클립 시작 위치 유지 + 뒤로 밀기").
+/// - Lengthening outranks the press while the dragged edge still has source
+///   material and stationary-neighbour gap available.
 ///   Before this rule the merge long-press swallowed EVERY outward drag, so a
 ///   lengthen never reached `adjustSelectedNLEClip` and left no log at all —
 ///   which is also why shortening first and then dragging back out inside one
@@ -82,20 +76,13 @@ nonisolated enum NLEClipTrimLongPressArbitrationPolicy {
     static func mergeYieldsToTrim(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
-        totalFrames: Int,
-        contentWidth: CGFloat,
         lengthenRoomFrames: Int
     ) -> Bool {
-        let signedFrames = NLEClipTrimStagedInteractionPolicy.signedFrameDelta(
-            edge: edge,
-            translationX: translationX,
-            totalFrames: totalFrames,
-            contentWidth: contentWidth
-        )
-        if signedFrames < 0 {
+        let signedTranslation = edge == .leading ? -translationX : translationX
+        if signedTranslation < 0 {
             return true
         }
-        return signedFrames > 0 && lengthenRoomFrames > 0
+        return signedTranslation > 0 && lengthenRoomFrames > 0
     }
 }
 
