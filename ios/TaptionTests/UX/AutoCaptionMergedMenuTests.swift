@@ -507,10 +507,10 @@ struct AutoCaptionMergedMenuTests {
             to: "private func detailedStageStatusText("
         )
 
-        // The numeric badges remain the only stroke inside these card bodies.
-        #expect(countOccurrences(of: ".stroke(", in: preset) == 1)
-        #expect(countOccurrences(of: ".stroke(", in: precision) == 1)
-        #expect(countOccurrences(of: ".stroke(", in: speakerLimit) == 1)
+        // Informational cards and value badges stay borderless.
+        #expect(!preset.contains(".stroke("))
+        #expect(!precision.contains(".stroke("))
+        #expect(!speakerLimit.contains(".stroke("))
         #expect(!speakerLearning.contains(".stroke("))
         #expect(!toggle.contains(".stroke("))
         for row in [preset, precision, speakerLimit, speakerLearning, toggle] {
@@ -518,10 +518,10 @@ struct AutoCaptionMergedMenuTests {
             #expect(row.contains("TaptionDesignMetrics.cardCornerRadius"))
         }
 
-        // Shared +/- controls and the detailed run log retain their own
-        // meaningful borders; this request removes only outer setting cards.
+        // Shared +/- controls retain their meaningful button boundary. The
+        // detailed run log is informational and therefore remains borderless.
         #expect(stepButton.contains(".stroke("))
-        #expect(detailLog.contains(".stroke("))
+        #expect(!detailLog.contains(".stroke("))
         #expect(preset.contains("button.waveform_vad_run.preset.decrease"))
         #expect(precision.contains("button.clip_analysis.precision.increase"))
         #expect(speakerLimit.contains("button.speaker_recognition.limit.increase"))

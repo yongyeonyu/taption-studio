@@ -688,13 +688,6 @@ struct WaveformVADRunPopupView: View {
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.auto_caption_menu.detail_log")
     }
@@ -899,13 +892,6 @@ struct WaveformVADRunPopupView: View {
                         style: .continuous
                     )
                 )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-                )
             stepButton(
                 title: "+",
                 accessibilityID: "button.waveform_vad_run.preset.increase",
@@ -1006,13 +992,6 @@ struct WaveformVADRunPopupView: View {
                             cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                             style: .continuous
                         )
-                    )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                     )
                 stepButton(
                     title: "+",
@@ -1240,13 +1219,6 @@ struct WaveformVADRunPopupView: View {
                         cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                         style: .continuous
                     )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                 )
                 .accessibilityLabel(uiText(AppUIStrings.speakerRecognitionLimitTitle))
                 .accessibilityValue("\(settings.speakerRecognitionMaximumSpeakerCount)")
