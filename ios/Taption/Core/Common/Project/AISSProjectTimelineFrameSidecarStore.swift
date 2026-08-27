@@ -220,6 +220,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
         let clipSidecarSHA256: String
         let clipSidecarByteSize: Int
         let clipRecordCount: Int
+        let timelineFillerState: TaptionTimelineFillerState?
 
         enum CodingKeys: String, CodingKey {
             case schema
@@ -239,6 +240,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             case clipSidecarSHA256 = "clip_sidecar_sha256"
             case clipSidecarByteSize = "clip_sidecar_byte_size"
             case clipRecordCount = "clip_record_count"
+            case timelineFillerState = "timeline_filler_state"
         }
     }
 
@@ -302,6 +304,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
     static func save(
         subtitleRecords: [SubtitleFrameRecord],
         clipRecords: [ClipFrameRecord],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         fps: RationalRate,
         totalFrames: Int,
         canonicalFCPXMLData: Data,
@@ -320,6 +323,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             return false
         }
 
+        let resolvedTotalFrames = max(totalFrames, timelineFillerState.totalFrames)
         let sortedSubtitles = subtitleRecords.sorted(by: subtitleOrder)
         let sortedClips = clipRecords.sorted(by: clipOrder)
         guard validate(subtitleRecords: sortedSubtitles),
@@ -333,7 +337,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             projectIdentity: projectIdentity,
             saveGeneration: saveGeneration,
             fps: fps,
-            totalFrames: totalFrames,
+            totalFrames: resolvedTotalFrames,
             records: sortedSubtitles
         )
         let clipSidecar = ClipSidecar(
@@ -342,7 +346,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             projectIdentity: projectIdentity,
             saveGeneration: saveGeneration,
             fps: fps,
-            totalFrames: totalFrames,
+            totalFrames: resolvedTotalFrames,
             records: sortedClips
         )
         guard let subtitleData = try? sortedJSONEncoder.encode(subtitleSidecar),
@@ -357,7 +361,7 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             projectIdentity: projectIdentity,
             saveGeneration: saveGeneration,
             fps: fps,
-            totalFrames: totalFrames,
+            totalFrames: resolvedTotalFrames,
             canonicalFCPXMLSHA256: hexDigest(canonicalFCPXMLData),
             canonicalFCPXMLByteSize: canonicalFCPXMLData.count,
             canonicalSRTSHA256: hexDigest(canonicalSRTData),
@@ -367,7 +371,10 @@ nonisolated enum AISSProjectTimelineFrameSidecarStore {
             subtitleRecordCount: sortedSubtitles.count,
             clipSidecarSHA256: hexDigest(clipData),
             clipSidecarByteSize: clipData.count,
-            clipRecordCount: sortedClips.count
+            clipRecordCount: sortedClips.count,
+            timelineFillerState: timelineFillerState.isEmpty
+                ? nil
+                : timelineFillerState
         )
         guard let manifestData = try? sortedJSONEncoder.encode(manifest) else {
             return false

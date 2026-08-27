@@ -80,11 +80,13 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         clips: [Store.ClipFrameRecord],
         fcpxml: Data,
         srt: Data,
-        generation: Int
+        generation: Int,
+        timelineFillerState: TaptionTimelineFillerState = .empty
     ) -> Bool {
         Store.save(
             subtitleRecords: subtitles,
             clipRecords: clips,
+            timelineFillerState: timelineFillerState,
             fps: Self.ntscRate,
             totalFrames: Self.totalFrames,
             canonicalFCPXMLData: fcpxml,
@@ -153,6 +155,55 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
         #expect(manifest.canonicalSRTByteSize == srt.count)
         #expect(manifest.subtitleRecordCount == Self.subtitleCount)
         #expect(manifest.clipRecordCount == Self.clipCount)
+    }
+
+    @Test func canonicalFillerExtendsManifestAndLegacyManifestDefaultsToEmpty() throws {
+        let projectURL = try makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let subtitles = makeSubtitleRecords(count: 1)
+        let clips = makeClipRecords(count: 1)
+        let fcpxml = Data("<fcpxml/>".utf8)
+        let srt = Data("1\n00:00:00,000 --> 00:00:01,000\nhi\n".utf8)
+        let fillerEnd = Self.totalFrames + 24
+        let filler = TaptionTimelineFillerState(clips: [
+            TaptionTimelineFillerClip(
+                edge: .trailing,
+                startFrame: Self.totalFrames,
+                endFrame: fillerEnd,
+                fps: Self.ntscRate.framesPerSecond,
+                canvasWidth: 1920,
+                canvasHeight: 1080
+            )
+        ])
+
+        #expect(saveLargeProject(
+            projectURL: projectURL,
+            subtitles: subtitles,
+            clips: clips,
+            fcpxml: fcpxml,
+            srt: srt,
+            generation: 1,
+            timelineFillerState: filler
+        ))
+        guard case .restored(let hydrated) = Store.restore(
+            projectURL: projectURL,
+            expectedProjectIdentity: projectURL.lastPathComponent,
+            canonicalFCPXMLData: fcpxml,
+            canonicalSRTData: srt
+        ) else {
+            Issue.record("expected filler restore")
+            return
+        }
+        #expect(hydrated.manifest.timelineFillerState == filler)
+        #expect(hydrated.manifest.totalFrames == fillerEnd)
+
+        let manifestData = try Data(contentsOf: Store.manifestURL(projectURL: projectURL))
+        let jsonObject = try JSONSerialization.jsonObject(with: manifestData)
+        var legacyObject = try #require(jsonObject as? [String: Any])
+        legacyObject.removeValue(forKey: "timeline_filler_state")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let legacy = try JSONDecoder().decode(Store.Manifest.self, from: legacyData)
+        #expect(legacy.timelineFillerState == nil)
     }
 
     @Test func v2RoundTripsSignedSubtitleFramesAndClipsPlaybackAtZero() throws {
@@ -398,7 +449,8 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
             subtitleSidecarSHA256: hexSHA(subtitleData), subtitleSidecarByteSize: subtitleData.count,
             subtitleRecordCount: subtitleSidecar.records.count,
             clipSidecarSHA256: hexSHA(clipData), clipSidecarByteSize: clipData.count,
-            clipRecordCount: clipSidecar.records.count
+            clipRecordCount: clipSidecar.records.count,
+            timelineFillerState: nil
         )
         try encoder.encode(manifest).write(to: Store.manifestURL(projectURL: projectURL))
 
@@ -652,7 +704,8 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
                 canonicalFCPXMLSHA256: "", canonicalFCPXMLByteSize: 0,
                 canonicalSRTSHA256: "", canonicalSRTByteSize: 0,
                 subtitleSidecarSHA256: "", subtitleSidecarByteSize: 0, subtitleRecordCount: 3,
-                clipSidecarSHA256: "", clipSidecarByteSize: 0, clipRecordCount: 2
+                clipSidecarSHA256: "", clipSidecarByteSize: 0, clipRecordCount: 2,
+                timelineFillerState: nil
             ),
             subtitles: subtitleRecords, clips: clipRecords
         )
@@ -684,7 +737,8 @@ struct AISSProjectTimelineFrameSidecarStoreTests {
                 canonicalFCPXMLSHA256: "", canonicalFCPXMLByteSize: 0,
                 canonicalSRTSHA256: "", canonicalSRTByteSize: 0,
                 subtitleSidecarSHA256: "", subtitleSidecarByteSize: 0, subtitleRecordCount: 4,
-                clipSidecarSHA256: "", clipSidecarByteSize: 0, clipRecordCount: 2
+                clipSidecarSHA256: "", clipSidecarByteSize: 0, clipRecordCount: 2,
+                timelineFillerState: nil
             ),
             subtitles: [subtitleRecords[0], persistedGap]
                 + Array(subtitleRecords.dropFirst()),
