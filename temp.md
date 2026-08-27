@@ -45,10 +45,16 @@ holdout), but the complete B4 coarse-interval diagnostic in
 complete exact-frame queue: 18 retained intervals completed, nine emitted
 scene peaks above the diagnostic threshold, and 14 of the 19 peaks scoring at
 least `0.5` fall outside every A3 candidate window. A single B3 interval may
-therefore contain multiple transitions. The seven existing exact rows still
-require approval or rejection first, while every remaining coarse interval
-must be localized against source PTS before the final decision count can be
-sealed.
+therefore contain multiple transitions. Exact container-PTS review of those 19
+high-score peaks is complete in
+`AR9M4Q2K7P-exact-high-peak-review-20260827.md`: exact CFR frame mapping and
+four-frame strips classify `13` as exact hard-cut candidates (one already in
+A3), `4` as hard-cut events whose first-new frame is one frame earlier, and `2`
+as no scene transition. Three independent reviewers covered disjoint sets; no
+label was admitted. The seven existing exact rows and the new exact/adjacent
+proposals still require approval or rejection, while lower-score and zero-peak
+coarse intervals remain unsealed and prevent treating this diagnostic subset
+as the final decision count.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
