@@ -13,6 +13,7 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
 
     let timelineFPS: Double
     let orderedClips: [AISSProjectMappedClip]
+    let timelineFillerState: TaptionTimelineFillerState
     let inputTransitions: [NLEClipTransition]
     let minimumTimelineFrames: Int
     let projection: NLEClipTransitionProjection
@@ -28,6 +29,7 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
 
     func matchesInputs(
         clips: [AISSProjectMappedClip],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         transitions: [NLEClipTransition],
         timelineFPS: Double,
         minimumTimelineFrames: Int
@@ -36,6 +38,7 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
             == NLEMultisourceTransitionRenderPlanner.orderedVideoClips(
                 from: clips
             )
+            && self.timelineFillerState == timelineFillerState
             && inputTransitions == transitions
             && self.timelineFPS == FrameClockSync.normalizeFPS(timelineFPS)
             && self.minimumTimelineFrames == max(0, minimumTimelineFrames)
@@ -45,6 +48,7 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
 nonisolated enum NLEMultisourceTransitionRenderPlanner {
     nonisolated static func makePlan(
         clips: [AISSProjectMappedClip],
+        timelineFillerState: TaptionTimelineFillerState = .empty,
         transitions: [NLEClipTransition],
         timelineFPS: Double,
         minimumTimelineFrames: Int = 0,
@@ -53,11 +57,15 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let ordered = orderedVideoClips(from: clips)
         let normalizedMinimumTimelineFrames = max(0, minimumTimelineFrames)
-        let projection = suppliedProjection
+        let baseProjection = suppliedProjection
             ?? NLEClipTransitionEngineAdapter.projection(
                 clips: ordered,
                 transitions: transitions
             )
+        let projection = translating(
+            baseProjection,
+            by: timelineFillerState.leading?.frameCount ?? 0
+        )
         let projectedByID = Dictionary(
             projection.clips.map { ($0.clip.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -75,13 +83,15 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
         return NLEMultisourceTransitionRenderPlan(
             timelineFPS: fps,
             orderedClips: ordered,
+            timelineFillerState: timelineFillerState,
             inputTransitions: transitions,
             minimumTimelineFrames: normalizedMinimumTimelineFrames,
             projection: projection,
             placements: placements,
             outputTotalFrames: max(
                 projection.totalFrames,
-                normalizedMinimumTimelineFrames
+                normalizedMinimumTimelineFrames,
+                timelineFillerState.totalFrames
             )
         )
     }
@@ -95,5 +105,35 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
                     && $0.timelineEndFrame > $0.timelineStartFrame
             }
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+    }
+
+    private nonisolated static func translating(
+        _ projection: NLEClipTransitionProjection,
+        by frameDelta: Int
+    ) -> NLEClipTransitionProjection {
+        guard frameDelta > 0 else { return projection }
+        return NLEClipTransitionProjection(
+            clips: projection.clips.map {
+                NLEProjectedTimelineClip(
+                    clip: $0.clip,
+                    timelineStartFrame: $0.timelineStartFrame + frameDelta,
+                    timelineEndFrame: $0.timelineEndFrame + frameDelta
+                )
+            },
+            overlaps: projection.overlaps.map {
+                NLEClipTransitionOverlap(
+                    transition: $0.transition,
+                    timelineStartFrame: $0.timelineStartFrame + frameDelta,
+                    timelineEndFrame: $0.timelineEndFrame + frameDelta,
+                    editPointFrame: $0.editPointFrame + frameDelta,
+                    leftSideFrameCount: $0.leftSideFrameCount,
+                    rightSideFrameCount: $0.rightSideFrameCount
+                )
+            },
+            acceptedTransitions: projection.acceptedTransitions,
+            unsupportedTransitions: projection.unsupportedTransitions,
+            rejectedTransitions: projection.rejectedTransitions,
+            totalFrames: projection.totalFrames + frameDelta
+        )
     }
 }

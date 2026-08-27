@@ -697,6 +697,7 @@ extension NLEMultisourceCompositionBuilder {
     /// hard-cut compatibility path used by older callers and package contracts.
     nonisolated static func buildProduct(
         clips: [AISSProjectMappedClip],
+        fillerClips: [TaptionTimelineFillerClip] = [],
         transitions: [NLEClipTransition],
         assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
         timelineFPS: Double,
@@ -704,12 +705,19 @@ extension NLEMultisourceCompositionBuilder {
         renderPlan suppliedRenderPlan: NLEMultisourceTransitionRenderPlan? = nil,
         isSuperseded: () -> Bool = { Task.isCancelled }
     ) async throws -> NLEMultisourceCompositionBuildProduct {
+        let fillerState = TaptionTimelineFillerState(clips: fillerClips)
+        let canonicalFillerTotalFrames = fillerState.totalFrames
+        let effectiveMinimumTimelineFrames = max(
+            minimumTimelineFrames,
+            canonicalFillerTotalFrames
+        )
         let hardCutTotalFrames = clips
             .filter { $0.kind == .video }
             .map(\.timelineEndFrame)
             .max() ?? 0
         if transitions.isEmpty,
-           minimumTimelineFrames <= hardCutTotalFrames {
+           fillerClips.isEmpty,
+           effectiveMinimumTimelineFrames <= hardCutTotalFrames {
             let composition = try await build(
                 clips: clips,
                 assetForClip: assetForClip,
@@ -728,9 +736,10 @@ extension NLEMultisourceCompositionBuilder {
         if let suppliedRenderPlan {
             guard suppliedRenderPlan.matchesInputs(
                 clips: clips,
+                timelineFillerState: fillerState,
                 transitions: transitions,
                 timelineFPS: timelineFPS,
-                minimumTimelineFrames: minimumTimelineFrames
+                minimumTimelineFrames: effectiveMinimumTimelineFrames
             ) else {
                 throw BuildError.staleRenderPlan
             }
@@ -738,9 +747,10 @@ extension NLEMultisourceCompositionBuilder {
         } else {
             renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
                 clips: clips,
+                timelineFillerState: fillerState,
                 transitions: transitions,
                 timelineFPS: timelineFPS,
-                minimumTimelineFrames: minimumTimelineFrames
+                minimumTimelineFrames: effectiveMinimumTimelineFrames
             )
         }
         let fps = renderPlan.timelineFPS
@@ -752,7 +762,8 @@ extension NLEMultisourceCompositionBuilder {
         }
         let projection = renderPlan.projection
         if projection.acceptedTransitions.isEmpty,
-           minimumTimelineFrames <= projection.totalFrames {
+           fillerClips.isEmpty,
+           effectiveMinimumTimelineFrames <= projection.totalFrames {
             let composition = try await build(
                 clips: clips,
                 assetForClip: assetForClip,
@@ -780,7 +791,7 @@ extension NLEMultisourceCompositionBuilder {
         }
         let videoTracks = [videoA, videoB]
         var audioTracks: [AVMutableCompositionTrack?] = [nil, nil]
-        var durationKeeperLane: Int?
+        var blackFrameSeed: (asset: AVAsset, track: AVAssetTrack, range: CMTimeRange)?
         let projectedByID = Dictionary(
             uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }
         )
@@ -803,7 +814,20 @@ extension NLEMultisourceCompositionBuilder {
             guard sourceRange.duration > .zero else {
                 throw BuildError.invalidSourceRange(clip.id)
             }
-            durationKeeperLane = lane
+            if blackFrameSeed == nil {
+                let oneSourceFrame = FrameClockSync.cmTime(
+                    for: 1,
+                    fps: FrameClockSync.normalizeFPS(clip.fps)
+                )
+                blackFrameSeed = (
+                    asset,
+                    sourceVideoTrack,
+                    CMTimeRange(
+                        start: sourceRange.start,
+                        duration: CMTimeMinimum(oneSourceFrame, sourceRange.duration)
+                    )
+                )
+            }
             let timelineRange = CMTimeRange(
                 start: FrameClockSync.cmTime(for: projected.timelineStartFrame, fps: fps),
                 end: FrameClockSync.cmTime(for: projected.timelineEndFrame, fps: fps)
@@ -882,14 +906,37 @@ extension NLEMultisourceCompositionBuilder {
         }
 
         let outputTotalFrames = renderPlan.outputTotalFrames
-        if outputTotalFrames > projection.totalFrames,
-           projection.totalFrames > 0,
-           let durationKeeperLane {
-            let keeperStartFrame = projection.totalFrames - 1
-            videoTracks[durationKeeperLane].scaleTimeRange(
-                frameRange(keeperStartFrame..<projection.totalFrames, fps: fps),
-                toDuration: frameRange(keeperStartFrame..<outputTotalFrames, fps: fps).duration
-            )
+        var blackClockFrameRanges: [Range<Int>] = []
+        if let firstFrame = projection.clips.map(\.timelineStartFrame).min(),
+           firstFrame > 0 {
+            blackClockFrameRanges.append(0..<firstFrame)
+        }
+        if outputTotalFrames > projection.totalFrames {
+            blackClockFrameRanges.append(projection.totalFrames..<outputTotalFrames)
+        }
+        if !blackClockFrameRanges.isEmpty {
+            guard let blackFrameSeed,
+                  let blackClockTrack = composition.addMutableTrack(
+                    withMediaType: .video,
+                    preferredTrackID: kCMPersistentTrackID_Invalid
+                  ) else {
+                throw BuildError.missingCompositionVideoTrack
+            }
+            for frames in blackClockFrameRanges {
+                let range = frameRange(frames, fps: fps)
+                try blackClockTrack.insertTimeRange(
+                    blackFrameSeed.range,
+                    of: blackFrameSeed.track,
+                    at: range.start
+                )
+                blackClockTrack.scaleTimeRange(
+                    CMTimeRange(
+                        start: range.start,
+                        duration: blackFrameSeed.range.duration
+                    ),
+                    toDuration: range.duration
+                )
+            }
         }
         let videoComposition = NLETransitionAVFoundationMaterializer.videoComposition(
             composition: composition,
@@ -944,6 +991,15 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
             uniqueKeysWithValues: projection.overlaps.map { ($0.transition.pair, $0) }
         )
         var instructions: [AVVideoCompositionInstructionProtocol] = []
+
+        if let firstFrame = projection.clips.map(\.timelineStartFrame).min(),
+           firstFrame > 0 {
+            let blackHead = AVMutableVideoCompositionInstruction()
+            blackHead.timeRange = frameRange(0..<firstFrame, fps: timelineFPS)
+            blackHead.backgroundColor = CGColor(gray: 0, alpha: 1)
+            blackHead.layerInstructions = []
+            instructions.append(blackHead)
+        }
 
         for projected in projection.clips {
             guard let current = placed[projected.clip.id] else { continue }
@@ -1031,6 +1087,7 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                 projection.totalFrames..<outputTotalFrames,
                 fps: timelineFPS
             )
+            blackTail.backgroundColor = CGColor(gray: 0, alpha: 1)
             blackTail.layerInstructions = []
             instructions.append(blackTail)
         }

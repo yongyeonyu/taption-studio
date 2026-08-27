@@ -271,7 +271,7 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
 
         XCTAssertEqual(product.acceptedTransitions, [transition])
         let videoTracks = try await product.composition.loadTracks(withMediaType: .video)
-        XCTAssertEqual(videoTracks.count, 2)
+        XCTAssertEqual(videoTracks.count, 3)
         let compositionDuration = try await product.composition.load(.duration)
         XCTAssertEqual(
             compositionDuration.seconds,
@@ -291,7 +291,9 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         let blackTail = try XCTUnwrap(
             videoComposition.instructions
                 .compactMap { $0 as? AVMutableVideoCompositionInstruction }
-                .first(where: { $0.layerInstructions.isEmpty })
+                .first(where: {
+                    $0.backgroundColor != nil && $0.layerInstructions.isEmpty
+                })
         )
         XCTAssertEqual(blackTail.timeRange.start.seconds, 50.0 / 30.0, accuracy: 0.001)
         XCTAssertEqual(blackTail.timeRange.duration.seconds, 20.0 / 30.0, accuracy: 0.001)
@@ -356,7 +358,9 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         let blackTail = try XCTUnwrap(
             videoComposition.instructions
                 .compactMap { $0 as? AVMutableVideoCompositionInstruction }
-                .first(where: { $0.layerInstructions.isEmpty })
+                .first(where: {
+                    $0.backgroundColor != nil && $0.layerInstructions.isEmpty
+                })
         )
         XCTAssertEqual(blackTail.timeRange.start.seconds, 1, accuracy: 0.001)
         XCTAssertEqual(blackTail.timeRange.duration.seconds, 0.5, accuracy: 0.001)
@@ -369,6 +373,95 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             at: FrameClockSync.cmTime(for: 40, fps: 30)
         ).image
         XCTAssertLessThan(try averageRGB(tailFrame), 5)
+    }
+
+    func testCanonicalLeadingAndTrailingFillersRenderBlackWithoutStretchingMedia() async throws {
+        let sourceURL = temporaryURL(filename: "canonical-filler.mp4")
+        defer {
+            try? FileManager.default.removeItem(
+                at: sourceURL.deletingLastPathComponent()
+            )
+        }
+        try await makeTinyVideo(
+            at: sourceURL,
+            frameCount: 30,
+            constantPixelValue: 180
+        )
+        let clip = mappedClip(
+            id: "canonical_filler_media",
+            sourceURL: sourceURL,
+            displayName: "canonical-filler.mp4",
+            timelineStartFrame: 10,
+            timelineEndFrame: 40,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let filler = TaptionTimelineFillerState(clips: [
+            TaptionTimelineFillerClip(
+                edge: .leading,
+                startFrame: 0,
+                endFrame: 10,
+                fps: 30,
+                canvasWidth: 1920,
+                canvasHeight: 1080
+            ),
+            TaptionTimelineFillerClip(
+                edge: .trailing,
+                startFrame: 40,
+                endFrame: 50,
+                fps: 30,
+                canvasWidth: 1920,
+                canvasHeight: 1080
+            )
+        ])
+        let product = try await NLEMultisourceCompositionBuilder.buildProduct(
+            clips: [clip],
+            fillerClips: filler.clips,
+            transitions: [],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+
+        let compositionDuration = try await product.composition.load(.duration)
+        XCTAssertEqual(compositionDuration.seconds, 50.0 / 30.0, accuracy: 0.001)
+        let videoComposition = try XCTUnwrap(product.videoComposition)
+        let blackRanges = videoComposition.instructions
+            .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+            .filter {
+                $0.backgroundColor != nil && $0.layerInstructions.isEmpty
+            }
+            .map(\.timeRange)
+            .sorted { $0.start < $1.start }
+        guard blackRanges.count == 2 else {
+            XCTFail("Expected two black filler ranges, got \(blackRanges)")
+            return
+        }
+        XCTAssertEqual(blackRanges[0].start.seconds, 0, accuracy: 0.001)
+        XCTAssertEqual(blackRanges[0].duration.seconds, 10.0 / 30.0, accuracy: 0.001)
+        XCTAssertEqual(blackRanges[1].start.seconds, 40.0 / 30.0, accuracy: 0.001)
+        XCTAssertEqual(blackRanges[1].duration.seconds, 10.0 / 30.0, accuracy: 0.001)
+
+        let generator = AVAssetImageGenerator(asset: product.composition)
+        generator.videoComposition = videoComposition
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let leadingFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 5, fps: 30)
+        ).image
+        let mediaFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 20, fps: 30)
+        ).image
+        let trailingFrame = try await generator.image(
+            at: FrameClockSync.cmTime(for: 45, fps: 30)
+        ).image
+        XCTAssertLessThan(try averageRGB(leadingFrame), 5)
+        XCTAssertGreaterThan(try averageRGB(mediaFrame), 100)
+        XCTAssertLessThan(try averageRGB(trailingFrame), 5)
+        let audioTracks = try await product.composition.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(audioTracks.isEmpty)
     }
 
     func testNormalizesSmallAudioClockSkewToExactVideoFrameTimeline() throws {
