@@ -1469,15 +1469,6 @@ struct VideoCanvasControlsMenuView: View {
         }
     }
 
-    private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
-        update {
-            if $0.fitMethod != .fill {
-                $0.fitMethod = .custom
-            }
-            mutate(&$0)
-        }
-    }
-
     private func applyAll() {
         isPresented = false
         AutomationLogger.shared.log(
