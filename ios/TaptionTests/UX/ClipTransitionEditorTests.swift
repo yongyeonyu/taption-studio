@@ -367,6 +367,9 @@ struct ClipTransitionEditorTests {
             "Taption/UI/Release/EditorCanvasView+Popups.swift"
         )
         let contentSource = try sourceText("Taption/ContentView.swift")
+        let mainMenuSource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
+        )
 
         let prepareRange = try #require(
             popupSource.range(of: "func prepareNonTextPopupPresentation")
@@ -385,6 +388,19 @@ struct ClipTransitionEditorTests {
         )
         #expect(cancelRange.lowerBound < publishRange.lowerBound)
         #expect(contentSource.contains("model.cancelNLEClipTransitionEdit()"))
+        let projectExport = try #require(mainMenuSource.range(of: "onPresentProjectExport: {"))
+        let projectExportEnd = try #require(mainMenuSource.range(
+            of: "whisperRecognitionMenuState:",
+            range: projectExport.lowerBound..<mainMenuSource.endIndex
+        ))
+        let projectExportRoute = mainMenuSource[
+            projectExport.lowerBound..<projectExportEnd.lowerBound
+        ]
+        let cancelBeforePresentation = try #require(projectExportRoute.range(
+            of: "prepareNonTextPopupPresentation(\"project_export\")"
+        ))
+        let presentation = try #require(projectExportRoute.range(of: "onPresentProjectExport()"))
+        #expect(cancelBeforePresentation.lowerBound < presentation.lowerBound)
     }
 
     @Test func clipCutIsDisabledAndRejectedInsideTheHalfOpenDissolveRange() throws {

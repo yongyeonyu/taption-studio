@@ -98,6 +98,7 @@ extension EditorCanvasView {
                 onImportProjectFile()
             },
             onPresentProjectExport: {
+                prepareNonTextPopupPresentation("project_export")
                 prepareBottomMenuNavigationAction()
                 onPresentProjectExport()
             },
