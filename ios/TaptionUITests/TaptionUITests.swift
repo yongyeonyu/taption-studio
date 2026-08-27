@@ -4623,7 +4623,9 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(backgroundSaveFrame.width, saveFrame.width, accuracy: 0.5, "Background tab should keep the Save button width stable")
         XCTAssertEqual(backgroundResetFrame.minY, resetFrame.minY, accuracy: 0.5, "Background tab should keep the Reset button height stable")
 
-        let outsideCoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10))
+        let outsideCoordinate = stylePanel.coordinate(
+            withNormalizedOffset: CGVector(dx: -0.04, dy: 0.75)
+        )
         outsideCoordinate.tap()
 
         XCTAssertFalse(stylePanel.waitForExistence(timeout: 2), "Subtitle style popup should dismiss when tapping outside")
@@ -4674,7 +4676,9 @@ final class TaptionUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Speaker style panel did not reopen")
         attachDeviceScreenshot(name: "speaker-style-reopened-before-outside-cancel")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10)).tap()
+        panel.coordinate(
+            withNormalizedOffset: CGVector(dx: -0.04, dy: 0.75)
+        ).tap()
         XCTAssertFalse(panel.waitForExistence(timeout: 3), "Speaker style panel did not dismiss on outside tap")
         app.terminate()
         app.launch()
