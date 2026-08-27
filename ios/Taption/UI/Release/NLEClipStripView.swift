@@ -1220,8 +1220,6 @@ struct NLEClipStripView: View {
            NLEClipTrimLongPressArbitrationPolicy.mergeYieldsToTrim(
                edge: edge,
                translationX: translationX,
-               totalFrames: totalFrames,
-               contentWidth: trimTimelineWidth,
                lengthenRoomFrames: clipTrimLengthenRoomFrames(edge)
            ) {
             // A shortening drag, and an outward drag that still has material to
@@ -1756,11 +1754,8 @@ struct NLEClipStripView: View {
     /// commits on release:
     /// - trailing: `[start + minimumFrames, end + trailingLengthenRoomFrames]`
     /// - leading:  `[start − leadingLengthenRoomFrames, end − minimumFrames]`
-    ///   Owner 2026-07-25 ("클립 시작 위치 유지 + 뒤로 밀기"): the leading
-    ///   lengthen room is the source head material, symmetric with trailing.
-    ///   The ghost travel is the commit's `frameDelta`; on commit the planner
-    ///   first closes any preceding gap, then keeps the start pinned and
-    ///   ripples everything after the clip by the inserted frames.
+    ///   Both lengthen rooms are bounded by source material and the stationary
+    ///   neighbour, so the ghost and release commit stop at the same seam.
     private func resolveClipTrimGhost(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
@@ -2099,13 +2094,8 @@ struct NLEClipStripView: View {
         return output.state
     }
 
-    /// Remaining outward room for the dragged edge, in timeline frames — the
-    /// same ceiling `resolveClipTrimGhost` clamps the shadow to and the release
-    /// commit applies. Both edges room out at their source-media end: trailing
-    /// at `sourceMediaFrameCount − sourceEndFrame`, leading at `sourceStartFrame`
-    /// (owner 2026-07-25 "클립 시작 위치 유지 + 뒤로 밀기" — a leading lengthen
-    /// keeps the start pinned and ripples the tail, so its room is the source
-    /// head material, never the preceding gap).
+    /// Remaining outward room for the dragged edge, bounded by source material
+    /// and the stationary neighbour. The ghost and release commit share it.
     private func clipTrimLengthenRoomFrames(
         _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     ) -> Int {
