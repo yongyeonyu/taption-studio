@@ -1,16 +1,16 @@
 import Foundation
 
-/// Central, DEBUG-oriented gate for the Help-screenshot force-state seams
+/// Central internal-channel gate for Help-screenshot and physical-test
+/// force-state seams.
 /// (DEX-171 / DEX-173 / DEX-176). Every seam that drives a production view into a
 /// mid-gesture or live-result state purely so an automated Help capture can reach
 /// it routes its flag read through here, so the gating is single-source and
 /// unit-testable.
 ///
-/// Release inertness is guaranteed two ways: (1) every call site wraps the read
-/// in `#if DEBUG`, so the seam body is not even compiled into release builds, and
-/// (2) defensively, this type refuses to report any flag as enabled unless the
-/// running build is on the internal channel (the same gate the scenario runner
-/// uses), so even a stray env var cannot flip a shipping build.
+/// App Store inertness is guaranteed by refusing every flag unless the running
+/// build is on the internal channel. Individual call sites may remain DEBUG-only
+/// or opt into signed-Release physical automation without exposing the seam to a
+/// shipping App Store build.
 nonisolated enum HelpScreenshotForceState {
     /// Whether Help-screenshot force-state seams may activate at all. Mirrors the
     /// scenario runner's `appEnvironment.channel == .internalBuild` gate.

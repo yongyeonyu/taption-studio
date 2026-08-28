@@ -204,10 +204,11 @@ struct SubtitleStylePopupView: View {
         _draftSubtitleSaveFormat = State(
             initialValue: subtitleSaveFormat
         )
-        #if DEBUG
-        if let forcedTab = Self.forcedInitialStyleTab() {
+        if KeyboardConfig.shared.forceSubtitleStylePopup,
+           let forcedTab = Self.forcedInitialStyleTab() {
             _selectedTab = State(initialValue: forcedTab)
         }
+        #if DEBUG
         if HelpScreenshotForceState.value(
             "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB",
             environment: ProcessInfo.processInfo.environment,
@@ -222,12 +223,11 @@ struct SubtitleStylePopupView: View {
         availableTabs(showsSpeakerSettings: showsSpeakerSettings).map(\.rawValue)
     }
 
-    #if DEBUG
-    /// Help-screenshot force-state seam (DEBUG + internal only). The style popup
+    /// Internal-build force-state seam. The style popup
     /// always opens on the Text tab; the `help_style_background_effect_tabs` and
-    /// `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background|effect` selects it.
-    /// Pure decision logic (env value -> tab) so it is unit-testable; release
-    /// builds never compile this and render exactly as today.
+    /// Release physical automation may select a tab with
+    /// `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB`. The central channel gate keeps the
+    /// environment value inert in App Store builds.
     static func forcedInitialStyleTab(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         channelEligible: Bool = HelpScreenshotForceState.isChannelEligible
@@ -239,8 +239,6 @@ struct SubtitleStylePopupView: View {
         ) else { return nil }
         return raw == "effect" ? .text : StyleTab(rawValue: raw)
     }
-
-    #endif
 
     private static func availableTabs(showsSpeakerSettings: Bool) -> [StyleTab] {
         showsSpeakerSettings

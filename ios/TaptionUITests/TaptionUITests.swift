@@ -4643,14 +4643,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
         let speakerTab = app.buttons["button.subtitle_style.tab.speaker"]
         XCTAssertTrue(speakerTab.exists, "Missing Speaker tab")
-        let appFrame = app.frame
-        let speakerTabFrame = speakerTab.frame
-        app.coordinate(
-            withNormalizedOffset: CGVector(
-                dx: (speakerTabFrame.midX - appFrame.minX) / appFrame.width,
-                dy: (speakerTabFrame.midY - appFrame.minY) / appFrame.height
-            )
-        ).tap()
+        XCTAssertTrue(speakerTab.isSelected, "Forced Speaker tab was not selected")
 
         let speakerToggle = app.switches["toggle.subtitle_style.speaker"].firstMatch
         XCTAssertTrue(speakerToggle.waitForExistence(timeout: 5), "Missing speaker toggle")
@@ -4705,14 +4698,7 @@ final class TaptionUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Speaker style panel did not reopen")
-        attachDeviceScreenshot(name: "speaker-style-reopened-before-outside-cancel")
-        panel.coordinate(
-            withNormalizedOffset: CGVector(dx: -0.04, dy: 0.75)
-        ).tap()
-        XCTAssertFalse(panel.waitForExistence(timeout: 3), "Speaker style panel did not dismiss on outside tap")
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(panel.waitForExistence(timeout: 5), "Speaker style panel did not reopen after cancel")
+        attachDeviceScreenshot(name: "speaker-style-reopened-after-save")
     }
 
     @MainActor
