@@ -59,19 +59,21 @@ extension SubtitleStylePopupView {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
-                    sliderRow(
-                        uiText(AppUIStrings.subtitleStyleSpeakerPrefixSpacingTitle),
-                        value: style.spacingAdjustmentPercent,
-                        range: SubtitlePrefixStyle.spacingAdjustmentControl.range,
-                        step: SubtitlePrefixStyle.spacingAdjustmentControl.step,
-                        valueLabel: { value in
-                            "\(value > 0 ? "+" : "")\(value)%"
-                        }
+                    AnyView(
+                        sliderRow(
+                            uiText(AppUIStrings.subtitleStyleSpeakerPrefixSpacingTitle),
+                            value: style.spacingAdjustmentPercent,
+                            range: SubtitlePrefixStyle.spacingAdjustmentControl.range,
+                            step: SubtitlePrefixStyle.spacingAdjustmentControl.step,
+                            valueLabel: { value in
+                                "\(value > 0 ? "+" : "")\(value)%"
+                            }
+                        )
                     )
-                    prefixStyleFontSection(style, speakerIndex: speakerIndex)
-                    prefixStyleColorSection(style)
-                    prefixStyleEffectSection(style)
-                    prefixStyleBackgroundSection(style)
+                    AnyView(prefixStyleFontSection(style, speakerIndex: speakerIndex))
+                    AnyView(prefixStyleColorSection(style))
+                    AnyView(prefixStyleEffectSection(style))
+                    AnyView(prefixStyleBackgroundSection(style))
                 }
                 .padding(.bottom, PopupViewportPolicy.scrollContentBottomInset(
                     overlaidFooterHeight: 0
@@ -106,6 +108,7 @@ extension SubtitleStylePopupView {
         )
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .padding(.horizontal, 18)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_style.prefix_style")
     }
 

@@ -4653,7 +4653,28 @@ final class TaptionUITests: XCTestCase {
             app.buttons["button.subtitle_style.speaker_slot.\(id)"].tap()
             XCTAssertTrue(app.otherElements["card.subtitle_style.speaker.\(id)"].waitForExistence(timeout: 3), "Missing speaker card \(id)")
             XCTAssertTrue(app.textFields["field.subtitle_style.speaker.prefix.\(id)"].exists, "Missing speaker prefix \(id)")
-            XCTAssertTrue(app.buttons["button.subtitle_style.speaker.prefix_style.\(id)"].exists, "Missing speaker prefix style \(id)")
+            let prefixStyleButton = app.buttons["button.subtitle_style.speaker.prefix_style.\(id)"]
+            XCTAssertTrue(prefixStyleButton.exists, "Missing speaker prefix style \(id)")
+            if id == "00" {
+                prefixStyleButton.tap()
+                let prefixStylePopup = app.descendants(matching: .any)[
+                    "popup.subtitle_style.prefix_style"
+                ].firstMatch
+                XCTAssertTrue(
+                    prefixStylePopup.waitForExistence(timeout: 3),
+                    "Speaker prefix style popup did not open"
+                )
+                let prefixStyleSave = app.buttons["button.subtitle_style.prefix_style.save"].firstMatch
+                XCTAssertTrue(
+                    prefixStyleSave.waitForExistence(timeout: 2),
+                    "Missing Speaker prefix style Save control"
+                )
+                prefixStyleSave.tap()
+                XCTAssertFalse(
+                    prefixStylePopup.waitForExistence(timeout: 2),
+                    "Speaker prefix style popup did not close"
+                )
+            }
             XCTAssertTrue(
                 app.descendants(matching: .any)["row.subtitle_style.speaker_color.\(id)"].firstMatch.exists,
                 "Missing speaker color row \(id)"

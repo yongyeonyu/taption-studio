@@ -608,6 +608,31 @@ struct SubtitlePrefixStyleTests {
         #expect(speakerNameRole.contains("weight: .semibold"))
     }
 
+    @Test func prefixStylePopupBoundsEveryScrollSectionBehindTypeErasure() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/SubtitleStylePanelView+PrefixStyle.swift")
+        let scrollStart = try #require(source.range(
+            of: "ScrollView(.vertical, showsIndicators: false)"
+        ))
+        let footerStart = try #require(source.range(
+            of: "HStack(spacing: 12)",
+            range: scrollStart.upperBound..<source.endIndex
+        ))
+        let scrollBody = source[scrollStart.lowerBound..<footerStart.lowerBound]
+
+        #expect(scrollBody.components(separatedBy: "AnyView(").count - 1 == 5)
+        for section in [
+            "sliderRow(",
+            "prefixStyleFontSection(",
+            "prefixStyleColorSection(",
+            "prefixStyleEffectSection(",
+            "prefixStyleBackgroundSection("
+        ] {
+            #expect(scrollBody.contains(section), "Missing bounded prefix section \(section)")
+        }
+        #expect(source.contains(".accessibilityElement(children: .contain)"))
+        #expect(source.contains(".accessibilityIdentifier(\"popup.subtitle_style.prefix_style\")"))
+    }
+
     @Test func prefixSpacingKeepsCurrentGapAtZeroAndScalesAcrossTheFullRange() throws {
         #expect(SubtitlePrefixStylePresentation.prefixBodyGapScale == 1.5)
         #expect(SubtitlePrefixStylePresentation.gapScale(adjustmentPercent: -100) == 0)
