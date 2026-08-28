@@ -80,6 +80,13 @@ screenshot alone.
   suites on the connected iPad, but the session ended after build output with
   no test-completion summary; it is `unclassified`, not a product PASS/FAIL.
   The preserved log is `ios/Reports/PB8T4M2Q9V-focused-ipad-r1.log`.
+- `PB8T4M2Q9V-real-r2` executed two physical-iPad UI selectors for the VAD and
+  analysis/storage surface. Both tests failed before their target interaction
+  (`Missing editor screen` and `Missing video filename label`); xcodebuild
+  exited 65, so the runner records `product_verdict=unclassified`. This is
+  harness/fixture evidence only and does not close the PB gate. The connected
+  iPad, preflight, result bundle and full log are preserved under
+  `ios/Reports/PB8T4M2Q9V-real-r2/`.
 - `GA8R4Q2K7V-real-touch-r6` started the 65-selector physical iPad lane on
   main `89e2bd5aa838d5a857a762d508ac77588f33ef5b`, but produced no per-test
   completion events for 15 minutes while the iPad test runner remained active.
