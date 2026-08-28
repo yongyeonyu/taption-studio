@@ -69,6 +69,17 @@ screenshot alone.
   `ThirdPartyNotices` path). The result is not a product verdict and does not
   replace the required Simulator/source-contract run; the preserved bundle is
   `ios/Reports/GA8R4N2Q7V-focused-ui-r1/focused-ui.xcresult`.
+- `SC8T5M2Q7N-focused-ipad-r10` ran the focused proofreading coordinator and
+  scan suites on the connected iPad: 17 / 21 tests passed. The four failures
+  were source-introspection checks that attempted to read Mac-checkout Swift
+  paths from the device sandbox; they are not product behavior failures. The
+  complete session log is `ios/Reports/SC8T5M2Q7N-focused-ipad-r10.log`.
+  This supports the source contract only and does not close the Apple
+  Intelligence, rendered-touch or compact-iPhone gates below.
+- `PB8T4M2Q9V-focused-ipad-r1` attempted the three focused Auto Caption/VAD
+  suites on the connected iPad, but the session ended after build output with
+  no test-completion summary; it is `unclassified`, not a product PASS/FAIL.
+  The preserved log is `ios/Reports/PB8T4M2Q9V-focused-ipad-r1.log`.
 - `GA8R4Q2K7V-real-touch-r6` started the 65-selector physical iPad lane on
   main `89e2bd5aa838d5a857a762d508ac77588f33ef5b`, but produced no per-test
   completion events for 15 minutes while the iPad test runner remained active.
