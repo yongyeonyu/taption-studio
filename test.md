@@ -69,6 +69,14 @@ screenshot alone.
   `ThirdPartyNotices` path). The result is not a product verdict and does not
   replace the required Simulator/source-contract run; the preserved bundle is
   `ios/Reports/GA8R4N2Q7V-focused-ui-r1/focused-ui.xcresult`.
+- `GA8R4Q2K7V-real-touch-r6` started the 65-selector physical iPad lane on
+  main `89e2bd5aa838d5a857a762d508ac77588f33ef5b`, but produced no per-test
+  completion events for 15 minutes while the iPad test runner remained active.
+  The run was interrupted and is recorded as `product_verdict=unclassified`;
+  its incomplete result bundle and stable current-session iPad logs are kept
+  under `ios/Reports/GA8R4Q2K7V-real-touch-r6/`. Host Automation Mode was
+  disabled with authentication bypass unavailable, and the disconnected
+  iPhone copy is not an iPhone result.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
