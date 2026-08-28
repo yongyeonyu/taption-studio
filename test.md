@@ -54,6 +54,13 @@ screenshot alone.
   `ios/Reports/GA8R4N2Q7V-timeline-cache-r1/timeline-cache.xcresult`. This
   closes the incremental cache correctness contract only; it does not close
   any owner-finger, rendered-motion or export gate.
+- `timeline-cache-focused-ipad-r1` reran the same two cache suites against
+  current `main` `6642a1c3f723faec2ab4ad2dcf06830e482034ed` (version
+  `00.01.73`, build `175`) on the connected iPad. All 61 tests passed in
+  `0.581 s`; the preserved log and result bundle are under
+  `ios/Reports/TimelineCacheTimingFocused-iPad-r1/`. This is source/cache
+  correctness evidence only and does not close owner-finger, rendered-motion,
+  export or compact-iPhone gates.
 - `GA8R4N2Q7V-release-06dc7a8-r1` built a signed Release app from main
   `06dc7a8c4a870eeb800b40631e8a63e64b67598e` with version `00.01.73` and
   build `175`; `codesign --verify --deep --strict` passed. The app installed,
