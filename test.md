@@ -41,6 +41,21 @@ screenshot alone.
   `ios/Reports/DeviceLog/20260828-190737-current-main-log-6e803cd36-latest.jsonl`.
   This session predates the current main source candidate and is diagnostic
   evidence only, not a current-candidate install or product PASS.
+- `UR2F8K7M4P` built a clean Debug candidate from main
+  `f6ada28fde03bc7aece7299acbd252aaaef71fbb`; the build log records
+  `** TEST BUILD SUCCEEDED **` and its embedded provenance is the same full
+  SHA. The candidate installed, read back as `com.taption.studio` version
+  `00.01.73` build `175`, and launched on the connected iPad. The focused
+  `EditorMultiFingerUndoRedoGesturePolicyTests` passed 6 / 6 and
+  `ClipReorderModeCoordinatorTests` passed 48 / 49; the single failure is a
+  source-introspection test trying to read the Mac checkout from the device.
+  The clean-candidate physical UI retry still failed at the `screen.editor`
+  precondition even though the same-session app log recorded `screen_viewed`
+  `editor` and `fixture_preload_resolved`; it is unclassified harness/UI-tree
+  evidence, not a product PASS or FAIL. Logs, result bundles and copied
+  device logs are under `ios/Reports/UR2F8K7M4P/`. No row is closed by this
+  session because owner-finger, rendered, output, console and device-parity
+  conditions remain unmet.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
