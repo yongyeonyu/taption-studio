@@ -48,6 +48,12 @@ screenshot alone.
   closes neither the owner-finger/visual gate nor the unrelated playback
   checks; its current-session app log is
   `ios/Reports/GA8R4N2Q7V-ipad-diagnostic-harness-r5/20260828-153153-GA8R4N2Q7V-ipad-diagnostic-harness-r5-latest.jsonl`.
+- `GA8R4N2Q7V-timeline-cache-r1` ran the focused physical-device cache suites
+  `TimelineCacheTimingEditRebuildPinTests` and `TimelineCacheTimingSpliceTests`.
+  All 61 tests passed in 0.640 s on the connected iPad; the result bundle is
+  `ios/Reports/GA8R4N2Q7V-timeline-cache-r1/timeline-cache.xcresult`. This
+  closes the incremental cache correctness contract only; it does not close
+  any owner-finger, rendered-motion or export gate.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
