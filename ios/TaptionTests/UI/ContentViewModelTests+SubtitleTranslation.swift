@@ -83,6 +83,234 @@ struct ContentViewModelSubtitleTranslationTests {
         #expect(allTracksAreStale)
     }
 
+    @Test func effectivePresentationSnapshotOverlaysActiveTrackWithoutMutatingSource() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "원문",
+                speaker: "화자 1",
+                speakerLineAssignments: ["화자 1"],
+                speakerAvatarLinePerformances: [.init(animationSeed: 1)]
+            ),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+        ]
+        model.subtitles = source
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: source,
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translationAndOriginal,
+            responses: [
+                .init(
+                    clientIdentifier: source[0].id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+
+        let snapshot = model.effectiveSubtitlePresentationSnapshot(for: source)
+
+        #expect(snapshot.sourceRevision == model.subtitleSourceRevision)
+        #expect(snapshot.translationTrackID == track.id)
+        #expect(snapshot.outputStyle == .translationAndOriginal)
+        #expect(snapshot.translatedCueCount == 1)
+        #expect(snapshot.subtitles[0].text == "Translation\n(원문)")
+        #expect(snapshot.subtitles[0].id == source[0].id)
+        #expect(snapshot.subtitles[0].start == source[0].start)
+        #expect(snapshot.subtitles[0].end == source[0].end)
+        #expect(snapshot.subtitles[0].speaker == source[0].speaker)
+        #expect(
+            snapshot.subtitles[0].speakerAvatarLinePerformances
+                == source[0].speakerAvatarLinePerformances
+        )
+        #expect(snapshot.subtitles[1] == source[1])
+        #expect(model.subtitles == source)
+    }
+
+    @Test func effectivePresentationSegmentFailsClosedAfterSourceRevisionChanges() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        #expect(
+            model.effectiveSubtitlePresentationSegment(source).text
+                == "Translation"
+        )
+
+        model.subtitles[0] = source.updatingText("수정")
+        #expect(
+            model.effectiveSubtitlePresentationSegment(model.subtitles[0]).text
+                == "수정"
+        )
+        #expect(
+            model.effectiveSubtitlePresentationSnapshot(for: model.subtitles)
+                .translationTrackID == nil
+        )
+    }
+
+    @Test func effectivePresentationSegmentFailsClosedWhenSourceMetadataChanges() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "원문",
+            source: "imported"
+        )
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+
+        let metadataChanged = source.updatingText(
+            source.text,
+            source: "different-source"
+        )
+        #expect(
+            model.effectiveSubtitlePresentationSegment(metadataChanged)
+                == metadataChanged
+        )
+    }
+
+    @Test func effectivePresentationSnapshotIsFrozenBeforeSourceMutation() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+
+        let frozen = model.effectiveSubtitlePresentationSubtitles(
+            for: model.subtitles
+        )
+        model.subtitles[0] = source.updatingText("수정")
+
+        #expect(frozen[0].text == "Translation")
+        #expect(model.effectiveSubtitlePresentationSubtitles(for: model.subtitles)
+            == model.subtitles)
+    }
+
+    @Test func effectivePresentationFallsBackWhenTranslationIsDisabled() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        model.setSubtitleTranslationEnabled(false)
+
+        #expect(
+            model.effectiveSubtitlePresentationSubtitles(for: model.subtitles)
+                == model.subtitles
+        )
+    }
+
     @Test func staleResultAndSixthTargetAreRejected() {
         let model = ContentViewModel(previewMode: false)
         model.subtitles = [

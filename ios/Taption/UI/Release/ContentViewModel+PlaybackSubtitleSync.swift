@@ -83,10 +83,14 @@ extension ContentViewModel {
         projection: FrameClockSegmentProjection?
     ) -> SubtitleSegment? {
         guard let nextID else { return nil }
+        let canonicalSegment: SubtitleSegment?
         if projection?.id == nextID {
-            return projection?.segment
+            canonicalSegment = projection?.segment
+        } else {
+            canonicalSegment = timelineSubtitleFrameIndex.segment(id: nextID)
         }
-        return timelineSubtitleFrameIndex.segment(id: nextID)
+        guard let canonicalSegment else { return nil }
+        return effectiveSubtitlePresentationSegment(canonicalSegment)
     }
 
     func playbackLocalizedActiveSubtitleText(_ activeSegment: SubtitleSegment?) -> String {
@@ -128,7 +132,9 @@ extension ContentViewModel {
             in: timelineSubtitleFrameIndex,
             currentFrame: currentFrame
         )
-        let activeSegment = projection?.segment
+        let activeSegment = projection.map {
+            effectiveSubtitlePresentationSegment($0.segment)
+        }
         PlaybackActiveSubtitleVisualTransactionBus.publish(
             PlaybackActiveSubtitleVisualTransaction(
                 currentFrame: currentFrame,

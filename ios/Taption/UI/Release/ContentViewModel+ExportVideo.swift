@@ -143,7 +143,9 @@ extension ContentViewModel {
             return
         }
 
-        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        let exportSubtitles = effectiveSubtitlePresentationSubtitles(
+            for: correctedSubtitlesForCurrentFPS()
+        )
         let normalizedSettings = styleSettings.normalized
         let normalizedFPS = FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
         let outputFormat = editorInterfaceSettings.videoExportFormat
@@ -482,7 +484,9 @@ extension ContentViewModel {
             return
         }
 
-        let exportSubtitles = correctedSubtitlesForCurrentFPS()
+        let exportSubtitles = effectiveSubtitlePresentationSubtitles(
+            for: correctedSubtitlesForCurrentFPS()
+        )
         guard exportSubtitles.contains(where: { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             statusMessage = AppUIStrings.subtitleVideoExportNoSubtitleMessage
             logAutomation(

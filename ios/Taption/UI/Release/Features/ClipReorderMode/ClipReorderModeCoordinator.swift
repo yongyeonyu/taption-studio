@@ -233,7 +233,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
         clips: [AISSProjectMappedClip],
         preferredClipID: String?,
         resolvedSourceURLByClipID: [String: URL] = [:],
-        projectionCache: NLEClipEditSessionEngineAdapter.ProjectionCache? = nil
+        projectionCache: NLEClipEditSessionEngineAdapter.ProjectionCache? = nil,
+        presentationSubtitles: [SubtitleSegment]? = nil
     ) -> Bool {
         guard !presentation.isActive else { return false }
         presentationLatencyRecorder.begin()
@@ -260,7 +261,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         }
         let subtitleTextsByClipID = ClipEditSubtitlePreviewPolicy.textsByClipID(
             clips: orderedClips,
-            subtitles: documentSnapshot.subtitles
+            subtitles: presentationSubtitles ?? documentSnapshot.subtitles
         )
         let descriptors = orderedClips.map { clip in
             ClipReorderThumbnailDescriptor(
@@ -341,7 +342,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
     @discardableResult
     func refreshThumbnails(
         clips: [AISSProjectMappedClip],
-        resolvedSourceURLByClipID: [String: URL]
+        resolvedSourceURLByClipID: [String: URL],
+        presentationSubtitles: [SubtitleSegment]? = nil
     ) -> Bool {
         guard let snapshot = policySnapshot else { return false }
         let clipByID = Dictionary(
@@ -351,7 +353,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         let subtitleTextsByClipID = documentSnapshot.map { documentSnapshot in
             ClipEditSubtitlePreviewPolicy.textsByClipID(
                 clips: clips,
-                subtitles: documentSnapshot.subtitles
+                subtitles: presentationSubtitles ?? documentSnapshot.subtitles
             )
         } ?? [:]
         let descriptors = snapshot.orderedClipIDs.compactMap { clipID in

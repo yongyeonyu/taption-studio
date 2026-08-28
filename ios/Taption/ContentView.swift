@@ -146,7 +146,10 @@ struct ContentView: View {
         guard clipReorderModeCoordinator.presentation.isActive else { return }
         clipReorderModeCoordinator.refreshThumbnails(
             clips: model.nleTimelineClips,
-            resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID()
+            resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
+            presentationSubtitles: model.effectiveSubtitlePresentationSubtitles(
+                for: model.subtitles
+            )
         )
     }
 
@@ -948,6 +951,9 @@ struct ContentView: View {
             .onChange(of: model.nleRuntimeMediaRevision) { _, _ in
                 refreshNLEClipReorderThumbnailsIfNeeded()
             }
+            .onChange(of: model.subtitleTranslationPresentationRevision) { _, _ in
+                refreshNLEClipReorderThumbnailsIfNeeded()
+            }
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
@@ -1702,7 +1708,8 @@ struct ContentView: View {
                     clips: model.nleTimelineClips,
                     preferredClipID: preferredClipID,
                     resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
-                    projectionCache: model.nleClipEditProjectionCache
+                    projectionCache: model.nleClipEditProjectionCache,
+                    presentationSubtitles: presentedTimelineSubtitles
                 )
                 if didBegin {
                     model.recordNLEClipEditProjectionCacheUse(

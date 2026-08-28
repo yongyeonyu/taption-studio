@@ -127,6 +127,47 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     @MainActor
+    @Test func presentationSubtitlesAffectOnlyClipThumbnailText() {
+        let clips = [
+            Self.clip(
+                id: "clip_0",
+                order: 0,
+                sourceSize: CGSize(width: 16, height: 9)
+            ),
+            Self.clip(
+                id: "clip_1",
+                order: 1,
+                sourceSize: CGSize(width: 16, height: 9)
+            )
+        ]
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 0.5,
+            text: "Original"
+        )
+        let presentation = source.updatingText("Translation")
+        let documentSnapshot = Self.documentSnapshot(
+            clips: clips,
+            subtitles: [source]
+        )
+        let coordinator = ClipReorderModeCoordinator()
+
+        #expect(coordinator.begin(
+            documentSnapshot: documentSnapshot,
+            clips: clips,
+            preferredClipID: "clip_0",
+            presentationSubtitles: [presentation]
+        ))
+        #expect(
+            coordinator.presentation.orderedThumbnails[0].subtitleTexts
+                == ["Translation"]
+        )
+        #expect(coordinator.documentSnapshot?.subtitles == [source])
+        coordinator.finish()
+    }
+
+    @MainActor
     @Test func successiveDragAndButtonMovesPublishOneStableIDPermutation() {
         let clips = (0..<4).map {
             Self.clip(
@@ -1801,7 +1842,8 @@ struct ClipReorderModeCoordinatorTests {
     }
 
     private static func documentSnapshot(
-        clips: [AISSProjectMappedClip]
+        clips: [AISSProjectMappedClip],
+        subtitles: [SubtitleSegment] = []
     ) -> ClipReorderDocumentSnapshot {
         ClipReorderDocumentSnapshot(
             documentIdentity: ClipReorderDocumentIdentity(
@@ -1816,7 +1858,7 @@ struct ClipReorderModeCoordinatorTests {
                 nleTimelinePrimaryFPS: 30,
                 waveformSpeechRanges: []
             ),
-            subtitles: [],
+            subtitles: subtitles,
             subtitleSourceRevision: 0,
             subtitleAuthority: .visibleTimeline,
             selectedSubtitleID: nil,

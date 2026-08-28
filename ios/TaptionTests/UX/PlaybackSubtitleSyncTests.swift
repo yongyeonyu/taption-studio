@@ -1,7 +1,127 @@
+import CoreGraphics
+import Combine
 import Testing
 @testable import Taption
 
 struct PlaybackSubtitleSyncTests {
+    @MainActor
+    @Test func playbackBoundaryUsesEffectiveTranslationPresentation() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "원문"
+        )
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translationAndOriginal,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        let projection = FrameClockSegmentProjection(
+            id: source.id,
+            sourceOrder: 0,
+            segmentIndex: source.index,
+            lowerBound: 0,
+            upperBound: 30,
+            segment: source
+        )
+
+        let presented = model.playbackLocalizedActiveSubtitleSegment(
+            nextID: source.id,
+            projection: projection
+        )
+
+        #expect(presented?.text == "Translation\n(원문)")
+        #expect(presented?.start == source.start)
+        #expect(presented?.end == source.end)
+        #expect(model.subtitles == [source])
+    }
+
+    @MainActor
+    @Test func scrubTransactionKeepsCanonicalIdentityAndUsesTranslatedText() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "원문"
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 1,
+            currentFrame: 0,
+            totalFrames: 30,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "translation-scrub"
+        )
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: model.subtitleSourceRevision,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .importMetadata
+            ),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: model.subtitleSourceRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        var received: PlaybackActiveSubtitleVisualTransaction?
+        let cancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .sink { received = $0 }
+
+        model.publishTimelineScrubVisualTransactionStarted(
+            currentFrame: 15,
+            source: .timelineTrackpad
+        )
+
+        #expect(received?.currentFrame == 15)
+        #expect(received?.activeSubtitleID == source.id)
+        #expect(received?.activeSubtitleText == "Translation")
+        #expect(received?.activeSubtitleSegment?.text == "Translation")
+        #expect(received?.activeSubtitleSegment?.start == source.start)
+        #expect(received?.activeSubtitleSegment?.end == source.end)
+        #expect(model.subtitles == [source])
+        withExtendedLifetime(cancellable) {}
+    }
+
     @Test func precomputedFrameRangesBuildEquivalentSegmentIndex() {
         let fps = 60_000.0 / 1_001.0
         let subtitles = [

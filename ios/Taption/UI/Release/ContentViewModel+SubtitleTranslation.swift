@@ -1,5 +1,17 @@
 import Foundation
 
+nonisolated struct EffectiveSubtitlePresentationSnapshot: Equatable, Sendable {
+    let sourceRevision: Int
+    let translationTrackID: UUID?
+    let outputStyle: SubtitleTranslationOutputStyle?
+    let subtitles: [SubtitleSegment]
+    let translatedCueCount: Int
+
+    var hasTranslation: Bool {
+        translationTrackID != nil && translatedCueCount > 0
+    }
+}
+
 extension ContentViewModel {
     var effectiveSubtitleTranslationSourceLanguage: SubtitleSourceLanguageProvenance {
         let recognition = whisperRecognitionLanguageResolution()
@@ -129,6 +141,122 @@ extension ContentViewModel {
                 sourceRevision: subtitleSourceRevision
               ) else { return nil }
         return track.presentationSegments()
+    }
+
+    /// Resolves the active track once for a presentation boundary. The source
+    /// document remains canonical; only the copied rows passed to a visual or
+    /// export consumer receive translated text.
+    func effectiveSubtitlePresentationSnapshot(
+        for source: [SubtitleSegment]
+    ) -> EffectiveSubtitlePresentationSnapshot {
+        guard let track = validatedActiveSubtitleTranslationTrack() else {
+            return EffectiveSubtitlePresentationSnapshot(
+                sourceRevision: subtitleSourceRevision,
+                translationTrackID: nil,
+                outputStyle: nil,
+                subtitles: source,
+                translatedCueCount: 0
+            )
+        }
+        var translatedByID: [UUID: String] = [:]
+        translatedByID.reserveCapacity(track.cues.count)
+        for cue in track.cues {
+            guard translatedByID[cue.id] == nil else {
+                return EffectiveSubtitlePresentationSnapshot(
+                    sourceRevision: subtitleSourceRevision,
+                    translationTrackID: nil,
+                    outputStyle: nil,
+                    subtitles: source,
+                    translatedCueCount: 0
+                )
+            }
+            translatedByID[cue.id] = cue.translatedText
+        }
+        var translatedCueCount = 0
+        let presented = source.map { segment in
+            guard !segment.isGap,
+                  let translatedText = translatedByID[segment.id] else {
+                return segment
+            }
+            translatedCueCount += 1
+            return segment.updatingText(
+                SubtitleTranslationTrack.presentationText(
+                    translatedText: translatedText,
+                    sourceText: segment.text,
+                    style: track.outputStyle
+                )
+            )
+        }
+        return EffectiveSubtitlePresentationSnapshot(
+            sourceRevision: subtitleSourceRevision,
+            translationTrackID: track.id,
+            outputStyle: track.outputStyle,
+            subtitles: presented,
+            translatedCueCount: translatedCueCount
+        )
+    }
+
+    func effectiveSubtitlePresentationSubtitles(
+        for source: [SubtitleSegment]
+    ) -> [SubtitleSegment] {
+        effectiveSubtitlePresentationSnapshot(for: source).subtitles
+    }
+
+    /// Fast single-row lookup used by playback boundary and scrub
+    /// transactions. It avoids rebuilding a document-wide presentation array
+    /// on every input sample while still rejecting a cue whose canonical
+    /// identity or source text no longer matches the active track.
+    func effectiveSubtitlePresentationSegment(
+        _ source: SubtitleSegment
+    ) -> SubtitleSegment {
+        guard !source.isGap,
+              let track = activeSubtitleTranslationPresentationTrack(),
+              let cue = track.cues.first(where: { $0.id == source.id }),
+              cue.sourceSegment.id == source.id,
+              cue.sourceSegment.index == source.index,
+              cue.sourceSegment.start == source.start,
+              cue.sourceSegment.end == source.end,
+              cue.sourceSegment.text == source.text,
+              cue.sourceSegment.speaker == source.speaker,
+              cue.sourceSegment.speakerLineAssignments
+                == source.speakerLineAssignments,
+              cue.sourceSegment.speakerAvatarLinePerformances
+                == source.speakerAvatarLinePerformances,
+              cue.sourceSegment.isGap == source.isGap,
+              cue.sourceSegment.source == source.source else {
+            return source
+        }
+        return source.updatingText(
+            SubtitleTranslationTrack.presentationText(
+                translatedText: cue.translatedText,
+                sourceText: source.text,
+                style: track.outputStyle
+            )
+        )
+    }
+
+    func activeSubtitleTranslationPresentationTrack()
+        -> SubtitleTranslationTrack? {
+        guard subtitleTranslationState.isEnabled,
+              let track = subtitleTranslationState.activeTrack,
+              track.sourceRevision == subtitleSourceRevision,
+              !track.isStale,
+              track.isComplete else {
+            return nil
+        }
+        return track
+    }
+
+    private func validatedActiveSubtitleTranslationTrack()
+        -> SubtitleTranslationTrack? {
+        guard let track = activeSubtitleTranslationPresentationTrack(),
+              track.validates(
+                  sourceSegments: subtitles,
+                  sourceRevision: subtitleSourceRevision
+              ) else {
+            return nil
+        }
+        return track
     }
 
     var subtitleTranslationPresentationRevision: Int? {

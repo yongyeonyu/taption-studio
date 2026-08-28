@@ -670,6 +670,18 @@ screenshot alone.
   install/readback, render completion, output-file text and pixels, frame/FPS
   parity, save/reopen and current-session logs as separate facts.
 
+  **Source-focused evidence (`2026-08-28`).** The current TL source and focused
+  test diff compiles in the generic iOS `build-for-testing` run; the preserved
+  log is `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-build-r4.log` and
+  ends with `** TEST BUILD SUCCEEDED **`. A named-test iPad attempt using the
+  unsigned generic bundle stopped before test execution at installation with
+  `MIInstallerErrorDomain Code 13 (0xe800801c, No code signature found)`;
+  its log and result bundle are
+  `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-iPad-r1.log` and
+  `TLFocused-iPad-r1.xcresult`. This is harness/unclassified evidence, not a
+  focused-test PASS. No Simulator destination is available, so rendered and
+  physical parity remain open.
+
 ## Clip trim and Clip Edit owner-finger matrix
 
 - [ ] `CT8H4M2Q7V`, `CM8H4N2Q7V`, `CA8H4P2Q7V`, `CS8H4P2Q7V`,

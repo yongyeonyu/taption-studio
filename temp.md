@@ -1812,9 +1812,10 @@ become the new canonical 1.3.0 runtime.
 - [ ] `TL8R4M2Q7V` Fix the post-translation presentation split where the
   subtitle editor and SRT use the active combined translation presentation,
   while the video-player overlay, Clip Edit subtitle list and subtitle-video
-  output fall back to canonical source-only text. This entry records diagnosis
-  and an implementation plan only; do not edit source until the owner starts
-  the queued batch.
+  output fall back to canonical source-only text. This entry records the
+  diagnosis and the owner-started implementation boundary; keep it open until
+  focused tests and regular-iPad/compact-iPhone Simulator evidence close the
+  remaining gates.
 
   **Current physical-device evidence.** The connected iPad has
   `com.taption.studio` `00.01.71 (172)` installed. The current app-container
