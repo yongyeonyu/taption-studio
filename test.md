@@ -85,6 +85,11 @@ screenshot alone.
   `ios/Reports/UR2F8K7M4P/clip-reorder-ui-iphone-r2.log`. This repeated
   automation-infrastructure failure is not a product verdict and does not
   replace owner-finger or rendered-touch evidence.
+- The XCUITest host is Xcode `26.6` (`17F113`), while its local iPhoneOS
+  DeviceSupport inventory stops at iOS `16.4`; both physical targets report
+  iOS `26.x`. The repeated physical UI-run timeout therefore remains an
+  environment limitation to resolve before using XCUITest as row-closing
+  evidence, not a reason to delete any mixed physical row.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
