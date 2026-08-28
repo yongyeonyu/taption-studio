@@ -24,6 +24,12 @@ screenshot alone.
   package, Simulator and generic-build work remains owned by `temp.md` until it
   reaches admission; moving a gate here does not assert that its source is
   complete.
+- Audit on 2026-08-28 found no fully closed physical-verification row to delete:
+  all 49 rows remain unchecked and each still has an open device, rendered,
+  output, log, owner-finger or runtime condition. Source/focused-test PASS
+  paragraphs are retained as prerequisite evidence and do not close a mixed
+  physical gate; rows will be removed only after every condition in that row is
+  independently confirmed.
 - `GA8R4N2Q7V` moved the remaining owner-finger, sustained-motion,
   output-pixel, VoiceOver-reading-order and thermal clauses below. Their source,
   package, Simulator and generic-build prerequisites remain in `temp.md`.
