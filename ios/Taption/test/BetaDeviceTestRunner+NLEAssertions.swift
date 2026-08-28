@@ -509,7 +509,8 @@ extension ContentViewModel {
             $0.pair == pair
         })?.durationFrames ?? 0
         let resizeExpectedTotalFrames = canonicalTotalFrames - committedResizeFrames
-        let resizeSubtitlesPreserved = subtitles == subtitlesAfterAdd
+        let resizeSubtitleIDsPreserved = subtitles.map(\.id) == originalIDs
+        let resizeSubtitlesReprojected = subtitles != subtitlesAfterAdd
         let resizeProjectionValid = resizeProjection.totalFrames == resizeExpectedTotalFrames
             && videoState.totalFrames == resizeExpectedTotalFrames
 
@@ -535,7 +536,8 @@ extension ContentViewModel {
             && addActiveSubtitleSynced
             && addRuntime.matchesExpectedDuration
             && resizePreviewPreserved
-            && resizeSubtitlesPreserved
+            && resizeSubtitleIDsPreserved
+            && resizeSubtitlesReprojected
             && resizeProjectionValid
             && resizeRuntime.matchesExpectedDuration
             && deleteRestored
@@ -554,7 +556,8 @@ extension ContentViewModel {
             "resize_total_frames": .int(resizeProjection.totalFrames),
             "resize_player_duration_frames": .int(resizeRuntime.playerDurationFrames ?? -1),
             "resize_preview_subtitles_unchanged": .bool(resizePreviewPreserved),
-            "resize_commit_subtitles_unchanged": .bool(resizeSubtitlesPreserved),
+            "resize_subtitle_ids_preserved": .bool(resizeSubtitleIDsPreserved),
+            "resize_subtitles_reprojected": .bool(resizeSubtitlesReprojected),
             "delete_total_frames": .int(deleteProjection.totalFrames),
             "delete_player_duration_frames": .int(deleteRuntime.playerDurationFrames ?? -1),
             "delete_subtitles_restored": .bool(deleteRestored),
