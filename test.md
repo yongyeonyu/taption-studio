@@ -120,6 +120,12 @@ screenshot alone.
   evidence, not a Help product verdict and does not close the Help physical
   gate. The result bundle and full log are preserved under
   `ios/Reports/HelpPhysical-iPad-r1/`; no Release or TestFlight claim is made.
+- `D3Focused-iPad-r1` attempted the three D3 projection/acknowledgement
+  selectors on the connected iPad. The Debug test target compiled, but
+  CodeSign failed with an internal signing error before tests ran; `xcodebuild`
+  exited 65 and the run is unclassified. The result bundle and build log are
+  preserved under `ios/Reports/D3Focused-iPad-r1/`; no D3 PASS or retained
+  layer/pixel acknowledgement is inferred.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
