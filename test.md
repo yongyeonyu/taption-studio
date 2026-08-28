@@ -78,6 +78,13 @@ screenshot alone.
   coverage passed `EditorMultiFingerUndoRedoGesturePolicyTests` 6 / 6; this
   still does not close owner-finger, rendered, output, console or full matrix
   rows.
+- A clean-build iPhone UI-test retry using the iPhone destination and
+  `-parallel-testing-enabled NO` again stopped before app-flow execution with
+  XCTest `Timed out while enabling automation mode`; the result bundle and log
+  are `ios/Reports/UR2F8K7M4P/clip-reorder-ui-iphone-r2.xcresult` and
+  `ios/Reports/UR2F8K7M4P/clip-reorder-ui-iphone-r2.log`. This repeated
+  automation-infrastructure failure is not a product verdict and does not
+  replace owner-finger or rendered-touch evidence.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
