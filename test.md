@@ -90,6 +90,17 @@ screenshot alone.
   iOS `26.x`. The repeated physical UI-run timeout therefore remains an
   environment limitation to resolve before using XCUITest as row-closing
   evidence, not a reason to delete any mixed physical row.
+- A full current-candidate iPhone run executed `6,678` app tests in `497`
+  suites and reported `712` issues. `642` source-path issues are tests that
+  attempt to read the Mac checkout from the device; `109` expectation issues
+  remain for separate diagnosis, including the six shared-cache concurrency
+  cases in `VideoPreviewProxyCacheTests`. Clip Edit coordinator coverage was
+  `48 / 49` with its one source-path issue, Clip Transition had seven
+  source-path issues, and `EditorMultiFingerUndoRedoGesturePolicyTests` passed
+  `6 / 6` on both iPhone and iPad. The complete log and result bundle are
+  `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.log` and
+  `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.xcresult`; these results
+  classify automated coverage but do not close any mixed physical row.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
