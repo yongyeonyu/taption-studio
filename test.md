@@ -61,6 +61,16 @@ screenshot alone.
   `ios/Reports/TimelineCacheTimingFocused-iPad-r1/`. This is source/cache
   correctness evidence only and does not close owner-finger, rendered-motion,
   export or compact-iPhone gates.
+- `taption-storage-focused-ipad-r1` ran
+  `TaptionTemporaryWorkspaceTests` and `SubtitleAutosaveBackupStoreTests` on
+  the connected iPad. The autosave suite passed; the temporary-workspace
+  suite recorded two issues in the concurrent full run, both in
+  `coldLaunchE5RTPurgePreservesPartialRemovalAndReportsFailure`. That selector
+  passed when rerun in isolation (`xcodebuild` exit 0), so the full-suite
+  result remains concurrency-sensitive and unclassified rather than PASS.
+  The initial and isolated result bundles and logs are preserved under
+  `ios/Reports/StorageFocused-iPad-r1/`; device diagnostics collection also
+  failed. This does not close the `TC9M4Q2K7P`/`CS9D4M2Q7P` physical gate.
 - `GA8R4N2Q7V-release-06dc7a8-r1` built a signed Release app from main
   `06dc7a8c4a870eeb800b40631e8a63e64b67598e` with version `00.01.73` and
   build `175`; `codesign --verify --deep --strict` passed. The app installed,
