@@ -54,6 +54,12 @@ screenshot alone.
   `ios/Reports/GA8R4N2Q7V-timeline-cache-r1/timeline-cache.xcresult`. This
   closes the incremental cache correctness contract only; it does not close
   any owner-finger, rendered-motion or export gate.
+- `GA8R4N2Q7V-focused-ui-r1` ran 174 focused contract tests on the connected
+  iPad: 152 passed and 22 failed because source-introspection tests attempted
+  to read the Mac checkout from the device (including a missing bundled
+  `ThirdPartyNotices` path). The result is not a product verdict and does not
+  replace the required Simulator/source-contract run; the preserved bundle is
+  `ios/Reports/GA8R4N2Q7V-focused-ui-r1/focused-ui.xcresult`.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
