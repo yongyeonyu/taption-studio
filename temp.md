@@ -290,7 +290,8 @@
 - [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
   presentation, preserve a clear tap-versus-lift visual state, and make one
   clip tap move the playhead, video player and subtitle editor to one exact
-  frame. Do not implement until the remaining owner decisions below are answered.
+  frame. The product decisions below are confirmed; keep this queued until a
+  later explicit `ㄱㄱ` or `전체 진행` authorizes implementation.
 
   **Current behavior and cause analysis**
 
@@ -320,13 +321,15 @@
      the stable clip ID, exact target frame and resolved subtitle ID or explicit
      no-subtitle result.
 
-  **Proposed solution after owner answers**
+  **Approved solution**
 
   1. Keep `ClipEditSubtitlePreviewPolicy` as the full ordered data owner and
      change only the viewport/text presentation selected in decision 1. Do not
      duplicate subtitle slicing, mutate subtitle data or replace the canonical
      clip projection cache.
-  2. Treat the approved hit region as one stable clip item with explicit
+  2. Treat the thumbnail and subtitle viewport as one stable clip item's
+     approved reorder-start regions, while preserving vertical subtitle
+     scrolling and horizontal axis arbitration. Use explicit
      `idle -> selected -> qualified drag` presentation: a completed stationary
      tap publishes the selection state, while movement reaching `8 pt`
      immediately promotes the same touch to the red lifted state. Every
@@ -334,12 +337,11 @@
      release publishes the terminal sample and commits the displayed order
      once. A qualified drag must not emit a trailing tap or wait for the current
      `0.5 s` long press.
-  3. Resolve a clip tap once, then synchronously publish the same exact frame to
-     the playhead/timeline, AVPlayer-backed video surface and subtitle-editor
-     selection before the input callback returns. Preserve current play/pause
-     state unless decision 3 explicitly changes it. A clip without an eligible
-     subtitle must use the approved deterministic fallback rather than retain
-     a stale editor row.
+  3. Resolve a clip tap once to the exact clip-start frame, pause playback, then
+     synchronously publish that same frame to the playhead/timeline,
+     AVPlayer-backed video surface and subtitle-editor selection before the
+     input callback returns. A clip without an eligible subtitle clears the
+     subtitle-editor selection instead of retaining a stale row.
   4. Keep the pointer hot path allocation-bounded and free of subtitle
      rematerialization, persistence, composition rebuilds and full-document
      sorting. Measure synchronous input work separately from physical display
@@ -388,24 +390,16 @@
      release/cancel, then prove exact playhead/video/subtitle-editor
      synchronization and one Confirm Undo/save transaction after reopen.
 
-  **Owner decisions pending**
-
-  1. “All subtitles” presentation: all rows at once, complete multi-line text
-     inside the existing three-row scroll viewport, or the current one-line
-     rows with the entire list reachable by scrolling.
-  2. Hit region and color ownership remains pending: whole clip card versus
-     thumbnail only versus independently draggable subtitle rows; fixed
-     semantic yellow/red versus each custom theme's authored
-     selection/destructive colors. Drag activation itself is fixed by
-     `CD8R4M2Q7V`: movement reaching `8 pt` begins immediately and a stationary
-     tap remains selection-only.
-  3. Clip-tap target: exact clip start, first subtitle start or the horizontal
-     tap position; also decide play/pause preservation and the no-subtitle
-     editor fallback.
-  4. “240 Hz” acceptance: the existing `4.167 ms` synchronous work budget plus
-     `8.333 ms` physical 120-Hz presentation gate, a weaker p95-only input
-     target, or a literal 240-fps screen requirement that the current iPad
-     display cannot present.
+  **Confirmed owner decisions.** Keep the fixed viewport sized for three
+  normal rows, render complete multi-line cue text and make every overflow
+  portion reachable through its internal vertical scroll. Both the thumbnail
+  and subtitle viewport may initiate reorder at `8 pt`; a stationary touch
+  remains selection, and vertical subtitle scrolling keeps its axis ownership.
+  Selection and drag use each theme's authored semantic selection and
+  destructive colors. A clip tap targets the exact clip start and always
+  pauses playback; if the clip has no eligible subtitle, clear the subtitle
+  editor selection. Keep the established `4.167 ms` synchronous-work budget
+  and separate `8.333 ms` physical 120-Hz presentation gate.
 
 # Increase separation between the complete Clip Edit subtitle rows
 
@@ -441,14 +435,14 @@
   the underlying list, alter cue timing/order or change the transparent
   horizontal pan lane.
 
-  **Confirmed owner decisions and remaining fit rule.** Present three cues at
+  **Confirmed owner decisions and compact fit rule.** Present three cues at
   a time and keep every later cue reachable by vertical scrolling; never
   abbreviate a cue with an ellipsis. Use `12 pt` between adjacent cues and let
-  each row grow vertically until its entire sentence is visible. One compact-
-  height edge case still requires an explicit fit rule before implementation:
-  three unusually long wrapped cues can require more height than the Clip Edit
-  surface physically owns. Do not silently reintroduce truncation, shrink text
-  or remove the horizontal pan lane to make that case fit.
+  each row grow vertically until its entire sentence is reachable. Keep the
+  viewport height equal to three normal rows even when unusually long cues
+  wrap beyond it; expose the complete wrapped content through internal vertical
+  scrolling without truncating text, shrinking type or removing the horizontal
+  pan lane.
 
   **Expected owner/allowlist.** Limit source to
   `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`
@@ -1600,18 +1594,18 @@ become the new canonical 1.3.0 runtime.
   the user reviews a preview and taps Apply.
 
   The centralized connection and availability surface is tracked separately as
-  `AI8S4M2Q7V` below. The credential transport remains the blocking architecture
-  decision: both providers' production guidance says not to expose raw provider
-  keys in a mobile client. OpenAI requires the secret to remain in a server or
-  key-management service; Google's supported Swift client route is Firebase AI
-  Logic with its proxy, managed service identity and enforced App Check rather
-  than a raw Gemini key stored in the app. Keychain storage protects a key at
-  rest but cannot keep it secret while the client uses it. Do not implement a
-  raw-key field until the owner chooses the final supported transport. Model
-  artifact, download size, cellular policy and the minimum device/OS matrix are
+  `AI8S4M2Q7V` below. The credential transport is confirmed as a Taption-managed
+  backend/proxy for OpenAI and Gemini: both providers' production guidance says
+  not to expose raw provider keys in a mobile client. OpenAI requires the secret
+  to remain in a server or key-management service; Google's supported Swift
+  client route is Firebase AI Logic with its proxy, managed service identity
+  and enforced App Check rather than a raw Gemini key stored in the app.
+  Keychain storage protects a key at rest but cannot keep it secret while the
+  client uses it. Model artifact, download size, cellular policy and the
+  minimum device/OS matrix are
   selected during the Edge-model admission step, not inferred here.
 
-  **Explicit exclusions until the credential decision is closed.** No raw
+  **Explicit exclusions under the confirmed transport.** No raw
   provider API key in the production app; no ChatGPT subscription or
   identity login presented as API entitlement; no forced split-window layout;
   no ChatGPT UI/WebView embedding, cookie/session scraping, private URL scheme,
@@ -1638,9 +1632,10 @@ become the new canonical 1.3.0 runtime.
 
   **Clean solution and priority.** P0 first defines the AI-settings state,
   coordinator, runtime and secret/model persistence owners in
-  `FEATURE_BOUNDARIES.md` and registers them in `CODEMAP.md`. P1 adds a fifth
-  localized `AI` category to `EditorSettingsPopupView` using the existing
-  Settings cards, section labels, controls and footer. The page presents an
+  `FEATURE_BOUNDARIES.md` and registers them in `CODEMAP.md`. P1 adds a
+  localized `AI` category immediately after `Voice` in
+  `EditorSettingsPopupView`, using the existing Settings cards, section labels,
+  controls and footer. The page presents an
   extensible provider registry with separate capability and state rows:
   Apple Foundation Models, downloaded local LLM, ChatGPT/OpenAI, Gemini, and
   later approved providers. Each row reports only truthful states such as
@@ -1676,14 +1671,14 @@ become the new canonical 1.3.0 runtime.
   layout, physical iPad/iPhone behavior, local-model runtime, external-service
   connectivity and billing/privacy evidence as separate gates.
 
-  **Interview required before implementation.** Confirm whether AI Settings is
-  always the fifth top-level category or is nested under System; which provider
-  routes form the first slice; whether provider preference is global or chosen
-  per capability; and the approved OpenAI/Gemini transport. Examples: a local
-  LLM may be ready for proofreading but unsupported for translation, while a
-  Gemini connection may support translation but require external-transfer
-  consent. The UI must show those differences instead of one misleading master
-  switch.
+  **Confirmed owner decisions.** AI Settings is an independent top-level
+  category placed immediately after Voice. It owns one global default provider
+  plus explicit per-capability overrides, so translation, proofreading and
+  training may resolve different providers. OpenAI and Gemini use a
+  Taption-managed backend/proxy; the production app never accepts raw provider
+  keys. A local LLM may therefore be ready for proofreading while unavailable
+  for translation, and every row must expose that capability-specific truth
+  instead of one misleading master switch.
 
   **Explicit exclusions.** No raw OpenAI or Gemini API-key field in the iOS
   production app; no ChatGPT subscription/login presented as inference access;
@@ -2232,10 +2227,14 @@ become the new canonical 1.3.0 runtime.
   original/filtered audio selection. Adding only a tab would expose a control
   that cannot satisfy playback, reopen and export truth.
 
-  **Confirmed two-engine release decision.** Offer both the already admitted
-  and bundled `webrtc-audio-processing` v2.1 source pin
+  **Confirmed engine release decision.** Offer the already admitted and bundled
+  `webrtc-audio-processing` v2.1 source pin
   `846fe90a289f58b7c9303a635142aa2c7caa93e5` and an independently admitted
-  DeepFilterNet runtime in the first release, with an explicit engine selector.
+  DeepFilterNet runtime, plus an independently authored **Taption Clear Voice**
+  as a third visible engine. Add other benchmark candidates to the engine menu
+  only after their exact source/model/license and device admission gates pass.
+  Use an internal Clear Voice controller/preset layer across the feature without
+  hiding the separate Taption Clear Voice engine identity.
   Extend the WebRTC bridge with a bounded offline profile combining its noise
   suppressor, full-band high-pass filter, AGC2 adaptive digital gain and
   limiter; echo cancellation remains disabled. DeepFilterNet is not admitted
@@ -2245,8 +2244,8 @@ become the new canonical 1.3.0 runtime.
   binary size, memory and physical-device thermal behavior must each pass the
   separate dependency and model-artifact gate before it can ship. If that gate
   fails, stop and report the first-release conflict instead of silently
-  substituting another model or weakening the two-engine contract. Standalone
-  RNNoise remains excluded: its reviewed source is BSD-3-Clause, but the
+  substituting another model or weakening the approved engine contract.
+  Standalone RNNoise remains excluded: its reviewed source is BSD-3-Clause, but the
   separately downloaded model artifact still lacks an independently named
   license in the current Taption audit.
 
@@ -2379,14 +2378,15 @@ become the new canonical 1.3.0 runtime.
   A model/algorithm that wins only the tuning corpus, erases speech, changes
   timing or exceeds device memory/thermal bounds is rejected.
 
-  **`NR8R4M2Q7V` scope firewall.** The earlier two-engine decision remains the
-  current first-release contract until the owner explicitly changes it. This
-  request does not automatically expose every permissively licensed candidate,
-  replace WebRTC/DeepFilterNet, train on internet audio, add a server, or make a
-  new engine silently effective. A third Taption Clear Voice engine or any
-  additional model needs an explicit menu/engine decision, a disjoint pinned
-  dependency allowlist, full notices, model lifecycle and a successful quality
-  ladder before source integration.
+  **`NR8R4M2Q7V` scope firewall.** The approved menu may expose WebRTC APM,
+  DeepFilterNet, Taption Clear Voice and later benchmark winners, but no
+  permissively licensed candidate becomes visible merely because it was found.
+  Every additional engine needs a disjoint pinned dependency allowlist, full
+  notices, model lifecycle and a successful quality ladder before source
+  integration. Taption may train a new weight artifact only from a documented,
+  legally admitted dedicated corpus; this does not authorize training on
+  scraped or ambiguously licensed internet audio, adding a server, replacing
+  another engine or making a new engine silently effective.
 
   **Required feature boundary before source implementation.** First register
   an app-owned audio-enhancement boundary in
@@ -2443,10 +2443,12 @@ become the new canonical 1.3.0 runtime.
   The tab owns only a draft until the user explicitly runs processing and then
   applies the fully validated result. Offer Weak, Balanced and Strong presets,
   independent noise-reduction and speech-enhancement sliders, an original-
-  versus-filtered A/B listening control, and a first-release selector for
-  WebRTC APM versus DeepFilterNet. Show progress, cancellation, requested and
-  effective engine/version, measured input/output level and remove/bypass
-  actions through existing Settings popup components and semantic tokens. Do
+  versus-filtered A/B listening control, and an extensible admitted-engine
+  selector containing WebRTC APM, DeepFilterNet, Taption Clear Voice and any
+  later benchmark winner that passes the full admission gate. Show progress,
+  cancellation, requested and effective engine/version, measured input/output
+  level and remove/bypass actions through existing Settings popup components
+  and semantic tokens. Do
   not move the existing VAD sensitivity controls or silently run filtering
   when media is opened. Author every visible and accessibility string in
   `Language/screens/video_analysis.json`, then regenerate the catalog and
@@ -2487,15 +2489,17 @@ become the new canonical 1.3.0 runtime.
   Preserve the original channel count/layout, save the derivative as lossless
   ALAC `.m4a`, provide Weak/Balanced/Strong presets plus noise and speech
   sliders and A/B listening, default the feature to Off, and require explicit
-  Run and Apply. Ship WebRTC APM and DeepFilterNet as user-selectable engines in
-  the first release, with DeepFilterNet selected by default while the overall
-  feature remains Off. The remaining implementation-time decision is the exact
-  admitted DeepFilterNet weight artifact and its delivery policy. The later
-  `NR8R4M2Q7V` expansion still requires owner decisions on whether benchmark
-  winners become additional visible engines, whether Taption Clear Voice is a
-  third engine or an internal controller, and whether Taption may train any new
-  weight artifact. Do not edit dependencies or binary artifacts until those
-  gates are closed.
+  Run and Apply. Ship WebRTC APM, DeepFilterNet and Taption Clear Voice as
+  user-selectable engines, with DeepFilterNet selected by default while the
+  overall feature remains Off. The exact admitted DeepFilterNet weight is
+  downloaded on demand over Wi-Fi after checksum, license and device-resource
+  validation instead of being bundled in the app. Add benchmark winners to the
+  visible engine menu only after full admission. Keep Clear Voice's shared
+  control/preset layer internal while exposing Taption Clear Voice as a third
+  independent engine. Taption-owned weight training is allowed only with a
+  documented, legally admitted dedicated dataset and separate artifact
+  admission. Do not edit dependencies, training inputs or binary artifacts
+  until those gates are closed.
 
 # Keep the video-player L handle and Canvas Adjust inside the interaction budget
 
@@ -2607,8 +2611,7 @@ become the new canonical 1.3.0 runtime.
 - [ ] `UT8R4M2Q7V` Redesign the Subtitle Time Edit popup using independently
   authored Taption controls informed by established subtitle and NLE workflows.
   This is a queued UI request only. Do not change source, build, branch, commit
-  or push until the owner answers the implementation interview and approves the
-  batch with `ㄱㄱ` or `전체 진행`.
+  or push until the owner approves the batch with `ㄱㄱ` or `전체 진행`.
 
   **Current cause analysis.** `SubtitleTimeEditPopupView` currently presents
   Start and End as six separate `MM`/`SS`/`CC` stepper columns in clock mode,
@@ -2638,12 +2641,13 @@ become the new canonical 1.3.0 runtime.
   Treat GPL/open-source implementation details as read-only research and keep
   the Taption implementation clean-room and app-owned.
 
-  **Proposed original Taption direction.** Keep the centered adaptive popup and
+  **Approved original Taption direction.** Keep the centered adaptive popup and
   use the existing Settings semantic components and palette. Present a clear
   Time/Frame segmented selector first, then Start and End as two large labeled
   rows with one coherent fixed-width numeric value each and adjacent frame-step
-  controls. Show Duration as a visually secondary live value so the timing
-  relationship can be checked at a glance. Put previous/following movement in
+  controls. Show Duration as a visually secondary editable value; changing it
+  moves End while Start remains fixed, so the timing relationship can be
+  checked and adjusted at a glance. Put previous/following movement in
   its own card with shared toggle controls, and keep Apply as a pinned shared
   footer action. Preserve a compact vertical layout on iPhone and a balanced
   two-column or full-width layout on iPad without shrinking touch targets.
@@ -2689,18 +2693,12 @@ become the new canonical 1.3.0 runtime.
   is not physical touch or frame-output proof. Do not run XCUITest unless the
   owner separately approves it.
 
-  **Implementation interview (answer with one number per item).**
-  1. Overall density: `1` professional NLE hybrid with large Start/End rows
-     (recommended), `2` compact mobile numeric editor, `3` dense desktop
-     subtitle-editor layout.
-  2. Clock presentation: `1` one coherent canonical timecode value per row
-     (recommended), `2` retain separate `MM`/`SS`/`CC` values but restyle them.
-  3. Duration: `1` read-only live calculation (recommended), `2` editable and
-     changing it moves End while Start stays fixed.
-  4. Fine adjustment: `1` minus/plus one frame with press-and-hold repeat
-     (recommended), `2` also expose separate minus/plus ten-frame shortcuts.
-  5. Value scrubbing: `1` text entry and buttons only (recommended), `2` allow
-     horizontal drag on the value while preserving vertical popup scrolling.
+  **Confirmed owner decisions.** Use the professional NLE hybrid with large
+  Start/End rows and one coherent canonical timecode value per row. Duration is
+  editable; changing it moves End while Start stays fixed. Fine adjustment uses
+  minus/plus one frame with press-and-hold repeat, without separate ten-frame
+  shortcuts. Value editing uses direct text entry and buttons only; do not add
+  horizontal value scrubbing that can compete with popup scrolling.
 
 # Inventory every package and library, then modularize by feature ownership
 
@@ -2708,8 +2706,8 @@ become the new canonical 1.3.0 runtime.
   Libraries, and reorganize suitable app-owned logic into cohesive modules so
   features can be maintained as bounded units. This is an architecture/UI
   queue item only. Do not move source, create a package/library, change the
-  Xcode project, build, branch, commit or push until the owner approves the
-  classification and phased allowlist with `ㄱㄱ` or `전체 진행`.
+  Xcode project, build, branch, commit or push until the owner approves phased
+  execution with `ㄱㄱ` or `전체 진행`.
 
   **Current state and cause analysis.** Detailed Version already renders the
   fixed hierarchy `App Information -> Packages -> Libraries` from
@@ -2746,9 +2744,10 @@ become the new canonical 1.3.0 runtime.
   from the binary library it carries without presenting the source-only and
   release-runtime Cut Analysis variants as duplicate products. Keep alphabetical
   child ordering, full selectable version values, compact scrolling, group
-  accessibility and visible failure rows. Do not expose file paths, hashes that
-  are not already release metadata, licenses as version values or test-only
-  tools as if they execute in the customer app.
+  accessibility and visible failure rows. Also show build/test-only tools in
+  separately labelled nonshipping subsections so they cannot be mistaken for
+  customer runtime dependencies. Do not expose file paths, hashes that are not
+  already release metadata or licenses as version values.
 
   **Best new Swift package candidate — `TaptionProjectFormatKit`.** Extract only
   pure project/interchange schema, DTO, validation, deterministic migration and
@@ -2862,16 +2861,12 @@ become the new canonical 1.3.0 runtime.
   scrolling and exact installed-candidate readback in `test.md`; source
   inventory tests are not device UI proof.
 
-  **Architecture interview (answer with one number per item before `ㄱㄱ`).**
-  1. Detailed Version scope: `1` customer-app shipping packages/libraries only
-     (recommended), `2` also show build/test tools in separately labeled
-     subsections.
-  2. Modularization pace: `1` one module per reviewed phase (recommended), `2`
-     approve one broad multi-package migration after the dependency audit.
-  3. First extraction: `1` ProjectFormatKit (recommended), `2` MediaIngestKit,
-     `3` DiagnosticsKit.
-  4. libfvad ownership: `1` SwiftPM source C target first (recommended), `2`
-     sealed XCFramework after reproducible-build and ABI proof.
+  **Confirmed owner decisions.** Detailed Version shows customer-app shipping
+  packages/libraries and build/test tools, with the latter isolated in clearly
+  labelled nonshipping subsections. Modularize one reviewed module per phase,
+  starting with `TaptionProjectFormatKit`. Move libfvad first into one SwiftPM
+  C source target; consider a sealed XCFramework only after a later
+  reproducible-build and ABI review.
 
 # Expand Clip Transition into a previewable effect browser with asymmetric timing
 
@@ -2881,8 +2876,8 @@ become the new canonical 1.3.0 runtime.
   and Audio Dissolve into Advanced, and support unequal transition lengths on
   the two sides of the edit point. This is a queued feature/data-contract
   expansion only. Do not edit the package, project schema, renderer, UI,
-  localization, build, branch, commit or push until the owner answers the
-  interview and approves the batch with `ㄱㄱ` or `전체 진행`.
+  localization, build, branch, commit or push until the owner approves the
+  batch with `ㄱㄱ` or `전체 진행`.
 
   **Current state and cause analysis.** The canonical package exposes only one
   known effect, `.dissolve`. Its media dispatch supports only a hard cut and a
@@ -2908,18 +2903,13 @@ become the new canonical 1.3.0 runtime.
   Independently author Taption's code, artwork, parameters and rendering; do
   not copy another editor's implementation, assets or trade dress.
 
-  **Recommended effect list.** Implement in renderer-complexity phases rather
-  than exposing nonfunctional names:
-
-  1. Phase 1 / initial menu: `Cross Dissolve` (existing), `Dip to Color`,
-     `Linear Wipe`, `Push` and `Slide`. These cover the most useful dissolve,
-     color, crop-mask and affine-motion families and can share a bounded A/B
-     plan without image analysis.
-  2. Phase 2 / shared pixel renderer: `Cross Zoom`, `Blur Dissolve`, `Luma
-     Fade` and `Circle/Iris`. Admit them only after the same shader/kernel can
-     drive menu preview, player, subtitle-only/burned output and external
-     flattening with color/HDR parity.
-  3. Do not include Morph Cut, optical-flow warps, 3D cube/page turns,
+  **Approved effect list.** Deliver all nine effects in the first complete
+  browser: `Cross Dissolve`, `Dip to Color`, `Linear Wipe`, `Push`, `Slide`,
+  `Cross Zoom`, `Blur Dissolve`, `Luma Fade` and `Circle/Iris`. Internal
+  implementation may still stage dissolve, color, crop-mask, affine-motion and
+  pixel-renderer families, but do not expose the menu until all nine consume the
+  same preview/player/export contract and pass color/HDR parity. Do not include
+  Morph Cut, optical-flow warps, 3D cube/page turns,
      particles, random-block effects or automatic flashes in the first
      release. They require separate analysis/render, motion-safety, thermal and
      interchange evidence and would make the first effect browser dishonest.
@@ -2961,14 +2951,16 @@ become the new canonical 1.3.0 runtime.
   chooses light-to-dark/dark-to-light and softness; Circle/Iris chooses center,
   reverse and edge softness. Only persist parameters consumed by that effect.
   Switching effects keeps common timing/audio values but resets incompatible
-  effect parameters to authored defaults unless the owner chooses per-effect
-  draft memory in the interview.
+  effect parameters to authored defaults; do not retain per-effect draft
+  memory after switching.
 
   **Frame/data model expansion.** The package remains the single owner of
   stable effect identity, parameter schema, A/B render strategy and transition
   placement. Add exact nonnegative `framesBeforeEditPoint` and
   `framesAfterEditPoint` semantics, with total duration as their checked sum;
-  the semantic edit-point frame remains explicit. An old record containing
+  the semantic edit-point frame remains explicit. Subtitle seam presentation
+  follows the transition's visual 50% point rather than the semantic edit
+  point. An old record containing
   only `durationFrames` must decode to the current split exactly (`floor` on
   the left, remainder on the right), so every old project renders unchanged.
   Unknown future effects and parameters must continue to round-trip and render
@@ -2979,10 +2971,10 @@ become the new canonical 1.3.0 runtime.
   Projection, handle budgets and neighboring transitions must validate the two
   sides independently. The A/B effect progress still runs from 0 to 1 across
   the complete overlap; for a custom alignment, its 50% visual point need not
-  equal the underlying edit point. The owner must decide whether subtitle seam
-  alignment follows the semantic cut or the visual 50% point before this data
-  model is implemented. Preserve clip source ranges, source FPS, exact frames,
-  stable IDs, transition ordering and output length.
+  equal the underlying edit point. Resolve the subtitle seam from that visual
+  50% frame while retaining the underlying semantic edit point as separate
+  frame truth. Preserve clip source ranges, source FPS, exact frames, stable
+  IDs, transition ordering and output length.
 
   **Preview/apply transaction.** Selecting an effect, scrubbing A/B or changing
   Advanced values updates only feature-owned transient preview state. It may
@@ -3036,19 +3028,13 @@ become the new canonical 1.3.0 runtime.
   iPhone preview and output parity to `test.md` only after source tests and the
   serialized generic build pass; do not run XCUITest without separate approval.
 
-  **Implementation interview (answer with one number per item before `ㄱㄱ`).**
-  1. First effect batch: `1` Phase 1 five effects first (recommended), `2` all
-     nine effects after a shared pixel renderer is ready.
-  2. A/B preview source: `1` actual adjacent clip frames with labeled A/B
-     fallback (recommended), `2` always use lightweight synthetic A/B cards.
-  3. Preview playback: `1` selected effect auto-loops with play/pause and Reduce
-     Motion fallback (recommended), `2` play only after tapping Preview.
-  4. Unequal timing UI: `1` linked A-side/B-side values plus alignment presets
-     (recommended), `2` total duration plus one signed alignment-offset value.
-  5. Asymmetric subtitle seam: `1` keep the underlying semantic cut frame
-     (recommended), `2` move it to the transition's visual 50% point.
-  6. Effect draft memory: `1` reset incompatible settings when the effect
-     changes (recommended), `2` remember each effect's draft until popup close.
+  **Confirmed owner decisions.** Deliver all nine approved effects together.
+  Preview actual adjacent clip frames with a labelled A/B fallback. The selected
+  effect auto-loops with play/pause and a Reduce Motion fallback. Unequal timing
+  uses linked A-side/B-side values plus alignment presets. Subtitle seam
+  presentation follows the effect's visual 50% point. When the effect changes,
+  preserve common timing/audio values and reset incompatible effect-specific
+  settings to authored defaults.
 
 # Rebuild Subtitle Learning as AI Settings tabs with truthful LoRA and DL training
 
@@ -3061,8 +3047,7 @@ become the new canonical 1.3.0 runtime.
   guided video/subtitle dataset picker that supports Photos albums. This is a
   queued architecture/UI/model request only. Do not edit source, package/model
   artifacts, localization, persistence, build, branch, commit or push until the
-  owner answers the interview and approves the batch with `ㄱㄱ` or
-  `전체 진행`.
+  owner approves the batch with `ㄱㄱ` or `전체 진행`.
 
   **Live cause analysis.** `EditorSettingsPopupView.SettingsCategory` currently
   exposes only Control, Display, Speech and System; Subtitle Learning is routed
