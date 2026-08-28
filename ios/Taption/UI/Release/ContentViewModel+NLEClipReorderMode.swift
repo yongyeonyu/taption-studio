@@ -452,6 +452,42 @@ extension ContentViewModel {
         )
     }
 
+    @discardableResult
+    func focusNLEClipReorderClip(_ clipID: String) -> Bool {
+        guard let plan = ClipReorderClipFocusPlan.resolve(
+            clipID: clipID,
+            clips: nleTimelineClips,
+            subtitles: subtitles,
+            fps: videoState.normalizedFPS
+        ) else {
+            return false
+        }
+
+        pausePlaybackForTimelineInteraction()
+        selectedNLEClipID = plan.clipID
+        seek(
+            toFrame: plan.targetFrame,
+            exact: true,
+            clearsSelection: false,
+            seekSettleReason: "clip_reorder_clip_focus"
+        )
+        selectedSubtitleID = plan.subtitleID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = plan.subtitleID
+        }
+        logAutomation(
+            "nle_clip_reorder_clip_focused",
+            fields: [
+                "clip_id": .string(plan.clipID),
+                "target_frame": .int(plan.targetFrame),
+                "subtitle_id": .string(plan.subtitleID?.uuidString ?? ""),
+                "subtitle_resolved": .bool(plan.subtitleID != nil),
+                "status": .string("published_synchronously")
+            ]
+        )
+        return true
+    }
+
     func nleClipReorderResolvedSourceURLByClipID() -> [String: URL] {
         var result: [String: URL] = [:]
         for clip in nleTimelineClips where clip.isVideoTimelineClip {

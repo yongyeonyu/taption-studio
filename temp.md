@@ -4,6 +4,84 @@
 현재 기준: `main` clean, 설치 후보 소스 SHA `92fc0bc0586b1cb20f5553706463ebfa37320fd8`, 앱 `00.01.73 (175)`; 이후 main에는 문서 전용 커밋만 추가했습니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 완료된 사실은 큐에서 제거하고, 미완료 구현/증거 게이트만 유지했습니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않았습니다.
 
+# Clip Edit drag and seeker-bar response parity
+
+> Group ID: `GR28CLIP01` · addendum
+
+- [ ] `SB8F2K7M4Q` Make Clip Edit clip dragging use the seeker's immediate
+  location-driven response path while preserving the approved stationary-tap
+  versus 8 pt drag-promotion contract. The current batch explicitly
+  authorized implementation; keep this queued until the remaining evidence
+  gates close.
+
+  **Current behavior and cause analysis**
+
+  1. The seeker bar uses `DragGesture(minimumDistance: 0)` and maps each
+     delivered location directly to `setFilmstripOffset`, which calls the
+     filmstrip `ScrollPosition` in the same input callback.
+  2. Clip dragging waits for the 8 pt promotion threshold, then sends each
+     sample through `updateDrag`, stable-ID coordinator move, local geometry
+     rebasing and display-cadence document preview. The extra presentation
+     path makes the clip lift feel slower than the seeker even though both
+     start from the same filmstrip surface.
+
+  **Approved solution**
+
+  Reuse the seeker's actual track geometry and coordinate transform for the
+  filmstrip pan lane. Deliver zero-distance samples to the lane, keep
+  stable-ID reorder and lift-only document work separate from the pointer
+  callback, and retain the 8 pt threshold solely to distinguish a stationary
+  tap from a reorder. Do not change clip order semantics, subtitle
+  presentation, persistence, or the lower seek-bar hit region.
+
+  **Implementation status (2026-08-28)**
+
+  `ClipReorderFilmstripSeekPolicy` now owns both absolute seeker mapping and
+  translated pan mapping. The seeker's track/thumb geometry is shared with
+  `ClipEditHorizontalPanLane`, which now starts at zero distance; the 8 pt
+  reorder-promotion contract is unchanged. Build-for-testing succeeded and
+  the two exact iPad policy selectors passed (`2/2`).
+
+  Remaining gates are app install/readback, rendered motion, actual touch and
+  separate seeker-versus-drag latency evidence; no TestFlight action was
+  authorized by this request.
+
+  **Focused proof**
+
+  Build and run the Clip Edit gesture/layout and input-callback tests, then
+  compare iPad seeker and clip-drag input/presentation latency separately with
+  representative media. Simulator availability, app install/readback,
+  rendered motion and actual touch remain independent gates.
+
+# Clip Edit undo/redo touch routing and footer controls
+
+> Group ID: `GR28CLIP01` · addendum
+
+- [ ] `UR2F8K7M4P` In Clip Edit mode, route two-finger touch-widget input to
+  Undo and three-finger touch-widget input to Redo, and add Undo/Redo buttons
+  immediately to the right of Reset in the lower-right mutation controls.
+
+  **Current behavior and cause analysis**
+
+  The shared trackpad already resolves two-/three-finger taps to the existing
+  subtitle history actions, but the Clip Edit surface disables the shared
+  history row and its footer has no history controls. Clip Edit therefore needs
+  the same existing history owners at its active input boundary.
+
+  **Approved solution**
+
+  Reuse `undoSubtitleEdit()` / `redoSubtitleEdit()` and the current canUndo /
+  canRedo state exactly once per action. Keep the shared non-Clip-Edit
+  two-finger boundary-alignment behavior unchanged, add localized Undo/Redo
+  footer controls beside Reset, and preserve the existing reset/cancel/
+  confirm/delete behavior.
+
+  **Proof**
+
+  Add focused routing/footer source-contract coverage, run the localization
+  check and focused build/tests. Physical two-/three-finger touch and button
+  touch remain separate device gates.
+
 ## 실행 그룹 순서
 
 | 순서 | 그룹 ID | 범위 |
@@ -49,8 +127,9 @@
 - [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
   presentation, preserve a clear tap-versus-lift visual state, and make one
   clip tap move the playhead, video player and subtitle editor to one exact
-  frame. The product decisions below are confirmed; keep this queued until a
-  later explicit `ㄱㄱ` or `전체 진행` authorizes implementation.
+  frame. The product decisions below are confirmed; the current batch
+  explicitly authorized implementation. Keep this queued until the remaining
+  evidence gates close.
 
   **Current behavior and cause analysis**
 
@@ -136,6 +215,11 @@
   1. Focused tests and a generic iOS build are source gates. Compact-iPhone and
      regular-iPad Simulator checks must prove layout, scrolling, hit regions,
      Dynamic Type and VoiceOver without XCUITest.
+
+  2. The current batch implements the source contract, passes the generic iOS
+     test build, and passes the four new pure Clip Edit policy tests on the
+     connected iPad. App install/readback of this revision, rendered layout,
+     actual touch, performance metrics and TestFlight remain open gates.
 
   **Confirmed owner decisions.** Keep a bounded subtitle region that grows to
   the natural height required by its content, join consecutive subtitle

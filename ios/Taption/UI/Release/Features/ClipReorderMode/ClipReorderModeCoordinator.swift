@@ -14,6 +14,43 @@ enum ClipReorderSubtitleAuthority: Equatable {
     case sourceStructure
 }
 
+nonisolated struct ClipEditSubtitlePreviewRow: Equatable, Sendable {
+    let text: String
+    let startsNewGroup: Bool
+}
+
+nonisolated struct ClipReorderClipFocusPlan: Equatable, Sendable {
+    let clipID: String
+    let targetFrame: Int
+    let subtitleID: UUID?
+
+    static func resolve(
+        clipID: String,
+        clips: [AISSProjectMappedClip],
+        subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> Self? {
+        guard let clip = clips.first(where: {
+            $0.id == clipID && $0.isVideoTimelineClip
+        }) else {
+            return nil
+        }
+        let targetFrame = max(0, clip.timelineStartFrame)
+        let eligibleSubtitles = subtitles.filter {
+            !$0.isGap && !$0.isBlankSubtitle
+        }
+        return Self(
+            clipID: clip.id,
+            targetFrame: targetFrame,
+            subtitleID: FrameClockSync.activeSegmentID(
+                in: eligibleSubtitles,
+                currentFrame: targetFrame,
+                fps: fps
+            )
+        )
+    }
+}
+
 struct ClipReorderDocumentSnapshot: Equatable {
     let documentIdentity: ClipReorderDocumentIdentity
     let timeline: NLETimelineEditSnapshot
@@ -33,11 +70,13 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
     let aspectRatio: CGFloat
     let cacheIdentity: String
     let subtitleTexts: [String]
+    let subtitleRows: [ClipEditSubtitlePreviewRow]
 
     init(
         clip: AISSProjectMappedClip,
         resolvedSourceURL: URL? = nil,
-        subtitleTexts: [String] = []
+        subtitleTexts: [String] = [],
+        subtitleRows: [ClipEditSubtitlePreviewRow]? = nil
     ) {
         let effectiveSourceURL = resolvedSourceURL ?? clip.sourceURL
         id = clip.id
@@ -73,15 +112,19 @@ struct ClipReorderThumbnailDescriptor: Identifiable, Equatable, Sendable {
             String(clip.sourceEndFrame),
             String(format: "%.4f", aspectRatio)
         ].joined(separator: "|")
-        self.subtitleTexts = subtitleTexts
+        let resolvedSubtitleRows = subtitleRows ?? subtitleTexts.map {
+            ClipEditSubtitlePreviewRow(text: $0, startsNewGroup: false)
+        }
+        self.subtitleRows = resolvedSubtitleRows
+        self.subtitleTexts = resolvedSubtitleRows.map(\.text)
     }
 }
 
 nonisolated enum ClipEditSubtitlePreviewPolicy {
-    static func textsByClipID(
+    static func rowsByClipID(
         clips: [AISSProjectMappedClip],
         subtitles: [SubtitleSegment]
-    ) -> [String: [String]] {
+    ) -> [String: [ClipEditSubtitlePreviewRow]] {
         let orderedClips = clips
             .filter(\.isVideoTimelineClip)
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
@@ -96,8 +139,9 @@ nonisolated enum ClipEditSubtitlePreviewPolicy {
             if lhs.index != rhs.index { return lhs.index < rhs.index }
             return lhs.id.uuidString < rhs.id.uuidString
         }
-        var output: [String: [String]] = [:]
+        var output: [String: [ClipEditSubtitlePreviewRow]] = [:]
         output.reserveCapacity(orderedClips.count)
+        var previousSubtitleByClipID: [String: SubtitleSegment] = [:]
         var firstCandidateClipIndex = 0
         for subtitle in orderedSubtitles {
             while firstCandidateClipIndex < orderedClips.count,
@@ -110,12 +154,30 @@ nonisolated enum ClipEditSubtitlePreviewPolicy {
                 guard clip.timelineStart < subtitle.end else { break }
                 if subtitle.start < clip.timelineEnd,
                    subtitle.end > clip.timelineStart {
-                    output[clip.id, default: []].append(subtitle.text)
+                    let startsNewGroup = previousSubtitleByClipID[clip.id].map {
+                        subtitle.start > $0.end
+                    } ?? false
+                    output[clip.id, default: []].append(
+                        ClipEditSubtitlePreviewRow(
+                            text: subtitle.text,
+                            startsNewGroup: startsNewGroup
+                        )
+                    )
+                    previousSubtitleByClipID[clip.id] = subtitle
                 }
                 clipIndex += 1
             }
         }
         return output
+    }
+
+    static func textsByClipID(
+        clips: [AISSProjectMappedClip],
+        subtitles: [SubtitleSegment]
+    ) -> [String: [String]] {
+        rowsByClipID(clips: clips, subtitles: subtitles).mapValues {
+            $0.map(\.text)
+        }
     }
 
     static func texts(
@@ -259,7 +321,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         ), snapshot.canReorder else {
             return false
         }
-        let subtitleTextsByClipID = ClipEditSubtitlePreviewPolicy.textsByClipID(
+        let subtitleRowsByClipID = ClipEditSubtitlePreviewPolicy.rowsByClipID(
             clips: orderedClips,
             subtitles: presentationSubtitles ?? documentSnapshot.subtitles
         )
@@ -267,7 +329,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
             ClipReorderThumbnailDescriptor(
                 clip: clip,
                 resolvedSourceURL: resolvedSourceURLByClipID[clip.id],
-                subtitleTexts: subtitleTextsByClipID[clip.id] ?? []
+                subtitleRows: subtitleRowsByClipID[clip.id] ?? []
             )
         }
         thumbnailsByID = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
@@ -350,8 +412,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
             clips.filter(\.isVideoTimelineClip).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let subtitleTextsByClipID = documentSnapshot.map { documentSnapshot in
-            ClipEditSubtitlePreviewPolicy.textsByClipID(
+        let subtitleRowsByClipID = documentSnapshot.map { documentSnapshot in
+            ClipEditSubtitlePreviewPolicy.rowsByClipID(
                 clips: clips,
                 subtitles: presentationSubtitles ?? documentSnapshot.subtitles
             )
@@ -361,7 +423,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
                 ClipReorderThumbnailDescriptor(
                     clip: clip,
                     resolvedSourceURL: resolvedSourceURLByClipID[clipID],
-                    subtitleTexts: subtitleTextsByClipID[clipID] ?? []
+                    subtitleRows: subtitleRowsByClipID[clipID] ?? []
                 )
             }
         }

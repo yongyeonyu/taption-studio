@@ -1108,7 +1108,11 @@ struct SubtitleSegmentsPanelView: View {
             onReset: callbacks.onResetNLEClipReorderMode,
             onCancel: callbacks.onCancelNLEClipReorderMode,
             onConfirm: callbacks.onConfirmNLEClipReorderMode,
-            onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode
+            onDelete: callbacks.onDeleteSelectedNLEClipInReorderMode,
+            canUndo: context.canUndoSubtitleEdit,
+            onUndo: { _ = callbacks.onTrackpadHistoryAction(.undo) },
+            canRedo: context.canRedoSubtitleEdit,
+            onRedo: { _ = callbacks.onTrackpadHistoryAction(.redo) }
         )
         .frame(width: totalWidth, height: trackpadHeight)
     }

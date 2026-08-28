@@ -1742,13 +1742,7 @@ struct ContentView: View {
             },
             onSelectNLEClipReorderThumbnail: { clipID in
                 guard clipReorderModeCoordinator.select(clipID: clipID) else { return }
-                if let clip = model.nleTimelineClips.first(where: { $0.id == clipID }) {
-                    model.seek(
-                        toFrame: clip.timelineStartFrame,
-                        exact: true,
-                        clearsSelection: false
-                    )
-                }
+                _ = model.focusNLEClipReorderClip(clipID)
             },
             onMoveNLEClipReorderThumbnail: { clipID, targetIndex in
                 guard clipReorderModeCoordinator.moveForLivePreview(

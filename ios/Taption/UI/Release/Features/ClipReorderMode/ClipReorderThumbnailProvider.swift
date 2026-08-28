@@ -253,20 +253,64 @@ nonisolated enum ClipReorderSelectionHighlightPolicy {
 }
 
 nonisolated enum ClipEditSubtitleViewportLayoutPolicy {
-    static let visibleRowCount = 3
     static let rowHeight: CGFloat = 20
     static let rowSpacing: CGFloat = TaptionDesignMetrics.compactSpacing
     static let cardSpacing: CGFloat = 6
     static let horizontalPanLaneHeight: CGFloat = 20
-    static let viewportHeight = rowHeight * CGFloat(visibleRowCount)
-        + rowSpacing * CGFloat(visibleRowCount - 1)
+    static let maximumViewportHeight: CGFloat = 76
+    static let viewportHeight = maximumViewportHeight
+
+    static func naturalContentHeight(
+        for rows: [ClipEditSubtitlePreviewRow]
+    ) -> CGFloat {
+        guard !rows.isEmpty else { return 0 }
+        let textHeight = rows.reduce(CGFloat.zero) { partial, row in
+            let lineCount = max(
+                1,
+                row.text.split(
+                    separator: "\n",
+                    omittingEmptySubsequences: false
+                ).count
+            )
+            return partial + rowHeight * CGFloat(lineCount)
+        }
+        let groupGapHeight = rows.dropFirst().reduce(CGFloat.zero) { partial, row in
+            partial + (row.startsNewGroup ? cardSpacing : 0)
+        }
+        return textHeight + groupGapHeight
+    }
+
+    static func viewportHeight(
+        for rows: [ClipEditSubtitlePreviewRow],
+        availableHeight: CGFloat
+    ) -> CGFloat {
+        let safeAvailableHeight = availableHeight.isFinite
+            ? max(0, availableHeight)
+            : 0
+        return min(
+            maximumViewportHeight,
+            safeAvailableHeight,
+            naturalContentHeight(for: rows)
+        )
+    }
+
+    static func maximumScrollOffset(
+        contentHeight: CGFloat,
+        viewportHeight: CGFloat
+    ) -> CGFloat {
+        guard contentHeight.isFinite, viewportHeight.isFinite else { return 0 }
+        return max(0, contentHeight - max(0, viewportHeight))
+    }
 
     static func maximumScrollOffset(rowCount: Int) -> CGFloat {
         let count = max(0, rowCount)
         guard count > 0 else { return 0 }
         let contentHeight = rowHeight * CGFloat(count)
             + rowSpacing * CGFloat(max(0, count - 1))
-        return max(0, contentHeight - viewportHeight)
+        return maximumScrollOffset(
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        )
     }
 }
 
@@ -292,33 +336,50 @@ nonisolated enum ClipEditPanAxisPolicy {
     }
 }
 
+nonisolated struct ClipEditPanEvent: Equatable, Sendable {
+    let translation: CGSize
+    let startLocation: CGPoint
+    let location: CGPoint
+}
+
+private struct ClipEditSubtitleContentHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 private struct ClipEditSubtitleViewport: View {
     let clipID: String
-    let texts: [String]
+    let rows: [ClipEditSubtitlePreviewRow]
+    let viewportHeight: CGFloat
     let onSelect: () -> Void
-    let onHorizontalPan: (CGFloat?) -> Void
+    let onHorizontalPan: (ClipEditPanEvent?) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var panAxis: ClipEditPanAxis?
     @State private var previousVerticalTranslation: CGFloat = 0
     @State private var verticalScrollOffset: CGFloat = 0
     @State private var verticalScrollPosition = ScrollPosition()
+    @State private var measuredContentHeight: CGFloat = 0
     @GestureState private var isPanGestureActive = false
 
-    static let viewportHeight = ClipEditSubtitleViewportLayoutPolicy.viewportHeight
-
     var body: some View {
-        ScrollView(.vertical, showsIndicators: texts.count > 3) {
-            LazyVStack(
+        ScrollView(.vertical, showsIndicators: measuredContentHeight > viewportHeight) {
+            VStack(
                 alignment: .leading,
-                spacing: ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+                spacing: 0
             ) {
-                ForEach(Array(texts.enumerated()), id: \.offset) { _, text in
-                    Text(text)
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0, row.startsNewGroup {
+                        Color.clear
+                            .frame(height: ClipEditSubtitleViewportLayoutPolicy.cardSpacing)
+                    }
+                    Text(row.text)
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(
                             maxWidth: .infinity,
                             minHeight: ClipEditSubtitleViewportLayoutPolicy.rowHeight,
@@ -326,13 +387,24 @@ private struct ClipEditSubtitleViewport: View {
                         )
                 }
             }
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: ClipEditSubtitleContentHeightPreferenceKey.self,
+                        value: proxy.size.height
+                    )
+                }
+            )
         }
         .scrollPosition($verticalScrollPosition)
-        .scrollIndicators(texts.count > 3 ? .visible : .hidden)
-        .frame(height: Self.viewportHeight, alignment: .top)
+        .scrollIndicators(measuredContentHeight > viewportHeight ? .visible : .hidden)
+        .frame(height: max(0, viewportHeight), alignment: .top)
         .contentShape(Rectangle())
         .simultaneousGesture(
-            DragGesture(minimumDistance: 8)
+            DragGesture(
+                minimumDistance: 0,
+                coordinateSpace: .named("clip_reorder_filmstrip")
+            )
                 .updating($isPanGestureActive) { _, active, _ in
                     active = true
                 }
@@ -345,25 +417,51 @@ private struct ClipEditSubtitleViewport: View {
                         panAxis = resolvedAxis
                     }
                     if panAxis == .horizontal {
-                        onHorizontalPan(value.translation.width)
+                        onHorizontalPan(
+                            ClipEditPanEvent(
+                                translation: value.translation,
+                                startLocation: value.startLocation,
+                                location: value.location
+                            )
+                        )
                     } else if panAxis == .vertical {
                         let delta = value.translation.height - previousVerticalTranslation
                         previousVerticalTranslation = value.translation.height
                         setVerticalScrollOffset(verticalScrollOffset - delta)
                     }
                 }
-                .onEnded { _ in
+                .onEnded { value in
+                    let isTap = !ClipReorderDragActivationPolicy
+                        .reachesPromotionThreshold(value.translation)
+                    if panAxis == .horizontal {
+                        onHorizontalPan(nil)
+                    }
                     resetPanState()
+                    if isTap {
+                        onSelect()
+                    }
                 }
         )
         .onChange(of: isPanGestureActive) { _, active in
             if !active { resetPanState() }
         }
-        .onChange(of: texts.count) { _, _ in
+        .onChange(of: rows) { _, _ in
             setVerticalScrollOffset(verticalScrollOffset)
         }
+        .onPreferenceChange(ClipEditSubtitleContentHeightPreferenceKey.self) {
+            guard $0.isFinite else { return }
+            measuredContentHeight = max(0, $0)
+            setVerticalScrollOffset(verticalScrollOffset)
+        }
+        .onScrollGeometryChange(
+            for: CGFloat.self,
+            of: { geometry in max(0, geometry.contentOffset.y) },
+            action: { _, offset in
+                guard offset.isFinite else { return }
+                verticalScrollOffset = offset
+            }
+        )
         .onDisappear(perform: resetPanState)
-        .onTapGesture(perform: onSelect)
         .accessibilityScrollAction { direction in
             let step = ClipEditSubtitleViewportLayoutPolicy.rowHeight
                 + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
@@ -388,7 +486,10 @@ private struct ClipEditSubtitleViewport: View {
 
     private var maximumVerticalScrollOffset: CGFloat {
         ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(
-            rowCount: texts.count
+            contentHeight: measuredContentHeight > 0
+                ? measuredContentHeight
+                : ClipEditSubtitleViewportLayoutPolicy.naturalContentHeight(for: rows),
+            viewportHeight: viewportHeight
         )
     }
 
@@ -406,7 +507,7 @@ private struct ClipEditSubtitleViewport: View {
 
 private struct ClipEditHorizontalPanLane: View {
     let clipID: String
-    let onHorizontalPan: (CGFloat?) -> Void
+    let onHorizontalPan: (ClipEditPanEvent?) -> Void
 
     @State private var panAxis: ClipEditPanAxis?
     @GestureState private var isPanGestureActive = false
@@ -415,7 +516,7 @@ private struct ClipEditHorizontalPanLane: View {
         Color.clear
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 4)
+                DragGesture(minimumDistance: 0)
                     .updating($isPanGestureActive) { _, active, _ in
                         active = true
                     }
@@ -425,7 +526,13 @@ private struct ClipEditHorizontalPanLane: View {
                             translation: value.translation
                         )
                         guard panAxis == .horizontal else { return }
-                        onHorizontalPan(value.translation.width)
+                        onHorizontalPan(
+                            ClipEditPanEvent(
+                                translation: value.translation,
+                                startLocation: value.startLocation,
+                                location: value.location
+                            )
+                        )
                     }
                     .onEnded { _ in
                         resetPanState()
@@ -445,7 +552,14 @@ private struct ClipEditHorizontalPanLane: View {
 }
 
 nonisolated enum ClipReorderDragActivationPolicy {
-    static let minimumPressDuration: TimeInterval = 0.5
+    static let promotionDistance: CGFloat = 8
+
+    static func reachesPromotionThreshold(_ translation: CGSize) -> Bool {
+        guard translation.width.isFinite, translation.height.isFinite else {
+            return false
+        }
+        return hypot(translation.width, translation.height) >= promotionDistance
+    }
 }
 
 nonisolated struct ClipReorderFilmstripScrollMetrics: Equatable {
@@ -459,6 +573,14 @@ nonisolated struct ClipReorderFilmstripScrollMetrics: Equatable {
         guard contentWidth.isFinite, viewportWidth.isFinite else { return 0 }
         return max(0, contentWidth - viewportWidth)
     }
+}
+
+nonisolated struct ClipReorderFilmstripSeekGeometry: Equatable, Sendable {
+    static let zero = Self(trackWidth: 0, thumbWidth: 0, maximumOffsetX: 0)
+
+    let trackWidth: CGFloat
+    let thumbWidth: CGFloat
+    let maximumOffsetX: CGFloat
 }
 
 nonisolated enum ClipReorderFilmstripSeekPolicy {
@@ -489,7 +611,64 @@ nonisolated enum ClipReorderFilmstripSeekPolicy {
         let travel = max(0, trackWidth - thumbWidth)
         guard travel > 0, maximumOffsetX > 0 else { return 0 }
         let thumbOrigin = min(travel, max(0, locationX - thumbWidth / 2))
-        return maximumOffsetX * thumbOrigin / travel
+        return contentOffset(
+            thumbOriginX: thumbOrigin,
+            travel: travel,
+            maximumOffsetX: maximumOffsetX
+        )
+    }
+
+    static func translatedContentOffset(
+        startOffsetX: CGFloat,
+        translationX: CGFloat,
+        trackWidth: CGFloat,
+        thumbWidth: CGFloat,
+        maximumOffsetX: CGFloat
+    ) -> CGFloat {
+        guard startOffsetX.isFinite,
+              trackWidth.isFinite,
+              thumbWidth.isFinite,
+              maximumOffsetX.isFinite,
+              translationX.isFinite,
+              trackWidth > 0,
+              thumbWidth >= 0,
+              maximumOffsetX > 0 else {
+            return 0
+        }
+
+        let boundedStartOffset = min(maximumOffsetX, max(0, startOffsetX))
+        let travel = max(0, trackWidth - thumbWidth)
+        guard travel > 0 else { return boundedStartOffset }
+
+        let startThumbOrigin = travel * boundedStartOffset / maximumOffsetX
+        let translatedThumbOrigin = min(
+            travel,
+            max(0, startThumbOrigin - translationX)
+        )
+        return contentOffset(
+            thumbOriginX: translatedThumbOrigin,
+            travel: travel,
+            maximumOffsetX: maximumOffsetX
+        )
+    }
+
+    private static func contentOffset(
+        thumbOriginX: CGFloat,
+        travel: CGFloat,
+        maximumOffsetX: CGFloat
+    ) -> CGFloat {
+        maximumOffsetX * thumbOriginX / travel
+    }
+}
+
+private struct ClipReorderFilmstripSeekGeometryPreferenceKey: PreferenceKey {
+    static let defaultValue = ClipReorderFilmstripSeekGeometry.zero
+
+    static func reduce(
+        value: inout ClipReorderFilmstripSeekGeometry,
+        nextValue: () -> ClipReorderFilmstripSeekGeometry
+    ) {
+        value = nextValue()
     }
 }
 
@@ -1039,6 +1218,10 @@ struct ClipReorderTouchpadView: View {
     let onCancel: () -> Void
     let onConfirm: () -> Void
     let onDelete: () -> Void
+    let canUndo: Bool
+    let onUndo: () -> Void
+    let canRedo: Bool
+    let onRedo: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1061,6 +1244,7 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestRevision = 0
     @State private var filmstripScrollPosition = ScrollPosition()
     @State private var filmstripScrollMetrics = ClipReorderFilmstripScrollMetrics.zero
+    @State private var filmstripSeekGeometry = ClipReorderFilmstripSeekGeometry.zero
     @State private var horizontalPanOwnerClipID: String?
     @State private var horizontalPanStartOffsetX: CGFloat?
     @State private var selectionScrollSuppressionClipID: String?
@@ -1147,6 +1331,10 @@ struct ClipReorderTouchpadView: View {
             // blocks the next drag.
             endDragIfNeeded(selectAfterDrop: false)
         }
+        .onPreferenceChange(ClipReorderFilmstripSeekGeometryPreferenceKey.self) {
+            guard filmstripSeekGeometry != $0 else { return }
+            filmstripSeekGeometry = $0
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("widget.trackpad.clip_reorder")
         .accessibilityLabel(appUILocalization.text(AppUIStrings.clipReorderModeButtonTitle))
@@ -1226,6 +1414,20 @@ struct ClipReorderTouchpadView: View {
             compact: compact,
             enabled: presentation.hasChanges && draggedClipID == nil,
             action: resetOrder
+        )
+        historyButton(
+            systemName: "arrow.uturn.backward",
+            accessibilityID: "button.trackpad.clip_edit.undo",
+            accessibilityLabel: "Undo",
+            enabled: canUndo && draggedClipID == nil,
+            action: onUndo
+        )
+        historyButton(
+            systemName: "arrow.uturn.forward",
+            accessibilityID: "button.trackpad.clip_edit.redo",
+            accessibilityLabel: "Redo",
+            enabled: canRedo && draggedClipID == nil,
+            action: onRedo
         )
         actionButton(
             title: AppUIStrings.deleteNLEClipCancelButtonTitle,
@@ -1377,14 +1579,16 @@ struct ClipReorderTouchpadView: View {
         let showsInsertionGuide = draggedClipID != nil
             && insertionTargetIndex == index
             && !isDragging
-        let subtitleViewportHeight = min(
-            ClipEditSubtitleViewport.viewportHeight,
-            max(
-                0,
-                columnHeight
-                    - thumbnailSize.height
-                    - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
-            )
+        let subtitleMaximumHeight = max(
+            0,
+            columnHeight
+                - thumbnailSize.height
+                - 2 * ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                - ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight
+        )
+        let subtitleViewportHeight = ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
+            for: descriptor.subtitleRows,
+            availableHeight: subtitleMaximumHeight
         )
         let horizontalPanLaneHeight = max(
             0,
@@ -1412,16 +1616,17 @@ struct ClipReorderTouchpadView: View {
                     viewportWidth: viewportWidth
                 )
             )
-            .onTapGesture { selectFromTap(descriptor.id) }
 
             ClipEditSubtitleViewport(
                 clipID: descriptor.id,
-                texts: descriptor.subtitleTexts,
+                rows: descriptor.subtitleRows,
+                viewportHeight: subtitleViewportHeight,
                 onSelect: { selectFromTap(descriptor.id) },
-                onHorizontalPan: { translationX in
-                    applyHorizontalPanTranslation(
+                onHorizontalPan: { event in
+                    applySubtitlePan(
                         clipID: descriptor.id,
-                        translationX: translationX
+                        event: event,
+                        viewportWidth: viewportWidth
                     )
                 }
             )
@@ -1430,10 +1635,10 @@ struct ClipReorderTouchpadView: View {
 
             ClipEditHorizontalPanLane(
                 clipID: descriptor.id,
-                onHorizontalPan: { translationX in
+                onHorizontalPan: { event in
                     applyHorizontalPanTranslation(
                         clipID: descriptor.id,
-                        translationX: translationX
+                        event: event
                     )
                 }
             )
@@ -1507,14 +1712,16 @@ struct ClipReorderTouchpadView: View {
             proposedHeight: height,
             slotWidth: slotWidth
         )
-        let subtitleViewportHeight = min(
-            ClipEditSubtitleViewport.viewportHeight,
-            max(
-                0,
-                columnHeight
-                    - thumbnailSize.height
-                    - ClipEditSubtitleViewportLayoutPolicy.cardSpacing
-            )
+        let subtitleMaximumHeight = max(
+            0,
+            columnHeight
+                - thumbnailSize.height
+                - 2 * ClipEditSubtitleViewportLayoutPolicy.cardSpacing
+                - ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight
+        )
+        let subtitleViewportHeight = ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
+            for: descriptor.subtitleRows,
+            availableHeight: subtitleMaximumHeight
         )
         let horizontalPanLaneHeight = max(
             0,
@@ -1537,7 +1744,8 @@ struct ClipReorderTouchpadView: View {
             )
             ClipEditSubtitleViewport(
                 clipID: "\(descriptor.id).lifted",
-                texts: descriptor.subtitleTexts,
+                rows: descriptor.subtitleRows,
+                viewportHeight: subtitleViewportHeight,
                 onSelect: {},
                 onHorizontalPan: { _ in }
             )
@@ -1623,49 +1831,48 @@ struct ClipReorderTouchpadView: View {
         descriptor: ClipReorderThumbnailDescriptor,
         viewportWidth: CGFloat
     ) -> some Gesture {
-        LongPressGesture(
-            minimumDuration: ClipReorderDragActivationPolicy.minimumPressDuration,
-            maximumDistance: 12
+        DragGesture(
+            minimumDistance: 0,
+            coordinateSpace: .named("clip_reorder_filmstrip")
         )
-            .sequenced(
-                before: DragGesture(
-                    minimumDistance: 0,
-                    coordinateSpace: .named("clip_reorder_filmstrip")
+            .updating($activeGestureClipID) { _, activeClipID, _ in
+                // Keep a stable ID for the complete touch lifecycle so a
+                // layout retarget cannot look like a cancellation.
+                activeClipID = descriptor.id
+            }
+            .onChanged { value in
+                guard ClipReorderDragActivationPolicy.reachesPromotionThreshold(
+                    value.translation
+                ) else {
+                    return
+                }
+                beginDragIfNeeded(clipID: descriptor.id)
+                guard draggedClipID == descriptor.id else { return }
+                updateDrag(
+                    clipID: descriptor.id,
+                    startLocation: value.startLocation,
+                    location: value.location,
+                    viewportWidth: viewportWidth
                 )
-            )
-            .updating($activeGestureClipID) { phase, activeClipID, _ in
-                switch phase {
-                case .first, .second:
-                    // Keep the same stable ID for both the press and drag
-                    // stages so a layout retarget cannot look like a cancel.
-                    activeClipID = descriptor.id
-                }
             }
-            .onChanged { phase in
-                switch phase {
-                case let .first(recognized):
-                    if recognized {
-                        beginDragIfNeeded(clipID: descriptor.id)
-                    }
-                case let .second(recognized, dragValue):
-                    guard recognized else { return }
-                    beginDragIfNeeded(clipID: descriptor.id)
-                    if let dragValue {
-                        updateDrag(
-                            clipID: descriptor.id,
-                            value: dragValue,
-                            viewportWidth: viewportWidth
-                        )
-                    }
+            .onEnded { value in
+                let wasQualifiedDrag = draggedClipID == descriptor.id
+                if wasQualifiedDrag {
+                    updateDrag(
+                        clipID: descriptor.id,
+                        startLocation: value.startLocation,
+                        location: value.location,
+                        viewportWidth: viewportWidth
+                    )
+                    endDragIfNeeded(selectAfterDrop: true)
+                } else {
+                    selectFromTap(descriptor.id)
                 }
-            }
-            .onEnded { _ in
-                endDragIfNeeded(selectAfterDrop: true)
             }
     }
 
     private func beginDragIfNeeded(clipID: String) {
-        guard draggedClipID != clipID else { return }
+        guard draggedClipID == nil else { return }
         inputLatencyRecorder.begin()
         draggedClipID = clipID
         dragPointerState.reset()
@@ -1683,7 +1890,8 @@ struct ClipReorderTouchpadView: View {
 
     private func updateDrag(
         clipID: String,
-        value: DragGesture.Value,
+        startLocation: CGPoint,
+        location: CGPoint,
         viewportWidth: CGFloat
     ) {
         let inputStartedUptime = ProcessInfo.processInfo.systemUptime
@@ -1694,23 +1902,23 @@ struct ClipReorderTouchpadView: View {
                 ) * 1_000
             )
         }
-        guard value.location.x.isFinite,
-              value.location.y.isFinite else {
+        guard location.x.isFinite,
+              location.y.isFinite else {
             return
         }
         if dragGrabOffsetFromCenter == nil,
            let frame = thumbnailFrames[clipID],
            let grabOffset = ClipReorderDragGeometryPolicy.grabOffset(
-               startLocation: value.startLocation,
+               startLocation: startLocation,
                frame: frame
            ) {
             dragGrabOffsetFromCenter = grabOffset
         }
-        dragPointerState.publish(value.location)
+        dragPointerState.publish(location)
         if stripViewportWidth != viewportWidth {
             stripViewportWidth = viewportWidth
         }
-        if let targetIndex = nearestTargetIndex(to: value.location),
+        if let targetIndex = nearestTargetIndex(to: location),
            targetIndex != draggedClipIndex {
             insertionTargetIndex = targetIndex
             moveDraggedClip(clipID: clipID, to: targetIndex)
@@ -1945,6 +2153,14 @@ struct ClipReorderTouchpadView: View {
                     .offset(x: min(travel, max(0, thumbOffset)))
             }
             .frame(maxHeight: .infinity)
+            .preference(
+                key: ClipReorderFilmstripSeekGeometryPreferenceKey.self,
+                value: ClipReorderFilmstripSeekGeometry(
+                    trackWidth: trackWidth,
+                    thumbWidth: thumbWidth,
+                    maximumOffsetX: maximumOffsetX
+                )
+            )
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -1993,16 +2209,70 @@ struct ClipReorderTouchpadView: View {
         filmstripScrollPosition.scrollTo(x: boundedOffset)
     }
 
+    private func applySubtitlePan(
+        clipID: String,
+        event: ClipEditPanEvent?,
+        viewportWidth: CGFloat
+    ) {
+        guard let event else {
+            if draggedClipID == clipID {
+                endDragIfNeeded(selectAfterDrop: true)
+            }
+            return
+        }
+        guard event.translation.width.isFinite,
+              event.translation.height.isFinite,
+              ClipReorderDragActivationPolicy.reachesPromotionThreshold(
+                  event.translation
+              ) else {
+            return
+        }
+        guard draggedClipID == nil || draggedClipID == clipID else { return }
+        beginDragIfNeeded(clipID: clipID)
+        guard draggedClipID == clipID else { return }
+        updateDrag(
+            clipID: clipID,
+            startLocation: event.startLocation,
+            location: event.location,
+            viewportWidth: viewportWidth
+        )
+    }
+
+    private var filmstripPanSeekGeometry: ClipReorderFilmstripSeekGeometry {
+        let maximumOffsetX = filmstripScrollMetrics.maximumOffsetX
+        if filmstripSeekGeometry.trackWidth > 0,
+           filmstripSeekGeometry.thumbWidth >= 0,
+           abs(filmstripSeekGeometry.maximumOffsetX - maximumOffsetX) <= 0.5 {
+            return ClipReorderFilmstripSeekGeometry(
+                trackWidth: filmstripSeekGeometry.trackWidth,
+                thumbWidth: filmstripSeekGeometry.thumbWidth,
+                maximumOffsetX: maximumOffsetX
+            )
+        }
+
+        let trackWidth = max(0, stripViewportWidth)
+        return ClipReorderFilmstripSeekGeometry(
+            trackWidth: trackWidth,
+            thumbWidth: ClipReorderFilmstripSeekPolicy.thumbWidth(
+                trackWidth: trackWidth,
+                contentWidth: filmstripScrollMetrics.contentWidth,
+                viewportWidth: filmstripScrollMetrics.viewportWidth
+            ),
+            maximumOffsetX: maximumOffsetX
+        )
+    }
+
     private func applyHorizontalPanTranslation(
         clipID: String,
-        translationX: CGFloat?
+        event: ClipEditPanEvent?
     ) {
-        guard let translationX else {
+        guard let event else {
             if horizontalPanOwnerClipID == clipID {
                 resetHorizontalPanOwner()
             }
             return
         }
+        let translationX = event.translation.width
         guard translationX.isFinite else { return }
         if let horizontalPanOwnerClipID,
            horizontalPanOwnerClipID != clipID {
@@ -2013,7 +2283,16 @@ struct ClipReorderTouchpadView: View {
             horizontalPanStartOffsetX = filmstripScrollMetrics.contentOffsetX
         }
         guard let horizontalPanStartOffsetX else { return }
-        setFilmstripOffset(horizontalPanStartOffsetX - translationX)
+        let seekGeometry = filmstripPanSeekGeometry
+        setFilmstripOffset(
+            ClipReorderFilmstripSeekPolicy.translatedContentOffset(
+                startOffsetX: horizontalPanStartOffsetX,
+                translationX: translationX,
+                trackWidth: seekGeometry.trackWidth,
+                thumbWidth: seekGeometry.thumbWidth,
+                maximumOffsetX: seekGeometry.maximumOffsetX
+            )
+        )
     }
 
     private func resetHorizontalPanOwner() {
@@ -2078,6 +2357,37 @@ struct ClipReorderTouchpadView: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(appUILocalization.text(accessibilityLabel))
+    }
+
+    private func historyButton(
+        systemName: String,
+        accessibilityID: String,
+        accessibilityLabel: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(
+                    enabled
+                        ? editorInterfaceSettings.palette.primaryText
+                        : editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.45)
+                )
+                .frame(width: 44, height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(editorInterfaceSettings.palette.controlIslandBackground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(editorInterfaceSettings.palette.controlIslandDivider, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(appUILocalization.text(accessibilityLabel))
+        .accessibilityIdentifier(accessibilityID)
     }
 
     private func actionButton(

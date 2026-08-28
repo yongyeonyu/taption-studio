@@ -479,6 +479,36 @@ struct ClipReorderModeCoordinatorTests {
         ) == 0)
     }
 
+    @Test func filmstripPanTranslationUsesTheSameResponseAsTheSeekBar() {
+        let translatedForward = ClipReorderFilmstripSeekPolicy.translatedContentOffset(
+            startOffsetX: 375,
+            translationX: 25,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        )
+        let translatedBackward = ClipReorderFilmstripSeekPolicy.translatedContentOffset(
+            startOffsetX: 375,
+            translationX: -25,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        )
+
+        #expect(abs(translatedForward - ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: 75,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        )) < 0.001)
+        #expect(abs(translatedBackward - ClipReorderFilmstripSeekPolicy.contentOffset(
+            locationX: 125,
+            trackWidth: 200,
+            thumbWidth: 50,
+            maximumOffsetX: 750
+        )) < 0.001)
+    }
+
     @Test func targetResolverUsesBinarySlotsAndAdjacentHysteresis() {
         let centers: [CGFloat] = [50, 150, 300, 520]
         #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
@@ -705,8 +735,7 @@ struct ClipReorderModeCoordinatorTests {
         #expect(shortSize.height <= 20)
     }
 
-    @Test func clipEditSubtitleViewportUsesThreeRowsAndSemanticSpacing() {
-        #expect(ClipEditSubtitleViewportLayoutPolicy.visibleRowCount == 3)
+    @Test func clipEditSubtitleViewportUsesNaturalHeightAndSemanticGroupSpacing() {
         #expect(ClipEditSubtitleViewportLayoutPolicy.rowHeight == 20)
         #expect(
             ClipEditSubtitleViewportLayoutPolicy.rowSpacing
@@ -714,19 +743,39 @@ struct ClipReorderModeCoordinatorTests {
         )
         #expect(ClipEditSubtitleViewportLayoutPolicy.viewportHeight == 76)
         #expect(ClipEditSubtitleViewportLayoutPolicy.horizontalPanLaneHeight == 20)
-        #expect(ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 0) == 0)
-        #expect(ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 3) == 0)
+        let rows = [
+            ClipEditSubtitlePreviewRow(text: "First", startsNewGroup: false),
+            ClipEditSubtitlePreviewRow(text: "Second", startsNewGroup: false),
+            ClipEditSubtitlePreviewRow(text: "Third", startsNewGroup: true)
+        ]
         #expect(
-            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 4)
-                == ClipEditSubtitleViewportLayoutPolicy.rowHeight
-                + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
+            ClipEditSubtitleViewportLayoutPolicy.naturalContentHeight(for: rows)
+                == 3 * ClipEditSubtitleViewportLayoutPolicy.rowHeight
+                    + ClipEditSubtitleViewportLayoutPolicy.cardSpacing
         )
         #expect(
-            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(rowCount: 5)
-                == 2 * (
-                    ClipEditSubtitleViewportLayoutPolicy.rowHeight
-                        + ClipEditSubtitleViewportLayoutPolicy.rowSpacing
-                )
+            ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
+                for: rows,
+                availableHeight: 100
+            ) == 66
+        )
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
+                for: rows,
+                availableHeight: 40
+            ) == 40
+        )
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(
+                contentHeight: 100,
+                viewportHeight: 40
+            ) == 60
+        )
+        #expect(
+            ClipEditSubtitleViewportLayoutPolicy.maximumScrollOffset(
+                contentHeight: 40,
+                viewportHeight: 100
+            ) == 0
         )
     }
 
@@ -814,7 +863,7 @@ struct ClipReorderModeCoordinatorTests {
             + CGFloat(ClipReorderCardSlotLayoutPolicy.regularVisibleSlotCount - 1)
                 * spacing
 
-        let boundaryViewportWidth = eightCardMinimumWidth + 2 * inset
+        let boundaryViewportWidth = eightCardMinimumWidth
         let boundary = ClipReorderCardSlotLayoutPolicy.resolve(
             viewportWidth: boundaryViewportWidth,
             isCompact: true
@@ -828,7 +877,7 @@ struct ClipReorderModeCoordinatorTests {
             isCompact: true
         )
         #expect(fallback.visibleSlotCount == 7)
-        #expect(fallback.slotWidth == 44)
+        #expect(fallback.slotWidth >= ClipReorderCardSlotLayoutPolicy.minimumHitWidth)
         #expect(fallback.contentWidth(cardCount: fallback.visibleSlotCount)
             <= boundaryViewportWidth - 1)
     }
@@ -954,8 +1003,14 @@ struct ClipReorderModeCoordinatorTests {
         ))
     }
 
-    @Test func selectedThumbnailRequiresHalfSecondBeforeDragPromotion() {
-        #expect(ClipReorderDragActivationPolicy.minimumPressDuration == 0.5)
+    @Test func selectedThumbnailPromotesToDragAtEightPoints() {
+        #expect(ClipReorderDragActivationPolicy.promotionDistance == 8)
+        #expect(!ClipReorderDragActivationPolicy.reachesPromotionThreshold(
+            CGSize(width: 7.99, height: 0)
+        ))
+        #expect(ClipReorderDragActivationPolicy.reachesPromotionThreshold(
+            CGSize(width: 8, height: 0)
+        ))
     }
 
     @MainActor
@@ -1063,6 +1118,69 @@ struct ClipReorderModeCoordinatorTests {
             "Fifth",
             "Sixth"
         ])
+    }
+
+    @Test func subtitlePreviewRowsKeepOrderAndMarkOnlyTimelineGaps() {
+        let clip = Self.clip(
+            id: "subtitle-owner",
+            order: 0,
+            sourceSize: CGSize(width: 16, height: 9)
+        )
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 0.0, end: 0.2, text: "First"),
+            SubtitleSegment(index: 2, start: 0.2, end: 0.4, text: "Second"),
+            SubtitleSegment(index: 3, start: 0.7, end: 0.9, text: "Third"),
+            SubtitleSegment(index: 4, start: 0.9, end: 1.0, text: "   "),
+            SubtitleSegment(index: 5, start: 1.0, end: 1.2, text: "Gap", isGap: true)
+        ]
+
+        #expect(ClipEditSubtitlePreviewPolicy.rowsByClipID(
+            clips: [clip],
+            subtitles: subtitles
+        )[clip.id] == [
+            ClipEditSubtitlePreviewRow(text: "First", startsNewGroup: false),
+            ClipEditSubtitlePreviewRow(text: "Second", startsNewGroup: false),
+            ClipEditSubtitlePreviewRow(text: "Third", startsNewGroup: true)
+        ])
+    }
+
+    @Test func clipFocusPlanUsesExactStartAndClearsWhenNoCaptionIsActive() {
+        let clips = [
+            Self.clip(
+                id: "first",
+                order: 0,
+                sourceSize: CGSize(width: 16, height: 9),
+                timelineStartFrame: 0
+            ),
+            Self.clip(
+                id: "second",
+                order: 1,
+                sourceSize: CGSize(width: 16, height: 9),
+                timelineStartFrame: 30
+            )
+        ]
+        let active = SubtitleSegment(index: 1, start: 1, end: 1.5, text: "Active")
+
+        #expect(ClipReorderClipFocusPlan.resolve(
+            clipID: "second",
+            clips: clips,
+            subtitles: [active],
+            fps: 30
+        ) == ClipReorderClipFocusPlan(
+            clipID: "second",
+            targetFrame: 30,
+            subtitleID: active.id
+        ))
+        #expect(ClipReorderClipFocusPlan.resolve(
+            clipID: "first",
+            clips: clips,
+            subtitles: [active],
+            fps: 30
+        ) == ClipReorderClipFocusPlan(
+            clipID: "first",
+            targetFrame: 0,
+            subtitleID: nil
+        ))
     }
 
     @Test func cachedLayoutPlanMatchesDurableSingleTrackMove() throws {
