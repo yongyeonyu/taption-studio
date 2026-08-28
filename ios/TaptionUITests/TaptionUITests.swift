@@ -4641,7 +4641,9 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithStagedTrackpadFixture(extraEnvironment: environment)
         let panel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
-        XCTAssertTrue(app.buttons["button.subtitle_style.tab.speaker"].exists, "Missing Speaker tab")
+        let speakerTab = app.buttons["button.subtitle_style.tab.speaker"]
+        XCTAssertTrue(speakerTab.exists, "Missing Speaker tab")
+        speakerTab.tap()
 
         let speakerToggle = app.switches["toggle.subtitle_style.speaker"].firstMatch
         XCTAssertTrue(speakerToggle.waitForExistence(timeout: 5), "Missing speaker toggle")
