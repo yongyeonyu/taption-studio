@@ -4643,7 +4643,14 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
         let speakerTab = app.buttons["button.subtitle_style.tab.speaker"]
         XCTAssertTrue(speakerTab.exists, "Missing Speaker tab")
-        speakerTab.tap()
+        let appFrame = app.frame
+        let speakerTabFrame = speakerTab.frame
+        app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: (speakerTabFrame.midX - appFrame.minX) / appFrame.width,
+                dy: (speakerTabFrame.midY - appFrame.minY) / appFrame.height
+            )
+        ).tap()
 
         let speakerToggle = app.switches["toggle.subtitle_style.speaker"].firstMatch
         XCTAssertTrue(speakerToggle.waitForExistence(timeout: 5), "Missing speaker toggle")
