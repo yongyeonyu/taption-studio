@@ -27,6 +27,15 @@ screenshot alone.
 - `GA8R4N2Q7V` moved the remaining owner-finger, sustained-motion,
   output-pixel, VoiceOver-reading-order and thermal clauses below. Their source,
   package, Simulator and generic-build prerequisites remain in `temp.md`.
+- `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
+  requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
+  failures remain unclassified between fixture, diagnostic-harness and product
+  behavior; no affected physical gate is closed by this run.
+- `GA8R4N2Q7V-debug-discriminator-dafe67373-r3` ran six physical iPad
+  selectors in Debug: Playback Motion and L-handle passed; Cut Boundary,
+  Scrub and the two playback-button checks failed. Debug-only sentinel recovery
+  is evidence for harness/configuration separation, not a Release or product
+  PASS; all owner-finger and visual gates remain open.
 - `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
   not closed. The cue-exact replacement harness is clean on main at
   `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, and exact-SHA iPad Debug run
@@ -528,8 +537,12 @@ screenshot alone.
   zero-mutation. Confirm player, Clip Edit, SRT and video output contain no
   proofreading chrome, memory-only findings do not persist, Apple Intelligence
   available/unavailable states remain honest, and no local-LLM UI or execution
-  appears before `AI8R4M2Q7V` admission. Record install readback and new `.ips`
-  absence separately; Simulator or XCUITest does not close rendered-touch proof.
+  appears before `AI8R4M2Q7V` admission. The scan scope is only the finalized
+  generated cues; provider selection is deterministic rules + UITextChecker,
+  with Apple AI when supported and an approved local LLM only after admission;
+  the marked word opens on one tap and findings remain memory-only. Record
+  install readback and new `.ips` absence separately; Simulator or XCUITest
+  does not close rendered-touch proof.
 
 - [ ] `TR8T5M2Q7N` On physical iPhone and iPad, verify Apple Translation pair
   availability, system model download permission, translation, offline reuse,
