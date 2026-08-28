@@ -24,6 +24,9 @@ screenshot alone.
   package, Simulator and generic-build work remains owned by `temp.md` until it
   reaches admission; moving a gate here does not assert that its source is
   complete.
+- `GA8R4N2Q7V` moved the remaining owner-finger, sustained-motion,
+  output-pixel, VoiceOver-reading-order and thermal clauses below. Their source,
+  package, Simulator and generic-build prerequisites remain in `temp.md`.
 - `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
   not closed. The cue-exact replacement harness is clean on main at
   `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, and exact-SHA iPad Debug run
@@ -269,14 +272,17 @@ screenshot alone.
   timing against speech/burned subtitles and require the red-to-green split and
   persisted boundary at first-changed frame `90`, not recovery frame `91`.
 
-- [ ] `CR9V4M2Q7W`, `VH8T5M2Q7N`, `VD8T5M2Q7N` On the final
+- [ ] `CR9V4M2Q7W`, `VH8T5M2Q7N`, `VD8T5M2Q7N`, `PL8R4M2Q7V` On the final
   admitted candidate, separately read back the app identity and run Cut
   Analysis with the canonical sealed runtime. In Help > Detailed Version on
   iPad and compact iPhone, prove the exact rendered order `App Information ->
   Packages -> Libraries`; the App rows `App Version -> Build -> Source Commit
   -> Date`; every manifest dependency partitioned once; LoRA and DL under
   Libraries; no visible Done button or reserved trailing control; left-aligned
-  title, scrolling, scrim-tap dismissal and accessibility Escape.
+  title, scrolling, scrim-tap dismissal and accessibility Escape. After the PL
+  inventory prerequisite is complete, also prove every shipping component
+  appears exactly once, nonshipping build/test tools remain in their labelled
+  subsections, and installed-candidate values remain selectable and readable.
 
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` After corpus admission and source/runtime
   parity pass, run the physical-iPad Cut Analysis lane with representative
@@ -326,6 +332,21 @@ screenshot alone.
   CPS value and limit use locale-aware numbers, no numbered prefix or joined em
   dash remains, and compact/regular scrolling preserves both lines.
 
+- [ ] `WH8R4M2Q7V` On the exact iPad candidate used to author the Help capture,
+  perform every documented Touch Widget, Playback Menu and sixteen Special
+  Button gesture. Prove each live result matches its 12-fps Help animation and
+  localized text, including cancellation and unavailable states. On iPad and
+  compact iPhone, verify full Help and context-popup playback, looping,
+  offscreen/background pause, Reduce Motion tap-to-play, Dynamic Type,
+  VoiceOver, Obsidian Gold contrast, scroll reachability and aspect fit.
+
+- [ ] `TH8R4M2Q7V` On physical iPad and compact iPhone, inspect all 36 built-in
+  theme tiles plus My Themes, the right-side read-only editor preview and every
+  create/rename/edit/duplicate/delete/reset path. Prove immediate draft preview,
+  Cancel isolation, persistence/project transfer, zoom and pan hand feel,
+  contrast under True Tone, Increase Contrast and Differentiate Without Color,
+  Dynamic Type, VoiceOver order and another-device fallback.
+
 ## Font, avatar and support-flow physical matrix
 
 - [ ] `CF9G4M2Q8B`, `FI9K4M2Q7V`, `FT8T3K9Q2M`, `FC8T4M2Q9V`,
@@ -359,6 +380,14 @@ screenshot alone.
     embedded provenance file; the matching installed build product records the
     clean app-source SHA. Keep this item open for signed Release, independent
     embedded-SHA readback and the manual visual/accessibility gates above.
+  - Recorded signed Release automation subgates: app-source main
+    `26f608ad7d7ee8289d515f07b192048678616610`, installed
+    `com.taption.studio` `00.01.73 (175)` on the same iPad and compact iPhone,
+    and exact Speaker XCUITest `1 / 1` PASS on each in
+    `RG8R4M2Q7V-speaker-release-26f608ad7-ipad-r1` and
+    `RG8R4M2Q7V-speaker-release-26f608ad7-iphone-r1`. The build products contain
+    matching provenance; independent installed-bundle SHA readback, Cancel,
+    owner-finger visual, VoiceOver and Dynamic Type remain open.
 
 - [ ] `SD8C4R2N7V` On the exact installed candidate, run the canonical
   `TEST_PLAN=speaker_diarization` beta-device console plan separately on the
@@ -415,14 +444,20 @@ screenshot alone.
   p50/p95/max/count, same-session app/console logs, exact frame result, Undo and
   save/reopen.
 
-- [ ] `SA8T5M2Q7N`, `TR8T4M2Q9V`, `TP8T5M2Q7V`, `SM8T4M2Q9V` On iPad and compact iPhone, verify whole-row
-  movement and leading/trailing trim show and hit-test arrows only at live
-  positions across attached seams, snapping, cancel and release, including
-  retained/fallback and dense/edit/normal surfaces. In Subtitle Time Edit,
-  prove the Time/Frame selector shape, absence of sign-toggle buttons and
-  signed-value entry, then exercise previous/following checkbox combinations,
-  duration-only selected-row behavior, signed cross-zero leading/trailing
-  filler, cancel, one Undo, save/reopen, player, waveform and export frame truth.
+- [ ] `SA8T5M2Q7N`, `AH8R4M2Q7V`, `TR8T4M2Q9V`, `TP8T5M2Q7V`,
+  `SM8T4M2Q9V`, `UT8R4M2Q7V` On iPad and compact iPhone, verify whole-row
+  movement and leading/trailing trim retain one dimmed origin arrow at exact
+  `0.50` opacity while the active arrow follows the live guide on every sample
+  across attached seams, snapping, reversal, cancel and release. Prove waveform
+  pixels stay above arrow pixels while hit priority remains unchanged, with no
+  duplicate visual or accessibility nodes on retained/fallback and
+  dense/edit/normal surfaces. In Subtitle Time Edit, prove the large Start/End
+  hierarchy, one canonical value per row, editable duration, direct entry and
+  press-and-hold minus/plus one-frame controls; then prove the Time/Frame
+  selector shape, absence of sign-toggle buttons and signed-value entry.
+  Exercise every previous/following checkbox combination, duration-only
+  selected-row behavior, signed cross-zero leading/trailing filler, cancel, one
+  Undo, save/reopen, player, waveform and export frame truth.
 
 - [ ] `DT8R4M2Q7V`, `DH8R4M2Q7V` On the same hard-cut fixture and exact signed
   candidate, verify with owner-finger input that opening Clip Transition and
@@ -434,6 +469,16 @@ screenshot alone.
   retains its existing selected appearance. Record current-session pixels,
   frame truth, Undo, save/reopen and console logs separately from source tests.
 
+- [ ] `FX8R4M2Q7V` After the package/schema/renderer prerequisite is admitted,
+  verify all nine transition effects on physical iPad and compact iPhone using
+  representative adjacent clips. Prove real A/B preview, replay/scrub and
+  Reduce Motion fallback; Center/Start/End/Custom and linked/unlinked asymmetric
+  frame values; effect-specific controls; exact 0/25/50/75/100% player/export
+  pixels; subtitle visual-midpoint placement; SDR/HDR/alpha/audio behavior;
+  Cancel zero-mutation, one Apply/Undo/save, old/new reopen and FCPXML/flatten
+  parity. Record decode/texture/frame-time/CPU/RSS/thermal evidence separately
+  from XCUITest control reachability.
+
 - [ ] `SN8R4M2Q7V` On physical iPad, hold one start-edge drag and one end-edge
   drag continuously while leaving, entering, leaving and re-entering the
   four-frame magnet threshold at an exact adjacent-subtitle seam. Compare a
@@ -442,13 +487,17 @@ screenshot alone.
   the neighbour unchanged and never open an overwrite/merge popup. Repeat with
   magnet Off and record frame truth, Undo, save/reopen and current-session logs.
 
-- [ ] `WD8T4M2Q9V`, `VP8T5M2Q7N`, `VR8T5M2Q7N` Compare continuous physical drags on iPad and
-  iPhone: upper-waveform one-finger navigation must match Touch Widget direction
-  and frame truth, while every video-canvas drag sample must visibly move the
-  retained still surface before release and hand off to the real player with no
-  jump or flash. Reset Canvas must immediately synchronize all three sliders,
-  reject late pre-reset callbacks and preserve the reset values after reopen.
-  Record current-session latency and presentation evidence.
+- [ ] `WD8T4M2Q9V`, `VP8T5M2Q7N`, `VR8T5M2Q7N`, `NH8R4M2Q7V` Compare
+  continuous physical drags on iPad and iPhone: upper-waveform one-finger
+  navigation must match Touch Widget direction and frame truth; the video-player
+  `ㄴ` handle must follow both directions, diagonal reversals and clamps; and
+  every Canvas Adjust sample must visibly move the retained still surface before
+  release and hand off to the real player with no jump or flash. Require
+  synchronous p95/max `<= 4.167 ms`, physical 120-Hz presentation p95
+  `<= 8.333 ms`, zero stalls and zero per-sample player/composition rebuilds.
+  Reset Canvas must immediately synchronize all three sliders, reject late
+  pre-reset callbacks and preserve the reset values after reopen. Record
+  current-session latency, presentation, peak RSS and thermal evidence.
 
 ## On-device runtime-only gates
 
@@ -487,6 +536,26 @@ screenshot alone.
   cancellation, stale-result rejection, memory and thermal behavior. Simulator
   menu/export proof does not close this runtime gate.
 
+- [ ] `AI8R4M2Q7V`, `AI8S4M2Q7V`, `CG8P4M2Q7V` After the provider and transport
+  prerequisites are separately admitted, verify truthful capability states on
+  physical iPad and compact iPhone for Apple Foundation Models, downloaded local
+  LLM and approved remote/companion routes. Prove model download/checksum/delete,
+  memory warning and thermal behavior, explicit consent, zero key/token leakage,
+  protected pairing/revocation, offline/quota/error/cancel/stale handling, exact
+  cue identity/order, one Apply, save/reopen/SRT parity and zero media/audio/voice
+  transfer. Keep external-service, billing/retention, OpenAI terms and App Review
+  evidence separate from the device result.
+
+- [ ] `NF8R4M2Q7V`, `NR8R4M2Q7V` After the engine/artifact prerequisite is
+  admitted, run Noise Filter and Taption Clear Voice on physical iPad and compact
+  iPhone. Compare Off, WebRTC APM, DeepFilterNet and Taption Clear Voice using
+  headphones and speakers; verify background completion, A/B switching,
+  waveform/VAD/Auto Caption/speaker/player/export routing, exact duration and
+  channel layout, ALAC derivative readback, save/reopen, cancellation/low-space
+  cleanup, blinded audio quality, runtime factor, RSS, energy and low-end thermal
+  behavior. XCUITest control reachability does not replace listening or file
+  readback.
+
 - [ ] `TL8R4M2Q7V` On one exact signed candidate, compare the same named cues in
   the editor, normal and fullscreen player while paused, scrubbing and playing,
   Clip Edit, subtitle-only video, burned-subtitle video and exported SRT. The
@@ -511,6 +580,36 @@ screenshot alone.
   console markers. XCUITest may cover the automatable path only; retain the
   owner-finger and visual checks above as separate evidence.
 
+- [ ] `CE8D4S2K7V`, `SG8R4M2Q7V`, `CL8R4M2Q7V`, `CD8R4M2Q7V` On the exact
+  installed candidate, use real media plus small, medium and hundreds-of-clips
+  projects. Tap every clip class without movement and prove exact clip-start
+  pause plus playhead/video/subtitle-editor identity, including explicit
+  no-subtitle clearing. Prove complete multi-line cue text, `12 pt` row gaps and
+  vertical scrolling; then cross the `8 pt` reorder threshold from thumbnail
+  and subtitle regions in both directions, reverse, edge-scroll, cancel and
+  release without a trailing tap. Exercise ordinary horizontal pan through
+  both input surfaces and endpoints, matching Touch Widget direction and
+  sensitivity. Require synchronous p95/max `<= 4.167 ms`, 120-Hz visible p95
+  and max `<= 8.333 ms`, bounded `840 x 348 px` thumbnail decode, truthful cache
+  metrics, zero timeouts/stalls/per-sample composition rebuilds and one Confirm
+  Undo/save transaction after reopen. Bind cold/warm metrics, screen recording,
+  current-session app and console logs to version/build/embedded SHA; XCUITest
+  cannot replace owner-finger motion, visual spacing or thermal proof.
+
+## Full-surface owner-observation closeout
+
+- [ ] `QE8A4M2Q7V` After every automatable menu/function case has a named
+  physical iPad XCUITest result, run compact-only, availability and differing
+  routes on physical iPhone. Exercise real allowed/denied system permissions,
+  Files/Photos outputs, configured share/mail effects, model/language
+  download/delete, iCloud/project publication and reversible QE-owned cleanup;
+  missing accounts or fixtures remain unmet prerequisites. Bind exact
+  version/build/SHA, xcresult count, screenshots/recording, app/console logs,
+  crash inventory and output readback to every case. Separately verify the
+  remaining owner-finger feel, sustained motion, rendered pixels, audio quality,
+  VoiceOver reading order, Dynamic Type reachability and thermal behavior;
+  neither a screenshot nor XCUITest alone closes those observations.
+
 ## Subtitle file-export physical matrix
 
 - [ ] `SE8T5M2Q7N`, `SF8T5M2Q7N` On iPad and compact iPhone, verify the final
@@ -527,7 +626,25 @@ screenshot alone.
   matching Home recents disappear without removing unrelated rows. Reopen the
   app and confirm the same canonical recent-project state.
 
+- [ ] `TX8R4M2Q7V`, `MT8R4M2Q7V` After the export and multi-translation source
+  prerequisites pass, use physical iPad and compact iPhone to export Original,
+  Combined and Translated text to plain/speaker-tagged SRT, transparent subtitle
+  video and burned video. Exercise One Language and All Selected Languages,
+  exact stored order, partial failure/cancel, Files/Photos completion, collision
+  replacement, Unicode media/language stems, output pixels/text, frame/FPS truth
+  and reopened project files while canonical source rows remain unchanged.
+
 ## Encoded-video export and performance matrix
+
+- [ ] `AV1R4M2Q7V` After codec/dependency admission, verify MP4, MOV, WebM and
+  MKV AV1 import, thumbnail, seek, scrub, playback, editing, save/reopen and AV1
+  export on representative physical iPad hardware and compact iPhone. Cover Main
+  8/10-bit SDR/HLG/PQ, separately labelled Professional 12-bit, CFR/VFR, PTS,
+  orientation, long-GOP, audio/silent routes and independent output readback.
+  Bind FPS/frame/color/audio truth, cancellation, storage, memory and thermal
+  metrics to the exact candidate. Direct dav1d is primary; offer the HEVC edit
+  proxy only after this device evidence proves the admitted budget is missed,
+  and never silently substitute HEVC output or AV1 alpha.
 
 - [ ] `EN18HOT148`, `TE18ENGIN1`, `GH18ENCOPT`, `ENC7H3M9Q2`,
   `EX9H2A7Q4M`, `VQ8M3K6R2P`, `EN8F4S2Q7M` On the same admitted physical

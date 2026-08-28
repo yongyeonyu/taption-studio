@@ -79,10 +79,9 @@
   project-owned playback/edit surface; MP4/MOV requires an equally bounded
   existing-or-new demux adapter approved under the container owner. Extend the
   current WebM bridge narrowly for `V_AV1`; do not add a second Matroska parser.
-  Retain the existing H.265 compatibility-asset path only as the explicit,
-  user-approved fallback when physical measurement proves direct `dav1d` misses
-  the admitted resolution/profile/level, frame-time, memory or thermal budget.
-  Never create that proxy silently. Preserve original file identity, rational source FPS,
+  Retain the existing H.265 compatibility-asset path only as a separately
+  admitted, explicit user-approved fallback. Never create that proxy silently.
+  Preserve original file identity, rational source FPS,
   PTS/duration, frame count, clean aperture, rotation, pixel aspect, color
   primaries/transfer/matrix/range, HDR/static metadata and audio timing. The
   derivative identity must include source content hash, codec/container and
@@ -143,10 +142,7 @@
   Exercise cancellation at each stage, low storage, background expiration,
   memory pressure and thermal escalation with atomic cleanup. Audit the app and
   binaries for the exact pinned hashes/notices, zero forbidden dependencies and
-  zero private symbols. Finally benchmark import, seek, playback and export on
-  connected representative iPad hardware and run compact-iPhone compatibility;
-  a source test, Simulator encode or successful file write is not physical
-  playback/edit/export proof.
+  zero private symbols.
 
   **Explicit exclusions.** Do not replace existing H.264/HEVC export, rewrite
   the canonical timeline, duplicate the renderer, transcode originals in place,
@@ -270,9 +266,8 @@
   sizes, Dynamic Type, VoiceOver order, Obsidian Gold contrast, scroll
   reachability and aspect fit. Separately inspect every final frame at full
   pixel resolution, prove the underlying app capture is unchanged outside the
-  hand/arrow/UI-state mask, and confirm on the physical iPad that the documented
-  gesture produces the stated result. A source string, generated hand,
-  animation or screenshot alone does not prove the live gesture.
+  hand/arrow/UI-state mask. A source string, generated hand, animation or
+  screenshot alone does not prove the live gesture.
 
   **Confirmed owner decisions.** Limit coverage to the existing Touch Widget,
   Playback Menu and Special Buttons help topic. Capture the connected physical
@@ -377,18 +372,6 @@
   1. Focused tests and a generic iOS build are source gates. Compact-iPhone and
      regular-iPad Simulator checks must prove layout, scrolling, hit regions,
      Dynamic Type and VoiceOver without XCUITest.
-  2. Physical acceptance uses real media and subtitles on the exact installed
-     candidate. The synchronous work target is `max <= 4.167 ms`; on a 120-Hz
-     display, visible presentation is separately measured at
-     `p95 <= 8.333 ms`, with zero timeouts and zero per-sample composition or
-     static-surface rebuilds. A synthetic benchmark, app state alone or a
-     static screenshot does not prove motion.
-  3. After the source/Simulator lane is complete, move the owner-finger device
-     gate to `test.md`: tap every clip class without movement, verify the agreed
-     subtitle display and selection, cross the `8 pt` drag threshold in both
-     directions and over multiple slots, reverse direction, edge-scroll,
-     release/cancel, then prove exact playhead/video/subtitle-editor
-     synchronization and one Confirm Undo/save transaction after reopen.
 
   **Confirmed owner decisions.** Keep the fixed viewport sized for three
   normal rows, render complete multi-line cue text and make every overflow
@@ -398,8 +381,7 @@
   Selection and drag use each theme's authored semantic selection and
   destructive colors. A clip tap targets the exact clip start and always
   pauses playback; if the clip has no eligible subtitle, clear the subtitle
-  editor selection. Keep the established `4.167 ms` synchronous-work budget
-  and separate `8.333 ms` physical 120-Hz presentation gate.
+  editor selection. Keep the established `4.167 ms` synchronous-work budget.
 
 # Increase separation between the complete Clip Edit subtitle rows
 
@@ -462,8 +444,6 @@
   navigation versus horizontal filmstrip pan; and compact-height/footer/hit-
   target stability.
   Run focused tests and regular-iPad/compact-iPhone Simulator visual checks.
-  Physical owner-finger spacing and axis separation remain a later device gate
-  for the exact candidate, not something source assertions can prove.
 
 # Bring Clip Edit horizontal panning inside the interaction budget
 
@@ -529,29 +509,21 @@
   content until release, change drag distance/sensitivity, perform document
   work per sample or add a timer/task hop before visibility.
 
-  **Performance and behavior acceptance.** On the physical iPad, synchronous
-  work must have `p95 <= 4.167 ms` and `max <= 4.167 ms`; visible presentation
-  must have `p95 <= 8.333 ms` on its 120-Hz panel, with the terminal sample
-  visible before the gesture ends and zero timeouts/display stalls. A 240-Hz
-  work budget does not claim that the 120-Hz screen presents 240 frames per
-  second. Pan direction and sensitivity must match the existing Touch Widget
-  navigation mapping exactly; both directions and direction reversal must be
-  symmetric, endpoints must clamp exactly, and the subtitle-region and
-  transparent-lane paths must agree. There must be zero clip-order mutation,
-  document publication, Undo/save, composition rebuild or subtitle
-  rematerialization during ordinary pan.
+  **Source and Simulator behavior acceptance.** The bounded input benchmark
+  must keep synchronous `p95` and `max <= 4.167 ms`. Pan direction and
+  sensitivity must match the existing Touch Widget navigation mapping exactly;
+  both directions and direction reversal must be symmetric, endpoints must
+  clamp exactly, and the subtitle-region and transparent-lane paths must agree.
+  There must be zero clip-order mutation, document publication, Undo/save,
+  composition rebuild or subtitle rematerialization during ordinary pan.
 
   **Confirmed owner decisions.** The reported slow interaction is ordinary
   horizontal filmstrip navigation initiated from either the subtitle viewport
   or the transparent lower pan lane. Both delayed/stuttering presentation and
   insufficient travel distance are failures. Match Touch Widget sensitivity,
-  require input `p95` and `max` at or below `4.167 ms`, and require visible
-  presentation `p95` at or below `8.333 ms`. If measurement proves the current
-  SwiftUI scroll path cannot meet those limits, a directly updated
+  and require input `p95` and `max` at or below `4.167 ms`. If measurement
+  proves the current SwiftUI scroll path cannot meet that limit, a directly updated
   `UIScrollView` adapter is approved only inside the existing Clip Edit owner.
-  The validation matrix is the connected physical iPad plus compact-iPhone
-  Simulator regression; Simulator evidence does not replace physical motion
-  or timing proof.
 
   **Expected owner/allowlist.** Start with
   `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`
@@ -565,18 +537,11 @@
   policy, project persistence, thumbnail decode, localization or global
   timeline scrolling without a trace that proves that owner is responsible.
 
-  **Verification sequence.** First capture a cold and warm physical baseline
-  on the exact installed candidate using real media and representative small,
-  medium and hundreds-of-clips projects: slow drag, fast drag, repeated
-  reversal, both input surfaces and both endpoints. Then add pure offset/
-  clamp/direction tests, high-card-count bounded-work tests, same-callback
-  requested-offset publication and regressions for vertical subtitle scroll,
-  tap selection, 0.5-second lift, multi-slot reorder, edge-scroll and terminal
-  release. Run focused tests, serialized generic build and Simulator behavior,
-  install/read back the new exact candidate, then repeat the identical physical
-  matrix and store raw metrics, screen recording, app log and console log under
-  `ios/Reports/CL8R4M2Q7V/`. Report source/build, install/readback, automated
-  results, owner-finger motion and numeric budget verdict as separate facts.
+  **Verification sequence.** Add pure offset/clamp/direction tests,
+  high-card-count bounded-work tests, same-callback requested-offset publication
+  and regressions for vertical subtitle scroll, tap selection, 0.5-second lift,
+  multi-slot reorder, edge-scroll and terminal release. Run focused tests, a
+  serialized generic build and compact-iPhone Simulator behavior.
 
 - [ ] `CD8R4M2Q7V` Extend the same Clip Edit performance lane to both ordinary
   horizontal navigation and lifted clip reorder, reuse the admitted NLE
@@ -646,15 +611,10 @@
   `840 x 348 px` maximum decode, cache invalidation on source revision, terminal
   release and zero per-sample composition/document work.
 
-  **Evidence gates.** Capture cold and warm baselines from the exact installed
-  iPad candidate before the repair, then repeat the same real-project gestures
-  after source tests, serialized build, install/readback and launch. Require
-  synchronous p95 and max `<= 4.167 ms`, physical 120-Hz presentation p95 and
-  max `<= 8.333 ms`, truthful cache/decode metrics, zero dropped terminal input
-  and exact frame/subtitle/order behavior. Collect a fresh current-session
-  iCloud JSONL plus console log and bind both to version/build/embedded SHA;
-  Simulator and source assertions do not close physical motion, cache or
-  thermal proof.
+  **Evidence gates.** Run focused tests, a serialized generic build and the
+  compact-iPhone Simulator regression. Require synchronous p95 and max
+  `<= 4.167 ms`, truthful cache/decode metrics, zero dropped terminal input and
+  exact frame/subtitle/order behavior in the source-owned benchmark.
 
 # Show source and live boundary arrows during clip and subtitle trim
 
@@ -735,12 +695,8 @@
   inactive semantic color and `0.50` opacity; active arrow/guide center-X parity
   on every sample; arrow direction/size parity; waveform-above-arrow visual
   ordering with unchanged high-priority hit ownership; cancel/release cleanup;
-  and no duplicate arrows or accessibility nodes. After focused tests and
-  Simulator motion proof, replace only the superseded visual clause of the
-  `SA8T5M2Q7N` physical gate with `AH8R4M2Q7V`, then verify owner-finger drag,
-  snapping, reversal, cancel, release, exact frame truth and one Undo/save on
-  iPad and compact iPhone. XCUITest or a static screenshot cannot by itself
-  prove live following or touch-order preservation.
+  and no duplicate arrows or accessibility nodes. Run focused tests and
+  Simulator motion proof.
 
 # Cut-analysis v1.3 performance, memory and accuracy program
 
@@ -1178,13 +1134,6 @@ become the new canonical 1.3.0 runtime.
      count/list of regressions and repairs. Use a paired significance or
      confidence analysis for aggregate movement, but never let aggregate gain
      hide a protected-fixture or safety regression.
-  9. For performance, use the already specified unreported warm-up and seven
-     balanced cold runs on the same source/device/OS/power/thermal state. Record
-     phase p50/p95/max, time to first boundary, total time, Vision request count,
-     cache/scratch bytes, peak physical footprint, energy/thermal state,
-     cancellation latency and output hash. Compare only identical revision and
-     effective-flag lanes; quarantine throttled, interrupted or mismatched runs
-     instead of deleting them from the report.
 
   **`AR9M4Q2K7P` layered execution and acceptance**
 
@@ -1551,11 +1500,11 @@ become the new canonical 1.3.0 runtime.
   before consent; live service, billing/retention and network failures remain
   separate opt-in evidence. Edge tests cover unsupported language/device,
   model absence/download/checksum/delete, memory warning, thermal state and a
-  sealed quality/latency corpus on representative iPads. Manual/Shortcuts tests
+  sealed quality/latency corpus. Manual/Shortcuts tests
   cover clipboard permission-safe controls, round-trip JSON, app interruption,
   no ChatGPT installation/action, explicit Apply and accessibility/Dynamic
-  Type. Simulator, physical iPad, external service and output-file evidence are
-  reported separately.
+  Type. Simulator, external-service and output-file evidence are reported
+  separately.
 
   **Research sources.** OpenAI documents Responses/Structured Outputs and
   warns that API keys must not be exposed in client-side code; its API data
@@ -1668,8 +1617,8 @@ become the new canonical 1.3.0 runtime.
   redaction, zero subtitle/media/audio/voice transfer before explicit consent,
   persistence migration, offline relaunch and no provider state leaking between
   projects or accounts. Use fake transports for source tests. Report Simulator
-  layout, physical iPad/iPhone behavior, local-model runtime, external-service
-  connectivity and billing/privacy evidence as separate gates.
+  layout, external-service connectivity and billing/privacy evidence as
+  separate gates.
 
   **Confirmed owner decisions.** AI Settings is an independent top-level
   category placed immediately after Voice. It owns one global default provider
@@ -1778,9 +1727,8 @@ become the new canonical 1.3.0 runtime.
   consent and zero media/audio/voice transfer; bounded text/job size, timeout,
   cancellation, memory and thermal behavior; temporary-file deletion; CLI
   missing/login/quota/offline fallback; source-revision cancellation; and
-  translation-track save/reopen/preview/SRT parity. Keep source tests, Mac/iPad
-  integration, physical local-network behavior, OpenAI terms approval and App
-  Review acceptance as separate evidence gates.
+  translation-track save/reopen/preview/SRT parity. Keep source tests, OpenAI
+  terms approval and App Review acceptance as separate evidence gates.
 
   **Explicit exclusions.** No direct OpenAI API integration; no embedded
   ChatGPT web UI, cookie/session scraping or private URL scheme; no copying or
@@ -1823,26 +1771,6 @@ become the new canonical 1.3.0 runtime.
      reachability. Deterministic cases own acceptance; randomized interaction
      may supplement them but cannot replace a named case.
 
-  **Approved execution policy**
-
-  1. Execute the complete matrix on physical iPad. On physical iPhone execute
-     compact-only layout, unavailable-feature fallback and any route whose
-     behavior differs from iPad; do not duplicate identical full flows solely
-     to inflate counts.
-  2. External effects must be real: create the exported Files/Photos assets,
-     perform the configured share/mail delivery, model/language download and
-     deletion, iCloud/project publication and other reachable integrations.
-     Use only explicitly provisioned QE accounts, destinations and disposable
-     QE-owned data. Never delete or overwrite the owner's projects, media,
-     learned data, models or messages, and never expose credentials or user
-     content in logs. A route lacking a safe test account, destination or
-     reversible fixture is an unmet prerequisite, not a PASS.
-  3. System permission/dialog handling must verify both allowed and denied
-     recovery where the OS permits deterministic reset. TestFlight upload,
-     Internal-group assignment and tester visibility remain release-pipeline
-     gates under the repository release rules rather than an in-app button
-     case.
-
   **Implementation and repair workflow**
 
   1. Reuse and extend `ios/TaptionUITests/`; add one test-only QE catalog or
@@ -1865,9 +1793,7 @@ become the new canonical 1.3.0 runtime.
   4. Delete each passing case row from this `temp.md` item immediately after its
      exact-candidate evidence is stored under `ios/Reports/`. Keep failed,
      blocked and not-run rows with their first unproved gate. Delete this
-     heading when no automated case remains. Move only genuinely owner-finger,
-     sustained-motion, output-pixel, audio-quality, VoiceOver-reading-order or
-     thermal observations to `test.md`; XCUITest must not claim those results.
+     heading when no automated case remains.
 
   **Initial case groups**
 
@@ -2072,8 +1998,7 @@ become the new canonical 1.3.0 runtime.
   Files/Photos completion and save/reopen behavior remain intact. Cover
   multiline/parentheses, Unicode, multiple target tracks, gap rows and exact
   frame/FPS parity. Run localization validation, focused tests, generic iOS
-  build and regular-iPad/compact-iPhone Simulator checks, then keep physical
-  output-file and pixel/text comparison as a separate gate.
+  build and regular-iPad/compact-iPhone Simulator checks.
 
   **Confirmed owner decisions (`IV8R4M2Q7V`).** Use one export-settings popup
   containing output destination, language scope/language and text-presentation
@@ -2182,8 +2107,7 @@ become the new canonical 1.3.0 runtime.
   fails. UI contracts must fix toggle/default/button identifiers,
   checked-state restoration, Dynamic Type, VoiceOver order and compact
   scrolling. Run localization and documentation validation, focused tests,
-  generic build and regular-iPad/compact-iPhone Simulator; external Files
-  output and reopened-file contents remain a separate physical gate.
+  generic build and regular-iPad/compact-iPhone Simulator.
 
   **Confirmed owner decisions (`IV8R4M2Q7V`).** Multiple Translations does not
   override the combined style's one-language limit. Automatic SRT files are
@@ -2241,8 +2165,8 @@ become the new canonical 1.3.0 runtime.
   merely by this product decision: its reviewed source HEAD
   `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0, but the
   exact 48 kHz pretrained weight artifact, redistribution notice, Rust/iOS ABI,
-  binary size, memory and physical-device thermal behavior must each pass the
-  separate dependency and model-artifact gate before it can ship. If that gate
+  binary size and memory must each pass the separate dependency and
+  model-artifact gate before it can ship. If that gate
   fails, stop and report the first-release conflict instead of silently
   substituting another model or weakening the approved engine contract.
   Standalone RNNoise remains excluded: its reviewed source is BSD-3-Clause, but the
@@ -2479,10 +2403,7 @@ become the new canonical 1.3.0 runtime.
   candidate using level/clipping, recognition WER/CER, runtime factor, peak RSS,
   energy and thermal data plus blinded P.835 SIG/BAK/OVRL ratings. A quieter
   output with worse speech or frame drift is FAIL. Run focused tests, generic
-  build and regular-iPad/compact-iPhone Simulator layout; actual audio quality,
-  headphones/speaker A/B, background completion and low-end-device thermal
-  behavior remain separate physical gates. No XCUITest can substitute for the
-  listening and file-readback evidence.
+  build and regular-iPad/compact-iPhone Simulator layout.
 
   **Confirmed owner decisions.** Apply one active derivative consistently to
   player, waveform, VAD, Auto Caption, speaker recognition and video output.
@@ -2593,18 +2514,13 @@ become the new canonical 1.3.0 runtime.
   localization, export geometry or timeline/frame owners without a focused
   reproduction proving that an additional owner is required.
 
-  **Acceptance.** Run focused tests and a serialized generic iOS build first.
-  Then compare baseline and candidate on the same installed SHA, iPad, OS,
-  representative saved project and gesture path. Test the `ㄴ` handle in both
-  directions, diagonal reversals, minimum/maximum clamps, cancel and release;
-  test Canvas Adjust drag and pinch across snapped/unsnapped positions,
-  retained-still and fallback paths, cancel/interruption and release handoff.
-  Each lane requires synchronous p50/p95/max/count with p95 and max at or below
-  `4.167 ms`, visible p95 at or below `8.333 ms`, zero blank/jump/flash, zero
+  **Acceptance.** Run focused tests and a serialized generic iOS build. Pin
+  both directions, diagonal reversals, minimum/maximum clamps, cancel and
+  release for the `ㄴ` handle, plus Canvas Adjust drag and pinch across
+  snapped/unsnapped positions, retained-still and fallback paths,
+  cancel/interruption and release handoff. The source-owned benchmark requires
+  synchronous p50/p95/max/count with p95 and max at or below `4.167 ms`, zero
   per-sample player/composition rebuilds and exact final geometry after reopen.
-  Simulator/source timing is not physical motion proof; carry the owner-finger
-  iPad/iPhone presentation gate in `test.md` only after source and focused
-  contracts pass.
 
 # Restyle Subtitle Time Edit around a professional timecode workflow
 
@@ -2688,10 +2604,8 @@ become the new canonical 1.3.0 runtime.
   fractional FPS; direct entry and press/repeat stepping; compact and regular
   viewport fit at large Dynamic Type; every movement-toggle combination;
   preview/cancel/apply and one-Undo/save behavior; signed overflow filler and
-  save/reopen parity. After source and generic build evidence pass, add the
-  rendered iPad/compact-iPhone owner-finger gate to `test.md`; Simulator layout
-  is not physical touch or frame-output proof. Do not run XCUITest unless the
-  owner separately approves it.
+  save/reopen parity. Run focused tests, a generic build and regular-iPad plus
+  compact-iPhone Simulator layout checks.
 
   **Confirmed owner decisions.** Use the professional NLE hybrid with large
   Start/End rows and one coherent canonical timecode value per row. Duration is
@@ -2857,9 +2771,7 @@ become the new canonical 1.3.0 runtime.
   needs pure package tests, public/import-boundary tests, dependency-cycle and
   forbidden-framework checks, app adapter parity and save/reopen/export parity
   where applicable. Run package and focused app tests before a serialized
-  generic iOS build. Detailed Version still needs rendered compact-iPhone/iPad
-  scrolling and exact installed-candidate readback in `test.md`; source
-  inventory tests are not device UI proof.
+  generic iOS build.
 
   **Confirmed owner decisions.** Detailed Version shows customer-app shipping
   packages/libraries and build/test tools, with the latter isolated in clearly
@@ -3024,9 +2936,7 @@ become the new canonical 1.3.0 runtime.
   Project tests cover old/new save/reopen, Undo, FCPXML/native mapping and
   flatten fallback. Instrument preview decode count, texture allocation, frame
   time, CPU, peak RSS and thermal state; a smooth synthetic card is not proof
-  that representative media renders correctly. Add physical iPad/compact-
-  iPhone preview and output parity to `test.md` only after source tests and the
-  serialized generic build pass; do not run XCUITest without separate approval.
+  that representative media renders correctly.
 
   **Confirmed owner decisions.** Deliver all nine approved effects together.
   Preview actual adjacent clip frames with a labelled A/B fallback. The selected
@@ -3517,11 +3427,9 @@ become the new canonical 1.3.0 runtime.
   cover one-theme migration, multiple create/rename/edit/duplicate/delete,
   duplicate names, atomic-write failure, corrupt-entry isolation, selected-theme
   readback, factory reset, project embed/reopen and another-device fallback.
-  Then run focused theme/settings tests and a serialized generic iOS build.
-  Simulator and physical iPad/compact-iPhone proofs must separately inspect all
-  36 tiles, right-side preview fidelity, zoom hand feel, contrast, True Tone,
-  Increase Contrast, Differentiate Without Color, Dynamic Type and VoiceOver;
-  no XCUITest without separate approval.
+  Then run focused theme/settings tests, a serialized generic iOS build and
+  regular-iPad/compact-iPhone Simulator checks for all 36 tiles, right-side
+  preview fidelity, contrast, Dynamic Type and VoiceOver layout.
 
   **Confirmed owner decisions.** Add nine built-ins total: three Dark, three
   White and three Split palettes, with every new Split palette explicitly using
