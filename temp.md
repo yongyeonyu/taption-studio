@@ -2872,3 +2872,679 @@ become the new canonical 1.3.0 runtime.
      `3` DiagnosticsKit.
   4. libfvad ownership: `1` SwiftPM source C target first (recommended), `2`
      sealed XCFramework after reproducible-build and ABI proof.
+
+# Expand Clip Transition into a previewable effect browser with asymmetric timing
+
+- [ ] `FX8R4M2Q7V` Add a curated transition-effect list to Clip Transition,
+  preview the selected effect between screen A and screen B inside the menu,
+  open effect-specific advanced controls from a separate icon, move Duration
+  and Audio Dissolve into Advanced, and support unequal transition lengths on
+  the two sides of the edit point. This is a queued feature/data-contract
+  expansion only. Do not edit the package, project schema, renderer, UI,
+  localization, build, branch, commit or push until the owner answers the
+  interview and approves the batch with `ㄱㄱ` or `전체 진행`.
+
+  **Current state and cause analysis.** The canonical package exposes only one
+  known effect, `.dissolve`. Its media dispatch supports only a hard cut and a
+  linear cross dissolve; the editor therefore renders `None` and `Dissolve` in
+  one segmented control. Duration and Equal-Power Audio Dissolve occupy the
+  main popup. Effect changes are transient presentation values until Apply,
+  but the popup has no self-contained A/B visual preview. The transition model
+  stores only `durationFrames`; projection automatically divides it as
+  `duration / 2` before the edit point and the remainder after it. There is no
+  persisted alignment/offset or independent before/after frame budget, so an
+  unequal transition cannot currently survive preview, save/reopen or export.
+
+  **Reference findings and clean-room boundary.** Apple documents a transition
+  browser whose thumbnails can be skimmed to preview an effect and a separate
+  inspector for direction, easing, edge treatment and audio curves. Adobe
+  groups common transitions into Dissolve, Slide, Wipe and Zoom families and
+  supports Center at Cut, Start at Cut, End at Cut and custom placement. These
+  are general product patterns only:
+  [Final Cut Pro transition browser](https://support.apple.com/en-ca/guide/final-cut-pro/ver761c7432/mac),
+  [Final Cut Pro transition inspector](https://support.apple.com/guide/final-cut-pro/adjust-transitions-inspector-viewer-vercf3c6b27/mac),
+  [Premiere transition list](https://helpx.adobe.com/premiere/desktop/add-video-effects/effects-and-transitions-library/list-of-video-transitions.html),
+  [Premiere transition alignment](https://helpx.adobe.com/premiere/desktop/add-video-effects/apply-video-transitions/align-transitions.html).
+  Independently author Taption's code, artwork, parameters and rendering; do
+  not copy another editor's implementation, assets or trade dress.
+
+  **Recommended effect list.** Implement in renderer-complexity phases rather
+  than exposing nonfunctional names:
+
+  1. Phase 1 / initial menu: `Cross Dissolve` (existing), `Dip to Color`,
+     `Linear Wipe`, `Push` and `Slide`. These cover the most useful dissolve,
+     color, crop-mask and affine-motion families and can share a bounded A/B
+     plan without image analysis.
+  2. Phase 2 / shared pixel renderer: `Cross Zoom`, `Blur Dissolve`, `Luma
+     Fade` and `Circle/Iris`. Admit them only after the same shader/kernel can
+     drive menu preview, player, subtitle-only/burned output and external
+     flattening with color/HDR parity.
+  3. Do not include Morph Cut, optical-flow warps, 3D cube/page turns,
+     particles, random-block effects or automatic flashes in the first
+     release. They require separate analysis/render, motion-safety, thermal and
+     interchange evidence and would make the first effect browser dishonest.
+
+  **Menu and A/B preview.** Replace the two-option segmented control with a
+  scrollable, categorized effect browser. Each effect tile has a localized
+  name, stable accessibility ID, selected state and static representative
+  frame; only the selected tile animates so hidden cells consume no display
+  work. A larger preview surface above the list shows screen A transitioning
+  into screen B, supports replay and manual scrubbing, and clearly labels both
+  sides. Capture or synthesize the two preview inputs once when the popup opens,
+  downscale them to the visible preview size and reuse immutable textures; do
+  not seek, decode, rebuild the NLE composition, mutate the document or append
+  unbounded frames on every preview tick. Respect Reduce Motion, memory warning,
+  thermal state and app interruption, and provide a static midpoint fallback.
+
+  Put a separate `slider.horizontal.3`-style soft-control icon on the selected
+  effect tile and in the preview header. It opens Advanced for that transition;
+  it must not apply or dismiss the draft. The main menu contains the effect
+  browser, A/B preview and Cancel/Apply only. Move all Duration and Audio
+  Dissolve controls into Advanced exactly as requested.
+
+  **Advanced common controls.** Show `Center`, `Start at Cut`, `End at Cut` and
+  `Custom` alignment presets, then two exact frame-native values: `Before edit
+  point (A side)` and `After edit point (B side)`. A link control defaults On
+  and changes both sides equally; turning it Off permits unequal values. The
+  sum is the displayed total duration. Start/End presets may set one side to
+  zero, while Custom preserves any valid pair. Clamp each side independently
+  to its actual media handle and adjacent-transition budget and display the
+  exact seconds plus frames. Keep Audio Dissolve as the existing capability-
+  gated Equal-Power toggle; do not silently add an audio curve or enable it for
+  silent clips.
+
+  **Effect-specific Advanced controls.** Cross Dissolve may choose linear or
+  smooth easing; Dip to Color chooses black, white or an authored custom color
+  plus its midpoint; Linear Wipe chooses direction, reverse and edge softness;
+  Push and Slide choose direction and easing; Cross Zoom chooses zoom amount,
+  in/out emphasis and easing; Blur Dissolve chooses blur strength; Luma Fade
+  chooses light-to-dark/dark-to-light and softness; Circle/Iris chooses center,
+  reverse and edge softness. Only persist parameters consumed by that effect.
+  Switching effects keeps common timing/audio values but resets incompatible
+  effect parameters to authored defaults unless the owner chooses per-effect
+  draft memory in the interview.
+
+  **Frame/data model expansion.** The package remains the single owner of
+  stable effect identity, parameter schema, A/B render strategy and transition
+  placement. Add exact nonnegative `framesBeforeEditPoint` and
+  `framesAfterEditPoint` semantics, with total duration as their checked sum;
+  the semantic edit-point frame remains explicit. An old record containing
+  only `durationFrames` must decode to the current split exactly (`floor` on
+  the left, remainder on the right), so every old project renders unchanged.
+  Unknown future effects and parameters must continue to round-trip and render
+  fail-closed. Because `NLEClipTransition` is a public frozen package value,
+  do not append stored properties casually: approve a versioned public API,
+  Codable migration and binary/API contract before editing it.
+
+  Projection, handle budgets and neighboring transitions must validate the two
+  sides independently. The A/B effect progress still runs from 0 to 1 across
+  the complete overlap; for a custom alignment, its 50% visual point need not
+  equal the underlying edit point. The owner must decide whether subtitle seam
+  alignment follows the semantic cut or the visual 50% point before this data
+  model is implemented. Preserve clip source ranges, source FPS, exact frames,
+  stable IDs, transition ordering and output length.
+
+  **Preview/apply transaction.** Selecting an effect, scrubbing A/B or changing
+  Advanced values updates only feature-owned transient preview state. It may
+  render inside the menu and, if separately approved, through the existing
+  paused player preview without touching document, Undo or save state. Cancel
+  restores the exact pre-popup snapshot. Apply validates the final effect,
+  parameters and both side lengths atomically, publishes one projection,
+  registers one Undo and one save transaction, and rebuilds the player once.
+  Preview and Apply must consume the same immutable effect descriptor and frame
+  plan so the menu cannot advertise pixels that playback/export cannot render.
+
+  **Persistence and interchange.** Extend the managed project sidecar and
+  autosave/restore path with the versioned placement and effect parameters.
+  Standard FCPXML mappings may be emitted only when exact import/export
+  round-trip evidence exists. Otherwise preserve the Taption sidecar and use
+  the existing flattened-video route for an external format that cannot
+  represent the effect, keeping subtitles as editable tracks where supported.
+  Never map a new effect to Cross Dissolve merely to make an export succeed.
+
+  **Initial owner/allowlist.** Start with the existing clip-transition boundary:
+  `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`,
+  `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/NLE/NLEClipTransition.swift`,
+  `NLEClipTransitionEffectDispatch.swift`, their package tests,
+  `ios/Taption/Core/Engine/NLE/NLEClipTransitionEffectCatalog.swift`,
+  `ios/Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift`,
+  `NLEClipTransitionCoordinator.swift`, and one approved preview-surface file
+  under that feature owner. App bridges begin with
+  `ContentViewModel+NLEClipTransition.swift`,
+  `NLEMultisourceTransitionRenderPlan.swift` and
+  `NLEMultisourceCompositionBuilder.swift`. Persistence/interchange begins with
+  `TaptionFCPXMLProjectWriter.swift` and
+  `NLEClipTransitionFCPXMLCodec.swift`. Localization is limited to
+  `AppUIStrings.swift`, `Language/screens/subtitles.json` and generated catalog
+  outputs. Stop before adding a custom pixel compositor, GPU package or another
+  owner; integrate that decision with `PL8R4M2Q7V` rather than creating an
+  unreviewed package.
+
+  **Focused proof.** Package tests must cover every effect registry entry,
+  unknown round-trip, old centered migration, Center/Start/End/Custom frame
+  math, independent handle clamping, adjacent-transition conflicts, odd frame
+  rounding and zero-on-one-side cases. UI tests pin browser order, selected
+  preview, Advanced icon, moved Duration/Audio controls, linked/unlinked values,
+  accessibility order, compact scrolling and cancel/apply isolation. Renderer
+  tests compare A/B frames at 0/25/50/75/100%, preview/player/export pixels,
+  orientation, aspect, SDR/HDR, alpha, one-sided/silent audio and frame count.
+  Project tests cover old/new save/reopen, Undo, FCPXML/native mapping and
+  flatten fallback. Instrument preview decode count, texture allocation, frame
+  time, CPU, peak RSS and thermal state; a smooth synthetic card is not proof
+  that representative media renders correctly. Add physical iPad/compact-
+  iPhone preview and output parity to `test.md` only after source tests and the
+  serialized generic build pass; do not run XCUITest without separate approval.
+
+  **Implementation interview (answer with one number per item before `ㄱㄱ`).**
+  1. First effect batch: `1` Phase 1 five effects first (recommended), `2` all
+     nine effects after a shared pixel renderer is ready.
+  2. A/B preview source: `1` actual adjacent clip frames with labeled A/B
+     fallback (recommended), `2` always use lightweight synthetic A/B cards.
+  3. Preview playback: `1` selected effect auto-loops with play/pause and Reduce
+     Motion fallback (recommended), `2` play only after tapping Preview.
+  4. Unequal timing UI: `1` linked A-side/B-side values plus alignment presets
+     (recommended), `2` total duration plus one signed alignment-offset value.
+  5. Asymmetric subtitle seam: `1` keep the underlying semantic cut frame
+     (recommended), `2` move it to the transition's visual 50% point.
+  6. Effect draft memory: `1` reset incompatible settings when the effect
+     changes (recommended), `2` remember each effect's draft until popup close.
+
+# Rebuild Subtitle Learning as AI Settings tabs with truthful LoRA and DL training
+
+- [ ] `AL8R4M2Q7V` Move Subtitle Learning out of the standalone popup and into
+  the top-level Settings `AI` category tracked by `AI8S4M2Q7V`. Present
+  `Providers`, `Subtitle Learning` and `Correction Notes` as sibling tabs,
+  embed Correction Notes in the tab surface instead of opening a separate
+  navigation popup, add an explicit language-admission action and a per-language
+  `Train` action, and replace the current one-document training action with a
+  guided video/subtitle dataset picker that supports Photos albums. This is a
+  queued architecture/UI/model request only. Do not edit source, package/model
+  artifacts, localization, persistence, build, branch, commit or push until the
+  owner answers the interview and approves the batch with `ㄱㄱ` or
+  `전체 진행`.
+
+  **Live cause analysis.** `EditorSettingsPopupView.SettingsCategory` currently
+  exposes only Control, Display, Speech and System; Subtitle Learning is routed
+  from System to its own `SubtitleLearningHostView`. That host owns a
+  `NavigationStack`, toggles `showsCorrectionNote`, and opens
+  `WordCorrectionNoteEditorView` through `navigationDestination`, so Learning
+  and Correction Notes do not behave as peer tabs. The learning screen already
+  renders a `Train` button for its automatically assembled language rows, but
+  it has no `Add Language` action or dataset picker and can train only from the
+  currently open project's captions when the language matches.
+
+  The current name also overstates the implementation. `trainLora` calls
+  `SubtitlePolicyValidation.fitAndValidate`, whose
+  `SubtitlePackagingPolicyFitter` fits robust percentiles for caption length,
+  duration, CPS and line count. Its source explicitly describes this as an
+  on-device stand-in for neural distillation; it is useful deterministic style
+  policy fitting, but it is not LoRA. The existing DL path is a bundled
+  proprietary boundary/timing MLP used for inference. The user-facing training
+  action does not update that model. A visual move alone would therefore keep a
+  misleading learning contract and cannot satisfy this request.
+
+  **Approved direction and replacement boundary.** A new versioned learning
+  boundary may replace the old public behavior and persistence contract; no
+  legacy artifact decode or behavioral compatibility is required. The app must
+  still avoid silently deleting old user files during upgrade: archive or
+  ignore them until an explicit Reset/Remove action, without loading them into
+  the new runtime. Before source edits, define separate feature-owned state,
+  coordinator, runtime, dataset store and artifact store contracts in
+  `FEATURE_BOUNDARIES.md` and register them in `CODEMAP.md`. `ContentViewModel`
+  may provide immutable current-project snapshots and apply a reviewed proposal,
+  but must not own the training state machine, media import, jobs, caches or
+  artifacts.
+
+  **Truthful learning artifact model.** Do not expose one generic LoRA/DL
+  switch. Give every admitted language independent, inspectable artifacts:
+
+  1. `Correction Knowledge` owns authored correction-note rules plus accepted
+     and rejected correction examples. Rules remain deterministic; an LLM may
+     propose a correction or a structured rule, but the owner reviews it before
+     the note or canonical subtitles change.
+  2. `Subtitle Style Policy` is the current robust statistical fit for CPS,
+     duration, characters and line preferences. Rename it instead of calling it
+     LoRA, preserve its deterministic validation, and version its source-media
+     IDs, language, sample count and fit metrics.
+  3. `Boundary and Timing Model` is a supervised lightweight model over aligned
+     video/audio/subtitle evidence. Candidate inputs include word timestamps,
+     punctuation and syntax, VAD pauses, speaker changes, shot/cut proximity,
+     caption length and frame-native duration. Its output remains a proposal;
+     exact FPS/frame clamping, overlap rules and canonical timeline ownership
+     stay in the existing deterministic engine.
+  4. `LLM Adapter` is an optional real LoRA/PEFT artifact for text correction,
+     rewrite and line-break proposals. It must name its exact base model, system
+     model version, adapter revision, license, training environment and
+     compatible runtime. It must not claim to learn video timing merely because
+     its examples contain subtitle text.
+
+  **Research findings and admissible use.** Keep the following primary sources
+  and their access date/revision/license notes in a canonical research matrix
+  under `.agents/skills/taption-speech-ai/references/` when this request is
+  approved; `temp.md` remains the queue, not the long-term research archive.
+
+  - [LoRA](https://arxiv.org/abs/2106.09685) freezes the base model and trains
+    injected low-rank matrices. [QLoRA](https://arxiv.org/abs/2305.14314) adds
+    4-bit quantization, double quantization and paged optimizers to reduce
+    training memory. These terms may be used only when Taption actually trains
+    compatible adapters rather than a percentile policy.
+  - Apple's MIT-licensed
+    [MLX LoRA/QLoRA example](https://github.com/ml-explore/mlx-examples/blob/main/lora/README.md)
+    provides a Mac/Linux Python-style reference for adapter training and warns
+    that model size, sequence length, batch size and trained-layer count drive
+    memory. Do not vendor the example or infer that it is an iPad training API;
+    audit the selected base model's separate license and redistribution terms.
+  - Apple's
+    [Foundation Models adapter toolkit](https://developer.apple.com/apple-intelligence/foundation-models-adapter/)
+    uses LoRA but currently requires an Apple-silicon Mac with at least 32 GB
+    memory or a Linux GPU machine, Python 3.11+, a model-version-specific
+    adapter, toolkit terms and a deployment entitlement. The current 26.0.0
+    toolkit is documented as incompatible with OS 27 and later. Treat it as a
+    version-pinned Mac/build-pipeline option, not an on-iPad Train button, and
+    recheck the official compatibility table at implementation time.
+  - Apple's [Core ML model personalization](https://developer.apple.com/documentation/coreml/model-personalization)
+    and [MLUpdateTask](https://developer.apple.com/documentation/coreml/mlupdatetask/)
+    support updating an explicitly updatable compiled model with labeled data
+    on device. This is the candidate for a small boundary classifier only after
+    architecture support, energy/memory, cancellation, saved-model integrity
+    and output parity are proven; it does not make arbitrary LLM LoRA training
+    available on iPad.
+  - Subtitle research supports keeping policy, segmentation and timing
+    measurements distinct. [MuST-Cinema](https://aclanthology.org/2020.lrec-1.460/)
+    preserves subtitle-break annotations; [multimodal automatic segmentation](https://aclanthology.org/2022.aacl-short.59/)
+    uses audio and text together; [neural subtitle segmentation](https://aclanthology.org/2021.eacl-main.248/)
+    treats break insertion as a tagging problem; and
+    [Direct Speech Translation for Automatic Subtitling](https://aclanthology.org/2023.tacl-1.77/)
+    shows that text, segmentation and timestamps form one evaluation problem
+    even when a direct model predicts them jointly.
+  - Evaluate text, segmentation and timing rather than reporting only training
+    loss. [SubER](https://aclanthology.org/2022.iwslt-1.1/) measures all three,
+    while [Sigma](https://aclanthology.org/2022.lrec-1.328/) isolates subtitle
+    boundary quality. Taption-specific gates additionally need boundary F1,
+    frame error, CPS/CPL violation rates, unchanged source FPS, and exact
+    save/reopen/player/export frame truth.
+  - Apple's [PhotosPicker](https://developer.apple.com/documentation/photosui/photospicker)
+    supports user-selected image/video assets and multiple selection. Selection
+    results are transferable placeholders and an iCloud asset load may fail
+    offline. Use it for album video selection; select SRT/VTT/FCPXML or a
+    Taption project through the Files importer because the Photos library is not
+    a subtitle-file store.
+
+  **Settings and popup redesign.** Extend the existing Settings category list
+  with the localized top-level `AI` tab from `AI8S4M2Q7V`, and make that surface
+  the single route for AI providers and learning. Inside it use one shared
+  Settings segmented/tab control in the fixed order `Providers`, `Subtitle
+  Learning`, `Correction Notes`. Remove the learning host's nested
+  `NavigationStack`, correction-note chevron card, separate popup destination
+  and redundant close/back path. Keep tab state local to the Settings session
+  and preserve unsaved correction-note drafts across tab switches until the
+  parent Cancel/Apply decision.
+
+  Reuse `SettingsPopupCard`, `SettingsPopupSectionLabel`, shared value chrome,
+  toggles and footer action buttons through TaptionThemeKit adapters. The title
+  and tabs stay at the top, scrollable content owns the middle, and the common
+  footer owns Cancel/Apply; language-row `Train`, provider Connect/Test and
+  destructive Remove/Reset actions stay in their relevant cards. Do not add a
+  second floating footer, system Form/List, raw palette literals or a standalone
+  prominent button. Compact iPhone scrolls without clipping; regular iPad keeps
+  stable card widths and action alignment. Dynamic Type, VoiceOver tab order,
+  keyboard focus, Escape/scrim dismissal and light/dark/custom theme parity are
+  part of this UI contract.
+
+  **Language and training wizard.** `Add Language` opens the app's authored
+  language catalog and creates a stable BCP-47 language entry only after
+  confirmation. Every admitted language gets a localized `Train` button even
+  when no current-project captions match. Tapping it opens an in-surface wizard:
+
+  1. Explain what can be learned and select Style Policy, Boundary/Timing, or
+     an available LLM Adapter capability. Unsupported choices explain the exact
+     missing runtime instead of silently falling back.
+  2. Choose `Current Project`, `Files`, or `Photos Album`. Photos selects one or
+     more videos; Files selects video/subtitle pairs or Taption projects. For an
+     album video, immediately request the matching subtitle/project file from
+     Files unless a validated Taption project association already exists.
+  3. Validate language, media readability, exact FPS/timebase, subtitle parse,
+     cue order, start/end bounds, duplicate sources, ground-truth eligibility,
+     sample count, available storage and iCloud download state before enabling
+     Start. An auto-generated subtitle that has not been reviewed must be
+     labeled weak data, not ground truth.
+  4. Show a privacy/storage summary and obtain explicit consent before any
+     external transfer. Default processing extracts bounded local features and
+     does not retain an extra raw-media copy. Security-scoped access, temporary
+     downloads and cancellation cleanup have feature-owned lifetimes.
+  5. Split train/validation/test by source video or project, never random cue
+     rows from the same video, then show sample counts, rejected-data reasons,
+     progress, cancellation and thermal/memory pause states.
+  6. Compare the candidate with the active artifact on a held-out set. Activate
+     only after validation passes; keep one atomic artifact replacement and a
+     reversible Remove/Reset action. Training never edits canonical subtitle
+     text, timing, speaker, style or project data.
+
+  **AI and LLM integration.** Reuse the provider/capability registry from
+  `AI8S4M2Q7V`; do not create a second provider model. Providers declare
+  correction proposal, structured-rule proposal, segmentation proposal,
+  adapter training/import and local/remote execution capabilities separately.
+  Apple Foundation Models, a downloaded local LLM, ChatGPT/OpenAI and Gemini
+  may assist only through an approved capability and transport. A reviewed LLM
+  result carries source revision and stable cue IDs and reaches the correction
+  note or document through explicit Preview/Apply. No provider receives video,
+  subtitle, voice or correction-note data without the provider-specific consent
+  already required by AI Settings; raw OpenAI/Gemini keys remain forbidden in
+  the production iOS app.
+
+  **State, persistence and provenance.** Introduce versioned feature values
+  equivalent to `SubtitleLearningFeatureState`, `SubtitleTrainingDataset`,
+  `SubtitleTrainingJob`, `SubtitleLearningArtifactDescriptor` and
+  `SubtitleLearningEvaluation`, with a coordinator enforcing generation,
+  cancellation and stale-source rejection. Persist only admitted language IDs,
+  correction rules/examples, bounded dataset provenance/bookmarks or extracted
+  features, artifact hashes/signatures, base-model/toolkit/OS compatibility,
+  metrics and activation state. Never persist provider secrets, raw model
+  prompts containing hidden project data, or unbounded copied media. A failed,
+  interrupted or incompatible job leaves the active artifact unchanged.
+
+  **Initial owner and allowlist.** Phase 0 is documentation and research only:
+  `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md` and the speech-AI research matrix. Phase 1
+  integrates `AI8S4M2Q7V` through
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift` and its
+  existing Settings extensions, then narrowly edits
+  `ios/Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift`,
+  `SubtitleLearningView.swift`, `WordCorrectionNoteEditorView.swift` and their
+  view models. Phase 2 admits a dedicated feature-owned dataset picker,
+  coordinator/runtime and stores under the existing SubtitleLearning owners;
+  ContentViewModel bridges current-project snapshots only. Phase 3 may replace
+  `Core/Common/SubtitleLearning` policy artifacts and
+  `Packages/TaptionSubtitlePolicy` model schemas only after a separate exact
+  package allowlist and license/artifact review. Localization is limited to
+  `Language/screens/settings.json`, `Language/screens/subtitles.json`,
+  AppUIStrings owners and generated catalog outputs. Stop before adding an
+  external training backend, Mac companion, new model artifact or package
+  dependency without its own approval.
+
+  **Focused tests and evidence.** Pin Settings category and inner-tab order,
+  absence of the old correction-note navigation route, tab draft retention,
+  shared component/button layout, compact/regular scroll, Dynamic Type,
+  VoiceOver and localization. Test Add Language duplicate/unsupported/removal
+  states and Train availability. Dataset tests cover current project, Files,
+  album video plus Files subtitle pairing, iCloud unavailable/cancel/retry,
+  malformed/out-of-range cues, mixed FPS, duplicate assets, weak-ground-truth
+  labeling, security-scoped cleanup and zero external transfer without consent.
+  Job tests cover stale generation, cancellation, memory/thermal interruption,
+  atomic artifact activation, failed-update rollback, deletion and relaunch.
+  Model tests use media-disjoint holdout sets and report style-policy parity,
+  boundary F1, frame error, CPS/CPL, SubER/Sigma where applicable, package
+  provenance and exact preview/save/reopen/export truth. Simulator layout,
+  device training/runtime and external provider evidence remain separate gates;
+  no XCUITest runs without separate approval.
+
+  **Confirmed owner decisions.** Actual LLM LoRA training uses an
+  Apple-silicon Mac companion/build pipeline; the iPad selects and validates
+  data, submits or imports the bounded job/artifact, and runs only an admitted
+  compatible result. The first releasable feature must include all three
+  artifact families together: Style Policy, Boundary/Timing and LLM Adapter.
+  Internal implementation may still proceed in dependency order, but do not
+  ship a menu that presents the batch as complete while one family is absent.
+
+  Training sources include Current Project, Files, and Photos Album video with
+  its matching subtitle selected from Files. Processing remains local by
+  default; every job that needs an approved external trainer requires explicit
+  per-job consent and a precise transfer summary. On the first launch of the
+  replacement feature, delete legacy learning policy/artifact files instead of
+  decoding or migrating them. Resolve and test the exact legacy file allowlist
+  before deletion; canonical projects, source video, source subtitles and
+  unrelated user data are outside that deletion authority. The Settings `AI`
+  surface uses the fixed inner-tab order `Providers`, `Subtitle Learning`,
+  `Correction Notes`.
+
+# Rebuild the theme gallery and save named user themes with a zoomable app preview
+
+- [ ] `TH8R4M2Q7V` Give every built-in theme an evocative product name, add
+  three original Dark, three White and three dark-upper Split palettes, lay out every
+  theme tile at equal width across the Settings menu, add a zoomable full-app
+  preview to the right side of the custom color editor, and let the owner name
+  and save multiple custom palettes in a `My Themes` row at the bottom. This is
+  a queued theme-system expansion only. Do not edit ThemeKit, settings,
+  persistence, localization, tests, build, branch, commit or push until the
+  owner approves the batch with `ㄱㄱ` or `전체 진행`.
+
+  **Live state and cause analysis.** The bundled ThemeKit catalog currently
+  owns 27 complete 108-role palettes: 9 Dark, 8 White and 10 Split. Three Split
+  themes already use a dark upper surface and a light lower surface. Their
+  public labels mix poetic names such as Desert Sun and Moonlit Sea with plain
+  color labels such as Sky Blue, Signal Red and Teal Split. The Settings picker
+  renders each family in a fixed 44-point swatch `HStack` aligned to the
+  trailing edge, so the available width is not distributed equally and no name
+  is visible on each tile.
+
+  Custom editing currently supports one unnamed `EditorThemeCustomPalette`,
+  persisted as one `custom_theme.json` payload. The overlay shows a long list
+  of color controls but no dedicated full-app preview pane. Apply replaces that
+  one palette and selects the `.custom` sentinel. Supporting a bottom row of
+  named user themes therefore requires a real collection/selection contract,
+  not another button around the single-palette file.
+
+  **Brand-reference boundary.** Use famous interfaces only to study general
+  color relationships, hierarchy and restraint; independently author all
+  Taption names, values and UI. Do not use a company name as a theme name, copy
+  a logo/typeface/layout, advertise affiliation, or reproduce a protected
+  signature color or exact brand palette.
+
+  - Tiffany states that Tiffany Blue and the Tiffany Blue Box are trademarks
+    and that its exclusive Pantone `1837 Blue` is not publicly available:
+    [official history](https://press.tiffany.com/our-story/tiffany-blue/).
+    Reference the general high-chroma cool accent plus clean neutral pairing,
+    never the proprietary hue or Tiffany name.
+  - McDonald's documents the red-and-white restaurant, yellow Golden Arches and
+    later red field:
+    [official history](https://corporate.mcdonalds.com/corpmcd/our-company/who-we-are/our-history.html).
+    Reference only the warm red/gold energy and strong figure-ground contrast.
+  - Chanel's current J12 material describes deliberately monochromatic black,
+    white and blue expressions:
+    [official product story](https://www.chanel.com/us/watches/the-j12-watch/).
+    Reference restrained neutral hierarchy, not Chanel trade dress.
+  - Microsoft's current Fluent guidance uses layered neutral surfaces and
+    sparse, contrast-adjusted accent colors:
+    [Color in Windows](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/color).
+    Reference semantic layering and multicolor balance rather than Microsoft
+    logo values.
+  - Every original combination must pass Apple's documented contrast guidance
+    and be distinguishable without color alone:
+    [Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility/)
+    and [WCAG 2.2 contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum).
+
+  Record the official URLs, access date, reference relationship, forbidden
+  exact assets/values and the final original palette hashes in a small
+  `taption-localize-ui` skill reference when implementation is approved. This
+  provenance is not permission to copy a branded color system.
+
+  **Proposed final display-name set.** Keep every existing persisted enum/raw
+  ID and project value unchanged; rename localized labels only. English remains
+  the shipping source and Korean receives authored names. The proposed set is:
+
+  1. `blue`: `Gilded Eclipse` / `황금 일식`
+  2. `orange`: `Citrus Voltage` / `시트러스 전류`
+  3. `green`: `Emerald Carnival` / `에메랄드 축제`
+  4. `yellow`: `Glacier Sunrise` / `빙하의 일출`
+  5. `violet-noir`: `Mint Foundry` / `민트 주조소`
+  6. `arctic-blue`: `Ivory Compass` / `상아빛 나침반`
+  7. `rose-paper`: `Orchid Letter` / `난초빛 편지`
+  8. `sage-studio`: `Garden Atelier` / `정원의 작업실`
+  9. `warm-sand`: `Navy Porcelain` / `남빛 도자기`
+  10. `lavender-fog`: `Bluebell Parchment` / `초롱꽃 양피지`
+  11. `aurora-contrast`: `Gilded Horizon` / `황금 지평선`
+  12. `fluorescent-split`: `Lime Lantern` / `라임 등불`
+  13. `neon-split`: `Ultraviolet Tide` / `자외선 파도`
+  14. `mono-contrast`: `Mint Monolith` / `민트 기념비`
+  15. `cobalt-split`: `Cobalt Bazaar` / `코발트 시장`
+  16. `watercolor-split`: `Rainwashed Clay` / `비에 씻긴 흙빛`
+  17. `amber-shield-light`: `Saffron Hearth` / `사프란 화롯불`
+  18. `amber-shield-dark`: `Crimson Ember` / `진홍 불씨`
+  19. `blueprint-dark`: `Architect's Night` / `건축가의 밤`
+  20. `electric-lime-dark`: `Electric Grove` / `전류의 숲`
+  21. `neon-pulse-dark`: `Neon Nebula` / `네온 성운`
+  22. `pastel-mono-light`: `Silver Paper` / `은빛 종이`
+  23. `hanji-warm-light`: `Hanji Afterglow` / `한지의 잔광`
+  24. `forest-canopy-light`: `Canopy Morning` / `숲의 아침`
+  25. `moonlit-sea-split`: `Moonlit Fjord` / `달빛 피오르`
+  26. `pastel-sky-split`: `Glass Harbor` / `유리빛 항구`
+  27. `desert-sun-split`: `Desert Sun` / `사막의 태양`
+  28. new Dark: `Velvet Signal` / `벨벳 신호`
+  29. new Dark: `Copper Nocturne` / `구리빛 야상곡`
+  30. new Dark: `Evergreen Cinema` / `상록의 극장`
+  31. new White: `Porcelain Arcade` / `도자기 회랑`
+  32. new White: `Mint Ledger` / `민트 장부`
+  33. new White: `Apricot Gallery` / `살구빛 화랑`
+  34. new dark-upper Split: `Midnight Mosaic` / `자정의 모자이크`
+  35. new dark-upper Split: `Eclipse Garden` / `일식의 정원`
+  36. new dark-upper Split: `Graphite Lagoon` / `흑연빛 석호`
+
+  Do not rename existing raw IDs merely to match these labels; cache identity,
+  project decode and existing saved settings continue to resolve the same
+  palette. New palettes receive stable neutral IDs such as
+  `velvet-signal-dark`, `copper-nocturne-dark`, `evergreen-cinema-dark`,
+  `porcelain-arcade-light`, `mint-ledger-light`, `apricot-gallery-light`,
+  `midnight-mosaic-split`, `eclipse-garden-split` and
+  `graphite-lagoon-split`.
+
+  **Nine original palette directions.** The exact 108-role tables are authored
+  and contrast-validated during implementation; these anchors define the
+  intended relationships and are deliberately different from both the current
+  catalog and the referenced brands:
+
+  - `Velvet Signal` uses plum-black app/panel surfaces near `#161218` and
+    `#211A22`, warm ivory ink, burnt-coral `#D86F45`, jade-mint `#78C9B9` and
+    muted brass `#D8B45C`. It is the new Dark palette.
+  - `Copper Nocturne` uses petrol-black surfaces near `#101820` and `#18242B`,
+    pale ivory ink, copper `#C77949`, alpine blue `#6CA6C1` and pistachio
+    `#A8C77B`. It is the second new Dark palette.
+  - `Evergreen Cinema` uses near-black evergreen surfaces near `#0D1713` and
+    `#15231D`, parchment ink, raspberry `#D95B7A`, amber `#D9A441` and powder
+    blue `#7AAFC7`. It is the third new Dark palette.
+  - `Porcelain Arcade` uses warm porcelain surfaces near `#F7F2E8` and
+    `#FFF9EF`, charcoal-brown ink, berry lacquer `#A33E54`, deep jade `#2F7F78`
+    and ochre `#C58A2B`. It is the new White palette.
+  - `Mint Ledger` uses quiet mint-paper surfaces near `#EEF6F0` and `#F8FBF6`,
+    deep gray-green ink, indigo `#5862A6`, persimmon `#C65E42` and moss
+    `#678B54`. It is the second new White palette.
+  - `Apricot Gallery` uses pale apricot surfaces near `#FBEEE2` and `#FFF7EF`,
+    cocoa ink, ultramarine `#3559A8`, terracotta `#C96E4C` and plum `#8C4F7D`.
+    It is the third new White palette.
+  - `Midnight Mosaic` uses graphite-indigo upper surfaces near `#171A21` and
+    `#222631`, a cloud-mint lower direct-control surface near `#E8EFEA`, and
+    separate dark/light-safe lagoon, clay-coral and wisteria accents anchored
+    near `#4FB7A7`, `#E47B54` and `#B59AD9`. Its explicit arrangement is
+    `darkUpperLightLower`.
+  - `Eclipse Garden` uses olive-black upper surfaces near `#171A14` and
+    `#23261C`, a pale lilac lower surface near `#F1E9F3`, and dark/light-safe
+    marigold `#D3A22D`, indigo `#6F79B8` and rose `#C4677F` anchors. Its
+    explicit arrangement is `darkUpperLightLower`.
+  - `Graphite Lagoon` uses graphite upper surfaces near `#161B1D` and
+    `#232B2E`, a pale aqua lower surface near `#E4F1EE`, and dark/light-safe
+    lagoon `#2E8F88`, tangerine `#D97745` and plum `#80639A` anchors. Its
+    explicit arrangement is `darkUpperLightLower`.
+
+  Generate every semantic leaf from an authored role matrix, not a blind hue
+  rotation. Destructive, warning, information, waveform, speaker, playhead,
+  clip/subtitle/silence and boundary states must retain their meanings and stay
+  distinct. Reject any new theme whose full signature, preview triplet or
+  functional-role signature collides with one of the existing 27 or another
+  new palette.
+
+  **Full-width theme gallery.** Replace the trailing fixed-swatch rows with a
+  responsive equal-cell grid using ThemeKit semantic responsive tokens. Show
+  localized `Dark`, `White`, `Split` and `My Themes` headings; every built-in
+  tile shows its two-surface preview, signature accent, appearance badge and
+  localized name. Regular iPad uses equal flexible columns across the entire
+  card; compact iPhone reduces the column count and scrolls vertically. Pad an
+  incomplete final row with non-accessible layout placeholders so visible tiles
+  retain the same width and left/right edges instead of bunching to one side.
+  Preserve a minimum 44-point hit target, selected outline, VoiceOver group/name
+  and logical row-major order.
+
+  `My Themes` is always the last gallery section. It contains saved user-theme
+  tiles followed by one `New Theme` tile. Selecting a user theme behaves exactly
+  like a built-in selection. Editing, duplicating, renaming and deleting are
+  secondary tile actions; deleting the active theme requires confirmation and
+  an explicit replacement. Do not mix user themes into the bundled catalog or
+  mutate its signed definitions.
+
+  **Custom editor and zoomable preview.** On regular iPad, make the custom
+  editor a two-pane Settings surface: scrollable semantic color controls on the
+  left and a pinned full-app preview on the right. The preview reuses real app
+  components and semantic theme adapters over an immutable read-only editor
+  snapshot; it must include the player chrome, subtitle editor, timeline,
+  waveform, touch controls, selected/disabled/destructive/warning states and a
+  representative popup. Do not duplicate those colors or build a second visual
+  system in the preview.
+
+  Route the draft palette only into the preview environment while editing.
+  Every valid color input updates visible preview state synchronously, but does
+  not mutate global settings, the project, Undo or the saved catalog. Support
+  pinch zoom, two-finger pan, `Fit`, `100%`, zoom-in and zoom-out actions with a
+  bounded transient scale; expose the current percentage to VoiceOver. Cancel
+  restores the exact entry snapshot. Compact iPhone uses the same preview in a
+  full-width upper card or dedicated preview sheet because a forced right pane
+  would make the controls unusable.
+
+  **Named user-theme persistence.** Replace the single-theme document with an
+  atomic versioned user-theme catalog owned by the existing settings store.
+  Each entry has a stable UUID, trimmed user-authored name, complete validated
+  `EditorThemeCustomPalette`, created/modified metadata and deterministic order.
+  `Save as Theme` presents a localized name field, validates blank/control/
+  overlong input, writes one catalog transaction, selects the new theme and
+  dismisses only after readback succeeds. Editing an existing theme updates
+  that stable entry; `Save as New` creates another UUID.
+
+  Migrate the current valid single custom palette once into the collection as
+  `My Theme`; corrupt data remains fail-closed and archived evidence must not be
+  overwritten during recovery. A project using a user theme persists the
+  exact resolved palette snapshot as well as the optional user-theme ID so it
+  renders identically on another device even when that personal catalog entry
+  is absent. It may then offer `Save to My Themes`; it must not silently import
+  the entire personal catalog into a project or iCloud. Theme names do not
+  participate in render-cache identity; palette signatures do.
+
+  **Owner and initial allowlist.** Extend the existing Editor theme boundary in
+  `docs/project_reference/FEATURE_BOUNDARIES.md` and `CODEMAP.md` before changing
+  persistence. Package ownership begins with
+  `ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/Resources/editor-theme-palettes.json`,
+  `EditorThemePaletteCatalog.swift`, `EditorThemeCustomPalette.swift` and their
+  package tests. App ownership begins with
+  `ios/Taption/UX/Common/EditorChromePalette.swift`,
+  `EditorInterfaceSettings.swift`, `EditorThemePaletteCatalog.swift`,
+  `ios/Taption/Core/Common/Utilities/EditorInterfaceUserSettingsStore.swift`,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift` and
+  `EditorSettingsPopupView+Release.swift`, plus one app-owned read-only theme
+  preview scene under the Settings owner. Project portability may require the
+  existing `TaptionProjectUserSettingsAsset` owner; stop for an exact project
+  allowlist before editing it. User-visible names/actions use `AppUIStrings`,
+  `Language/screens/settings.json` and generated localization only.
+
+  **Focused proof and evidence gates.** Expand package tests from 27 to 36
+  stable palettes and pin all IDs, family counts, split polarity, 108-role
+  completeness, unique signatures, semantic-role distance and text/graphic
+  contrast in both relevant polarities. App tests pin all English/Korean names,
+  unchanged old raw-ID decode, full-width equal tile geometry, stable row-major
+  accessibility, My Themes last, preview component/token reuse, synchronous
+  draft visibility, zoom/pan bounds and Cancel isolation. Persistence tests
+  cover one-theme migration, multiple create/rename/edit/duplicate/delete,
+  duplicate names, atomic-write failure, corrupt-entry isolation, selected-theme
+  readback, factory reset, project embed/reopen and another-device fallback.
+  Then run focused theme/settings tests and a serialized generic iOS build.
+  Simulator and physical iPad/compact-iPhone proofs must separately inspect all
+  36 tiles, right-side preview fidelity, zoom hand feel, contrast, True Tone,
+  Increase Contrast, Differentiate Without Color, Dynamic Type and VoiceOver;
+  no XCUITest without separate approval.
+
+  **Confirmed owner decisions.** Add nine built-ins total: three Dark, three
+  White and three Split palettes, with every new Split palette explicitly using
+  a dark upper surface and light lower surface. Apply the complete 36-name
+  English/Korean set above, while keeping all existing raw IDs stable. The
+  custom editor previews an immutable read-only snapshot of the current editor
+  and fills unavailable states with the complete representative demo fallback.
+  The personal catalog stores at most 24 themes and reports the limit before a
+  new draft begins. When a case-insensitive normalized name already exists,
+  present `Replace` and `Save as Copy`; replacement preserves the existing
+  theme UUID, while a copy receives a new UUID and deterministic suffix.
