@@ -27,6 +27,14 @@ screenshot alone.
 - `GA8R4N2Q7V` moved the remaining owner-finger, sustained-motion,
   output-pixel, VoiceOver-reading-order and thermal clauses below. Their source,
   package, Simulator and generic-build prerequisites remain in `temp.md`.
+- `20260828-190737-current-main-log-6e803cd36` is the newest connected-iPad
+  app-container capture. `devicectl` read back `com.taption.studio` version
+  `00.01.73` build `175`; the stable input and automation logs are
+  `ios/Reports/DeviceLog/20260828-190737-current-main-log-6e803cd36-input.jsonl`
+  and
+  `ios/Reports/DeviceLog/20260828-190737-current-main-log-6e803cd36-latest.jsonl`.
+  This session predates the current main source candidate and is diagnostic
+  evidence only, not a current-candidate install or product PASS.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
