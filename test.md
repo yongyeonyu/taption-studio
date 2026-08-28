@@ -112,6 +112,14 @@ screenshot alone.
   under `ios/Reports/GA8R4Q2K7V-real-touch-r6/`. Host Automation Mode was
   disabled with authentication bypass unavailable, and the disconnected
   iPhone copy is not an iPhone result.
+- `HelpPhysical-iPad-r1` attempted the physical iPad selector
+  `TaptionUITests.testHelpButtonOpensHelpScreen` against the current Debug
+  candidate. The app launched, but neither the `Help` button nor the
+  `button.phone.tab.more` fallback appeared; XCTest exited 65 and
+  `devicectl diagnose` also failed. This is unclassified harness/app-state
+  evidence, not a Help product verdict and does not close the Help physical
+  gate. The result bundle and full log are preserved under
+  `ios/Reports/HelpPhysical-iPad-r1/`; no Release or TestFlight claim is made.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
