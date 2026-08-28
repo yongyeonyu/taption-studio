@@ -290,7 +290,7 @@
 - [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
   presentation, preserve a clear tap-versus-lift visual state, and make one
   clip tap move the playhead, video player and subtitle editor to one exact
-  frame. Do not implement until the four owner decisions below are answered.
+  frame. Do not implement until the remaining owner decisions below are answered.
 
   **Current behavior and cause analysis**
 
@@ -327,12 +327,13 @@
      duplicate subtitle slicing, mutate subtitle data or replace the canonical
      clip projection cache.
   2. Treat the approved hit region as one stable clip item with explicit
-     `idle -> selected -> qualified drag` presentation: a completed single tap
-     publishes the yellow selection state; holding for `0.5 s` promotes the
-     same touch to the red lifted state; every delivered drag sample moves the
-     lifted card and crossed cards immediately; release publishes the terminal
-     sample and commits the displayed order once. A qualified drag must not
-     emit a trailing tap.
+     `idle -> selected -> qualified drag` presentation: a completed stationary
+     tap publishes the selection state, while movement reaching `8 pt`
+     immediately promotes the same touch to the red lifted state. Every
+     delivered drag sample moves the lifted card and crossed cards immediately;
+     release publishes the terminal sample and commits the displayed order
+     once. A qualified drag must not emit a trailing tap or wait for the current
+     `0.5 s` long press.
   3. Resolve a clip tap once, then synchronously publish the same exact frame to
      the playhead/timeline, AVPlayer-backed video surface and subtitle-editor
      selection before the input callback returns. Preserve current play/pause
@@ -364,9 +365,10 @@
      `ios/TaptionTests/UX/EditorInputCallbackVisibilityContractTests.swift`
      and the relevant Clip Edit selectors in
      `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`. Pin all-row
-     ordering, the approved text layout, exact `0.5 s` promotion, yellow/red
-     state ownership, no trailing tap, first/middle/last drag, terminal release
-     publication and atomic clip/playhead/player/editor frame identity.
+     ordering, the approved text layout, stationary-tap selection, exact `8 pt`
+     drag promotion, selection/red state ownership, no trailing tap,
+     first/middle/last drag, terminal release publication and atomic
+     clip/playhead/player/editor frame identity.
 
   **Evidence gates**
 
@@ -380,21 +382,23 @@
      static-surface rebuilds. A synthetic benchmark, app state alone or a
      static screenshot does not prove motion.
   3. After the source/Simulator lane is complete, move the owner-finger device
-     gate to `test.md`: tap every clip class, verify the agreed subtitle display
-     and yellow selection, hold through `0.5 s`, drag both directions and over
-     multiple slots, reverse direction, edge-scroll, release/cancel, then prove
-     exact playhead/video/subtitle-editor synchronization and one Confirm
-     Undo/save transaction after reopen.
+     gate to `test.md`: tap every clip class without movement, verify the agreed
+     subtitle display and selection, cross the `8 pt` drag threshold in both
+     directions and over multiple slots, reverse direction, edge-scroll,
+     release/cancel, then prove exact playhead/video/subtitle-editor
+     synchronization and one Confirm Undo/save transaction after reopen.
 
   **Owner decisions pending**
 
   1. “All subtitles” presentation: all rows at once, complete multi-line text
      inside the existing three-row scroll viewport, or the current one-line
      rows with the entire list reachable by scrolling.
-  2. Tap/hold hit region and color ownership: whole clip card versus thumbnail
-     only versus independently draggable subtitle rows; fixed semantic
-     yellow/red versus each custom theme's authored selection/destructive
-     colors.
+  2. Hit region and color ownership remains pending: whole clip card versus
+     thumbnail only versus independently draggable subtitle rows; fixed
+     semantic yellow/red versus each custom theme's authored
+     selection/destructive colors. Drag activation itself is fixed by
+     `CD8R4M2Q7V`: movement reaching `8 pt` begins immediately and a stationary
+     tap remains selection-only.
   3. Clip-tap target: exact clip start, first subtitle start or the horizontal
      tap position; also decide play/pause preservation and the no-subtitle
      editor fallback.
@@ -579,6 +583,170 @@
   matrix and store raw metrics, screen recording, app log and console log under
   `ios/Reports/CL8R4M2Q7V/`. Report source/build, install/readback, automated
   results, owner-finger motion and numeric budget verdict as separate facts.
+
+- [ ] `CD8R4M2Q7V` Extend the same Clip Edit performance lane to both ordinary
+  horizontal navigation and lifted clip reorder, reuse the admitted NLE
+  projection cache, and keep thumbnail decoding bounded to the rendered size.
+  Integrate this request with `CE8D4S2K7V`, `CL8R4M2Q7V` and the existing
+  `CN8L4E2Q7V` physical cache gate; do not create a second clip/subtitle cache,
+  drag state machine or persistence format.
+
+  **Confirmed interview decisions (`2 / 1 / 1 / 2 / 1`).** Both the ordinary
+  filmstrip pan and clip-reorder drag are in scope. Thumbnail movement reaching
+  `8 pt` starts reorder immediately, while a stationary tap remains selection.
+  Reuse the existing persistent frame projection cache; during one Clip Edit
+  session cache only lightweight stable-ID order and subtitle ownership plus
+  the visible and adjacent heavy card/image materialization. Preserve the
+  current display-scale decode ceiling of `840 x 348 px` rather than requesting
+  source-resolution images. Add privacy-safe cache hit/miss, decoded pixel
+  size/time, clip/subtitle counts and drag p50/p95/max/count, then validate the
+  result from a newly collected iCloud app log.
+
+  **Current cause and no-op findings.** The live source already passes the
+  rendered pixel budget to `AVAssetImageGenerator.maximumSize`; its maximum
+  `280 x 116 pt` display size at scale 3 is exactly `840 x 348 px`. Therefore
+  replacing an assumed original-resolution thumbnail path is not currently a
+  justified source change. The persistent `NLEClipEditProjectionCache` and
+  project cache store also already own canonical frame slots and subtitle
+  pieces. Remaining competing causes are the current `0.5 s` reorder
+  qualification, eager all-card SwiftUI materialization, `ScrollPosition` plus
+  geometry-state feedback during pan, full ordered-presentation reconstruction
+  when a dragged card crosses slots, cache misses/decode contention, or device
+  memory/thermal pressure. The new metrics must distinguish these before any
+  wider owner is edited.
+
+  **Smallest complete solution.** Replace only the thumbnail reorder
+  recognizer with a deterministic tap-versus-drag state machine: stay eligible
+  for selection below `8 pt`, promote once at the threshold, publish the first
+  lifted frame in that same callback, and never emit a trailing tap after
+  promotion. Keep the retained pointer surface and precomputed slot centers on
+  every delivered sample; update stable-ID order only when a slot boundary is
+  crossed, publish the terminal sample, and commit document/Undo/save once on
+  Confirm. Keep the existing persistent projection cache unchanged. Maintain a
+  bounded session index for stable-ID order and clip-to-subtitle membership,
+  materialize only visible plus adjacent cards, and keep the existing
+  cost-bounded thumbnail cache/in-flight deduplication with cancellation and
+  memory-pressure eviction. Never evict a currently visible or lifted card,
+  freeze motion, omit subtitle rows or decode synchronously on the input path.
+
+  **Diagnostics contract.** Use a preallocated bounded session recorder and
+  summary events, not one unbounded log allocation per pointer sample. Record
+  cache kind, hit/miss, requested and actual decoded pixel size, decode and
+  wait duration, visible/adjacent materialization counts, total clip/subtitle
+  counts, input surface, drag kind and p50/p95/max/count for synchronous work
+  and visible presentation separately. Record composition/static-surface
+  rebuild count, peak RSS, thermal state and cancellation. Never log subtitle
+  text, media/project filenames, file paths, stable IDs, prompts or credentials.
+
+  **Allowlist and focused proof.** Start with
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`
+  and
+  `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift`;
+  reuse, but do not modify, the package projection cache and project cache store
+  unless the trace proves a cache correctness defect. Focused tests remain
+  `ClipReorderModeCoordinatorTests`, `TrackpadSpecialTouchAreaViewTests`,
+  `EditorInputCallbackVisibilityContractTests` and the nearest Clip Edit
+  performance selectors. Pin `7.99 pt` tap eligibility, `8 pt` same-callback
+  promotion, no trailing tap, both drag paths, first/middle/last and reversal,
+  bounded visible-adjacent materialization at high clip/subtitle counts,
+  `840 x 348 px` maximum decode, cache invalidation on source revision, terminal
+  release and zero per-sample composition/document work.
+
+  **Evidence gates.** Capture cold and warm baselines from the exact installed
+  iPad candidate before the repair, then repeat the same real-project gestures
+  after source tests, serialized build, install/readback and launch. Require
+  synchronous p95 and max `<= 4.167 ms`, physical 120-Hz presentation p95 and
+  max `<= 8.333 ms`, truthful cache/decode metrics, zero dropped terminal input
+  and exact frame/subtitle/order behavior. Collect a fresh current-session
+  iCloud JSONL plus console log and bind both to version/build/embedded SHA;
+  Simulator and source assertions do not close physical motion, cache or
+  thermal proof.
+
+# Show source and live boundary arrows during clip and subtitle trim
+
+- [ ] `AH8R4M2Q7V` For the selected leading or trailing arrow handle during
+  clip-segment and subtitle-segment length adjustment, keep one dimmed origin
+  arrow and make one active arrow follow the live destination guide. In the
+  clip/waveform band, place waveform pixels visually in front of arrow/handle
+  pixels while preserving the current gesture and accessibility hit priority.
+
+  **Current cause and superseded contract.** Subtitle trim currently splits
+  pixels through `SubtitleSegmentTransientArrowOwnershipPolicy`: the grabbed
+  edge is removed from the canonical retained node and only the top-level live
+  arrow follows transient geometry. This matches the older `SA8T5M2Q7N`
+  physical wording that required arrows only at live positions, but conflicts
+  with the new request to retain a faint origin reference. Clip trim instead
+  keeps canonical arrow chrome in the retained clip surface while
+  `WaveformPanelView.nleClipTrimGhostOverlay` draws the live red dashed guide;
+  it does not draw a matching active arrow at the guide. Clip arrow pixels,
+  waveform pixels and transparent trim hit targets are also coupled through
+  sibling surface order, so changing one SwiftUI `zIndex` without separating
+  visual and interaction ownership can either hide required chrome or steal
+  the existing touch route.
+
+  **Exact visual contract.** Only the grabbed edge receives the two-position
+  treatment. At touch-down, preserve its original-frame arrow using the
+  existing semantic inactive-arrow color and exactly `0.50` visual opacity.
+  On every accepted drag sample, draw one same-size, same-direction active
+  arrow centered on the frame-exact red dashed destination guide. Resolve the
+  active fill through the existing semantic selected boundary-arrow role
+  (blue in the shipping palettes), never a raw RGB literal. The opposite edge
+  keeps its existing state. The destination arrow is presentation-only and
+  must not create a second gesture or accessibility element. On cancel, remove
+  the destination arrow and restore the origin arrow's normal state; on release,
+  publish the terminal frame, remove the origin echo and leave exactly one
+  canonical active arrow at the committed boundary.
+
+  **Layer and input contract.** In the clip band, use explicit visual planes in
+  this order: clip body/chrome, dimmed origin plus live active arrow pixels,
+  waveform pixels, red dashed destination guide, then the existing transparent
+  trim interaction surface. The waveform and both passive arrow echoes remain
+  non-hit-testable. The existing selected-edge high-priority drag target,
+  minimum touch size, coordinate space, gesture callbacks, accessibility ID
+  and UIKit pass-through/exclusion ownership stay unchanged above the visual
+  stack. Do not solve the request by moving, shrinking or duplicating the touch
+  target, by letting the waveform claim input, or by adding a second waveform
+  renderer. Subtitle-lane stacking remains local to the subtitle surface; only
+  the shared origin/live-arrow behavior is unified.
+
+  **Implementation boundary.** Reuse the already published active boundary
+  edge and transient frame; do not add document state. Extend the shared arrow
+  presentation policy so retained and SwiftUI fallback routes derive the same
+  origin visibility, semantic fill and opacity. The existing subtitle
+  `activeBoundaryArrowLayer` must follow the same live frame used by its red
+  guide. Add the clip destination arrow to the existing trim-ghost transaction
+  so guide and arrow cannot diverge by one callback. Keep document, Undo and
+  save mutation on release only, with no layout rebuild, seek, sort or
+  persistence work per sample.
+
+  **Expected owner/allowlist.** Start with
+  `ios/Taption/UX/Release/SubtitleSegmentArrowVisibilityPolicy.swift`,
+  `ios/Taption/UX/Release/SubtitleBoundaryHandleVisualPolicy.swift`,
+  `ios/Taption/UI/Release/TimelineTrackHostView.swift`,
+  `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`,
+  `ios/Taption/UI/Release/NLEClipStripView.swift` and
+  `ios/Taption/UI/Release/WaveformPanelView.swift`. Use the existing ThemeKit
+  semantic arrow colors and opacity token adapters; do not change ThemeKit
+  palette values or gesture/package/document owners. If cross-surface waveform
+  ordering cannot be completed inside `WaveformPanelView` without altering the
+  retained host mount, stop and request the exact additional owner before
+  editing it.
+
+  **Focused tests and evidence gates.** Update
+  `SubtitleSegmentArrowVisibilityPolicyTests`,
+  `SubtitleBoundaryHandleVisualPolicyTests`,
+  `TimelineSurfaceSwapParityTests`, retained-surface arrow tests and
+  `NLEClipStripTimelineLayoutTests`. Pin leading/trailing, interior/exterior,
+  retained/fallback, normal/edit and attached-seam cases; exact origin frame,
+  inactive semantic color and `0.50` opacity; active arrow/guide center-X parity
+  on every sample; arrow direction/size parity; waveform-above-arrow visual
+  ordering with unchanged high-priority hit ownership; cancel/release cleanup;
+  and no duplicate arrows or accessibility nodes. After focused tests and
+  Simulator motion proof, replace only the superseded visual clause of the
+  `SA8T5M2Q7N` physical gate with `AH8R4M2Q7V`, then verify owner-finger drag,
+  snapping, reversal, cancel, release, exact frame truth and one Undo/save on
+  iPad and compact iPhone. XCUITest or a static screenshot cannot by itself
+  prove live following or touch-order preservation.
 
 # Cut-analysis v1.3 performance, memory and accuracy program
 
@@ -1431,19 +1599,17 @@ become the new canonical 1.3.0 runtime.
   or generated translation is a proposal and reaches the document only after
   the user reviews a preview and taps Apply.
 
-  The owner also requested a Settings field that accepts OpenAI or Gemini
-  credentials and makes the selected provider immediately usable without a
-  Taption-operated API server. That intent is recorded but the credential
-  transport remains the sole blocking architecture decision: both providers'
-  production guidance says not to expose raw provider keys in a mobile client.
-  OpenAI requires the secret to remain in a server or key-management service;
-  Google's supported Swift client route is Firebase AI Logic with its proxy,
-  managed service identity and enforced App Check rather than a raw Gemini key
-  stored in the app. Keychain storage protects the key at rest but cannot keep
-  it secret while the client uses it. Do not implement a raw-key field until
-  the owner chooses the final supported transport. Model artifact, download
-  size, cellular policy and the minimum device/OS matrix are selected during
-  the Edge-model admission step, not inferred here.
+  The centralized connection and availability surface is tracked separately as
+  `AI8S4M2Q7V` below. The credential transport remains the blocking architecture
+  decision: both providers' production guidance says not to expose raw provider
+  keys in a mobile client. OpenAI requires the secret to remain in a server or
+  key-management service; Google's supported Swift client route is Firebase AI
+  Logic with its proxy, managed service identity and enforced App Check rather
+  than a raw Gemini key stored in the app. Keychain storage protects a key at
+  rest but cannot keep it secret while the client uses it. Do not implement a
+  raw-key field until the owner chooses the final supported transport. Model
+  artifact, download size, cellular policy and the minimum device/OS matrix are
+  selected during the Edge-model admission step, not inferred here.
 
   **Explicit exclusions until the credential decision is closed.** No raw
   provider API key in the production app; no ChatGPT subscription or
@@ -1453,6 +1619,78 @@ become the new canonical 1.3.0 runtime.
   application of unvalidated model output; no media/audio/voice upload; no
   canonical subtitle mutation; no duplicated translation store/export system;
   and no unlicensed or unbenchmarked model artifact.
+
+- [ ] `AI8S4M2Q7V` Add a dedicated **AI Settings** category to the existing
+  Settings popup as the single user-facing place to inspect and manage local
+  LLM, ChatGPT/OpenAI, Gemini and future approved AI-service availability. This
+  request fixes the UI placement only and joins `AI8R4M2Q7V` and
+  `CG8P4M2Q7V`; it does not authorize a provider runtime, credential transport,
+  model download, external subtitle transfer, build or Git operation.
+
+  **Cause.** Taption currently exposes AI-dependent capabilities from their
+  individual feature surfaces, while ChatGPT is shown as not configured and a
+  local LLM remains unavailable pending admission. There is no centralized,
+  capability-aware connection state where the user can distinguish an offline
+  Apple runtime, a downloaded local model, a manual ChatGPT interchange, a Mac
+  companion, or an approved OpenAI/Gemini remote transport. Treating those
+  routes as one generic connected toggle would misrepresent availability,
+  privacy, billing and device requirements.
+
+  **Clean solution and priority.** P0 first defines the AI-settings state,
+  coordinator, runtime and secret/model persistence owners in
+  `FEATURE_BOUNDARIES.md` and registers them in `CODEMAP.md`. P1 adds a fifth
+  localized `AI` category to `EditorSettingsPopupView` using the existing
+  Settings cards, section labels, controls and footer. The page presents an
+  extensible provider registry with separate capability and state rows:
+  Apple Foundation Models, downloaded local LLM, ChatGPT/OpenAI, Gemini, and
+  later approved providers. Each row reports only truthful states such as
+  available, model required, download in progress, connected, consent required,
+  unavailable or error; it offers only actions supported by that provider,
+  including model install/delete, connect/disconnect, consent review and a
+  connection test. P2 wires an approved local runtime; P3 wires an approved
+  remote or companion transport. Feature screens continue to select only
+  providers that declare the required capability, rather than assuming one
+  global provider can perform translation, proofreading and future tasks.
+
+  **Expected owner and allowlist.** Start with
+  `docs/project_reference/FEATURE_BOUNDARIES.md`,
+  `docs/project_reference/CODEMAP.md`,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift`, a
+  narrowly owned AI-settings extension under the same Settings owner, the
+  provider-neutral AI state/runtime owner admitted by P0,
+  `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`,
+  `Language/screens/settings.json` and generated localization resources.
+  `ios/Taption/UI/Release/EditorCanvasView+Popups.swift` may only bridge the
+  admitted coordinator. Reuse the existing translation/proofreading stores and
+  providers; do not put provider jobs, credentials, model lifecycle or caches
+  in `ContentViewModel`. Derive an exact path allowlist from the live CODEMAP
+  before implementation.
+
+  **Focused tests and evidence gates.** Lock exact category order and compact
+  overflow behavior, stable accessibility IDs, Dynamic Type and VoiceOver
+  order, truthful provider/capability states, connect/disconnect and model
+  lifecycle transitions, cancellation and stale generation rejection, secret
+  redaction, zero subtitle/media/audio/voice transfer before explicit consent,
+  persistence migration, offline relaunch and no provider state leaking between
+  projects or accounts. Use fake transports for source tests. Report Simulator
+  layout, physical iPad/iPhone behavior, local-model runtime, external-service
+  connectivity and billing/privacy evidence as separate gates.
+
+  **Interview required before implementation.** Confirm whether AI Settings is
+  always the fifth top-level category or is nested under System; which provider
+  routes form the first slice; whether provider preference is global or chosen
+  per capability; and the approved OpenAI/Gemini transport. Examples: a local
+  LLM may be ready for proofreading but unsupported for translation, while a
+  Gemini connection may support translation but require external-transfer
+  consent. The UI must show those differences instead of one misleading master
+  switch.
+
+  **Explicit exclusions.** No raw OpenAI or Gemini API-key field in the iOS
+  production app; no ChatGPT subscription/login presented as inference access;
+  no embedded provider WebView, cookie/session scraping or private URL scheme;
+  no unapproved model artifact; no silent upload; no automatic application of
+  AI output; and no duplicate translation, proofreading, model or persistence
+  owner.
 
 # ChatGPT-plan Codex connection review for iPad
 
@@ -1563,7 +1801,10 @@ become the new canonical 1.3.0 runtime.
   feature. Use the regular iPad as the complete execution surface and run only
   compact-layout, availability and behavior differences on iPhone. This is a
   test-and-repair program, not permission to redesign UI or change product
-  behavior.
+  behavior. `RG8R4M2Q7V` authorizes this existing matrix, exact-candidate
+  device admission, safe cleanup and the already-defined TestFlight delivery
+  sequence; it does not broaden any feature owner or convert manual visual,
+  owner-finger, output-pixel, VoiceOver or thermal gates into XCUITest PASS.
 
   **Cause analysis and coverage contract**
 
@@ -2255,3 +2496,379 @@ become the new canonical 1.3.0 runtime.
   third engine or an internal controller, and whether Taption may train any new
   weight artifact. Do not edit dependencies or binary artifacts until those
   gates are closed.
+
+# Keep the video-player L handle and Canvas Adjust inside the interaction budget
+
+- [ ] `NH8R4M2Q7V` Repair the owner-observed over-budget drag paths for the
+  normal video-player `ㄴ` layout handle and `Adjust -> Canvas Adjust`. Every
+  delivered input sample must publish its exact visible geometry before the
+  owning callback returns while synchronous work remains within the existing
+  240-Hz `4.167 ms` budget. On the 120-Hz iPad display, measure visible
+  presentation separately against the `8.333 ms` p95 budget; do not describe
+  this as a literal 240-fps display requirement. Integrate the Canvas Adjust
+  performance repair with `VP8T5M2Q7N` instead of creating a second canvas
+  interaction implementation.
+
+  **Current behavior and cause analysis.** The normal `ㄴ` handle is owned by
+  `EditorLayoutSplitHandleLayer`. Every `DragGesture.onChanged` computes a new
+  `EditorWidgetLayoutPreference`, then `EditorCanvasView+Widgets` assigns it to
+  the root `activeEditorLayoutPreference` state. That value rebuilds both the
+  complete widget specifications and the prepared pad-landscape layout in
+  `EditorCanvasView`, so one finger sample can invalidate the broad editor
+  graph containing the subtitle editor, video player, waveform, timeline and
+  menus. Existing `editor_layout_l_handle_drag` diagnostics record only begin
+  and end ownership; they contain no callback or visible-presentation timing,
+  so the owner's over-budget observation is a product failure but the exact
+  dominant stage still needs a same-session trace.
+
+  Canvas Adjust already captures one bounded still frame and directly mutates
+  its retained `CALayer`, with a real-player fallback and one final settings
+  commit. However `publishCanvasAdjustmentPreview` first assigns
+  `liveCanvasAdjustmentPreview` on every sample and then applies the retained
+  layer. The direct path also reads `layer.presentation()` and appends a full
+  diagnostic sample for every input; after 2,048 samples the current array
+  uses `removeFirst()`. The existing 240-sample test measures only pure snap and
+  publication policy, not the shipped callback, SwiftUI invalidation, retained
+  layer mutation, diagnostic work or first visible presentation. The newest
+  iCloud package has no current `ㄴ`-handle performance trace and no same-source
+  Canvas Adjust budget result, so historical logs cannot select between root
+  view invalidation, CA readback/commit, diagnostic overhead and actual layer
+  presentation.
+
+  **Measurement-first repair.** Add one bounded, privacy-safe recorder shared
+  only in measurement shape, not product state. For each surface, join input
+  generation and uptime across callback start, pure layout/snap calculation,
+  transient publication, retained geometry apply, narrow SwiftUI body
+  evaluation, CA commit and first display-boundary presentation. Report p50,
+  p95, maximum, count, overruns, superseded generations, display stalls, CPU,
+  peak RSS and thermal state. Record only sizes, frames, generations and timing;
+  never media paths, pixels or subtitle text. Use a preallocated ring and emit
+  summary logs at gesture end so instrumentation itself cannot become the hot
+  path. A missing retained/presentation readback remains unproven rather than
+  being counted as PASS.
+
+  **Smallest complete implementation.** For the `ㄴ` handle, keep the current
+  44-point target, 8-point activation, clamping, double-tap reset, color and
+  exact subtitle/video boundary semantics. Move per-sample geometry into a
+  narrow transient layout-preview owner that updates only the two resized panel
+  frames, divider and handle synchronously. Do not republish the root editor
+  state, rebuild timeline/subtitle data or recreate the player on each sample;
+  publish the final `EditorWidgetLayoutPreference` to the existing root owner
+  exactly once on release. Cancel must restore the entry geometry.
+
+  For Canvas Adjust, keep the retained-still identity, source frame, crop,
+  orientation, color, snap guides and real-player fallback. Apply the newest
+  retained still-layer position/scale before any broad reconciliation, and
+  isolate the live draft plus guide state to the narrow adjustment surface.
+  Replace per-input `presentation()` reads and the shifting diagnostic array
+  with generation-stamped ring recording and display-link presentation
+  acknowledgement. Do not seek, decode another image, replace the player item,
+  rebuild the composition, publish document settings or schedule persistence
+  per sample. Release must apply the final geometry to the real player before
+  removing the still and commit settings/Undo/save exactly once; cancel or
+  interruption restores entry settings with zero document mutation. Never
+  throttle away a distinct or terminal input sample, defer first visibility to
+  release or trade frame truth for a lower timing number.
+
+  **Initial allowlist.** Start the `ㄴ`-handle lane with
+  `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift` and only the narrow
+  layout-preview seam in `ios/Taption/UI/Release/EditorCanvasView.swift` if the
+  trace proves root-state invalidation. Start Canvas Adjust with
+  `ios/Taption/UI/Release/VideoPlayerPanelView.swift` and
+  `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`. Focused tests are
+  `ios/TaptionTests/UX/EditorWidgetLayoutTests.swift`,
+  `ios/TaptionTests/UX/EditorInputCallbackVisibilityContractTests.swift`,
+  `ios/TaptionTests/UX/VideoCanvasCenterSnapPolicyTests.swift`,
+  `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift`,
+  `ios/TaptionTests/UI/LightweightVideoPlayerViewTests.swift` and the existing
+  source-wiring selectors in
+  `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`. Expand into the
+  interaction-performance runner only for the same-input generation and
+  presentation ledger. Do not change layout metrics, persisted project data,
+  localization, export geometry or timeline/frame owners without a focused
+  reproduction proving that an additional owner is required.
+
+  **Acceptance.** Run focused tests and a serialized generic iOS build first.
+  Then compare baseline and candidate on the same installed SHA, iPad, OS,
+  representative saved project and gesture path. Test the `ㄴ` handle in both
+  directions, diagonal reversals, minimum/maximum clamps, cancel and release;
+  test Canvas Adjust drag and pinch across snapped/unsnapped positions,
+  retained-still and fallback paths, cancel/interruption and release handoff.
+  Each lane requires synchronous p50/p95/max/count with p95 and max at or below
+  `4.167 ms`, visible p95 at or below `8.333 ms`, zero blank/jump/flash, zero
+  per-sample player/composition rebuilds and exact final geometry after reopen.
+  Simulator/source timing is not physical motion proof; carry the owner-finger
+  iPad/iPhone presentation gate in `test.md` only after source and focused
+  contracts pass.
+
+# Restyle Subtitle Time Edit around a professional timecode workflow
+
+- [ ] `UT8R4M2Q7V` Redesign the Subtitle Time Edit popup using independently
+  authored Taption controls informed by established subtitle and NLE workflows.
+  This is a queued UI request only. Do not change source, build, branch, commit
+  or push until the owner answers the implementation interview and approves the
+  batch with `ㄱㄱ` or `전체 진행`.
+
+  **Current cause analysis.** `SubtitleTimeEditPopupView` currently presents
+  Start and End as six separate `MM`/`SS`/`CC` stepper columns in clock mode,
+  then places two custom movement checkboxes and a custom Apply button below.
+  The implementation is frame-canonical and already supports direct entry,
+  press-and-hold stepping, signed cross-zero values, live preview, previous and
+  following movement choices, leading/trailing filler and one final
+  Undo/save transaction. The problem to solve is therefore visual hierarchy
+  and scan efficiency, not timing semantics: the many equal-weight controls
+  obscure the primary Start/End relationship, the computed duration is not
+  visible and the popup does not share the Settings visual language already
+  used elsewhere in Taption.
+
+  **Reference synthesis.** Use only general interaction ideas and do not copy
+  source, layout, assets or trade dress. Open-source Subtitle Edit exposes
+  explicit Show/Hide/Duration values and supports direct waveform-edge timing;
+  Aegisub uses coherent Start/End/Duration time controls with time/frame
+  display modes. Commercial reference documentation converges on the same
+  semantic hierarchy: Adobe Premiere exposes caption timing/duration controls
+  and timeline adjustment, while Final Cut Pro shows Start, End and Duration
+  together in the caption inspector. Reference owners:
+  [Subtitle Edit grid](https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/features/subtitle-grid.md),
+  [Subtitle Edit mouse controls](https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/reference/mouse-controls.md),
+  [Aegisub time editor](https://github.com/Aegisub/Aegisub/blob/master/src/subs_edit_box.cpp),
+  [Adobe Create Captions](https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html),
+  [Final Cut Pro caption inspector](https://support.apple.com/en-nz/guide/final-cut-pro/ver23b2d99f0/mac).
+  Treat GPL/open-source implementation details as read-only research and keep
+  the Taption implementation clean-room and app-owned.
+
+  **Proposed original Taption direction.** Keep the centered adaptive popup and
+  use the existing Settings semantic components and palette. Present a clear
+  Time/Frame segmented selector first, then Start and End as two large labeled
+  rows with one coherent fixed-width numeric value each and adjacent frame-step
+  controls. Show Duration as a visually secondary live value so the timing
+  relationship can be checked at a glance. Put previous/following movement in
+  its own card with shared toggle controls, and keep Apply as a pinned shared
+  footer action. Preserve a compact vertical layout on iPhone and a balanced
+  two-column or full-width layout on iPad without shrinking touch targets.
+  Avoid decorative imitation of any reference product, raw color literals,
+  rotary wheels that hide exact values and gestures that compete with popup
+  scrolling.
+
+  **Behavior and data invariants.** Preserve canonical source FPS and integer
+  frame boundaries, the current Time/Frame preference, signed negative and
+  cross-zero entry, default movement choices (previous Off, following On), all
+  four previous/following combinations, duration-only edits, filler
+  persistence, preview/cancel/apply parity, scrim dismissal and one Apply = one
+  document mutation + one Undo/save transaction. Every input change must remain
+  visible before its callback returns. Do not change project schema, subtitle
+  ordering/text/speaker metadata, waveform/player/export frame truth or public
+  editing callbacks merely to restyle the popup.
+
+  **Initial owner and allowlist.** Primary owner is
+  `ios/Taption/UI/Release/TouchWidgetPopupViews.swift`. Add
+  `ios/Taption/UX/Common/PopupViewportPolicy.swift` only if the approved layout
+  cannot fit its current adaptive contract. Reuse, rather than modify where
+  possible,
+  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift`.
+  If approved labels or accessibility copy are missing, limit localization
+  expansion to `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`,
+  `Language/screens/subtitles.json`, the generated
+  `ios/Taption/Resources/LanguageCatalog.json` and generated locale strings.
+  The first focused tests are
+  `ios/TaptionTests/UX/SubtitleRowTimeTagSpeakerPopupPolicyTests.swift`,
+  `ios/TaptionTests/UX/PopupViewportPolicyTests.swift`,
+  `ios/TaptionTests/UI/SubtitleTimeEditingTests.swift` and the existing
+  subtitle-time cases in `ios/TaptionTests/UI/ContentViewModelTests+Edit.swift`.
+  Stop for owner approval before adding a different file or changing the
+  timing-edit callback model.
+
+  **Focused evidence.** Pin the selected semantic hierarchy, stable
+  accessibility IDs and VoiceOver order; exact frame/clock conversion at
+  fractional FPS; direct entry and press/repeat stepping; compact and regular
+  viewport fit at large Dynamic Type; every movement-toggle combination;
+  preview/cancel/apply and one-Undo/save behavior; signed overflow filler and
+  save/reopen parity. After source and generic build evidence pass, add the
+  rendered iPad/compact-iPhone owner-finger gate to `test.md`; Simulator layout
+  is not physical touch or frame-output proof. Do not run XCUITest unless the
+  owner separately approves it.
+
+  **Implementation interview (answer with one number per item).**
+  1. Overall density: `1` professional NLE hybrid with large Start/End rows
+     (recommended), `2` compact mobile numeric editor, `3` dense desktop
+     subtitle-editor layout.
+  2. Clock presentation: `1` one coherent canonical timecode value per row
+     (recommended), `2` retain separate `MM`/`SS`/`CC` values but restyle them.
+  3. Duration: `1` read-only live calculation (recommended), `2` editable and
+     changing it moves End while Start stays fixed.
+  4. Fine adjustment: `1` minus/plus one frame with press-and-hold repeat
+     (recommended), `2` also expose separate minus/plus ten-frame shortcuts.
+  5. Value scrubbing: `1` text entry and buttons only (recommended), `2` allow
+     horizontal drag on the value while preserving vertical popup scrolling.
+
+# Inventory every package and library, then modularize by feature ownership
+
+- [ ] `PL8R4M2Q7V` Keep Detailed Version complete for both Packages and
+  Libraries, and reorganize suitable app-owned logic into cohesive modules so
+  features can be maintained as bounded units. This is an architecture/UI
+  queue item only. Do not move source, create a package/library, change the
+  Xcode project, build, branch, commit or push until the owner approves the
+  classification and phased allowlist with `ㄱㄱ` or `전체 진행`.
+
+  **Current state and cause analysis.** Detailed Version already renders the
+  fixed hierarchy `App Information -> Packages -> Libraries` from
+  `HelpVersionCatalog`. The generated catalog currently contains 17 package
+  rows (10 shipping local package wrappers and 7 resolved remote packages), 7
+  native/runtime library rows, and the view appends LoRA/DL policy metadata to
+  Libraries. Local Swift package completeness is checked against every
+  `ios/Packages/*/Package.swift`, with the nonshipping source-only
+  `TaptionCutAnalysisKit` explicitly excluded. Native libraries are still a
+  manually enumerated list, so adding a binary target or vendored runtime can
+  compile successfully while Detailed Version silently omits it unless the
+  generator is also edited. `Package.resolved` also contains build/test-only
+  transitive packages, so “all packages” needs an explicit shipped-versus-tool
+  display rule rather than treating every workspace pin as app runtime code.
+
+  The app already has useful package boundaries, but substantial pure logic is
+  still spread across broad app folders. The largest safe opportunity is not
+  one package per function: it is to group stable DTOs, algorithms and codecs
+  that have one dependency direction and their own focused tests. SwiftUI,
+  `ContentViewModel`, live player objects, localization, user interaction,
+  security-scoped URLs and app persistence transactions must remain app-owned
+  adapters. Excessively small packages would increase build time, API surface,
+  version coordination and dependency cycles without creating a real feature
+  boundary.
+
+  **Detailed Version solution.** Keep exactly one canonical inventory entry for
+  every component that ships in the app binary or its embedded resources.
+  Generate Packages from Xcode-linked local/remote Swift package products, not
+  merely every workspace pin. Generate Libraries from declared binary targets,
+  bundled XCFrameworks/C targets and independently versioned native runtimes.
+  Give each entry a stable component ID, display name, version, kind, source
+  owner and shipping scope; reject missing, duplicate, unversioned and stale
+  entries at build/check time. In particular, distinguish a SwiftPM wrapper
+  from the binary library it carries without presenting the source-only and
+  release-runtime Cut Analysis variants as duplicate products. Keep alphabetical
+  child ordering, full selectable version values, compact scrolling, group
+  accessibility and visible failure rows. Do not expose file paths, hashes that
+  are not already release metadata, licenses as version values or test-only
+  tools as if they execute in the customer app.
+
+  **Best new Swift package candidate — `TaptionProjectFormatKit`.** Extract only
+  pure project/interchange schema, DTO, validation, deterministic migration and
+  encoding/decoding logic from AISS sidecars, FCPXML and Luma interchange. Use
+  internal targets such as ProjectSchema and Interchange under one package,
+  with a small stable facade product. Keep filesystem coordination, autosave,
+  security-scoped URLs, Photos, project-browser state, document publication and
+  Undo/save transactions in the app. This gives project round-trip logic one
+  independently testable owner without creating a second project model.
+
+  **Second new package candidate — `TaptionMediaIngestKit`.** Group the pure
+  codec capability model, route planner, compatibility inspection, metadata
+  DTOs, transcode configuration and cache-key policy now split between
+  `Core/Codecs` and `Core/Release/Media`. Keep `AVPlayer`, Photos delivery,
+  security scopes, UI progress and project replacement in app adapters. Depend
+  on the existing codec wrapper packages instead of copying dav1d/WebM code or
+  combining independently licensed binaries into one artifact.
+
+  **Conditional package candidate — `TaptionDiagnosticsKit`.** Package only the
+  privacy mask, bounded trace/event schemas, clocks, ring-buffer policy and
+  redacted bug-report manifest when at least two independent surfaces consume
+  them. Leave MetricKit registration, OSLog wiring, MessageUI, device runners,
+  current-session storage and UI consent in the app. Do not create this module
+  merely to move files; first prove that it removes duplicated diagnostics
+  contracts and does not add work to 240-Hz interaction paths.
+
+  **Best new native/runtime library candidate — `TaptionVADRuntime`.** Move the
+  vendored libfvad C sources and their narrow Swift/C bridge out of the app
+  target into one versioned SwiftPM C target or sealed XCFramework with its
+  license, source pin and contract tests. This creates a real ABI/license
+  boundary and lets Detailed Version list the runtime from its own version
+  owner. Choose source target versus sealed binary only after measuring build
+  cost, symbols and device parity; do not maintain both as simultaneously
+  shipping implementations.
+
+  **Existing packages to expand before creating more packages.**
+
+  1. `TaptionCoreEngine`: move additional UI-free frame math, timeline
+     projection, NLE and subtitle-edit policies behind internal targets
+     (`FrameCore`, `NLECore`, `SubtitleEditingCore`, `TimelinePresentationCore`)
+     while retaining one compatibility facade. App model conversion and
+     publication stay outside. Do not keep growing one 47-file target or break
+     the frozen public/binary API without an explicit versioned migration.
+  2. `TaptionSubtitlePolicy`: absorb pure learning/lint/resolution/fitting
+     values and algorithms that depend only on Foundation and package DTOs.
+     Keep Foundation Models, `UITextChecker`, filesystem stores, localization
+     and main-actor training/runtime coordination in the app.
+  3. `TaptionSpeechPolicy`: absorb deterministic VAD mapping, Whisper selection,
+     diarization assembly and model-slot policies where they are runtime-free.
+     Keep Apple Speech, AVFoundation capture, FluidAudio/CoreML execution,
+     downloads and model lifecycle in app-owned runtimes.
+  4. `TaptionVideoOutputKit`: move remaining app-independent export plans,
+     codec/profile decisions, FCPXML transition DTOs and thermal scheduling
+     into the existing package. Keep menus, localized errors, Photos/Files,
+     project snapshot conversion, progress and cleanup in the app.
+  5. `TaptionAvatarPolicy`: add pure prefix, sheet, border-shape and animation
+     selection policies when they share the existing avatar DTOs. Keep image
+     decoding, disk/cache access, picker UI and project asset transactions in
+     the app.
+  6. `TaptionThemeKit` and `TaptionBottomMenuKit`: keep their current focused
+     boundaries. Add only reusable semantic tokens or menu policies actually
+     consumed by more than one screen; never move exact timeline geometry,
+     localized copy, SwiftUI popup state or feature execution into them.
+
+  **Existing libraries/runtime wrappers to repair, not merge.** Keep dav1d,
+  libvpx, libwebm, Opus, WebRTC APM, TaptionWaveformRuntime and codec/runtime
+  XCFrameworks independently versioned because their ABI, license and update
+  cadence differ. Wrap WebRTC APM and the proposed VAD runtime with explicit
+  package products and lock/version validation. Make
+  `TaptionCutAnalysisRuntime` the release wrapper and
+  `TaptionCutAnalysisKit` the carried binary identity, while the source package
+  remains a nonshipping build/evaluation owner; enforce one runtime route and
+  one row per identity/kind. Do not form a large “all native libraries” binary,
+  because one library update would then force unrelated rebuild, license and
+  rollback boundaries.
+
+  **Do not package.** Keep feature SwiftUI views/coordinators, popup routing,
+  `ContentViewModel` bridges, player/layer ownership, device-resource managers,
+  app localization, settings stores, project transaction coordinators and
+  security-scoped delivery in their current app feature owners. Small helpers
+  used by only one owner stay next to that owner. A new module must satisfy at
+  least three of these tests: cohesive domain, one-way dependency graph,
+  multiple consumers, independent test/version lifecycle, or native
+  ABI/license boundary.
+
+  **Phased implementation and initial allowlist.** Phase 0 is a read-only
+  dependency graph and cycle report plus a component registry contract in
+  `docs/project_reference/FEATURE_BOUNDARIES.md` and routing changes in
+  `docs/project_reference/CODEMAP.md`; no source moves. Phase 1 makes Detailed
+  Version inventory mechanically complete through
+  `ios/Scripts/build_dependency_version_catalog.py`,
+  `ios/Taption/Resources/DependencyVersions.json`,
+  `ios/Taption/Core/Common/Help/HelpContent.swift`,
+  `ios/Taption/UI/Release/Components/Help/HelpScreenView.swift`, and focused
+  Help/catalog tests. Phase 2 may restructure existing package targets without
+  changing app behavior. Phase 3 creates at most one approved new package at a
+  time, starting with ProjectFormatKit. Phase 4 considers a native VAD runtime
+  only after source/binary and license decisions. Every phase gets its own
+  closed path allowlist; do not combine this architecture program with an
+  unrelated feature fix or release candidate.
+
+  **Focused tests and gates.** Add a generator test that compares Xcode-linked
+  shipping products, local manifests, binary targets, ThirdParty source pins
+  and the emitted catalog bidirectionally. Pin exact group order, stable IDs,
+  kind classification, unique rows, sorted names, version owners, failure
+  placement and absence of build/test-only false advertising. Each package
+  needs pure package tests, public/import-boundary tests, dependency-cycle and
+  forbidden-framework checks, app adapter parity and save/reopen/export parity
+  where applicable. Run package and focused app tests before a serialized
+  generic iOS build. Detailed Version still needs rendered compact-iPhone/iPad
+  scrolling and exact installed-candidate readback in `test.md`; source
+  inventory tests are not device UI proof.
+
+  **Architecture interview (answer with one number per item before `ㄱㄱ`).**
+  1. Detailed Version scope: `1` customer-app shipping packages/libraries only
+     (recommended), `2` also show build/test tools in separately labeled
+     subsections.
+  2. Modularization pace: `1` one module per reviewed phase (recommended), `2`
+     approve one broad multi-package migration after the dependency audit.
+  3. First extraction: `1` ProjectFormatKit (recommended), `2` MediaIngestKit,
+     `3` DiagnosticsKit.
+  4. libfvad ownership: `1` SwiftPM source C target first (recommended), `2`
+     sealed XCFramework after reproducible-build and ABI proof.
