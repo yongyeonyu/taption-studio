@@ -12,6 +12,7 @@ nonisolated struct WhisperMenuRecognitionMediaSource: @unchecked Sendable {
 
 nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let merged: [SubtitleSegment]
+    let generatedSegments: [SubtitleSegment]
     let placeholderSegmentIDs: Set<UUID>
     let recognizingSegmentIDs: Set<UUID>
     let generatedSegmentCount: Int
@@ -839,6 +840,24 @@ extension ContentViewModel {
             publishPatch: publishPatch,
             playheadFrame: playheadFrameAtApply
         )
+        if packet.isFinal {
+            SubtitleProofreadingScanCoordinator.shared.scan(
+                SubtitleProofreadingScanSnapshot(
+                    sourceName: videoState.sourceName,
+                    sourceRevision: subtitleSourceRevision,
+                    cues: plan.generatedSegments
+                        .filter { !$0.isGap }
+                        .map {
+                            SubtitleProofreadingScanCue(
+                                segmentID: $0.id,
+                                text: $0.text
+                            )
+                        }
+                )
+            )
+        } else {
+            SubtitleProofreadingScanCoordinator.shared.cancelAndClear()
+        }
     }
 
     /// Emits the per-window `stt_window_accuracy_probe` record for the Whisper
@@ -1592,6 +1611,7 @@ extension ContentViewModel {
 
         return WhisperProgressiveSnapshotApplyPlan(
             merged: merged,
+            generatedSegments: visibleGeneratedSegments,
             placeholderSegmentIDs: placeholderSegmentIDs,
             recognizingSegmentIDs: recognizingSegmentIDs,
             generatedSegmentCount: visibleGeneratedSegments.count,

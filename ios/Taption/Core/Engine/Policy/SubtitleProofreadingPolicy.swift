@@ -1,6 +1,17 @@
 import Foundation
 
 public nonisolated enum SubtitleProofreadingPolicy {
+    public static func wordRanges(in text: String) -> [NSRange] {
+        var ranges: [NSRange] = []
+        text.enumerateSubstrings(
+            in: text.startIndex..<text.endIndex,
+            options: [.byWords, .localized]
+        ) { _, range, _, _ in
+            ranges.append(NSRange(range, in: text))
+        }
+        return ranges
+    }
+
     public static func wordRange(
         containingUTF16Offset offset: Int,
         in text: String
@@ -16,14 +27,10 @@ public nonisolated enum SubtitleProofreadingPolicy {
         }
 
         var result: NSRange?
-        text.enumerateSubstrings(
-            in: text.startIndex..<text.endIndex,
-            options: [.byWords, .localized]
-        ) { _, range, _, stop in
-            let candidate = NSRange(range, in: text)
+        for candidate in wordRanges(in: text) {
             if NSLocationInRange(offset, candidate) {
                 result = candidate
-                stop = true
+                break
             }
         }
         return result

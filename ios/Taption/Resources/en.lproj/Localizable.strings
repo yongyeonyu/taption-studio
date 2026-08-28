@@ -2516,6 +2516,8 @@
 "Sentence suggestions could not be prepared. Try again." = "Sentence suggestions could not be prepared. Try again.";
 "subtitleProofreadingSentenceSuggestionsTitle" = "Sentence Suggestions";
 "Sentence Suggestions" = "Sentence Suggestions";
+"subtitleProofreadingShowSuggestionsTitle" = "Show Suggestions";
+"Show Suggestions" = "Show Suggestions";
 "subtitleProofreadingTitle" = "Proofreading";
 "Proofreading" = "Proofreading";
 "subtitleProofreadingUnavailableMessage" = "Sentence suggestions require Apple Intelligence on this device.";

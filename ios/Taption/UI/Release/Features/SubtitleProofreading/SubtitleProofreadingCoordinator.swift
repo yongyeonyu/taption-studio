@@ -8,6 +8,7 @@ nonisolated struct SubtitleProofreadingRequest: Equatable {
     let sourceRevision: Int
     let wordRange: NSRange
     let anchorScreenRect: CGRect
+    var seedWordSuggestions: [String] = []
 }
 
 nonisolated struct SubtitleProofreadingSession: Equatable, Identifiable {
@@ -61,6 +62,17 @@ final class SubtitleProofreadingCoordinator: ObservableObject {
         sentenceTask?.cancel()
         let generation = UUID()
         let language = SubtitleProofreadingRuntime.language(for: request.sourceText)
+        var seenWordSuggestions: Set<String> = []
+        let wordSuggestions = (
+            request.seedWordSuggestions
+                + SubtitleProofreadingRuntime.wordSuggestions(
+                    text: request.sourceText,
+                    range: request.wordRange,
+                    language: language
+                )
+        ).filter {
+            !$0.isEmpty && seenWordSuggestions.insert($0).inserted
+        }
         session = SubtitleProofreadingSession(
             id: generation,
             segmentID: request.segmentID,
@@ -69,11 +81,7 @@ final class SubtitleProofreadingCoordinator: ObservableObject {
             wordRange: request.wordRange,
             anchorScreenRect: request.anchorScreenRect,
             language: language,
-            wordSuggestions: SubtitleProofreadingRuntime.wordSuggestions(
-                text: request.sourceText,
-                range: request.wordRange,
-                language: language
-            ),
+            wordSuggestions: wordSuggestions,
             sentenceSuggestions: [],
             sentenceAvailability: .loading
         )
@@ -150,8 +158,57 @@ nonisolated struct SubtitleProofreadingMappedDisplayLine: Equatable {
     let sourceRange: NSRange?
 }
 
+nonisolated struct SubtitleProofreadingMarkedWordLayout: Equatable, Identifiable {
+    nonisolated struct ID: Equatable, Hashable {
+        let findingID: SubtitleProofreadingFinding.ID
+        let fragmentIndex: Int
+    }
+
+    let finding: SubtitleProofreadingFinding
+    let rect: CGRect
+    let fragmentIndex: Int
+
+    var id: ID {
+        ID(findingID: finding.id, fragmentIndex: fragmentIndex)
+    }
+}
+
+nonisolated enum SubtitleProofreadingUnderlineGeometry {
+    static let amplitude: CGFloat = 1.15
+    static let wavelength: CGFloat = 4
+    static let lineWidth: CGFloat = 1.25
+
+    static func path(under rect: CGRect) -> CGPath {
+        let path = CGMutablePath()
+        guard rect.width > 0, rect.height > 0 else { return path }
+        let baseline = rect.maxY + amplitude
+        path.move(to: CGPoint(x: rect.minX, y: baseline))
+        var x = rect.minX + 0.5
+        while x < rect.maxX {
+            let phase = (x - rect.minX) / wavelength * .pi * 2
+            path.addLine(
+                to: CGPoint(
+                    x: x,
+                    y: baseline + sin(phase) * amplitude
+                )
+            )
+            x += 0.5
+        }
+        path.addLine(to: CGPoint(x: rect.maxX, y: baseline))
+        return path
+    }
+}
+
 @MainActor
 enum SubtitleProofreadingTextHitLayout {
+    private struct PreparedLineLayout {
+        let storage: NSTextStorage
+        let layout: NSLayoutManager
+        let container: NSTextContainer
+        let renderedOffsetY: CGFloat
+        let renderedUsedRect: CGRect
+    }
+
     static func request(
         segmentID: UUID,
         sourceText: String,
@@ -192,55 +249,36 @@ enum SubtitleProofreadingTextHitLayout {
             return nil
         }
 
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = textAlignment
-        let storage = NSTextStorage(
-            attributedString: NSAttributedString(
-                string: mappedLines[lineIndex].text,
-                attributes: [
-                    .font: font,
-                    .paragraphStyle: paragraph
-                ]
-            )
+        let prepared = prepareLineLayout(
+            text: mappedLines[lineIndex].text,
+            font: font,
+            textAlignment: textAlignment,
+            width: view.bounds.width,
+            lineHeight: lineHeight,
+            lineOriginY: lineOriginY
         )
-        let layout = NSLayoutManager()
-        let container = NSTextContainer(
-            size: CGSize(width: view.bounds.width, height: lineHeight)
-        )
-        container.lineFragmentPadding = 0
-        container.maximumNumberOfLines = 1
-        container.lineBreakMode = .byTruncatingTail
-        layout.addTextContainer(container)
-        storage.addLayoutManager(layout)
-        layout.ensureLayout(for: container)
-
-        let usedRect = layout.usedRect(for: container)
-        let renderedOffsetY = lineOriginY
-            + max(0, (lineHeight - usedRect.height) / 2)
-            - usedRect.minY
-        let renderedUsedRect = usedRect.offsetBy(dx: 0, dy: renderedOffsetY)
-        guard renderedUsedRect.insetBy(dx: -2, dy: -2).contains(location) else {
+        guard prepared.renderedUsedRect.insetBy(dx: -2, dy: -2).contains(location) else {
             return nil
         }
         let localLocation = CGPoint(
             x: location.x,
-            y: location.y - renderedOffsetY
+            y: location.y - prepared.renderedOffsetY
         )
         var fraction: CGFloat = 0
-        let glyphIndex = layout.glyphIndex(
+        let glyphIndex = prepared.layout.glyphIndex(
             for: localLocation,
-            in: container,
+            in: prepared.container,
             fractionOfDistanceThroughGlyph: &fraction
         )
-        guard glyphIndex < layout.numberOfGlyphs else { return nil }
-        let glyphRect = layout.boundingRect(
+        guard glyphIndex < prepared.layout.numberOfGlyphs else { return nil }
+        let glyphRect = prepared.layout.boundingRect(
             forGlyphRange: NSRange(location: glyphIndex, length: 1),
-            in: container
-        ).offsetBy(dx: 0, dy: renderedOffsetY)
+            in: prepared.container
+        ).offsetBy(dx: 0, dy: prepared.renderedOffsetY)
         guard glyphRect.insetBy(dx: -2, dy: -2).contains(location) else {
             return nil
         }
-        let localCharacterIndex = layout.characterIndexForGlyph(at: glyphIndex)
+        let localCharacterIndex = prepared.layout.characterIndexForGlyph(at: glyphIndex)
         let characterIndex = sourceLineRange.location + localCharacterIndex
         guard let wordRange = SubtitleProofreadingPolicy.wordRange(
             containingUTF16Offset: characterIndex,
@@ -254,15 +292,15 @@ enum SubtitleProofreadingTextHitLayout {
             location: visibleWordRange.location - sourceLineRange.location,
             length: visibleWordRange.length
         )
-        let wordGlyphRange = layout.glyphRange(
+        let wordGlyphRange = prepared.layout.glyphRange(
             forCharacterRange: localWordRange,
             actualCharacterRange: nil
         )
-        let localAnchor = layout.boundingRect(
+        let localAnchor = prepared.layout.boundingRect(
             forGlyphRange: wordGlyphRange,
-            in: container
+            in: prepared.container
         )
-            .offsetBy(dx: 0, dy: renderedOffsetY)
+            .offsetBy(dx: 0, dy: prepared.renderedOffsetY)
             .insetBy(dx: -2, dy: -1)
         return SubtitleProofreadingRequest(
             segmentID: segmentID,
@@ -271,6 +309,81 @@ enum SubtitleProofreadingTextHitLayout {
             wordRange: wordRange,
             anchorScreenRect: view.convert(localAnchor, to: nil)
         )
+    }
+
+    static func markedWordLayouts(
+        sourceText: String,
+        displayLines: [String],
+        findings: [SubtitleProofreadingFinding],
+        font: UIFont,
+        textAlignment: NSTextAlignment,
+        lineSpacing: CGFloat,
+        lineHeight: CGFloat,
+        size: CGSize
+    ) -> [SubtitleProofreadingMarkedWordLayout] {
+        guard !sourceText.isEmpty,
+              !displayLines.isEmpty,
+              !findings.isEmpty,
+              size.width > 1,
+              size.height > 1 else {
+            return []
+        }
+        let mappedLines = mappedDisplayLines(
+            sourceText: sourceText,
+            displayLines: displayLines
+        )
+        let spacing = max(0, lineSpacing)
+        let lineHeight = max(1, lineHeight)
+        var layouts: [SubtitleProofreadingMarkedWordLayout] = []
+        var fragmentIndex = 0
+        for (lineIndex, mappedLine) in mappedLines.enumerated() {
+            guard let sourceRange = mappedLine.sourceRange,
+                  !mappedLine.text.isEmpty else {
+                continue
+            }
+            let prepared = prepareLineLayout(
+                text: mappedLine.text,
+                font: font,
+                textAlignment: textAlignment,
+                width: size.width,
+                lineHeight: lineHeight,
+                lineOriginY: CGFloat(lineIndex) * (lineHeight + spacing)
+            )
+            for finding in findings
+            where finding.sourceText == sourceText
+                && finding.wordRange.location != NSNotFound {
+                let visibleRange = NSIntersectionRange(
+                    finding.wordRange,
+                    sourceRange
+                )
+                guard visibleRange.length > 0 else { continue }
+                let localRange = NSRange(
+                    location: visibleRange.location - sourceRange.location,
+                    length: visibleRange.length
+                )
+                let glyphRange = prepared.layout.glyphRange(
+                    forCharacterRange: localRange,
+                    actualCharacterRange: nil
+                )
+                guard glyphRange.length > 0 else { continue }
+                let rect = prepared.layout.boundingRect(
+                    forGlyphRange: glyphRange,
+                    in: prepared.container
+                ).offsetBy(dx: 0, dy: prepared.renderedOffsetY)
+                guard rect.width > 0, rect.intersects(CGRect(origin: .zero, size: size)) else {
+                    continue
+                }
+                layouts.append(
+                    SubtitleProofreadingMarkedWordLayout(
+                        finding: finding,
+                        rect: rect,
+                        fragmentIndex: fragmentIndex
+                    )
+                )
+                fragmentIndex += 1
+            }
+        }
+        return layouts
     }
 
     static func mappedDisplayLines(
@@ -349,5 +462,47 @@ enum SubtitleProofreadingTextHitLayout {
                 sourceRange: sourceRange
             )
         }
+    }
+
+    private static func prepareLineLayout(
+        text: String,
+        font: UIFont,
+        textAlignment: NSTextAlignment,
+        width: CGFloat,
+        lineHeight: CGFloat,
+        lineOriginY: CGFloat
+    ) -> PreparedLineLayout {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = textAlignment
+        let storage = NSTextStorage(
+            attributedString: NSAttributedString(
+                string: text,
+                attributes: [
+                    .font: font,
+                    .paragraphStyle: paragraph
+                ]
+            )
+        )
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(
+            size: CGSize(width: width, height: lineHeight)
+        )
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = 1
+        container.lineBreakMode = .byTruncatingTail
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        let usedRect = layout.usedRect(for: container)
+        let renderedOffsetY = lineOriginY
+            + max(0, (lineHeight - usedRect.height) / 2)
+            - usedRect.minY
+        return PreparedLineLayout(
+            storage: storage,
+            layout: layout,
+            container: container,
+            renderedOffsetY: renderedOffsetY,
+            renderedUsedRect: usedRect.offsetBy(dx: 0, dy: renderedOffsetY)
+        )
     }
 }

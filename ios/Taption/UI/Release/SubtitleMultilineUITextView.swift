@@ -146,6 +146,16 @@ final class SubtitleMultilineUITextView: UITextView {
     var mirroredCaretRange: NSRange? {
         didSet { setNeedsDisplay() }
     }
+    var proofreadingRanges: [NSRange] = [] {
+        didSet {
+            if proofreadingRanges != oldValue { setNeedsDisplay() }
+        }
+    }
+    var proofreadingUnderlineColor: UIColor = .clear {
+        didSet {
+            if !proofreadingUnderlineColor.isEqual(oldValue) { setNeedsDisplay() }
+        }
+    }
     var isShiftOnlyPressActive = false
     var shiftOnlyPressWasChorded = false
     var hardwareTextSelectionAnchorPosition: UITextPosition?
@@ -434,6 +444,7 @@ final class SubtitleMultilineUITextView: UITextView {
     override func draw(_ rect: CGRect) {
         super.draw(rect)
         drawExplicitLineBreakMarkers()
+        drawProofreadingUnderlines()
         guard !isFirstResponder,
               let mirroredCaretRange,
               let position = position(
@@ -451,6 +462,48 @@ final class SubtitleMultilineUITextView: UITextView {
             .withAlphaComponent(0.95)
             .setFill()
         UIRectFill(caret)
+    }
+
+    func proofreadingRect(for characterRange: NSRange) -> CGRect? {
+        let rects = proofreadingRects(for: characterRange)
+        guard let first = rects.first else { return nil }
+        return rects.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    func proofreadingRects(for characterRange: NSRange) -> [CGRect] {
+        let sourceLength = ((text ?? "") as NSString).length
+        guard characterRange.location != NSNotFound,
+              characterRange.length > 0,
+              characterRange.location >= 0,
+              NSMaxRange(characterRange) <= sourceLength else {
+            return []
+        }
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphRange = layoutManager.glyphRange(
+            forCharacterRange: characterRange,
+            actualCharacterRange: nil
+        )
+        guard glyphRange.length > 0 else { return [] }
+        var rects: [CGRect] = []
+        layoutManager.enumerateLineFragments(
+            forGlyphRange: glyphRange
+        ) { [weak self] _, _, _, lineGlyphRange, _ in
+            guard let self else { return }
+            let visibleGlyphRange = NSIntersectionRange(glyphRange, lineGlyphRange)
+            guard visibleGlyphRange.length > 0 else { return }
+            let rect = self.layoutManager.boundingRect(
+                forGlyphRange: visibleGlyphRange,
+                in: self.textContainer
+            ).offsetBy(
+                dx: self.textContainerInset.left - self.contentOffset.x,
+                dy: self.textContainerInset.top - self.contentOffset.y
+            )
+            guard rect.width > 0, rect.height > 0, rect.intersects(self.bounds) else {
+                return
+            }
+            rects.append(rect)
+        }
+        return rects
     }
 
     func explicitLineBreakMarkerRects() -> [CGRect] {
@@ -516,6 +569,28 @@ final class SubtitleMultilineUITextView: UITextView {
         for markerRect in explicitLineBreakMarkerRects() {
             marker.draw(at: markerRect.origin, withAttributes: attributes)
         }
+    }
+
+    private func drawProofreadingUnderlines() {
+        guard !proofreadingRanges.isEmpty,
+              proofreadingUnderlineColor.cgColor.alpha > 0,
+              let context = UIGraphicsGetCurrentContext() else {
+            return
+        }
+        context.saveGState()
+        context.setStrokeColor(proofreadingUnderlineColor.cgColor)
+        context.setLineWidth(SubtitleProofreadingUnderlineGeometry.lineWidth)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        for range in proofreadingRanges {
+            for rect in proofreadingRects(for: range) {
+                context.addPath(
+                    SubtitleProofreadingUnderlineGeometry.path(under: rect)
+                )
+                context.strokePath()
+            }
+        }
+        context.restoreGState()
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {

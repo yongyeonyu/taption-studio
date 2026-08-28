@@ -250,6 +250,93 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     }
 }
 
+struct SubtitleProofreadingMarkedWordsOverlay: View {
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    let segmentID: UUID
+    let sourceText: String
+    let sourceRevision: Int
+    let displayLines: [String]
+    let findings: [SubtitleProofreadingFinding]
+    let font: UIFont
+    let textAlignment: NSTextAlignment
+    let lineSpacing: CGFloat
+    let lineHeight: CGFloat
+    let underlineColor: Color
+    let onRequestProofreading: (SubtitleProofreadingRequest) -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layouts = SubtitleProofreadingTextHitLayout.markedWordLayouts(
+                sourceText: sourceText,
+                displayLines: displayLines,
+                findings: findings,
+                font: font,
+                textAlignment: textAlignment,
+                lineSpacing: lineSpacing,
+                lineHeight: lineHeight,
+                size: proxy.size
+            )
+            let globalFrame = proxy.frame(in: .global)
+            ZStack(alignment: .topLeading) {
+                Canvas { context, _ in
+                    for layout in layouts {
+                        context.stroke(
+                            Path(
+                                SubtitleProofreadingUnderlineGeometry.path(
+                                    under: layout.rect
+                                )
+                            ),
+                            with: .color(underlineColor),
+                            lineWidth: SubtitleProofreadingUnderlineGeometry.lineWidth
+                        )
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+                ForEach(layouts) { layout in
+                    Button {
+                        onRequestProofreading(
+                            SubtitleProofreadingRequest(
+                                segmentID: segmentID,
+                                sourceText: sourceText,
+                                sourceRevision: sourceRevision,
+                                wordRange: layout.finding.wordRange,
+                                anchorScreenRect: layout.rect
+                                    .offsetBy(
+                                        dx: globalFrame.minX,
+                                        dy: globalFrame.minY
+                                    )
+                                    .insetBy(dx: -2, dy: -1),
+                                seedWordSuggestions: layout.finding.suggestions
+                            )
+                        )
+                    } label: {
+                        Color.clear
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(
+                        width: max(1, layout.rect.width + 4),
+                        height: max(1, layout.rect.height + 4)
+                    )
+                    .position(x: layout.rect.midX, y: layout.rect.midY)
+                    .accessibilityLabel(layout.finding.originalWord)
+                    .accessibilityHint(
+                        appUILocalization.text(
+                            AppUIStrings.subtitleProofreadingShowSuggestionsTitle
+                        )
+                    )
+                    .accessibilityIdentifier(
+                        "button.subtitle_proofreading.marked_word.\(segmentID.uuidString).\(layout.finding.wordRange.location).\(layout.fragmentIndex)"
+                    )
+                }
+            }
+        }
+    }
+}
+
 extension SubtitleEditorRowView {
     var subtitleRow: some View {
         // The lane spacing is the same constant the text-wrap budget is
@@ -333,6 +420,10 @@ extension SubtitleEditorRowView {
                                     )
                                 )
                             },
+                            proofreadingFindings: currentProofreadingFindings,
+                            proofreadingUnderlineColor:
+                                editorInterfaceSettings.palette.destructiveAccent,
+                            onMarkedWordTap: onRequestProofreading,
                             allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
                         )
@@ -391,6 +482,32 @@ extension SubtitleEditorRowView {
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .allowsHitTesting(allowsContentEditing)
+                            }
+                            if !currentProofreadingFindings.isEmpty {
+                                SubtitleProofreadingMarkedWordsOverlay(
+                                    segmentID: segment.id,
+                                    sourceText: draftText,
+                                    sourceRevision: subtitlesRevision,
+                                    displayLines:
+                                        subtitleEditorTextLayout.displayLines,
+                                    findings: currentProofreadingFindings,
+                                    font: UIFont.systemFont(
+                                        ofSize: EditorTextScaleMetrics.editorFontSize(
+                                            for: editorInterfaceSettings
+                                        ),
+                                        weight: subtitleTextUIFontWeight
+                                    ),
+                                    textAlignment: .natural,
+                                    lineSpacing:
+                                        SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing,
+                                    lineHeight: subtitleDisplayLineHeight,
+                                    underlineColor:
+                                        editorInterfaceSettings.palette.destructiveAccent,
+                                    onRequestProofreading: onRequestProofreading
+                                )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .allowsHitTesting(allowsContentEditing)
+                                .accessibilityHidden(!allowsContentEditing)
                             }
                         }
                     }
@@ -960,6 +1077,18 @@ extension SubtitleEditorRowView {
 
     var displayedLineCount: Int {
         subtitleEditorTextLayout.displayLines.count
+    }
+
+    var currentProofreadingFindings: [SubtitleProofreadingFinding] {
+        proofreadingFindings.filter {
+            $0.segmentID == segment.id
+                && $0.sourceRevision == subtitlesRevision
+                && $0.sourceText == draftText
+                && SubtitleProofreadingPolicy.wordRange(
+                    validating: $0.wordRange,
+                    in: draftText
+                ) != nil
+        }
     }
 
     var subtitleEditorDisplayMaxLineCount: Int {

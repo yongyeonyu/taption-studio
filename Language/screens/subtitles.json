@@ -2944,6 +2944,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleProofreadingShowSuggestionsTitle",
+      "source": "Show Suggestions",
+      "eng": "Show Suggestions",
+      "kor": "제안 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleProofreadingTitle",
       "source": "Proofreading",
       "eng": "Proofreading",

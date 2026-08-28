@@ -2355,6 +2355,8 @@
 "Sentence suggestions could not be prepared. Try again." = "문장 교정 제안을 준비하지 못했습니다. 다시 시도해 주세요.";
 "subtitleProofreadingSentenceSuggestionsTitle" = "문장 교정 제안";
 "Sentence Suggestions" = "문장 교정 제안";
+"subtitleProofreadingShowSuggestionsTitle" = "제안 보기";
+"Show Suggestions" = "제안 보기";
 "subtitleProofreadingTitle" = "교정";
 "Proofreading" = "교정";
 "subtitleProofreadingUnavailableMessage" = "문장 교정 제안은 이 기기에서 Apple Intelligence를 사용할 수 있어야 합니다.";

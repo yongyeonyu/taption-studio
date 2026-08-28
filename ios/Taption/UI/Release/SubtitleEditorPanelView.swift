@@ -173,6 +173,8 @@ struct SubtitleEditorPanelView: View {
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
     @StateObject private var proofreadingCoordinator = SubtitleProofreadingCoordinator()
+    @StateObject private var proofreadingScanCoordinator =
+        SubtitleProofreadingScanCoordinator.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -850,8 +852,9 @@ struct SubtitleEditorPanelView: View {
                 markerPreviewScrubDismissedAnchorID = nil
             }
         }
-        .onChange(of: sourceName) { _, _ in
+        .onChange(of: sourceName) { _, sourceName in
             proofreadingCoordinator.dismiss()
+            proofreadingScanCoordinator.invalidate(sourceName: sourceName)
             playbackBusOverride = nil
             retainedPlaybackHandoffTargetID = nil
             markerPreviewScrubDismissedAnchorID = nil
@@ -893,6 +896,14 @@ struct SubtitleEditorPanelView: View {
         }
         .onChange(of: subtitlesRevision) { _, revision in
             proofreadingCoordinator.invalidate(sourceRevision: revision)
+            proofreadingScanCoordinator.invalidate(sourceRevision: revision)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: UIApplication.didReceiveMemoryWarningNotification
+            )
+        ) { _ in
+            proofreadingScanCoordinator.cancelAndClear()
         }
         .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
         .onPreferenceChange(
@@ -1376,11 +1387,20 @@ struct SubtitleEditorPanelView: View {
                 onKeyboardEscapePressed: onKeyboardEscapePressed,
                 onKeyboardReturnCommit: onKeyboardReturnCommit,
                 onContextAction: onSegmentContextAction,
+                proofreadingFindings: proofreadingScanCoordinator.findings(
+                    for: segment.id,
+                    sourceRevision: subtitlesRevision,
+                    sourceText: segment.text
+                ),
                 onRequestProofreading: { request in
                     proofreadingCoordinator.begin(request)
                 },
                 onProofreadingSourceTextChanged: { segmentID, sourceText in
                     proofreadingCoordinator.invalidate(
+                        segmentID: segmentID,
+                        sourceText: sourceText
+                    )
+                    proofreadingScanCoordinator.invalidate(
                         segmentID: segmentID,
                         sourceText: sourceText
                     )

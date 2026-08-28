@@ -473,6 +473,7 @@ enum AppUIStrings {
     static let subtitleProofreadingTitle = "Proofreading"
     static let subtitleProofreadingWordSuggestionsTitle = "Word Suggestions"
     static let subtitleProofreadingSentenceSuggestionsTitle = "Sentence Suggestions"
+    static let subtitleProofreadingShowSuggestionsTitle = "Show Suggestions"
     static let subtitleProofreadingLoadingMessage = "Preparing sentence suggestions…"
     static let subtitleProofreadingUnavailableMessage =
         "Sentence suggestions require Apple Intelligence on this device."

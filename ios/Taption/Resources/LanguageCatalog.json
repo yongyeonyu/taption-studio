@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "a327f9d0ae4cc2d47d352478",
+  "signature": "65ce62ef1156fb500ab954e1",
   "languageFields": [
     "eng",
     "kor",
@@ -18825,6 +18825,20 @@
       "source": "Sentence Suggestions",
       "eng": "Sentence Suggestions",
       "kor": "문장 교정 제안",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitles"
+    },
+    {
+      "variable": "subtitleProofreadingShowSuggestionsTitle",
+      "source": "Show Suggestions",
+      "eng": "Show Suggestions",
+      "kor": "제안 보기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

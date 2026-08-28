@@ -99,14 +99,34 @@ to the app model.
   request. Unsupported or unavailable Apple Intelligence is an explicit
   presentation state; there is no network fallback and subtitle text is never
   logged.
+- `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingScanCoordinator.swift`
+  owns the bounded post-generation scan job, immutable final-cue snapshot,
+  generation cancellation and revision-keyed transient finding cache. The Auto
+  Caption final-publication owner may submit finalized non-gap cue IDs and text,
+  but `ContentViewModel` never owns the scan task, provider session or findings.
+  A progressive packet, newer generation, source/project replacement, text
+  edit, cancellation or memory pressure invalidates stale work with zero
+  document mutation.
+- Automatic scan findings come only from deterministic rules and
+  `UITextChecker`, which can return exact UTF-16 word ranges and actionable
+  replacements without sending data off device. The existing capability-gated
+  Apple Foundation Models request remains an on-demand sentence provider after
+  a marked word is opened. A separately selectable local-LLM provider must be
+  injected through this owner and fails closed unless `AI8R4M2Q7V` has admitted
+  its exact runtime, weights, quantization, license, checksum, storage/deletion,
+  memory, thermal and cancellation contract; no second model copy or network
+  fallback is allowed.
 - `UI/Release/Features/SubtitleProofreading/SubtitleProofreadingCoordinator.swift`
   owns exactly one transient session: segment ID, source revision/text, UTF-16
   range, glyph anchor, language, candidates, request generation and task
   cancellation. Row/source changes discard stale results and nothing is
   persisted.
-- The subtitle editor maps the actual laid-out glyph hit or native text-view
-  selection into that coordinator. Row/chrome double tap keeps the existing
-  segment-action route; whitespace, punctuation and gap hits are no-ops.
+- The subtitle editor draws theme-resolved destructive-red waves only under
+  validated finding ranges in the normal row and active UIKit editor. A marked
+  glyph single tap opens the existing coordinator with the finding candidates;
+  unmarked single tap, unmarked double tap, row/chrome actions, whitespace,
+  punctuation and gap behavior remain unchanged. These waves are derived editor
+  chrome and never enter player, Clip Edit, project data or export snapshots.
 - Accepting a candidate routes one complete replacement through the existing
   `updateSubtitleText` bridge, which remains the sole visible document,
   Undo and save owner. Timing, speaker/avatar metadata and every other row are

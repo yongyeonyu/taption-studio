@@ -71,6 +71,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onTabPressed: (() -> Void)? = nil
     var onFocusRequested: (() -> Void)? = nil
     var onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil
+    var proofreadingFindings: [SubtitleProofreadingFinding] = []
+    var proofreadingUnderlineColor: Color = .clear
+    var onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
@@ -103,6 +106,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         onTabPressed: (() -> Void)? = nil,
         onFocusRequested: (() -> Void)? = nil,
         onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil,
+        proofreadingFindings: [SubtitleProofreadingFinding] = [],
+        proofreadingUnderlineColor: Color = .clear,
+        onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil,
         isInputLocked: Bool = false,
         allowsFocusAcquisition: Bool = true,
         keepsKeyboardLocked: Bool = false
@@ -131,6 +137,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         self.onTabPressed = onTabPressed
         self.onFocusRequested = onFocusRequested
         self.onDoubleTapSelection = onDoubleTapSelection
+        self.proofreadingFindings = proofreadingFindings
+        self.proofreadingUnderlineColor = proofreadingUnderlineColor
+        self.onMarkedWordTap = onMarkedWordTap
         self.isInputLocked = isInputLocked
         self.allowsFocusAcquisition = allowsFocusAcquisition
         self.keepsKeyboardLocked = keepsKeyboardLocked
@@ -168,6 +177,13 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.accessibilityIdentifier = accessibilityIdentifier
         textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: textView)
+        let proofreadingMarkedTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleProofreadingMarkedTap(_:))
+        )
+        proofreadingMarkedTap.numberOfTapsRequired = 1
+        proofreadingMarkedTap.cancelsTouchesInView = true
+        proofreadingMarkedTap.delegate = context.coordinator
         let proofreadingDoubleTap = UITapGestureRecognizer(
             target: context.coordinator,
             action: #selector(Coordinator.handleProofreadingDoubleTap(_:))
@@ -175,6 +191,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         proofreadingDoubleTap.numberOfTapsRequired = 2
         proofreadingDoubleTap.cancelsTouchesInView = false
         proofreadingDoubleTap.delegate = context.coordinator
+        proofreadingMarkedTap.require(toFail: proofreadingDoubleTap)
+        context.coordinator.proofreadingMarkedTapRecognizer = proofreadingMarkedTap
+        textView.addGestureRecognizer(proofreadingMarkedTap)
         textView.addGestureRecognizer(proofreadingDoubleTap)
         textView.onReturnWithoutShift = { [weak textView] in
             guard let textView else { return }
@@ -292,6 +311,30 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         if uiView.text != clampedText {
             uiView.text = clampedText
             uiView.setNeedsDisplay()
+        }
+        let currentFindings = proofreadingFindings.filter {
+            $0.sourceText == clampedText
+                && SubtitleProofreadingPolicy.wordRange(
+                    validating: $0.wordRange,
+                    in: clampedText
+                ) != nil
+        }
+        uiView.proofreadingRanges = currentFindings.map(\.wordRange)
+        uiView.proofreadingUnderlineColor = UIColor(proofreadingUnderlineColor)
+        uiView.accessibilityCustomActions = currentFindings.map { finding in
+            UIAccessibilityCustomAction(
+                name: "\(finding.originalWord), \(appUILocalization.text(AppUIStrings.subtitleProofreadingShowSuggestionsTitle))"
+            ) { [weak uiView, weak coordinator = context.coordinator] _ in
+                guard let uiView, let coordinator,
+                      let request = coordinator.proofreadingRequest(
+                        for: finding,
+                        in: uiView
+                      ) else {
+                    return false
+                }
+                coordinator.parent.onMarkedWordTap?(request)
+                return true
+            }
         }
         if uiView.isFirstResponder,
            let keyboardNavigationSegmentID {
@@ -427,9 +470,88 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         private var lastSuppressesSoftwareKeyboard: Bool?
         private var lastFirstResponderState: Bool?
         private var focusAttemptSequence = 0
+        weak var proofreadingMarkedTapRecognizer: UITapGestureRecognizer?
 
         init(parent: SubtitleMultilineTextInputView) {
             self.parent = parent
+        }
+
+        @objc func handleProofreadingMarkedTap(
+            _ recognizer: UITapGestureRecognizer
+        ) {
+            guard let textView = recognizer.view as? SubtitleMultilineUITextView,
+                  let finding = proofreadingFinding(
+                    at: recognizer.location(in: textView),
+                    in: textView
+                  ),
+                  let request = proofreadingRequest(for: finding, in: textView) else {
+                return
+            }
+            parent.onMarkedWordTap?(request)
+        }
+
+        private func proofreadingFinding(
+            at location: CGPoint,
+            in textView: SubtitleMultilineUITextView
+        ) -> SubtitleProofreadingFinding? {
+            guard parent.onMarkedWordTap != nil,
+                  let text = textView.text,
+                  !parent.proofreadingFindings.isEmpty else {
+                return nil
+            }
+            let textContainerLocation = CGPoint(
+                x: location.x - textView.textContainerInset.left
+                    + textView.contentOffset.x,
+                y: location.y - textView.textContainerInset.top
+                    + textView.contentOffset.y
+            )
+            var fraction: CGFloat = 0
+            let glyphIndex = textView.layoutManager.glyphIndex(
+                for: textContainerLocation,
+                in: textView.textContainer,
+                fractionOfDistanceThroughGlyph: &fraction
+            )
+            guard glyphIndex < textView.layoutManager.numberOfGlyphs else { return nil }
+            let glyphRect = textView.layoutManager.boundingRect(
+                forGlyphRange: NSRange(location: glyphIndex, length: 1),
+                in: textView.textContainer
+            ).offsetBy(
+                dx: textView.textContainerInset.left - textView.contentOffset.x,
+                dy: textView.textContainerInset.top - textView.contentOffset.y
+            )
+            guard glyphRect.insetBy(dx: -2, dy: -2).contains(location) else { return nil }
+            let characterIndex = textView.layoutManager
+                .characterIndexForGlyph(at: glyphIndex)
+            return parent.proofreadingFindings.first(where: {
+                $0.sourceText == text
+                    && NSLocationInRange(characterIndex, $0.wordRange)
+            })
+        }
+
+        func proofreadingRequest(
+            for finding: SubtitleProofreadingFinding,
+            in textView: SubtitleMultilineUITextView
+        ) -> SubtitleProofreadingRequest? {
+            guard let text = textView.text,
+                  text == finding.sourceText,
+                  SubtitleProofreadingPolicy.wordRange(
+                    validating: finding.wordRange,
+                    in: text
+                  ) != nil,
+                  let rect = textView.proofreadingRect(for: finding.wordRange) else {
+                return nil
+            }
+            return SubtitleProofreadingRequest(
+                segmentID: finding.segmentID,
+                sourceText: text,
+                sourceRevision: finding.sourceRevision,
+                wordRange: finding.wordRange,
+                anchorScreenRect: textView.convert(
+                    rect.insetBy(dx: -2, dy: -1),
+                    to: nil
+                ),
+                seedWordSuggestions: finding.suggestions
+            )
         }
 
         @objc func handleProofreadingDoubleTap(_ recognizer: UITapGestureRecognizer) {
@@ -465,7 +587,25 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
-            true
+            if gestureRecognizer === proofreadingMarkedTapRecognizer
+                || otherGestureRecognizer === proofreadingMarkedTapRecognizer {
+                return false
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            guard gestureRecognizer === proofreadingMarkedTapRecognizer,
+                  let textView = gestureRecognizer.view as? SubtitleMultilineUITextView else {
+                return true
+            }
+            return proofreadingFinding(
+                at: touch.location(in: textView),
+                in: textView
+            ) != nil
         }
 
         func installDiagnostics(on textView: SubtitleMultilineUITextView) {

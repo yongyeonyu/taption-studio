@@ -469,6 +469,19 @@ screenshot alone.
   verify the honest unavailable state while deterministic/dictionary word
   correction continues when it is unavailable.
 
+- [ ] `PW8R4M2Q7V` On one exact installed candidate and current-session console,
+  finish Auto Caption on physical iPad and compact iPhone, then verify only the
+  finalized non-gap cues receive exact destructive-red word waves in both the
+  normal row and active editor. Owner-finger tap a marked glyph once to open its
+  suggestions; prove unmarked single tap, unmarked double tap, row selection and
+  ordinary editing remain unchanged. Apply one word candidate and record one
+  Undo plus save/reopen text and timing truth; Cancel/outside dismissal remains
+  zero-mutation. Confirm player, Clip Edit, SRT and video output contain no
+  proofreading chrome, memory-only findings do not persist, Apple Intelligence
+  available/unavailable states remain honest, and no local-LLM UI or execution
+  appears before `AI8R4M2Q7V` admission. Record install readback and new `.ips`
+  absence separately; Simulator or XCUITest does not close rendered-touch proof.
+
 - [ ] `TR8T5M2Q7N` On physical iPhone and iPad, verify Apple Translation pair
   availability, system model download permission, translation, offline reuse,
   cancellation, stale-result rejection, memory and thermal behavior. Simulator

@@ -113,6 +113,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let onTabPressed: (() -> Void)?
     // Owner-approved commercial-NLE UX candidate: segment context menu.
     var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
+    var proofreadingFindings: [SubtitleProofreadingFinding] = []
     var onRequestProofreading: (SubtitleProofreadingRequest) -> Void = { _ in }
     var onProofreadingSourceTextChanged: (UUID, String) -> Void = { _, _ in }
     var onShowWarnings: (UUID, Int, [String]) -> Void = { _, _, _ in }
@@ -213,6 +214,7 @@ struct SubtitleEditorRowView: View, Equatable {
         onKeyboardReturnCommit: @escaping () -> Void = {},
         onTabPressed: (() -> Void)? = nil,
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
+        proofreadingFindings: [SubtitleProofreadingFinding] = [],
         onRequestProofreading: @escaping (SubtitleProofreadingRequest) -> Void = { _ in },
         onProofreadingSourceTextChanged: @escaping (UUID, String) -> Void = { _, _ in },
         onShowWarnings: @escaping (UUID, Int, [String]) -> Void = { _, _, _ in },
@@ -262,6 +264,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onKeyboardReturnCommit = onKeyboardReturnCommit
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
+        self.proofreadingFindings = proofreadingFindings
         self.onRequestProofreading = onRequestProofreading
         self.onProofreadingSourceTextChanged = onProofreadingSourceTextChanged
         self.onShowWarnings = onShowWarnings
@@ -304,6 +307,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&
+            lhs.proofreadingFindings == rhs.proofreadingFindings &&
             lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
             lhs.markerForSegment == rhs.markerForSegment &&
             lhs.fps == rhs.fps &&
