@@ -54,6 +54,15 @@ screenshot alone.
   `ios/Reports/GA8R4N2Q7V-timeline-cache-r1/timeline-cache.xcresult`. This
   closes the incremental cache correctness contract only; it does not close
   any owner-finger, rendered-motion or export gate.
+- `GA8R4N2Q7V-release-06dc7a8-r1` built a signed Release app from main
+  `06dc7a8c4a870eeb800b40631e8a63e64b67598e` with version `00.01.73` and
+  build `175`; `codesign --verify --deep --strict` passed. The app installed,
+  launched and read back as `com.taption.studio` `00.01.73 (175)` on both the
+  connected iPad and iPhone. Provenance, install/launch/readback logs and the
+  current automation/input log copies are under
+  `ios/Reports/GA8R4N2Q7V-release-06dc7a8-r1/`. This is a direct-device
+  diagnostic build, not a TestFlight admission; physical touch/export and the
+  unresolved `TF8M4Q2K7P` release gate remain open.
 - `GA8R4N2Q7V-focused-ui-r1` ran 174 focused contract tests on the connected
   iPad: 152 passed and 22 failed because source-introspection tests attempted
   to read the Mac checkout from the device (including a missing bundled
