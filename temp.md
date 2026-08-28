@@ -1264,20 +1264,6 @@ become the new canonical 1.3.0 runtime.
   the internal beta group, verify tester visibility, install/read back on iPad
   and keep physical gates in `test.md`.
 
-  `D3R38R4N2Q` records the fixed-center content-projection v2 report contract.
-  Its model/report contract is source-complete, but exact physical run
-  `TG8R4N2Q7V-full-783980180-r1` failed the release performance budget at all
-  44 scales even though fixed-center geometry and content projection passed.
-  That run belongs to Debug SHA
-  `783980180148f8c28342fcc15fc76ee1cb116b7f`; the later alpha-harness-only
-  main SHA `811d5d97f278a0eb83f628d1c5bd0f1f61f27005` has not rerun D3 and does
-  not supersede the failure.
-  Retained CALayer offset, visible pixels, compositor acknowledgement, actual
-  touch and player timebase remain explicitly unproved. No D3 product repair
-  or wider timeline-owner edit is authorized; classify the reduced
-  0 / 50 / 100 in/out measurement owner before any repair, version bump,
-  archive or TestFlight upload.
-
 # Clean-room Taption Agent Editing Command Layer review
 
 - [ ] `PIRE827B02` Evaluate a staged, clean-room command layer through which
