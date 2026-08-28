@@ -68,6 +68,16 @@ screenshot alone.
   prerequisite evidence only; all 49 mixed physical rows remain open because
   owner-finger, rendered, output, console and device-parity conditions are not
   independently complete.
+- The same clean candidate was installed and read back on the paired iPhone 14
+  Pro (`iPhone15,2`) and its `nle_clip_editing_assertions` run completed with
+  `workflow_failure_count=0`, `failures=[]` and `completed_status=ok`; the
+  paired iPhone log and result are under
+  `ios/Reports/UR2F8K7M4P/nle-clip-editing-iphone-r1/`. The iPhone Clip Edit
+  XCUITest did not reach the app flow because XCTest timed out enabling
+  automation mode, so it is unclassified harness evidence. Both-device policy
+  coverage passed `EditorMultiFingerUndoRedoGesturePolicyTests` 6 / 6; this
+  still does not close owner-finger, rendered, output, console or full matrix
+  rows.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
