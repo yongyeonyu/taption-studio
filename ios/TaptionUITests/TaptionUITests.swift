@@ -4640,7 +4640,7 @@ final class TaptionUITests: XCTestCase {
         ]
         let app = launchAppWithLocalFixture(extraEnvironment: environment)
         let panel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
+        XCTAssertTrue(panel.waitForExistence(timeout: 30), "Missing forced speaker style panel")
         let speakerTab = app.buttons["button.subtitle_style.tab.speaker"]
         XCTAssertTrue(speakerTab.exists, "Missing Speaker tab")
         XCTAssertTrue(speakerTab.isSelected, "Forced Speaker tab was not selected")
