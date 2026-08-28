@@ -101,6 +101,17 @@ screenshot alone.
   `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.log` and
   `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.xcresult`; these results
   classify automated coverage but do not close any mixed physical row.
+- Follow-up isolation classified two full-suite signals separately: the iPad
+  `TimelineCacheTimingSpliceTests` rerun passed `48 / 48`, so its full-suite
+  `15.428 ms` p95 failure was load-sensitive rather than a reproducible
+  isolated timing failure. `VideoPreviewProxyCacheTests` remained `6` failures
+  of `18` on both iPad and iPhone; a single shared-store test passes in
+  isolation, while the full cache suite still reproduces cancellation and
+  missing-staged-file expectations. The iPhone `VoiceScriptAuthoringStateTests`
+  rerun reached all `11` tests but retained two archive-storage expectations;
+  the iPad attempt instead hit a LaunchServices app-open mismatch. These
+  unresolved runtime/test-environment findings are retained as open evidence,
+  not used to delete any physical-verification row.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
