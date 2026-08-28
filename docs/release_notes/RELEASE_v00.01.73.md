@@ -1,8 +1,8 @@
-# Taption 00.01.72 (174)
+# Taption 00.01.73 (175)
 
-- Release app version: `00.01.72`
-- Document version: `00.01.72-ios`
-- App build number: `174`
+- Release app version: `00.01.73`
+- Document version: `00.01.73-ios`
+- App build number: `175`
 - Engine source contract: `TaptionCoreEngine 01.22.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -72,21 +72,13 @@
   groups and 9 / 9 decoded samples PASS with MOV / `hvc1`, alpha metadata,
   transparent plus visible pixels, hardware encoder readback and clean
   cancellation. Its pulled run-store integrity and workflow verdict are PASS.
-- The Speaker-style crash repair on clean app-source main
-  `9029278b5c28297ac22a7276f25d23534e630e3a` has an exact iPad Debug
-  and compact-iPhone Debug automation PASS:
-  `testSpeakerStylePopupCoversAllSlotsAndSaveCancelReopen` is 1 / 1 PASS on
-  both the crash-origin iPad Pro 12.9-inch (6th generation) and iPhone 14 Pro,
-  with all four slot cards, prefix, color, border, Save, relaunch and
-  outside-dismiss paths exercised. Installed-app readback is
-  `com.taption.studio`, `00.01.72 (174)` on both devices; the matching installed
-  build product records the clean app-source SHA. The iPad crash inventory
-  stayed `34 -> 34`, the iPhone inventory stayed `0 -> 0`, and current-session
-  automation logs were collected from both. Test-only commit
-  `a1f2ca07b` makes outside-dismiss coordinates relative to the popup so compact
-  iPhone automation cannot hit Dynamic Island system chrome. Owner-finger,
-  VoiceOver, Dynamic Type and signed-Release repetition remain pending and are
-  not implied by these Debug XCUITest results.
+- The live Speaker prefix-style crash repair is isolated in
+  `d1840de25559666eecc13bc5cf4a937fcd674b25`. Its 26 focused source tests and
+  the existing four-slot open, Save, relaunch and outside-dismiss UI flow are
+  `27 / 27` PASS on iPhone 16 Pro Simulator. This proves compilation and the
+  non-crashing SwiftUI/automation route only. Exact-candidate iPad and compact-
+  iPhone signed-Release repetition, crash inventory, owner-finger, VoiceOver
+  and Dynamic Type remain pending.
 - The Clip Transition and zero-gap subtitle-snap batch is focused PASS: 11 / 11
   Debug unit tests on the connected iPad, 15 / 15 on compact iPhone Simulator,
   15 / 15 on regular iPad Simulator and the full subtitle gesture-manager suite
@@ -109,6 +101,6 @@
   when automation passes.
 - Exact signed-Release cold-build, D3 performance repair/recheck and Release
   repetition of both the Speaker repair and the passing Debug HEVC-alpha proof
-  are pending and must not reuse the failed `00.01.71 (172)` binary.
+  are pending and must use only `00.01.73 (175)` with its embedded source SHA.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.
