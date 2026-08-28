@@ -682,6 +682,13 @@ screenshot alone.
   focused-test PASS. No Simulator destination is available, so rendered and
   physical parity remain open.
 
+  A signed focused-bundle retry also stopped before test execution because the
+  local volume exhausted its free space; the preserved log is
+  `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-signed-r3.log`. A later
+  retry using a mounted work volume was manually stopped during package
+  compilation after prolonged network-file I/O and produced no test bundle;
+  it is not build, install or test evidence.
+
 ## Clip trim and Clip Edit owner-finger matrix
 
 - [ ] `CT8H4M2Q7V`, `CM8H4N2Q7V`, `CA8H4P2Q7V`, `CS8H4P2Q7V`,
