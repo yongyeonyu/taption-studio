@@ -805,6 +805,34 @@ struct ClipReorderModeCoordinatorTests {
         #expect(huge.slotWidth.isFinite)
     }
 
+    @Test func compactFilmstripUsesEightSlotsAtTheFortyFourPointBoundary() {
+        let inset = TaptionDesignMetrics.compactSpacing
+        let spacing = TaptionDesignMetrics.compactSpacing
+        let eightCardMinimumWidth = 2 * inset
+            + CGFloat(ClipReorderCardSlotLayoutPolicy.regularVisibleSlotCount)
+                * ClipReorderCardSlotLayoutPolicy.minimumHitWidth
+            + CGFloat(ClipReorderCardSlotLayoutPolicy.regularVisibleSlotCount - 1)
+                * spacing
+
+        let boundaryViewportWidth = eightCardMinimumWidth + 2 * inset
+        let boundary = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: boundaryViewportWidth,
+            isCompact: true
+        )
+        #expect(boundary.visibleSlotCount == 8)
+        #expect(boundary.slotWidth == 44)
+        #expect(abs(boundary.contentWidth(cardCount: 8) - boundaryViewportWidth) < 0.000_001)
+
+        let fallback = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: boundaryViewportWidth - 1,
+            isCompact: true
+        )
+        #expect(fallback.visibleSlotCount == 7)
+        #expect(fallback.slotWidth == 44)
+        #expect(fallback.contentWidth(cardCount: fallback.visibleSlotCount)
+            <= boundaryViewportWidth - 1)
+    }
+
     @Test func oneSevenEightAndOverflowCountsKeepOneSharedSlotWidth() {
         let viewportWidth: CGFloat = 1_024
         let layout = ClipReorderCardSlotLayoutPolicy.resolve(
@@ -826,6 +854,7 @@ struct ClipReorderModeCoordinatorTests {
                     - (layout.slotWidth + layout.interCardSpacing) * 3
             ) < 0.000_001
         )
+
     }
 
     @Test func resizeAndMixedAspectSourcesKeepStationaryAndLiftedGeometry() throws {
