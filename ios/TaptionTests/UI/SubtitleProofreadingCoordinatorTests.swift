@@ -360,6 +360,16 @@ struct SubtitleProofreadingCoordinatorTests {
         #expect(popup.contains(".font(.subheadline)"))
         #expect(popup.contains("popup.subtitle_proofreading"))
         #expect(popup.contains("button.subtitle_proofreading.close"))
+        #expect(
+            popup.contains(
+                "section.subtitle_proofreading.\\(prefix)_suggestions"
+            )
+        )
+        #expect(
+            popup.contains(
+                "section.subtitle_proofreading.sentence_suggestions"
+            )
+        )
         #expect(popup.contains("subtitleProofreadingLanguageUnavailableMessage"))
         #expect(popup.contains("subtitleProofreadingRequestFailedMessage"))
         #expect(word.lowerBound < sentence.lowerBound)

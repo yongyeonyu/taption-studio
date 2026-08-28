@@ -112,6 +112,9 @@ struct SubtitleProofreadingPopupView: View {
                                 .subtitleProofreadingSentenceSuggestionsTitle
                         )
                     )
+                    .accessibilityIdentifier(
+                        "section.subtitle_proofreading.sentence_suggestions"
+                    )
                     sentenceContent
                 }
             }
@@ -141,6 +144,9 @@ struct SubtitleProofreadingPopupView: View {
         action: @escaping (String) -> Void
     ) -> some View {
         SettingsPopupSectionLabel(title: title)
+            .accessibilityIdentifier(
+                "section.subtitle_proofreading.\(prefix)_suggestions"
+            )
         if candidates.isEmpty {
             unavailableText(AppUIStrings.subtitleProofreadingNoSuggestionsMessage)
         } else {
