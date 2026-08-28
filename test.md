@@ -36,6 +36,21 @@ screenshot alone.
   Scrub and the two playback-button checks failed. Debug-only sentinel recovery
   is evidence for harness/configuration separation, not a Release or product
   PASS; all owner-finger and visual gates remain open.
+- `GA8R4N2Q7V-ipad-diagnostic-harness-r4` reran the two playback-button
+  selectors after the physical diagnostics-root fix. Both executed and failed;
+  the app log recorded `video_loaded(is_player_ready=true)` but no playback
+  toggle, while XCTest reported an invalid hit point. The runner records
+  `product_verdict=unclassified` until the UI hit path and fixture behavior are
+  separately classified. The same-session app log is
+  `ios/Reports/GA8R4N2Q7V-ipad-diagnostic-harness-r4/20260828-152941-GA8R4N2Q7V-ipad-diagnostic-harness-r4-latest.jsonl`.
+- `GA8R4N2Q7V-ipad-diagnostic-harness-r5` reran the physical Debug L-handle
+  selector with the corrected diagnostics ownership and passed 1 / 1. This
+  closes neither the owner-finger/visual gate nor the unrelated playback
+  checks; its current-session app log is
+  `ios/Reports/GA8R4N2Q7V-ipad-diagnostic-harness-r5/20260828-153153-GA8R4N2Q7V-ipad-diagnostic-harness-r5-latest.jsonl`.
+- The diagnostics-root and verdict corrections are committed at
+  `4ce25a418` on `main`; this is harness evidence only and does not create a
+  new release candidate.
 - `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
   not closed. The cue-exact replacement harness is clean on main at
   `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, and exact-SHA iPad Debug run
