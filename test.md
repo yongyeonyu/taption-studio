@@ -56,6 +56,18 @@ screenshot alone.
   device logs are under `ios/Reports/UR2F8K7M4P/`. No row is closed by this
   session because owner-finger, rendered, output, console and device-parity
   conditions remain unmet.
+- `UR2F8K7M4P` reproduced and corrected the beta assertion that incorrectly
+  required committed dissolve resizing to preserve subtitle timing values;
+  the contract requires subtitle IDs to remain stable while timing is
+  reprojected. Commit `3d3baee9de9374f259622b2c135e17d6b8342fc4` built with
+  `** TEST BUILD SUCCEEDED **`, embedded that SHA, installed and read back as
+  `com.taption.studio` version `00.01.73` build `175` on the connected iPad.
+  The clean-candidate `nle_clip_editing_assertions` rerun completed with
+  `workflow_failure_count=0`, `failures=[]` and `completed_status=ok` in
+  `ios/Reports/UR2F8K7M4P/nle-clip-editing-r3/`. This is runtime/source
+  prerequisite evidence only; all 49 mixed physical rows remain open because
+  owner-finger, rendered, output, console and device-parity conditions are not
+  independently complete.
 - `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
   requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
   failures remain unclassified between fixture, diagnostic-harness and product
