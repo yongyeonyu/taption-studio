@@ -474,6 +474,14 @@ screenshot alone.
   cancellation, stale-result rejection, memory and thermal behavior. Simulator
   menu/export proof does not close this runtime gate.
 
+- [ ] `TL8R4M2Q7V` On one exact signed candidate, compare the same named cues in
+  the editor, normal and fullscreen player while paused, scrubbing and playing,
+  Clip Edit, subtitle-only video, burned-subtitle video and exported SRT. The
+  selected Preview Language and Auto Translation output style must republish all
+  live surfaces immediately without changing canonical subtitle text. Record
+  install/readback, render completion, output-file text and pixels, frame/FPS
+  parity, save/reopen and current-session logs as separate facts.
+
 ## Clip trim and Clip Edit owner-finger matrix
 
 - [ ] `CT8H4M2Q7V`, `CM8H4N2Q7V`, `CA8H4P2Q7V`, `CS8H4P2Q7V`,

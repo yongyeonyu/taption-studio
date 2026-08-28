@@ -748,7 +748,7 @@ this partial admission does not authorize a v1.3 runtime seal, source adoption,
 TestFlight upload or device delivery.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
-of clean app candidate `00.01.67 (168)` under `TF9R4M2K8P`; that distribution
+of clean app candidate `00.01.67 (168)` under `TF9K4M2Q8R`; that distribution
 does not seal v1.3 or convert these quality gates to PASS.
 
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
@@ -1855,11 +1855,8 @@ become the new canonical 1.3.0 runtime.
   stale source revision, gap rows, multiline text, speaker/avatar preservation,
   Clip Edit Cancel/Apply, export snapshot immutability, save/reopen and exact
   frame/FPS parity. Run the focused tests, generic iOS build and regular-iPad/
-  compact-iPhone Simulator checks. Final physical proof on one exact candidate
-  must compare the same named cues while paused, scrubbing and playing, in Clip
-  Edit, in the saved subtitle video, in burned video and in the exported SRT;
-  install/readback, render completion and pixel/text parity remain separate
-  facts. The current `00.01.71 (172)` log is failure evidence, not fix proof.
+  compact-iPhone Simulator checks. The current `00.01.71 (172)` log is failure
+  evidence, not fix proof.
 
   **Confirmed owner decisions (`IV8R4M2Q7V`).** The effective translated
   presentation applies identically to the normal player, fullscreen player and
