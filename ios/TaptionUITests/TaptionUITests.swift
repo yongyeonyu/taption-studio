@@ -4638,7 +4638,7 @@ final class TaptionUITests: XCTestCase {
             "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "speaker",
             "AISS_DEBUG_PREMIUM_OVERRIDE": "premium"
         ]
-        let app = launchAppWithStagedTrackpadFixture(extraEnvironment: environment)
+        let app = launchAppWithLocalFixture(extraEnvironment: environment)
         let panel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 8), "Missing forced speaker style panel")
         let speakerTab = app.buttons["button.subtitle_style.tab.speaker"]
