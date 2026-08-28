@@ -162,16 +162,27 @@ final class TaptionUITests: XCTestCase {
             )
         }
         let app = XCUIApplication()
-        let diagnosticsRoot = uiTestDiagnosticsBaseRoot()
-            .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)
-            .appendingPathComponent(sanitizedUITestName(), isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let diagnosticsRoot: URL?
+        if usesPhysicalDeviceStagedFixture {
+            // A physical-device XCTest process cannot read the app's host
+            // filesystem. Leave this nil so diagnostic assertions take the
+            // post-run app-container log-audit path instead of polling a
+            // directory that only exists on the Mac.
+            diagnosticsRoot = nil
+        } else {
+            let localRoot = uiTestDiagnosticsBaseRoot()
+                .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)
+                .appendingPathComponent(sanitizedUITestName(), isDirectory: true)
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            currentDiagnosticsRootURL = localRoot
+            try? FileManager.default.removeItem(at: localRoot)
+            try? FileManager.default.createDirectory(
+                at: localRoot,
+                withIntermediateDirectories: true
+            )
+            diagnosticsRoot = localRoot
+        }
         currentDiagnosticsRootURL = diagnosticsRoot
-        try? FileManager.default.removeItem(at: diagnosticsRoot)
-        try? FileManager.default.createDirectory(
-            at: diagnosticsRoot,
-            withIntermediateDirectories: true
-        )
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = maxPreloadSegments
@@ -185,12 +196,14 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
         app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
-        app.launchEnvironment["AISS_AUTOMATION_LOG_PATH"] = diagnosticsRoot
-            .appendingPathComponent("latest.jsonl", isDirectory: false)
-            .path
-        app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = diagnosticsRoot
-            .appendingPathComponent("input.jsonl", isDirectory: false)
-            .path
+        if let diagnosticsRoot {
+            app.launchEnvironment["AISS_AUTOMATION_LOG_PATH"] = diagnosticsRoot
+                .appendingPathComponent("latest.jsonl", isDirectory: false)
+                .path
+            app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = diagnosticsRoot
+                .appendingPathComponent("input.jsonl", isDirectory: false)
+                .path
+        }
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }

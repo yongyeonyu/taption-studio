@@ -521,11 +521,11 @@ def classify_xcodebuild_outcome(
         }
     return {
         "category": "test_or_harness_failure",
-        "reason": "xcodebuild_failed_without_known_prerequisite_signature",
+        "reason": "xcodebuild_failed_requires_product_or_harness_classification",
         "requested_tests_executed": executed_count > 0,
         "executed_test_count": executed_count,
-        "product_verdict": "failed" if executed_count > 0 else "not_evaluated",
-        "recovery": "Inspect the xcresult and xcodebuild log before assigning a product verdict.",
+        "product_verdict": "unclassified",
+        "recovery": "Inspect the xcresult, xcodebuild log, and current-session app log before assigning a product verdict.",
     }
 
 

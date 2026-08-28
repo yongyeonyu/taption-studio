@@ -345,6 +345,25 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertEqual(outcome["product_verdict"], "not_evaluated")
         self.assertFalse(outcome["requested_tests_executed"])
 
+    def test_executed_test_failure_requires_product_or_harness_classification(self) -> None:
+        outcome = RUNNER.classify_xcodebuild_outcome(
+            65,
+            "Test Case '-[TaptionUITests.TaptionUITests testExample]' failed.",
+            {
+                "counts": {
+                    "passed": 0,
+                    "failed": 1,
+                    "skipped": 0,
+                    "unknown": 0,
+                }
+            },
+        )
+
+        self.assertEqual(outcome["category"], "test_or_harness_failure")
+        self.assertEqual(outcome["product_verdict"], "unclassified")
+        self.assertTrue(outcome["requested_tests_executed"])
+        self.assertIn("current-session app log", outcome["recovery"])
+
     def test_developer_tools_security_disabled_fails_fast_before_xcodebuild(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
