@@ -806,6 +806,19 @@ screenshot alone.
   compilation after prolonged network-file I/O and produced no test bundle;
   it is not build, install or test evidence.
 
+  **Current source/simulator evidence (`2026-08-30`).** The focused translation
+  suites now run on the same source candidate with exact selectors and the
+  trailing `()` preserved: `TL30FOCT02` on the existing iPhone 16 Pro
+  Simulator, `TL30IPAD01` on a regular iPad Pro 12.9-inch (6th generation)
+  Simulator, and `TL30IPH001` on a compact iPhone SE (3rd generation)
+  Simulator. Each result is `87 passed / 0 failed / 0 skipped`, with
+  `executed_unit_count=87` in its zero-execution gate. The generic arm64
+  simulator build and current-main Release device build also pass. These runs
+  close the source and simulator checks; they do not replace the named-cue
+  physical iPad comparison of player/Clip Edit/video pixels, output text,
+  frame/FPS parity, save/reopen and current-session logs above, which remains
+  open.
+
 ## Clip trim and Clip Edit owner-finger matrix
 
 - [ ] `CT8H4M2Q7V`, `CM8H4N2Q7V`, `CA8H4P2Q7V`, `CS8H4P2Q7V`,
