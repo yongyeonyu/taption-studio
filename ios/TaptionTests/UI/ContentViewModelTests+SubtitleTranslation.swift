@@ -99,6 +99,7 @@ struct ContentViewModelSubtitleTranslationTests {
         ]
         model.subtitles = source
         model.setSubtitleTranslationEnabled(true)
+        model.setSubtitleTranslationOutputStyle(.translationAndOriginal)
         #expect(model.addSubtitleTranslationTarget("en"))
         let track = try #require(SubtitleTranslationTrackBuilder.build(
             sourceSegments: source,
