@@ -4290,9 +4290,23 @@ final class TaptionUITests: XCTestCase {
     func testSettingsPopupKeepsStableFrameAcrossCategories() throws {
         let app = launchAppWithLocalFixture()
 
-        let settingsButton = app.buttons[settingsTitle]
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
-        settingsButton.tap()
+        let settingsButtonFrame = settingsButton.frame
+        let appFrame = app.frame
+        guard settingsButtonFrame.width > 0,
+              settingsButtonFrame.height > 0,
+              appFrame.width > 0,
+              appFrame.height > 0 else {
+            XCTFail("Invalid Settings button or app frame")
+            return
+        }
+        app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: settingsButtonFrame.midX / appFrame.width,
+                dy: settingsButtonFrame.midY / appFrame.height
+            )
+        ).tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"]
         let defaultsMenu = app.descendants(matching: .any)["menu.settings.my_defaults"]
@@ -4308,7 +4322,7 @@ final class TaptionUITests: XCTestCase {
         let categoryChecks: [(buttonID: String, representativeID: String)] = [
             ("button.settings.category.control", "slider.settings.zoom_window_duration"),
             ("button.settings.category.display", "picker.settings.accent_theme"),
-            ("button.settings.category.speech", "button.settings.waveform_vad.preset.increase"),
+            ("button.settings.category.speech", "slider.settings.waveform_floor"),
             ("button.settings.category.system", "picker.settings.voice_input_locale")
         ]
 
@@ -4336,9 +4350,11 @@ final class TaptionUITests: XCTestCase {
     func testSettingsDisplayCategoryOpensWithoutCrash() throws {
         let app = launchAppWithLocalFixture()
 
-        let settingsButton = app.buttons[settingsTitle].firstMatch
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
-        settingsButton.tap()
+        let settingsAction = settingsButton.buttons.firstMatch
+        XCTAssertTrue(settingsAction.waitForExistence(timeout: 3), "Missing Settings action")
+        settingsAction.tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
