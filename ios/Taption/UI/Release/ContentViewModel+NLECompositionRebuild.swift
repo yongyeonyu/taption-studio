@@ -25,6 +25,7 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let clips: [AISSProjectMappedClip]
     let fillerState: TaptionTimelineFillerState
     let transitions: [NLEClipTransition]
+    let transitionDetails: [NLEClipTransitionDetails]
     let runtimeAssets: [String: AVAsset]
     let runtimeSourceURLs: [String: URL]
     let seekPreviewAssetsByClipID: [String: AVAsset]
@@ -57,9 +58,18 @@ extension ContentViewModel {
         let timelineFPS = nleTimelinePrimaryFPS
         let playbackTransitions = nleClipTransitionPreviewTransitions
             ?? nleClipTransitions
+        let playbackDetailsByPair = nleClipTransitionPreviewDetailsByPair
+            ?? nleClipTransitionDetailsByPair
+        let playbackTransitionDetails = playbackDetailsByPair.values.sorted {
+            if $0.pair.leftClipID != $1.pair.leftClipID {
+                return $0.pair.leftClipID < $1.pair.leftClipID
+            }
+            return $0.pair.rightClipID < $1.pair.rightClipID
+        }
         let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
             clips: clips,
             transitions: playbackTransitions,
+            detailsByPair: playbackDetailsByPair,
             topologyRevision: nleTimelineClipsRevision,
             transitionRevision: nleClipTransitionsRevision,
             cached: playbackTransitions == nleClipTransitions
@@ -70,6 +80,7 @@ extension ContentViewModel {
             clips: clips,
             timelineFillerState: fillerState,
             transitions: playbackTransitions,
+            transitionDetails: playbackTransitionDetails,
             timelineFPS: timelineFPS,
             minimumTimelineFrames: minimumTimelineFrames,
             projection: projectionSnapshot.projection
@@ -78,6 +89,7 @@ extension ContentViewModel {
             clips: clips,
             timelineFPS: timelineFPS,
             transitions: playbackTransitions,
+            transitionDetails: playbackTransitionDetails,
             fillerState: fillerState,
             minimumTimelineFrames: minimumTimelineFrames
         )
@@ -319,6 +331,7 @@ extension ContentViewModel {
             clips: clips,
             fillerState: fillerState,
             transitions: playbackTransitions,
+            transitionDetails: playbackTransitionDetails,
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs,
             seekPreviewAssetsByClipID:
@@ -339,6 +352,7 @@ extension ContentViewModel {
                         clips: detachedBuildInput.clips,
                         fillerClips: detachedBuildInput.fillerState.clips,
                         transitions: detachedBuildInput.transitions,
+                        transitionDetails: detachedBuildInput.transitionDetails,
                         assetForClip: { clip in
                             if let asset = detachedBuildInput.runtimeAssets[clip.id] {
                                 return asset
@@ -363,6 +377,7 @@ extension ContentViewModel {
                                 clips: detachedBuildInput.clips,
                                 fillerClips: detachedBuildInput.fillerState.clips,
                                 transitions: detachedBuildInput.transitions,
+                                transitionDetails: detachedBuildInput.transitionDetails,
                                 assetForClip: { clip in
                                     if let previewAsset = detachedBuildInput
                                         .seekPreviewAssetsByClipID[clip.id] {

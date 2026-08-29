@@ -8,13 +8,18 @@ struct NLEClipTransitionCoordinator {
     var revision = 0
     var subtitleAdjustmentByPair:
         [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment] = [:]
+    var detailsByPair:
+        [NLEClipTransitionPair: NLEClipTransitionDetails] = [:]
     var projectionSnapshot: NLEClipTransitionProjectionSnapshot?
     var editPresentation: ClipTransitionEditPresentation?
     var editSession: ClipTransitionEditSession?
     var resizeSession: ClipTransitionEditSession?
     var resizePair: NLEClipTransitionPair?
     var previewTransitions: [NLEClipTransition]?
+    var previewDetailsByPair:
+        [NLEClipTransitionPair: NLEClipTransitionDetails]?
     var previewLoopRange: ClosedRange<TimeInterval>?
+    var previewRebuildTask: Task<Void, Never>?
     var resizePreviewTimelineCache: ContentViewModel.TimelineCache?
     var resizePreviewTransitions: [NLEClipTransition]?
 
@@ -23,11 +28,14 @@ struct NLEClipTransitionCoordinator {
     }
 
     mutating func clearDrafts() {
+        previewRebuildTask?.cancel()
+        previewRebuildTask = nil
         editPresentation = nil
         editSession = nil
         resizeSession = nil
         resizePair = nil
         previewTransitions = nil
+        previewDetailsByPair = nil
         previewLoopRange = nil
         resizePreviewTimelineCache = nil
         resizePreviewTransitions = nil
@@ -37,16 +45,22 @@ struct NLEClipTransitionCoordinator {
         session: ClipTransitionEditSession,
         presentation: ClipTransitionEditPresentation
     ) {
+        previewRebuildTask?.cancel()
+        previewRebuildTask = nil
         editSession = session
         editPresentation = presentation
         previewTransitions = nil
+        previewDetailsByPair = nil
         previewLoopRange = nil
     }
 
     mutating func clearEdit() {
+        previewRebuildTask?.cancel()
+        previewRebuildTask = nil
         editPresentation = nil
         editSession = nil
         previewTransitions = nil
+        previewDetailsByPair = nil
         previewLoopRange = nil
     }
 }
@@ -82,6 +96,41 @@ extension ContentViewModel {
             var coordinator = nleClipTransitionCoordinator
             coordinator.subtitleAdjustmentByPair = newValue
             nleClipTransitionCoordinator = coordinator
+        }
+    }
+
+    var nleClipTransitionDetailsByPair:
+        [NLEClipTransitionPair: NLEClipTransitionDetails] {
+        get { nleClipTransitionCoordinator.detailsByPair }
+        set {
+            var coordinator = nleClipTransitionCoordinator
+            guard coordinator.detailsByPair != newValue else { return }
+            coordinator.detailsByPair = newValue
+            coordinator.advanceRevision()
+            coordinator.projectionSnapshot =
+                NLEClipTransitionProjectionSnapshotResolver.resolve(
+                    clips: nleTimelineClips,
+                    transitions: nleClipTransitions,
+                    detailsByPair: newValue,
+                    topologyRevision: nleTimelineClipsRevision,
+                    transitionRevision: coordinator.revision,
+                    cached: coordinator.projectionSnapshot
+                )
+            nleClipTransitionCoordinator = coordinator
+            nleTimelineTotalFramesCache = max(
+                coordinator.projectionSnapshot?.projection.totalFrames ?? 0,
+                timelineFillerState.totalFrames
+            )
+            invalidateTimelineCachesForClipTransitionDetailsChange()
+        }
+    }
+
+    var nleClipTransitionDetails: [NLEClipTransitionDetails] {
+        nleClipTransitionDetailsByPair.values.sorted {
+            if $0.pair.leftClipID != $1.pair.leftClipID {
+                return $0.pair.leftClipID < $1.pair.leftClipID
+            }
+            return $0.pair.rightClipID < $1.pair.rightClipID
         }
     }
 
@@ -131,6 +180,16 @@ extension ContentViewModel {
         set {
             var coordinator = nleClipTransitionCoordinator
             coordinator.previewTransitions = newValue
+            nleClipTransitionCoordinator = coordinator
+        }
+    }
+
+    var nleClipTransitionPreviewDetailsByPair:
+        [NLEClipTransitionPair: NLEClipTransitionDetails]? {
+        get { nleClipTransitionCoordinator.previewDetailsByPair }
+        set {
+            var coordinator = nleClipTransitionCoordinator
+            coordinator.previewDetailsByPair = newValue
             nleClipTransitionCoordinator = coordinator
         }
     }

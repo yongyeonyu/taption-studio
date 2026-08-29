@@ -815,9 +815,29 @@ struct ContentView: View {
                     if let presentation = model.nleClipTransitionEditPresentation {
                         ClipTransitionEditorView(
                             presentation: presentation,
+                            previewPlayer: model.player,
+                            previewIsPlaying: model.isPlaying,
                             onSetEffect: model.setNLEClipTransitionEffect,
                             onSetDurationSeconds: model.setNLEClipTransitionDuration,
                             onSetAudioEnabled: model.setNLEClipTransitionAudioEnabled,
+                            onSetAlignment: model.setNLEClipTransitionAlignment,
+                            onSetSidesLinked: model.setNLEClipTransitionSidesLinked,
+                            onSetSideFrames: {
+                                model.setNLEClipTransitionSideFrames(
+                                    $0,
+                                    frames: $1
+                                )
+                            },
+                            onSetEffectParameter: {
+                                model.setNLEClipTransitionEffectParameter(
+                                    key: $0,
+                                    value: $1
+                                )
+                            },
+                            onSetPreviewPlaying:
+                                model.setNLEClipTransitionPreviewPlaying,
+                            onSetPreviewProgress:
+                                model.setNLEClipTransitionPreviewProgress,
                             onCancel: model.cancelNLEClipTransitionEdit,
                             onApply: model.applyNLEClipTransitionEdit
                         )
@@ -1346,6 +1366,9 @@ struct ContentView: View {
                 NLEClipTransitionProjectionSnapshotResolver.resolve(
                     clips: presentedNLEClips,
                     transitions: previewClipTransitions ?? model.nleClipTransitions,
+                    detailsByPair:
+                        model.nleClipTransitionPreviewDetailsByPair
+                            ?? model.nleClipTransitionDetailsByPair,
                     topologyRevision: presentedNLETimelineRevision,
                     transitionRevision: model.nleClipTransitionsRevision
                 )
@@ -1357,9 +1380,10 @@ struct ContentView: View {
         } else {
             activeClipTransitionProjection =
                 NLEClipTransitionProjectionSnapshotResolver.resolve(
-                clips: model.nleTimelineClips,
-                transitions: model.nleClipTransitions,
-                topologyRevision: model.nleTimelineClipsRevision,
+                    clips: model.nleTimelineClips,
+                    transitions: model.nleClipTransitions,
+                    detailsByPair: model.nleClipTransitionDetailsByPair,
+                    topologyRevision: model.nleTimelineClipsRevision,
                 transitionRevision: model.nleClipTransitionsRevision
                 )
         }

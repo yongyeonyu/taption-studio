@@ -592,7 +592,12 @@ extension ContentViewModel {
         from snapshot: ClipReorderDocumentSnapshot
     ) -> Bool {
         guard isNLEClipReorderPreviewSessionActive,
-              !plan.clips.filter(\.isVideoTimelineClip).isEmpty else {
+              !plan.clips.filter(\.isVideoTimelineClip).isEmpty,
+              let previewDetailsByPair = NLEClipTransitionDetailsResolver
+                  .validatedIndex(
+                      plan.transitionDetails,
+                      matching: plan.transitions
+                  ) else {
             return false
         }
         let previousClips = nleTimelineClips
@@ -608,6 +613,9 @@ extension ContentViewModel {
         }
         if nleClipTransitions != plan.transitions {
             nleClipTransitions = plan.transitions
+        }
+        if nleClipTransitionDetailsByPair != previewDetailsByPair {
+            nleClipTransitionDetailsByPair = previewDetailsByPair
         }
         if waveformSpeechRanges != remappedSpeech.ranges {
             waveformSpeechRanges = remappedSpeech.ranges
@@ -837,6 +845,14 @@ extension ContentViewModel {
     }
 
     func cancelNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) {
+        guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                snapshot.timeline.nleClipTransitionDetails,
+                matching: snapshot.timeline.nleClipTransitions
+            ) else {
+            assertionFailure("Invalid clip-transition details in reorder snapshot")
+            return
+        }
         discardNLEClipReorderSubtitlePreview()
         nleClipReorderDependentsAreSettled = true
         let previousClips = nleTimelineClips
@@ -847,6 +863,7 @@ extension ContentViewModel {
         )
         nleTimelineClips = snapshot.timeline.nleTimelineClips
         nleClipTransitions = snapshot.timeline.nleClipTransitions
+        nleClipTransitionDetailsByPair = transitionDetailsByPair
         selectedNLEClipID = snapshot.timeline.selectedNLEClipID
         waveformSpeechRanges = snapshot.timeline.waveformSpeechRanges
         resetWaveformSpeechRegionDisplayProgress()
@@ -1028,6 +1045,18 @@ extension ContentViewModel {
             afterReorderingTo: orderedClipIDs,
             transitions: snapshot.timeline.nleClipTransitions
         )
+        let retainedPairs = Set(nleClipTransitions.map(\.pair))
+        let retainedDetails = snapshot.timeline.nleClipTransitionDetails
+            .filter { retainedPairs.contains($0.pair) }
+        guard let retainedDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                retainedDetails,
+                matching: nleClipTransitions
+            ) else {
+            cancelNLEClipReorder(from: snapshot)
+            return true
+        }
+        nleClipTransitionDetailsByPair = retainedDetailsByPair
         reconcileNLERuntimeAssets(
             previousClips: snapshot.timeline.nleTimelineClips,
             updatedClips: nleTimelineClips

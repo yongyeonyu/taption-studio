@@ -252,6 +252,16 @@ struct TaptionFCPXMLProjectWriterTests {
             audioMode: .equalPower,
             durationFrames: 15
         )
+        let easing = try #require(
+            NLETransitionEffectParameter(key: "easing", value: "linear")
+        )
+        let transitionDetails = NLEClipTransitionDetails(
+            pair: transition.pair,
+            kind: transition.kind,
+            framesBeforeEditPoint: 5,
+            framesAfterEditPoint: 10,
+            parameters: [easing]
+        )
         let filler = TaptionTimelineFillerState(clips: [
             TaptionTimelineFillerClip(
                 edge: .trailing,
@@ -291,6 +301,7 @@ struct TaptionFCPXMLProjectWriterTests {
                 )
             ],
             clipTransitions: [transition],
+            clipTransitionDetails: [transitionDetails],
             environment: .empty,
             styleSettings: .desktopDefault,
             timelineFillerState: filler
@@ -301,6 +312,7 @@ struct TaptionFCPXMLProjectWriterTests {
         )
         let state = try #require(loadedState)
         #expect(state.clipTransitions == [transition])
+        #expect(state.clipTransitionDetails == [transitionDetails])
         #expect(state.clips.map(\.clipID) == ["stable-left", "stable-right"])
         #expect(state.timelineFillerState == filler)
         let projectXML = try String(contentsOf: result.projectURL, encoding: .utf8)
@@ -310,6 +322,7 @@ struct TaptionFCPXMLProjectWriterTests {
         let jsonObject = try JSONSerialization.jsonObject(with: data)
         var object = try #require(jsonObject as? [String: Any])
         object.removeValue(forKey: "clip_transitions")
+        object.removeValue(forKey: "clip_transition_details")
         object.removeValue(forKey: "timeline_filler_state")
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         let legacy = try JSONDecoder().decode(
@@ -317,6 +330,7 @@ struct TaptionFCPXMLProjectWriterTests {
             from: legacyData
         )
         #expect(legacy.clipTransitions.isEmpty)
+        #expect(legacy.clipTransitionDetails.isEmpty)
         #expect(legacy.timelineFillerState == .empty)
     }
 

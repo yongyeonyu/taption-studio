@@ -5,6 +5,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let timelineFillerState: TaptionTimelineFillerState
     let nleClipTransitions: [NLEClipTransition]
+    let nleClipTransitionDetails: [NLEClipTransitionDetails]
     let nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double
@@ -16,6 +17,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         nleTimelineClips: [AISSProjectMappedClip],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         nleClipTransitions: [NLEClipTransition] = [],
+        nleClipTransitionDetails: [NLEClipTransitionDetails] = [],
         nleClipTransitionSubtitleAdjustments: [NLEClipTransitionSubtitleAdjustment] = [],
         selectedNLEClipID: String?,
         nleTimelinePrimaryFPS: Double,
@@ -26,6 +28,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         self.nleTimelineClips = nleTimelineClips
         self.timelineFillerState = timelineFillerState
         self.nleClipTransitions = nleClipTransitions
+        self.nleClipTransitionDetails = nleClipTransitionDetails
         self.nleClipTransitionSubtitleAdjustments =
             nleClipTransitionSubtitleAdjustments
         self.selectedNLEClipID = selectedNLEClipID
@@ -39,6 +42,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         case nleTimelineClips
         case timelineFillerState
         case nleClipTransitions
+        case nleClipTransitionDetails
         case nleClipTransitionSubtitleAdjustments
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
@@ -60,6 +64,10 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         nleClipTransitions = try container.decodeIfPresent(
             [NLEClipTransition].self,
             forKey: .nleClipTransitions
+        ) ?? []
+        nleClipTransitionDetails = try container.decodeIfPresent(
+            [NLEClipTransitionDetails].self,
+            forKey: .nleClipTransitionDetails
         ) ?? []
         nleClipTransitionSubtitleAdjustments = try container.decodeIfPresent(
             [NLEClipTransitionSubtitleAdjustment].self,

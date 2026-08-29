@@ -11,15 +11,18 @@ public struct NLEClipEditProjectionMaterialization: Equatable, Sendable {
     public let clips: [NLETimelineClip]
     public let subtitles: [NLEClipEditSubtitleSlice]
     public let transitions: [NLEClipTransition]
+    public let transitionDetails: [NLEClipTransitionDetails]
 
     public init(
         clips: [NLETimelineClip],
         subtitles: [NLEClipEditSubtitleSlice],
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = []
     ) {
         self.clips = clips
         self.subtitles = subtitles
         self.transitions = transitions
+        self.transitionDetails = transitionDetails
     }
 }
 
@@ -115,6 +118,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         let sourceClips: [ClipRecord]
         let sourceSubtitles: [SubtitleRecord]
         let sourceTransitions: [NLEClipTransition]
+        let sourceTransitionDetails: [NLEClipTransitionDetails]?
         let subtitlePieces: [SubtitlePiece]
         let timelineFPS: Double
     }
@@ -123,6 +127,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
     private let orderedVideoClips: [NLETimelineClip]
     private let sourceSubtitles: [NLEClipEditSubtitleSlice]
     private let sourceTransitions: [NLEClipTransition]
+    private let sourceTransitionDetails: [NLEClipTransitionDetails]
     private let subtitlePieces: [SubtitlePiece]
     private let videoIndexByID: [String: Int]
     private let slotOrders: [Int]
@@ -136,6 +141,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
     public var subtitleCount: Int { sourceSubtitles.count }
     public var subtitlePieceCount: Int { subtitlePieces.count }
     public var transitionCount: Int { sourceTransitions.count }
+    public var transitionDetailCount: Int { sourceTransitionDetails.count }
     public var sourceTotalFrames: Int {
         max(
             sourceClips.map(\.timelineEndFrame).max() ?? 0,
@@ -149,6 +155,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         clips: [NLETimelineClip],
         subtitles: [NLEClipEditSubtitleSlice],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         timelineFPS: Double
     ) {
         let orderedVideo = clips.filter(\.isVideo).sorted(by: Self.timelineOrder)
@@ -169,7 +176,11 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
               }),
               subtitles.allSatisfy({ subtitle in
                   subtitle.startFrame >= 0 && subtitle.endFrame > subtitle.startFrame
-              }) else {
+              }),
+              NLEClipTransitionDetailsResolver.validatedIndex(
+                  transitionDetails,
+                  matching: transitions
+              ) != nil else {
             return nil
         }
 
@@ -182,6 +193,10 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         orderedVideoClips = orderedVideo
         sourceSubtitles = normalizedSubtitles
         sourceTransitions = transitions
+        sourceTransitionDetails = Self.retainedDetails(
+            transitionDetails,
+            for: transitions
+        )
         subtitlePieces = pieces
         videoIndexByID = Dictionary(
             uniqueKeysWithValues: orderedVideo.enumerated().map {
@@ -201,14 +216,25 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
         clips: [NLETimelineClip],
         subtitles: [NLEClipEditSubtitleSlice],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         timelineFPS: Double
     ) -> Bool {
         let normalizedFPS = timelineFPS.isFinite && timelineFPS > 0
             ? timelineFPS
             : 30
+        guard NLEClipTransitionDetailsResolver.validatedIndex(
+            transitionDetails,
+            matching: transitions
+        ) != nil else {
+            return false
+        }
         return sourceClips == clips
             && sourceSubtitles == Self.normalizeIdentities(subtitles)
             && sourceTransitions == transitions
+            && sourceTransitionDetails == Self.retainedDetails(
+                transitionDetails,
+                for: transitions
+            )
             && self.timelineFPS == normalizedFPS
     }
 
@@ -296,10 +322,15 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             afterReorderingTo: orderedClipIDs,
             transitions: sourceTransitions
         )
+        let transitionDetails = Self.retainedDetails(
+            sourceTransitionDetails,
+            for: transitions
+        )
         return .success(NLEClipEditProjectionMaterialization(
             clips: clips,
             subtitles: normalizedSubtitles,
-            transitions: transitions
+            transitions: transitions,
+            transitionDetails: transitionDetails
         ))
     }
 
@@ -332,6 +363,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             sourceClips: sourceClips.map(ClipRecord.init),
             sourceSubtitles: sourceSubtitles.map(SubtitleRecord.init),
             sourceTransitions: sourceTransitions,
+            sourceTransitionDetails: sourceTransitionDetails,
             subtitlePieces: subtitlePieces,
             timelineFPS: timelineFPS
         ).encode(to: encoder)
@@ -345,6 +377,7 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             clips: clips,
             subtitles: subtitles,
             transitions: archive.sourceTransitions,
+            transitionDetails: archive.sourceTransitionDetails ?? [],
             timelineFPS: archive.timelineFPS
         ), rebuilt.subtitlePieces == archive.subtitlePieces else {
             throw DecodingError.dataCorrupted(
@@ -355,6 +388,14 @@ public struct NLEClipEditProjectionCache: Codable, Equatable, Sendable {
             )
         }
         self = rebuilt
+    }
+
+    private static func retainedDetails(
+        _ details: [NLEClipTransitionDetails],
+        for transitions: [NLEClipTransition]
+    ) -> [NLEClipTransitionDetails] {
+        let retainedPairs = Set(transitions.map(\.pair))
+        return details.filter { retainedPairs.contains($0.pair) }
     }
 
     private static func makeSubtitlePieces(

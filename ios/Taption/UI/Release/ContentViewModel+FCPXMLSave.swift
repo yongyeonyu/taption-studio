@@ -39,6 +39,7 @@ extension ContentViewModel {
         )
         let nleCacheClips = nleTimelineClips
         let nleCacheTransitions = nleClipTransitions
+        let nleCacheTransitionDetails = nleClipTransitionDetails
 
         // Include the media reference (so our own reopen restores the video) when
         // either the resolved fallback or an exported NLE clip has a file URL.
@@ -125,6 +126,7 @@ extension ContentViewModel {
                 subtitles: subtitles,
                 clips: clips,
                 clipTransitions: nleClipTransitions,
+                clipTransitionDetails: nleClipTransitionDetails,
                 environment: environment,
                 styleSettings: subtitleStyleSettings,
                 projectUserSettings: currentProjectUserSettingsAsset,
@@ -189,6 +191,7 @@ extension ContentViewModel {
                 savedClips: nleCacheClips,
                 savedSubtitles: subtitles,
                 savedTransitions: nleCacheTransitions,
+                savedTransitionDetails: nleCacheTransitionDetails,
                 fps: videoState.normalizedFPS,
                 totalFrames: nleCacheTotalFrames
             )

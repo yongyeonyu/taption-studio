@@ -547,6 +547,7 @@ extension ContentViewModel {
         savedNLETimelineClips = nleTimelineClips
         savedTimelineFillerState = timelineFillerState
         savedNLEClipTransitions = nleClipTransitions
+        savedNLEClipTransitionDetails = nleClipTransitionDetails
         savedSelectedNLEClipID = selectedNLEClipID
         savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         savedCutBoundaries = currentProjectCutBoundariesForPersistence()
@@ -651,6 +652,7 @@ extension ContentViewModel {
             nleTimelineClips != savedNLETimelineClips ||
             timelineFillerState != savedTimelineFillerState ||
             nleClipTransitions != savedNLEClipTransitions ||
+            nleClipTransitionDetails != savedNLEClipTransitionDetails ||
             selectedNLEClipID != savedSelectedNLEClipID ||
             FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
         if scheduleAutosave {

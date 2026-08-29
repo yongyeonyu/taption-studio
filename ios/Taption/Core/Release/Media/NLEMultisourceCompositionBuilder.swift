@@ -699,6 +699,7 @@ extension NLEMultisourceCompositionBuilder {
         clips: [AISSProjectMappedClip],
         fillerClips: [TaptionTimelineFillerClip] = [],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
         timelineFPS: Double,
         minimumTimelineFrames: Int = 0,
@@ -738,6 +739,7 @@ extension NLEMultisourceCompositionBuilder {
                 clips: clips,
                 timelineFillerState: fillerState,
                 transitions: transitions,
+                transitionDetails: transitionDetails,
                 timelineFPS: timelineFPS,
                 minimumTimelineFrames: effectiveMinimumTimelineFrames
             ) else {
@@ -749,6 +751,7 @@ extension NLEMultisourceCompositionBuilder {
                 clips: clips,
                 timelineFillerState: fillerState,
                 transitions: transitions,
+                transitionDetails: transitionDetails,
                 timelineFPS: timelineFPS,
                 minimumTimelineFrames: effectiveMinimumTimelineFrames
             )
@@ -797,7 +800,11 @@ extension NLEMultisourceCompositionBuilder {
         )
         let plannedPlacementByID = renderPlan.placementByClipID
         var placed: [String: NLETransitionPlacedClip] = [:]
-        var renderSize = CGSize.zero
+        let fillerCanvasSize = fillerState.clips.first.map {
+            CGSize(width: $0.canvasWidth, height: $0.canvasHeight)
+        }
+        var renderSize = fillerCanvasSize ?? .zero
+        var colorProperties: NLETransitionColorProperties?
 
         for clip in ordered {
             if isSuperseded() { throw BuildError.superseded }
@@ -809,6 +816,12 @@ extension NLEMultisourceCompositionBuilder {
             let asset = try await assetForClip(clip)
             guard let sourceVideoTrack = try await asset.loadTracks(withMediaType: .video).first else {
                 throw BuildError.missingVideoTrack(clip.id)
+            }
+            if let candidate = await NLETransitionColorProperties.load(
+                from: sourceVideoTrack
+            ), colorProperties == nil
+                || candidate.isHDR && colorProperties?.isHDR == false {
+                colorProperties = candidate
             }
             let sourceRange = sourceTimeRange(for: clip)
             guard sourceRange.duration > .zero else {
@@ -854,8 +867,10 @@ extension NLEMultisourceCompositionBuilder {
             let transformedBounds = CGRect(origin: .zero, size: naturalSize)
                 .applying(transform)
                 .standardized
-            renderSize.width = max(renderSize.width, transformedBounds.width)
-            renderSize.height = max(renderSize.height, transformedBounds.height)
+            if fillerCanvasSize == nil {
+                renderSize.width = max(renderSize.width, transformedBounds.width)
+                renderSize.height = max(renderSize.height, transformedBounds.height)
+            }
 
             var hasAudio = false
             if let sourceAudioTrack = try await asset.loadTracks(withMediaType: .audio).first {
@@ -943,14 +958,17 @@ extension NLEMultisourceCompositionBuilder {
             videoTracks: videoTracks,
             placed: placed,
             projection: projection,
+            effectByPair: renderPlan.effectByPair,
             outputTotalFrames: outputTotalFrames,
             timelineFPS: fps,
-            renderSize: renderSize
+            renderSize: renderSize,
+            colorProperties: colorProperties
         )
         let audioMix = NLETransitionAVFoundationMaterializer.audioMix(
             audioTracks: audioTracks,
             placed: placed,
             overlaps: projection.overlaps,
+            effectByPair: renderPlan.effectByPair,
             timelineFPS: fps
         )
         return NLEMultisourceCompositionBuildProduct(
@@ -971,22 +989,77 @@ private struct NLETransitionPlacedClip {
     let hasAudio: Bool
 }
 
+private struct NLETransitionColorProperties {
+    let primaries: String
+    let yCbCrMatrix: String
+    let transferFunction: String
+    let isHDR: Bool
+
+    static func load(from track: AVAssetTrack) async -> Self? {
+        guard let description = try? await track.load(.formatDescriptions).first,
+              let extensions = CMFormatDescriptionGetExtensions(description)
+                as NSDictionary?,
+              let primaries = extensions[
+                  kCMFormatDescriptionExtension_ColorPrimaries
+              ] as? String,
+              let yCbCrMatrix = extensions[
+                  kCMFormatDescriptionExtension_YCbCrMatrix
+              ] as? String,
+              let transferFunction = extensions[
+                  kCMFormatDescriptionExtension_TransferFunction
+              ] as? String else {
+            return nil
+        }
+        let normalizedTransfer = transferFunction.lowercased()
+        return Self(
+            primaries: primaries,
+            yCbCrMatrix: yCbCrMatrix,
+            transferFunction: transferFunction,
+            isHDR: normalizedTransfer.contains("2100")
+                || normalizedTransfer.contains("2084")
+                || normalizedTransfer.contains("hlg")
+                || normalizedTransfer.contains("pq")
+        )
+    }
+
+    func apply(to composition: AVMutableVideoComposition) {
+        composition.colorPrimaries = primaries
+        composition.colorYCbCrMatrix = yCbCrMatrix
+        composition.colorTransferFunction = transferFunction
+    }
+}
+
 private nonisolated enum NLETransitionAVFoundationMaterializer {
     nonisolated static func videoComposition(
         composition: AVMutableComposition,
         videoTracks: [AVMutableCompositionTrack],
         placed: [String: NLETransitionPlacedClip],
         projection: NLEClipTransitionProjection,
+        effectByPair: [NLEClipTransitionPair: NLEMultisourceTransitionRenderPlan.EffectPlan],
         outputTotalFrames: Int,
         timelineFPS: Double,
-        renderSize: CGSize
+        renderSize: CGSize,
+        colorProperties: NLETransitionColorProperties?
     ) -> AVMutableVideoComposition {
+        if !projection.overlaps.isEmpty {
+            return customVideoComposition(
+                videoTracks: videoTracks,
+                placed: placed,
+                projection: projection,
+                effectByPair: effectByPair,
+                outputTotalFrames: outputTotalFrames,
+                timelineFPS: timelineFPS,
+                renderSize: renderSize,
+                colorProperties: colorProperties
+            )
+        }
         let result = AVMutableVideoComposition()
         result.frameDuration = FrameClockSync.cmTime(for: 1, fps: timelineFPS)
         result.renderSize = CGSize(
             width: max(2, renderSize.width.rounded()),
             height: max(2, renderSize.height.rounded())
         )
+        colorProperties?.apply(to: result)
         let overlapByPair = Dictionary(
             uniqueKeysWithValues: projection.overlaps.map { ($0.transition.pair, $0) }
         )
@@ -1095,10 +1168,111 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
         return result
     }
 
+    private nonisolated static func customVideoComposition(
+        videoTracks: [AVMutableCompositionTrack],
+        placed: [String: NLETransitionPlacedClip],
+        projection: NLEClipTransitionProjection,
+        effectByPair: [NLEClipTransitionPair: NLEMultisourceTransitionRenderPlan.EffectPlan],
+        outputTotalFrames: Int,
+        timelineFPS: Double,
+        renderSize: CGSize,
+        colorProperties: NLETransitionColorProperties?
+    ) -> AVMutableVideoComposition {
+        let result = AVMutableVideoComposition()
+        result.frameDuration = FrameClockSync.cmTime(for: 1, fps: timelineFPS)
+        result.renderSize = CGSize(
+            width: max(2, renderSize.width.rounded()),
+            height: max(2, renderSize.height.rounded())
+        )
+        colorProperties?.apply(to: result)
+        result.customVideoCompositorClass = NLETransitionVideoCompositor.self
+        let overlapByPair = Dictionary(
+            uniqueKeysWithValues: projection.overlaps.map {
+                ($0.transition.pair, $0)
+            }
+        )
+        var instructions: [AVVideoCompositionInstructionProtocol] = []
+        if let firstFrame = projection.clips.map(\.timelineStartFrame).min(),
+           firstFrame > 0 {
+            instructions.append(
+                NLETransitionVideoCompositionInstruction(
+                    timeRange: frameRange(0..<firstFrame, fps: timelineFPS),
+                    operation: .black
+                )
+            )
+        }
+        for projected in projection.clips {
+            guard let current = placed[projected.clip.id] else { continue }
+            let incoming = projection.acceptedTransitions.first {
+                $0.rightClipID == projected.clip.id
+            }.flatMap { overlapByPair[$0.pair] }
+            let outgoing = projection.acceptedTransitions.first {
+                $0.leftClipID == projected.clip.id
+            }.flatMap { overlapByPair[$0.pair] }
+            let soloStart = incoming?.timelineEndFrame
+                ?? current.projectedStartFrame
+            let soloEnd = outgoing?.timelineStartFrame
+                ?? current.projectedEndFrame
+            guard soloEnd > soloStart else { continue }
+            instructions.append(
+                NLETransitionVideoCompositionInstruction(
+                    timeRange: frameRange(
+                        soloStart..<soloEnd,
+                        fps: timelineFPS
+                    ),
+                    operation: .source(
+                        trackID: videoTracks[current.lane].trackID,
+                        transform: current.transform
+                    )
+                )
+            )
+        }
+        for overlap in projection.overlaps {
+            guard let left = placed[overlap.transition.leftClipID],
+                  let right = placed[overlap.transition.rightClipID] else {
+                continue
+            }
+            instructions.append(
+                NLETransitionVideoCompositionInstruction(
+                    timeRange: frameRange(
+                        overlap.timelineStartFrame..<overlap.timelineEndFrame,
+                        fps: timelineFPS
+                    ),
+                    operation: .transition(
+                        leftTrackID: videoTracks[left.lane].trackID,
+                        leftTransform: left.transform,
+                        rightTrackID: videoTracks[right.lane].trackID,
+                        rightTransform: right.transform,
+                        effect: effectByPair[overlap.transition.pair],
+                        editPointFrame: overlap.editPointFrame,
+                        durationFrames: overlap.durationFrames,
+                        timelineFPS: timelineFPS
+                    )
+                )
+            )
+        }
+        if outputTotalFrames > projection.totalFrames {
+            instructions.append(
+                NLETransitionVideoCompositionInstruction(
+                    timeRange: frameRange(
+                        projection.totalFrames..<outputTotalFrames,
+                        fps: timelineFPS
+                    ),
+                    operation: .black
+                )
+            )
+        }
+        result.instructions = instructions.sorted {
+            $0.timeRange.start < $1.timeRange.start
+        }
+        return result
+    }
+
     nonisolated static func audioMix(
         audioTracks: [AVMutableCompositionTrack?],
         placed: [String: NLETransitionPlacedClip],
         overlaps: [NLEClipTransitionOverlap],
+        effectByPair: [NLEClipTransitionPair: NLEMultisourceTransitionRenderPlan.EffectPlan],
         timelineFPS: Double
     ) -> AVMutableAudioMix? {
         // A single composition track with no A/B overlap needs no gain
@@ -1129,13 +1303,12 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
             let leftParameters = left.hasAudio ? parametersByLane[left.lane] : nil
             let rightParameters = right.hasAudio ? parametersByLane[right.lane] : nil
             guard leftParameters != nil || rightParameters != nil else { continue }
-            switch NLEClipTransitionEffectCatalog.effectiveAudioMode(
-                for: overlap.transition
-            ) {
-            case .equalPower:
+            if effectByPair[overlap.transition.pair]?.descriptor
+                .supportsEqualPowerAudio == true,
+               overlap.transition.audioMode == .equalPower {
                 let duration = max(1, overlap.durationFrames)
                 let effect = NLETransitionEffectDispatch.renderingDefinition(
-                    for: overlap.transition.kind
+                    for: .dissolve
                 )
                 if duration == 1 {
                     let midpoint = NLETransitionEffectDispatch.framePlan(
@@ -1193,7 +1366,7 @@ private nonisolated enum NLETransitionAVFoundationMaterializer {
                 )
                 leftParameters?.setVolume(Float(last.leftAudioGain), at: lastFrameTime)
                 rightParameters?.setVolume(Float(last.rightAudioGain), at: lastFrameTime)
-            default:
+            } else {
                 let start = FrameClockSync.cmTime(
                     for: overlap.timelineStartFrame,
                     fps: timelineFPS

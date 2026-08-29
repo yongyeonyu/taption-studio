@@ -102,6 +102,7 @@ struct NLEClipEditSessionPolicyTests {
         ).get()
         let deletedPlan = try NLEClipEditSessionPolicy.confirm(session).get()
         #expect(deletedPlan.transitions.isEmpty)
+        #expect(deletedPlan.transitionDetails.isEmpty)
         #expect(deletedPlan.removedTransitions.count == 2)
 
         let reset = NLEClipEditSessionPolicy.reset(session)
@@ -109,6 +110,25 @@ struct NLEClipEditSessionPolicyTests {
         #expect(!resetPlan.hasChanges)
         #expect(resetPlan.clips.filter(\.isVideo).map(\.id) == ["a", "b", "c"])
         #expect(resetPlan.transitions.count == 2)
+        #expect(resetPlan.transitionDetails.count == 2)
+    }
+
+    @Test func asymmetricDetailsSurviveReorderAndConfirm() throws {
+        var session = try begin()
+        #expect(try move("c", to: 0, in: &session))
+        let reordered = try NLEClipEditSessionPolicy.confirm(session).get()
+
+        #expect(reordered.transitions.count == reordered.transitionDetails.count)
+        #expect(
+            Set(reordered.transitionDetails.map(\.pair))
+                == Set(reordered.transitions.map(\.pair))
+        )
+        #expect(
+            reordered.transitionDetails.allSatisfy {
+                $0.framesBeforeEditPoint == 0
+                    && $0.framesAfterEditPoint == 2
+            }
+        )
     }
 
     @Test func lastRemainingClipCannotBeDeleted() throws {
@@ -140,10 +160,19 @@ struct NLEClipEditSessionPolicyTests {
     private func begin(
         subtitles: [NLEClipEditSubtitleSlice] = []
     ) throws -> NLEClipEditSessionSnapshot {
-        try NLEClipEditSessionPolicy.begin(
+        let transitions = [transition("a", "b"), transition("b", "c")]
+        return try NLEClipEditSessionPolicy.begin(
             clips: [clip("a", 0), clip("b", 10), clip("c", 20)],
             subtitles: subtitles,
-            transitions: [transition("a", "b"), transition("b", "c")],
+            transitions: transitions,
+            transitionDetails: transitions.map {
+                NLEClipTransitionDetails(
+                    pair: $0.pair,
+                    kind: $0.kind,
+                    framesBeforeEditPoint: 0,
+                    framesAfterEditPoint: 2
+                )
+            },
             selectedClipID: "a",
             timelineFPS: 30
         ).get()

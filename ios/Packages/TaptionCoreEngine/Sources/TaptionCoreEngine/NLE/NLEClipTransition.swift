@@ -25,7 +25,25 @@ public struct NLEClipTransition: Codable, Equatable, Hashable, Sendable {
         public let rawValue: String
 
         public static let dissolve = Self(uncheckedRawValue: "dissolve")
-        public static let allCases: [Self] = [.dissolve]
+        public static let dipToColor = Self(uncheckedRawValue: "dipToColor")
+        public static let linearWipe = Self(uncheckedRawValue: "linearWipe")
+        public static let push = Self(uncheckedRawValue: "push")
+        public static let slide = Self(uncheckedRawValue: "slide")
+        public static let crossZoom = Self(uncheckedRawValue: "crossZoom")
+        public static let blurDissolve = Self(uncheckedRawValue: "blurDissolve")
+        public static let lumaFade = Self(uncheckedRawValue: "lumaFade")
+        public static let circleIris = Self(uncheckedRawValue: "circleIris")
+        public static let allCases: [Self] = [
+            .dissolve,
+            .dipToColor,
+            .linearWipe,
+            .push,
+            .slide,
+            .crossZoom,
+            .blurDissolve,
+            .lumaFade,
+            .circleIris
+        ]
 
         public init?(rawValue: String) {
             guard !rawValue.isEmpty else { return nil }
@@ -284,6 +302,21 @@ public enum NLEClipTransitionPlanner {
         clips: [NLETimelineClip],
         transitions: [NLEClipTransition]
     ) -> NLEClipTransitionProjection {
+        project(
+            clips: clips,
+            transitions: transitions,
+            detailsByPair: [:]
+        )
+    }
+
+    /// Projects transitions using validated versioned placement details. A
+    /// missing details record preserves the legacy centered split; an invalid
+    /// or unsupported record is retained as a hard cut.
+    public static func project(
+        clips: [NLETimelineClip],
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails]
+    ) -> NLEClipTransitionProjection {
         let orderedClips = clips
             .filter(\.isVideo)
             .sorted(by: canonicalOrder)
@@ -318,6 +351,8 @@ public enum NLEClipTransitionPlanner {
 
         let adjacency = adjacencyIndex(orderedClips)
         var transitionByPair: [NLEClipTransitionPair: NLEClipTransition] = [:]
+        var resolvedDetailsByPair:
+            [NLEClipTransitionPair: NLEResolvedClipTransitionDetails] = [:]
         var unsupportedByPair: [NLEClipTransitionPair: NLEClipTransition] = [:]
         var rejected: [NLEClipTransition] = []
         for transition in transitions {
@@ -332,7 +367,16 @@ public enum NLEClipTransitionPlanner {
                 unsupportedByPair[transition.pair] = transition
                 continue
             }
+            let resolvedDetails = NLEClipTransitionDetailsResolver.resolve(
+                detailsByPair[transition.pair],
+                for: transition
+            )
+            guard resolvedDetails.isExecutable else {
+                unsupportedByPair[transition.pair] = transition
+                continue
+            }
             transitionByPair[transition.pair] = transition
+            resolvedDetailsByPair[transition.pair] = resolvedDetails
         }
 
         // Validate the whole chain before projecting it. For corrupt external
@@ -396,8 +440,10 @@ public enum NLEClipTransitionPlanner {
             }
             let start = projectedRight.timelineStartFrame
             let end = projectedLeft.timelineEndFrame
-            let leftSide = transition.durationFrames / 2
-            let rightSide = transition.durationFrames - leftSide
+            let resolvedDetails = resolvedDetailsByPair[pair]
+                ?? NLEClipTransitionDetailsResolver.resolve(nil, for: transition)
+            let leftSide = resolvedDetails.details.framesBeforeEditPoint
+            let rightSide = resolvedDetails.details.framesAfterEditPoint
             overlaps.append(
                 NLEClipTransitionOverlap(
                     transition: transition,

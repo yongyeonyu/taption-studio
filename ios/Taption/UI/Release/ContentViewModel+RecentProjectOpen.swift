@@ -529,13 +529,16 @@ extension ContentViewModel {
                 return
             }
             if shouldRestoreTimeline {
-                replaceNLETimeline(
+                guard replaceNLETimeline(
                     with: env.nleTimelineClips,
                     selectedClipID: env.selectedNLEClipID,
                     primaryFPS: env.nleTimelinePrimaryFPS,
                     transitions: env.nleClipTransitions,
+                    transitionDetails: env.nleClipTransitionDetails,
                     fillerState: env.timelineFillerState
-                )
+                ) else {
+                    return
+                }
                 refreshNLETimelineUnsavedChanges()
             }
             if shouldRestoreCanvas {

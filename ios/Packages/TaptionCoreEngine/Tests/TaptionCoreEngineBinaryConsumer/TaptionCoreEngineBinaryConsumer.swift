@@ -410,6 +410,50 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     _ = NLEClipTransition.AudioMode.allCases
     _ = transition.pair
     _ = transition.replacing(audioMode: .none, durationFrames: 10)
+    let transitionParameter = NLETransitionEffectParameter(
+        key: "easing",
+        value: "linear"
+    )!
+    let transitionDetails = NLEClipTransitionDetails(
+        pair: transition.pair,
+        kind: transition.kind,
+        framesBeforeEditPoint: 7,
+        framesAfterEditPoint: 8,
+        parameters: [transitionParameter]
+    )
+    let resolvedTransitionDetails: NLEResolvedClipTransitionDetails =
+        NLEClipTransitionDetailsResolver.resolve(
+            transitionDetails,
+            for: transition
+        )
+    _ = NLEClipTransitionDetailsResolver.validatedIndex(
+        [transitionDetails],
+        matching: [transition]
+    )
+    _ = NLEClipTransitionDetailsResolver.failClosedExecutionIndex(
+        [transitionDetails],
+        matching: [transition]
+    )
+    _ = transitionDetails.schemaVersion
+    _ = transitionDetails.durationFrames
+    _ = transitionDetails.parameterValue(for: transitionParameter.key)
+    _ = transitionDetails.replacing(framesBeforeEditPoint: 6)
+    _ = resolvedTransitionDetails.details
+    _ = resolvedTransitionDetails.usesLegacyCenteredFallback
+    _ = resolvedTransitionDetails.isExecutable
+    let transitionDescriptor: NLETransitionEffectDescriptor =
+        NLETransitionEffectDispatch.effectDescriptor(for: transition.kind)!
+    _ = NLETransitionEffectDispatch.allEffectDescriptors
+    _ = NLETransitionEffectDispatch.resolvedParameters(
+        for: transition,
+        details: transitionDetails
+    )
+    _ = transitionDescriptor.kind
+    _ = transitionDescriptor.videoStrategy.rawValue
+    _ = transitionDescriptor.timelineMask
+    _ = transitionDescriptor.supportsEqualPowerAudio
+    _ = transitionDescriptor.allowedParameterKeys
+    _ = transitionDescriptor.defaultParameters
     let transitionProjection: NLEClipTransitionProjection =
         NLEClipTransitionPlanner.project(
             clips: [nleClip, secondNLEClip],

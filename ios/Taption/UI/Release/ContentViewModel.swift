@@ -518,7 +518,8 @@ final class ContentViewModel: ObservableObject {
                 ? nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
                 : NLEClipTransitionEngineAdapter.projection(
                     clips: nleTimelineClips,
-                    transitions: nleClipTransitions
+                    transitions: nleClipTransitions,
+                    detailsByPair: nleClipTransitionDetailsByPair
                 ).totalFrames
             nleTimelineTotalFramesCache = max(
                 mediaTotalFrames,
@@ -569,6 +570,7 @@ final class ContentViewModel: ObservableObject {
                     NLEClipTransitionProjectionSnapshotResolver.resolve(
                         clips: nleTimelineClips,
                         transitions: nleClipTransitions,
+                        detailsByPair: coordinator.detailsByPair,
                         topologyRevision: nleTimelineClipsRevision,
                         transitionRevision: nleClipTransitionsRevision,
                         cached: nleClipTransitionProjectionSnapshot
@@ -607,10 +609,14 @@ final class ContentViewModel: ObservableObject {
                 coordinator.subtitleAdjustmentByPair.filter {
                     acceptedPairs.contains($0.key)
                 }
+            coordinator.detailsByPair = coordinator.detailsByPair.filter {
+                acceptedPairs.contains($0.key)
+            }
             coordinator.advanceRevision()
             let transitionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
                 clips: nleTimelineClips,
                 transitions: nleClipTransitions,
+                detailsByPair: coordinator.detailsByPair,
                 topologyRevision: nleTimelineClipsRevision,
                 transitionRevision: coordinator.revision,
                 cached: coordinator.projectionSnapshot
@@ -1401,6 +1407,7 @@ final class ContentViewModel: ObservableObject {
     var savedNLETimelineClips: [AISSProjectMappedClip]
     var savedTimelineFillerState: TaptionTimelineFillerState
     var savedNLEClipTransitions: [NLEClipTransition]
+    var savedNLEClipTransitionDetails: [NLEClipTransitionDetails]
     var savedSelectedNLEClipID: String?
     var savedNLETimelinePrimaryFPS: Double
     var hasUnsavedNLETimelineChanges = false
@@ -1851,6 +1858,7 @@ final class ContentViewModel: ObservableObject {
         self.savedNLETimelineClips = []
         self.savedTimelineFillerState = .empty
         self.savedNLEClipTransitions = []
+        self.savedNLEClipTransitionDetails = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.savedCutBoundaries = []
@@ -2125,6 +2133,14 @@ final class ContentViewModel: ObservableObject {
         timelineCache = nil
         invalidatePlaybackTimelineSyncState()
         invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: false)
+    }
+
+    func invalidateTimelineCachesForClipTransitionDetailsChange() {
+        invalidateTimelineCache(
+            defersPlaybackSnapshotDuringActivePlayback: true,
+            reason: .clipTimelineChanged
+        )
+        invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
     }
 
     private var shouldDeferPlaybackTimelineCacheInvalidation: Bool {

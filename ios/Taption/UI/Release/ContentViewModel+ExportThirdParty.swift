@@ -1,8 +1,9 @@
 import Foundation
 import Combine
 import AVFoundation
+import TaptionCoreEngine
 
-private enum LumaTransitionFlatteningError: LocalizedError {
+private enum NLETransitionFlatteningError: LocalizedError {
     case missingRuntimeAsset(String)
 
     var errorDescription: String? {
@@ -462,6 +463,91 @@ extension ContentViewModel {
         return absorbingShortImportedSilenceGaps(in: corrected, fps: fps)
     }
 
+    var requiresFlattenedFCPXMLVideo: Bool {
+        guard !nleClipTransitions.isEmpty || !timelineFillerState.isEmpty else {
+            return false
+        }
+        if !timelineFillerState.isEmpty { return true }
+        return nleClipTransitions.contains { transition in
+            guard transition.kind == .dissolve else { return true }
+            let resolution = NLEClipTransitionDetailsResolver.resolve(
+                nleClipTransitionDetailsByPair[transition.pair],
+                for: transition
+            )
+            guard resolution.isExecutable else { return true }
+            let legacy = NLEClipTransitionDetails.legacyCentered(
+                for: transition
+            )
+            let parameters = NLETransitionEffectDispatch.resolvedParameters(
+                for: transition,
+                details: resolution.details
+            )
+            let defaults = NLETransitionEffectDispatch.effectDescriptor(
+                for: transition.kind
+            )?.defaultParameters
+            return resolution.details.framesBeforeEditPoint
+                    != legacy.framesBeforeEditPoint
+                || resolution.details.framesAfterEditPoint
+                    != legacy.framesAfterEditPoint
+                || parameters == nil
+                || parameters != defaults
+        }
+    }
+
+    func makeNLETransitionFlatteningInput()
+        throws -> NLEMultisourceDetachedBuildInput {
+        let clips = nleTimelineClips
+        let runtimeAssets = nleRuntimeAssetByClipID
+        let runtimeSourceURLs = Dictionary(
+            uniqueKeysWithValues: clips.compactMap {
+                clip -> (String, URL)? in
+                guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip)
+                else {
+                    return nil
+                }
+                return (clip.id, sourceURL)
+            }
+        )
+        if let missingClipID = clips.first(where: {
+            runtimeAssets[$0.id] == nil && runtimeSourceURLs[$0.id] == nil
+        })?.id {
+            throw NLETransitionFlatteningError.missingRuntimeAsset(
+                missingClipID
+            )
+        }
+        let minimumTimelineFrames = nlePlaybackMinimumTimelineFrames()
+        let projectionSnapshot =
+            NLEClipTransitionProjectionSnapshotResolver.resolve(
+                clips: clips,
+                transitions: nleClipTransitions,
+                detailsByPair: nleClipTransitionDetailsByPair,
+                topologyRevision: nleTimelineClipsRevision,
+                transitionRevision: nleClipTransitionsRevision,
+                cached: nleClipTransitionProjectionSnapshot
+            )
+        let renderPlan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: clips,
+            timelineFillerState: timelineFillerState,
+            transitions: nleClipTransitions,
+            transitionDetails: nleClipTransitionDetails,
+            timelineFPS: nleTimelinePrimaryFPS,
+            minimumTimelineFrames: minimumTimelineFrames,
+            projection: projectionSnapshot.projection
+        )
+        return NLEMultisourceDetachedBuildInput(
+            clips: clips,
+            fillerState: timelineFillerState,
+            transitions: nleClipTransitions,
+            transitionDetails: nleClipTransitionDetails,
+            runtimeAssets: runtimeAssets,
+            runtimeSourceURLs: runtimeSourceURLs,
+            seekPreviewAssetsByClipID: [:],
+            timelineFPS: nleTimelinePrimaryFPS,
+            minimumTimelineFrames: minimumTimelineFrames,
+            renderPlan: renderPlan
+        )
+    }
+
     private func prepareFCPXMLExport(
         afterSavingSRTTo srtURL: URL,
         videoMode: FinalCutProjectExportVideoMode,
@@ -494,6 +580,8 @@ extension ContentViewModel {
                     // Emit the edited spine (cuts/trims) — empty timeline yields
                     // the single-clip path, so this is safe when no NLE edit exists.
                     let exportClips = FinalCutProjectExport.exportClips(from: self.nleTimelineClips)
+                    let exportTransitions = self.nleClipTransitions
+                    let exportTransitionDetails = self.nleClipTransitionDetails
                     let resolvedExportSubtitles = self.resolvedFCPXMLExportSubtitles(
                         subtitles,
                         fps: resolvedVideo.fps
@@ -513,6 +601,110 @@ extension ContentViewModel {
                         self.fcpxmlExportPreparedDirectoryURL = directoryURL
                     }
 
+                    if videoMode.includesVideoReference,
+                       self.requiresFlattenedFCPXMLVideo {
+                        let flatteningInput = try self
+                            .makeNLETransitionFlatteningInput()
+                        let outputFormat = self.editorInterfaceSettings
+                            .videoExportFormat
+                        let canvasSettings = self.videoCanvasDisplaySettings
+                        let capturedStyleSettings = self.subtitleStyleSettings
+                        let referenceMode:
+                            FinalCutProjectExportMediaReferenceMode =
+                                videoMode == .macbook
+                                ? .absolute
+                                : .relativeToFCPXML
+                        self.subtitleVideoExportTask = Task { [weak self] in
+                            var flattenedDirectoryURL: URL?
+                            defer {
+                                if let flattenedDirectoryURL,
+                                   flattenedDirectoryURL != directoryURL {
+                                    try? FileManager.default.removeItem(
+                                        at: flattenedDirectoryURL
+                                    )
+                                }
+                            }
+                            do {
+                                let flattened = try await Self
+                                    .prepareFlattenedNLETransitionVideo(
+                                        input: flatteningInput,
+                                        fallbackVideo: resolvedVideo,
+                                        outputFormat: outputFormat,
+                                        canvasSettings: canvasSettings,
+                                        reportProgress: { progress in
+                                            Task { @MainActor [weak self] in
+                                                guard let self,
+                                                      self.ownsSubtitleVideoExportSession(
+                                                        sessionID
+                                                      ) else { return }
+                                                self.subtitleVideoExportProgress =
+                                                    max(
+                                                        self.subtitleVideoExportProgress,
+                                                        progress * 0.8
+                                                    )
+                                            }
+                                        }
+                                    )
+                                flattenedDirectoryURL = flattened.outputURL
+                                    .deletingLastPathComponent()
+                                let progressRelay =
+                                    SubtitleVideoExportProgressRelay {
+                                        [weak self] progress in
+                                        guard let self,
+                                              self.ownsSubtitleVideoExportSession(
+                                                sessionID
+                                              ) else { return }
+                                        self.subtitleVideoExportProgress = max(
+                                            self.subtitleVideoExportProgress,
+                                            0.8 + progress * 0.2
+                                        )
+                                    }
+                                let packagedExport = try await Self
+                                    .prepareRelativeFCPXMLExport(
+                                        sourceVideoURL: flattened.outputURL,
+                                        destinationDirectoryURL: directoryURL,
+                                        resolvedVideo: flattened.video,
+                                        subtitles: resolvedExportSubtitles,
+                                        srtSidecarURL: srtURL,
+                                        videoMode: videoMode,
+                                        mediaReferenceMode: referenceMode,
+                                        styleSettings: capturedStyleSettings,
+                                        clips: [],
+                                        clipTransitions: [],
+                                        clipTransitionDetails: [],
+                                        progressRelay: progressRelay
+                                    )
+                                await MainActor.run {
+                                    guard let self,
+                                          self.ownsSubtitleVideoExportSession(
+                                            sessionID
+                                          ) else { return }
+                                    self.completePreparedFCPXMLExport(
+                                        outputURL: packagedExport.0,
+                                        srtURL: srtURL,
+                                        packagedVideoURL: packagedExport.1,
+                                        videoMode: videoMode,
+                                        video: flattened.video,
+                                        sessionID: sessionID
+                                    )
+                                }
+                            } catch {
+                                await MainActor.run {
+                                    guard let self,
+                                          self.ownsSubtitleVideoExportSession(
+                                            sessionID
+                                          ) else { return }
+                                    self.failPreparedFCPXMLExport(
+                                        videoMode: videoMode,
+                                        error: error,
+                                        sessionID: sessionID
+                                    )
+                                }
+                            }
+                        }
+                        return
+                    }
+
                     if videoMode == .macbook {
                         let outputURL = try FinalCutProjectExport.writeTemporaryXML(
                             video: resolvedVideo,
@@ -523,6 +715,8 @@ extension ContentViewModel {
                             mediaReferenceMode: .absolute,
                             styleSettings: self.subtitleStyleSettings,
                             clips: exportClips,
+                            clipTransitions: exportTransitions,
+                            clipTransitionDetails: exportTransitionDetails,
                             subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
                         )
                         self.completePreparedFCPXMLExport(
@@ -546,6 +740,8 @@ extension ContentViewModel {
                             mediaReferenceMode: .absolute,
                             styleSettings: self.subtitleStyleSettings,
                             clips: exportClips,
+                            clipTransitions: exportTransitions,
+                            clipTransitionDetails: exportTransitionDetails,
                             subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
                         )
                         self.completePreparedFCPXMLExport(
@@ -617,6 +813,8 @@ extension ContentViewModel {
                                 videoMode: videoMode,
                                 styleSettings: capturedStyleSettings,
                                 clips: exportClips,
+                                clipTransitions: exportTransitions,
+                                clipTransitionDetails: exportTransitionDetails,
                                 progressRelay: progressRelay
                             )
 
@@ -794,6 +992,7 @@ extension ContentViewModel {
             let projectionSnapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
                 clips: clips,
                 transitions: nleClipTransitions,
+                detailsByPair: nleClipTransitionDetailsByPair,
                 topologyRevision: nleTimelineClipsRevision,
                 transitionRevision: nleClipTransitionsRevision,
                 cached: nleClipTransitionProjectionSnapshot
@@ -802,6 +1001,7 @@ extension ContentViewModel {
                 clips: clips,
                 timelineFillerState: timelineFillerState,
                 transitions: nleClipTransitions,
+                transitionDetails: nleClipTransitionDetails,
                 timelineFPS: nleTimelinePrimaryFPS,
                 minimumTimelineFrames: minimumTimelineFrames,
                 projection: projectionSnapshot.projection
@@ -810,6 +1010,7 @@ extension ContentViewModel {
                 clips: clips,
                 fillerState: timelineFillerState,
                 transitions: nleClipTransitions,
+                transitionDetails: nleClipTransitionDetails,
                 runtimeAssets: runtimeAssets,
                 runtimeSourceURLs: runtimeSourceURLs,
                 seekPreviewAssetsByClipID: [:],
@@ -872,7 +1073,7 @@ extension ContentViewModel {
                 let resolvedMediaSources: [LumaProjectExportMediaSource]
                 let packageProgress: @Sendable (Double) -> Void
                 if let transitionFlatteningInput {
-                    let flattened = try await Self.prepareFlattenedLumaTransitionVideo(
+                    let flattened = try await Self.prepareFlattenedNLETransitionVideo(
                         input: transitionFlatteningInput,
                         fallbackVideo: packageVideo,
                         outputFormat: outputFormat,
@@ -967,7 +1168,7 @@ extension ContentViewModel {
         subtitleVideoExportTask = preparationTask
     }
 
-    private nonisolated static func prepareFlattenedLumaTransitionVideo(
+    nonisolated static func prepareFlattenedNLETransitionVideo(
         input: NLEMultisourceDetachedBuildInput,
         fallbackVideo: FinalCutProjectExportVideo,
         outputFormat: EditorInterfaceSettings.VideoExportFormat,
@@ -982,12 +1183,13 @@ extension ContentViewModel {
             clips: input.clips,
             fillerClips: input.fillerState.clips,
             transitions: input.transitions,
+            transitionDetails: input.transitionDetails,
             assetForClip: { clip in
                 if let asset = input.runtimeAssets[clip.id] {
                     return asset
                 }
                 guard let sourceURL = input.runtimeSourceURLs[clip.id] else {
-                    throw LumaTransitionFlatteningError.missingRuntimeAsset(clip.id)
+                    throw NLETransitionFlatteningError.missingRuntimeAsset(clip.id)
                 }
                 return AVURLAsset(url: sourceURL)
             },
@@ -999,6 +1201,7 @@ extension ContentViewModel {
             clips: input.clips,
             timelineFPS: input.timelineFPS,
             transitions: input.transitions,
+            transitionDetails: input.transitionDetails,
             fillerState: input.fillerState,
             minimumTimelineFrames: input.minimumTimelineFrames
         )
@@ -1442,8 +1645,12 @@ extension ContentViewModel {
         subtitles: [SubtitleSegment],
         srtSidecarURL: URL,
         videoMode: FinalCutProjectExportVideoMode,
+        mediaReferenceMode: FinalCutProjectExportMediaReferenceMode =
+            .relativeToFCPXML,
         styleSettings: SubtitleStyleSettings,
         clips: [FinalCutProjectExportClip],
+        clipTransitions: [NLEClipTransition],
+        clipTransitionDetails: [NLEClipTransitionDetails],
         progressRelay: SubtitleVideoExportProgressRelay
     ) async throws -> (outputURL: URL, packagedVideoURL: URL) {
         try Task.checkCancellation()
@@ -1472,9 +1679,11 @@ extension ContentViewModel {
             srtSidecarURL: srtSidecarURL,
             outputDirectoryURL: destinationDirectoryURL,
             videoMode: videoMode,
-            mediaReferenceMode: .relativeToFCPXML,
+            mediaReferenceMode: mediaReferenceMode,
             styleSettings: styleSettings,
             clips: clips,
+            clipTransitions: clipTransitions,
+            clipTransitionDetails: clipTransitionDetails,
             subtitleRepresentation: .caption(format: .itt, languageCode: "ko")
         )
         try Task.checkCancellation()

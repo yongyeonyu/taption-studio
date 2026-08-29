@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
@@ -119,6 +120,50 @@ struct SubtitleAutosaveBackupStoreTests {
             from: legacyData
         )
         #expect(legacy.timelineFillerState == .empty)
+    }
+
+    @Test func transitionDetailsRoundTripAndLegacyEnvironmentDefaultsToEmpty() throws {
+        let transition = NLEClipTransition(
+            leftClipID: "left",
+            rightClipID: "right",
+            kind: .push,
+            audioMode: .equalPower,
+            durationFrames: 10
+        )
+        let direction = try #require(
+            NLETransitionEffectParameter(key: "direction", value: "left")
+        )
+        let details = NLEClipTransitionDetails(
+            pair: transition.pair,
+            kind: transition.kind,
+            framesBeforeEditPoint: 2,
+            framesAfterEditPoint: 8,
+            parameters: [direction]
+        )
+        let environment = SubtitleAutosaveBackupEnvironment(
+            playheadFrame: 20,
+            zoomScale: 1,
+            editHistory: nil,
+            nleClipTransitions: [transition],
+            nleClipTransitionDetails: [details]
+        )
+        let encoded = try JSONEncoder().encode(environment)
+        let decoded = try JSONDecoder().decode(
+            SubtitleAutosaveBackupEnvironment.self,
+            from: encoded
+        )
+        #expect(decoded.nleClipTransitionDetails == [details])
+
+        var legacyObject = try #require(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        legacyObject.removeValue(forKey: "nleClipTransitionDetails")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let legacy = try JSONDecoder().decode(
+            SubtitleAutosaveBackupEnvironment.self,
+            from: legacyData
+        )
+        #expect(legacy.nleClipTransitionDetails.isEmpty)
     }
 
     @Test func publishedGenerationRequiresItsEnvironmentFile() throws {

@@ -315,6 +315,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
             clips: documentSnapshot.timeline.nleTimelineClips,
             subtitles: documentSnapshot.subtitles,
             transitions: documentSnapshot.timeline.nleClipTransitions,
+            transitionDetails: documentSnapshot.timeline.nleClipTransitionDetails,
             selectedClipID: preferredClipID,
             timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS,
             projectionCache: projectionCache

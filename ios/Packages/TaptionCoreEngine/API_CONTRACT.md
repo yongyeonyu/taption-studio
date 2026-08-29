@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.22.00`. Its tag and frozen XCFramework are
+The current source contract is `01.23.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -50,10 +50,16 @@ performance improvements do not require a version bump.
   identifiers fail closed to an empty index rather than returning an ambiguous
   interval or ID winner.
 - `NLEClipTransition`, `NLEClipTransitionPair`,
-  `NLEProjectedTimelineClip`, `NLEClipTransitionOverlap`,
+  `NLEClipTransitionDetails`, `NLETransitionEffectParameter`,
+  `NLEResolvedClipTransitionDetails`,
+  `NLEClipTransitionDetailsResolver`, `NLETransitionVideoStrategy`,
+  `NLETransitionEffectDescriptor`, `NLETransitionEffectDispatch`,
+  `NLEProjectedTimelineClip`,
+  `NLEClipTransitionOverlap`,
   `NLEClipTransitionProjection`, `NLEClipTransitionMutation`,
   `NLETransitionSubtitleSplit` and `NLEClipTransitionPlanner`: stable ordered
-  clip-pair transition records, exact frame-domain overlap projection,
+  clip-pair transition records, versioned asymmetric placement and open
+  effect-parameter records, exact frame-domain overlap projection,
   remaining head/tail budget enforcement, reorder invalidation and
   non-overlapping subtitle split ranges. Kind and audio-mode identities are
   nonempty raw-string values: known cases are listed by `allCases`, while an
@@ -77,6 +83,11 @@ performance improvements do not require a version bump.
   neighboring focus, reset/cancel and final one-transaction diff decisions.
   Thumbnails, gestures, scrolling, app models and document effects remain in
   app adapters.
+- `NLEClipEditProjectionCache` and
+  `NLEClipEditProjectionMaterialization`: reusable frame-only Clip Edit
+  projection state whose archive and reorder/delete materialization preserve
+  valid transition-detail records and reject duplicate, detached or
+  kind-mismatched detail collections before any pair index is formed.
 - `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
   budget calculations.
 - `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,

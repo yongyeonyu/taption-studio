@@ -38,6 +38,7 @@ extension ContentViewModel {
             || nleTimelineClips != savedNLETimelineClips
             || timelineFillerState != savedTimelineFillerState
             || nleClipTransitions != savedNLEClipTransitions
+            || nleClipTransitionDetails != savedNLEClipTransitionDetails
             || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
                 != savedNLETimelinePrimaryFPS
             || hasUnsavedCutBoundaryChanges
@@ -146,6 +147,7 @@ extension ContentViewModel {
                     nleTimelineClips != savedNLETimelineClips
                         || timelineFillerState != savedTimelineFillerState
                         || nleClipTransitions != savedNLEClipTransitions
+                        || nleClipTransitionDetails != savedNLEClipTransitionDetails
                         || FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
                             != savedNLETimelinePrimaryFPS
                 ),
@@ -225,6 +227,7 @@ extension ContentViewModel {
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
             nleClipTransitions: nleClipTransitions,
+            nleClipTransitionDetails: nleClipTransitionDetails,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             cutBoundaries: currentProjectCutBoundariesForPersistence(),

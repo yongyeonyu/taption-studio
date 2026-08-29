@@ -330,6 +330,14 @@ A net-new feature is not ready to merge until:
   `.equalPower`). Unknown nonempty identities must decode and round-trip, but
   project as a hard cut with no audio effect until the app catalog supports
   them. It is UI-free and does not mutate a project.
+- `TaptionCoreEngine/NLE/NLEClipTransitionDetails.swift` owns the versioned,
+  pair-keyed extension record for exact frames before and after the semantic
+  edit point plus open effect-parameter values. The frozen legacy transition
+  value remains unchanged; a project without a details record derives the
+  original centered split (`duration / 2`, then remainder), while unknown
+  detail versions, parameter keys and values round-trip without becoming an
+  executable effect. The package validates that the two side lengths sum to
+  the transition duration before any app consumer may use the record.
 - `TaptionCoreEngine/NLE/` owns the UI-free effect definition for every public
   transition kind: stable identity, video blend strategy, timeline mask and
   standard interchange identity. App adapters convert those immutable values
@@ -383,6 +391,14 @@ A net-new feature is not ready to merge until:
   tail can extend the asset while a layer-free instruction and absent audio
   render that interval black and silent. Preview and export must consume the
   same immutable build product rather than reconstructing timing independently.
+- `Core/Release/Media/NLETransitionVideoCompositor.swift` owns pixel
+  materialization for transition strategies that cannot be expressed by
+  opacity, crop and affine AVFoundation layer instructions. It consumes only
+  the immutable package effect descriptor, validated details record and two
+  source frames; menu preview, player and flattened export route through the
+  same renderer. It owns no document state, decoding cache, UI timing,
+  persistence or effect defaults, and interruption or unsupported pixel-format
+  input fails closed to the package hard-cut strategy.
 - External project formats without native transition storage must render that
   same immutable A/B build through
   `BurnedSubtitleVideoExportRenderer.prepareAndRenderFlattenedVideo`. The video

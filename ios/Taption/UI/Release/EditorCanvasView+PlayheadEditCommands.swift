@@ -119,10 +119,7 @@ extension EditorCanvasView {
     }
 
     func nleClipTransitionPair(at frame: Int) -> NLEClipTransitionPair? {
-        NLEClipTransitionEngineAdapter.projection(
-            clips: nleTimelineClips,
-            transitions: nleClipTransitions
-        ).overlaps.first(where: {
+        nleClipTransitionProjection?.overlaps.first(where: {
             $0.timelineStartFrame <= frame
                 && frame < $0.timelineEndFrame
         })?.transition.pair
@@ -245,10 +242,7 @@ extension EditorCanvasView {
                 $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
             }?.id
         }
-        return NLEClipTransitionEngineAdapter.projection(
-            clips: nleTimelineClips,
-            transitions: nleClipTransitions
-        ).clips.first {
+        return nleClipTransitionProjection?.clips.first {
             $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
         }?.clip.id
     }

@@ -73,12 +73,14 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         let subtitleCount: Int
         let subtitlePieceCount: Int
         let transitionCount: Int
+        let transitionDetailCount: Int
     }
 
     nonisolated struct PreviewPlan: Equatable, Sendable {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
         let transitions: [NLEClipTransition]
+        let transitionDetails: [NLEClipTransitionDetails]
         let selectedClipID: String?
         let focusFrame: Int
         let deletedClipIDs: Set<String>
@@ -179,6 +181,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
                 clips: clips,
                 subtitles: relocated,
                 transitions: plan.transitions,
+                transitionDetails: plan.transitionDetails,
                 selectedClipID: plan.selectedClipID,
                 focusFrame: plan.focusFrame,
                 deletedClipIDs: plan.deletedClipIDs,
@@ -192,6 +195,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         clips: [AISSProjectMappedClip],
         subtitles: [SubtitleSegment],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         selectedClipID: String?,
         timelineFPS: Double,
         projectionCache: ProjectionCache? = nil
@@ -217,6 +221,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             clips: packagedClips,
             subtitles: packagedSubtitles,
             transitions: transitions,
+            transitionDetails: transitionDetails,
             selectedClipID: selectedClipID,
             timelineFPS: fps,
             projectionCache: projectionCache
@@ -241,6 +246,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         clips: [AISSProjectMappedClip],
         subtitles: [SubtitleSegment],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         timelineFPS: Double
     ) -> ProjectionCache? {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
@@ -263,6 +269,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             clips: clips.map(packageClip),
             subtitles: packagedSubtitles,
             transitions: transitions,
+            transitionDetails: transitionDetails,
             timelineFPS: fps
         )
     }
@@ -275,7 +282,8 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             clipCount: projectionCache.clipCount,
             subtitleCount: projectionCache.subtitleCount,
             subtitlePieceCount: projectionCache.subtitlePieceCount,
-            transitionCount: projectionCache.transitionCount
+            transitionCount: projectionCache.transitionCount,
+            transitionDetailCount: projectionCache.transitionDetailCount
         )
     }
 

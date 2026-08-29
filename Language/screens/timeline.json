@@ -267,6 +267,446 @@
       "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
+      "variable": "clipTransitionAdvancedTitle",
+      "source": "Advanced",
+      "eng": "Advanced",
+      "kor": "고급",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBackTitle",
+      "source": "Back",
+      "eng": "Back",
+      "kor": "뒤로",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionExactDurationTitle",
+      "source": "Exact Duration",
+      "eng": "Exact Duration",
+      "kor": "정확한 길이",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCrossDissolveTitle",
+      "source": "Cross Dissolve",
+      "eng": "Cross Dissolve",
+      "kor": "크로스 디졸브",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDipToColorTitle",
+      "source": "Dip to Color",
+      "eng": "Dip to Color",
+      "kor": "색상 디졸브",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLinearWipeTitle",
+      "source": "Linear Wipe",
+      "eng": "Linear Wipe",
+      "kor": "선형 와이프",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPushTitle",
+      "source": "Push",
+      "eng": "Push",
+      "kor": "푸시",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSlideTitle",
+      "source": "Slide",
+      "eng": "Slide",
+      "kor": "슬라이드",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCrossZoomTitle",
+      "source": "Cross Zoom",
+      "eng": "Cross Zoom",
+      "kor": "크로스 줌",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBlurDissolveTitle",
+      "source": "Blur Dissolve",
+      "eng": "Blur Dissolve",
+      "kor": "블러 디졸브",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLumaFadeTitle",
+      "source": "Luma Fade",
+      "eng": "Luma Fade",
+      "kor": "루마 페이드",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCircleIrisTitle",
+      "source": "Circle Iris",
+      "eng": "Circle Iris",
+      "kor": "원형 아이리스",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewTitle",
+      "source": "A/B Preview",
+      "eng": "A/B Preview",
+      "kor": "A/B 미리보기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewATitle",
+      "source": "A",
+      "eng": "A",
+      "kor": "A",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewBTitle",
+      "source": "B",
+      "eng": "B",
+      "kor": "B",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewPlayTitle",
+      "source": "Play preview",
+      "eng": "Play preview",
+      "kor": "미리보기 재생",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewPauseTitle",
+      "source": "Pause preview",
+      "eng": "Pause preview",
+      "kor": "미리보기 일시 정지",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionPreviewScrubTitle",
+      "source": "Scrub preview",
+      "eng": "Scrub preview",
+      "kor": "미리보기 탐색",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAlignmentTitle",
+      "source": "Placement",
+      "eng": "Placement",
+      "kor": "배치",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAlignmentCenterTitle",
+      "source": "Center",
+      "eng": "Center",
+      "kor": "중앙",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAlignmentStartTitle",
+      "source": "Start",
+      "eng": "Start",
+      "kor": "시작",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAlignmentEndTitle",
+      "source": "End",
+      "eng": "End",
+      "kor": "끝",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAlignmentCustomTitle",
+      "source": "Custom",
+      "eng": "Custom",
+      "kor": "사용자 지정",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBeforeEditPointTitle",
+      "source": "Before edit point",
+      "eng": "Before edit point",
+      "kor": "편집점 이전",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionAfterEditPointTitle",
+      "source": "After edit point",
+      "eng": "After edit point",
+      "kor": "편집점 이후",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLinkSidesTitle",
+      "source": "Link both sides",
+      "eng": "Link both sides",
+      "kor": "양쪽 연결",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionEasingTitle",
+      "source": "Easing",
+      "eng": "Easing",
+      "kor": "이징",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionColorTitle",
+      "source": "Color",
+      "eng": "Color",
+      "kor": "색상",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionMidpointTitle",
+      "source": "Midpoint",
+      "eng": "Midpoint",
+      "kor": "중간점",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDirectionTitle",
+      "source": "Direction",
+      "eng": "Direction",
+      "kor": "방향",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionReverseTitle",
+      "source": "Reverse",
+      "eng": "Reverse",
+      "kor": "반전",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSoftnessTitle",
+      "source": "Softness",
+      "eng": "Softness",
+      "kor": "부드러움",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionZoomAmountTitle",
+      "source": "Zoom amount",
+      "eng": "Zoom amount",
+      "kor": "확대량",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionEmphasisTitle",
+      "source": "Emphasis",
+      "eng": "Emphasis",
+      "kor": "강조",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBlurStrengthTitle",
+      "source": "Blur strength",
+      "eng": "Blur strength",
+      "kor": "블러 강도",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionOrderTitle",
+      "source": "Order",
+      "eng": "Order",
+      "kor": "순서",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCenterXTitle",
+      "source": "Center X",
+      "eng": "Center X",
+      "kor": "중심 X",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionCenterYTitle",
+      "source": "Center Y",
+      "eng": "Center Y",
+      "kor": "중심 Y",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLinearTitle",
+      "source": "Linear",
+      "eng": "Linear",
+      "kor": "선형",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionSmoothTitle",
+      "source": "Smooth",
+      "eng": "Smooth",
+      "kor": "부드럽게",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLeftTitle",
+      "source": "Left",
+      "eng": "Left",
+      "kor": "왼쪽",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionRightTitle",
+      "source": "Right",
+      "eng": "Right",
+      "kor": "오른쪽",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionUpTitle",
+      "source": "Up",
+      "eng": "Up",
+      "kor": "위",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDownTitle",
+      "source": "Down",
+      "eng": "Down",
+      "kor": "아래",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLeftToRightTitle",
+      "source": "Left to right",
+      "eng": "Left to right",
+      "kor": "왼쪽에서 오른쪽",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionRightToLeftTitle",
+      "source": "Right to left",
+      "eng": "Right to left",
+      "kor": "오른쪽에서 왼쪽",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionTopToBottomTitle",
+      "source": "Top to bottom",
+      "eng": "Top to bottom",
+      "kor": "위에서 아래",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBottomToTopTitle",
+      "source": "Bottom to top",
+      "eng": "Bottom to top",
+      "kor": "아래에서 위",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionInTitle",
+      "source": "In",
+      "eng": "In",
+      "kor": "진입",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionOutTitle",
+      "source": "Out",
+      "eng": "Out",
+      "kor": "진출",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionBothTitle",
+      "source": "Both",
+      "eng": "Both",
+      "kor": "양쪽",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionLightToDarkTitle",
+      "source": "Light to dark",
+      "eng": "Light to dark",
+      "kor": "밝은 영역에서 어두운 영역",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "clipTransitionDarkToLightTitle",
+      "source": "Dark to light",
+      "eng": "Dark to light",
+      "kor": "어두운 영역에서 밝은 영역",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "transitionCompositorInvalidRequestMessage",
+      "source": "The transition compositor received an invalid request.",
+      "eng": "The transition compositor received an invalid request.",
+      "kor": "전환 합성기가 잘못된 요청을 받았습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "transitionCompositorMissingSourceFrameMessage",
+      "source": "The transition compositor could not read a source frame.",
+      "eng": "The transition compositor could not read a source frame.",
+      "kor": "전환 합성기가 소스 프레임을 읽지 못했습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A",
+      "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "clipTransitionSecondsPlaceholder",
       "source": "Seconds",
       "eng": "Seconds",

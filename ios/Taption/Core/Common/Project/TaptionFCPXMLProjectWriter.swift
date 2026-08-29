@@ -14,6 +14,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let subtitles: [SubtitleSegment]
     let clips: [FinalCutProjectExportClip]
     let clipTransitions: [NLEClipTransition]
+    let clipTransitionDetails: [NLEClipTransitionDetails]
     let environment: TaptionEditEnvironment
     let styleSettings: SubtitleStyleSettings
     let projectUserSettings: TaptionProjectUserSettingsAsset?
@@ -40,6 +41,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         subtitles: [SubtitleSegment],
         clips: [FinalCutProjectExportClip],
         clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
@@ -65,6 +67,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         self.subtitles = subtitles
         self.clips = clips
         self.clipTransitions = clipTransitions
+        self.clipTransitionDetails = clipTransitionDetails
         self.environment = environment
         self.styleSettings = styleSettings
         self.projectUserSettings = projectUserSettings
@@ -164,6 +167,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             subtitles: snapshot.subtitles,
             clips: snapshot.clips,
             clipTransitions: snapshot.clipTransitions,
+            clipTransitionDetails: snapshot.clipTransitionDetails,
             environment: snapshot.environment,
             styleSettings: snapshot.styleSettings,
             projectUserSettings: snapshot.projectUserSettings,
@@ -192,6 +196,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         subtitles: [SubtitleSegment],
         clips: [FinalCutProjectExportClip],
         clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
@@ -311,6 +316,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 styleSettings: styleSettings,
                 clips: fcpxmlClips,
                 clipTransitions: clipTransitions,
+                clipTransitionDetails: clipTransitionDetails,
                 allowsEmptySubtitles: true
             )
             try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
@@ -332,6 +338,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                 timelineFillerState: timelineFillerState,
                 referenceTracks: referenceTracks,
                 clipTransitions: clipTransitions,
+                clipTransitionDetails: clipTransitionDetails,
                 clips: clips.map {
                     TaptionFCPXMLProjectAssetState.ClipState(
                         clipID: $0.stableClipID,
@@ -842,6 +849,10 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     /// semantics always expose a concrete empty collection for a missing key.
     private let storedClipTransitions: [NLEClipTransition]?
     var clipTransitions: [NLEClipTransition] { storedClipTransitions ?? [] }
+    private let storedClipTransitionDetails: [NLEClipTransitionDetails]?
+    var clipTransitionDetails: [NLEClipTransitionDetails] {
+        storedClipTransitionDetails ?? []
+    }
     let clips: [ClipState]
 
     init(
@@ -859,6 +870,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         timelineFillerState: TaptionTimelineFillerState = .empty,
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         clips: [ClipState]
     ) {
         self.schemaVersion = Self.schema
@@ -881,6 +893,9 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
             : timelineFillerState
         self.referenceTracks = referenceTracks
         self.storedClipTransitions = clipTransitions.isEmpty ? nil : clipTransitions
+        self.storedClipTransitionDetails = clipTransitionDetails.isEmpty
+            ? nil
+            : clipTransitionDetails
         self.clips = clips
     }
 
@@ -901,6 +916,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         case storedTimelineFillerState = "timeline_filler_state"
         case referenceTracks = "reference_subtitle_tracks"
         case storedClipTransitions = "clip_transitions"
+        case storedClipTransitionDetails = "clip_transition_details"
         case clips = "project_graph_clips"
     }
 }
@@ -1029,7 +1045,11 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             from: Data(contentsOf: stateURL)
         )
         guard state.schemaVersion == TaptionFCPXMLProjectAssetState.schema,
-              state.canonicalAuthority == "fcpxml_clip_spine_and_titles" else {
+              state.canonicalAuthority == "fcpxml_clip_spine_and_titles",
+              NLEClipTransitionDetailsResolver.validatedIndex(
+                  state.clipTransitionDetails,
+                  matching: state.clipTransitions
+              ) != nil else {
             throw TaptionFCPXMLProjectAssetsError.invalidProjectState
         }
         return state

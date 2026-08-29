@@ -3,6 +3,87 @@ import Testing
 
 @Suite("NLE transition effect dispatch")
 struct NLEClipTransitionEffectDispatchTests {
+    @Test func completeBrowserRegistryHasNineDistinctExecutableDefinitions() {
+        let descriptors = NLETransitionEffectDispatch.allEffectDescriptors
+
+        #expect(descriptors.count == 9)
+        #expect(Set(descriptors.map(\.kind)).count == 9)
+        #expect(Set(descriptors.map(\.videoStrategy)).count == 9)
+        #expect(descriptors.allSatisfy { $0.supportsEqualPowerAudio })
+    }
+
+    @Test func unknownParameterFailsClosedWithoutLosingWireValue() throws {
+        let transition = NLEClipTransition(
+            leftClipID: "a",
+            rightClipID: "b",
+            kind: .linearWipe,
+            durationFrames: 12
+        )
+        let unknown = try #require(
+            NLETransitionEffectParameter(key: "future.mask", value: "hex")
+        )
+        let details = NLEClipTransitionDetails(
+            pair: transition.pair,
+            kind: transition.kind,
+            framesBeforeEditPoint: 6,
+            framesAfterEditPoint: 6,
+            parameters: [unknown]
+        )
+
+        #expect(
+            NLETransitionEffectDispatch.resolvedParameters(
+                for: transition,
+                details: details
+            ) == nil
+        )
+        #expect(details.parameters == [unknown])
+    }
+
+    @Test func malformedKnownValuesFailClosedWithoutChangingRawDetails() throws {
+        let cases: [(NLEClipTransition.Kind, String, String)] = [
+            (.dissolve, "easing", "elastic"),
+            (.dipToColor, "color", "2,0,0,1"),
+            (.dipToColor, "midpoint", "nan"),
+            (.linearWipe, "direction", "diagonal"),
+            (.linearWipe, "reverse", "yes"),
+            (.linearWipe, "softness", "0.75"),
+            (.push, "direction", "forward"),
+            (.slide, "easing", "bounce"),
+            (.crossZoom, "zoomAmount", "-0.1"),
+            (.crossZoom, "emphasis", "incoming"),
+            (.blurDissolve, "blurStrength", "41"),
+            (.lumaFade, "order", "random"),
+            (.circleIris, "centerX", "1.1")
+        ]
+
+        for (kind, key, value) in cases {
+            let transition = NLEClipTransition(
+                leftClipID: "a",
+                rightClipID: "b",
+                kind: kind,
+                durationFrames: 12
+            )
+            let parameter = try #require(
+                NLETransitionEffectParameter(key: key, value: value)
+            )
+            let details = NLEClipTransitionDetails(
+                pair: transition.pair,
+                kind: kind,
+                framesBeforeEditPoint: 6,
+                framesAfterEditPoint: 6,
+                parameters: [parameter]
+            )
+
+            #expect(
+                NLETransitionEffectDispatch.resolvedParameters(
+                    for: transition,
+                    details: details
+                ) == nil
+            )
+            #expect(details.parameters == [parameter])
+        }
+    }
+
     @Test func dissolveDefinitionOwnsSharedPresentationAndMediaPolicy() {
         let definition = NLETransitionEffectDispatch.renderingDefinition(for: .dissolve)
 

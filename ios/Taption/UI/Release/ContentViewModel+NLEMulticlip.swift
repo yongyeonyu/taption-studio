@@ -1,13 +1,28 @@
 import Foundation
 import TaptionCoreEngine
 extension ContentViewModel {
+    @discardableResult
     func replaceNLETimeline(
         with clips: [AISSProjectMappedClip],
         selectedClipID: String?,
         primaryFPS: Double? = nil,
         transitions: [NLEClipTransition] = [],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         fillerState: TaptionTimelineFillerState = .empty
-    ) {
+    ) -> Bool {
+        guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(transitionDetails, matching: transitions) else {
+            logAutomation(
+                "nle_timeline_replace_refused",
+                fields: [
+                    "reason": .string("invalid_transition_details"),
+                    "transition_count": .int(transitions.count),
+                    "transition_detail_count": .int(transitionDetails.count),
+                    "status": .string("refused")
+                ]
+            )
+            return false
+        }
         if let primaryFPS {
             nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(primaryFPS)
         }
@@ -15,9 +30,11 @@ extension ContentViewModel {
         nleClipTransitionSubtitleAdjustmentByPair = [:]
         timelineFillerState = fillerState
         nleTimelineClips = clips
+        nleClipTransitionDetailsByPair = transitionDetailsByPair
         nleClipTransitions = NLEClipTransitionEngineAdapter.projection(
             clips: clips,
-            transitions: transitions
+            transitions: transitions,
+            detailsByPair: nleClipTransitionDetailsByPair
         ).retainedTransitions
         selectedNLEClipID = selectedClipID.flatMap { id in
             clips.contains { $0.id == id } ? id : nil
@@ -78,6 +95,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        return true
     }
 
     func applyNLETimelinePresentation(

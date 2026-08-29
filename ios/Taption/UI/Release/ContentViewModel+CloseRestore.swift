@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCoreEngine
 
 /// Capture / restore / discard for `EditorCloseRestorePoint`.
 ///
@@ -134,6 +135,7 @@ extension ContentViewModel {
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
             nleClipTransitions: nleClipTransitions,
+            nleClipTransitionDetails: nleClipTransitionDetails,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             nleRuntimeAssetByClipID: nleRuntimeAssetByClipID,
@@ -176,6 +178,7 @@ extension ContentViewModel {
             savedNLETimelineClips: savedNLETimelineClips,
             savedTimelineFillerState: savedTimelineFillerState,
             savedNLEClipTransitions: savedNLEClipTransitions,
+            savedNLEClipTransitionDetails: savedNLEClipTransitionDetails,
             savedSelectedNLEClipID: savedSelectedNLEClipID,
             savedNLETimelinePrimaryFPS: savedNLETimelinePrimaryFPS,
             savedCutBoundaries: savedCutBoundaries,
@@ -266,6 +269,21 @@ extension ContentViewModel {
     }
 
     private func applyVideoCloseRestore(_ payload: EditorCloseRestorePoint.VideoPayload) {
+        guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                payload.nleClipTransitionDetails,
+                matching: payload.nleClipTransitions
+            ) else {
+            logAutomation(
+                "editor_close_restore_refused",
+                fields: [
+                    "kind": .string(EditorCloseRestorePoint.Kind.video.rawValue),
+                    "reason": .string("invalid_transition_details"),
+                    "status": .string("refused")
+                ]
+            )
+            return
+        }
         selectedVideoURL = payload.selectedVideoURL
         selectedPhotoLibraryVideoIdentifier = payload.selectedPhotoLibraryVideoIdentifier
         loadedMediaRuntimeOverrides = payload.loadedMediaRuntimeOverrides
@@ -278,6 +296,7 @@ extension ContentViewModel {
         nleTimelinePrimaryFPS = payload.nleTimelinePrimaryFPS
         nleTimelineClips = payload.nleTimelineClips
         nleClipTransitions = payload.nleClipTransitions
+        nleClipTransitionDetailsByPair = transitionDetailsByPair
         selectedNLEClipID = payload.selectedNLEClipID
         videoState = payload.videoState
         // Single store write: the three published proxies would otherwise
@@ -331,6 +350,7 @@ extension ContentViewModel {
         savedNLETimelineClips = payload.savedNLETimelineClips
         savedTimelineFillerState = payload.savedTimelineFillerState
         savedNLEClipTransitions = payload.savedNLEClipTransitions
+        savedNLEClipTransitionDetails = payload.savedNLEClipTransitionDetails
         savedSelectedNLEClipID = payload.savedSelectedNLEClipID
         savedNLETimelinePrimaryFPS = payload.savedNLETimelinePrimaryFPS
         savedCutBoundaries = payload.savedCutBoundaries

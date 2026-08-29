@@ -27,6 +27,22 @@ extension ContentViewModel {
         let assetState = plan.assetState
         let restoredFillerState = assetState?.timelineFillerState ?? .empty
         let clipTransitions = assetState?.clipTransitions ?? plan.clipTransitions
+        let clipTransitionDetails = assetState?.clipTransitionDetails ?? []
+        guard let clipTransitionDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                clipTransitionDetails,
+                matching: clipTransitions
+            ) else {
+            logAutomation(
+                "fcpxml_project_apply_refused",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "reason": .string("invalid_transition_details"),
+                    "status": .string("refused")
+                ]
+            )
+            return
+        }
         let projectUserSettings = plan.projectUserSettings
         let persistedSubtitleStyle = projectUserSettings?.subtitleStyle
             ?? assetState?.subtitleStyle
@@ -42,7 +58,8 @@ extension ContentViewModel {
         let totalFrames = max(
             NLEClipTransitionEngineAdapter.projection(
                 clips: clips,
-                transitions: clipTransitions
+                transitions: clipTransitions,
+                detailsByPair: clipTransitionDetailsByPair
             ).totalFrames,
             restoredFillerState.totalFrames
         )
@@ -92,13 +109,16 @@ extension ContentViewModel {
             replaceSelectedVideoURL(with: primaryURL)
         }
 
-        replaceNLETimeline(
+        guard replaceNLETimeline(
             with: clips,
             selectedClipID: restoredSelectedClipID,
             primaryFPS: fps,
             transitions: clipTransitions,
+            transitionDetails: clipTransitionDetails,
             fillerState: restoredFillerState
-        )
+        ) else {
+            return
+        }
         unsupportedTransitionImportLocations = plan.unsupportedTransitionLocations
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
             clips: clips,
@@ -408,6 +428,7 @@ extension ContentViewModel {
                 canonicalSubtitles: subtitles,
                 canonicalClips: nleTimelineClips,
                 transitions: nleClipTransitions,
+                transitionDetails: nleClipTransitionDetails,
                 fps: fps,
                 totalFrames: cacheTotalFrames
             )

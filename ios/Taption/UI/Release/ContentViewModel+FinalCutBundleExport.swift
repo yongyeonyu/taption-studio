@@ -39,9 +39,23 @@ extension ContentViewModel {
 
         let mappedClips = nleTimelineClips
         let clipTransitions = nleClipTransitions
+        let clipTransitionDetails = nleClipTransitionDetails
         let styleSettings = subtitleStyleSettings
         let languageCode = finalCutCaptionLanguageCode
         let videoPhotoIdentifier = selectedPhotoLibraryVideoIdentifier
+        let transitionFlatteningInput: NLEMultisourceDetachedBuildInput?
+        do {
+            transitionFlatteningInput = requiresFlattenedFCPXMLVideo
+                ? try makeNLETransitionFlatteningInput()
+                : nil
+        } catch {
+            statusMessage = AppUIStrings.fcpxmlExportFailed(
+                error.localizedDescription
+            )
+            return
+        }
+        let outputFormat = editorInterfaceSettings.videoExportFormat
+        let canvasSettings = videoCanvasDisplaySettings
 
         isSubtitleVideoExportInProgress = true
         subtitleVideoExportOperation = .fcpxmlIncludeVideo
@@ -55,6 +69,10 @@ extension ContentViewModel {
                     videoPhotoIdentifier: videoPhotoIdentifier,
                     mappedClips: mappedClips,
                     clipTransitions: clipTransitions,
+                    clipTransitionDetails: clipTransitionDetails,
+                    transitionFlatteningInput: transitionFlatteningInput,
+                    outputFormat: outputFormat,
+                    canvasSettings: canvasSettings,
                     subtitles: exportSubtitles,
                     styleSettings: styleSettings,
                     captionLanguageCode: languageCode
@@ -107,6 +125,10 @@ extension ContentViewModel {
         videoPhotoIdentifier: String?,
         mappedClips: [AISSProjectMappedClip],
         clipTransitions: [NLEClipTransition],
+        clipTransitionDetails: [NLEClipTransitionDetails],
+        transitionFlatteningInput: NLEMultisourceDetachedBuildInput?,
+        outputFormat: EditorInterfaceSettings.VideoExportFormat,
+        canvasSettings: VideoCanvasDisplaySettings,
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
         captionLanguageCode: String
@@ -116,17 +138,46 @@ extension ContentViewModel {
         let resolvedMediaDirectory = workingDirectory.appendingPathComponent("resolved-media", isDirectory: true)
         try FileManager.default.createDirectory(at: resolvedMediaDirectory, withIntermediateDirectories: true)
 
-        // Resolve every clip's media to a real file (Photos → exported file). Empty
-        // result → single-clip path off the resolved main video.
-        let resolvedClips = try await resolveBundleExportClips(
-            mappedClips: mappedClips,
-            into: resolvedMediaDirectory
-        )
-        let resolvedVideo = try await resolveBundleVideo(
+        let sourceVideo = try await resolveBundleVideo(
             video: video,
             photoIdentifier: videoPhotoIdentifier,
             into: resolvedMediaDirectory
         )
+        var flattenedDirectoryURL: URL?
+        defer {
+            if let flattenedDirectoryURL {
+                try? FileManager.default.removeItem(at: flattenedDirectoryURL)
+            }
+        }
+        let resolvedClips: [FinalCutProjectExportClip]
+        let resolvedVideo: FinalCutProjectExportVideo
+        let exportedTransitions: [NLEClipTransition]
+        let exportedTransitionDetails: [NLEClipTransitionDetails]
+        if let transitionFlatteningInput {
+            let flattened = try await prepareFlattenedNLETransitionVideo(
+                input: transitionFlatteningInput,
+                fallbackVideo: sourceVideo,
+                outputFormat: outputFormat,
+                canvasSettings: canvasSettings,
+                reportProgress: { _ in }
+            )
+            flattenedDirectoryURL = flattened.outputURL
+                .deletingLastPathComponent()
+            resolvedClips = []
+            resolvedVideo = flattened.video
+            exportedTransitions = []
+            exportedTransitionDetails = []
+        } else {
+            // Resolve every clip's media to a real file (Photos → exported
+            // file). Empty result keeps the single-clip path.
+            resolvedClips = try await resolveBundleExportClips(
+                mappedClips: mappedClips,
+                into: resolvedMediaDirectory
+            )
+            resolvedVideo = sourceVideo
+            exportedTransitions = clipTransitions
+            exportedTransitionDetails = clipTransitionDetails
+        }
 
         try Task.checkCancellation()
 
@@ -141,7 +192,8 @@ extension ContentViewModel {
             mediaReferenceMode: .relativeToBundleMedia,
             styleSettings: styleSettings,
             clips: plan.clips,
-            clipTransitions: clipTransitions,
+            clipTransitions: exportedTransitions,
+            clipTransitionDetails: exportedTransitionDetails,
             subtitleRepresentation: .caption(format: .itt, languageCode: captionLanguageCode)
         )
         let srt = SRTExport.contents(

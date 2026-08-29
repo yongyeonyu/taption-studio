@@ -12,6 +12,7 @@ extension ContentViewModel {
         clips: [AISSProjectMappedClip],
         timelineFPS: Double,
         transitions: [NLEClipTransition] = [],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         fillerState: TaptionTimelineFillerState = .empty,
         minimumTimelineFrames: Int = 0
     ) -> String {
@@ -42,7 +43,7 @@ extension ContentViewModel {
         }.joined(separator: "|")
         return [
             "nle",
-            "v3",
+            "v4",
             "timeline_fps=\(Self.cacheInteger(normalizedTimelineFPS, scale: 1_000))",
             "minimum_frames=\(max(0, minimumTimelineFrames))",
             fillerSignature.isEmpty
@@ -63,6 +64,28 @@ extension ContentViewModel {
                         $0.kind.rawValue,
                         $0.audioMode.rawValue,
                         String($0.durationFrames)
+                    ].joined(separator: ":")
+                }
+                .joined(separator: "|"),
+            transitionDetails
+                .sorted {
+                    if $0.pair.leftClipID == $1.pair.leftClipID {
+                        return $0.pair.rightClipID < $1.pair.rightClipID
+                    }
+                    return $0.pair.leftClipID < $1.pair.leftClipID
+                }
+                .map {
+                    let parameters = $0.parameters.map {
+                        "\(Self.cacheEscaped($0.key))=\(Self.cacheEscaped($0.value))"
+                    }.joined(separator: ",")
+                    return [
+                        Self.cacheEscaped($0.pair.leftClipID),
+                        Self.cacheEscaped($0.pair.rightClipID),
+                        String($0.schemaVersion),
+                        $0.kind.rawValue,
+                        String($0.framesBeforeEditPoint),
+                        String($0.framesAfterEditPoint),
+                        parameters
                     ].joined(separator: ":")
                 }
                 .joined(separator: "|")

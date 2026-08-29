@@ -33,6 +33,7 @@ extension ContentViewModel {
                         clips: clips,
                         timelineFPS: timelineFPS,
                         transitions: nleClipTransitions,
+                        transitionDetails: nleClipTransitionDetails,
                         fillerState: timelineFillerState,
                         minimumTimelineFrames: nlePlaybackMinimumTimelineFrames()
                     ),

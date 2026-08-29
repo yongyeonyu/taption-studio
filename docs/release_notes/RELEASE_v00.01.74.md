@@ -3,7 +3,7 @@
 - Release app version: `00.01.74`
 - Document version: `00.01.74-ios`
 - App build number: `176`
-- Engine source contract: `TaptionCoreEngine 01.22.00`
+- Engine source contract: `TaptionCoreEngine 01.23.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
 - Waveform library: `TaptionWaveformRuntime 01.09.00`
@@ -13,6 +13,10 @@
 
 ## Changes
 
+- Expands Clip Transition into one A/B-preview browser with nine effects,
+  effect-specific Advanced controls, exact asymmetric before/after placement,
+  versioned save/reopen, HDR-aware player/export rendering and safe FCPXML
+  flattening for effects the interchange format cannot represent.
 - Ripple-closes downstream clips and their subtitle/VAD timing when a clip is
   shortened, preventing black timeline gaps while preserving frame truth,
   Undo, save/reopen and export ownership.
@@ -66,7 +70,7 @@
 - The current Clip Edit, ripple trim, Canvas Adjust, Subtitle Time Edit and
   player-raster batch is `459 / 459` focused Debug PASS: `458 / 458` in the
   candidate set plus the corrected Canvas callback contract at `1 / 1`.
-  `TaptionCoreEngine` is independently `206 / 206` PASS. Two unrelated brittle
+  `TaptionCoreEngine` is independently `219 / 219` PASS. Two unrelated brittle
   source-inspection checks remain excluded from the candidate set, and the
   Release test bundle cannot compile its Debug-only `cachedOverlayCount`
   diagnostic; the signed Release app is therefore admitted separately by the
@@ -108,8 +112,11 @@
   while the popup draft selected Dissolve at 0.6 seconds / 18 frames, then kept
   None and the idle square chrome after Cancel. Signed-candidate owner-finger,
   output-frame, save/reopen and current-session log proof remain in `test.md`.
-- Package evidence for the changed NLE engine is `TaptionCoreEngine 206 / 206`
-  PASS. Previously recorded unchanged-package lanes remain
+- Package evidence for the changed NLE engine is `TaptionCoreEngine 219 / 219`
+  PASS. The Clip Transition-focused subset is `42 / 42` PASS and the generic
+  iOS Simulator test bundle compiles successfully. Installed-Simulator XCTest,
+  representative-media pixels and physical-device behavior remain open in
+  `test.md`. Previously recorded unchanged-package lanes remain
   `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
   `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,

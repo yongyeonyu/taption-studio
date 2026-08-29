@@ -225,6 +225,7 @@ nonisolated enum FinalCutProjectExport {
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
         clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         allowsEmptySubtitles: Bool = false,
         subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title
     ) throws -> String {
@@ -241,6 +242,7 @@ nonisolated enum FinalCutProjectExport {
         let resolvedTimeline = resolvedMulticlipTimeline(
             clips: resolvedClips,
             transitions: clipTransitions,
+            transitionDetails: clipTransitionDetails,
             fps: video.fps
         )
         let timelineClips = resolvedTimeline.clips
@@ -431,6 +433,8 @@ nonisolated enum FinalCutProjectExport {
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
+        clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         fileManager: FileManager = .default
     ) throws -> URL {
         let filename = defaultFilename(videoURL: video.fileURL, srtURL: srtSidecarURL)
@@ -446,7 +450,9 @@ nonisolated enum FinalCutProjectExport {
                 videoMode: videoMode,
                 mediaReferenceMode: mediaReferenceMode,
                 styleSettings: styleSettings,
-                clips: clips
+                clips: clips,
+                clipTransitions: clipTransitions,
+                clipTransitionDetails: clipTransitionDetails
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
             return outputURL
@@ -532,6 +538,8 @@ nonisolated enum FinalCutProjectExport {
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
         clips: [FinalCutProjectExportClip] = [],
+        clipTransitions: [NLEClipTransition] = [],
+        clipTransitionDetails: [NLEClipTransitionDetails] = [],
         subtitleRepresentation: FinalCutProjectExportSubtitleRepresentation = .title,
         fileManager: FileManager = .default
     ) throws -> URL {
@@ -549,6 +557,8 @@ nonisolated enum FinalCutProjectExport {
                 mediaReferenceMode: mediaReferenceMode,
                 styleSettings: styleSettings,
                 clips: clips,
+                clipTransitions: clipTransitions,
+                clipTransitionDetails: clipTransitionDetails,
                 subtitleRepresentation: subtitleRepresentation
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
@@ -723,6 +733,7 @@ nonisolated enum FinalCutProjectExport {
     private nonisolated static func resolvedMulticlipTimeline(
         clips: [ResolvedMulticlipClip],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails],
         fps: Double
     ) -> ResolvedMulticlipTimeline {
         guard !clips.isEmpty else {
@@ -755,9 +766,15 @@ nonisolated enum FinalCutProjectExport {
                 isVideo: true
             )
         }
+        let detailsByPair = NLEClipTransitionDetailsResolver
+            .failClosedExecutionIndex(
+                transitionDetails,
+                matching: transitions
+            )
         let projection = NLEClipTransitionPlanner.project(
             clips: engineClips,
-            transitions: transitions
+            transitions: transitions,
+            detailsByPair: detailsByPair
         )
         let projectedByID = Dictionary(
             uniqueKeysWithValues: projection.clips.map { ($0.clip.id, $0) }

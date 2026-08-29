@@ -14,10 +14,18 @@ struct NLEClipEditProjectionCacheTests {
             startFrame: 8,
             endFrame: 14
         )]
+        let sourceTransition = transition("a", "b")
+        let sourceDetails = NLEClipTransitionDetails(
+            pair: sourceTransition.pair,
+            kind: sourceTransition.kind,
+            framesBeforeEditPoint: 0,
+            framesAfterEditPoint: 2
+        )
         let cache = try #require(NLEClipEditProjectionCache(
             clips: clips,
             subtitles: subtitles,
-            transitions: [transition("a", "b")],
+            transitions: [sourceTransition],
+            transitionDetails: [sourceDetails],
             timelineFPS: 30
         ))
 
@@ -42,6 +50,36 @@ struct NLEClipEditProjectionCacheTests {
             }
         )
         #expect(materialized.transitions.isEmpty)
+        #expect(materialized.transitionDetails.isEmpty)
+
+        let unchanged = try restored.materialize(
+            orderedClipIDs: ["a", "b"]
+        ).get()
+        #expect(unchanged.transitionDetails == [sourceDetails])
+    }
+
+    @Test func legacyArchiveWithoutTransitionDetailsDecodesAsEmpty() throws {
+        let cache = try #require(NLEClipEditProjectionCache(
+            clips: [clip("a", 0), clip("b", 10)],
+            subtitles: [],
+            transitions: [transition("a", "b")],
+            timelineFPS: 30
+        ))
+        let data = try JSONEncoder().encode(cache)
+        var object = try #require(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        object.removeValue(forKey: "sourceTransitionDetails")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let restored = try JSONDecoder().decode(
+            NLEClipEditProjectionCache.self,
+            from: legacyData
+        )
+        #expect(restored.transitionDetailCount == 0)
+        #expect(
+            try restored.materialize(orderedClipIDs: ["a", "b"]).get()
+                .transitionDetails.isEmpty
+        )
     }
 
     @Test func sessionConsumesExactPreparedCacheAndRejectsStaleCache() throws {
@@ -92,6 +130,27 @@ struct NLEClipEditProjectionCacheTests {
             clips: [clip("duplicate", 0), clip("duplicate", 10)],
             subtitles: [],
             transitions: [],
+            timelineFPS: 30
+        ) == nil)
+    }
+
+    @Test func staleTransitionDetailsFailBeforeRetainedFiltering() {
+        let transition = transition("a", "b")
+        let staleDetails = NLEClipTransitionDetails(
+            pair: NLEClipTransitionPair(
+                leftClipID: "detached",
+                rightClipID: "pair"
+            ),
+            kind: transition.kind,
+            framesBeforeEditPoint: 1,
+            framesAfterEditPoint: 1
+        )
+
+        #expect(NLEClipEditProjectionCache(
+            clips: [clip("a", 0), clip("b", 10)],
+            subtitles: [],
+            transitions: [transition],
+            transitionDetails: [staleDetails],
             timelineFPS: 30
         ) == nil)
     }

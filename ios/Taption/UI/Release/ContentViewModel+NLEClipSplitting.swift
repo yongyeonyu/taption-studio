@@ -34,14 +34,30 @@ extension ContentViewModel {
         let previousClips = nleTimelineClips
         let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
+        let retargetedTransitions = NLEClipTransitionEngineAdapter
+            .retargetingTransitionsAfterSplit(
+                originalClipID: result.originalClipID,
+                rightClipID: result.rightClipID,
+                transitions: editSnapshotBefore.nleClipTransitions
+            )
+        let retargetedDetails = NLEClipTransitionEngineAdapter
+            .retargetingDetailsAfterSplit(
+                originalClipID: result.originalClipID,
+                rightClipID: result.rightClipID,
+                details: editSnapshotBefore.nleClipTransitionDetails
+            )
+        guard let retargetedDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                retargetedDetails,
+                matching: retargetedTransitions
+            ) else {
+            return false
+        }
         cancelNLEClipTransitionDraftForTopologyMutation()
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
-        nleClipTransitions = NLEClipTransitionEngineAdapter.retargetingTransitionsAfterSplit(
-            originalClipID: result.originalClipID,
-            rightClipID: result.rightClipID,
-            transitions: editSnapshotBefore.nleClipTransitions
-        )
+        nleClipTransitions = retargetedTransitions
+        nleClipTransitionDetailsByPair = retargetedDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
             NLEClipTransitionEngineAdapter.retargetingSubtitleAdjustmentsAfterSplit(
                 originalClipID: result.originalClipID,
@@ -56,11 +72,13 @@ extension ContentViewModel {
             forCanonicalFrame: result.splitFrame,
             clipID: result.rightClipID,
             clips: result.clips,
-            transitions: nleClipTransitions
+            transitions: nleClipTransitions,
+            detailsByPair: nleClipTransitionDetailsByPair
         ) ?? result.splitFrame
         let transitionProjection = NLEClipTransitionEngineAdapter.projection(
             clips: result.clips,
-            transitions: nleClipTransitions
+            transitions: nleClipTransitions,
+            detailsByPair: nleClipTransitionDetailsByPair
         )
         let speechRangeCountAfter = splitWaveformSpeechRanges(
             atTimelineFrame: projectedSplitFrame

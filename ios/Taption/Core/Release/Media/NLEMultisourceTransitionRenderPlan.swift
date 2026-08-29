@@ -11,13 +11,21 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
         let timelineEndFrame: Int
     }
 
+    nonisolated struct EffectPlan: Equatable, Sendable {
+        let pair: NLEClipTransitionPair
+        let descriptor: NLETransitionEffectDescriptor
+        let parameters: [NLETransitionEffectParameter]
+    }
+
     let timelineFPS: Double
     let orderedClips: [AISSProjectMappedClip]
     let timelineFillerState: TaptionTimelineFillerState
     let inputTransitions: [NLEClipTransition]
+    let inputTransitionDetails: [NLEClipTransitionDetails]
     let minimumTimelineFrames: Int
     let projection: NLEClipTransitionProjection
     let placements: [ClipPlacement]
+    let effects: [EffectPlan]
     let outputTotalFrames: Int
 
     var placementByClipID: [String: ClipPlacement] {
@@ -27,10 +35,18 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
         )
     }
 
+    var effectByPair: [NLEClipTransitionPair: EffectPlan] {
+        Dictionary(
+            effects.map { ($0.pair, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     func matchesInputs(
         clips: [AISSProjectMappedClip],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         timelineFPS: Double,
         minimumTimelineFrames: Int
     ) -> Bool {
@@ -40,8 +56,16 @@ nonisolated struct NLEMultisourceTransitionRenderPlan: Equatable, Sendable {
             )
             && self.timelineFillerState == timelineFillerState
             && inputTransitions == transitions
+            && inputTransitionDetails
+                == NLEMultisourceTransitionRenderPlanner.orderedDetails(
+                    transitionDetails
+                )
             && self.timelineFPS == FrameClockSync.normalizeFPS(timelineFPS)
-            && self.minimumTimelineFrames == max(0, minimumTimelineFrames)
+            && self.minimumTimelineFrames == max(
+                0,
+                minimumTimelineFrames,
+                timelineFillerState.totalFrames
+            )
     }
 }
 
@@ -50,17 +74,29 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
         clips: [AISSProjectMappedClip],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         timelineFPS: Double,
         minimumTimelineFrames: Int = 0,
         projection suppliedProjection: NLEClipTransitionProjection? = nil
     ) -> NLEMultisourceTransitionRenderPlan {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let ordered = orderedVideoClips(from: clips)
-        let normalizedMinimumTimelineFrames = max(0, minimumTimelineFrames)
+        let orderedTransitionDetails = orderedDetails(transitionDetails)
+        let detailsByPair = NLEClipTransitionDetailsResolver
+            .failClosedExecutionIndex(
+                orderedTransitionDetails,
+                matching: transitions
+            )
+        let normalizedMinimumTimelineFrames = max(
+            0,
+            minimumTimelineFrames,
+            timelineFillerState.totalFrames
+        )
         let baseProjection = suppliedProjection
             ?? NLEClipTransitionEngineAdapter.projection(
                 clips: ordered,
-                transitions: transitions
+                transitions: transitions,
+                detailsByPair: detailsByPair
             )
         let projection = translating(
             baseProjection,
@@ -80,14 +116,32 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
                 timelineEndFrame: projected.timelineEndFrame
             )
         }
+        let effects: [NLEMultisourceTransitionRenderPlan.EffectPlan] =
+            projection.acceptedTransitions.compactMap { transition in
+            guard let descriptor = NLETransitionEffectDispatch.effectDescriptor(
+                for: transition.kind
+            ), let parameters = NLETransitionEffectDispatch.resolvedParameters(
+                for: transition,
+                details: detailsByPair[transition.pair]
+            ) else {
+                return nil
+            }
+            return NLEMultisourceTransitionRenderPlan.EffectPlan(
+                pair: transition.pair,
+                descriptor: descriptor,
+                parameters: parameters
+            )
+            }
         return NLEMultisourceTransitionRenderPlan(
             timelineFPS: fps,
             orderedClips: ordered,
             timelineFillerState: timelineFillerState,
             inputTransitions: transitions,
+            inputTransitionDetails: orderedTransitionDetails,
             minimumTimelineFrames: normalizedMinimumTimelineFrames,
             projection: projection,
             placements: placements,
+            effects: effects,
             outputTotalFrames: max(
                 projection.totalFrames,
                 normalizedMinimumTimelineFrames,
@@ -105,6 +159,17 @@ nonisolated enum NLEMultisourceTransitionRenderPlanner {
                     && $0.timelineEndFrame > $0.timelineStartFrame
             }
             .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+    }
+
+    nonisolated static func orderedDetails(
+        _ details: [NLEClipTransitionDetails]
+    ) -> [NLEClipTransitionDetails] {
+        details.sorted {
+            if $0.pair.leftClipID != $1.pair.leftClipID {
+                return $0.pair.leftClipID < $1.pair.leftClipID
+            }
+            return $0.pair.rightClipID < $1.pair.rightClipID
+        }
     }
 
     private nonisolated static func translating(

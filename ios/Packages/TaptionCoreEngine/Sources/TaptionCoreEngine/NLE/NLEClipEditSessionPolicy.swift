@@ -43,6 +43,7 @@ public struct NLEClipEditCommitPlan: Equatable, Sendable {
     public let clips: [NLETimelineClip]
     public let subtitles: [NLEClipEditSubtitleSlice]
     public let transitions: [NLEClipTransition]
+    public let transitionDetails: [NLEClipTransitionDetails]
     public let selectedClipID: String?
     public let focusFrame: Int
     public let deletedClipIDs: Set<String>
@@ -53,6 +54,7 @@ public struct NLEClipEditCommitPlan: Equatable, Sendable {
         clips: [NLETimelineClip],
         subtitles: [NLEClipEditSubtitleSlice],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         selectedClipID: String?,
         focusFrame: Int,
         deletedClipIDs: Set<String>,
@@ -62,6 +64,7 @@ public struct NLEClipEditCommitPlan: Equatable, Sendable {
         self.clips = clips
         self.subtitles = subtitles
         self.transitions = transitions
+        self.transitionDetails = transitionDetails
         self.selectedClipID = selectedClipID
         self.focusFrame = focusFrame
         self.deletedClipIDs = deletedClipIDs
@@ -77,6 +80,7 @@ public struct NLEClipEditSessionSnapshot: Equatable, Sendable {
     fileprivate let sourceClips: [NLETimelineClip]
     fileprivate let sourceSubtitles: [NLEClipEditSubtitleSlice]
     fileprivate let sourceTransitions: [NLEClipTransition]
+    fileprivate let sourceTransitionDetails: [NLEClipTransitionDetails]
     fileprivate let sourceSelectedClipID: String?
     fileprivate let timelineFPS: Double
     fileprivate let sourceProjectionCache: NLEClipEditProjectionCache
@@ -105,6 +109,7 @@ public enum NLEClipEditSessionPolicy {
         clips: [NLETimelineClip],
         subtitles: [NLEClipEditSubtitleSlice],
         transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails] = [],
         selectedClipID: String?,
         timelineFPS: Double,
         projectionCache: NLEClipEditProjectionCache? = nil
@@ -114,6 +119,7 @@ public enum NLEClipEditSessionPolicy {
             clips: clips,
             subtitles: subtitles,
             transitions: transitions,
+            transitionDetails: transitionDetails,
             timelineFPS: normalizedFPS
         ) == true
         guard let preparedProjection = usesPreparedCache
@@ -122,6 +128,7 @@ public enum NLEClipEditSessionPolicy {
                     clips: clips,
                     subtitles: subtitles,
                     transitions: transitions,
+                    transitionDetails: transitionDetails,
                     timelineFPS: normalizedFPS
                 ),
               preparedProjection.clipCount > 1,
@@ -154,6 +161,7 @@ public enum NLEClipEditSessionPolicy {
             sourceClips: clips,
             sourceSubtitles: normalizedSubtitles,
             sourceTransitions: transitions,
+            sourceTransitionDetails: transitionDetails,
             sourceSelectedClipID: normalizedSelection,
             timelineFPS: normalizedFPS,
             sourceProjectionCache: preparedProjection,
@@ -273,10 +281,15 @@ public enum NLEClipEditSessionPolicy {
             afterReorderingTo: reorderSnapshot.orderedClipIDs,
             transitions: materialized.transitions
         )
+        let retainedPairs = Set(retainedTransitions.map(\.pair))
+        let retainedTransitionDetails = materialized.transitionDetails.filter {
+            retainedPairs.contains($0.pair)
+        }
         guard let projectionCache = NLEClipEditProjectionCache(
             clips: deleteResult.clips,
             subtitles: subtitlesAfterDelete,
             transitions: retainedTransitions,
+            transitionDetails: retainedTransitionDetails,
             timelineFPS: snapshot.timelineFPS
         ) else {
             return .failure(.materializationFailed)
@@ -298,6 +311,7 @@ public enum NLEClipEditSessionPolicy {
             clips: snapshot.sourceClips,
             subtitles: snapshot.sourceSubtitles,
             transitions: snapshot.sourceTransitions,
+            transitionDetails: snapshot.sourceTransitionDetails,
             selectedClipID: snapshot.sourceSelectedClipID,
             timelineFPS: snapshot.timelineFPS,
             projectionCache: snapshot.sourceProjectionCache
@@ -328,6 +342,7 @@ public enum NLEClipEditSessionPolicy {
         let clips = materialized.clips
         let subtitles = materialized.subtitles
         let transitions = materialized.transitions
+        let transitionDetails = materialized.transitionDetails
         let retainedPairs = Set(transitions.map(\.pair))
         let removedTransitions = snapshot.sourceTransitions.filter {
             !retainedPairs.contains($0.pair)
@@ -342,6 +357,7 @@ public enum NLEClipEditSessionPolicy {
             clips: clips,
             subtitles: subtitles,
             transitions: transitions,
+            transitionDetails: transitionDetails,
             selectedClipID: selectedClipID,
             focusFrame: focusFrame,
             deletedClipIDs: snapshot.deletedClipIDs,

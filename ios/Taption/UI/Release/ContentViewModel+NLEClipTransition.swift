@@ -23,9 +23,14 @@ extension ContentViewModel {
         let effectiveTransitions = explicitTransitions
             ?? nleClipTransitionPreviewTransitions
             ?? nleClipTransitions
+        let effectiveDetails = explicitTransitions == nil
+            ? (nleClipTransitionPreviewDetailsByPair
+                ?? nleClipTransitionDetailsByPair)
+            : nleClipTransitionDetailsByPair
         let snapshot = NLEClipTransitionProjectionSnapshotResolver.resolve(
             clips: nleTimelineClips,
             transitions: effectiveTransitions,
+            detailsByPair: effectiveDetails,
             topologyRevision: nleTimelineClipsRevision,
             transitionRevision: nleClipTransitionsRevision,
             cached: explicitTransitions == nil
@@ -91,6 +96,28 @@ extension ContentViewModel {
             mutation.maximumDurationFrames,
             max(1, existing?.durationFrames ?? defaultFrames)
         )
+        let resolvedDetails: NLEClipTransitionDetails
+        if let existing {
+            let resolution = NLEClipTransitionDetailsResolver.resolve(
+                nleClipTransitionDetailsByPair[pair],
+                for: existing
+            )
+            guard resolution.isExecutable else { return }
+            resolvedDetails = resolution.details
+        } else {
+            resolvedDetails = .legacyCentered(
+                for: requested.replacing(durationFrames: durationFrames)
+            )
+        }
+        let sideFrames = nleClipTransitionSideFrames(
+            before: resolvedDetails.framesBeforeEditPoint,
+            after: resolvedDetails.framesAfterEditPoint,
+            fitting: durationFrames
+        )
+        let parameters = NLETransitionEffectDispatch.resolvedParameters(
+            for: requested.replacing(durationFrames: durationFrames),
+            details: existing == nil ? nil : resolvedDetails
+        ) ?? []
         let session = ClipTransitionEditSession(
             beforeTimeline: currentNLETimelineEditSnapshot(),
             beforeSubtitles: subtitles,
@@ -103,6 +130,15 @@ extension ContentViewModel {
             maximumDurationFrames: mutation.maximumDurationFrames,
             timelineFPS: fps,
             audioMode: existing?.audioMode ?? requested.audioMode,
+            framesBeforeEditPoint: sideFrames.before,
+            framesAfterEditPoint: sideFrames.after,
+            alignmentPreset: nleClipTransitionAlignmentPreset(
+                before: sideFrames.before,
+                after: sideFrames.after
+            ),
+            sidesLinked: existing == nil
+                || sideFrames.before == sideFrames.after,
+            parameters: parameters,
             leftHasAudio: false,
             rightHasAudio: false,
             audioAvailabilityResolved: false,
@@ -114,6 +150,11 @@ extension ContentViewModel {
         var coordinator = nleClipTransitionCoordinator
         coordinator.beginEdit(session: session, presentation: presentation)
         nleClipTransitionCoordinator = coordinator
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: false
+        )
         logAutomation(
             "nle_clip_transition_edit_started",
             fields: [
@@ -141,17 +182,28 @@ extension ContentViewModel {
     }
 
     func setNLEClipTransitionEffect(_ effect: ClipTransitionEffectSelection) {
-        guard var presentation = nleClipTransitionEditPresentation else { return }
+        guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
         presentation.effect = effect
         if effect == .none {
             presentation.audioMode = .none
+            presentation.parameters = []
+        } else if let kind = effect.kind {
+            presentation.parameters = NLETransitionEffectDispatch
+                .effectDescriptor(for: kind)?.defaultParameters ?? []
         }
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying
+        )
     }
 
     func setNLEClipTransitionDuration(seconds requestedSeconds: Double) {
         guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession,
               requestedSeconds.isFinite else { return }
         let normalizedSeconds: Double
         if requestedSeconds <= 2 {
@@ -166,22 +218,217 @@ extension ContentViewModel {
                 fps: presentation.timelineFPS
             )
         )
-        presentation.durationFrames = min(
+        let durationFrames = min(
             presentation.maximumDurationFrames,
             requestedFrames
         )
+        if presentation.sidesLinked {
+            presentation.durationFrames = durationFrames
+        } else {
+            let currentDuration = max(1, presentation.durationFrames)
+            let scaledBefore = Int(
+                (Double(presentation.framesBeforeEditPoint)
+                    / Double(currentDuration)
+                    * Double(durationFrames)).rounded()
+            )
+            presentation.framesBeforeEditPoint = min(
+                durationFrames,
+                max(0, scaledBefore)
+            )
+            presentation.framesAfterEditPoint =
+                durationFrames - presentation.framesBeforeEditPoint
+            presentation.alignmentPreset = nleClipTransitionAlignmentPreset(
+                before: presentation.framesBeforeEditPoint,
+                after: presentation.framesAfterEditPoint
+            )
+        }
         presentation.isDurationLimitedByMedia =
             requestedFrames > presentation.maximumDurationFrames
         presentation.preservesImportedExactDurationUntilEdited = false
         nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying,
+            debouncesPlayerRebuild: true
+        )
     }
 
     func setNLEClipTransitionAudioEnabled(_ enabled: Bool) {
-        guard var presentation = nleClipTransitionEditPresentation else { return }
+        guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
         presentation.audioMode = enabled && presentation.audioControlIsEnabled
             ? .equalPower
             : .none
         nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying
+        )
+    }
+
+    func setNLEClipTransitionAlignment(_ preset: ClipTransitionAlignmentPreset) {
+        guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
+        let duration = max(1, presentation.durationFrames)
+        switch preset {
+        case .center:
+            presentation.framesBeforeEditPoint = duration / 2
+            presentation.framesAfterEditPoint =
+                duration - presentation.framesBeforeEditPoint
+            presentation.sidesLinked = true
+        case .start:
+            presentation.framesBeforeEditPoint = 0
+            presentation.framesAfterEditPoint = duration
+            presentation.sidesLinked = false
+        case .end:
+            presentation.framesBeforeEditPoint = duration
+            presentation.framesAfterEditPoint = 0
+            presentation.sidesLinked = false
+        case .custom:
+            presentation.sidesLinked = false
+        }
+        presentation.alignmentPreset = preset
+        presentation.preservesImportedExactDurationUntilEdited = false
+        nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying
+        )
+    }
+
+    func setNLEClipTransitionSidesLinked(_ linked: Bool) {
+        guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
+        presentation.sidesLinked = linked
+        if linked {
+            guard presentation.maximumDurationFrames >= 2 else {
+                presentation.framesBeforeEditPoint = 0
+                presentation.framesAfterEditPoint = min(
+                    1,
+                    presentation.maximumDurationFrames
+                )
+                presentation.alignmentPreset = .center
+                presentation.preservesImportedExactDurationUntilEdited = false
+                nleClipTransitionEditPresentation = presentation
+                publishNLEClipTransitionDraftPreview(
+                    presentation,
+                    session: session,
+                    startsPlaybackWhenReady: isPlaying
+                )
+                return
+            }
+            let equalSide = min(
+                presentation.maximumDurationFrames / 2,
+                max(
+                    1,
+                    Int((Double(presentation.durationFrames) / 2).rounded())
+                )
+            )
+            presentation.framesBeforeEditPoint = equalSide
+            presentation.framesAfterEditPoint = equalSide
+            presentation.alignmentPreset = .center
+        } else {
+            presentation.alignmentPreset = .custom
+        }
+        presentation.preservesImportedExactDurationUntilEdited = false
+        nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying
+        )
+    }
+
+    func setNLEClipTransitionSideFrames(
+        _ side: ClipTransitionFrameSide,
+        frames requestedFrames: Int
+    ) {
+        guard var presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
+        let requested = max(0, requestedFrames)
+        if presentation.sidesLinked {
+            let sideFrames = min(
+                requested,
+                presentation.maximumDurationFrames / 2
+            )
+            presentation.framesBeforeEditPoint = sideFrames
+            presentation.framesAfterEditPoint = sideFrames
+            presentation.alignmentPreset = .center
+        } else {
+            switch side {
+            case .beforeEditPoint:
+                presentation.framesBeforeEditPoint = min(
+                    requested,
+                    max(
+                        0,
+                        presentation.maximumDurationFrames
+                            - presentation.framesAfterEditPoint
+                    )
+                )
+            case .afterEditPoint:
+                presentation.framesAfterEditPoint = min(
+                    requested,
+                    max(
+                        0,
+                        presentation.maximumDurationFrames
+                            - presentation.framesBeforeEditPoint
+                    )
+                )
+            }
+            if presentation.durationFrames == 0 {
+                switch side {
+                case .beforeEditPoint:
+                    presentation.framesAfterEditPoint = 1
+                case .afterEditPoint:
+                    presentation.framesBeforeEditPoint = 1
+                }
+            }
+            presentation.alignmentPreset = nleClipTransitionAlignmentPreset(
+                before: presentation.framesBeforeEditPoint,
+                after: presentation.framesAfterEditPoint
+            )
+        }
+        presentation.preservesImportedExactDurationUntilEdited = false
+        nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying
+        )
+    }
+
+    func setNLEClipTransitionEffectParameter(key: String, value: String) {
+        guard var presentation = nleClipTransitionEditPresentation,
+              let kind = presentation.effect.kind,
+              let descriptor = NLETransitionEffectDispatch.effectDescriptor(
+                  for: kind
+              ),
+              descriptor.allowedParameterKeys.contains(key),
+              let parameter = NLETransitionEffectParameter(
+                  key: key,
+                  value: value
+              ),
+              let session = nleClipTransitionEditSession else { return }
+        var values = Dictionary(
+            uniqueKeysWithValues: presentation.parameters.map {
+                ($0.key, $0.value)
+            }
+        )
+        values[key] = parameter.value
+        presentation.parameters = descriptor.allowedParameterKeys.compactMap {
+            guard let value = values[$0] else { return nil }
+            return NLETransitionEffectParameter(key: $0, value: value)
+        }
+        nleClipTransitionEditPresentation = presentation
+        publishNLEClipTransitionDraftPreview(
+            presentation,
+            session: session,
+            startsPlaybackWhenReady: isPlaying,
+            debouncesPlayerRebuild: true
+        )
     }
 
     func cancelNLEClipTransitionEdit() {
@@ -206,38 +453,66 @@ extension ContentViewModel {
             transitions: session.beforeTimeline.nleClipTransitions,
             clips: nleTimelineClips
         )
+        guard let beforeDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                session.beforeTimeline.nleClipTransitionDetails,
+                matching: session.beforeTimeline.nleClipTransitions
+            ) else {
+            cancelNLEClipTransitionEdit()
+            return
+        }
+        var afterDetailsByPair = beforeDetailsByPair
+        if let applied = mutation.appliedTransition {
+            afterDetailsByPair[presentation.pair] =
+                nleClipTransitionDetails(
+                    from: presentation,
+                    fitting: applied
+                )
+        } else {
+            afterDetailsByPair.removeValue(forKey: presentation.pair)
+        }
         let beforeProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: session.beforeTimeline.nleClipTransitions
+            transitions: session.beforeTimeline.nleClipTransitions,
+            detailsByPair: beforeDetailsByPair
         )
         let afterProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: mutation.transitions
+            transitions: mutation.transitions,
+            detailsByPair: afterDetailsByPair
         )
-        // Resolve the post-mutation edit point once, in the same immutable
-        // projection that drives playback. The subtitle seam must use this
-        // exact frame; it must never fall back to the pre-apply playhead or a
-        // seconds/30-fps conversion.
+        // Keep semantic edit-point truth for playback while the subtitle seam
+        // follows the separately authored visual 50% frame of the effect.
+        // Both values come from the same immutable frame projection.
         let projectedStopFrame = afterProjection.overlaps.first(where: {
             $0.transition.pair == presentation.pair
         })?.editPointFrame
+        let subtitleAlignmentFrame = afterProjection.overlaps.first(where: {
+            $0.transition.pair == presentation.pair
+        }).map {
+            $0.timelineStartFrame + $0.durationFrames / 2
+        }
         let stopFrame = projectedStopFrame ?? session.originalPlayheadFrame
         let subtitleMutation = NLEClipTransitionSubtitleProjector.mutation(
             source: session.beforeSubtitles,
             pair: presentation.pair,
             beforeTransitions: session.beforeTimeline.nleClipTransitions,
+            beforeDetailsByPair: beforeDetailsByPair,
             beforeAdjustments:
                 session.beforeTimeline.nleClipTransitionSubtitleAdjustments,
             before: beforeProjection,
             after: afterProjection,
+            afterDetailsByPair: afterDetailsByPair,
             clips: nleTimelineClips,
             fps: presentation.timelineFPS,
-            alignmentFrame: projectedStopFrame
+            alignmentFrame: subtitleAlignmentFrame
         )
 
         nleClipTransitionPreviewTransitions = nil
+        nleClipTransitionPreviewDetailsByPair = nil
         nleClipTransitionPreviewLoopRange = nil
         nleClipTransitions = mutation.transitions
+        nleClipTransitionDetailsByPair = afterDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair =
             subtitleMutation.adjustmentByPair
         if subtitles != subtitleMutation.subtitles {
@@ -262,6 +537,10 @@ extension ContentViewModel {
             fps: presentation.timelineFPS
         )
         refreshNLETimelineUnsavedChanges()
+        var coordinator = nleClipTransitionCoordinator
+        coordinator.previewRebuildTask?.cancel()
+        coordinator.previewRebuildTask = nil
+        nleClipTransitionCoordinator = coordinator
         nleClipTransitionEditPresentation = nil
         nleClipTransitionEditSession = nil
         playbackController.pause()
@@ -274,15 +553,18 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         logAutomation(
-            "nle_clip_transition_center_alignment_committed",
+            "nle_clip_transition_committed",
             fields: [
                 "left_clip_id": .string(presentation.pair.leftClipID),
                 "right_clip_id": .string(presentation.pair.rightClipID),
-                "projected_center_frame": .int(projectedStopFrame ?? -1),
+                "semantic_edit_point_frame": .int(projectedStopFrame ?? -1),
+                "visual_midpoint_frame": .int(subtitleAlignmentFrame ?? -1),
                 "playhead_frame": .int(videoState.currentFrame),
                 "fps": .double(presentation.timelineFPS),
                 "subtitle_alignment": .string(
-                    projectedStopFrame == nil ? "none" : "i_frame_native"
+                    subtitleAlignmentFrame == nil
+                        ? "none"
+                        : "visual_midpoint_frame_native"
                 ),
                 "status": .string(
                     projectedStopFrame != nil
@@ -306,9 +588,17 @@ extension ContentViewModel {
         }
         let beforeTimeline = currentNLETimelineEditSnapshot()
         let beforeSubtitles = subtitles
+        guard let beforeDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                beforeTimeline.nleClipTransitionDetails,
+                matching: beforeTimeline.nleClipTransitions
+            ) else {
+            return
+        }
         let beforeProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: beforeTimeline.nleClipTransitions
+            transitions: beforeTimeline.nleClipTransitions,
+            detailsByPair: beforeDetailsByPair
         )
         let mutation = NLEClipTransitionEngineAdapter.mutation(
             requested: nil,
@@ -316,19 +606,24 @@ extension ContentViewModel {
             transitions: beforeTimeline.nleClipTransitions,
             clips: nleTimelineClips
         )
+        var afterDetailsByPair = beforeDetailsByPair
+        afterDetailsByPair.removeValue(forKey: pair)
         let afterProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: mutation.transitions
+            transitions: mutation.transitions,
+            detailsByPair: afterDetailsByPair
         )
         let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let subtitleMutation = NLEClipTransitionSubtitleProjector.mutation(
             source: beforeSubtitles,
             pair: pair,
             beforeTransitions: beforeTimeline.nleClipTransitions,
+            beforeDetailsByPair: beforeDetailsByPair,
             beforeAdjustments:
                 beforeTimeline.nleClipTransitionSubtitleAdjustments,
             before: beforeProjection,
             after: afterProjection,
+            afterDetailsByPair: afterDetailsByPair,
             clips: nleTimelineClips,
             fps: normalizedFPS
         )
@@ -337,6 +632,7 @@ extension ContentViewModel {
         })?.editPointFrame ?? videoState.currentFrame
 
         nleClipTransitions = mutation.transitions
+        nleClipTransitionDetailsByPair = afterDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair =
             subtitleMutation.adjustmentByPair
         if subtitles != subtitleMutation.subtitles {
@@ -406,23 +702,55 @@ extension ContentViewModel {
             transitions: session.beforeTimeline.nleClipTransitions,
             clips: nleTimelineClips
         )
+        guard let beforeDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                session.beforeTimeline.nleClipTransitionDetails,
+                matching: session.beforeTimeline.nleClipTransitions
+            ) else {
+            nleClipTransitionResizeSession = nil
+            nleClipTransitionResizePair = nil
+            return
+        }
+        var afterDetailsByPair = beforeDetailsByPair
+        if let applied = mutation.appliedTransition {
+            let sourceDetails = NLEClipTransitionDetailsResolver.resolve(
+                beforeDetailsByPair[pair],
+                for: original
+            ).details
+            let sides = nleClipTransitionSideFrames(
+                before: sourceDetails.framesBeforeEditPoint,
+                after: sourceDetails.framesAfterEditPoint,
+                fitting: applied.durationFrames
+            )
+            afterDetailsByPair[pair] = NLEClipTransitionDetails(
+                pair: pair,
+                kind: applied.kind,
+                framesBeforeEditPoint: sides.before,
+                framesAfterEditPoint: sides.after,
+                parameters: sourceDetails.parameters
+            )
+        }
         let beforeProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: session.beforeTimeline.nleClipTransitions
+            transitions: session.beforeTimeline.nleClipTransitions,
+            detailsByPair: beforeDetailsByPair
         )
         let afterProjection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: mutation.transitions
+            transitions: mutation.transitions,
+            detailsByPair: afterDetailsByPair
         )
         let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let subtitleMutation = NLEClipTransitionSubtitleProjector.mutation(
             source: session.beforeSubtitles,
             pair: pair,
             beforeTransitions: session.beforeTimeline.nleClipTransitions,
+            beforeDetailsByPair: beforeDetailsByPair,
             beforeAdjustments:
                 session.beforeTimeline.nleClipTransitionSubtitleAdjustments,
             before: beforeProjection,
             after: afterProjection,
+            afterDetailsByPair: afterDetailsByPair,
             clips: nleTimelineClips,
             fps: normalizedFPS
         )
@@ -446,10 +774,12 @@ extension ContentViewModel {
         )
         nleClipTransitionResizePreviewTransitions = mutation.transitions
         nleClipTransitionPreviewTransitions = mutation.transitions
+        nleClipTransitionPreviewDetailsByPair = afterDetailsByPair
         nleClipTransitionPreviewLoopRange = nil
         let focusFrame = nleClipTransitionEditPointFrame(
             pair: pair,
-            transitions: mutation.transitions
+            transitions: mutation.transitions,
+            detailsByPair: afterDetailsByPair
         ) ?? session.originalPlayheadFrame
         playbackController.pause()
         setPlaybackActive(false)
@@ -484,13 +814,16 @@ extension ContentViewModel {
             nleClipTransitionResizePreviewTimelineCache = nil
             nleClipTransitionResizePreviewTransitions = nil
             nleClipTransitionPreviewTransitions = nil
+            nleClipTransitionPreviewDetailsByPair = nil
             nleClipTransitionResizeSession = nil
             nleClipTransitionResizePair = nil
         }
-        guard mutation.transitions != session.beforeTimeline.nleClipTransitions else {
+        guard mutation.transitions != session.beforeTimeline.nleClipTransitions
+                || afterDetailsByPair != beforeDetailsByPair else {
             return
         }
         nleClipTransitions = mutation.transitions
+        nleClipTransitionDetailsByPair = afterDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair =
             subtitleMutation.adjustmentByPair
         if subtitles != subtitleMutation.subtitles {
@@ -532,18 +865,34 @@ extension ContentViewModel {
     }
 
     private func clearNLEClipTransitionEditSession() {
+        let restoreFrame = nleClipTransitionEditSession?.originalPlayheadFrame
+        let wasPreviewing = nleClipTransitionPreviewLoopRange != nil
         var coordinator = nleClipTransitionCoordinator
         coordinator.clearEdit()
         nleClipTransitionCoordinator = coordinator
+        if wasPreviewing {
+            playbackController.pause()
+            setPlaybackActive(false)
+        }
+        if let restoreFrame {
+            seek(
+                toFrame: restoreFrame,
+                exact: true,
+                clearsSelection: false,
+                seekSettleReason: "clip_transition_preview_cancel"
+            )
+        }
     }
 
     private func nleClipTransitionEditPointFrame(
         pair: NLEClipTransitionPair,
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:]
     ) -> Int? {
         let projection = NLEClipTransitionEngineAdapter.projection(
             clips: nleTimelineClips,
-            transitions: transitions
+            transitions: transitions,
+            detailsByPair: detailsByPair
         )
         if let overlap = projection.overlaps.first(where: {
             $0.transition.pair == pair
@@ -552,6 +901,202 @@ extension ContentViewModel {
         }
         return projection.clips.first(where: { $0.clip.id == pair.leftClipID })?
             .timelineEndFrame
+    }
+
+    private func nleClipTransitionAlignmentPreset(
+        before: Int,
+        after: Int
+    ) -> ClipTransitionAlignmentPreset {
+        if before == 0 { return .start }
+        if after == 0 { return .end }
+        if abs(before - after) <= 1 { return .center }
+        return .custom
+    }
+
+    private func nleClipTransitionSideFrames(
+        before: Int,
+        after: Int,
+        fitting duration: Int
+    ) -> (before: Int, after: Int) {
+        let target = max(1, duration)
+        let sourceBefore = max(0, before)
+        let sourceAfter = max(0, after)
+        let (sourceDuration, overflow) = sourceBefore.addingReportingOverflow(
+            sourceAfter
+        )
+        guard !overflow, sourceDuration > 0 else {
+            let fittedBefore = target / 2
+            return (fittedBefore, target - fittedBefore)
+        }
+        if sourceDuration == target {
+            return (sourceBefore, sourceAfter)
+        }
+        let fittedBefore = min(
+            target,
+            max(
+                0,
+                Int(
+                    (Double(sourceBefore) / Double(sourceDuration)
+                        * Double(target)).rounded()
+                )
+            )
+        )
+        return (fittedBefore, target - fittedBefore)
+    }
+
+    private func nleClipTransitionDetails(
+        from presentation: ClipTransitionEditPresentation,
+        fitting transition: NLEClipTransition
+    ) -> NLEClipTransitionDetails {
+        let sides = nleClipTransitionSideFrames(
+            before: presentation.framesBeforeEditPoint,
+            after: presentation.framesAfterEditPoint,
+            fitting: transition.durationFrames
+        )
+        return NLEClipTransitionDetails(
+            pair: transition.pair,
+            kind: transition.kind,
+            framesBeforeEditPoint: sides.before,
+            framesAfterEditPoint: sides.after,
+            parameters: presentation.parameters
+        )
+    }
+
+    private func publishNLEClipTransitionDraftPreview(
+        _ presentation: ClipTransitionEditPresentation,
+        session: ClipTransitionEditSession,
+        startsPlaybackWhenReady: Bool,
+        debouncesPlayerRebuild: Bool = false
+    ) {
+        let requested = presentation.effect.kind.map {
+            NLEClipTransition(
+                leftClipID: presentation.pair.leftClipID,
+                rightClipID: presentation.pair.rightClipID,
+                kind: $0,
+                audioMode: presentation.audioMode,
+                durationFrames: presentation.durationFrames
+            )
+        }
+        let mutation = NLEClipTransitionEngineAdapter.mutation(
+            requested: requested,
+            pair: presentation.pair,
+            transitions: session.beforeTimeline.nleClipTransitions,
+            clips: nleTimelineClips
+        )
+        guard var detailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                session.beforeTimeline.nleClipTransitionDetails,
+                matching: session.beforeTimeline.nleClipTransitions
+            ) else {
+            clearNLEClipTransitionEditSession()
+            return
+        }
+        if let applied = mutation.appliedTransition {
+            detailsByPair[presentation.pair] = nleClipTransitionDetails(
+                from: presentation,
+                fitting: applied
+            )
+        } else {
+            detailsByPair.removeValue(forKey: presentation.pair)
+        }
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: nleTimelineClips,
+            transitions: mutation.transitions,
+            detailsByPair: detailsByPair
+        )
+        nleClipTransitionPreviewTransitions = mutation.transitions
+        nleClipTransitionPreviewDetailsByPair = detailsByPair
+        let overlap = projection.overlaps.first {
+            $0.transition.pair == presentation.pair
+        }
+        nleClipTransitionPreviewLoopRange = overlap.map {
+            FrameClockSync.time(
+                for: $0.timelineStartFrame,
+                fps: presentation.timelineFPS
+            )...FrameClockSync.time(
+                for: max($0.timelineStartFrame, $0.timelineEndFrame - 1),
+                fps: presentation.timelineFPS
+            )
+        }
+        let focusFrame = overlap.map {
+            $0.timelineStartFrame + $0.durationFrames / 2
+        } ?? session.originalPlayheadFrame
+        scheduleNLEClipTransitionDraftPreviewRebuild(
+            sessionID: session.id,
+            focusFrame: focusFrame,
+            startsPlaybackWhenReady: startsPlaybackWhenReady,
+            debounced: debouncesPlayerRebuild
+        )
+    }
+
+    private func scheduleNLEClipTransitionDraftPreviewRebuild(
+        sessionID: UUID,
+        focusFrame: Int,
+        startsPlaybackWhenReady: Bool,
+        debounced: Bool
+    ) {
+        var coordinator = nleClipTransitionCoordinator
+        coordinator.previewRebuildTask?.cancel()
+        coordinator.previewRebuildTask = nil
+        if debounced {
+            coordinator.previewRebuildTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                guard !Task.isCancelled,
+                      let self,
+                      self.nleClipTransitionEditSession?.id == sessionID else {
+                    return
+                }
+                self.scheduleNLEMultisourcePlayerRebuild(
+                    reason: "clip_transition_edit_preview",
+                    focusFrame: focusFrame,
+                    preservesExistingSpeechRanges: true,
+                    startsPlaybackWhenReady: startsPlaybackWhenReady
+                )
+            }
+            nleClipTransitionCoordinator = coordinator
+            return
+        }
+        nleClipTransitionCoordinator = coordinator
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_transition_edit_preview",
+            focusFrame: focusFrame,
+            preservesExistingSpeechRanges: true,
+            startsPlaybackWhenReady: startsPlaybackWhenReady
+        )
+    }
+
+    func setNLEClipTransitionPreviewPlaying(_ playing: Bool) {
+        guard let presentation = nleClipTransitionEditPresentation,
+              let session = nleClipTransitionEditSession else { return }
+        if playing {
+            publishNLEClipTransitionDraftPreview(
+                presentation,
+                session: session,
+                startsPlaybackWhenReady: true
+            )
+        } else {
+            playbackController.pause()
+            setPlaybackActive(false)
+        }
+    }
+
+    func setNLEClipTransitionPreviewProgress(_ progress: Double) {
+        guard let range = nleClipTransitionPreviewLoopRange,
+              progress.isFinite else { return }
+        playbackController.pause()
+        setPlaybackActive(false)
+        let clamped = min(1, max(0, progress))
+        let time = range.lowerBound
+            + (range.upperBound - range.lowerBound) * clamped
+        seek(
+            toFrame: FrameClockSync.frame(
+                for: time,
+                fps: nleTimelinePrimaryFPS
+            ),
+            exact: true,
+            clearsSelection: false,
+            seekSettleReason: "clip_transition_preview_scrub"
+        )
     }
 
     private func resolveNLEClipTransitionAudioAvailability(

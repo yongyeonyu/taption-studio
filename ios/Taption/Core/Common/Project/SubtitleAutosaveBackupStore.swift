@@ -36,6 +36,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let timelineFillerState: TaptionTimelineFillerState
     let nleClipTransitions: [NLEClipTransition]
+    let nleClipTransitionDetails: [NLEClipTransitionDetails]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
     let cutBoundaries: [AISSProjectCutBoundary]
@@ -52,6 +53,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleTimelineClips: [AISSProjectMappedClip] = [],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         nleClipTransitions: [NLEClipTransition] = [],
+        nleClipTransitionDetails: [NLEClipTransitionDetails] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
         cutBoundaries: [AISSProjectCutBoundary] = [],
@@ -66,6 +68,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.nleTimelineClips = nleTimelineClips
         self.timelineFillerState = timelineFillerState
         self.nleClipTransitions = nleClipTransitions
+        self.nleClipTransitionDetails = nleClipTransitionDetails
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
         self.cutBoundaries = cutBoundaries
@@ -82,6 +85,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case nleTimelineClips
         case timelineFillerState
         case nleClipTransitions
+        case nleClipTransitionDetails
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
         case cutBoundaries
@@ -102,6 +106,10 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleClipTransitions = try container.decodeIfPresent(
             [NLEClipTransition].self,
             forKey: .nleClipTransitions
+        ) ?? []
+        nleClipTransitionDetails = try container.decodeIfPresent(
+            [NLEClipTransitionDetails].self,
+            forKey: .nleClipTransitionDetails
         ) ?? []
         selectedNLEClipID = try container.decodeIfPresent(String.self, forKey: .selectedNLEClipID)
         nleTimelinePrimaryFPS = try container.decodeIfPresent(Double.self, forKey: .nleTimelinePrimaryFPS)
@@ -136,6 +144,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
         try container.encode(timelineFillerState, forKey: .timelineFillerState)
         try container.encode(nleClipTransitions, forKey: .nleClipTransitions)
+        try container.encode(nleClipTransitionDetails, forKey: .nleClipTransitionDetails)
         try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)
         try container.encodeIfPresent(nleTimelinePrimaryFPS, forKey: .nleTimelinePrimaryFPS)
         try container.encode(cutBoundaries, forKey: .cutBoundaries)

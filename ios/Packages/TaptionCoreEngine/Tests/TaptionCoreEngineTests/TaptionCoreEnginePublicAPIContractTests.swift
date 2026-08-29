@@ -40,6 +40,22 @@ struct TaptionCoreEnginePublicAPIContractTests {
             audioMode: futureAudio,
             durationFrames: 12
         )
+        let parameter = try #require(
+            NLETransitionEffectParameter(key: "future.amount", value: "0.5")
+        )
+        let details = NLEClipTransitionDetails(
+            pair: transition.pair,
+            kind: transition.kind,
+            framesBeforeEditPoint: 2,
+            framesAfterEditPoint: 10,
+            parameters: [parameter]
+        )
+        let detailsIndex = try #require(
+            NLEClipTransitionDetailsResolver.validatedIndex(
+                [details],
+                matching: [transition]
+            )
+        )
         let projection = NLEClipTransitionProjection(
             clips: [],
             overlaps: [],
@@ -55,6 +71,20 @@ struct TaptionCoreEnginePublicAPIContractTests {
         #expect(!futureAudio.isKnown)
         #expect(projection.unsupportedTransitions == [transition])
         #expect(projection.retainedTransitions == [transition])
+        #expect(detailsIndex[transition.pair] == details)
+        #expect(
+            NLEClipTransitionDetailsResolver.resolve(
+                details,
+                for: transition
+            ).isExecutable
+        )
+        #expect(
+            NLETransitionEffectDispatch.resolvedParameters(
+                for: transition,
+                details: details
+            ) == nil
+        )
+        #expect(NLETransitionEffectDispatch.allEffectDescriptors.count == 9)
     }
 
     @Test func frameExactNLELibraryIsAvailableToClients() {

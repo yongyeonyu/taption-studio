@@ -23,6 +23,7 @@ nonisolated struct NLEClipTransitionProjectionKey: Equatable, Hashable, Sendable
 nonisolated struct NLEClipTransitionProjectionSnapshot: Equatable, Sendable {
     let key: NLEClipTransitionProjectionKey
     let transitions: [NLEClipTransition]
+    let detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails]
     let projection: NLEClipTransitionProjection
 }
 
@@ -30,6 +31,7 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
     nonisolated static func resolve(
         clips: [AISSProjectMappedClip],
         transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:],
         topologyRevision: Int,
         transitionRevision: Int,
         cached: NLEClipTransitionProjectionSnapshot? = nil
@@ -39,7 +41,8 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
             transitionRevision: transitionRevision,
             inputFingerprint: fingerprint(
                 clips: clips,
-                transitions: transitions
+                transitions: transitions,
+                detailsByPair: detailsByPair
             )
         )
         if let cached, cached.key == key {
@@ -48,16 +51,19 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
         return NLEClipTransitionProjectionSnapshot(
             key: key,
             transitions: transitions,
+            detailsByPair: detailsByPair,
             projection: NLEClipTransitionEngineAdapter.projection(
                 clips: clips,
-                transitions: transitions
+                transitions: transitions,
+                detailsByPair: detailsByPair
             )
         )
     }
 
     private nonisolated static func fingerprint(
         clips: [AISSProjectMappedClip],
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails]
     ) -> UInt64 {
         var value: UInt64 = 14_695_981_039_346_656_037
         func combine(_ text: String) {
@@ -85,6 +91,23 @@ nonisolated enum NLEClipTransitionProjectionSnapshotResolver {
             combine(transition.audioMode.rawValue)
             combine(String(transition.durationFrames))
         }
+        for details in detailsByPair.values.sorted(by: {
+            if $0.pair.leftClipID != $1.pair.leftClipID {
+                return $0.pair.leftClipID < $1.pair.leftClipID
+            }
+            return $0.pair.rightClipID < $1.pair.rightClipID
+        }) {
+            combine(details.pair.leftClipID)
+            combine(details.pair.rightClipID)
+            combine(String(details.schemaVersion))
+            combine(details.kind.rawValue)
+            combine(String(details.framesBeforeEditPoint))
+            combine(String(details.framesAfterEditPoint))
+            for parameter in details.parameters {
+                combine(parameter.key)
+                combine(parameter.value)
+            }
+        }
         return value
     }
 }
@@ -98,9 +121,18 @@ nonisolated enum NLEClipTransitionEngineAdapter {
         clips: [AISSProjectMappedClip],
         transitions: [NLEClipTransition]
     ) -> NLEClipTransitionProjection {
+        projection(clips: clips, transitions: transitions, detailsByPair: [:])
+    }
+
+    nonisolated static func projection(
+        clips: [AISSProjectMappedClip],
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails]
+    ) -> NLEClipTransitionProjection {
         NLEClipTransitionPlanner.project(
             clips: clips.map(packageClip),
-            transitions: transitions
+            transitions: transitions,
+            detailsByPair: detailsByPair
         )
     }
 
@@ -125,10 +157,15 @@ nonisolated enum NLEClipTransitionEngineAdapter {
         atProjectedFrame projectedFrame: Int,
         preferredClipID: String? = nil,
         clips: [AISSProjectMappedClip],
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:]
     ) -> NLEClipProjectedFrameResolution? {
         guard projectedFrame >= 0 else { return nil }
-        let projection = projection(clips: clips, transitions: transitions)
+        let projection = projection(
+            clips: clips,
+            transitions: transitions,
+            detailsByPair: detailsByPair
+        )
         guard !projection.overlaps.contains(where: {
             $0.timelineStartFrame <= projectedFrame
                 && projectedFrame < $0.timelineEndFrame
@@ -159,9 +196,14 @@ nonisolated enum NLEClipTransitionEngineAdapter {
         forCanonicalFrame canonicalFrame: Int,
         clipID: String,
         clips: [AISSProjectMappedClip],
-        transitions: [NLEClipTransition]
+        transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:]
     ) -> Int? {
-        let projection = projection(clips: clips, transitions: transitions)
+        let projection = projection(
+            clips: clips,
+            transitions: transitions,
+            detailsByPair: detailsByPair
+        )
         guard let projectedClip = projection.clips.first(where: {
             $0.clip.id == clipID
         }), canonicalFrame >= projectedClip.clip.timelineStartFrame,
@@ -212,6 +254,29 @@ nonisolated enum NLEClipTransitionEngineAdapter {
                 appliedShiftFrames: adjustment.appliedShiftFrames,
                 affectedSubtitleIDs: adjustment.affectedSubtitleIDs,
                 originalSubtitleTimings: adjustment.originalSubtitleTimings
+            )
+        }
+    }
+
+    nonisolated static func retargetingDetailsAfterSplit(
+        originalClipID: String,
+        rightClipID: String,
+        details: [NLEClipTransitionDetails]
+    ) -> [NLEClipTransitionDetails] {
+        details.map { detail in
+            guard detail.pair.leftClipID == originalClipID else {
+                return detail
+            }
+            return NLEClipTransitionDetails(
+                schemaVersion: detail.schemaVersion,
+                pair: NLEClipTransitionPair(
+                    leftClipID: rightClipID,
+                    rightClipID: detail.pair.rightClipID
+                ),
+                kind: detail.kind,
+                framesBeforeEditPoint: detail.framesBeforeEditPoint,
+                framesAfterEditPoint: detail.framesAfterEditPoint,
+                parameters: detail.parameters
             )
         }
     }

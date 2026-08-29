@@ -49,6 +49,7 @@ struct EditorCloseRestorePoint {
         var nleTimelineClips: [AISSProjectMappedClip]
         var timelineFillerState: TaptionTimelineFillerState
         var nleClipTransitions: [NLEClipTransition]
+        var nleClipTransitionDetails: [NLEClipTransitionDetails]
         var selectedNLEClipID: String?
         var nleTimelinePrimaryFPS: Double
         var nleRuntimeAssetByClipID: [String: AVAsset]
@@ -83,6 +84,7 @@ struct EditorCloseRestorePoint {
         var savedNLETimelineClips: [AISSProjectMappedClip]
         var savedTimelineFillerState: TaptionTimelineFillerState
         var savedNLEClipTransitions: [NLEClipTransition]
+        var savedNLEClipTransitionDetails: [NLEClipTransitionDetails]
         var savedSelectedNLEClipID: String?
         var savedNLETimelinePrimaryFPS: Double
         var savedCutBoundaries: [AISSProjectCutBoundary]

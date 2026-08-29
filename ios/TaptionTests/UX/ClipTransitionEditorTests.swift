@@ -51,7 +51,7 @@ struct ClipTransitionEditorTests {
         #expect(model.nleClipTransitionEditPresentation?.durationFrames == 30)
         #expect(model.nleClipTransitionEditPresentation?.audioMode == .equalPower)
         #expect(model.nleClipTransitions.isEmpty)
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(model.nleClipTransitionPreviewTransitions?.count == 1)
     }
 
     @Test func unavailableAudioProbeDoesNotEraseAnExistingAudioMode() async {
@@ -268,11 +268,11 @@ struct ClipTransitionEditorTests {
         model.beginNLEClipTransitionEdit(pair: pair)
         model.setNLEClipTransitionEffect(.none)
         #expect(model.nleClipTransitions == [existing])
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(model.nleClipTransitionPreviewTransitions?.isEmpty == true)
 
         model.cancelNLEClipTransitionEdit()
         #expect(model.nleClipTransitions == [existing])
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(model.nleClipTransitionPreviewTransitions?.isEmpty == true)
         #expect(model.nleClipTransitionEditPresentation == nil)
         #expect(!model.canUndoSubtitleEdit)
     }
@@ -292,7 +292,7 @@ struct ClipTransitionEditorTests {
         model.setNLEClipTransitionEffect(.none)
 
         #expect(model.nleClipTransitions == [existing])
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
+        #expect(model.nleClipTransitionPreviewTransitions?.isEmpty == true)
         #expect(!model.canUndoSubtitleEdit)
 
         model.applyNLEClipTransitionEdit()
@@ -329,7 +329,7 @@ struct ClipTransitionEditorTests {
             .projection.unsupportedTransitions == [unknown])
     }
 
-    @Test func popupDraftKeepsPlaybackProjectionUnchangedUntilApply() throws {
+    @Test func popupDraftPublishesOnlyTransientPlaybackProjectionUntilApply() throws {
         let model = ContentViewModel(previewMode: true)
         model.nleTimelinePrimaryFPS = 30
         model.nleTimelineClips = transitionClips
@@ -338,8 +338,8 @@ struct ClipTransitionEditorTests {
 
         model.beginNLEClipTransitionEdit(pair: pair)
         #expect(model.nleClipTransitions.isEmpty)
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
-        #expect(model.nleClipTransitionPreviewLoopRange == nil)
+        #expect(model.nleClipTransitionPreviewTransitions?.count == 1)
+        #expect(model.nleClipTransitionPreviewLoopRange != nil)
         #expect(model.videoState.currentFrame == 12)
 
         model.setNLEClipTransitionEffect(.dissolve)
@@ -347,15 +347,18 @@ struct ClipTransitionEditorTests {
         model.setNLEClipTransitionAudioEnabled(true)
         #expect(model.nleClipTransitionEditPresentation?.durationFrames == 21)
         #expect(model.nleClipTransitions.isEmpty)
-        #expect(model.nleClipTransitionPreviewTransitions == nil)
-        #expect(model.nleClipTransitionPreviewLoopRange == nil)
+        #expect(
+            model.nleClipTransitionPreviewTransitions?.first?.durationFrames
+                == 21
+        )
+        #expect(model.nleClipTransitionPreviewLoopRange != nil)
         #expect(model.videoState.currentFrame == 12)
         #expect(model.subtitles == subtitlesBefore)
         #expect(!model.canUndoSubtitleEdit)
 
         let source = try sourceText("Taption/UI/Release/ContentViewModel+NLEClipTransition.swift")
-        #expect(!source.contains("publishNLEClipTransitionDraftPreview"))
-        #expect(!source.contains("reason: \"clip_transition_preview\""))
+        #expect(source.contains("publishNLEClipTransitionDraftPreview"))
+        #expect(source.contains("reason: \"clip_transition_edit_preview\""))
         #expect(!source.contains("reason: \"clip_transition_cancel\""))
         #expect(source.contains("reason: \"clip_transition_resize_preview\""))
         #expect(source.contains("reason: \"clip_transition_apply\""))
@@ -369,6 +372,89 @@ struct ClipTransitionEditorTests {
         #expect(source.contains("onDismiss: onCancel"))
         #expect(source.contains(".contentShape(Rectangle())"))
         #expect(source.contains(".onTapGesture {}"))
+    }
+
+    @Test func browserContainsNineEffectsAndKeepsDurationAudioInAdvanced() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/Features/ClipTransition/ClipTransitionEditor.swift"
+        )
+        let browserStart = try #require(
+            source.range(of: "private func browserPanel")
+        )
+        let advancedStart = try #require(
+            source.range(
+                of: "private func advancedPanel",
+                range: browserStart.upperBound..<source.endIndex
+            )
+        )
+        let browser = source[browserStart.lowerBound..<advancedStart.lowerBound]
+
+        #expect(NLEClipTransitionEffectCatalog.allDefinitions.count == 9)
+        #expect(source.contains("LazyVGrid("))
+        #expect(source.contains("VideoPlayer(player: previewPlayer)"))
+        #expect(source.contains("slider.horizontal.3"))
+        #expect(source.contains("onSetPreviewProgress"))
+        #expect(!browser.contains("durationAndAudioControls"))
+        #expect(source.contains("advancedPanel"))
+        #expect(source.contains("durationAndAudioControls"))
+        #expect(source.contains("effectSpecificControls"))
+    }
+
+    @Test func asymmetricEffectPersistsSidesAndAlignsSubtitlesToVisualMidpoint() throws {
+        let model = ContentViewModel(previewMode: true)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = transitionClips
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 45, fps: 30),
+                end: FrameClockSync.time(for: 75, fps: 30),
+                text: "crossing"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 75, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "following"
+            )
+        ]
+
+        model.beginNLEClipTransitionEdit(pair: pair)
+        model.setNLEClipTransitionEffect(.effect(.push))
+        model.setNLEClipTransitionSidesLinked(false)
+        model.setNLEClipTransitionSideFrames(.beforeEditPoint, frames: 2)
+        model.setNLEClipTransitionSideFrames(.afterEditPoint, frames: 8)
+        model.applyNLEClipTransitionEdit()
+
+        let transition = try #require(model.nleClipTransitions.first)
+        let details = try #require(
+            model.nleClipTransitionDetailsByPair[transition.pair]
+        )
+        let projection = NLEClipTransitionEngineAdapter.projection(
+            clips: model.nleTimelineClips,
+            transitions: model.nleClipTransitions,
+            detailsByPair: model.nleClipTransitionDetailsByPair
+        )
+        let overlap = try #require(projection.overlaps.first)
+        let visualMidpoint = overlap.timelineStartFrame
+            + overlap.durationFrames / 2
+
+        #expect(details.framesBeforeEditPoint == 2)
+        #expect(details.framesAfterEditPoint == 8)
+        #expect(overlap.editPointFrame != visualMidpoint)
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[0],
+                fps: 30
+            ).upperBound == visualMidpoint
+        )
+        #expect(
+            FrameClockSync.segmentFrameRange(
+                for: model.subtitles[1],
+                fps: 30
+            ).lowerBound == visualMidpoint
+        )
+        #expect(model.requiresFlattenedFCPXMLVideo)
     }
 
     @Test func popupUsesTheSameSharedSettingsCardsControlsAndFooterButtons() throws {

@@ -173,7 +173,17 @@ struct NLEClipTransitionTests {
         #expect(!decoded.kind.isKnown)
         #expect(decoded.audioMode.rawValue == "futureCurve")
         #expect(!decoded.audioMode.isKnown)
-        #expect(NLEClipTransition.Kind.allCases == [.dissolve])
+        #expect(NLEClipTransition.Kind.allCases == [
+            .dissolve,
+            .dipToColor,
+            .linearWipe,
+            .push,
+            .slide,
+            .crossZoom,
+            .blurDissolve,
+            .lumaFade,
+            .circleIris
+        ])
         #expect(NLEClipTransition.AudioMode.allCases == [.none, .equalPower])
 
         let encoded = try JSONEncoder().encode(decoded)

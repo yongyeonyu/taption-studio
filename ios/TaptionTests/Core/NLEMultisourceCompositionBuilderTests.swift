@@ -100,6 +100,36 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         }
     }
 
+    func testRenderPlanUsesCanonicalFillerMinimumForMatching() {
+        let filler = TaptionTimelineFillerState(clips: [
+            TaptionTimelineFillerClip(
+                edge: .trailing,
+                startFrame: 30,
+                endFrame: 80,
+                fps: 30,
+                canvasWidth: 640,
+                canvasHeight: 360
+            )
+        ])
+        let plan = NLEMultisourceTransitionRenderPlanner.makePlan(
+            clips: [],
+            timelineFillerState: filler,
+            transitions: [],
+            timelineFPS: 30,
+            minimumTimelineFrames: 10
+        )
+
+        XCTAssertEqual(plan.minimumTimelineFrames, 80)
+        XCTAssertEqual(plan.outputTotalFrames, 80)
+        XCTAssertTrue(plan.matchesInputs(
+            clips: [],
+            timelineFillerState: filler,
+            transitions: [],
+            timelineFPS: 30,
+            minimumTimelineFrames: 10
+        ))
+    }
+
     func testDissolveVideoWeightsUseExactDiscreteFrameEndpoints() {
         for duration in [2, 4, 5, 10, 17] {
             let first = NLEMultisourceCompositionBuilder.transitionVideoWeights(
@@ -279,20 +309,30 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
             accuracy: 0.001
         )
         let videoComposition = try XCTUnwrap(product.videoComposition)
+        XCTAssertTrue(
+            videoComposition.customVideoCompositorClass
+                == NLETransitionVideoCompositor.self
+        )
         let overlap = try XCTUnwrap(
             videoComposition.instructions
-                .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+                .compactMap {
+                    $0 as? NLETransitionVideoCompositionInstruction
+                }
                 .first(where: {
-                $0.layerInstructions.count == 2
-            })
+                    if case .transition = $0.operation { return true }
+                    return false
+                })
         )
         XCTAssertEqual(overlap.timeRange.start.seconds, 20.0 / 30.0, accuracy: 0.001)
         XCTAssertEqual(overlap.timeRange.duration.seconds, 10.0 / 30.0, accuracy: 0.001)
         let blackTail = try XCTUnwrap(
             videoComposition.instructions
-                .compactMap { $0 as? AVMutableVideoCompositionInstruction }
+                .compactMap {
+                    $0 as? NLETransitionVideoCompositionInstruction
+                }
                 .first(where: {
-                    $0.backgroundColor != nil && $0.layerInstructions.isEmpty
+                    if case .black = $0.operation { return true }
+                    return false
                 })
         )
         XCTAssertEqual(blackTail.timeRange.start.seconds, 50.0 / 30.0, accuracy: 0.001)
@@ -318,6 +358,28 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertLessThan(middleValue, lastValue)
         XCTAssertLessThan(firstValue, 80)
         XCTAssertGreaterThan(lastValue, 150)
+    }
+
+    func testTransitionCompositorAdvertisesHDRCapableBuffers() throws {
+        let compositor = NLETransitionVideoCompositor()
+        XCTAssertTrue(compositor.supportsHDRSourceFrames)
+        XCTAssertTrue(compositor.supportsWideColorSourceFrames)
+        XCTAssertTrue(compositor.canConformColorOfSourceFrames)
+        XCTAssertEqual(
+            compositor.requiredPixelBufferAttributesForRenderContext[
+                kCVPixelBufferPixelFormatTypeKey as String
+            ] as? Int,
+            Int(kCVPixelFormatType_64RGBAHalf)
+        )
+        let sourceFormats = try XCTUnwrap(
+            compositor.sourcePixelBufferAttributes?[
+                kCVPixelBufferPixelFormatTypeKey as String
+            ] as? [Int]
+        )
+        XCTAssertTrue(sourceFormats.contains(Int(kCVPixelFormatType_64RGBAHalf)))
+        XCTAssertTrue(sourceFormats.contains(
+            Int(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+        ))
     }
 
     func testSubtitleTailExtendsAHardCutTimelineWithBlackSilentFrames() async throws {

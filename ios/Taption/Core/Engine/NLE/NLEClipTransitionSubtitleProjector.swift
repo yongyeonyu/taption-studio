@@ -16,16 +16,19 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         source: [SubtitleSegment],
         pair: NLEClipTransitionPair,
         beforeTransitions: [NLEClipTransition],
+        beforeDetailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:],
         beforeAdjustments: [NLEClipTransitionSubtitleAdjustment],
         before: NLEClipTransitionProjection,
         after: NLEClipTransitionProjection,
+        afterDetailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails] = [:],
         clips: [AISSProjectMappedClip],
         fps: Double,
         alignmentFrame: Int? = nil
     ) -> NLEClipTransitionSubtitleMutationResult {
         let beforeTransition = beforeTransitions.first { $0.pair == pair }
         let afterTransition = after.acceptedTransitions.first { $0.pair == pair }
-        if beforeTransition == afterTransition {
+        if beforeTransition == afterTransition,
+           beforeDetailsByPair[pair] == afterDetailsByPair[pair] {
             return NLEClipTransitionSubtitleMutationResult(
                 subtitles: source,
                 adjustmentByPair: Dictionary(
@@ -46,6 +49,7 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         let reprojection = subtitleReprojection(
             canonicalSource: canonicalSource,
             transitions: after.acceptedTransitions,
+            detailsByPair: afterDetailsByPair,
             clips: clips,
             fps: fps,
             alignmentPair: pair,
@@ -196,6 +200,7 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
     private nonisolated static func subtitleReprojection(
         canonicalSource: [SubtitleSegment],
         transitions: [NLEClipTransition],
+        detailsByPair: [NLEClipTransitionPair: NLEClipTransitionDetails],
         clips: [AISSProjectMappedClip],
         fps: Double,
         alignmentPair: NLEClipTransitionPair? = nil,
@@ -221,12 +226,14 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         for transition in transitions {
             let beforeProjection = NLEClipTransitionEngineAdapter.projection(
                 clips: clips,
-                transitions: appliedTransitions
+                transitions: appliedTransitions,
+                detailsByPair: detailsByPair
             )
             let nextTransitions = appliedTransitions + [transition]
             let afterProjection = NLEClipTransitionEngineAdapter.projection(
                 clips: clips,
-                transitions: nextTransitions
+                transitions: nextTransitions,
+                detailsByPair: detailsByPair
             )
             let remapped = NLEClipTransitionSubtitleRemapping.remap(
                 projected,
@@ -235,7 +242,7 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
                 after: afterProjection,
                 fps: fps
             )
-            let aligned = subtitlesAligningEditPoint(
+            let aligned = subtitlesAligningVisualMidpoint(
                 sourceBeforeProjection: projected,
                 sourceAfterProjection: remapped,
                 pair: transition.pair,
@@ -274,7 +281,7 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         )
     }
 
-    private nonisolated static func subtitlesAligningEditPoint(
+    private nonisolated static func subtitlesAligningVisualMidpoint(
         sourceBeforeProjection: [SubtitleSegment],
         sourceAfterProjection: [SubtitleSegment],
         pair: NLEClipTransitionPair,
@@ -283,8 +290,12 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
         fps: Double,
         targetFrameOverride: Int? = nil
     ) -> [SubtitleSegment] {
-        guard let referenceFrame = editPointFrame(pair: pair, projection: before),
+        guard let referenceFrame = visualMidpointFrame(
+                  pair: pair,
+                  projection: before
+              ) ?? editPointFrame(pair: pair, projection: before),
               let targetFrame = targetFrameOverride
+                ?? visualMidpointFrame(pair: pair, projection: after)
                 ?? editPointFrame(pair: pair, projection: after),
               let adjacentPair = adjacentSubtitlePair(
                 in: sourceBeforeProjection,
@@ -301,6 +312,16 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
             return sourceAfterProjection
         }
         return aligned
+    }
+
+    private nonisolated static func visualMidpointFrame(
+        pair: NLEClipTransitionPair,
+        projection: NLEClipTransitionProjection
+    ) -> Int? {
+        guard let overlap = projection.overlaps.first(where: {
+            $0.transition.pair == pair
+        }) else { return nil }
+        return overlap.timelineStartFrame + overlap.durationFrames / 2
     }
 
     private nonisolated static func adjacentSubtitlePair(
@@ -323,7 +344,7 @@ nonisolated enum NLEClipTransitionSubtitleProjector {
             FrameClockSync.segmentFrameRange(for: $0, fps: fps)
         }
         // Match the frame-native `I` action's containing-cue decision: choose
-        // the subtitle boundary nearest the edit point. The former start-only
+        // the subtitle boundary nearest the visual seam. The former start-only
         // lookup treated a cue beginning one frame before the playhead as the
         // left cue, then pulled the *following* cue all the way back to the
         // dissolve center. A start-near-playhead cue must instead stay on the

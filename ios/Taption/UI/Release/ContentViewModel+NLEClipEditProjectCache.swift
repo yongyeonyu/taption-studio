@@ -1,11 +1,13 @@
 import CryptoKit
 import Foundation
+import TaptionCoreEngine
 
 extension ContentViewModel {
     func prepareNLEClipEditProjectionCache(reason: String) {
         let clips = nleTimelineClips
         let subtitles = subtitles
         let transitions = nleClipTransitions
+        let transitionDetails = nleClipTransitionDetails
         let fps = nleTimelinePrimaryFPS
         let expectedTimelineRevision = nleTimelineClipsRevision
         let expectedSubtitleRevision = subtitleSourceRevision
@@ -16,6 +18,7 @@ extension ContentViewModel {
                     clips: clips,
                     subtitles: subtitles,
                     transitions: transitions,
+                    transitionDetails: transitionDetails,
                     timelineFPS: fps
                 )
             }.value
@@ -58,6 +61,7 @@ extension ContentViewModel {
         canonicalSubtitles: [SubtitleSegment],
         canonicalClips: [AISSProjectMappedClip],
         transitions: [NLEClipTransitionEngineAdapter.Transition],
+        transitionDetails: [NLEClipTransitionDetails],
         fps: Double,
         totalFrames: Int
     ) {
@@ -81,6 +85,7 @@ extension ContentViewModel {
                     clips: canonicalClips,
                     subtitles: canonicalSubtitles,
                     transitions: transitions,
+                    transitionDetails: transitionDetails,
                     timelineFPS: fps
                 )
                 guard let fcpxmlData = try? Data(contentsOf: projectURL) else {
@@ -153,6 +158,7 @@ extension ContentViewModel {
         savedClips: [AISSProjectMappedClip],
         savedSubtitles: [SubtitleSegment],
         savedTransitions: [NLEClipTransitionEngineAdapter.Transition],
+        savedTransitionDetails: [NLEClipTransitionDetails],
         fps: Double,
         totalFrames: Int
     ) async {
@@ -171,6 +177,7 @@ extension ContentViewModel {
                 clips: savedClips,
                 subtitles: savedSubtitles,
                 transitions: savedTransitions,
+                transitionDetails: savedTransitionDetails,
                 timelineFPS: normalizedFPS
             ), let fcpxmlData = try? Data(contentsOf: projectURL),
                let srtData = try? Data(contentsOf: canonicalSRTURL) else {

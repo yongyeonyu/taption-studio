@@ -7,6 +7,7 @@ extension ContentViewModel {
             nleTimelineClips: nleTimelineClips,
             timelineFillerState: timelineFillerState,
             nleClipTransitions: nleClipTransitions,
+            nleClipTransitionDetails: nleClipTransitionDetails,
             nleClipTransitionSubtitleAdjustments:
                 nleClipTransitionSubtitleAdjustmentByPair.values.sorted {
                     if $0.pair.leftClipID != $1.pair.leftClipID {
@@ -27,6 +28,20 @@ extension ContentViewModel {
         reason: String,
         restoresPlayback: Bool = true
     ) {
+        guard let transitionDetailsByPair = NLEClipTransitionDetailsResolver
+            .validatedIndex(
+                snapshot.nleClipTransitionDetails,
+                matching: snapshot.nleClipTransitions
+            ) else {
+            logAutomation(
+                "nle_timeline_snapshot_restore_refused",
+                fields: [
+                    "reason": .string("invalid_transition_details"),
+                    "status": .string("refused")
+                ]
+            )
+            return
+        }
         // Undo/redo restores document and clip topology, not transport intent.
         // Preserve the frame the owner is currently inspecting instead of
         // jumping forward/back to the restored selected clip's start.
@@ -37,6 +52,7 @@ extension ContentViewModel {
         timelineFillerState = snapshot.timelineFillerState
         nleTimelineClips = snapshot.nleTimelineClips
         nleClipTransitions = snapshot.nleClipTransitions
+        nleClipTransitionDetailsByPair = transitionDetailsByPair
         nleClipTransitionSubtitleAdjustmentByPair = Dictionary(
             snapshot.nleClipTransitionSubtitleAdjustments.map {
                 ($0.pair, $0)
@@ -55,7 +71,8 @@ extension ContentViewModel {
             )
         let restoredTotalFrames = NLEClipTransitionEngineAdapter.projection(
             clips: snapshot.nleTimelineClips,
-            transitions: snapshot.nleClipTransitions
+            transitions: snapshot.nleClipTransitions,
+            detailsByPair: transitionDetailsByPair
         ).totalFrames
         let restoredProjectTotalFrames = max(
             restoredTotalFrames,

@@ -44,17 +44,18 @@ nonisolated enum NLEClipTransitionEffectCatalog {
     ) -> NLEClipTransitionEffectDefinition? {
         // Media and timeline behavior are package-owned. This adapter only
         // translates the package dispatch into app-local FCPXML metadata.
-        let packaged = NLETransitionEffectDispatch.definition(for: kind)
-        guard let packaged else { return nil }
+        guard let descriptor = NLETransitionEffectDispatch.effectDescriptor(
+            for: kind
+        ) else { return nil }
         let videoBlend: NLEClipTransitionEffectDefinition.VideoBlend
-        switch packaged.videoBlend {
+        switch descriptor.videoStrategy {
         case .linearCrossDissolve:
             videoBlend = .linearCrossFade
-        case .hardCut:
+        default:
             videoBlend = .hardCut
         }
         let timelineMask: NLEClipTransitionEffectDefinition.TimelineMask
-        switch packaged.timelineMask.style {
+        switch descriptor.timelineMask.style {
         case .bowtie:
             timelineMask = .bowtie
         case .none:
@@ -64,7 +65,7 @@ nonisolated enum NLEClipTransitionEffectCatalog {
             kind: kind,
             videoBlend: videoBlend,
             timelineMask: timelineMask,
-            supportsEqualPowerAudio: packaged.supportsEqualPowerAudio,
+            supportsEqualPowerAudio: descriptor.supportsEqualPowerAudio,
             fcpxmlVideoEffect: kind == .dissolve
                 ? .init(
                     name: "Cross Dissolve",

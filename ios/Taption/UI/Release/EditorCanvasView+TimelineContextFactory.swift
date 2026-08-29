@@ -43,7 +43,8 @@ extension EditorCanvasView {
         NLEClipTransitionSnapCandidateProjection.store(
             base: timelineCutBoundaryCandidates,
             clips: nleTimelineClips,
-            transitions: nleClipTransitions
+            transitions: nleClipTransitions,
+            projection: nleClipTransitionProjection
         )
     }
 

@@ -211,6 +211,12 @@ public enum NLETransitionEffectDispatch {
         switch kind {
         case .dissolve:
             return .dissolve
+        case .dipToColor, .linearWipe, .push, .slide, .crossZoom,
+             .blurDissolve, .lumaFade, .circleIris:
+            // Legacy consumers understand only opacity-based dissolve. Keep
+            // every newer known effect fail-closed until they consume the
+            // descriptor API below.
+            return .hardCut(for: kind)
         default:
             return nil
         }
@@ -281,5 +287,274 @@ public enum NLETransitionEffectDispatch {
             leftAudioGain: audio.0,
             rightAudioGain: audio.1
         )
+    }
+}
+
+/// Open video strategy identity for the complete effect renderer.
+@frozen
+public struct NLETransitionVideoStrategy: RawRepresentable, Codable,
+    Equatable, Hashable, Sendable {
+    public let rawValue: String
+
+    public static let hardCut = Self(uncheckedRawValue: "hardCut")
+    public static let linearCrossDissolve = Self(uncheckedRawValue: "linearCrossDissolve")
+    public static let dipToColor = Self(uncheckedRawValue: "dipToColor")
+    public static let linearWipe = Self(uncheckedRawValue: "linearWipe")
+    public static let push = Self(uncheckedRawValue: "push")
+    public static let slide = Self(uncheckedRawValue: "slide")
+    public static let crossZoom = Self(uncheckedRawValue: "crossZoom")
+    public static let blurDissolve = Self(uncheckedRawValue: "blurDissolve")
+    public static let lumaFade = Self(uncheckedRawValue: "lumaFade")
+    public static let circleIris = Self(uncheckedRawValue: "circleIris")
+
+    public init?(rawValue: String) {
+        guard !rawValue.isEmpty else { return nil }
+        self.rawValue = rawValue
+    }
+
+    private init(uncheckedRawValue: String) {
+        rawValue = uncheckedRawValue
+    }
+}
+
+/// Package-owned immutable definition consumed by preview, player and export.
+public struct NLETransitionEffectDescriptor: Equatable, Sendable {
+    public let kind: NLEClipTransition.Kind
+    public let videoStrategy: NLETransitionVideoStrategy
+    public let timelineMask: NLETransitionTimelineMaskPlan
+    public let supportsEqualPowerAudio: Bool
+    public let allowedParameterKeys: [String]
+    public let defaultParameters: [NLETransitionEffectParameter]
+
+    public init(
+        kind: NLEClipTransition.Kind,
+        videoStrategy: NLETransitionVideoStrategy,
+        timelineMask: NLETransitionTimelineMaskPlan,
+        supportsEqualPowerAudio: Bool,
+        allowedParameterKeys: [String],
+        defaultParameters: [NLETransitionEffectParameter]
+    ) {
+        self.kind = kind
+        self.videoStrategy = videoStrategy
+        self.timelineMask = timelineMask
+        self.supportsEqualPowerAudio = supportsEqualPowerAudio
+        self.allowedParameterKeys = allowedParameterKeys
+        self.defaultParameters = defaultParameters
+    }
+}
+
+public extension NLETransitionEffectDispatch {
+    static var allEffectDescriptors: [NLETransitionEffectDescriptor] {
+        NLEClipTransition.Kind.allCases.compactMap(effectDescriptor(for:))
+    }
+
+    static func effectDescriptor(
+        for kind: NLEClipTransition.Kind
+    ) -> NLETransitionEffectDescriptor? {
+        switch kind {
+        case .dissolve:
+            return descriptor(kind, .linearCrossDissolve, [
+                parameter("easing", "linear")
+            ])
+        case .dipToColor:
+            return descriptor(kind, .dipToColor, [
+                parameter("color", "0,0,0,1"),
+                parameter("midpoint", "0.5")
+            ])
+        case .linearWipe:
+            return descriptor(kind, .linearWipe, [
+                parameter("direction", "leftToRight"),
+                parameter("reverse", "false"),
+                parameter("softness", "0")
+            ])
+        case .push:
+            return descriptor(kind, .push, [
+                parameter("direction", "left"),
+                parameter("easing", "smooth")
+            ])
+        case .slide:
+            return descriptor(kind, .slide, [
+                parameter("direction", "left"),
+                parameter("easing", "smooth")
+            ])
+        case .crossZoom:
+            return descriptor(kind, .crossZoom, [
+                parameter("zoomAmount", "0.2"),
+                parameter("emphasis", "both"),
+                parameter("easing", "smooth")
+            ])
+        case .blurDissolve:
+            return descriptor(kind, .blurDissolve, [
+                parameter("blurStrength", "20")
+            ])
+        case .lumaFade:
+            return descriptor(kind, .lumaFade, [
+                parameter("order", "lightToDark"),
+                parameter("softness", "0.1")
+            ])
+        case .circleIris:
+            return descriptor(kind, .circleIris, [
+                parameter("centerX", "0.5"),
+                parameter("centerY", "0.5"),
+                parameter("reverse", "false"),
+                parameter("softness", "0.02")
+            ])
+        default:
+            return nil
+        }
+    }
+
+    /// Returns a deterministic complete parameter set. Unknown keys,
+    /// duplicates and invalid details versions fail closed.
+    static func resolvedParameters(
+        for transition: NLEClipTransition,
+        details: NLEClipTransitionDetails?
+    ) -> [NLETransitionEffectParameter]? {
+        guard let descriptor = effectDescriptor(for: transition.kind) else {
+            return nil
+        }
+        let resolution = NLEClipTransitionDetailsResolver.resolve(
+            details,
+            for: transition
+        )
+        guard resolution.isExecutable else { return nil }
+        let allowed = Set(descriptor.allowedParameterKeys)
+        var values = Dictionary(
+            descriptor.defaultParameters.map { ($0.key, $0.value) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for parameter in resolution.details.parameters {
+            guard allowed.contains(parameter.key) else { return nil }
+            values[parameter.key] = parameter.value
+        }
+        let parameters: [NLETransitionEffectParameter] = descriptor
+            .allowedParameterKeys.compactMap { key in
+            guard let value = values[key] else { return nil }
+            return NLETransitionEffectParameter(key: key, value: value)
+        }
+        guard parameters.count == descriptor.allowedParameterKeys.count,
+              parametersAreValid(parameters, for: transition.kind) else {
+            return nil
+        }
+        return parameters
+    }
+
+    private static func descriptor(
+        _ kind: NLEClipTransition.Kind,
+        _ strategy: NLETransitionVideoStrategy,
+        _ defaults: [NLETransitionEffectParameter]
+    ) -> NLETransitionEffectDescriptor {
+        NLETransitionEffectDescriptor(
+            kind: kind,
+            videoStrategy: strategy,
+            timelineMask: .fullHeightBowtie,
+            supportsEqualPowerAudio: true,
+            allowedParameterKeys: defaults.map(\.key),
+            defaultParameters: defaults
+        )
+    }
+
+    private static func parameter(
+        _ key: String,
+        _ value: String
+    ) -> NLETransitionEffectParameter {
+        // Static authored keys are nonempty by construction.
+        NLETransitionEffectParameter(key: key, value: value)!
+    }
+
+    private static func parametersAreValid(
+        _ parameters: [NLETransitionEffectParameter],
+        for kind: NLEClipTransition.Kind
+    ) -> Bool {
+        let values = Dictionary(
+            uniqueKeysWithValues: parameters.map { ($0.key, $0.value) }
+        )
+        switch kind {
+        case .dissolve:
+            return value(values, "easing", isOneOf: ["linear", "smooth"])
+        case .dipToColor:
+            return color(values["color"])
+                && number(values["midpoint"], in: 0...1)
+        case .linearWipe:
+            return value(
+                values,
+                "direction",
+                isOneOf: [
+                    "leftToRight",
+                    "rightToLeft",
+                    "topToBottom",
+                    "bottomToTop"
+                ]
+            )
+                && value(values, "reverse", isOneOf: ["false", "true"])
+                && number(values["softness"], in: 0...0.5)
+        case .push, .slide:
+            return value(
+                values,
+                "direction",
+                isOneOf: ["left", "right", "up", "down"]
+            )
+                && value(values, "easing", isOneOf: ["linear", "smooth"])
+        case .crossZoom:
+            return number(values["zoomAmount"], in: 0...1)
+                && value(
+                    values,
+                    "emphasis",
+                    isOneOf: ["in", "out", "both"]
+                )
+                && value(values, "easing", isOneOf: ["linear", "smooth"])
+        case .blurDissolve:
+            return number(values["blurStrength"], in: 0...40)
+        case .lumaFade:
+            return value(
+                values,
+                "order",
+                isOneOf: ["lightToDark", "darkToLight"]
+            )
+                && number(values["softness"], in: 0...0.5)
+        case .circleIris:
+            return number(values["centerX"], in: 0...1)
+                && number(values["centerY"], in: 0...1)
+                && value(values, "reverse", isOneOf: ["false", "true"])
+                && number(values["softness"], in: 0...0.5)
+        default:
+            return false
+        }
+    }
+
+    private static func value(
+        _ values: [String: String],
+        _ key: String,
+        isOneOf allowed: Set<String>
+    ) -> Bool {
+        guard let value = values[key] else { return false }
+        return allowed.contains(value)
+    }
+
+    private static func number(
+        _ value: String?,
+        in range: ClosedRange<Double>
+    ) -> Bool {
+        guard let value,
+              let number = Double(value),
+              number.isFinite else {
+            return false
+        }
+        return range.contains(number)
+    }
+
+    private static func color(_ value: String?) -> Bool {
+        guard let components = value?.split(
+            separator: ",",
+            omittingEmptySubsequences: false
+        ), components.count == 4 else {
+            return false
+        }
+        return components.allSatisfy {
+            number(
+                String($0).trimmingCharacters(in: .whitespaces),
+                in: 0...1
+            )
+        }
     }
 }
