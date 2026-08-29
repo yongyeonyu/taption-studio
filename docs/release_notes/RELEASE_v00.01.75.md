@@ -1,8 +1,8 @@
-# Taption 00.01.74 (176)
+# Taption 00.01.75 (177)
 
-- Release app version: `00.01.74`
-- Document version: `00.01.74-ios`
-- App build number: `176`
+- Release app version: `00.01.75`
+- Document version: `00.01.75-ios`
+- App build number: `177`
 - Engine source contract: `TaptionCoreEngine 01.23.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -13,6 +13,13 @@
 
 ## Changes
 
+- Expands the landscape subtitle editor into the available lower-left canvas
+  area, keeps the second-row editing focus and synchronizes the three-row
+  preview to playback without waiting for another manual edit refresh.
+- Keeps Global Canvas drag direction screen-absolute even when Track Direction
+  is reversed, so the track preference cannot invert canvas movement.
+- Preserves the primary STT prewarm when STT2 cross-validation starts, avoiding
+  a background handoff that discards the ready primary recognition path.
 - Expands Clip Transition into one A/B-preview browser with nine effects,
   effect-specific Advanced controls, exact asymmetric before/after placement,
   versioned save/reopen, HDR-aware player/export rendering and safe FCPXML
@@ -66,7 +73,7 @@
 
 - Version/document agreement, the isolated release checkpoint, localization
   validation, documentation validation and whitespace validation are PASS for
-  `00.01.74 (176)`.
+  `00.01.75 (177)`.
 - The current Clip Edit, ripple trim, Canvas Adjust, Subtitle Time Edit and
   player-raster batch is `459 / 459` focused Debug PASS: `458 / 458` in the
   candidate set plus the corrected Canvas callback contract at `1 / 1`.
@@ -121,23 +128,17 @@
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
   `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,
   `TaptionSpeechPolicy 10 / 10` and `TaptionCutAnalysisKit 115 / 115`.
-- Signed Release archive and App Store Connect export are PASS for source SHA
-  `c8f615794bc3881448ae7e568afa3526a0517825`; the exported IPA independently
-  reads back `00.01.74 (176)`, `com.taption.studio`, the same embedded SHA and
-  an Apple Distribution signature for team `4FWG8XXYM7`. TestFlight delivery
-  `8d1fcbcc-d8c1-4c66-8326-80b1a23e211b` is `VALID`, `INTERNAL_ONLY` and not
-  expired. App Store Connect API and UI readback both show build `176` in the
-  `Internal` group with one tester; the group tester screen reports that tester
-  as installed on `00.01.74 (176)`.
+- Signed Release archive/export, IPA identity/signature, TestFlight upload and
+  processing, `Internal` group attachment and group/tester UI readback are
+  pending for this newly cut candidate.
 - Candidate-wide iPad/iPhone install, independent embedded-SHA readback,
   launch/log and automated matrices remain pending; the App Store Connect
   tester-row installation status is not an independent connected-device
   readback. Owner-finger motion, optical layout, VoiceOver, output-pixel and
   thermal observations remain separate physical gates even when automation
   passes.
-- The exact signed Release archive/export gate is complete. D3 performance
-  repair/recheck and Release repetition of both the Speaker repair and the
-  passing Debug HEVC-alpha proof remain pending and must use only
-  `00.01.74 (176)` with embedded source SHA `c8f615794bc3`.
+- D3 performance repair/recheck and Release repetition of both the Speaker
+  repair and the passing Debug HEVC-alpha proof remain pending and must use only
+  this exact candidate after archive provenance is recorded.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.
