@@ -352,6 +352,16 @@ screenshot alone.
 
 ## Auto Caption physical matrix
 
+- [ ] `BG29L6Q8R4` On an exact installed candidate, select Large Multilingual
+  as STT1 and Large V3 Turbo as STT2, start Auto Caption on representative
+  long-form media, then background the app immediately after recognition
+  preparation starts. Bind the iCloud app log and console log to the installed
+  version/build/SHA. Require STT2 selection to preserve the STT1 prewarm, no
+  `continued_analysis_expired` or recognition cancellation, Auto Caption
+  completion, and generated-cue persistence after foreground, save and reopen.
+  Current source and Simulator evidence does not close physical-iPad background
+  behavior or distinguish user cancellation from system expiration.
+
 - [ ] `BA8K4M2Q7W`, `VAD18MID50`, `VAD18DLMID`, `AC18LOGBUG`,
   `AC18POWER0`, `AC18CUTZER` Run one admitted-candidate Auto Caption matrix on
   physical iPad and compact iPhone.
@@ -645,6 +655,28 @@ screenshot alone.
   Exercise every previous/following checkbox combination, duration-only
   selected-row behavior, signed cross-zero leading/trailing filler, cancel, one
   Undo, save/reopen, player, waveform and export frame truth.
+
+- [ ] `GC29D6R8P4` On one admitted iPad and compact-iPhone candidate, compare
+  one-finger Global Canvas drags with Track Direction reversal Off and On. A
+  right/left Global Canvas drag must keep the same respective physical mapping
+  in both settings, while Touch Widget, waveform, precise scrub and shuttle
+  must still flip with the setting. Record exact start/end frames, synchronized
+  video/timeline surfaces, owner-finger observation and current-session console
+  logs. The focused Simulator prerequisite passed 35 / 35 under
+  `ios/Reports/Focused/20260829T084341Z-SE29F6P8Q4-GC29D6R8P4-r2/`; it is not
+  physical-touch evidence.
+
+- [ ] `SE29F6P8Q4` On an admitted physical iPad in landscape Subtitle Edit
+  mode, verify the marked lower-left region shows one previous subtitle, the
+  playhead subtitle fixed in the second row and every following row that fits.
+  Play across real-subtitle and gap boundaries with the software keyboard up:
+  the second row must follow the canonical frame without lag, the edit session
+  and keyboard must remain, the caret must stay hidden while playing, and stop
+  or natural end must restore it to the subtitle under the committed stop
+  frame. Repeat at the first and last subtitle and capture rendered pixels,
+  owner-finger behavior and same-session console logs. The focused Simulator
+  prerequisite passed 35 / 35 in the report above; it does not prove physical
+  playback, keyboard or touch behavior.
 
 - [ ] `DT8R4M2Q7V`, `DH8R4M2Q7V` On the same hard-cut fixture and exact signed
   candidate, verify with owner-finger input that opening Clip Transition and
