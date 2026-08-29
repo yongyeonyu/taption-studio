@@ -2,6 +2,51 @@ import XCTest
 @testable import TaptionCutAnalysisKit
 
 final class FeatureCacheFrameTruthTests: XCTestCase {
+    func testFrameIndexQuantizationFailsClosedBeforeIntegerOverflow() throws {
+        XCTAssertEqual(
+            try CutAnalysisFeatureDecoder.estimatedFrameCount(
+                durationSeconds: 3,
+                sourceFPS: 60_000.0 / 1_001.0
+            ),
+            180
+        )
+        XCTAssertEqual(
+            try CutAnalysisFeatureDecoder.quantizedFrame(
+                relativeTime: 1_001.0 * 90 / 60_000.0,
+                sourceFPS: 60_000.0 / 1_001.0
+            ),
+            90
+        )
+        XCTAssertThrowsError(
+            try CutAnalysisFeatureDecoder.estimatedFrameCount(
+                durationSeconds: .greatestFiniteMagnitude,
+                sourceFPS: 240
+            )
+        )
+        XCTAssertThrowsError(
+            try CutAnalysisFeatureDecoder.quantizedFrame(
+                relativeTime: .greatestFiniteMagnitude,
+                sourceFPS: 240
+            )
+        )
+    }
+
+    func testTrackedSubjectTieBreakIsDeterministic() {
+        let left = (48 ... 51).map { (x: 58, y: $0) }
+        let right = (48 ... 51).map { (x: 70, y: $0) }
+        let input = Array(zip(left, right).flatMap { [$0.1, $0.0] }.reversed())
+
+        for _ in 0 ..< 20 {
+            let selected = CutFrameFeatureExtractor.trackedSubjectComponent(
+                from: input,
+                sampleWidth: 128,
+                sampleHeight: 72
+            )
+            XCTAssertEqual(selected.count, left.count)
+            XCTAssertTrue(selected.allSatisfy { $0.x == 58 })
+        }
+    }
+
     func testPendingSingletonFlushesFirstFrameExactlyOnce() throws {
         var pending = CutDecodedFramePending<String>()
 

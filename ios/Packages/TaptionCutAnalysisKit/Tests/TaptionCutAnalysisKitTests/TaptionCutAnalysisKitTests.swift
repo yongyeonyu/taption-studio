@@ -130,6 +130,53 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
         XCTAssertEqual(recorded.map(\.frame), recorded.map(\.frame).sorted())
     }
 
+    func testPreparedTuningTelemetryPreservesExactOutput() async throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let cache = syntheticCache()
+        let level = CutAnalysisLevel(rawValue: 10)!
+        let baseline = try await analyzer.analyze(prepared: cache, level: level)
+        let tuning = try await analyzer.analyzeWithTuningTelemetry(
+            prepared: cache,
+            level: level
+        )
+
+        XCTAssertEqual(tuning.result.level, baseline.level)
+        XCTAssertEqual(tuning.result.sourceFPS, baseline.sourceFPS)
+        XCTAssertEqual(tuning.result.totalFrames, baseline.totalFrames)
+        XCTAssertEqual(tuning.result.decodedFrameCount, baseline.decodedFrameCount)
+        XCTAssertEqual(tuning.result.candidateCount, baseline.candidateCount)
+        XCTAssertEqual(tuning.result.verifiedCount, baseline.verifiedCount)
+        XCTAssertEqual(tuning.result.rejectedCount, baseline.rejectedCount)
+        XCTAssertEqual(tuning.result.boundaries, baseline.boundaries)
+        XCTAssertEqual(tuning.telemetry.callbackCount, baseline.boundaries.count)
+        XCTAssertGreaterThan(tuning.telemetry.cacheBytes, 0)
+        XCTAssertGreaterThan(tuning.telemetry.gradualFullWindowCount, 0)
+        XCTAssertGreaterThanOrEqual(tuning.telemetry.totalWallSeconds, 0)
+        XCTAssertEqual(
+            tuning.telemetry.visionRequestCount,
+            tuning.telemetry.independentVisionRequestCount
+                + tuning.telemetry.forcedContextVisionRequestCount
+        )
+        if baseline.boundaries.isEmpty {
+            XCTAssertNil(tuning.telemetry.timeToFirstBoundarySeconds)
+        } else {
+            XCTAssertNotNil(tuning.telemetry.timeToFirstBoundarySeconds)
+        }
+    }
+
+    func testTuningTelemetrySeparatesIndependentAndForcedVisionRequests() {
+        let collector = CutAnalysisTuningTelemetryCollector(startedUptime: 0)
+        collector.recordVisionRequest(kind: .independentNomination, seconds: 0.1)
+        collector.recordVisionRequest(kind: .forcedContext, seconds: 0.2)
+        let telemetry = collector.snapshot(cacheBytes: 10, totalWallSeconds: 1)
+
+        XCTAssertEqual(telemetry.visionRequestCount, 2)
+        XCTAssertEqual(telemetry.independentVisionRequestCount, 1)
+        XCTAssertEqual(telemetry.forcedContextVisionRequestCount, 1)
+        XCTAssertEqual(telemetry.visionSeconds, 0.3, accuracy: 1e-12)
+        XCTAssertEqual(telemetry.cacheBytes, 10)
+    }
+
     func testCancellationStopsPreparedAnalysis() async throws {
         let analyzer = try TaptionCutAnalyzer()
         let token = CutAnalysisCancellationToken()

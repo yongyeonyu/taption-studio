@@ -536,6 +536,20 @@ final class DenseEdgeFlowAnalyzer {
         let minimumLevel: Int
     }
 
+    private enum VisionRequestKind {
+        case independentNomination
+        case forcedContext
+
+        var tuningKind: CutAnalysisTuningVisionRequestKind {
+            switch self {
+            case .independentNomination:
+                .independentNomination
+            case .forcedContext:
+                .forcedContext
+            }
+        }
+    }
+
     private struct ActiveTrajectoryContextOwner {
         let transitionOrdinal: Int
         let minimumLevel: Int
@@ -556,6 +570,8 @@ final class DenseEdgeFlowAnalyzer {
     private let lock = NSLock()
     private let pixelBufferPool: CVPixelBufferPool
     private let orientation: CutFrameOrientation
+    private let cancellationToken: CutAnalysisCancellationToken?
+    private let tuningTelemetry: CutAnalysisTuningTelemetryCollector?
     private var frameRing: [FrameState] = []
     private var cachedPairFlow: CachedPairFlow?
     private var activeTrajectoryContextOwners: [ActiveTrajectoryContextOwner] = []
@@ -567,8 +583,14 @@ final class DenseEdgeFlowAnalyzer {
     private var nextFrameSequence: UInt64 = 0
     private var opticalFlowRequestCount = 0
 
-    init(orientation: CutFrameOrientation = .up) throws {
+    init(
+        orientation: CutFrameOrientation = .up,
+        cancellationToken: CutAnalysisCancellationToken? = nil,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
+    ) throws {
         self.orientation = orientation
+        self.cancellationToken = cancellationToken
+        self.tuningTelemetry = tuningTelemetry
         pixelBufferPool = try Self.makePixelBufferPool()
     }
 
@@ -629,10 +651,24 @@ final class DenseEdgeFlowAnalyzer {
         defer { lock.unlock() }
 
         do {
+            try cancellationToken?.throwIfCancelled()
             return try autoreleasepool {
+                let orientationScaleStarted = tuningTelemetry == nil
+                    ? 0
+                    : ProcessInfo.processInfo.systemUptime
                 let downscaled = try downscaledLuma(from: pixelBuffer)
+                tuningTelemetry?.recordOrientationScale(
+                    seconds: ProcessInfo.processInfo.systemUptime
+                        - orientationScaleStarted
+                )
                 let currentBuffer = downscaled.pixelBuffer
+                let sobelStarted = tuningTelemetry == nil
+                    ? 0
+                    : ProcessInfo.processInfo.systemUptime
                 let currentEdges = try makeEdgeMap(from: currentBuffer)
+                tuningTelemetry?.recordSobel(
+                    seconds: ProcessInfo.processInfo.systemUptime - sobelStarted
+                )
                 let currentFrame = FrameState(
                     sequence: nextFrameSequence,
                     pixelBuffer: currentBuffer,
@@ -645,10 +681,16 @@ final class DenseEdgeFlowAnalyzer {
                     store(currentFrame)
                     return nil
                 }
+                let cheapEdgeStarted = tuningTelemetry == nil
+                    ? 0
+                    : ProcessInfo.processInfo.systemUptime
                 let cheapEdgeEvidence = cheapEdgeEvidence(
                     previousEdges: previousFrame.edges,
                     currentEdges: currentEdges,
                     activeRect: previousFrame.activeRect
+                )
+                tuningTelemetry?.recordCheapEdge(
+                    seconds: ProcessInfo.processInfo.systemUptime - cheapEdgeStarted
                 )
                 let transitionOrdinal = Int(currentFrame.sequence - 1)
                 let nomination = decision(
@@ -729,7 +771,8 @@ final class DenseEdgeFlowAnalyzer {
                     let previousPreviousFrame = frameRing[frameRing.count - 2]
                     let hiddenPriorFlow = try generateFlow(
                         from: previousPreviousFrame.pixelBuffer,
-                        to: previousFrame.pixelBuffer
+                        to: previousFrame.pixelBuffer,
+                        kind: .forcedContext
                     )
                     let hiddenPriorGlobalFlow = robustGlobalFlow(
                         in: hiddenPriorFlow,
@@ -761,7 +804,10 @@ final class DenseEdgeFlowAnalyzer {
 
                 let currentFlow = try generateFlow(
                     from: previousFrame.pixelBuffer,
-                    to: currentBuffer
+                    to: currentBuffer,
+                    kind: wasNominated
+                        ? .independentNomination
+                        : .forcedContext
                 )
                 let currentGlobalFlow = robustGlobalFlow(
                     in: currentFlow,
@@ -943,6 +989,7 @@ final class DenseEdgeFlowAnalyzer {
         lock.lock()
         defer { lock.unlock() }
 
+        try cancellationToken?.throwIfCancelled()
         guard !activeTrajectoryContextOwners.isEmpty,
               nextFrameSequence >= 2 else {
             return []
@@ -1022,7 +1069,8 @@ final class DenseEdgeFlowAnalyzer {
             } else {
                 let hiddenFlow = try generateFlow(
                     from: hiddenSource.pixelBuffer,
-                    to: hiddenTarget.pixelBuffer
+                    to: hiddenTarget.pixelBuffer,
+                    kind: .forcedContext
                 )
                 hiddenPair = CachedPairFlow(
                     sourceSequence: hiddenSource.sequence,
@@ -1055,6 +1103,7 @@ final class DenseEdgeFlowAnalyzer {
         var patches: [DenseEdgeFlowEvidencePatch] = []
         patches.reserveCapacity(latestTransition - firstTransition + 1)
         for transition in firstTransition ... latestTransition {
+            try cancellationToken?.throwIfCancelled()
             if var evidence = recentEvidence[transition],
                evidence.wasEvaluated {
                 evidence.trajectoryContextMinimumLevel = min(
@@ -1079,10 +1128,16 @@ final class DenseEdgeFlowAnalyzer {
                     "trajectory context frame ring is incomplete"
                 )
             }
+            let cheapEdgeStarted = tuningTelemetry == nil
+                ? 0
+                : ProcessInfo.processInfo.systemUptime
             let cheap = cheapEdgeEvidence(
                 previousEdges: previousFrame.edges,
                 currentEdges: currentFrame.edges,
                 activeRect: previousFrame.activeRect
+            )
+            tuningTelemetry?.recordCheapEdge(
+                seconds: ProcessInfo.processInfo.systemUptime - cheapEdgeStarted
             )
             let nomination = decision(cheap, transition)
             let result = try evaluatedEvidence(
@@ -1158,7 +1213,10 @@ final class DenseEdgeFlowAnalyzer {
         } else {
             let currentFlow = try generateFlow(
                 from: previousFrame.pixelBuffer,
-                to: currentFrame.pixelBuffer
+                to: currentFrame.pixelBuffer,
+                kind: wasIndependentlyNominated
+                    ? .independentNomination
+                    : .forcedContext
             )
             pair = CachedPairFlow(
                 sourceSequence: previousFrame.sequence,
@@ -1273,6 +1331,22 @@ final class DenseEdgeFlowAnalyzer {
                 }
             }
         }
+        tuningTelemetry?.recordScratchBytes(estimatedRetainedScratchBytesLocked())
+    }
+
+    private func estimatedRetainedScratchBytesLocked() -> UInt64 {
+        var bytes: UInt64 = 0
+        for frame in frameRing {
+            bytes += UInt64(CVPixelBufferGetDataSize(frame.pixelBuffer))
+            bytes += UInt64(frame.edges.count * MemoryLayout<Float>.stride)
+        }
+        for pair in recentPairFlows.values {
+            bytes += UInt64(
+                pair.flow.vectors.count * MemoryLayout<SIMD2<Float>>.stride
+            )
+            bytes += UInt64(pair.flow.valid.count * MemoryLayout<Bool>.stride)
+        }
+        return bytes
     }
 
     private func contextMinimumLevel(at transitionOrdinal: Int) -> Int {
@@ -1395,8 +1469,10 @@ final class DenseEdgeFlowAnalyzer {
 
     private func generateFlow(
         from source: CVPixelBuffer,
-        to target: CVPixelBuffer
+        to target: CVPixelBuffer,
+        kind: VisionRequestKind
     ) throws -> FlowField {
+        try cancellationToken?.throwIfCancelled()
         let request = Self.makeRequest(targetedCVPixelBuffer: target)
         let handler = VNImageRequestHandler(
             cvPixelBuffer: source,
@@ -1404,13 +1480,31 @@ final class DenseEdgeFlowAnalyzer {
             options: [:]
         )
         opticalFlowRequestCount += 1
+        let requestStarted = tuningTelemetry == nil
+            ? 0
+            : ProcessInfo.processInfo.systemUptime
+        defer {
+            tuningTelemetry?.recordVisionRequest(
+                kind: kind.tuningKind,
+                seconds: ProcessInfo.processInfo.systemUptime - requestStarted
+            )
+        }
         try handler.perform([request])
+        try cancellationToken?.throwIfCancelled()
         guard let observation = request.results?.first else {
             throw CutAnalysisError.decodeFailed(
                 "dense optical flow returned no observation for an adjacent frame pair"
             )
         }
-        return try readFlow(from: observation.pixelBuffer)
+        let flow = try readFlow(from: observation.pixelBuffer)
+        let liveFlowBytes = UInt64(
+            flow.vectors.count * MemoryLayout<SIMD2<Float>>.stride
+                + flow.valid.count * MemoryLayout<Bool>.stride
+        )
+        tuningTelemetry?.recordScratchBytes(
+            estimatedRetainedScratchBytesLocked() + liveFlowBytes
+        )
+        return flow
     }
 
     private static func makeRequest(

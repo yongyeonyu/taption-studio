@@ -103,6 +103,24 @@ public struct TaptionCutAnalyzer: Sendable {
         boundaryResolved: CutBoundaryResolvedHandler? = nil,
         cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
     ) async throws -> CutAnalysisResult {
+        try await analyze(
+            prepared: cache,
+            level: level,
+            progress: progress,
+            boundaryResolved: boundaryResolved,
+            cancellationToken: cancellationToken,
+            tuningTelemetry: nil
+        )
+    }
+
+    private func analyze(
+        prepared cache: CutAnalysisFeatureCache,
+        level: CutAnalysisLevel,
+        progress: CutAnalysisProgressHandler?,
+        boundaryResolved: CutBoundaryResolvedHandler?,
+        cancellationToken: CutAnalysisCancellationToken,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector?
+    ) async throws -> CutAnalysisResult {
         try cancellationToken.throwIfCancelled()
         if let preparedLevel = cache.preparedLevel, preparedLevel != level {
             throw CutAnalysisError.insufficientFeatureCache(
@@ -117,7 +135,8 @@ public struct TaptionCutAnalyzer: Sendable {
             profile: profile,
             progress: progress,
             boundaryResolved: boundaryResolved,
-            cancellationToken: cancellationToken
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
         )
         try cancellationToken.throwIfCancelled()
         let elapsed = ProcessInfo.processInfo.systemUptime - started
@@ -143,6 +162,71 @@ public struct TaptionCutAnalyzer: Sendable {
             refinementSeconds: detection.refinementSeconds,
             verificationSeconds: detection.verificationSeconds,
             analysisSeconds: elapsed
+        )
+    }
+
+    @_spi(Tuning)
+    public func analyzeWithTuningTelemetry(
+        videoURL: URL,
+        level: CutAnalysisLevel,
+        progress: CutAnalysisProgressHandler? = nil,
+        boundaryResolved: CutBoundaryResolvedHandler? = nil,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) async throws -> CutAnalysisTuningRun {
+        let started = ProcessInfo.processInfo.systemUptime
+        let tuningTelemetry = CutAnalysisTuningTelemetryCollector(
+            startedUptime: started
+        )
+        let cache = try await prepare(
+            source: CutAnalysisAssetSource(asset: AVURLAsset(url: videoURL), metadata: nil),
+            preparedLevel: level,
+            progress: progress,
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
+        )
+        let result = try await analyze(
+            prepared: cache,
+            level: level,
+            progress: progress,
+            boundaryResolved: boundaryResolved ?? { _, _ in },
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
+        )
+        return CutAnalysisTuningRun(
+            result: result,
+            telemetry: tuningTelemetry.snapshot(
+                cacheBytes: cache.estimatedCacheBytes,
+                totalWallSeconds: ProcessInfo.processInfo.systemUptime - started
+            )
+        )
+    }
+
+    @_spi(Tuning)
+    public func analyzeWithTuningTelemetry(
+        prepared cache: CutAnalysisFeatureCache,
+        level: CutAnalysisLevel,
+        progress: CutAnalysisProgressHandler? = nil,
+        boundaryResolved: CutBoundaryResolvedHandler? = nil,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) async throws -> CutAnalysisTuningRun {
+        let started = ProcessInfo.processInfo.systemUptime
+        let tuningTelemetry = CutAnalysisTuningTelemetryCollector(
+            startedUptime: started
+        )
+        let result = try await analyze(
+            prepared: cache,
+            level: level,
+            progress: progress,
+            boundaryResolved: boundaryResolved ?? { _, _ in },
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
+        )
+        return CutAnalysisTuningRun(
+            result: result,
+            telemetry: tuningTelemetry.snapshot(
+                cacheBytes: cache.estimatedCacheBytes,
+                totalWallSeconds: ProcessInfo.processInfo.systemUptime - started
+            )
         )
     }
 
@@ -219,14 +303,16 @@ public struct TaptionCutAnalyzer: Sendable {
         source: CutAnalysisAssetSource,
         preparedLevel: CutAnalysisLevel?,
         progress: CutAnalysisProgressHandler?,
-        cancellationToken: CutAnalysisCancellationToken
+        cancellationToken: CutAnalysisCancellationToken,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) async throws -> CutAnalysisFeatureCache {
         try await CutAnalysisFeatureDecoder.decode(
             source: source,
             resourcePolicy: resourcePolicy,
             preparedLevel: preparedLevel,
             progress: progress,
-            cancellationToken: cancellationToken
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
         )
     }
 

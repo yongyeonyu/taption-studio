@@ -331,6 +331,184 @@ public struct CutAnalysisResult: Codable, Equatable, Sendable {
     }
 }
 
+@_spi(Tuning)
+public struct CutAnalysisTuningTelemetry: Codable, Equatable, Sendable {
+    public let readerSetupSeconds: TimeInterval
+    public let readerWaitSeconds: TimeInterval
+    public let canonicalExtractionSeconds: TimeInterval
+    public let verificationDetailSeconds: TimeInterval
+    public let orientationScaleSeconds: TimeInterval
+    public let sobelSeconds: TimeInterval
+    public let cheapEdgeSeconds: TimeInterval
+    public let visionRequestCount: Int
+    public let independentVisionRequestCount: Int
+    public let forcedContextVisionRequestCount: Int
+    public let visionSeconds: TimeInterval
+    public let metricConstructionSeconds: TimeInterval
+    public let gradualSeedCount: Int
+    public let gradualFullWindowCount: Int
+    public let gradualAcceptedIntervalCount: Int
+    public let callbackCount: Int
+    public let callbackSeconds: TimeInterval
+    public let scratchPeakBytes: UInt64
+    public let cacheBytes: UInt64
+    public let timeToFirstBoundarySeconds: TimeInterval?
+    public let totalWallSeconds: TimeInterval
+}
+
+@_spi(Tuning)
+public struct CutAnalysisTuningRun: Codable, Equatable, Sendable {
+    public let result: CutAnalysisResult
+    public let telemetry: CutAnalysisTuningTelemetry
+}
+
+enum CutAnalysisTuningVisionRequestKind {
+    case independentNomination
+    case forcedContext
+}
+
+final class CutAnalysisTuningTelemetryCollector: @unchecked Sendable {
+    private struct State {
+        var readerSetupSeconds: TimeInterval = 0
+        var readerWaitSeconds: TimeInterval = 0
+        var canonicalExtractionSeconds: TimeInterval = 0
+        var verificationDetailSeconds: TimeInterval = 0
+        var orientationScaleSeconds: TimeInterval = 0
+        var sobelSeconds: TimeInterval = 0
+        var cheapEdgeSeconds: TimeInterval = 0
+        var visionRequestCount = 0
+        var independentVisionRequestCount = 0
+        var forcedContextVisionRequestCount = 0
+        var visionSeconds: TimeInterval = 0
+        var metricConstructionSeconds: TimeInterval = 0
+        var gradualSeedCount = 0
+        var gradualFullWindowCount = 0
+        var gradualAcceptedIntervalCount = 0
+        var callbackCount = 0
+        var callbackSeconds: TimeInterval = 0
+        var scratchPeakBytes: UInt64 = 0
+        var timeToFirstBoundarySeconds: TimeInterval?
+    }
+
+    private let startedUptime: TimeInterval
+    private let lock = NSLock()
+    private var state = State()
+
+    init(startedUptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        self.startedUptime = startedUptime
+    }
+
+    func recordReaderSetup(seconds: TimeInterval) {
+        update { $0.readerSetupSeconds += max(0, seconds) }
+    }
+
+    func recordReaderWait(seconds: TimeInterval) {
+        update { $0.readerWaitSeconds += max(0, seconds) }
+    }
+
+    func recordCanonicalExtraction(seconds: TimeInterval) {
+        update { $0.canonicalExtractionSeconds += max(0, seconds) }
+    }
+
+    func recordVerificationDetail(seconds: TimeInterval) {
+        update { $0.verificationDetailSeconds += max(0, seconds) }
+    }
+
+    func recordOrientationScale(seconds: TimeInterval) {
+        update { $0.orientationScaleSeconds += max(0, seconds) }
+    }
+
+    func recordSobel(seconds: TimeInterval) {
+        update { $0.sobelSeconds += max(0, seconds) }
+    }
+
+    func recordCheapEdge(seconds: TimeInterval) {
+        update { $0.cheapEdgeSeconds += max(0, seconds) }
+    }
+
+    func recordVisionRequest(
+        kind: CutAnalysisTuningVisionRequestKind,
+        seconds: TimeInterval
+    ) {
+        update {
+            $0.visionRequestCount += 1
+            switch kind {
+            case .independentNomination:
+                $0.independentVisionRequestCount += 1
+            case .forcedContext:
+                $0.forcedContextVisionRequestCount += 1
+            }
+            $0.visionSeconds += max(0, seconds)
+        }
+    }
+
+    func recordMetricConstruction(seconds: TimeInterval) {
+        update { $0.metricConstructionSeconds += max(0, seconds) }
+    }
+
+    func recordGradualScan(seeds: Int, fullWindows: Int, acceptedIntervals: Int) {
+        update {
+            $0.gradualSeedCount += max(0, seeds)
+            $0.gradualFullWindowCount += max(0, fullWindows)
+            $0.gradualAcceptedIntervalCount += max(0, acceptedIntervals)
+        }
+    }
+
+    func recordCallback(seconds: TimeInterval) {
+        update {
+            $0.callbackCount += 1
+            $0.callbackSeconds += max(0, seconds)
+            if $0.timeToFirstBoundarySeconds == nil {
+                $0.timeToFirstBoundarySeconds = max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - startedUptime
+                )
+            }
+        }
+    }
+
+    func recordScratchBytes(_ bytes: UInt64) {
+        update { $0.scratchPeakBytes = max($0.scratchPeakBytes, bytes) }
+    }
+
+    func snapshot(
+        cacheBytes: UInt64,
+        totalWallSeconds: TimeInterval
+    ) -> CutAnalysisTuningTelemetry {
+        lock.lock()
+        defer { lock.unlock() }
+        return CutAnalysisTuningTelemetry(
+            readerSetupSeconds: state.readerSetupSeconds,
+            readerWaitSeconds: state.readerWaitSeconds,
+            canonicalExtractionSeconds: state.canonicalExtractionSeconds,
+            verificationDetailSeconds: state.verificationDetailSeconds,
+            orientationScaleSeconds: state.orientationScaleSeconds,
+            sobelSeconds: state.sobelSeconds,
+            cheapEdgeSeconds: state.cheapEdgeSeconds,
+            visionRequestCount: state.visionRequestCount,
+            independentVisionRequestCount: state.independentVisionRequestCount,
+            forcedContextVisionRequestCount: state.forcedContextVisionRequestCount,
+            visionSeconds: state.visionSeconds,
+            metricConstructionSeconds: state.metricConstructionSeconds,
+            gradualSeedCount: state.gradualSeedCount,
+            gradualFullWindowCount: state.gradualFullWindowCount,
+            gradualAcceptedIntervalCount: state.gradualAcceptedIntervalCount,
+            callbackCount: state.callbackCount,
+            callbackSeconds: state.callbackSeconds,
+            scratchPeakBytes: state.scratchPeakBytes,
+            cacheBytes: cacheBytes,
+            timeToFirstBoundarySeconds: state.timeToFirstBoundarySeconds,
+            totalWallSeconds: max(0, totalWallSeconds)
+        )
+    }
+
+    private func update(_ body: (inout State) -> Void) {
+        lock.lock()
+        body(&state)
+        lock.unlock()
+    }
+}
+
 public enum CutAnalysisProgressStage: String, Codable, Sendable {
     case preparing
     case decoding

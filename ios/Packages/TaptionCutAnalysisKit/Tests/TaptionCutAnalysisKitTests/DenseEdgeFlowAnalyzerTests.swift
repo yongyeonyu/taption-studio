@@ -3,6 +3,26 @@ import XCTest
 @testable import TaptionCutAnalysisKit
 
 final class DenseEdgeFlowAnalyzerTests: XCTestCase {
+    func testCancellationStopsBeforeAnotherVisionRequest() throws {
+        let cancellationToken = CutAnalysisCancellationToken()
+        let analyzer = try DenseEdgeFlowAnalyzer(
+            cancellationToken: cancellationToken
+        )
+        _ = try analyzer.append(
+            pixelBuffer: frame(seed: 7, analysisShiftX: 0)
+        )
+        cancellationToken.cancel()
+
+        XCTAssertThrowsError(
+            try analyzer.append(
+                pixelBuffer: frame(seed: 11, analysisShiftX: 0)
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+        XCTAssertEqual(analyzer.opticalFlowRequestCountForTesting, 0)
+    }
+
     func testContinuousLargeTranslationIsRejected() throws {
         let evidence = try analyze(
             frames: [

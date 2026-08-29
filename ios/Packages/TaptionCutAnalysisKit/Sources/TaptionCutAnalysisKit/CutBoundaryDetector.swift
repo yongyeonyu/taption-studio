@@ -149,7 +149,8 @@ enum CutBoundaryDetector {
     static func transitionDiagnostics(
         cache: CutAnalysisFeatureCache,
         includesGradualTransitions: Bool = true,
-        cancellationToken: CutAnalysisCancellationToken
+        cancellationToken: CutAnalysisCancellationToken,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) throws -> [CutAnalysisTransitionDiagnostic] {
         let metrics = cache.transitionMetrics
         try cancellationToken.throwIfCancelled()
@@ -159,7 +160,8 @@ enum CutBoundaryDetector {
                 uniqueKeysWithValues: try GradualTransitionDetector.detect(
                     in: cache.frames,
                     edgeFlowEvidence: cache.edgeFlowEvidence,
-                    cancellationToken: cancellationToken
+                    cancellationToken: cancellationToken,
+                    tuningTelemetry: tuningTelemetry
                 ).map {
                     ($0.midpointFrame, $0.score)
                 }
@@ -261,7 +263,8 @@ enum CutBoundaryDetector {
         profile: CutAnalysisProfile,
         progress: CutAnalysisProgressHandler?,
         boundaryResolved: CutBoundaryResolvedHandler?,
-        cancellationToken: CutAnalysisCancellationToken
+        cancellationToken: CutAnalysisCancellationToken,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) async throws -> CutBoundaryDetectionOutput {
         try cancellationToken.throwIfCancelled()
         guard cache.frames.count >= 2 else {
@@ -345,7 +348,8 @@ enum CutBoundaryDetector {
                     through: level,
                     profile: profile,
                     cancellationToken: cancellationToken,
-                    progress: progress
+                    progress: progress,
+                    tuningTelemetry: tuningTelemetry
                 )
             )
         }
@@ -398,7 +402,15 @@ enum CutBoundaryDetector {
             // The midpoint bounds above guarantee chronological refinement, so
             // each boundary is final when emitted. Awaiting the consumer keeps
             // app-side MainActor split application ahead of final reconciliation.
-            await boundaryResolved?(boundary, index)
+            if let boundaryResolved {
+                let callbackStarted = tuningTelemetry == nil
+                    ? 0
+                    : ProcessInfo.processInfo.systemUptime
+                await boundaryResolved(boundary, index)
+                tuningTelemetry?.recordCallback(
+                    seconds: ProcessInfo.processInfo.systemUptime - callbackStarted
+                )
+            }
             try cancellationToken.throwIfCancelled()
         }
         try cancellationToken.throwIfCancelled()
@@ -1865,7 +1877,8 @@ enum CutBoundaryDetector {
         through requestedLevel: CutAnalysisLevel,
         profile: CutAnalysisProfile,
         cancellationToken: CutAnalysisCancellationToken,
-        progress: CutAnalysisProgressHandler?
+        progress: CutAnalysisProgressHandler?,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector?
     ) throws -> [CutCandidate] {
         try cancellationToken.throwIfCancelled()
         guard frames.count >= 9 else { return [] }
@@ -1873,7 +1886,8 @@ enum CutBoundaryDetector {
             in: frames,
             edgeFlowEvidence: edgeFlowEvidence,
             cancellationToken: cancellationToken,
-            progress: progress
+            progress: progress,
+            tuningTelemetry: tuningTelemetry
         )
         try cancellationToken.throwIfCancelled()
         return intervals.compactMap { interval in

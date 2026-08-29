@@ -114,7 +114,8 @@ enum GradualTransitionDetector {
             in: frames,
             configuration: configuration,
             cancellationToken: nil,
-            progress: nil
+            progress: nil,
+            tuningTelemetry: nil
         )) ?? []
     }
 
@@ -133,7 +134,8 @@ enum GradualTransitionDetector {
             configuration: configuration,
             edgeFlowConfiguration: edgeFlowConfiguration,
             cancellationToken: nil,
-            progress: nil
+            progress: nil,
+            tuningTelemetry: nil
         )) ?? []
     }
 
@@ -143,7 +145,8 @@ enum GradualTransitionDetector {
         configuration: Configuration = Configuration(),
         edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration(),
         cancellationToken: CutAnalysisCancellationToken,
-        progress: CutAnalysisProgressHandler? = nil
+        progress: CutAnalysisProgressHandler? = nil,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) throws -> [GradualTransitionInterval] {
         try detectValidated(
             in: frames,
@@ -151,7 +154,8 @@ enum GradualTransitionDetector {
             configuration: configuration,
             edgeFlowConfiguration: edgeFlowConfiguration,
             cancellationToken: cancellationToken,
-            progress: progress
+            progress: progress,
+            tuningTelemetry: tuningTelemetry
         )
     }
 
@@ -159,14 +163,16 @@ enum GradualTransitionDetector {
         in frames: [CutFrameFeature],
         configuration: Configuration,
         cancellationToken: CutAnalysisCancellationToken?,
-        progress: CutAnalysisProgressHandler?
+        progress: CutAnalysisProgressHandler?,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector?
     ) throws -> [GradualTransitionInterval] {
         try checkCancellation(cancellationToken)
         let candidates = try photometricCandidates(
             in: frames,
             configuration: configuration,
             cancellationToken: cancellationToken,
-            progress: progress
+            progress: progress,
+            tuningTelemetry: tuningTelemetry
         )
         try checkCancellation(cancellationToken)
         return merge(
@@ -182,7 +188,8 @@ enum GradualTransitionDetector {
         configuration: Configuration,
         edgeFlowConfiguration: EdgeFlowConfiguration,
         cancellationToken: CutAnalysisCancellationToken?,
-        progress: CutAnalysisProgressHandler?
+        progress: CutAnalysisProgressHandler?,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector?
     ) throws -> [GradualTransitionInterval] {
         try checkCancellation(cancellationToken)
         guard edgeFlowEvidence.count == max(0, frames.count - 1) else { return [] }
@@ -194,7 +201,8 @@ enum GradualTransitionDetector {
             in: frames,
             configuration: configuration,
             cancellationToken: cancellationToken,
-            progress: progress
+            progress: progress,
+            tuningTelemetry: tuningTelemetry
         )
         guard !photometric.isEmpty else { return [] }
         var validated: [Candidate] = []
@@ -233,11 +241,17 @@ enum GradualTransitionDetector {
             }
         }
         try checkCancellation(cancellationToken)
-        return merge(
+        let merged = merge(
             validated,
             frames: frames,
             mergeGapFrames: configuration.mergeGapFrames
         )
+        tuningTelemetry?.recordGradualScan(
+            seeds: 0,
+            fullWindows: 0,
+            acceptedIntervals: merged.count
+        )
+        return merged
     }
 
     /// Aligns a normalized photometric seed to the complete run of global
@@ -339,7 +353,8 @@ enum GradualTransitionDetector {
         in frames: [CutFrameFeature],
         configuration: Configuration,
         cancellationToken: CutAnalysisCancellationToken?,
-        progress: CutAnalysisProgressHandler?
+        progress: CutAnalysisProgressHandler?,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector?
     ) throws -> [Candidate] {
         let plateauCount = max(2, configuration.plateauFrames)
         let minimumSpan = max(3, configuration.minimumTransitionFrames)
@@ -372,6 +387,7 @@ enum GradualTransitionDetector {
         }
 
         var candidates: [Candidate] = []
+        var fullWindowCount = 0
         var workspace = PhotometricWorkspace(
             sampleCount: sampleCount,
             maximumSpan: maximumSpan
@@ -398,6 +414,7 @@ enum GradualTransitionDetector {
             let largestSpan = min(maximumSpan, frames.count - plateauCount - 1 - lowerIndex)
             guard largestSpan >= minimumSpan else { continue }
             for span in minimumSpan ... largestSpan {
+                fullWindowCount += 1
                 let upperIndex = lowerIndex + span
                 if let candidate = evaluate(
                     normalizedFrames: normalizedFrames,
@@ -419,6 +436,11 @@ enum GradualTransitionDetector {
                 completedUnits: frames.count,
                 totalUnits: frames.count
             )
+        )
+        tuningTelemetry?.recordGradualScan(
+            seeds: candidates.count,
+            fullWindows: fullWindowCount,
+            acceptedIntervals: 0
         )
         return candidates
     }

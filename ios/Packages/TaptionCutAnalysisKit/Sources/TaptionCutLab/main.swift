@@ -13,6 +13,10 @@ private let physicalFootprintSemantics =
     "darwin_task_vm_info_phys_footprint_bytes_sampled_every_25ms_"
         + "during_each_recorded_analyze_call_start_end_peak_"
         + "zero_when_unsupported_or_unavailable"
+private let scratchBytesSemantics =
+    "logical_retained_dense_flow_buffers_plus_current_flow_upper_bound"
+private let cacheBytesSemantics =
+    "logical_feature_flow_and_transition_payload_bytes_excluding_allocator_overhead"
 
 private struct LabBoundary: Encodable {
     let frame: Int
@@ -44,6 +48,7 @@ private struct LabRun: Encodable {
     let physicalFootprintStartBytes: UInt64
     let physicalFootprintEndBytes: UInt64
     let physicalFootprintPeakBytes: UInt64
+    let tuningTelemetry: CutAnalysisTuningTelemetry?
 }
 
 private struct LabReport: Encodable {
@@ -60,6 +65,8 @@ private struct LabReport: Encodable {
     let runOrderStrategy: String
     let peakRSSSemantics: String
     let physicalFootprintSemantics: String
+    let scratchBytesSemantics: String
+    let cacheBytesSemantics: String
     let packageRoot: String
     let packageSourceSHA256: String
     let executablePath: String
@@ -328,14 +335,18 @@ private enum TaptionCutLabMain {
                         await physicalFootprintSampler.sampleUntilStopped()
                     }
                     let result: CutAnalysisResult
+                    let tuningTelemetry: CutAnalysisTuningTelemetry?
                     do {
                         if let sharedCache {
                             result = try await analyzer.analyze(prepared: sharedCache, level: level)
+                            tuningTelemetry = nil
                         } else {
-                            result = try await analyzer.analyze(
+                            let tuningRun = try await analyzer.analyzeWithTuningTelemetry(
                                 videoURL: arguments.videoURL,
                                 level: level
                             )
+                            result = tuningRun.result
+                            tuningTelemetry = tuningRun.telemetry
                         }
                     } catch {
                         _ = await physicalFootprintSampler.stop()
@@ -355,7 +366,8 @@ private enum TaptionCutLabMain {
                         runOrder: runOrder,
                         cacheMode: sharedCache == nil ? "cold" : "shared",
                         costUnits: analyzer.profile.profile(for: level).costUnits,
-                        physicalFootprint: physicalFootprint
+                        physicalFootprint: physicalFootprint,
+                        tuningTelemetry: tuningTelemetry
                     ))
                 }
             }
@@ -383,6 +395,8 @@ private enum TaptionCutLabMain {
                 runOrderStrategy: runOrderStrategy,
                 peakRSSSemantics: peakRSSSemantics,
                 physicalFootprintSemantics: physicalFootprintSemantics,
+                scratchBytesSemantics: scratchBytesSemantics,
+                cacheBytesSemantics: cacheBytesSemantics,
                 packageRoot: packageRoot.path,
                 packageSourceSHA256: initialPackageSourceSHA256,
                 executablePath: executableURL.path,
@@ -437,7 +451,8 @@ private enum TaptionCutLabMain {
         runOrder: Int,
         cacheMode: String,
         costUnits: Int,
-        physicalFootprint: PhysicalFootprintMeasurement
+        physicalFootprint: PhysicalFootprintMeasurement,
+        tuningTelemetry: CutAnalysisTuningTelemetry?
     ) -> LabRun {
         LabRun(
             level: result.level.rawValue,
@@ -468,7 +483,8 @@ private enum TaptionCutLabMain {
             peakRSSBytes: peakResidentBytes(),
             physicalFootprintStartBytes: physicalFootprint.startBytes,
             physicalFootprintEndBytes: physicalFootprint.endBytes,
-            physicalFootprintPeakBytes: physicalFootprint.peakBytes
+            physicalFootprintPeakBytes: physicalFootprint.peakBytes,
+            tuningTelemetry: tuningTelemetry
         )
     }
 

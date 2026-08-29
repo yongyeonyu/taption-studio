@@ -66,6 +66,40 @@ public struct CutAnalysisFeatureCache: Sendable {
                 edgeFlowEvidence: resolvedEdgeFlowEvidence
             )
     }
+
+    var estimatedCacheBytes: UInt64 {
+        var bytes = UInt64(MemoryLayout<Self>.stride)
+        bytes += UInt64(frames.count * MemoryLayout<CutFrameFeature>.stride)
+        for frame in frames {
+            bytes += UInt64(frame.lumaHistogram.count * MemoryLayout<Float>.stride)
+            bytes += UInt64(frame.chromaHistogram.count * MemoryLayout<Float>.stride)
+            bytes += UInt64(frame.spatialLuma.count * MemoryLayout<Float>.stride)
+            bytes += UInt64(frame.detailLuma.count * MemoryLayout<UInt8>.stride)
+            bytes += UInt64(frame.faceLuma.count * MemoryLayout<UInt8>.stride)
+            bytes += UInt64(
+                frame.verificationLumaHistogram.count * MemoryLayout<Float>.stride
+            )
+            bytes += UInt64(
+                frame.verificationChromaHistogram.count * MemoryLayout<Float>.stride
+            )
+        }
+        bytes += UInt64(
+            edgeFlowEvidence.count * MemoryLayout<DenseEdgeFlowEvidence>.stride
+        )
+        for evidence in edgeFlowEvidence {
+            bytes += UInt64(
+                evidence.flowTileGrid.components.count * MemoryLayout<Int16>.stride
+            )
+            bytes += UInt64(
+                evidence.priorContextFlowTileGrid.components.count
+                    * MemoryLayout<Int16>.stride
+            )
+        }
+        bytes += UInt64(
+            transitionMetrics.count * MemoryLayout<CutTransitionMetric>.stride
+        )
+        return bytes
+    }
 }
 
 struct CutDecodedFramePending<Value> {
@@ -174,8 +208,12 @@ enum CutAnalysisFeatureDecoder {
         resourcePolicy: CutAnalysisResourcePolicy,
         preparedLevel: CutAnalysisLevel?,
         progress: CutAnalysisProgressHandler?,
-        cancellationToken: CutAnalysisCancellationToken
+        cancellationToken: CutAnalysisCancellationToken,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) async throws -> CutAnalysisFeatureCache {
+        let readerSetupStarted = tuningTelemetry == nil
+            ? 0
+            : ProcessInfo.processInfo.systemUptime
         let asset = source.asset
         let suppliedMetadata = source.metadata
         try cancellationToken.throwIfCancelled()
@@ -195,8 +233,11 @@ enum CutAnalysisFeatureDecoder {
         guard durationSeconds.isFinite, durationSeconds >= 0 else {
             throw CutAnalysisError.decodeFailed("source duration is unavailable")
         }
-        let estimatedFrames = suppliedMetadata?.totalFrames
-            ?? max(1, Int((durationSeconds * sourceFPS).rounded()))
+        let estimatedFrames = try suppliedMetadata?.totalFrames
+            ?? estimatedFrameCount(
+                durationSeconds: durationSeconds,
+                sourceFPS: sourceFPS
+            )
         guard estimatedFrames > 0 else {
             throw CutAnalysisError.decodeFailed("total frame count must be positive")
         }
@@ -233,11 +274,16 @@ enum CutAnalysisFeatureDecoder {
         guard reader.startReading() else {
             throw CutAnalysisError.cannotStartReader
         }
+        tuningTelemetry?.recordReaderSetup(
+            seconds: ProcessInfo.processInfo.systemUptime - readerSetupStarted
+        )
 
         var features: [CutFrameFeature] = []
         features.reserveCapacity(estimatedFrames)
         let denseEdgeFlowAnalyzer = try DenseEdgeFlowAnalyzer(
-            orientation: orientation
+            orientation: orientation,
+            cancellationToken: cancellationToken,
+            tuningTelemetry: tuningTelemetry
         )
         var edgeFlowEvidence = Array(
             repeating: DenseEdgeFlowEvidence.zero,
@@ -273,7 +319,8 @@ enum CutAnalysisFeatureDecoder {
                 frame: entry.frame,
                 presentationSeconds: entry.value.presentationSeconds,
                 orientation: orientation,
-                plan: featurePlan
+                plan: featurePlan,
+                tuningTelemetry: tuningTelemetry
             )
 
             if let last = features.last {
@@ -342,7 +389,14 @@ enum CutAnalysisFeatureDecoder {
                 reader.cancelReading()
                 throw error
             }
-            guard let sampleBuffer = output.copyNextSampleBuffer() else { break }
+            let readerWaitStarted = tuningTelemetry == nil
+                ? 0
+                : ProcessInfo.processInfo.systemUptime
+            let nextSampleBuffer = output.copyNextSampleBuffer()
+            tuningTelemetry?.recordReaderWait(
+                seconds: ProcessInfo.processInfo.systemUptime - readerWaitStarted
+            )
+            guard let sampleBuffer = nextSampleBuffer else { break }
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
                 reader.cancelReading()
                 throw CutAnalysisError.unsupportedPixelBuffer
@@ -351,7 +405,10 @@ enum CutAnalysisFeatureDecoder {
             let finiteTime = time.isFinite ? time : (firstPresentationSeconds ?? 0)
             if firstPresentationSeconds == nil { firstPresentationSeconds = finiteTime }
             let relativeTime = max(0, finiteTime - (firstPresentationSeconds ?? finiteTime))
-            let quantizedFrame = Int((relativeTime * sourceFPS).rounded(.toNearestOrAwayFromZero))
+            let quantizedFrame = try quantizedFrame(
+                relativeTime: relativeTime,
+                sourceFPS: sourceFPS
+            )
             do {
                 try CutDecodedFrameExtent.validateAgainstSuppliedTotal(
                     frame: quantizedFrame,
@@ -425,6 +482,9 @@ enum CutAnalysisFeatureDecoder {
             edgeFlowEvidence: edgeFlowEvidence,
             cancellationToken: cancellationToken
         )
+        tuningTelemetry?.recordMetricConstruction(
+            seconds: ProcessInfo.processInfo.systemUptime - metricStarted
+        )
         try cancellationToken.throwIfCancelled()
         featureExtractionSeconds += ProcessInfo.processInfo.systemUptime - metricStarted
         let elapsed = started.duration(to: .now).seconds
@@ -447,6 +507,42 @@ enum CutAnalysisFeatureDecoder {
             edgeFlowEvidence: edgeFlowEvidence,
             transitionMetrics: transitionMetrics
         )
+    }
+
+    static func estimatedFrameCount(
+        durationSeconds: Double,
+        sourceFPS: Double
+    ) throws -> Int {
+        try boundedFrameIndex(
+            durationSeconds * sourceFPS,
+            minimum: 1,
+            failure: "estimated frame count exceeds the supported integer range"
+        )
+    }
+
+    static func quantizedFrame(
+        relativeTime: Double,
+        sourceFPS: Double
+    ) throws -> Int {
+        try boundedFrameIndex(
+            relativeTime * sourceFPS,
+            minimum: 0,
+            failure: "presentation timestamp exceeds the supported integer range"
+        )
+    }
+
+    private static func boundedFrameIndex(
+        _ value: Double,
+        minimum: Int,
+        failure: String
+    ) throws -> Int {
+        let rounded = value.rounded(.toNearestOrAwayFromZero)
+        guard rounded.isFinite,
+              rounded >= Double(minimum),
+              rounded <= Double(Int.max) else {
+            throw CutAnalysisError.decodeFailed(failure)
+        }
+        return max(minimum, Int(rounded))
     }
 }
 
@@ -560,7 +656,7 @@ enum CutFrameOrientation {
     }
 }
 
-private enum CutFrameFeatureExtractor {
+enum CutFrameFeatureExtractor {
     private static let spatialSide = 8
     private static let detailWidth = 32
     private static let detailHeight = 18
@@ -574,7 +670,8 @@ private enum CutFrameFeatureExtractor {
         frame: Int,
         presentationSeconds: Double,
         orientation: CutFrameOrientation,
-        plan: CutFeaturePlan
+        plan: CutFeaturePlan,
+        tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) throws -> CutFrameFeature {
         guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 2 else {
             throw CutAnalysisError.unsupportedPixelBuffer
@@ -615,6 +712,9 @@ private enum CutFrameFeatureExtractor {
         var edgeCount = 0
         var centralSkinSamples = 0
         var centralSamples = 0
+        let canonicalStarted = tuningTelemetry == nil
+            ? 0
+            : ProcessInfo.processInfo.systemUptime
 
         for sampleY in 0 ..< plan.sampleHeight {
             var previousLuma: Float = 0
@@ -694,6 +794,12 @@ private enum CutFrameFeatureExtractor {
             let count = max(1, spatialCounts[index])
             return spatialSums[index] / Float(count)
         }
+        tuningTelemetry?.recordCanonicalExtraction(
+            seconds: ProcessInfo.processInfo.systemUptime - canonicalStarted
+        )
+        let verificationDetailStarted = tuningTelemetry == nil
+            ? 0
+            : ProcessInfo.processInfo.systemUptime
         let detailLuma: [UInt8] = detailSums.indices.map { index in
             let count = max(1, detailCounts[index])
             let normalized = detailSums[index] / Float(count)
@@ -745,6 +851,9 @@ private enum CutFrameFeatureExtractor {
             orientation: orientation,
             sampleWidth: plan.verificationWidth,
             sampleHeight: plan.verificationHeight
+        )
+        tuningTelemetry?.recordVerificationDetail(
+            seconds: ProcessInfo.processInfo.systemUptime - verificationDetailStarted
         )
         return CutFrameFeature(
             frame: frame,
@@ -911,7 +1020,7 @@ private enum CutFrameFeatureExtractor {
         return (trackingWidth, trackingHeight, points)
     }
 
-    private static func trackedSubjectComponent(
+    static func trackedSubjectComponent(
         from foregroundPoints: [(x: Int, y: Int)],
         sampleWidth: Int,
         sampleHeight: Int
@@ -920,7 +1029,7 @@ private enum CutFrameFeatureExtractor {
         let encoded = Set(foregroundPoints.map { $0.y * sampleWidth + $0.x })
         var remaining = encoded
         var components: [[(x: Int, y: Int)]] = []
-        while let seed = remaining.first {
+        while let seed = remaining.min() {
             remaining.remove(seed)
             var queue = [seed]
             var cursor = 0
@@ -947,7 +1056,7 @@ private enum CutFrameFeatureExtractor {
 
         let maximumWidth = max(4, sampleWidth / 16)
         let maximumHeight = max(5, sampleHeight / 7)
-        return components.compactMap { component -> (points: [(x: Int, y: Int)], score: Double)? in
+        return components.compactMap { component -> (points: [(x: Int, y: Int)], score: Double, key: Int)? in
             guard component.count >= 3 else { return nil }
             let xs = component.map(\.x)
             let ys = component.map(\.y)
@@ -971,8 +1080,11 @@ private enum CutFrameFeatureExtractor {
             let aspectDistance = abs(Double(width) / Double(height) - 0.55)
             let score = Double(component.count) * fill * 3
                 - centerDistance * 12 - verticalDistance * 10 - aspectDistance * 8
-            return (component, score)
-        }.max { $0.score < $1.score }?.points ?? []
+            return (component, score, component.map { $0.y * sampleWidth + $0.x }.min() ?? 0)
+        }.sorted {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.key < $1.key
+        }.first?.points ?? []
     }
 
     private static func extractTrackedFaceLuma(

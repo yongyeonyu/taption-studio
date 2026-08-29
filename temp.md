@@ -282,6 +282,22 @@ five candidate-specific ambiguous events and remaining sub-`0.3`, zero-peak
 and coarse intervals stay pending. The corpus remains `sealed = false`, so
 this partial admission does not authorize a v1.3 runtime seal, source adoption,
 TestFlight upload or device delivery.
+Phase 0 candidate checkpoint (2026-08-29): the review source now exposes
+SPI-only stage telemetry for reader setup/wait, canonical versus verification
+extraction, orientation/scale, Sobel, cheap-edge nomination, independent versus
+forced Vision requests, metric construction, gradual windows, resolved
+callbacks, logical scratch/cache bytes and first-boundary latency. The same
+change adds cancellation inside dense-flow work, deterministic subject
+tie-breaking and overflow-safe frame quantization without changing the shipping
+v1.2 runtime. The package is `120 / 120` PASS, the four ladder/runtime evaluator
+suites are `22 / 22`, `30 / 30`, `15 / 15` and `7 / 7` PASS, and the release
+package builds. Final-hash serial smoke runs use one warm-up plus seven recorded
+runs at each of `-10`, `0` and `+10`; all three retain frame `24` on the same
+small color-cut fixture. These runs prove the telemetry route and provenance
+identity only. They are not the protected 4K 63-boundary differential, a v1.2
+performance improvement, holdout accuracy, app adoption, TestFlight or device
+proof. Five candidate-specific events, the 12-item A3/B3 overlap group and 38
+B3 coarse candidates remain owner-pending; keep `sealed = false`.
 No v1.3 seal/tag exists, so keep this item unchecked. The owner separately
 authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9K4M2Q8R`; that distribution
