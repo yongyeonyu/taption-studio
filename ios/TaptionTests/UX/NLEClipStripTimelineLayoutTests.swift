@@ -1594,17 +1594,15 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("NLEClipStripPresentationPolicy.usesOverviewLOD("))
         #expect(waveformSource.contains("materializedBlocks = selectedBlock.map { [$0] } ?? []"))
         #expect(waveformSource.contains("materializedBlocks = visibleRange.map { blocks[$0] }"))
-        // Owner directive 2026-07-28: the clip trim guide and the subtitle
-        // boundary guide must read one shared red/1pt/dash definition so a
-        // style change cannot desync one surface from the other. The literal
-        // values themselves are pinned by
-        // `TimelineSurfaceSwapParityTests.destinationGuideIsOnePointRedDash()`.
+        // The clip trim and subtitle boundary guides share red/dash/glow. Clip
+        // trim alone adds the owner-approved one physical pixel of core width.
         #expect(
             waveformSource.contains(
                 "editorInterfaceSettings.palette.destructiveAccent\n                    .opacity(TimelineDestinationGuideVisual.strokeOpacity)"
             )
         )
-        #expect(waveformSource.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth"))
+        #expect(waveformSource.contains("let guideLineWidth = TimelineDestinationGuideVisual.clipTrimLineWidth"))
+        #expect(waveformSource.contains("lineWidth: guideLineWidth"))
         #expect(waveformSource.contains("dash: TimelineDestinationGuideVisual.dash"))
         #expect(!waveformSource.contains("lineWidth: 2.2"))
         #expect(waveformSource.contains("onSelectClipTransition: onSelectNLEClipTransition"))
@@ -2155,11 +2153,10 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let canvasGuideSource = try sourceSlice(
             in: panelSource,
-            // The adjustment guide follows the active preview rectangle so
-            // each input sample shows the exported frame immediately. The
-            // styled subtitle overlay remains committed-derived separately.
-            from: "if isVideoLoaded && canvasGuideRect.width > 0",
-            to: "if isCanvasAdjustModeActive"
+            // The adjustment guide and dimming layer now live in the narrow
+            // gesture surface so each input sample stays local to the preview.
+            from: "private struct VideoCanvasAdjustmentGestureLayer: View",
+            to: "private var pinchGesture: some Gesture"
         )
         let playerViewSource = try sourceSlice(
             in: panelSource,
@@ -2215,13 +2212,14 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(!panelSource.contains("scrollView.isScrollEnabled = true"))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
-        #expect(panelSource.contains("@State private var liveCanvasAdjustmentPreview"))
+        #expect(panelSource.contains("@State private var canvasAdjustmentFallbackPreview"))
+        #expect(!panelSource.contains("liveCanvasAdjustmentPreview"))
         #expect(!panelSource.contains("VideoWidgetKeyboardPreservingTouchOverlay("))
         #expect(!panelSource.contains(".onTapGesture(perform: handleVideoSurfacePlaybackToggle)"))
         #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
         #expect(panelSource.contains("VideoCanvasAdjustModeButton("))
         #expect(panelSource.contains("VideoCanvasAdjustmentGestureLayer("))
-        #expect(panelSource.contains("let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings"))
+        #expect(panelSource.contains("let activeVideoCanvasDisplaySettings = canvasAdjustmentFallbackPreview ?? videoCanvasDisplaySettings"))
         #expect(panelSource.contains("let canvasGuideRect = VideoCanvasDisplayLayout.guideRect("))
         #expect(panelSource.contains("let adjustedVideoContentRect = VideoCanvasDisplayLayout.adjustedSourceRect("))
         #expect(panelSource.contains("let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea"))
@@ -2249,7 +2247,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(String(playerViewSource).contains(".position(x: videoPlayerHostRect.midX, y: videoPlayerHostRect.midY)"))
         #expect(String(playerViewSource).contains("displaySettings: videoPlayerRenderSettings"))
         #expect(panelSource.contains("onPreview: { next in"))
-        #expect(panelSource.contains("liveCanvasAdjustmentPreview = settings"))
+        #expect(panelSource.contains("canvasAdjustmentFallbackPreview = appliedToPlayer ? nil : settings"))
         #expect(panelSource.contains("applyRetainedCanvasPreview("))
         #expect(panelSource.contains("onCommit: { next in"))
         #expect(panelSource.contains("finishCanvasAdjustment("))
@@ -2270,8 +2268,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("case .both:\n            candidate.x += translation.width"))
         #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
         #expect(String(overflowSource).contains("containerRect: committedCanvasGuideRect"))
-        #expect(String(canvasGuideSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
-        #expect(String(canvasGuideSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
+        #expect(String(canvasGuideSource).contains(".frame(width: activeGuideRect.width, height: activeGuideRect.height)"))
+        #expect(String(canvasGuideSource).contains(".position(x: activeGuideRect.midX, y: activeGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
         #expect(primaryPanelSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))

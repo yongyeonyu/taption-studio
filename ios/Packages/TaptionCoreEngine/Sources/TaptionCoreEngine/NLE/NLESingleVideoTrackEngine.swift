@@ -544,7 +544,7 @@ public enum NLESingleVideoTrackEngine {
         case (.leading, .shorten):
             applied = min(frameDelta, max(0, currentCount - minimum))
             guard applied > 0 else { return nil }
-            start += applied
+            end -= applied
         case (.trailing, .shorten):
             applied = min(frameDelta, max(0, currentCount - minimum))
             guard applied > 0 else { return nil }
@@ -577,15 +577,22 @@ public enum NLESingleVideoTrackEngine {
             guard !overflow else { return nil }
             sourceEnd = min(clip.sourceMediaFrameCount, requestedSourceEnd)
         }
-        let video = context.orderedVideo.map { current in
-            current.id == clipID
-                ? current.remapped(
+        let video = context.orderedVideo.enumerated().map { index, current in
+            if current.id == clipID {
+                return current.remapped(
                     timelineStartFrame: start,
                     timelineEndFrame: end,
                     sourceStartFrame: sourceStart,
                     sourceEndFrame: sourceEnd
                 )
-                : current
+            }
+            guard direction == .shorten, index > targetIndex else {
+                return current
+            }
+            return current.remapped(
+                timelineStartFrame: current.timelineStartFrame - applied,
+                timelineEndFrame: current.timelineEndFrame - applied
+            )
         }
         let output = replacingVideoTrack(in: context, with: video)
         return NLETrimResult(

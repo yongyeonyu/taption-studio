@@ -97,10 +97,14 @@ struct EditorLayoutSplitHandleLayer: View {
     // sink below the popup, so it hides while the popup is open (owner).
     var hidesCornerHandle: Bool = false
     let onPreferenceChanged: (EditorWidgetLayoutPreference?) -> Void
+    var onPreviewPreferenceChanged: ((EditorWidgetLayoutPreference) -> Void)?
+    var onPreferenceCommitted: ((EditorWidgetLayoutPreference?) -> Void)?
+    var onPreferenceCancelled: (() -> Void)?
 
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var dragStartTopHeight: CGFloat?
     @State private var isDragActive = false
+    @GestureState private var isCornerDragGestureActive = false
     // The handle's own color now lives inside `LShapeHandle`, so this layer no
     // longer takes a dependency on the interface settings.
     @Environment(\.appUILocalization) private var appUILocalization
@@ -113,6 +117,10 @@ struct EditorLayoutSplitHandleLayer: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
+        .onChange(of: isCornerDragGestureActive) { wasActive, isActive in
+            guard wasActive, !isActive else { return }
+            cancelPreferencePreview()
+        }
     }
 
     private var cornerHandleView: some View {
@@ -148,7 +156,7 @@ struct EditorLayoutSplitHandleLayer: View {
                 TapGesture(count: 2)
                     .onEnded {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
-                            onPreferenceChanged(nil)
+                            commitPreference(nil)
                         }
                     }
             )
@@ -189,9 +197,17 @@ struct EditorLayoutSplitHandleLayer: View {
                     startTopHeight: initialHeight,
                     translation: value.translation
                 )
-                onPreferenceChanged(preference)
+                publishPreview(preference)
             }
             .onEnded { value in
+                let initialWidth = dragStartSubtitleWidth ?? layout.subtitleWidth
+                let initialHeight = dragStartTopHeight ?? layout.topHeight
+                let preference = layout.preferenceForCornerHandleDrag(
+                    startSubtitleWidth: initialWidth,
+                    startTopHeight: initialHeight,
+                    translation: value.translation
+                )
+                commitPreference(preference)
                 logEditorLayoutLHandleDrag(
                     phase: "ended",
                     mode: "normal",
@@ -207,6 +223,39 @@ struct EditorLayoutSplitHandleLayer: View {
                 dragStartSubtitleWidth = nil
                 dragStartTopHeight = nil
             }
+            .updating($isCornerDragGestureActive) { _, state, _ in
+                state = true
+            }
+    }
+
+    private func publishPreview(_ preference: EditorWidgetLayoutPreference) {
+        if let onPreviewPreferenceChanged {
+            onPreviewPreferenceChanged(preference)
+        } else {
+            onPreferenceChanged(preference)
+        }
+    }
+
+    private func commitPreference(_ preference: EditorWidgetLayoutPreference?) {
+        if let onPreferenceCommitted {
+            onPreferenceCommitted(preference)
+        } else {
+            onPreferenceChanged(preference)
+        }
+    }
+
+    private func cancelPreferencePreview() {
+        guard dragStartSubtitleWidth != nil || dragStartTopHeight != nil else {
+            return
+        }
+        dragStartSubtitleWidth = nil
+        dragStartTopHeight = nil
+        isDragActive = false
+        if let onPreferenceCancelled {
+            onPreferenceCancelled()
+        } else {
+            onPreferenceChanged(nil)
+        }
     }
 }
 

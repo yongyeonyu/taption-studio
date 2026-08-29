@@ -126,7 +126,8 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(popupBody.contains("AppUIStrings.subtitleTimeEditMoveFollowingTitle"))
         #expect(popupBody.contains("toggle.subtitle_time_edit.move_previous"))
         #expect(popupBody.contains("toggle.subtitle_time_edit.move_following"))
-        #expect(popupBody.contains("checkmark.square.fill"))
+        #expect(popupBody.contains("SettingsPopupToggleControl("))
+        #expect(popupBody.contains("SettingsPopupCard {"))
         #expect(popupBody.contains("movesPreviousSubtitles,"))
         #expect(popupBody.contains("movesFollowingSubtitles"))
     }

@@ -338,16 +338,25 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         #expect(!shownSeamFrames(in: clips).contains(260))
     }
 
-    /// Lengthening consumes only a gap created on the selected edge. Other
-    /// seams remain at their byte-for-byte timeline frames.
+    /// Lengthening consumes only a gap already present on the selected edge.
     @Test func lengtheningTrailingEdgeInsideGapKeepsUnrelatedSeamControls() {
-        let shortened = trimmed(
-            threeClipUncutTimeline(),
-            clipID: "a",
-            edge: .trailing,
-            direction: .shorten,
-            frameDelta: 30
-        )
+        let shortened = [
+            clip(
+                id: "a", order: 0,
+                timelineStartFrame: 0, timelineEndFrame: 90,
+                sourceStartFrame: 0, sourceEndFrame: 90
+            ),
+            clip(
+                id: "b", order: 1,
+                timelineStartFrame: 120, timelineEndFrame: 300,
+                sourceStartFrame: 120, sourceEndFrame: 300
+            ),
+            clip(
+                id: "c", order: 2,
+                timelineStartFrame: 300, timelineEndFrame: 420,
+                sourceStartFrame: 300, sourceEndFrame: 420
+            )
+        ]
         let clips = trimmed(
             shortened,
             clipID: "a",
@@ -371,12 +380,12 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         )
 
         #expect(!shownSeamFrames(in: clips).contains(120))
-        #expect(shownSeamFrames(in: clips).contains(300))
+        #expect(shownSeamFrames(in: clips).contains(270))
     }
 
-    /// An untouched boundary stays at its exact frame when an earlier edge is
-    /// trimmed; eligibility remains keyed by clip identity.
-    @Test func fixedNeighborTrimKeepsUntouchedSeamFrameAndIdentity() {
+    /// A later seam moves by the ripple delta while eligibility remains keyed
+    /// by clip identity.
+    @Test func rippleTrimMovesUntouchedSeamFrameAndKeepsIdentity() {
         let before = threeClipUncutTimeline()
         let after = trimmed(
             before,
@@ -387,7 +396,7 @@ struct NLEClipCutBoundaryMergeDisplayPolicyTests {
         )
 
         #expect(shownSeamFrames(in: before).contains(300))
-        #expect(shownSeamFrames(in: after).contains(300))
+        #expect(shownSeamFrames(in: after).contains(270))
         #expect(
             NLEClipCutBoundaryMergeDisplayPolicy
                 .mergeEligibleSeamClipIDs(in: after)

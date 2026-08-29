@@ -711,7 +711,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
             appliedDelta = min(requestedFrameDelta, maximumDelta)
             guard appliedDelta > 0 else { return nil }
-            newStart = currentStart + appliedDelta
+            newEnd = currentEnd - appliedDelta
         case (.trailing, .shorten):
             guard currentFrameCount > minimumFrames else { return nil }
             let maximumDelta = max(0, currentFrameCount - minimumFrames)
@@ -782,6 +782,28 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
+        if direction == .shorten {
+            let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+            if let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clip.id }) {
+                let followingIDs = Set(
+                    sameTrack.dropFirst(sameTrackIndex + 1).map(\.id)
+                )
+                for followingIndex in updated.indices
+                where followingIDs.contains(updated[followingIndex].id) {
+                    let following = updated[followingIndex]
+                    updated[followingIndex] = remappingClip(
+                        following,
+                        timelineStartFrame: following.timelineStartFrame - appliedDelta,
+                        timelineEndFrame: following.timelineEndFrame - appliedDelta,
+                        sourceFrameCount: following.sourceFrameCount,
+                        sourceDuration: following.sourceDuration,
+                        sourceStartFrame: following.sourceStartFrame,
+                        sourceEndFrame: following.sourceEndFrame,
+                        timelineFPS: normalizedFPS
+                    )
+                }
+            }
+        }
         return ClipAdjustmentResult(
             clipID: clip.id,
             clips: updated,

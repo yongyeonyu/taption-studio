@@ -13,9 +13,9 @@ struct TimelineSurfaceSwapParityTests {
 
     // MARK: - B-1: red dashed destination guide (subtitle + clip)
 
-    /// Owner decision 2026-07-29: the contract is 1pt core **plus** a subtle
-    /// glow, on both the subtitle boundary guide and the clip trim guide.
-    @Test func destinationGuideIsOnePointWideDashedChrome() {
+    /// The subtitle core stays 1pt while clip trim adds exactly one physical
+    /// pixel. Both keep the shared dash and glow treatment.
+    @Test func destinationGuidesKeepSharedDashedChrome() {
         #expect(TimelineDestinationGuideVisual.lineWidth == 1)
         #expect(TimelineDestinationGuideVisual.dash == [5, 4])
         #expect(TimelineDestinationGuideVisual.glowRadius == 1.5)
@@ -42,7 +42,8 @@ struct TimelineSurfaceSwapParityTests {
                 )
             )
             #expect(source.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth")
-                || source.contains("let lineWidth = TimelineDestinationGuideVisual.lineWidth"))
+                || source.contains("let lineWidth = TimelineDestinationGuideVisual.lineWidth")
+                || source.contains("let guideLineWidth = TimelineDestinationGuideVisual.clipTrimLineWidth"))
             #expect(source.contains("TimelineDestinationGuideVisual.pixelAlignedX("))
         }
     }
@@ -87,6 +88,28 @@ struct TimelineSurfaceSwapParityTests {
     @Test func destinationGuideAlignmentSurvivesDegenerateScale() {
         #expect(TimelineDestinationGuideVisual.pixelAlignedX(12.5, displayScale: 0) == 12.5)
         #expect(TimelineDestinationGuideVisual.pixelAlignedX(12.5, displayScale: -2) == 12.5)
+    }
+
+    @Test func clipTrimGuideAddsOnePhysicalPixelAndUsesMatchingAlignment() {
+        for scale in [CGFloat(1), 2, 3] {
+            let width = TimelineDestinationGuideVisual.clipTrimLineWidth(
+                displayScale: scale
+            )
+            #expect(
+                abs(
+                    width * scale
+                        - (TimelineDestinationGuideVisual.lineWidth * scale + 1)
+                ) < 0.0001
+            )
+            let aligned = TimelineDestinationGuideVisual.pixelAlignedX(
+                10.31,
+                displayScale: scale,
+                lineWidth: width
+            )
+            let centerFraction = (aligned * scale).truncatingRemainder(dividingBy: 1)
+            let physicalWidth = Int((width * scale).rounded())
+            #expect(centerFraction == (physicalWidth.isMultiple(of: 2) ? 0 : 0.5))
+        }
     }
 
     // MARK: - B-2: subtitle segment text surface swap on selection

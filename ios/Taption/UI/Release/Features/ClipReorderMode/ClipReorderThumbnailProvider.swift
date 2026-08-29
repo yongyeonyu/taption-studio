@@ -1137,7 +1137,7 @@ nonisolated enum ClipReorderTargetIndexResolver {
     static func completeOrderedCenters(
         clipIDs: [String],
         framesByClipID: [String: CGRect],
-        spacing: CGFloat = 10
+        spacing: CGFloat
     ) -> [CGFloat]? {
         let frames = clipIDs.compactMap { clipID -> CGRect? in
             guard let frame = framesByClipID[clipID],
@@ -1504,10 +1504,12 @@ struct ClipReorderTouchpadView: View {
                     .scrollDisabled(true)
                     .onAppear {
                         stripViewportWidth = proxy.size.width
+                        refreshOrderedTargetCenters(viewportWidth: proxy.size.width)
                     }
                     .onChange(of: proxy.size.width) { _, width in
                         guard stripViewportWidth != width else { return }
                         stripViewportWidth = width
+                        refreshOrderedTargetCenters(viewportWidth: width)
                         requestScroll(
                             to: presentation.activeClipID,
                             anchor: .center,
@@ -2085,10 +2087,16 @@ struct ClipReorderTouchpadView: View {
             : widths[widths.count / 2]
     }
 
-    private func refreshOrderedTargetCenters() {
+    private func refreshOrderedTargetCenters(viewportWidth: CGFloat? = nil) {
+        let resolvedViewportWidth = viewportWidth ?? stripViewportWidth
+        let cardLayout = ClipReorderCardSlotLayoutPolicy.resolve(
+            viewportWidth: resolvedViewportWidth,
+            isCompact: resolvedViewportWidth < 600
+        )
         orderedTargetCenters = ClipReorderTargetIndexResolver.completeOrderedCenters(
             clipIDs: orderedClipIDs,
-            framesByClipID: thumbnailFrames
+            framesByClipID: thumbnailFrames,
+            spacing: cardLayout.interCardSpacing
         ) ?? []
     }
 

@@ -1067,43 +1067,51 @@ struct EditorCanvasView: View {
                             // fences — a zoom/viewport publish re-evaluates only
                             // the widgets that consume it, not all six through
                             // the host's AnyView box.
-                            EditorWidgetHostView(
-                                specs: widgetSpecs,
-                                raisedKind: isVideoCanvasSettingsPopoverPresented
-                                    ? .videoPlayer
-                                    : nil
-                            ) { spec in
-                                AnyView(
-                                    fencedWidgetView(
-                                        for: spec.kind,
-                                        editorUIMode: editorUIMode,
-                                        padLandscapeLayout: padLandscapeLayout,
-                                        renderedSpecs: widgetSpecs,
-                                        topReservedHeight: topReservedHeight,
-                                        containerHeight: proxy.size.height
-                                    )
-                                )
-                            }
-                            .frame(width: layoutSize.width, height: layoutSize.height)
-                        } else {
-                            TimelineInteractionReader(store: timelineInteraction) {
-                                EditorWidgetHostView(
-                                    specs: widgetSpecs,
-                                    raisedKind: isVideoCanvasSettingsPopoverPresented
-                                        ? .videoPlayer
-                                        : nil
-                                ) { spec in
+                            EditorLayoutTransientPreviewHost(
+                                committedSpecs: widgetSpecs,
+                                committedLayout: padLandscapeLayout,
+                                isEditing: editorMode.isEditing,
+                                hidesCornerHandle: isVideoCanvasSettingsPopoverPresented,
+                                content: { spec, renderedSpecs, previewLayout in
                                     AnyView(
-                                        widgetView(
+                                        fencedWidgetView(
                                             for: spec.kind,
                                             editorUIMode: editorUIMode,
-                                            padLandscapeLayout: padLandscapeLayout,
-                                            renderedSpecs: widgetSpecs,
+                                            padLandscapeLayout: previewLayout,
+                                            renderedSpecs: renderedSpecs,
                                             topReservedHeight: topReservedHeight,
                                             containerHeight: proxy.size.height
                                         )
                                     )
+                                },
+                                onPreferenceCommitted: { preference in
+                                    activeEditorLayoutPreference = preference
                                 }
+                            )
+                            .frame(width: layoutSize.width, height: layoutSize.height)
+                        } else {
+                            TimelineInteractionReader(store: timelineInteraction) {
+                                EditorLayoutTransientPreviewHost(
+                                    committedSpecs: widgetSpecs,
+                                    committedLayout: padLandscapeLayout,
+                                    isEditing: editorMode.isEditing,
+                                    hidesCornerHandle: isVideoCanvasSettingsPopoverPresented,
+                                    content: { spec, renderedSpecs, previewLayout in
+                                        AnyView(
+                                            widgetView(
+                                                for: spec.kind,
+                                                editorUIMode: editorUIMode,
+                                                padLandscapeLayout: previewLayout,
+                                                renderedSpecs: renderedSpecs,
+                                                topReservedHeight: topReservedHeight,
+                                                containerHeight: proxy.size.height
+                                            )
+                                        )
+                                    },
+                                    onPreferenceCommitted: { preference in
+                                        activeEditorLayoutPreference = preference
+                                    }
+                                )
                                 .frame(width: layoutSize.width, height: layoutSize.height)
                             }
                         }
@@ -1143,8 +1151,6 @@ struct EditorCanvasView: View {
                             waveformWidgetFrame: waveformWidgetFrame,
                             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                             bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                            padLandscapeLayout: padLandscapeLayout,
-                            topReservedHeight: topReservedHeight,
                             containerHeight: proxy.size.height
                         )
                     }

@@ -1,108 +1,29 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
 검토일: 2026-08-28
-현재 기준: `main` clean, 설치 후보 소스 SHA `92fc0bc0586b1cb20f5553706463ebfa37320fd8`, 앱 `00.01.73 (175)`; 이후 main에는 문서 전용 커밋만 추가했습니다.
-정리 원칙: 현재 소스·release note·로그를 기준으로 완료된 사실은 큐에서 제거하고, 미완료 구현/증거 게이트만 유지했습니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않았습니다.
-
-# Clip Edit drag and seeker-bar response parity
-
-> Group ID: `GR28CLIP01` · addendum
-
-- [ ] `SB8F2K7M4Q` Make Clip Edit clip dragging use the seeker's immediate
-  location-driven response path while preserving the approved stationary-tap
-  versus 8 pt drag-promotion contract. The current batch explicitly
-  authorized implementation; keep this queued until the remaining evidence
-  gates close.
-
-  **Current behavior and cause analysis**
-
-  1. The seeker bar uses `DragGesture(minimumDistance: 0)` and maps each
-     delivered location directly to `setFilmstripOffset`, which calls the
-     filmstrip `ScrollPosition` in the same input callback.
-  2. Clip dragging waits for the 8 pt promotion threshold, then sends each
-     sample through `updateDrag`, stable-ID coordinator move, local geometry
-     rebasing and display-cadence document preview. The extra presentation
-     path makes the clip lift feel slower than the seeker even though both
-     start from the same filmstrip surface.
-
-  **Approved solution**
-
-  Reuse the seeker's actual track geometry and coordinate transform for the
-  filmstrip pan lane. Deliver zero-distance samples to the lane, keep
-  stable-ID reorder and lift-only document work separate from the pointer
-  callback, and retain the 8 pt threshold solely to distinguish a stationary
-  tap from a reorder. Do not change clip order semantics, subtitle
-  presentation, persistence, or the lower seek-bar hit region.
-
-  **Implementation status (2026-08-28)**
-
-  `ClipReorderFilmstripSeekPolicy` now owns both absolute seeker mapping and
-  translated pan mapping. The seeker's track/thumb geometry is shared with
-  `ClipEditHorizontalPanLane`, which now starts at zero distance; the 8 pt
-  reorder-promotion contract is unchanged. Build-for-testing succeeded and
-  the two exact iPad policy selectors passed (`2/2`).
-
-  Remaining gates are app install/readback, rendered motion, actual touch and
-  separate seeker-versus-drag latency evidence; no TestFlight action was
-  authorized by this request.
-
-  **Focused proof**
-
-  Build and run the Clip Edit gesture/layout and input-callback tests, then
-  compare iPad seeker and clip-drag input/presentation latency separately with
-  representative media. Simulator availability, app install/readback,
-  rendered motion and actual touch remain independent gates.
-
-# Clip Edit undo/redo touch routing and footer controls
-
-> Group ID: `GR28CLIP01` · addendum
-
-- [ ] `UR2F8K7M4P` In Clip Edit mode, route two-finger touch-widget input to
-  Undo and three-finger touch-widget input to Redo, and add Undo/Redo buttons
-  immediately to the right of Reset in the lower-right mutation controls.
-
-  **Current behavior and cause analysis**
-
-  The shared trackpad already resolves two-/three-finger taps to the existing
-  subtitle history actions, but the Clip Edit surface disables the shared
-  history row and its footer has no history controls. Clip Edit therefore needs
-  the same existing history owners at its active input boundary.
-
-  **Approved solution**
-
-  Reuse `undoSubtitleEdit()` / `redoSubtitleEdit()` and the current canUndo /
-  canRedo state exactly once per action. Keep the shared non-Clip-Edit
-  two-finger boundary-alignment behavior unchanged, add localized Undo/Redo
-  footer controls beside Reset, and preserve the existing reset/cancel/
-  confirm/delete behavior.
-
-  **Proof**
-
-  Add focused routing/footer source-contract coverage, run the localization
-  check and focused build/tests. Physical two-/three-finger touch and button
-  touch remain separate device gates.
+현재 기준: `main` HEAD `1c249a564a1bdc9898241aaaa565ca3e8fa0f090`, 앱 후보 `00.01.74 (176)` 준비 중; 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
+정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
 ## 실행 그룹 순서
 
 | 순서 | 그룹 ID | 범위 |
 |---:|---|---|
-| 01 | `GR28CLIP01` | Clip Edit 통합: 자막·선택·드래그·seek bar·테마 대비 |
-| 02 | `GR28EDIT08` | 편집 표면: trim arrow·L handle·Canvas Adjust·Subtitle Time Edit·Transition |
-| 03 | `GR28MED002` | 미디어·Cut Analysis: AV1 및 v1.3 분석 |
-| 04 | `GR28AUDIO8` | 오디오: Noise Filter·Clear Voice |
-| 05 | `GR28TEXT04` | 번역 표시·다중 번역·영상/SRT 출력 |
-| 06 | `GR28AI0003` | AI Settings·provider·Codex·Subtitle Learning |
-| 07 | `GR28UIUX05` | Help·Theme gallery |
-| 08 | `GR28ARCH07` | 아키텍처·clean-room command layer·모듈화 |
-| 09 | `GR28OPS006` | QE·candidate·TestFlight |
+| 01 | `GR28EDIT08` | 편집 표면: trim arrow·L handle·Canvas Adjust·Subtitle Time Edit·Transition |
+| 02 | `GR28MED002` | 미디어·Cut Analysis: AV1 및 v1.3 분석 |
+| 03 | `GR28AUDIO8` | 오디오: Noise Filter·Clear Voice |
+| 04 | `GR28TEXT04` | 번역 표시·다중 번역·영상/SRT 출력 |
+| 05 | `GR28AI0003` | AI Settings·provider·Codex·Subtitle Learning |
+| 06 | `GR28UIUX05` | Help·Theme gallery |
+| 07 | `GR28ARCH07` | 아키텍처·clean-room command layer·모듈화 |
+| 08 | `GR28OPS006` | QE·candidate·TestFlight |
 
 그룹 ID는 모두 영문/숫자 10자리입니다. 같은 구현 주인의 중복 항목은 canonical 항목에 흡수했습니다.
 
 ## 정리 결과
 
-- Clip Edit 중복/addendum `SG8R4M2Q7V`, `CL8R4M2Q7V`, `CD8R4M2Q7V`, `DG8R4M2Q7V`, `UX8R4M2Q7V`는 `CE8D4S2K7V`에 통합했습니다. 최신 인터뷰 결정(`1 / 1 / 2`)과 연속 자막 그룹 규칙이 이전의 고정 3행 문구를 대체합니다.
-- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.73 (175)`의 Release/archive/upload/processing/internal-group/device 게이트만 남겼습니다.
-- 나머지는 현재 소스에서 구현 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
+- 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
+- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.74 (176)`의 Release/archive/upload/processing/internal-group/device 게이트만 남겼습니다.
+- 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
 ## 인터뷰 결과
 
@@ -120,452 +41,9 @@
   후속 선택지로 남깁니다. 정확한 로컬 모델/버전은 별도 artifact admission
   결과 없이는 확정하지 않습니다.
 
-# Clip Edit full subtitles, touch states and synchronized clip focus
-
-> Group ID: `GR28CLIP01` · queue order: 01
-
-- [ ] `CE8D4S2K7V` Make Clip Edit expose the requested complete subtitle
-  presentation, preserve a clear tap-versus-lift visual state, and make one
-  clip tap move the playhead, video player and subtitle editor to one exact
-  frame. The product decisions below are confirmed; the current batch
-  explicitly authorized implementation. Keep this queued until the remaining
-  evidence gates close.
-
-  **Current behavior and cause analysis**
-
-  1. `ClipEditSubtitlePreviewPolicy.textsByClipID` already sends every non-gap,
-     non-empty subtitle overlapping each clip in deterministic time order. The
-     visible `ClipEditSubtitleViewport` then constrains that complete array to
-     a fixed three-row, `76 pt` viewport and constrains every row to one line
-     with tail truncation. Therefore “show all subtitles” can mean either all
-     rows at once or the complete text of each row; these require different
-     layout contracts and must not be guessed.
-  2. A thumbnail tap and a tap inside its subtitle viewport already select the
-     clip. Selection uses the theme's semantic selection outline, while a
-     qualified lift uses the destructive outline. The current source does not
-     guarantee that every custom theme renders the first state as literal
-     yellow.
-  3. Clip lift already uses a `0.5 s` long press and the lifted thumbnail uses
-     the red movement outline. Stable-ID thumbnail order is published inside
-     the input callback; the more expensive document/subtitle/player preview
-     is coalesced to the physical display cadence. Preserve this owner instead
-     of adding a second drag state machine or moving whole-document work onto
-     the pointer path.
-  4. A clip tap currently selects the coordinator clip and seeks exactly to
-     `clip.timelineStartFrame` with `clearsSelection: false`. It does not
-     explicitly resolve and publish a subtitle-editor target, so an earlier
-     subtitle selection can remain while the playhead and player move to the
-     new clip. The missing contract is one atomic clip-focus plan containing
-     the stable clip ID, exact target frame and resolved subtitle ID or explicit
-     no-subtitle result.
-
-  **Approved solution**
-
-  1. Keep `ClipEditSubtitlePreviewPolicy` as the full ordered data owner and
-     change only the viewport/text presentation selected in decision 1. Do not
-     duplicate subtitle slicing, mutate subtitle data or replace the canonical
-     clip projection cache.
-  2. Treat the thumbnail and subtitle viewport as one stable clip item's
-     approved reorder-start regions, while preserving vertical subtitle
-     scrolling and horizontal axis arbitration. Use explicit
-     `idle -> selected -> qualified drag` presentation: a completed stationary
-     tap publishes the selection state, while movement reaching `8 pt`
-     immediately promotes the same touch to the red lifted state. Every
-     delivered drag sample moves the lifted card and crossed cards immediately;
-     release publishes the terminal sample and commits the displayed order
-     once. A qualified drag must not emit a trailing tap or wait for the current
-     `0.5 s` long press.
-  3. Resolve a clip tap once to the exact clip-start frame, pause playback, then
-     synchronously publish that same frame to the playhead/timeline,
-     AVPlayer-backed video surface and subtitle-editor selection before the
-     input callback returns. A clip without an eligible subtitle clears the
-     subtitle-editor selection instead of retaining a stale row.
-  4. Keep the pointer hot path allocation-bounded and free of subtitle
-     rematerialization, persistence, composition rebuilds and full-document
-     sorting. Measure synchronous input work separately from physical display
-     presentation: record p50, p95, maximum, count, overruns, display stalls,
-     preview seek latency, composition rebuild count, CPU, peak RSS and thermal
-     state on the representative saved project.
-
-  **Initial owner and focused-test allowlist**
-
-  1. UI/gesture/layout:
-     `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderThumbnailProvider.swift`.
-  2. Presentation data and selection plan only when required by the approved
-     answers:
-     `ios/Taption/UI/Release/Features/ClipReorderMode/ClipReorderModeCoordinator.swift`,
-     `ios/Taption/ContentView.swift` and
-     `ios/Taption/UI/Release/ContentViewModel+NLEClipReorderMode.swift`.
-     Do not expand into package policy, project persistence, subtitle mutation,
-     composition or localization owners unless a focused reproduction proves
-     that the existing bridge cannot satisfy the contract.
-  3. Focused proof begins with
-     `ios/TaptionTests/UX/ClipReorderModeCoordinatorTests.swift`,
-     `ios/TaptionTests/UX/TrackpadSpecialTouchAreaViewTests.swift`,
-     `ios/TaptionTests/UX/EditorInputCallbackVisibilityContractTests.swift`
-     and the relevant Clip Edit selectors in
-     `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`. Pin all-row
-     ordering, the approved text layout, stationary-tap selection, exact `8 pt`
-     drag promotion, selection/red state ownership, no trailing tap,
-     first/middle/last drag, terminal release publication and atomic
-     clip/playhead/player/editor frame identity.
-
-  **Evidence gates**
-
-  1. Focused tests and a generic iOS build are source gates. Compact-iPhone and
-     regular-iPad Simulator checks must prove layout, scrolling, hit regions,
-     Dynamic Type and VoiceOver without XCUITest.
-
-  2. The current batch implements the source contract, passes the generic iOS
-     test build, and passes the four new pure Clip Edit policy tests on the
-     connected iPad. App install/readback of this revision, rendered layout,
-     actual touch, performance metrics and TestFlight remain open gates.
-
-  **Confirmed owner decisions.** Keep a bounded subtitle region that grows to
-  the natural height required by its content, join consecutive subtitle
-  content without an artificial gap, and insert the semantic gap before the
-  next subtitle group. When the content exceeds the bounded card area, make
-  every line reachable through internal vertical scrolling; never ellipsize,
-  horizontally scroll or shrink the text. Both the thumbnail and subtitle
-  viewport may initiate reorder at `8 pt`; a stationary touch remains
-  selection, and vertical subtitle scrolling keeps its axis ownership.
-  Selection and drag use each theme's authored semantic selection and
-  destructive colors. A clip tap targets the exact clip start and always
-  pauses playback; if the clip has no eligible subtitle, clear the subtitle
-  editor selection. Keep the established `4.167 ms` synchronous-work budget.
-
-  **Merged scope and conflict resolution (2026-08-28 review).** The former
-  `SG8R4M2Q7V`, `CL8R4M2Q7V`, `CD8R4M2Q7V`, `DG8R4M2Q7V` and
-  `UX8R4M2Q7V` entries were duplicate or evidence-addendum queues for this
-  same Clip Edit owner and are removed as standalone items.
-
-  The latest subtitle clarification supersedes only the earlier
-  fixed-three-row presentation wording: preserve the complete ordered
-  subtitle array; join consecutive subtitle content with no artificial gap;
-  insert the semantic gap before the next subtitle group; let the card region
-  grow within its available bounds; and use bounded internal vertical scrolling
-  when overflow remains. Never ellipsize, horizontally scroll, shrink type or
-  mutate subtitle data. Apply the same policy to fixed and lifted cards.
-
-  The latest interaction clarification also keeps the lower seek bar as a
-  separate hit route while measuring it separately from ordinary filmstrip pan
-  and lifted reorder. The semantic contrast route is the existing
-  `controlIslandPrimaryText`. These are owner decisions, not new interview
-  questions.
-
-  Current evidence remains open: the attached recording
-  `/Users/u_mo_c/Downloads/ScreenRecording_08-28-2026 18-40-32_1.MP4` shows
-  stepwise filmstrip movement with clip 18 remaining selected, but it does not
-  reveal the winning touch recognizer. The newest matching iCloud session log
-  is absent; the available logs are historical `00.01.67 (168)`, and the
-  current `00.01.73 (175)` local iPad report has no
-  `nle_clip_edit_filmstrip_pan` trace and has `sample_count=0` for the
-  existing input-latency sample. Therefore input delay, presentation/main-thread
-  contention, gesture arbitration, eager card materialization and thumbnail
-  decode remain competing hypotheses.
-
-  Before repair, add separate privacy-safe metrics for ordinary filmstrip pan,
-  thumbnail drag and seek bar, including callback/visible presentation timing,
-  delivered/coalesced samples, scroll readback/layout counts, materialized-card
-  count, cache/decode timing, stalls, RSS/thermal state and document/order/
-  selection commit counts. Keep the input target at `<= 4.167 ms` and the
-  visible presentation target at `<= 8.333 ms`. Then use one deterministic
-  touch state machine: stationary thumbnail tap selects synchronously; movement
-  reaches the existing `8 pt` promotion threshold in the same callback; a
-  qualified drag has no trailing tap or `0.5 s` wait; ordinary pan and seek
-  perform zero document/order/Undo/save/composition work; reorder commits once
-  on release. Give the live horizontal offset one retained owner and remove
-  only the measured ScrollPosition/geometry feedback bottleneck. Materialize
-  visible-plus-adjacent cards only if the trace proves eager layout is limiting.
-
-  Later source changes remain limited to the Clip Edit owner and existing
-  focused tests named in this item. Source/test/build/Simulator evidence,
-  current-session log correlation, all-theme text visibility, physical iPad
-  motion and complete subtitle scrolling remain separate acceptance gates.
-
-# Show source and live boundary arrows during clip and subtitle trim
-
-> Group ID: `GR28EDIT08` · queue order: 02
-
-- [ ] `AH8R4M2Q7V` For the selected leading or trailing arrow handle during
-  clip-segment and subtitle-segment length adjustment, keep one dimmed origin
-  arrow and make one active arrow follow the live destination guide. In the
-  clip/waveform band, place waveform pixels visually in front of arrow/handle
-  pixels while preserving the current gesture and accessibility hit priority.
-
-  **Current cause and superseded contract.** Subtitle trim currently splits
-  pixels through `SubtitleSegmentTransientArrowOwnershipPolicy`: the grabbed
-  edge is removed from the canonical retained node and only the top-level live
-  arrow follows transient geometry. This matches the older `SA8T5M2Q7N`
-  physical wording that required arrows only at live positions, but conflicts
-  with the new request to retain a faint origin reference. Clip trim instead
-  keeps canonical arrow chrome in the retained clip surface while
-  `WaveformPanelView.nleClipTrimGhostOverlay` draws the live red dashed guide;
-  it does not draw a matching active arrow at the guide. Clip arrow pixels,
-  waveform pixels and transparent trim hit targets are also coupled through
-  sibling surface order, so changing one SwiftUI `zIndex` without separating
-  visual and interaction ownership can either hide required chrome or steal
-  the existing touch route.
-
-  **Exact visual contract.** Only the grabbed edge receives the two-position
-  treatment. At touch-down, preserve its original-frame arrow using the
-  existing semantic inactive-arrow color and exactly `0.50` visual opacity.
-  On every accepted drag sample, draw one same-size, same-direction active
-  arrow centered on the frame-exact red dashed destination guide. Resolve the
-  active fill through the existing semantic selected boundary-arrow role
-  (blue in the shipping palettes), never a raw RGB literal. The opposite edge
-  keeps its existing state. The destination arrow is presentation-only and
-  must not create a second gesture or accessibility element. On cancel, remove
-  the destination arrow and restore the origin arrow's normal state; on release,
-  publish the terminal frame, remove the origin echo and leave exactly one
-  canonical active arrow at the committed boundary.
-
-  **Layer and input contract.** In the clip band, use explicit visual planes in
-  this order: clip body/chrome, dimmed origin plus live active arrow pixels,
-  waveform pixels, red dashed destination guide, then the existing transparent
-  trim interaction surface. The waveform and both passive arrow echoes remain
-  non-hit-testable. The existing selected-edge high-priority drag target,
-  minimum touch size, coordinate space, gesture callbacks, accessibility ID
-  and UIKit pass-through/exclusion ownership stay unchanged above the visual
-  stack. Do not solve the request by moving, shrinking or duplicating the touch
-  target, by letting the waveform claim input, or by adding a second waveform
-  renderer. Subtitle-lane stacking remains local to the subtitle surface; only
-  the shared origin/live-arrow behavior is unified.
-
-  **Implementation boundary.** Reuse the already published active boundary
-  edge and transient frame; do not add document state. Extend the shared arrow
-  presentation policy so retained and SwiftUI fallback routes derive the same
-  origin visibility, semantic fill and opacity. The existing subtitle
-  `activeBoundaryArrowLayer` must follow the same live frame used by its red
-  guide. Add the clip destination arrow to the existing trim-ghost transaction
-  so guide and arrow cannot diverge by one callback. Keep document, Undo and
-  save mutation on release only, with no layout rebuild, seek, sort or
-  persistence work per sample.
-
-  **Expected owner/allowlist.** Start with
-  `ios/Taption/UX/Release/SubtitleSegmentArrowVisibilityPolicy.swift`,
-  `ios/Taption/UX/Release/SubtitleBoundaryHandleVisualPolicy.swift`,
-  `ios/Taption/UI/Release/TimelineTrackHostView.swift`,
-  `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`,
-  `ios/Taption/UI/Release/NLEClipStripView.swift` and
-  `ios/Taption/UI/Release/WaveformPanelView.swift`. Use the existing ThemeKit
-  semantic arrow colors and opacity token adapters; do not change ThemeKit
-  palette values or gesture/package/document owners. If cross-surface waveform
-  ordering cannot be completed inside `WaveformPanelView` without altering the
-  retained host mount, stop and request the exact additional owner before
-  editing it.
-
-  **Focused tests and evidence gates.** Update
-  `SubtitleSegmentArrowVisibilityPolicyTests`,
-  `SubtitleBoundaryHandleVisualPolicyTests`,
-  `TimelineSurfaceSwapParityTests`, retained-surface arrow tests and
-  `NLEClipStripTimelineLayoutTests`. Pin leading/trailing, interior/exterior,
-  retained/fallback, normal/edit and attached-seam cases; exact origin frame,
-  inactive semantic color and `0.50` opacity; active arrow/guide center-X parity
-  on every sample; arrow direction/size parity; waveform-above-arrow visual
-  ordering with unchanged high-priority hit ownership; cancel/release cleanup;
-  and no duplicate arrows or accessibility nodes. Run focused tests and
-  Simulator motion proof.
-
-# Keep the video-player L handle and Canvas Adjust inside the interaction budget
-
-> Group ID: `GR28EDIT08` · queue order: 02
-
-- [ ] `NH8R4M2Q7V` Repair the owner-observed over-budget drag paths for the
-  normal video-player `ㄴ` layout handle and `Adjust -> Canvas Adjust`. Every
-  delivered input sample must publish its exact visible geometry before the
-  owning callback returns while synchronous work remains within the existing
-  240-Hz `4.167 ms` budget. On the 120-Hz iPad display, measure visible
-  presentation separately against the `8.333 ms` p95 budget; do not describe
-  this as a literal 240-fps display requirement. Integrate the Canvas Adjust
-  performance repair with `VP8T5M2Q7N` instead of creating a second canvas
-  interaction implementation.
-
-  **Current behavior and cause analysis.** The normal `ㄴ` handle is owned by
-  `EditorLayoutSplitHandleLayer`. Every `DragGesture.onChanged` computes a new
-  `EditorWidgetLayoutPreference`, then `EditorCanvasView+Widgets` assigns it to
-  the root `activeEditorLayoutPreference` state. That value rebuilds both the
-  complete widget specifications and the prepared pad-landscape layout in
-  `EditorCanvasView`, so one finger sample can invalidate the broad editor
-  graph containing the subtitle editor, video player, waveform, timeline and
-  menus. Existing `editor_layout_l_handle_drag` diagnostics record only begin
-  and end ownership; they contain no callback or visible-presentation timing,
-  so the owner's over-budget observation is a product failure but the exact
-  dominant stage still needs a same-session trace.
-
-  Canvas Adjust already captures one bounded still frame and directly mutates
-  its retained `CALayer`, with a real-player fallback and one final settings
-  commit. However `publishCanvasAdjustmentPreview` first assigns
-  `liveCanvasAdjustmentPreview` on every sample and then applies the retained
-  layer. The direct path also reads `layer.presentation()` and appends a full
-  diagnostic sample for every input; after 2,048 samples the current array
-  uses `removeFirst()`. The existing 240-sample test measures only pure snap and
-  publication policy, not the shipped callback, SwiftUI invalidation, retained
-  layer mutation, diagnostic work or first visible presentation. The newest
-  iCloud package has no current `ㄴ`-handle performance trace and no same-source
-  Canvas Adjust budget result, so historical logs cannot select between root
-  view invalidation, CA readback/commit, diagnostic overhead and actual layer
-  presentation.
-
-  **Measurement-first repair.** Add one bounded, privacy-safe recorder shared
-  only in measurement shape, not product state. For each surface, join input
-  generation and uptime across callback start, pure layout/snap calculation,
-  transient publication, retained geometry apply, narrow SwiftUI body
-  evaluation, CA commit and first display-boundary presentation. Report p50,
-  p95, maximum, count, overruns, superseded generations, display stalls, CPU,
-  peak RSS and thermal state. Record only sizes, frames, generations and timing;
-  never media paths, pixels or subtitle text. Use a preallocated ring and emit
-  summary logs at gesture end so instrumentation itself cannot become the hot
-  path. A missing retained/presentation readback remains unproven rather than
-  being counted as PASS.
-
-  **Smallest complete implementation.** For the `ㄴ` handle, keep the current
-  44-point target, 8-point activation, clamping, double-tap reset, color and
-  exact subtitle/video boundary semantics. Move per-sample geometry into a
-  narrow transient layout-preview owner that updates only the two resized panel
-  frames, divider and handle synchronously. Do not republish the root editor
-  state, rebuild timeline/subtitle data or recreate the player on each sample;
-  publish the final `EditorWidgetLayoutPreference` to the existing root owner
-  exactly once on release. Cancel must restore the entry geometry.
-
-  For Canvas Adjust, keep the retained-still identity, source frame, crop,
-  orientation, color, snap guides and real-player fallback. Apply the newest
-  retained still-layer position/scale before any broad reconciliation, and
-  isolate the live draft plus guide state to the narrow adjustment surface.
-  Replace per-input `presentation()` reads and the shifting diagnostic array
-  with generation-stamped ring recording and display-link presentation
-  acknowledgement. Do not seek, decode another image, replace the player item,
-  rebuild the composition, publish document settings or schedule persistence
-  per sample. Release must apply the final geometry to the real player before
-  removing the still and commit settings/Undo/save exactly once; cancel or
-  interruption restores entry settings with zero document mutation. Never
-  throttle away a distinct or terminal input sample, defer first visibility to
-  release or trade frame truth for a lower timing number.
-
-  **Initial allowlist.** Start the `ㄴ`-handle lane with
-  `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`,
-  `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift` and only the narrow
-  layout-preview seam in `ios/Taption/UI/Release/EditorCanvasView.swift` if the
-  trace proves root-state invalidation. Start Canvas Adjust with
-  `ios/Taption/UI/Release/VideoPlayerPanelView.swift` and
-  `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`. Focused tests are
-  `ios/TaptionTests/UX/EditorWidgetLayoutTests.swift`,
-  `ios/TaptionTests/UX/EditorInputCallbackVisibilityContractTests.swift`,
-  `ios/TaptionTests/UX/VideoCanvasCenterSnapPolicyTests.swift`,
-  `ios/TaptionTests/UX/VideoPlayerPanelViewportPolicyTests.swift`,
-  `ios/TaptionTests/UI/LightweightVideoPlayerViewTests.swift` and the existing
-  source-wiring selectors in
-  `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`. Expand into the
-  interaction-performance runner only for the same-input generation and
-  presentation ledger. Do not change layout metrics, persisted project data,
-  localization, export geometry or timeline/frame owners without a focused
-  reproduction proving that an additional owner is required.
-
-  **Acceptance.** Run focused tests and a serialized generic iOS build. Pin
-  both directions, diagonal reversals, minimum/maximum clamps, cancel and
-  release for the `ㄴ` handle, plus Canvas Adjust drag and pinch across
-  snapped/unsnapped positions, retained-still and fallback paths,
-  cancel/interruption and release handoff. The source-owned benchmark requires
-  synchronous p50/p95/max/count with p95 and max at or below `4.167 ms`, zero
-  per-sample player/composition rebuilds and exact final geometry after reopen.
-
-# Restyle Subtitle Time Edit around a professional timecode workflow
-
-> Group ID: `GR28EDIT08` · queue order: 02
-
-- [ ] `UT8R4M2Q7V` Redesign the Subtitle Time Edit popup using independently
-  authored Taption controls informed by established subtitle and NLE workflows.
-  This is a queued UI request only. Do not change source, build, branch, commit
-  or push until the owner approves the batch with `ㄱㄱ` or `전체 진행`.
-
-  **Current cause analysis.** `SubtitleTimeEditPopupView` currently presents
-  Start and End as six separate `MM`/`SS`/`CC` stepper columns in clock mode,
-  then places two custom movement checkboxes and a custom Apply button below.
-  The implementation is frame-canonical and already supports direct entry,
-  press-and-hold stepping, signed cross-zero values, live preview, previous and
-  following movement choices, leading/trailing filler and one final
-  Undo/save transaction. The problem to solve is therefore visual hierarchy
-  and scan efficiency, not timing semantics: the many equal-weight controls
-  obscure the primary Start/End relationship, the computed duration is not
-  visible and the popup does not share the Settings visual language already
-  used elsewhere in Taption.
-
-  **Reference synthesis.** Use only general interaction ideas and do not copy
-  source, layout, assets or trade dress. Open-source Subtitle Edit exposes
-  explicit Show/Hide/Duration values and supports direct waveform-edge timing;
-  Aegisub uses coherent Start/End/Duration time controls with time/frame
-  display modes. Commercial reference documentation converges on the same
-  semantic hierarchy: Adobe Premiere exposes caption timing/duration controls
-  and timeline adjustment, while Final Cut Pro shows Start, End and Duration
-  together in the caption inspector. Reference owners:
-  [Subtitle Edit grid](https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/features/subtitle-grid.md),
-  [Subtitle Edit mouse controls](https://github.com/SubtitleEdit/subtitleedit/blob/main/docs/reference/mouse-controls.md),
-  [Aegisub time editor](https://github.com/Aegisub/Aegisub/blob/master/src/subs_edit_box.cpp),
-  [Adobe Create Captions](https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/create-captions.html),
-  [Final Cut Pro caption inspector](https://support.apple.com/en-nz/guide/final-cut-pro/ver23b2d99f0/mac).
-  Treat GPL/open-source implementation details as read-only research and keep
-  the Taption implementation clean-room and app-owned.
-
-  **Approved original Taption direction.** Keep the centered adaptive popup and
-  use the existing Settings semantic components and palette. Present a clear
-  Time/Frame segmented selector first, then Start and End as two large labeled
-  rows with one coherent fixed-width numeric value each and adjacent frame-step
-  controls. Show Duration as a visually secondary editable value; changing it
-  moves End while Start remains fixed, so the timing relationship can be
-  checked and adjusted at a glance. Put previous/following movement in
-  its own card with shared toggle controls, and keep Apply as a pinned shared
-  footer action. Preserve a compact vertical layout on iPhone and a balanced
-  two-column or full-width layout on iPad without shrinking touch targets.
-  Avoid decorative imitation of any reference product, raw color literals,
-  rotary wheels that hide exact values and gestures that compete with popup
-  scrolling.
-
-  **Behavior and data invariants.** Preserve canonical source FPS and integer
-  frame boundaries, the current Time/Frame preference, signed negative and
-  cross-zero entry, default movement choices (previous Off, following On), all
-  four previous/following combinations, duration-only edits, filler
-  persistence, preview/cancel/apply parity, scrim dismissal and one Apply = one
-  document mutation + one Undo/save transaction. Every input change must remain
-  visible before its callback returns. Do not change project schema, subtitle
-  ordering/text/speaker metadata, waveform/player/export frame truth or public
-  editing callbacks merely to restyle the popup.
-
-  **Initial owner and allowlist.** Primary owner is
-  `ios/Taption/UI/Release/TouchWidgetPopupViews.swift`. Add
-  `ios/Taption/UX/Common/PopupViewportPolicy.swift` only if the approved layout
-  cannot fit its current adaptive contract. Reuse, rather than modify where
-  possible,
-  `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift`.
-  If approved labels or accessibility copy are missing, limit localization
-  expansion to `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`,
-  `Language/screens/subtitles.json`, the generated
-  `ios/Taption/Resources/LanguageCatalog.json` and generated locale strings.
-  The first focused tests are
-  `ios/TaptionTests/UX/SubtitleRowTimeTagSpeakerPopupPolicyTests.swift`,
-  `ios/TaptionTests/UX/PopupViewportPolicyTests.swift`,
-  `ios/TaptionTests/UI/SubtitleTimeEditingTests.swift` and the existing
-  subtitle-time cases in `ios/TaptionTests/UI/ContentViewModelTests+Edit.swift`.
-  Stop for owner approval before adding a different file or changing the
-  timing-edit callback model.
-
-  **Focused evidence.** Pin the selected semantic hierarchy, stable
-  accessibility IDs and VoiceOver order; exact frame/clock conversion at
-  fractional FPS; direct entry and press/repeat stepping; compact and regular
-  viewport fit at large Dynamic Type; every movement-toggle combination;
-  preview/cancel/apply and one-Undo/save behavior; signed overflow filler and
-  save/reopen parity. Run focused tests, a generic build and regular-iPad plus
-  compact-iPhone Simulator layout checks.
-
-  **Confirmed owner decisions.** Use the professional NLE hybrid with large
-  Start/End rows and one coherent canonical timecode value per row. Duration is
-  editable; changing it moves End while Start stays fixed. Fine adjustment uses
-  minus/plus one frame with press-and-hold repeat, without separate ten-frame
-  shortcuts. Value editing uses direct text entry and buttons only; do not add
-  horizontal value scrubbing that can compete with popup scrolling.
-
 # Expand Clip Transition into a previewable effect browser with asymmetric timing
 
-> Group ID: `GR28EDIT08` · queue order: 02
+> Group ID: `GR28EDIT08` · queue order: 01
 
 - [ ] `FX8R4M2Q7V` Add a curated transition-effect list to Clip Transition,
   preview the selected effect between screen A and screen B inside the menu,
@@ -733,7 +211,7 @@
 
 # Complete AV1 ingest, editing, preview and export with a permissive codec stack
 
-> Group ID: `GR28MED002` · queue order: 03
+> Group ID: `GR28MED002` · queue order: 02
 
 - [ ] `AV1R4M2Q7V` Make AV1 video a complete, frame-exact Taption workflow:
   import supported AV1 containers, preview and edit the project, then encode a
@@ -893,7 +371,7 @@
 
 # Cut-analysis v1.3 performance, memory and accuracy program
 
-> Group ID: `GR28MED002` · queue order: 03
+> Group ID: `GR28MED002` · queue order: 02
 
 Current status (2026-08-27): sealed `TaptionCutAnalysisRuntime 1.2.0` remains
 the v1.2 full-diagnostics-off-main baseline. The v1.3 long Cut tail is blocked
@@ -1398,7 +876,7 @@ become the new canonical 1.3.0 runtime.
 
 # Add a persistent Noise Filter and Clear Voice audio derivative
 
-> Group ID: `GR28AUDIO8` · queue order: 04
+> Group ID: `GR28AUDIO8` · queue order: 03
 
 - [ ] `NF8R4M2Q7V`, `NR8R4M2Q7V` Add a **Noise Filter** tab immediately after VAD in the
   merged Auto Caption popup. Let the owner reduce background noise and raise
@@ -1694,7 +1172,7 @@ become the new canonical 1.3.0 runtime.
 
 # Keep the active translation presentation consistent across playback, Clip Edit and video output
 
-> Group ID: `GR28TEXT04` · queue order: 05
+> Group ID: `GR28TEXT04` · queue order: 04
 
 - [ ] `TL8R4M2Q7V` Fix the post-translation presentation split where the
   subtitle editor and SRT use the active combined translation presentation,
@@ -1819,7 +1297,7 @@ become the new canonical 1.3.0 runtime.
 
 # Evaluate AI translation routes available on iPad
 
-> Group ID: `GR28AI0003` · queue order: 06
+> Group ID: `GR28AI0003` · queue order: 05
 
 - [ ] `AI8R4M2Q7V` Evaluate and stage an AI-assisted Auto Translation provider
   path for iPad across four distinct routes: a supported remote API, a
@@ -2076,7 +1554,7 @@ become the new canonical 1.3.0 runtime.
 
 # ChatGPT-plan Codex connection review for iPad
 
-> Group ID: `GR28AI0003` · queue order: 06
+> Group ID: `GR28AI0003` · queue order: 05
 
 - [ ] `CG8P4M2Q7V` Add a supported, privacy-explicit path for the currently
   inactive ChatGPT subtitle-translation provider without using a manually
@@ -2179,7 +1657,7 @@ become the new canonical 1.3.0 runtime.
 
 # Rebuild Subtitle Learning as AI Settings tabs with truthful LoRA and DL training
 
-> Group ID: `GR28AI0003` · queue order: 06
+> Group ID: `GR28AI0003` · queue order: 05
 
 - [ ] `AL8R4M2Q7V` Move Subtitle Learning out of the standalone popup and into
   the top-level Settings `AI` category tracked by `AI8S4M2Q7V`. Present
@@ -2428,7 +1906,7 @@ become the new canonical 1.3.0 runtime.
 
 # Rebuild Touch Widget Help as 12fps Obsidian Gold gesture animations
 
-> Group ID: `GR28UIUX05` · queue order: 07
+> Group ID: `GR28UIUX05` · queue order: 06
 
 - [ ] `WH8R4M2Q7V` Replace the text-only Touch Widget, Playback Menu and
   Special Buttons help with a complete, current UX guide built from actual
@@ -2554,7 +2032,7 @@ become the new canonical 1.3.0 runtime.
 
 # Rebuild the theme gallery and save named user themes with a zoomable app preview
 
-> Group ID: `GR28UIUX05` · queue order: 07
+> Group ID: `GR28UIUX05` · queue order: 06
 
 - [ ] `TH8R4M2Q7V` Give every built-in theme an evocative product name, add
   three original Dark, three White and three dark-upper Split palettes, lay out every
@@ -2805,7 +2283,7 @@ become the new canonical 1.3.0 runtime.
 
 # Clean-room Taption Agent Editing Command Layer review
 
-> Group ID: `GR28ARCH07` · queue order: 08
+> Group ID: `GR28ARCH07` · queue order: 07
 
 - [ ] `PIRE827B02` Evaluate a staged, clean-room command layer through which
   Taption UI, keyboard actions, internal automation and a future agent can call
@@ -2900,7 +2378,7 @@ become the new canonical 1.3.0 runtime.
 
 # Inventory every package and library, then modularize by feature ownership
 
-> Group ID: `GR28ARCH07` · queue order: 08
+> Group ID: `GR28ARCH07` · queue order: 07
 
 - [ ] `PL8R4M2Q7V` Keep Detailed Version complete for both Packages and
   Libraries, and reorganize suitable app-owned logic into cohesive modules so
@@ -3068,7 +2546,7 @@ become the new canonical 1.3.0 runtime.
 
 # Full-surface button and feature QE matrix
 
-> Group ID: `GR28OPS006` · queue order: 09
+> Group ID: `GR28OPS006` · queue order: 08
 
 - [ ] `QE8A4M2Q7V` Build and execute an exhaustive, mechanically tracked QE
   matrix for every shipping Taption button, menu action and user-reachable
@@ -3139,20 +2617,35 @@ become the new canonical 1.3.0 runtime.
   - [ ] Compact-iPhone differences, cancellation, interruption and recovery.
 # Clean main and TestFlight delivery
 
-> Group ID: `GR28OPS006` · queue order: 09
+> Group ID: `GR28OPS006` · queue order: 08
+
+- [ ] `TF29B6U7P2` Freeze and audit the current dirty implementation batch,
+  remove only regenerable output, cut the next patch/build because app source
+  changed after `00.01.73 (175)`, run the candidate-specific Release gates,
+  commit and push the resulting clean `main`, then archive/export/upload it to
+  TestFlight. Upload completion is not enough: wait for App Store Connect
+  processing, attach the processed build to the designated Internal group and
+  read back group-build plus tester visibility. Preserve install/readback,
+  launch/log and physical touch as separate later gates.
+
+  **Cause and solution.** The worktree currently contains 37 tracked source,
+  localization, test and queue changes on top of upstream `main`; publishing
+  them under the already-cut build 175 would violate the version contract.
+  Reconcile every changed path to its approved request, reject unrelated or
+  generated dirt, update all four version owners and the single active release
+  note together, prove exact test counts and a serialized Release archive, then
+  publish only that committed SHA and perform App Store Connect readback.
 
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
-  `00.01.73 (175)` candidate's remaining Release and distribution gates.
+  `00.01.74 (176)` candidate's remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-08-28).** `main` is clean at
-  `2805e2c6a0c9955a2cfb6c99967bfaebbbb7010c`. AppVersion, Xcode settings and
-  release note agree on `00.01.73 (175)`. Candidate-focused source/package
-  and Simulator evidence is already recorded in
-  `docs/release_notes/RELEASE_v00.01.73.md`; it is not repeated here as open
-  work.
+  **Current truth (2026-08-29).** AppVersion, Xcode settings, checkpoint and
+  release note are being advanced together to `00.01.74 (176)`. Candidate-
+  focused evidence is recorded in `docs/release_notes/RELEASE_v00.01.74.md`;
+  physical-device observations remain open here until repeated on build 176.
 
   **Remaining gates.** Run the exact signed Release cold-build and the
   outstanding D3, Speaker-repair and HEVC-alpha Release repetitions on this
@@ -3166,4 +2659,4 @@ become the new canonical 1.3.0 runtime.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)` and `00.01.72 (173)`
   records are preserved in Reports/release notes but are not active candidate
-  tasks. Do not claim them as evidence for `00.01.73 (175)`.
+  tasks. Do not claim them as evidence for `00.01.74 (176)`.

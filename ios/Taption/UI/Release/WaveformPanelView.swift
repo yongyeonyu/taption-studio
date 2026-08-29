@@ -1283,8 +1283,7 @@ struct WaveformPanelView: View {
             clipTrimGhostArrow(
                 edge: edge,
                 color: editorInterfaceSettings.palette.boundaryArrowIdleFill,
-                opacity: SubtitleSegmentTransientArrowOwnershipPolicy
-                    .originEchoOpacity
+                opacity: PlayheadCutBoundaryArrowMetrics.originEchoOpacity
             )
             .position(
                 x: TimelineDestinationGuideVisual.pixelAlignedX(
@@ -1760,6 +1759,9 @@ struct WaveformPanelView: View {
         waveformHeight: CGFloat
     ) -> some View {
         let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
+        let guideLineWidth = TimelineDestinationGuideVisual.clipTrimLineWidth(
+            displayScale: displayScale
+        )
         let ghostX = TimelineDestinationGuideVisual.pixelAlignedX(
             NLEClipStripTimelineLayout.contentX(
                 forFrame: ghost.boundaryFrame,
@@ -1767,7 +1769,8 @@ struct WaveformPanelView: View {
                 contentWidth: layout.contentWidth,
                 viewportWidth: layout.viewportWidth
             ),
-            displayScale: displayScale
+            displayScale: displayScale,
+            lineWidth: guideLineWidth
         )
         let centerY = waveformTopY + waveformHeight / 2
 
@@ -1803,14 +1806,13 @@ struct WaveformPanelView: View {
                 editorInterfaceSettings.palette.destructiveAccent
                     .opacity(TimelineDestinationGuideVisual.strokeOpacity),
                 style: StrokeStyle(
-                    lineWidth: TimelineDestinationGuideVisual.lineWidth,
+                    lineWidth: guideLineWidth,
                     lineCap: .round,
                     dash: TimelineDestinationGuideVisual.dash
                 )
             )
-            // Owner 2026-07-29: same subtle glow as the subtitle boundary
-            // guide, from the same constants. The 1pt pixel-aligned core is
-            // unchanged.
+            // Keep the shared glow and dash while the clip-only core remains
+            // exactly one physical pixel heavier than the subtitle guide.
             .shadow(
                 color: editorInterfaceSettings.palette.destructiveAccent
                     .opacity(TimelineDestinationGuideVisual.glowOpacity),

@@ -6,17 +6,9 @@ extension EditorCanvasView {
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
-        padLandscapeLayout: EditorPadLandscapeLayout?,
-        topReservedHeight: CGFloat,
         containerHeight: CGFloat
     ) -> some View {
         ZStack(alignment: .topLeading) {
-            if let padLandscapeLayout {
-                EditorPanelBoundaryLayer(
-                    layout: padLandscapeLayout,
-                    topReservedHeight: topReservedHeight
-                )
-            }
             if let waveformWidgetFrame,
                let subtitleSegmentsWidgetFrame,
                let playheadBridge = timelinePlayheadBridge(
@@ -127,17 +119,6 @@ extension EditorCanvasView {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .zIndex(80)
-            }
-            if let padLandscapeLayout {
-                EditorLayoutSplitHandleLayer(
-                    layout: padLandscapeLayout,
-                    topReservedHeight: topReservedHeight,
-                    isEditing: editorMode.isEditing,
-                    hidesCornerHandle: isVideoCanvasSettingsPopoverPresented,
-                    onPreferenceChanged: { preference in
-                        activeEditorLayoutPreference = preference
-                    }
-                )
             }
         }
         // This layer draws ABOVE every widget, so the Canvas card — which now
@@ -289,6 +270,113 @@ extension EditorCanvasView {
             bottomLimitY: renderedSpecs.first { $0.kind == .bottomMenu }?.frame.minY,
             keyboardHeight: layoutKeyboardHeight,
             isConstrainedToWidget: editorUIMode == .landscapeEditing
+        )
+    }
+}
+
+/// Keeps the normal-mode layout preview local to the widget host. The corner
+/// handle can therefore move the two top panels and their geometry chrome on
+/// every input sample without publishing the preference through
+/// `EditorCanvasView` until the gesture releases.
+struct EditorLayoutTransientPreviewHost: View {
+    let committedSpecs: [EditorWidgetSpec]
+    let committedLayout: EditorPadLandscapeLayout?
+    let isEditing: Bool
+    let hidesCornerHandle: Bool
+    let content: (
+        _ spec: EditorWidgetSpec,
+        _ renderedSpecs: [EditorWidgetSpec],
+        _ layout: EditorPadLandscapeLayout?
+    ) -> AnyView
+    let onPreferenceCommitted: (EditorWidgetLayoutPreference?) -> Void
+
+    @State private var previewPreference: EditorWidgetLayoutPreference?
+
+    var body: some View {
+        let previewLayout = committedLayout?.applying(previewPreference)
+        let renderedSpecs = previewLayout?.specs ?? committedSpecs
+
+        ZStack(alignment: .topLeading) {
+            EditorWidgetHostView(
+                specs: renderedSpecs,
+                raisedKind: hidesCornerHandle ? .videoPlayer : nil
+            ) { spec in
+                content(spec, renderedSpecs, previewLayout)
+            }
+
+            if let activeLayout = previewLayout {
+                EditorPanelBoundaryLayer(
+                    layout: activeLayout,
+                    topReservedHeight: 0
+                )
+                EditorLayoutSplitHandleLayer(
+                    layout: activeLayout,
+                    topReservedHeight: 0,
+                    isEditing: isEditing,
+                    hidesCornerHandle: hidesCornerHandle,
+                    onPreferenceChanged: { _ in },
+                    onPreviewPreferenceChanged: { preference in
+                        var transaction = Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            previewPreference = preference
+                        }
+                    },
+                    onPreferenceCommitted: { preference in
+                        var transaction = Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            previewPreference = nil
+                        }
+                        onPreferenceCommitted(preference)
+                    },
+                    onPreferenceCancelled: {
+                        var transaction = Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            previewPreference = nil
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+private extension EditorPadLandscapeLayout {
+    func applying(_ preference: EditorWidgetLayoutPreference?) -> EditorPadLandscapeLayout {
+        guard let preference,
+              preference.subtitleWidthFraction.isFinite,
+              preference.topHeightFraction.isFinite else {
+            return self
+        }
+        let subtitleWidth = min(
+            max(
+                topContentWidth * CGFloat(preference.subtitleWidthFraction),
+                minSubtitleWidth
+            ),
+            maxSubtitleWidth
+        )
+        let topHeight = min(
+            max(
+                canvasSize.height * CGFloat(preference.topHeightFraction),
+                minTopHeight
+            ),
+            maxTopHeight
+        )
+        return EditorPadLandscapeLayout(
+            canvasSize: canvasSize,
+            hasTopBanner: hasTopBanner,
+            topHorizontalInset: topHorizontalInset,
+            topContentWidth: topContentWidth,
+            bottomHeight: bottomHeight,
+            waveformHeight: waveformHeight,
+            subtitleWidth: subtitleWidth,
+            topHeight: topHeight,
+            minSubtitleWidth: minSubtitleWidth,
+            maxSubtitleWidth: maxSubtitleWidth,
+            minTopHeight: minTopHeight,
+            maxTopHeight: maxTopHeight
         )
     }
 }

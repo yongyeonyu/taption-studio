@@ -89,6 +89,84 @@ nonisolated struct LightweightCanvasPreviewDiagnosticSample: Equatable {
     var wasSupersededBeforePresentation: Bool
 }
 
+private struct LightweightCanvasPreviewDiagnosticRing {
+    private var entries: [LightweightCanvasPreviewDiagnosticSample?]
+    private var writeIndex = 0
+    private var count = 0
+
+    init(capacity: Int = 2_048) {
+        entries = Array(repeating: nil, count: max(1, capacity))
+    }
+
+    mutating func removeAll() {
+        entries = Array(repeating: nil, count: entries.count)
+        writeIndex = 0
+        count = 0
+    }
+
+    mutating func append(_ sample: LightweightCanvasPreviewDiagnosticSample) {
+        entries[writeIndex] = sample
+        writeIndex = (writeIndex + 1) % entries.count
+        count = min(entries.count, count + 1)
+    }
+
+    func sample(for sequence: Int) -> LightweightCanvasPreviewDiagnosticSample? {
+        guard sequence > 0 else { return nil }
+        let index = (sequence - 1) % entries.count
+        guard let sample = entries[index], sample.sequence == sequence else {
+            return nil
+        }
+        return sample
+    }
+
+    func latestPendingSequence() -> Int? {
+        entries.compactMap { sample in
+            guard let sample,
+                  sample.directApplySucceeded,
+                  sample.firstVisiblePresentationUptime == nil,
+                  !sample.wasSupersededBeforePresentation else {
+                return nil
+            }
+            return sample.sequence
+        }.max()
+    }
+
+    mutating func markPendingSamplesSuperseded(before sequence: Int) {
+        for index in entries.indices {
+            guard var sample = entries[index],
+                  sample.sequence < sequence,
+                  sample.directApplySucceeded,
+                  sample.firstVisiblePresentationUptime == nil else {
+                continue
+            }
+            sample.wasSupersededBeforePresentation = true
+            entries[index] = sample
+        }
+    }
+
+    mutating func markPresented(
+        sequence: Int,
+        frame: CGRect,
+        uptime: TimeInterval
+    ) {
+        let index = (sequence - 1) % entries.count
+        guard var sample = entries[index], sample.sequence == sequence else {
+            return
+        }
+        sample.presentationFrame = frame
+        sample.firstVisiblePresentationUptime = uptime
+        entries[index] = sample
+    }
+
+    var values: [LightweightCanvasPreviewDiagnosticSample] {
+        guard count > 0 else { return [] }
+        let start = count == entries.count ? writeIndex : 0
+        return (0..<count).compactMap { offset in
+            entries[(start + offset) % entries.count]
+        }
+    }
+}
+
 @MainActor
 final class LightweightPlayerLayerViewStore: NSObject {
     static let shared = LightweightPlayerLayerViewStore()
@@ -104,7 +182,7 @@ final class LightweightPlayerLayerViewStore: NSObject {
     private var canvasStillFrameIdentity: String?
     private var canvasStillPresentationDisplayLink: CADisplayLink?
     private var canvasPreviewSequence = 0
-    private var canvasPreviewDiagnostics: [LightweightCanvasPreviewDiagnosticSample] = []
+    private var canvasPreviewDiagnostics = LightweightCanvasPreviewDiagnosticRing()
 
     func acquire(for player: AVPlayer) -> LightweightPlayerLayerView {
         pendingDetach = false
@@ -177,7 +255,7 @@ final class LightweightPlayerLayerViewStore: NSObject {
             displaySettings: displaySettings,
             renderTargetRect: renderTargetRect,
             modelFrame: retainedView.playerLayer.frame,
-            presentationFrame: retainedView.playerLayer.presentation()?.frame,
+            presentationFrame: nil,
             inputUptime: inputUptime
         )
         return true
@@ -193,7 +271,7 @@ final class LightweightPlayerLayerViewStore: NSObject {
         onReady: @escaping (Bool) -> Void
     ) {
         cancelRetainedCanvasStillFrameCapture()
-        canvasPreviewDiagnostics.removeAll(keepingCapacity: true)
+        canvasPreviewDiagnostics.removeAll()
         guard liveHostCount > 0,
               let retainedView,
               let player = retainedView.playerLayer.player,
@@ -357,7 +435,7 @@ final class LightweightPlayerLayerViewStore: NSObject {
             displaySettings: displaySettings,
             renderTargetRect: renderTargetRect,
             modelFrame: retainedView.canvasStillModelFrame,
-            presentationFrame: retainedView.canvasStillPresentationFrame,
+            presentationFrame: nil,
             inputUptime: inputUptime
         )
         return true
@@ -385,7 +463,7 @@ final class LightweightPlayerLayerViewStore: NSObject {
     }
 
     var canvasPreviewDiagnosticSamples: [LightweightCanvasPreviewDiagnosticSample] {
-        canvasPreviewDiagnostics
+        canvasPreviewDiagnostics.values
     }
 
     /// Total hosts mounted, and how many of those reused the retained surface.
@@ -417,18 +495,11 @@ final class LightweightPlayerLayerViewStore: NSObject {
 
     @objc private func sampleCanvasStillPresentation(_ displayLink: CADisplayLink) {
         guard let retainedView,
-              let index = canvasPreviewDiagnostics.lastIndex(where: {
-                  $0.directApplySucceeded && $0.firstVisiblePresentationUptime == nil
-              }) else {
+              let sequence = canvasPreviewDiagnostics.latestPendingSequence(),
+              let sample = canvasPreviewDiagnostics.sample(for: sequence) else {
             return
         }
-        for pendingIndex in canvasPreviewDiagnostics.indices where pendingIndex < index {
-            if canvasPreviewDiagnostics[pendingIndex].directApplySucceeded,
-               canvasPreviewDiagnostics[pendingIndex].firstVisiblePresentationUptime == nil {
-                canvasPreviewDiagnostics[pendingIndex].wasSupersededBeforePresentation = true
-            }
-        }
-        let sample = canvasPreviewDiagnostics[index]
+        canvasPreviewDiagnostics.markPendingSamplesSuperseded(before: sequence)
         let visibleFrame: CGRect
         if sample.surface == "still", retainedView.hasCanvasStillFrame {
             visibleFrame = retainedView.canvasStillPresentationFrame
@@ -440,8 +511,11 @@ final class LightweightPlayerLayerViewStore: NSObject {
         guard sample.requestedRenderTargetRect.approximatelyEquals(visibleFrame) else {
             return
         }
-        canvasPreviewDiagnostics[index].presentationFrame = visibleFrame
-        canvasPreviewDiagnostics[index].firstVisiblePresentationUptime = displayLink.timestamp
+        canvasPreviewDiagnostics.markPresented(
+            sequence: sequence,
+            frame: visibleFrame,
+            uptime: displayLink.timestamp
+        )
     }
 
     private func recordCanvasPreview(
@@ -468,9 +542,6 @@ final class LightweightPlayerLayerViewStore: NSObject {
             firstVisiblePresentationUptime: nil,
             wasSupersededBeforePresentation: false
         ))
-        if canvasPreviewDiagnostics.count > 2_048 {
-            canvasPreviewDiagnostics.removeFirst()
-        }
     }
 
     private func logCanvasStillCapture(

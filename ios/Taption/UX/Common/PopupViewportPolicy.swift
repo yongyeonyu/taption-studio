@@ -54,9 +54,10 @@ nonisolated enum PopupViewportPolicy {
     static let primaryEditorFooterRestingInset: CGFloat = 14
 
     /// The time editor is intentionally content-fitted rather than sharing the
-    /// large primary-editor card. The two clock rows need 492pt of content
-    /// width side-by-side; narrower viewports stack them vertically.
-    static let subtitleTimeEditRegularSize = CGSize(width: 520, height: 420)
+    /// large primary-editor card. Start, End, Duration and movement controls
+    /// remain visible in the regular layout; narrower viewports stack the rows
+    /// and let the content scroll inside the fixed popup.
+    static let subtitleTimeEditRegularSize = CGSize(width: 520, height: 520)
     static let subtitleTimeEditCompactSize = CGSize(width: 390, height: 620)
     static let subtitleTimeEditPanelInset: CGFloat = 14
     static let subtitleTimeEditCompactPanelInset: CGFloat = 8

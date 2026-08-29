@@ -1,8 +1,8 @@
-# Taption 00.01.73 (175)
+# Taption 00.01.74 (176)
 
-- Release app version: `00.01.73`
-- Document version: `00.01.73-ios`
-- App build number: `175`
+- Release app version: `00.01.74`
+- Document version: `00.01.74-ios`
+- App build number: `176`
 - Engine source contract: `TaptionCoreEngine 01.22.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -13,6 +13,18 @@
 
 ## Changes
 
+- Ripple-closes downstream clips and their subtitle/VAD timing when a clip is
+  shortened, preventing black timeline gaps while preserving frame truth,
+  Undo, save/reopen and export ownership.
+- Keeps Clip Edit destination centers exact through long, responsively spaced
+  projects, thickens the trim destination guide by one physical pixel and
+  increases origin dimming by ten percent.
+- Publishes L-handle and Canvas Adjust previews on each input frame while
+  committing document, Undo and save state once on release.
+- Rebuilds Subtitle Time Edit around direct Start, End and Duration editing
+  with frame stepping and localized shared popup components.
+- Rejects stale video-player subtitle rasters when the fullscreen reference
+  width changes, preventing temporary oversized captions during refresh.
 - Makes Clip Edit trims start immediately without moving neighboring clips,
   aligns arrows and compact boundary handles with subtitle controls, shows a
   three-row scrollable subtitle viewport and keeps exact eight-card geometry.
@@ -48,8 +60,17 @@
 
 ## Evidence status
 
-- Version/document agreement and the isolated release checkpoint must pass for
-  this candidate before install or distribution.
+- Version/document agreement, the isolated release checkpoint, localization
+  validation, documentation validation and whitespace validation are PASS for
+  `00.01.74 (176)`.
+- The current Clip Edit, ripple trim, Canvas Adjust, Subtitle Time Edit and
+  player-raster batch is `459 / 459` focused Debug PASS: `458 / 458` in the
+  candidate set plus the corrected Canvas callback contract at `1 / 1`.
+  `TaptionCoreEngine` is independently `206 / 206` PASS. Two unrelated brittle
+  source-inspection checks remain excluded from the candidate set, and the
+  Release test bundle cannot compile its Debug-only `cachedOverlayCount`
+  diagnostic; the signed Release app is therefore admitted separately by the
+  archive/export gate below.
 - Candidate-source focused evidence is PASS: `107 / 107`, followed by four
   additional timeline repeats at `47 / 47` each. Generic iOS build-for-testing
   is PASS.
@@ -87,13 +108,14 @@
   while the popup draft selected Dissolve at 0.6 seconds / 18 frames, then kept
   None and the idle square chrome after Cancel. Signed-candidate owner-finger,
   output-frame, save/reopen and current-session log proof remain in `test.md`.
-- Package evidence remains PASS because this candidate changes no package:
-  `TaptionCoreEngine 206 / 206`, `TaptionVideoOutputKit 13 / 13`,
+- Package evidence for the changed NLE engine is `TaptionCoreEngine 206 / 206`
+  PASS. Previously recorded unchanged-package lanes remain
+  `TaptionVideoOutputKit 13 / 13`,
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
   `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,
   `TaptionSpeechPolicy 10 / 10` and `TaptionCutAnalysisKit 115 / 115`.
-- TestFlight archive/export/upload, App Store Connect processing and internal
-  tester visibility are pending and remain separate facts.
+- TestFlight archive/export/upload, App Store Connect processing and Internal
+  tester visibility are pending and remain separate facts for build `176`.
 - Candidate-wide iPad/iPhone install, independent embedded-SHA readback,
   launch/log and automated matrices remain pending beyond the exact iPad
   Speaker subgate above. Owner-finger motion, optical layout, VoiceOver,
@@ -101,6 +123,6 @@
   when automation passes.
 - Exact signed-Release cold-build, D3 performance repair/recheck and Release
   repetition of both the Speaker repair and the passing Debug HEVC-alpha proof
-  are pending and must use only `00.01.73 (175)` with its embedded source SHA.
+  are pending and must use only `00.01.74 (176)` with its embedded source SHA.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.

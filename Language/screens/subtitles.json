@@ -2021,6 +2021,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleTimeEditDurationTitle",
+      "source": "Duration",
+      "eng": "Duration",
+      "kor": "길이",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleTimeEditFrameModeTitle",
       "source": "Frame",
       "eng": "Frame",

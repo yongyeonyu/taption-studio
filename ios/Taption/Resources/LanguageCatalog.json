@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "65ce62ef1156fb500ab954e1",
+  "signature": "31b4fc612d73ca3910ad48c8",
   "languageFields": [
     "eng",
     "kor",
@@ -17831,6 +17831,20 @@
       "source": "End",
       "eng": "End",
       "kor": "끝",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "subtitles"
+    },
+    {
+      "variable": "subtitleTimeEditDurationTitle",
+      "source": "Duration",
+      "eng": "Duration",
+      "kor": "길이",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

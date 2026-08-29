@@ -290,14 +290,35 @@ struct RasterizedVideoSubtitleOverlayView: View {
         )
     }
 
-    private var contentIdentity: String {
+    static func rasterContentIdentity(
+        text: String,
+        segment: SubtitleSegment?,
+        settings: SubtitleStyleSettings,
+        sourceVideoSize: CGSize,
+        displayedVideoWidth: CGFloat,
+        fullscreenReferenceVideoWidth: CGFloat?
+    ) -> String {
         [
             text,
             String(reflecting: segment),
             String(reflecting: settings),
             "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))",
-            String(format: "%.3f", videoContentRect.width)
+            String(format: "%.3f", displayedVideoWidth),
+            fullscreenReferenceVideoWidth.map {
+                String(format: "%.3f", $0)
+            } ?? "fullscreen-default"
         ].joined(separator: "|")
+    }
+
+    private var currentContentIdentity: String {
+        Self.rasterContentIdentity(
+            text: text,
+            segment: segment,
+            settings: settings,
+            sourceVideoSize: sourceVideoSize,
+            displayedVideoWidth: videoContentRect.width,
+            fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth
+        )
     }
 
     private var minimumRasterSize: CGSize {
@@ -309,7 +330,10 @@ struct RasterizedVideoSubtitleOverlayView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let renderedImage, let renderedPlan, videoContentRect.width > 0 {
+            if let renderedImage,
+               let renderedPlan,
+               renderedContentIdentity == currentContentIdentity,
+               videoContentRect.width > 0 {
                 let displayedFrame = VideoPlayerSubtitleOverlayRasterizer.displayedFrame(
                     videoContentRect: videoContentRect,
                     plan: renderedPlan
@@ -400,8 +424,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
 
             // A 6 Hz avatar frame change retains the last fully rendered cue
             // until its replacement is ready. Only an actual cue/style/source
-            // change drops to the existing styled fallback.
-            if renderedContentIdentity != contentIdentity {
+            // or reference-geometry change drops to the styled fallback.
+            if renderedContentIdentity != currentContentIdentity {
                 renderedImage = nil
                 renderedPlan = nil
                 renderedAvatarRegions = []
@@ -436,7 +460,7 @@ struct RasterizedVideoSubtitleOverlayView: View {
                 renderedPlan = frame.plan
                 renderedImage = frame.image
                 renderedAvatarRegions = frame.avatarRegions
-                renderedContentIdentity = contentIdentity
+                renderedContentIdentity = currentContentIdentity
             case .failure(let error):
                 Self.logger.error(
                     "Player subtitle raster failed; retaining styled fallback: \(error.localizedDescription, privacy: .public)"

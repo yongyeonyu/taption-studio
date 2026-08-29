@@ -1028,17 +1028,13 @@ struct SubtitleTimeEditPopupView: View {
         _ movesFollowingSubtitles: Bool
     ) -> Void
 
-    @State private var startMinutesText: String
-    @State private var startSecondsText: String
-    @State private var startCentisecondsText: String
-    @State private var endMinutesText: String
-    @State private var endSecondsText: String
-    @State private var endCentisecondsText: String
+    @State private var startClockText: String
+    @State private var endClockText: String
     @State private var startFrameText: String
     @State private var endFrameText: String
+    @State private var durationClockText: String
+    @State private var durationFrameText: String
     @State private var displayFormat: EditorInterfaceSettings.SubtitleTimeDisplayFormat
-    @State private var startIsNegative: Bool
-    @State private var endIsNegative: Bool
     @State private var movesPreviousSubtitles: Bool
     @State private var movesFollowingSubtitles: Bool
 
@@ -1060,29 +1056,30 @@ struct SubtitleTimeEditPopupView: View {
         self.draft = draft
         self.onPreview = onPreview
         self.onApply = onApply
-        let startParts = SubtitleTimeEditing.split(abs(draft.startTime))
-        let endParts = SubtitleTimeEditing.split(abs(draft.endTime))
-        _startMinutesText = State(initialValue: String(startParts.minutes))
-        _startSecondsText = State(initialValue: String(startParts.seconds))
-        _startCentisecondsText = State(initialValue: String(startParts.centiseconds))
-        _endMinutesText = State(initialValue: String(endParts.minutes))
-        _endSecondsText = State(initialValue: String(endParts.seconds))
-        _endCentisecondsText = State(initialValue: String(endParts.centiseconds))
+        _startClockText = State(initialValue: Self.clockText(for: draft.startTime))
+        _endClockText = State(initialValue: Self.clockText(for: draft.endTime))
+        let startFrame = SubtitleTimeEditing.signedFrame(
+            for: draft.startTime,
+            fps: draft.fps
+        )
+        let endFrame = SubtitleTimeEditing.signedFrame(
+            for: draft.endTime,
+            fps: draft.fps
+        )
         _startFrameText = State(
-            initialValue: String(SubtitleTimeEditing.signedFrame(
-                for: draft.startTime,
-                fps: draft.fps
-            ))
+            initialValue: String(startFrame)
         )
         _endFrameText = State(
-            initialValue: String(SubtitleTimeEditing.signedFrame(
-                for: draft.endTime,
-                fps: draft.fps
-            ))
+            initialValue: String(endFrame)
         )
+        let durationFrames = max(1, endFrame - startFrame)
+        _durationClockText = State(
+            initialValue: Self.clockText(
+                for: SubtitleTimeEditing.signedTime(for: durationFrames, fps: draft.fps)
+            )
+        )
+        _durationFrameText = State(initialValue: String(durationFrames))
         _displayFormat = State(initialValue: draft.displayFormat)
-        _startIsNegative = State(initialValue: draft.startTime < 0)
-        _endIsNegative = State(initialValue: draft.endTime < 0)
         _movesPreviousSubtitles = State(initialValue: draft.movesPreviousSubtitles)
         _movesFollowingSubtitles = State(initialValue: draft.movesFollowingSubtitles)
     }
@@ -1125,33 +1122,41 @@ struct SubtitleTimeEditPopupView: View {
                         }
                         .accessibilityIdentifier("picker.subtitle_time_edit.format")
 
-                        Group {
-                            if layout.usesVerticalEditorRows {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    timeEditorRows
-                                }
-                            } else {
-                                HStack(alignment: .top, spacing: 20) {
-                                    timeEditorRows
+                        SettingsPopupCard {
+                            Group {
+                                if layout.usesVerticalEditorRows {
+                                    VStack(alignment: .leading, spacing: 12) {
+                                        timeEditorRows
+                                    }
+                                } else {
+                                    HStack(alignment: .top, spacing: 16) {
+                                        timeEditorRows
+                                    }
                                 }
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
-                            movementCheckbox(
-                                title: appUILocalization.text(
-                                    AppUIStrings.subtitleTimeEditMovePreviousTitle
-                                ),
-                                isOn: $movesPreviousSubtitles,
-                                accessibilityID: "toggle.subtitle_time_edit.move_previous"
-                            )
-                            movementCheckbox(
-                                title: appUILocalization.text(
-                                    AppUIStrings.subtitleTimeEditMoveFollowingTitle
-                                ),
-                                isOn: $movesFollowingSubtitles,
-                                accessibilityID: "toggle.subtitle_time_edit.move_following"
-                            )
+                        SettingsPopupCard {
+                            durationEditorRow
+                        }
+
+                        SettingsPopupCard {
+                            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                                movementCheckbox(
+                                    title: appUILocalization.text(
+                                        AppUIStrings.subtitleTimeEditMovePreviousTitle
+                                    ),
+                                    isOn: $movesPreviousSubtitles,
+                                    accessibilityID: "toggle.subtitle_time_edit.move_previous"
+                                )
+                                movementCheckbox(
+                                    title: appUILocalization.text(
+                                        AppUIStrings.subtitleTimeEditMoveFollowingTitle
+                                    ),
+                                    isOn: $movesFollowingSubtitles,
+                                    accessibilityID: "toggle.subtitle_time_edit.move_following"
+                                )
+                            }
                         }
 
                     }
@@ -1195,22 +1200,10 @@ struct SubtitleTimeEditPopupView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.subtitle_time_edit")
             .onAppear(perform: publishPreview)
-            .onChange(of: startMinutesText) { _, _ in
+            .onChange(of: startClockText) { _, _ in
                 clockFieldChanged(edge: .start)
             }
-            .onChange(of: startSecondsText) { _, _ in
-                clockFieldChanged(edge: .start)
-            }
-            .onChange(of: startCentisecondsText) { _, _ in
-                clockFieldChanged(edge: .start)
-            }
-            .onChange(of: endMinutesText) { _, _ in
-                clockFieldChanged(edge: .end)
-            }
-            .onChange(of: endSecondsText) { _, _ in
-                clockFieldChanged(edge: .end)
-            }
-            .onChange(of: endCentisecondsText) { _, _ in
+            .onChange(of: endClockText) { _, _ in
                 clockFieldChanged(edge: .end)
             }
             .onChange(of: startFrameText) { _, _ in
@@ -1235,51 +1228,49 @@ struct SubtitleTimeEditPopupView: View {
         if displayFormat == .clock {
             timeEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
-                minuteText: $startMinutesText,
-                secondText: $startSecondsText,
-                centiText: $startCentisecondsText,
-                onChangeMinute: { delta in
-                    applyStartCentisecondDelta(delta * 6_000)
-                },
-                onChangeSecond: { delta in
-                    applyStartCentisecondDelta(delta * 100)
-                },
-                onChangeCenti: { delta in
-                    applyStartCentisecondDelta(delta)
-                }
+                valueText: $startClockText,
+                accessibilityID: "field.subtitle_time_edit.start",
+                onIncrease: { applyStartCentisecondDelta(1) },
+                onDecrease: { applyStartCentisecondDelta(-1) }
             )
 
             timeEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
-                minuteText: $endMinutesText,
-                secondText: $endSecondsText,
-                centiText: $endCentisecondsText,
-                onChangeMinute: { delta in
-                    applyEndCentisecondDelta(delta * 6_000)
-                },
-                onChangeSecond: { delta in
-                    applyEndCentisecondDelta(delta * 100)
-                },
-                onChangeCenti: { delta in
-                    applyEndCentisecondDelta(delta)
-                }
+                valueText: $endClockText,
+                accessibilityID: "field.subtitle_time_edit.end",
+                onIncrease: { applyEndCentisecondDelta(1) },
+                onDecrease: { applyEndCentisecondDelta(-1) }
             )
         } else {
             frameEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
                 valueText: $startFrameText,
-                onChange: { delta in
-                    applyFrameDelta(delta, to: $startFrameText)
-                }
+                accessibilityID: "field.subtitle_time_edit.start",
+                onIncrease: { applyFrameDelta(1, edge: .start) },
+                onDecrease: { applyFrameDelta(-1, edge: .start) }
             )
             frameEditRow(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
                 valueText: $endFrameText,
-                onChange: { delta in
-                    applyFrameDelta(delta, to: $endFrameText)
-                }
+                accessibilityID: "field.subtitle_time_edit.end",
+                onIncrease: { applyFrameDelta(1, edge: .end) },
+                onDecrease: { applyFrameDelta(-1, edge: .end) }
             )
         }
+    }
+
+    private var durationEditorRow: some View {
+        timeEditRow(
+            title: appUILocalization.text(AppUIStrings.subtitleTimeEditDurationTitle),
+            valueText: displayFormat == .clock ? durationClockBinding : durationFrameBinding,
+            accessibilityID: "field.subtitle_time_edit.duration",
+            allowsSign: false,
+            inputFilter: displayFormat == .clock
+                ? { Self.filterClockInput($0, allowsSign: false) }
+                : { Self.filterNumericInput($0, maxDigits: 10, allowsSign: false) },
+            onIncrease: { applyDurationDelta(1) },
+            onDecrease: { applyDurationDelta(-1) }
+        )
     }
 
     private func displayFormatButton(
@@ -1335,25 +1326,27 @@ struct SubtitleTimeEditPopupView: View {
         to nextFormat: EditorInterfaceSettings.SubtitleTimeDisplayFormat
     ) {
         guard nextFormat != displayFormat else { return }
+        let frames = resolvedFrames()
         switch nextFormat {
         case .frame:
-            startFrameText = String(frameFromClock(edge: .start))
-            endFrameText = String(frameFromClock(edge: .end))
+            startFrameText = String(frames.start)
+            endFrameText = String(frames.end)
         case .clock:
             setStartComponents(
                 fromTime: SubtitleTimeEditing.signedTime(
-                    for: Int(startFrameText) ?? 0,
+                    for: frames.start,
                     fps: draft.fps
                 )
             )
             setEndComponents(
                 fromTime: SubtitleTimeEditing.signedTime(
-                    for: Int(endFrameText) ?? 0,
+                    for: frames.end,
                     fps: draft.fps
                 )
             )
         }
         displayFormat = nextFormat
+        refreshDurationFields()
         // Mode conversion rewrites the backing fields programmatically. Their
         // onChange handlers are gated by the previous mode during this update,
         // so publish the converted draft explicitly for the retained segment
@@ -1364,7 +1357,29 @@ struct SubtitleTimeEditPopupView: View {
     private func frameEditRow(
         title: String,
         valueText: Binding<String>,
-        onChange: @escaping (Int) -> Void
+        accessibilityID: String,
+        onIncrease: @escaping () -> Void,
+        onDecrease: @escaping () -> Void
+    ) -> some View {
+        timeEditRow(
+            title: title,
+            valueText: valueText,
+            accessibilityID: accessibilityID,
+            allowsSign: true,
+            inputFilter: { Self.filterNumericInput($0, maxDigits: 10, allowsSign: true) },
+            onIncrease: onIncrease,
+            onDecrease: onDecrease
+        )
+    }
+
+    private func timeEditRow(
+        title: String,
+        valueText: Binding<String>,
+        accessibilityID: String,
+        allowsSign: Bool = true,
+        inputFilter: @escaping (String) -> String = { $0 },
+        onIncrease: @escaping () -> Void,
+        onDecrease: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
@@ -1372,69 +1387,34 @@ struct SubtitleTimeEditPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             timeStepperField(
-                title: appUILocalization.text(AppUIStrings.subtitleTimeEditFrameModeTitle)
-                    .uppercased(),
+                title: title,
                 valueText: valueText,
-                maxDigits: 10,
-                allowsSign: true,
-                onIncrease: { onChange(1) },
-                onDecrease: { onChange(-1) }
+                accessibilityID: accessibilityID,
+                allowsSign: allowsSign,
+                inputFilter: inputFilter,
+                onIncrease: onIncrease,
+                onDecrease: onDecrease
             )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func timeEditRow(
-        title: String,
-        minuteText: Binding<String>,
-        secondText: Binding<String>,
-        centiText: Binding<String>,
-        onChangeMinute: @escaping (Int) -> Void,
-        onChangeSecond: @escaping (Int) -> Void,
-        onChangeCenti: @escaping (Int) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-
-            HStack(spacing: 8) {
-                timeStepperField(
-                    title: "MM",
-                    valueText: minuteText,
-                    maxDigits: 4,
-                    onIncrease: { onChangeMinute(1) },
-                    onDecrease: { onChangeMinute(-1) }
-                )
-                timeStepperField(
-                    title: "SS",
-                    valueText: secondText,
-                    maxDigits: 2,
-                    onIncrease: { onChangeSecond(1) },
-                    onDecrease: { onChangeSecond(-1) }
-                )
-                timeStepperField(
-                    title: "CC",
-                    valueText: centiText,
-                    maxDigits: 2,
-                    onIncrease: { onChangeCenti(1) },
-                    onDecrease: { onChangeCenti(-1) }
-                )
-            }
-        }
-    }
-
     private func timeStepperField(
         title: String,
         valueText: Binding<String>,
-        maxDigits: Int,
-        allowsSign: Bool = false,
+        accessibilityID: String,
+        allowsSign: Bool,
+        inputFilter: @escaping (String) -> String,
         onIncrease: @escaping () -> Void,
         onDecrease: @escaping () -> Void
     ) -> some View {
         let _ = logKeyboardLifecycleFunction()
-        return VStack(spacing: 4) {
-            RepeatingStepperButton(systemName: "chevron.up", action: onIncrease)
+        return HStack(spacing: 6) {
+            RepeatingStepperButton(
+                systemName: "minus",
+                accessibilityID: "\(accessibilityID).decrease",
+                action: onDecrease
+            )
 
             TextField(title, text: valueText)
                 .font(.system(
@@ -1447,30 +1427,27 @@ struct SubtitleTimeEditPopupView: View {
                 .keyboardType(allowsSign ? .numbersAndPunctuation : .numberPad)
                 .textFieldStyle(.plain)
                 .frame(
-                    width: 56,
-                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                    minWidth: 120,
+                    maxWidth: .infinity
                 )
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .taptionSoftControlChrome(
                     border: editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
                 )
+                .accessibilityIdentifier(accessibilityID)
                 .onChange(of: valueText.wrappedValue) { _, newValue in
-                    valueText.wrappedValue = Self.filterNumericInput(
-                        newValue,
-                        maxDigits: maxDigits,
-                        allowsSign: allowsSign
-                    )
+                    let filtered = inputFilter(newValue)
+                    if filtered != newValue {
+                        valueText.wrappedValue = filtered
+                    }
                 }
 
-            RepeatingStepperButton(systemName: "chevron.down", action: onDecrease)
-
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
-                .frame(height: 12)
+            RepeatingStepperButton(
+                systemName: "plus",
+                accessibilityID: "\(accessibilityID).increase",
+                action: onIncrease
+            )
         }
     }
 
@@ -1489,139 +1466,156 @@ struct SubtitleTimeEditPopupView: View {
         isOn: Binding<Bool>,
         accessibilityID: String
     ) -> some View {
-        Button {
-            isOn.wrappedValue.toggle()
-        } label: {
-            HStack(spacing: TaptionDesignMetrics.compactSpacing) {
-                Image(systemName: isOn.wrappedValue ? "checkmark.square.fill" : "square")
-                    .font(.system(
-                        size: TaptionTypographyMetrics.standardIconSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(
-                        isOn.wrappedValue
-                            ? editorInterfaceSettings.palette.accentPrimaryStroke
-                            : editorInterfaceSettings.palette.mutedText
-                    )
-                Text(title)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.bodyFontSize,
-                        weight: .medium
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .medium
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+            SettingsPopupToggleControl(
+                title: title,
+                detail: nil,
+                isOn: isOn.wrappedValue,
+                isEnabled: true,
+                accessibilityID: accessibilityID
+            ) {
+                isOn.wrappedValue.toggle()
+                publishPreview()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
-        .accessibilityValue(
-            appUILocalization.text(
-                isOn.wrappedValue
-                    ? AppUIStrings.commonOnAccessibilityValue
-                    : AppUIStrings.commonOffAccessibilityValue
-            )
-        )
-    }
-
-    private func clampComponents(minutes: Int, seconds: Int, centiseconds: Int) -> SubtitleTimeEditing.TimeComponents {
-        SubtitleTimeEditing.components(minutes: minutes, seconds: seconds, centiseconds: centiseconds)
-    }
-
-    private func centiseconds(for components: SubtitleTimeEditing.TimeComponents) -> Int {
-        (components.minutes * 6_000) + (components.seconds * 100) + components.centiseconds
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
     }
 
     private func applyStartCentisecondDelta(_ delta: Int) {
         let current = currentStartTimeCentiseconds()
         setStartComponents(fromSignedCentiseconds: current + delta)
+        refreshDurationFields()
         publishPreview()
     }
 
     private func applyEndCentisecondDelta(_ delta: Int) {
         let current = currentEndTimeCentiseconds()
         setEndComponents(fromSignedCentiseconds: current + delta)
+        refreshDurationFields()
         publishPreview()
     }
 
     private func currentStartTimeCentiseconds() -> Int {
-        let magnitude = centiseconds(
-            for: currentStartComponents()
-        )
-        return startIsNegative ? -magnitude : magnitude
+        signedCentiseconds(for: startClockText)
     }
 
     private func currentEndTimeCentiseconds() -> Int {
-        let magnitude = centiseconds(
-            for: currentEndComponents()
-        )
-        return endIsNegative ? -magnitude : magnitude
-    }
-
-    private func currentStartComponents() -> SubtitleTimeEditing.TimeComponents {
-        clampComponents(
-            minutes: Int(startMinutesText) ?? 0,
-            seconds: Int(startSecondsText) ?? 0,
-            centiseconds: Int(startCentisecondsText) ?? 0
-        )
-    }
-
-    private func currentEndComponents() -> SubtitleTimeEditing.TimeComponents {
-        clampComponents(
-            minutes: Int(endMinutesText) ?? 0,
-            seconds: Int(endSecondsText) ?? 0,
-            centiseconds: Int(endCentisecondsText) ?? 0
-        )
+        signedCentiseconds(for: endClockText)
     }
 
     private func setStartComponents(fromSignedCentiseconds totalCentiseconds: Int) {
-        startIsNegative = totalCentiseconds < 0
-        let normalized = SubtitleTimeEditing.components(
-            minutes: 0,
-            seconds: 0,
-            centiseconds: abs(totalCentiseconds)
+        startClockText = Self.clockText(
+            for: Double(totalCentiseconds) / 100
         )
-        startMinutesText = String(normalized.minutes)
-        startSecondsText = String(normalized.seconds)
-        startCentisecondsText = String(normalized.centiseconds)
     }
 
     private func setEndComponents(fromSignedCentiseconds totalCentiseconds: Int) {
-        endIsNegative = totalCentiseconds < 0
-        let normalized = SubtitleTimeEditing.components(
-            minutes: 0,
-            seconds: 0,
-            centiseconds: abs(totalCentiseconds)
+        endClockText = Self.clockText(
+            for: Double(totalCentiseconds) / 100
         )
-        endMinutesText = String(normalized.minutes)
-        endSecondsText = String(normalized.seconds)
-        endCentisecondsText = String(normalized.centiseconds)
     }
 
     private func setStartComponents(fromTime time: TimeInterval) {
-        startIsNegative = time < 0
-        let normalized = SubtitleTimeEditing.split(abs(time))
-        startMinutesText = String(normalized.minutes)
-        startSecondsText = String(normalized.seconds)
-        startCentisecondsText = String(normalized.centiseconds)
+        startClockText = Self.clockText(for: time)
     }
 
     private func setEndComponents(fromTime time: TimeInterval) {
-        endIsNegative = time < 0
-        let normalized = SubtitleTimeEditing.split(abs(time))
-        endMinutesText = String(normalized.minutes)
-        endSecondsText = String(normalized.seconds)
-        endCentisecondsText = String(normalized.centiseconds)
+        endClockText = Self.clockText(for: time)
     }
 
-    private func applyFrameDelta(
-        _ delta: Int,
-        to binding: Binding<String>
-    ) {
-        let current = Int(binding.wrappedValue) ?? 0
-        binding.wrappedValue = String(current + delta)
+    private func applyFrameDelta(_ delta: Int, edge: SubtitleTimeEditedEdge) {
+        if edge == .start {
+            startFrameText = String((Int(startFrameText) ?? 0) + delta)
+        } else {
+            endFrameText = String((Int(endFrameText) ?? 0) + delta)
+        }
+        refreshDurationFields()
         publishPreview()
+    }
+
+    private func applyDurationDelta(_ delta: Int) {
+        let frames = resolvedFrames()
+        applyDurationFrameValue(max(1, frames.end - frames.start) + delta)
+    }
+
+    private var durationClockBinding: Binding<String> {
+        Binding(
+            get: { durationClockText },
+            set: { newValue in
+                let filtered = Self.filterClockInput(newValue, allowsSign: false)
+                durationClockText = filtered
+                guard let seconds = SubtitleTimeEditing.parse(filtered),
+                      seconds.isFinite,
+                      seconds >= 0 else {
+                    return
+                }
+                applyDurationFrameValue(
+                    max(1, SubtitleTimeEditing.signedFrame(for: seconds, fps: draft.fps))
+                )
+            }
+        )
+    }
+
+    private var durationFrameBinding: Binding<String> {
+        Binding(
+            get: { durationFrameText },
+            set: { newValue in
+                let filtered = Self.filterNumericInput(
+                    newValue,
+                    maxDigits: 10,
+                    allowsSign: false
+                )
+                durationFrameText = filtered
+                guard let frames = Int(filtered) else { return }
+                applyDurationFrameValue(max(1, frames))
+            }
+        )
+    }
+
+    private func applyDurationFrameValue(_ duration: Int) {
+        let frames = resolvedFrames()
+        let nextDuration = max(1, duration)
+        let nextEnd = frames.start + nextDuration
+        startFrameText = String(frames.start)
+        endFrameText = String(nextEnd)
+        if displayFormat == .clock {
+            setStartComponents(
+                fromTime: SubtitleTimeEditing.signedTime(for: frames.start, fps: draft.fps)
+            )
+            setEndComponents(
+                fromTime: SubtitleTimeEditing.signedTime(for: nextEnd, fps: draft.fps)
+            )
+        }
+        refreshDurationFields()
+        publishPreview()
+    }
+
+    private func refreshDurationFields() {
+        let frames = resolvedFrames()
+        let duration = max(1, frames.end - frames.start)
+        durationFrameText = String(duration)
+        durationClockText = Self.clockText(
+            for: SubtitleTimeEditing.signedTime(for: duration, fps: draft.fps)
+        )
+    }
+
+    private static func clockText(for time: TimeInterval) -> String {
+        SubtitleTimeEditing.displayString(for: time, includesCentiseconds: true)
+    }
+
+    private func signedCentiseconds(for raw: String) -> Int {
+        guard let time = SubtitleTimeEditing.parse(raw), time.isFinite else { return 0 }
+        let value = (time * 100).rounded()
+        guard value >= Double(Int.min), value <= Double(Int.max) else { return 0 }
+        return Int(value)
     }
 
     private static func filterNumericInput(
@@ -1635,6 +1629,31 @@ struct SubtitleTimeEditPopupView: View {
         let limited = String(digits.prefix(maxDigits))
         let value = limited.isEmpty ? "0" : limited
         return isNegative ? "-\(value)" : value
+    }
+
+    private static func filterClockInput(_ raw: String, allowsSign: Bool) -> String {
+        let isNegative = allowsSign && raw.first == "-"
+        var result = ""
+        var digitCount = 0
+        var hasColon = false
+        var hasDecimal = false
+
+        for character in raw {
+            if character.isNumber {
+                guard digitCount < 10 else { continue }
+                result.append(character)
+                digitCount += 1
+            } else if character == ":", !hasColon, !hasDecimal {
+                result.append(character)
+                hasColon = true
+            } else if (character == "." || character == ","), !hasDecimal {
+                result.append(".")
+                hasDecimal = true
+            }
+        }
+
+        guard !result.isEmpty else { return isNegative ? "-" : "0" }
+        return isNegative ? "-\(result)" : result
     }
 
     private func frameFromClock(edge: SubtitleTimeEditedEdge) -> Int {
@@ -1665,8 +1684,16 @@ struct SubtitleTimeEditPopupView: View {
         )
     }
 
-    private func clockFieldChanged(edge _: SubtitleTimeEditedEdge) {
+    private func clockFieldChanged(edge: SubtitleTimeEditedEdge) {
         guard displayFormat == .clock else { return }
+        let binding = edge == .start ? $startClockText : $endClockText
+        let filtered = Self.filterClockInput(binding.wrappedValue, allowsSign: true)
+        if binding.wrappedValue != filtered {
+            binding.wrappedValue = filtered
+            return
+        }
+        guard SubtitleTimeEditing.parse(filtered)?.isFinite == true else { return }
+        refreshDurationFields()
         publishPreview()
     }
 
@@ -1682,12 +1709,14 @@ struct SubtitleTimeEditPopupView: View {
             binding.wrappedValue = filtered
             return
         }
+        refreshDurationFields()
         publishPreview()
     }
 }
 
 private struct RepeatingStepperButton: View {
     let systemName: String
+    let accessibilityID: String?
     let action: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1712,6 +1741,8 @@ private struct RepeatingStepperButton: View {
                 border: editorInterfaceSettings.palette.chromeOutline(0.24)
             )
             .contentShape(Rectangle())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier(accessibilityID ?? "")
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.easeOut(duration: 0.1), value: isPressed)
             .gesture(

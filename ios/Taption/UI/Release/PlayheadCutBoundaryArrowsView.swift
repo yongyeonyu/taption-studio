@@ -7,7 +7,9 @@ enum PlayheadCutBoundaryArrowMetrics {
     /// visible over the waveform.
     static let ghostOpacity: CGFloat = 0.45
     /// The original boundary's from-marker while the ghost is showing.
-    static let originMarkerOpacity: CGFloat = 0.3
+    static let originMarkerOpacity: CGFloat = 0.2
+    /// The original clip-boundary arrow below the waveform.
+    static let originEchoOpacity: CGFloat = 0.4
 
 }
 

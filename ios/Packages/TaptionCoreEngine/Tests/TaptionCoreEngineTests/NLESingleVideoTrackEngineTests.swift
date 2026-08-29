@@ -105,7 +105,9 @@ struct NLESingleVideoTrackEngineTests {
         }
         #expect(original[1].timelineEndFrame == 90)
         #expect(trim.clips.first { $0.id == "b" }?.timelineEndFrame == 80)
-        #expect(trim.clips.first { $0.id == "c" }?.timelineStartFrame == 90)
+        #expect(trim.clips.first { $0.id == "c" }?.timelineStartFrame == 80)
+        #expect(trim.clips.first { $0.id == "c" }?.sourceStartFrame == original[2].sourceStartFrame)
+        #expect(trim.clips.first { $0.id == "audio" } == audio)
 
         let moved = NLESingleVideoTrackEngine.apply(
             .moveToIndex(clipID: "a", sameTrackIndex: 2),
@@ -133,7 +135,7 @@ struct NLESingleVideoTrackEngineTests {
         #expect(removal.clips.first { $0.id == "audio" } == audio)
     }
 
-    @Test func trimChangesOnlySelectedClipAndStopsAtStationaryNeighbors() throws {
+    @Test func shorteningRipplesFollowingClipsAndLengtheningStopsAtNeighbors() throws {
         let original = [
             clip("a", 0, 30, order: 0),
             clip("b", 40, 100, order: 1, sourceStart: 30, sourceEnd: 90, mediaFrames: 180),
@@ -149,13 +151,15 @@ struct NLESingleVideoTrackEngineTests {
                 expectedEnd: Int,
                 expectedSourceStart: Int,
                 expectedSourceEnd: Int,
+                expectedFollowingStart: Int,
+                expectedFollowingEnd: Int,
                 applied: Int
             )
         ] = [
-            (.leading, .shorten, 10, 50, 100, 40, 90, 10),
-            (.trailing, .shorten, 10, 40, 90, 30, 80, 10),
-            (.leading, .lengthen, 20, 30, 100, 20, 90, 10),
-            (.trailing, .lengthen, 20, 40, 110, 30, 100, 10)
+            (.leading, .shorten, 10, 40, 90, 40, 90, 100, 130, 10),
+            (.trailing, .shorten, 10, 40, 90, 30, 80, 100, 130, 10),
+            (.leading, .lengthen, 20, 30, 100, 20, 90, 110, 140, 10),
+            (.trailing, .lengthen, 20, 40, 110, 30, 100, 110, 140, 10)
         ]
 
         for item in cases {
@@ -181,7 +185,11 @@ struct NLESingleVideoTrackEngineTests {
             #expect(selected.sourceEndFrame == item.expectedSourceEnd)
             #expect(result.appliedFrameDelta == item.applied)
             #expect(result.clips.first { $0.id == "a" } == original[0])
-            #expect(result.clips.first { $0.id == "c" } == original[2])
+            let following = try #require(result.clips.first { $0.id == "c" })
+            #expect(following.timelineStartFrame == item.expectedFollowingStart)
+            #expect(following.timelineEndFrame == item.expectedFollowingEnd)
+            #expect(following.sourceStartFrame == original[2].sourceStartFrame)
+            #expect(following.sourceEndFrame == original[2].sourceEndFrame)
         }
 
         let adjacent = [

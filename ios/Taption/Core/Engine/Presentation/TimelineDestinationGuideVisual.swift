@@ -13,10 +13,17 @@ import Foundation
 /// Before this type each call site carried its own literals, which is how the
 /// subtitle side silently drifted to a different accent family while the clip
 /// side stayed red. Both sides now read the same constants, so a future style
-/// change cannot desync one surface from the other.
+/// change cannot desync one surface from the other except for the explicit
+/// clip-only one-physical-pixel width increment.
 nonisolated enum TimelineDestinationGuideVisual {
     /// Screen-space stroke width. Never multiplied by the timeline zoom scale.
     static let lineWidth: CGFloat = 1
+
+    /// Clip trimming is one physical pixel heavier than the subtitle guide.
+    static func clipTrimLineWidth(displayScale: CGFloat) -> CGFloat {
+        let scale = (displayScale.isFinite && displayScale > 0) ? displayScale : 1
+        return lineWidth + 1 / scale
+    }
 
     /// Dash pattern shared by the subtitle and clip guides.
     static let dash: [CGFloat] = [5, 4]
@@ -29,24 +36,33 @@ nonisolated enum TimelineDestinationGuideVisual {
     ///
     /// The glow is a `.shadow` in the same accent, so it only adds light
     /// *around* the stroke — the pixel-aligned 1pt core keeps its full opacity
-    /// and stays exactly one device pixel wide. Both the subtitle boundary
-    /// guide and the clip trim guide read these constants, so the two surfaces
-    /// cannot drift apart again.
+    /// and stays crisp. Both guides read these glow constants; clip trim derives
+    /// its separately approved extra physical pixel from `lineWidth`.
     static let glowRadius: CGFloat = 1.5
 
     /// Glow opacity applied to the same `palette.destructiveAccent`.
     static let glowOpacity: Double = 0.55
 
-    /// Snaps the guide's center X onto a physical pixel boundary so a 1pt line
-    /// resolves to one crisp device pixel instead of a two-pixel blur.
+    /// Snaps the guide's center X so the stroke edges land on physical pixels.
     ///
     /// A stroke of pixel width `p` centered on `c` covers `[c - p/2, c + p/2]`.
     /// Odd `p` therefore needs a half-pixel center and even `p` needs an
     /// integral one for both edges to land on pixel boundaries.
     static func pixelAlignedX(_ x: CGFloat, displayScale: CGFloat) -> CGFloat {
+        pixelAlignedX(x, displayScale: displayScale, lineWidth: lineWidth)
+    }
+
+    static func pixelAlignedX(
+        _ x: CGFloat,
+        displayScale: CGFloat,
+        lineWidth requestedLineWidth: CGFloat
+    ) -> CGFloat {
         guard x.isFinite else { return x }
         let scale = (displayScale.isFinite && displayScale > 0) ? displayScale : 1
-        let pixelWidth = (lineWidth * scale).rounded()
+        let resolvedLineWidth = requestedLineWidth.isFinite && requestedLineWidth > 0
+            ? requestedLineWidth
+            : lineWidth
+        let pixelWidth = (resolvedLineWidth * scale).rounded()
         let centerPixel: CGFloat = pixelWidth.truncatingRemainder(dividingBy: 2) == 0
             ? (x * scale).rounded()
             : (x * scale - 0.5).rounded() + 0.5

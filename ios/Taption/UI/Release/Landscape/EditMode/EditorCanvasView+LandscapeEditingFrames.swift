@@ -179,8 +179,6 @@ extension EditorCanvasView {
                 waveformWidgetFrame: renderedSpecs.first(where: { $0.kind == .waveform })?.frame,
                 subtitleSegmentsWidgetFrame: renderedSpecs.first(where: { $0.kind == .subtitleSegments })?.frame,
                 bottomMenuWidgetFrame: layout.slot(for: .mainPlayback)?.frame,
-                padLandscapeLayout: nil,
-                topReservedHeight: 0,
                 containerHeight: containerHeight
             )
         }

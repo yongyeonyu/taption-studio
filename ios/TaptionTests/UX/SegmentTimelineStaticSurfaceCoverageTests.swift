@@ -141,6 +141,11 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         #expect(
             videoOverlay.contains("Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity)")
         )
+        #expect(
+            videoOverlay.contains(
+                "renderedContentIdentity == currentContentIdentity"
+            )
+        )
         // 664 follow-up probe: the text-unchanged counter must sit INSIDE the
         // rebuild branch, so it can only ever count real re-rasters.
         #expect(
@@ -224,6 +229,40 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
             )
         )
         #expect(tracker.rebuildCount == 4)
+    }
+
+    @MainActor
+    @Test func videoPreviewRejectsRasterFromAnObsoleteFullscreenReferenceWidth() {
+        let segment = SubtitleSegment(index: 0, start: 0, end: 2, text: "cue")
+        let settings = SubtitleStyleSettings()
+
+        func identity(
+            settings: SubtitleStyleSettings = SubtitleStyleSettings(),
+            fullscreenReferenceVideoWidth: CGFloat
+        ) -> String {
+            RasterizedVideoSubtitleOverlayView.rasterContentIdentity(
+                text: "cue",
+                segment: segment,
+                settings: settings,
+                sourceVideoSize: CGSize(width: 1920, height: 1080),
+                displayedVideoWidth: 640,
+                fullscreenReferenceVideoWidth: fullscreenReferenceVideoWidth
+            )
+        }
+
+        let portraitReference = identity(fullscreenReferenceVideoWidth: 768)
+        let landscapeReference = identity(fullscreenReferenceVideoWidth: 1_366)
+        #expect(portraitReference != landscapeReference)
+        #expect(landscapeReference == identity(fullscreenReferenceVideoWidth: 1_366))
+
+        var largerStyle = settings
+        largerStyle.fontSize += 1
+        #expect(
+            landscapeReference != identity(
+                settings: largerStyle,
+                fullscreenReferenceVideoWidth: 1_366
+            )
+        )
     }
 
     // MARK: - 4. subtitle_editor — timeline zoom/pan never rebuild row packets

@@ -1942,8 +1942,8 @@ extension ContentViewModelTests {
 
         let expectedIDs = ["clip_0_first", "clip_0_first_cut_30", "clip_1_second"]
         #expect(model.nleTimelineClips.map(\.id) == expectedIDs)
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 60])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 120])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 55])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 115])
         #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
         #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
 
@@ -1952,8 +1952,8 @@ extension ContentViewModelTests {
         )
         let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
         #expect(loaded.mappedFields.clips.map(\.id) == expectedIDs)
-        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 30, 60])
-        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [30, 55, 120])
+        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 30, 55])
+        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [30, 55, 115])
         #expect(loaded.mappedFields.selectedNLEClipID == "clip_0_first_cut_30")
 
         let reopenedRecorder = AutomationEventRecorder()
@@ -1967,8 +1967,8 @@ extension ContentViewModelTests {
         reopened.loadAISSProject(from: result.projectURL)
 
         #expect(reopened.nleTimelineClips.map(\.id) == expectedIDs)
-        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 60])
-        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 120])
+        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 55])
+        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 115])
         #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
         #expect(reopened.selectedNLEClipID == "clip_0_first_cut_30")
@@ -2015,11 +2015,10 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["clip_count"] == .int(3))
         #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
         #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
-        // AVFoundation coalesces the two contiguous same-source inserts
-        // (clip_0_first s0-30 + clip_0_first_cut_30 s30-55) into one segment;
-        // the fixed-neighbor trim leaves a five-frame empty gap before the
-        // second source, yielding three track segments in total.
-        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(3))
+        // AVFoundation coalesces the two contiguous same-source inserts. The
+        // second source follows immediately after the ripple trim, so there is
+        // no empty segment between the two media segments.
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(2))
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
         #expect(hasNonnegativeIntegerField("composition_build_elapsed_ms", in: rebuildEvent?.1 ?? [:]))

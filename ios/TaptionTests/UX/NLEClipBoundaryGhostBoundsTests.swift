@@ -11,9 +11,9 @@ import Testing
 /// This suite proves the *integration*: the achievable range `NLEClipStripView`
 /// feeds the policy — derived from the clip's frames and its
 /// `ClipAdjustmentAvailability` (including the new
-/// `trailingLengthenRoomFrames`) — clamps the ghost to exactly where the
-/// existing `adjustSelectedNLEClip` commit path lands, so the shadow and the
-/// release never disagree.
+/// `trailingLengthenRoomFrames`) — clamps the ghost to exactly the source edit
+/// consumed by `adjustSelectedNLEClip`. Leading-edge shortening then
+/// ripple-closes the removed range while preserving that source cut.
 struct NLEClipBoundaryGhostBoundsTests {
     private let totalFrames = 1000
     private let contentWidth: CGFloat = 1000
@@ -88,7 +88,7 @@ struct NLEClipBoundaryGhostBoundsTests {
         #expect(availability.trailingLengthenRoomFrames == 0)
     }
 
-    // MARK: - Ghost lands where the commit lands (all four edge/direction cases)
+    // MARK: - Ghost and commit consume the same source edit
 
     @Test func trailingLengthenGhostLandsAtCommitEnd() throws {
         let clips = gapClips()
@@ -148,11 +148,17 @@ struct NLEClipBoundaryGhostBoundsTests {
             clipID: "clip_b", edge: .leading, direction: .shorten,
             frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
         )
-        // Fixed-neighbour trim moves the selected leading boundary exactly to
-        // the ghost and leaves every other clip unchanged.
+        // The ghost follows the finger to the source cut point. Ripple trim
+        // removes that exact delta while keeping the selected timeline start
+        // anchored, so no new gap is left before the clip.
         #expect(commit?.appliedFrameDelta == output.commit?.frameDelta)
-        #expect(commit?.timelineStartFrame == output.ghostBoundaryFrame)
-        #expect(commit?.timelineEndFrame == 210)
+        #expect(commit?.timelineStartFrame == 120)
+        #expect(commit?.timelineEndFrame == 121)
+        let committedClip = try #require(
+            commit?.clips.first(where: { $0.id == "clip_b" })
+        )
+        #expect(committedClip.sourceStartFrame == 119)
+        #expect(committedClip.sourceEndFrame == 120)
     }
 
     @Test func leadingLengthenGhostMatchesGapCloseDestination() throws {
@@ -227,27 +233,20 @@ struct NLEClipBoundaryGhostBoundsTests {
         // Shared with the KPD-147 arrow ghost: the destination triangle pin and the
         // faint white from-marker at the pre-drag boundary.
         #expect(source.contains("PlayheadCutBoundaryGhostPin()"))
-        // Same shared opacity constant, now routed through the palette: on the
-        // light waveform panel a white marker at 0.3 was invisible, so white
-        // mode renders the identical weight ink-side instead.
+        // Clip-only origin opacities stay routed through the palette.
         #expect(source.contains(".chromeInk(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)"))
+        #expect(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity == 0.2)
+        #expect(PlayheadCutBoundaryArrowMetrics.originEchoOpacity == 0.4)
         // The destination line itself no longer reuses the arrow ghost's
-        // opacity/line-width; `nleClipTrimGhostOverlay` now draws the same red
-        // dashed boundary that segment movement uses, spanning the full waveform
-        // band. Pinned here so the redesign cannot silently regress.
-        //
-        // 01.06.23 moved the colour/width/dash literals into
-        // `TimelineDestinationGuideVisual` so the clip guide and the subtitle
-        // boundary guide cannot desync; 1616651bd repointed the two assertions
-        // in NLEClipStripTimelineLayoutTests and missed this one, which has
-        // been failing at HEAD ever since. The literal values stay pinned by
-        // `TimelineSurfaceSwapParityTests.destinationGuideIsOnePointRedDash()`.
+        // opacity; it keeps the shared red dash/glow and derives the approved
+        // clip-only extra physical pixel from the same visual owner.
         #expect(
             source.contains(
                 "editorInterfaceSettings.palette.destructiveAccent\n                    .opacity(TimelineDestinationGuideVisual.strokeOpacity)"
             )
         )
-        #expect(source.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth"))
+        #expect(source.contains("let guideLineWidth = TimelineDestinationGuideVisual.clipTrimLineWidth"))
+        #expect(source.contains("lineWidth: guideLineWidth"))
         #expect(source.contains("dash: TimelineDestinationGuideVisual.dash"))
         #expect(!source.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
         #expect(!source.contains("dash: [5, 4]"))

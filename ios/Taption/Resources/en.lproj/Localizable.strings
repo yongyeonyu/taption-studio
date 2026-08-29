@@ -2377,6 +2377,8 @@
 "subtitleTimeEditCancelTitle" = "Cancel";
 "subtitleTimeEditEndTitle" = "End";
 "End" = "End";
+"subtitleTimeEditDurationTitle" = "Duration";
+"Duration" = "Duration";
 "subtitleTimeEditFrameModeTitle" = "Frame";
 "subtitleTimeEditMovePreviousTitle" = "Move all previous subtitles";
 "Move all previous subtitles" = "Move all previous subtitles";
@@ -2573,7 +2575,6 @@
 "clipTransitionDissolveTitle" = "Dissolve";
 "Dissolve" = "Dissolve";
 "clipTransitionDurationTitle" = "Duration";
-"Duration" = "Duration";
 "clipTransitionAdvancedDurationTitle" = "Advanced";
 "Advanced" = "Advanced";
 "clipTransitionSecondsPlaceholder" = "Seconds";

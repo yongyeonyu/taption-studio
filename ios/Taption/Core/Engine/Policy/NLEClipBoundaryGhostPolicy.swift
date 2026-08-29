@@ -18,7 +18,10 @@ import Foundation
 ///   direction, frameDelta)` closure. This policy resolves the ghost for that
 ///   second path and emits the same `(edge, direction, frameDelta)` tuple the
 ///   existing trim commit already consumes, so release reuses that path
-///   unchanged.
+///   unchanged. For a leading-edge shorten, the ghost still tracks the
+///   finger's source cut point; release then ripple-closes that removal, so
+///   the selected clip's final timeline start stays anchored instead of
+///   landing at the ghost frame.
 ///
 /// Pure geometry/decision half so the whole flow is unit-testable off-device
 /// (mirrors ``PlayheadCutBoundaryArrowPolicy`` / ``NLEClipTrimStagedInteractionPolicy``):
@@ -30,8 +33,9 @@ import Foundation
 nonisolated enum NLEClipBoundaryGhostPolicy {
     /// The release commit for a selected-clip boundary drag: the exact tuple
     /// the existing trim path (`onAdjustClip` → `adjustSelectedNLEClip`)
-    /// already consumes. `frameDelta` is the boundary's net move to the ghost
-    /// destination, so release lands the boundary where the shadow showed it.
+    /// already consumes. `frameDelta` is the dragged edge's net move to the
+    /// ghost destination. A leading-edge shorten subsequently ripple-closes
+    /// that removal, so its final timeline start remains anchored.
     nonisolated struct Commit: Equatable, Sendable {
         let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
         let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection
@@ -110,7 +114,9 @@ nonisolated enum NLEClipBoundaryGhostPolicy {
     /// forwards ``Output/commit`` (when non-nil) straight to the existing
     /// `onAdjustClip(edge, direction, frameDelta)` trim path. Because both the
     /// shadow and the commit derive from the same clamped ghost frame, release
-    /// always lands the boundary exactly where the shadow showed it.
+    /// always removes or reveals exactly the number of frames shown. A
+    /// leading-edge shorten then ripple-closes that removed range, so its final
+    /// timeline boundary is not expected to stay at the pre-ripple ghost.
     ///
     /// A zero net move (quantized delta of 0, or an edge pinned against a
     /// bound) yields `commit == nil` and `ghostBoundaryFrame == edgeFrame`.

@@ -92,7 +92,7 @@ struct PopupViewportPolicyTests {
     @Test func subtitleTimePopupUsesCompactContentFittedSizesAndStacksWhenNeeded() {
         #expect(
             PopupViewportPolicy.subtitleTimeEditPreferredSize(compact: false)
-                == CGSize(width: 520, height: 420)
+                == CGSize(width: 520, height: 520)
         )
         #expect(
             PopupViewportPolicy.subtitleTimeEditPreferredSize(compact: true)
@@ -103,7 +103,7 @@ struct PopupViewportPolicyTests {
             compact: false,
             viewport: CGSize(width: 1_366, height: 1_024)
         )
-        #expect(regular.panelSize == CGSize(width: 520, height: 420))
+        #expect(regular.panelSize == CGSize(width: 520, height: 520))
         #expect(!regular.usesVerticalEditorRows)
         #expect(!regular.contentScrolls)
 
@@ -154,6 +154,11 @@ struct PopupViewportPolicyTests {
             source[rowStart...].range(of: "private func timeStepperField(")?.lowerBound
         )
         let row = String(source[rowStart..<rowEnd])
+        let stepperStart = rowEnd
+        let stepperEnd = try #require(
+            source[stepperStart...].range(of: "private func apply()")?.lowerBound
+        )
+        let stepper = String(source[stepperStart..<stepperEnd])
         let callStart = try #require(
             source.range(of: "private var timeEditorRows: some View")?.lowerBound
         )
@@ -166,15 +171,19 @@ struct PopupViewportPolicyTests {
         #expect(!row.contains("isNegative"))
         #expect(!row.contains("accessibilityValue"))
         #expect(!calls.contains("isNegative:"))
-        #expect(row.contains("HStack(spacing: 8) {\n                timeStepperField("))
-        #expect(row.contains("title: \"MM\""))
+        #expect(row.contains("valueText: Binding<String>"))
+        #expect(stepper.contains("systemName: \"minus\""))
+        #expect(stepper.contains("systemName: \"plus\""))
 
         #expect(source.contains("private func currentStartTimeCentiseconds() -> Int"))
         #expect(source.contains("private func currentEndTimeCentiseconds() -> Int"))
         #expect(source.contains("setStartComponents(fromSignedCentiseconds:"))
         #expect(source.contains("setEndComponents(fromSignedCentiseconds:"))
-        #expect(source.contains("startIsNegative = totalCentiseconds < 0"))
-        #expect(source.contains("endIsNegative = totalCentiseconds < 0"))
+        #expect(!source.contains("startIsNegative"))
+        #expect(!source.contains("endIsNegative"))
+        #expect(source.contains("private static func filterClockInput("))
+        #expect(source.contains("private var durationEditorRow: some View"))
+        #expect(source.contains("private func applyDurationFrameValue("))
         #expect(source.contains("allowsSign: true"))
         #expect(source.contains("SubtitleTimeEditing.signedFrame("))
     }

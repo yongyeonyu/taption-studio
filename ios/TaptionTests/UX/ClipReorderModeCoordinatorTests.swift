@@ -516,13 +516,15 @@ struct ClipReorderModeCoordinatorTests {
             framesByClipID: [
                 "a": CGRect(x: 200, y: 0, width: 100, height: 50),
                 "b": CGRect(x: 20, y: 0, width: 100, height: 50)
-            ]
-        ) == [70, 180])
+            ],
+            spacing: 12
+        ) == [70, 182])
         #expect(ClipReorderTargetIndexResolver.completeOrderedCenters(
             clipIDs: ["a", "b"],
             framesByClipID: [
                 "a": CGRect(x: 200, y: 0, width: 100, height: 50)
-            ]
+            ],
+            spacing: 8
         ) == nil)
         #expect(ClipReorderTargetIndexResolver.targetIndex(
             pointerX: 12,
@@ -548,6 +550,35 @@ struct ClipReorderModeCoordinatorTests {
             currentIndex: 2,
             hysteresis: 8
         ) == 3)
+    }
+
+    @Test func targetResolverKeepsResponsiveSpacingExactThroughClip233() throws {
+        let clipIDs = (0..<233).map { "clip_\($0)" }
+        let width: CGFloat = 100
+        for spacing in [CGFloat(8), 12] {
+            let framesByClipID = Dictionary(uniqueKeysWithValues: clipIDs.enumerated().map {
+                index, clipID in
+                (
+                    clipID,
+                    CGRect(
+                        x: 16 + CGFloat(index) * (width + spacing),
+                        y: 0,
+                        width: width,
+                        height: 50
+                    )
+                )
+            })
+            let centers = try #require(
+                ClipReorderTargetIndexResolver.completeOrderedCenters(
+                    clipIDs: clipIDs,
+                    framesByClipID: framesByClipID,
+                    spacing: spacing
+                )
+            )
+            for index in [0, 116, 232] {
+                #expect(centers[index] == framesByClipID[clipIDs[index]]?.midX)
+            }
+        }
     }
 
     @Test func dragGeometryRejectsTransientNonFiniteLayoutBeforeOffsetPublication() {

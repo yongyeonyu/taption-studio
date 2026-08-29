@@ -31,9 +31,9 @@ struct NLESingleVideoTrackEditorTests {
         }
 
         let updated = try #require(result.clips.first)
-        // Fixed-neighbour trim moves only the selected leading boundary.
-        #expect(updated.timelineStartFrame == 15)
-        #expect(updated.timelineEndFrame == 120)
+        // Ripple trim removes the leading source frames without opening a gap.
+        #expect(updated.timelineStartFrame == 0)
+        #expect(updated.timelineEndFrame == 105)
         #expect(updated.sourceStartFrame == 45)
         #expect(updated.sourceEndFrame == 150)
     }

@@ -618,10 +618,10 @@ extension ContentViewModel {
             )
         }
         subtitles = subtitleSync.subtitles
-        // The fixed-neighbour trim reprojects only source slices owned by the
-        // selected clip. Absolute frames owned by every other clip remain
-        // unchanged. Lengthening may additionally grow the one subtitle that
-        // already touched the revealed source boundary.
+        // Shortening reprojects the selected source slice and every following
+        // clip shifted by the same ripple delta. Lengthening may additionally
+        // grow the one subtitle that already touched the revealed source
+        // boundary.
         recordSourceSubtitleClipBoundarySyncDeformation(
             outcome: subtitleSync.outcome,
             adjustedSubtitles: subtitleSync.subtitles,

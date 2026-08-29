@@ -1010,8 +1010,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(shortenedTrailing.clips[1].sourceFrameCount == 10)
         #expect(shortenedTrailing.clips[1].sourceStartFrame == 0)
         #expect(shortenedTrailing.clips[1].sourceEndFrame == 10)
-        #expect(shortenedTrailing.clips.map(\.timelineStartFrame) == [0, 90, 210])
-        #expect(shortenedTrailing.clips.map(\.timelineEndFrame) == [90, 100, 270])
+        #expect(shortenedTrailing.clips.map(\.timelineStartFrame) == [0, 90, 130])
+        #expect(shortenedTrailing.clips.map(\.timelineEndFrame) == [90, 100, 190])
 
         let lengthenedTrailing = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
@@ -1024,11 +1024,11 @@ struct NLEMulticlipTimelinePlannerTests {
                 minimumFrameCount: 10
             )
         )
-        #expect(lengthenedTrailing.appliedFrameDelta == 110)
-        #expect(lengthenedTrailing.clips[1].timelineEndFrame == 210)
-        #expect(lengthenedTrailing.clips[1].sourceFrameCount == 120)
+        #expect(lengthenedTrailing.appliedFrameDelta == 30)
+        #expect(lengthenedTrailing.clips[1].timelineEndFrame == 130)
+        #expect(lengthenedTrailing.clips[1].sourceFrameCount == 40)
         #expect(lengthenedTrailing.clips[1].sourceStartFrame == 0)
-        #expect(lengthenedTrailing.clips[1].sourceEndFrame == 120)
+        #expect(lengthenedTrailing.clips[1].sourceEndFrame == 40)
         #expect(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b",
@@ -1042,7 +1042,7 @@ struct NLEMulticlipTimelinePlannerTests {
         )
     }
 
-    @Test func shorteningClipKeepsFollowingClipsFixedAndCreatesGap() throws {
+    @Test func shorteningClipRipplesFollowingClipsWithoutCreatingGap() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
             mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150),
@@ -1060,9 +1060,9 @@ struct NLEMulticlipTimelinePlannerTests {
                 minimumFrameCount: 1
             )
         )
-        #expect(trailing.clips.map(\.timelineStartFrame) == [0, 90, 150])
-        #expect(trailing.clips.map(\.timelineEndFrame) == [60, 150, 210])
-        #expect(trailing.timelineTotalFrames == 210)
+        #expect(trailing.clips.map(\.timelineStartFrame) == [0, 60, 120])
+        #expect(trailing.clips.map(\.timelineEndFrame) == [60, 120, 180])
+        #expect(trailing.timelineTotalFrames == 180)
 
         let leading = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
@@ -1075,11 +1075,11 @@ struct NLEMulticlipTimelinePlannerTests {
                 minimumFrameCount: 1
             )
         )
-        #expect(leading.clips.map(\.timelineStartFrame) == [0, 120, 150])
-        #expect(leading.clips.map(\.timelineEndFrame) == [90, 150, 210])
+        #expect(leading.clips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(leading.clips.map(\.timelineEndFrame) == [90, 120, 180])
         #expect(leading.clips[1].sourceStartFrame == 30)
         #expect(leading.clips[1].sourceEndFrame == 60)
-        #expect(leading.timelineTotalFrames == 210)
+        #expect(leading.timelineTotalFrames == 180)
     }
 
     @Test func snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange() throws {

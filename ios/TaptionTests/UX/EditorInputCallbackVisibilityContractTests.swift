@@ -341,9 +341,10 @@ struct EditorInputCallbackVisibilityContractTests {
             from: "private func publishCanvasAdjustmentPreview(",
             to: "private static func videoPlayerRenderSettings("
         )
+        #expect(!publisher.contains("liveCanvasAdjustmentPreview"))
         try expect(
-            "liveCanvasAdjustmentPreview = settings",
-            before: "applyRetainedCanvasStillPreview(",
+            "applyRetainedCanvasStillPreview(",
+            before: "canvasAdjustmentFallbackPreview = appliedToPlayer ? nil : settings",
             in: publisher
         )
         #expect(publisher.contains("if !appliedToStill"))
@@ -360,6 +361,7 @@ struct EditorInputCallbackVisibilityContractTests {
             to: "/// Captures the player's currently presented project time once"
         )
         #expect(retainedApply.contains("retainedView.apply("))
+        #expect(!retainedApply.contains("presentation()"))
         #expect(!retainedApply.contains("DispatchQueue"))
         #expect(!retainedApply.contains("Task"))
 
@@ -372,6 +374,17 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!stillApply.contains("AVAssetImageGenerator"))
         #expect(!stillApply.contains("DispatchQueue"))
         #expect(!stillApply.contains("Task"))
+
+        let emitPreview = try sourceSlice(
+            panelSource,
+            from: "private func emitPreview(",
+            to: "private func axis(for translation: CGSize)"
+        )
+        try expect(
+            "liveSettings = next",
+            before: "onPreview(next)",
+            in: emitPreview
+        )
 
         let stillCapture = try sourceSlice(
             playerSource,
