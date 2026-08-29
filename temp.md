@@ -337,8 +337,8 @@ final-source v3 evidence, test logs and SHA identities are in
 `25 + 1 + 4` file hashes; the current candidate source intentionally does not
 equal the v1.2 source lock and no runtime/app rebuild has occurred.
 
-Resume blocker checkpoint (2026-08-30, `TP30CAVB03`): live readback confirmed
-`main = upstream/main = 6fe5800ecca34c3635af17c7f31488b09e50f462`, a clean
+Resume blocker checkpoint (2026-08-30, `TP30CAVB04`): live readback confirmed
+`main = upstream/main = 1f80c8b7604d07e0c313f5f6afcea7be6215ca14`, a clean
 worktree, app `00.01.75 (177)` and unchanged sealed runtime `1.2.0`. Corpus
 adjudication remains blocked at `77` admitted decisions, `60` exact transition
 labels and `sealed = false`: `/Volumes/photo` is absent and macOS detects no

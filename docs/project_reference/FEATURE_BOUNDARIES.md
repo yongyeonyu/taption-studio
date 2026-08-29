@@ -89,6 +89,46 @@ Feature-owned async work must have cancellation, stale-result rejection,
 memory/thermal handling and a single publication owner before it is connected
 to the app model.
 
+## AI Settings boundary (`AI8S4M2Q7V`, P0 documentation only)
+
+`AI8S4M2Q7V` registers the future AI Settings category and its ownership
+boundary. The following are planned owners; these paths do not yet exist, and
+P0 creates no source files:
+
+- Planned `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift`
+  and `AISettingsCoordinator.swift` own the AI Settings draft, provider rows,
+  capability-specific selection and truthful availability presentation. The
+  future Settings popup host is a presentation adapter, not a second state
+  machine.
+- Planned `ios/Taption/Core/Release/AI/AIProviderCapabilityRegistry.swift` is
+  UI-free. It declares provider-neutral capabilities and availability for
+  Apple Foundation Models, a downloaded local LLM, ChatGPT/OpenAI, Gemini and
+  later approved providers; it does not execute a provider, download a model,
+  hold credentials or send network requests.
+- Planned
+  `ios/Taption/Core/Common/AI/AIProviderSecretStore.swift` owns any future
+  protected provider-secret metadata, while planned
+  `ios/Taption/Core/Common/AI/AIModelCatalogStore.swift` owns model identity,
+  compatibility and install-state metadata. These are separate from the UI
+  state/coordinator and capability registry, and neither stores credentials in
+  project data or authorizes a runtime.
+- Planned `ios/Taption/UI/Release/ContentViewModel+AISettings.swift` is a
+  composition-only bridge: it may construct the coordinator, route intents and
+  project immutable presentation state, but it may not own provider jobs,
+  credentials, model lifecycle, caches, transport or AI state transitions.
+- Planned `ios/TaptionTests/UI/AISettingsContractTests.swift` is the focused
+  contract-test owner for the state/coordinator, UI-free registry, separate
+  secret/model persistence and composition-only bridge boundaries, including
+  capability-specific availability truth.
+
+This boundary composes the existing translation-track and subtitle-proofreading
+owners; it does not replace or duplicate their stores, providers, coordinators
+or document bridges. P0 authorizes no provider runtime, credentials, model
+downloads, external subtitle transfer or network transport. Consequently,
+credential entry, model install/download/delete, connection tests and provider
+requests remain future work behind separately approved runtime and transport
+boundaries.
+
 ## Subtitle proofreading boundary
 
 - `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word
