@@ -179,6 +179,43 @@ extension ContentViewModelTests {
         #expect(events.contains("whisper_menu_action_rejected"))
     }
 
+    @Test func whisperMenuSTT2SelectionPreservesPrimaryModelPrewarm() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .largeMultilingual
+        )
+        let primaryPrewarmTask = Task<WhisperKitRecognitionPreparationResult?, Never> {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            return nil
+        }
+        model.whisperModelPrewarmTask = primaryPrewarmTask
+        model.whisperModelPrewarmModelID = .largeMultilingual
+        model.whisperModelPrewarmModelPath = "/tmp/openai_whisper-large-v3"
+        defer {
+            primaryPrewarmTask.cancel()
+            model.whisperModelPrewarmTask = nil
+            model.whisperModelPrewarmModelID = nil
+            model.whisperModelPrewarmModelPath = nil
+        }
+
+        model.selectWhisperRecognitionModel(.largeV3TurboSTT2)
+
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .largeMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == .largeV3TurboSTT2)
+        #expect(model.whisperModelPrewarmModelID == .largeMultilingual)
+        #expect(!primaryPrewarmTask.isCancelled)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_stt2_candidate_prewarm_skipped"
+                && fields["model_id"] == .string(WhisperRecognitionModelID.largeV3TurboSTT2.rawValue)
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "whisper_menu_model_prewarm_cancel_requested"
+        })
+    }
+
     /// Owner 2026-07-30 (iPad 668). The device log recorded 6 refusals of
     /// `reason=last_remaining_slot model_id=small_multilingual` with
     /// `stt1_model_id=small_multilingual` unchanged across all 27 selection

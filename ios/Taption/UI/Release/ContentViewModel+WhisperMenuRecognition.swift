@@ -143,11 +143,18 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
-        if let slot {
+        // STT2 is a post-pass. Selecting it must not cancel or replace the
+        // in-flight STT1 prewarm that the primary recognition pass will reuse.
+        switch slot {
+        case .stt1:
             prewarmWhisperMenuModelIfAvailable(
                 modelID,
-                reason: slot == .stt1 ? "model_selected" : "stt2_slot_selected"
+                reason: "model_selected"
             )
+        case .stt2:
+            prewarmWhisperSTT2CandidateModelIfAvailable(reason: "stt2_slot_selected")
+        case nil:
+            break
         }
     }
 
