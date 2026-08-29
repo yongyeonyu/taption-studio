@@ -114,15 +114,23 @@
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
   `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,
   `TaptionSpeechPolicy 10 / 10` and `TaptionCutAnalysisKit 115 / 115`.
-- TestFlight archive/export/upload, App Store Connect processing and Internal
-  tester visibility are pending and remain separate facts for build `176`.
+- Signed Release archive and App Store Connect export are PASS for source SHA
+  `c8f615794bc3881448ae7e568afa3526a0517825`; the exported IPA independently
+  reads back `00.01.74 (176)`, `com.taption.studio`, the same embedded SHA and
+  an Apple Distribution signature for team `4FWG8XXYM7`. TestFlight delivery
+  `8d1fcbcc-d8c1-4c66-8326-80b1a23e211b` is `VALID`, `INTERNAL_ONLY` and not
+  expired. App Store Connect API and UI readback both show build `176` in the
+  `Internal` group with one tester; the group tester screen reports that tester
+  as installed on `00.01.74 (176)`.
 - Candidate-wide iPad/iPhone install, independent embedded-SHA readback,
-  launch/log and automated matrices remain pending beyond the exact iPad
-  Speaker subgate above. Owner-finger motion, optical layout, VoiceOver,
-  output-pixel and thermal observations remain separate physical gates even
-  when automation passes.
-- Exact signed-Release cold-build, D3 performance repair/recheck and Release
-  repetition of both the Speaker repair and the passing Debug HEVC-alpha proof
-  are pending and must use only `00.01.74 (176)` with its embedded source SHA.
+  launch/log and automated matrices remain pending; the App Store Connect
+  tester-row installation status is not an independent connected-device
+  readback. Owner-finger motion, optical layout, VoiceOver, output-pixel and
+  thermal observations remain separate physical gates even when automation
+  passes.
+- The exact signed Release archive/export gate is complete. D3 performance
+  repair/recheck and Release repetition of both the Speaker repair and the
+  passing Debug HEVC-alpha proof remain pending and must use only
+  `00.01.74 (176)` with embedded source SHA `c8f615794bc3`.
 - Cut Analysis v1.3 remains unsealed. This candidate ships the unchanged
   `TaptionCutAnalysisRuntime 1.2.0` and does not claim v1.3 adoption.

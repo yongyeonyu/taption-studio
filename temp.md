@@ -1,7 +1,7 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
 검토일: 2026-08-28
-현재 기준: `main` HEAD `1c249a564a1bdc9898241aaaa565ca3e8fa0f090`, 앱 후보 `00.01.74 (176)` 준비 중; 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
+현재 기준: 앱 후보 `00.01.74 (176)`의 배포 바이너리 SHA는 `c8f615794bc3881448ae7e568afa3526a0517825`이며 TestFlight Internal 처리가 완료됐습니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
 ## 실행 그룹 순서
@@ -2619,23 +2619,6 @@ become the new canonical 1.3.0 runtime.
 
 > Group ID: `GR28OPS006` · queue order: 08
 
-- [ ] `TF29B6U7P2` Freeze and audit the current dirty implementation batch,
-  remove only regenerable output, cut the next patch/build because app source
-  changed after `00.01.73 (175)`, run the candidate-specific Release gates,
-  commit and push the resulting clean `main`, then archive/export/upload it to
-  TestFlight. Upload completion is not enough: wait for App Store Connect
-  processing, attach the processed build to the designated Internal group and
-  read back group-build plus tester visibility. Preserve install/readback,
-  launch/log and physical touch as separate later gates.
-
-  **Cause and solution.** The worktree currently contains 37 tracked source,
-  localization, test and queue changes on top of upstream `main`; publishing
-  them under the already-cut build 175 would violate the version contract.
-  Reconcile every changed path to its approved request, reject unrelated or
-  generated dirt, update all four version owners and the single active release
-  note together, prove exact test counts and a serialized Release archive, then
-  publish only that committed SHA and perform App Store Connect readback.
-
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
   `00.01.74 (176)` candidate's remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
@@ -2643,19 +2626,20 @@ become the new canonical 1.3.0 runtime.
   separate gates.
 
   **Current truth (2026-08-29).** AppVersion, Xcode settings, checkpoint and
-  release note are being advanced together to `00.01.74 (176)`. Candidate-
-  focused evidence is recorded in `docs/release_notes/RELEASE_v00.01.74.md`;
-  physical-device observations remain open here until repeated on build 176.
+  release note agree on `00.01.74 (176)`. Source SHA
+  `c8f615794bc3881448ae7e568afa3526a0517825` is pushed, its signed Release
+  archive/export is verified, and TestFlight delivery
+  `8d1fcbcc-d8c1-4c66-8326-80b1a23e211b` is `VALID` and visible in the
+  `Internal` group. API and UI readback show one tester, and the tester screen
+  reports `00.01.74 (176)` installed. Physical-device observations remain open
+  here until independently repeated on build 176.
 
-  **Remaining gates.** Run the exact signed Release cold-build and the
-  outstanding D3, Speaker-repair and HEVC-alpha Release repetitions on this
-  candidate. Then archive/export and upload only after those gates pass. After
-  upload, verify App Store Connect processing, add the processed build to the
-  designated Internal group, read back the group build and tester visibility,
-  install/read back the exact version/SHA on the approved iPad and iPhone
-  candidates, then perform launch/log, VoiceOver, owner-finger, output-pixel and
-  thermal checks. No archive, upload, processing, Internal-group visibility or
-  candidate-wide install/readback is currently proven.
+  **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
+  signed Release repetitions on this candidate. Independently install/read back
+  the exact version/SHA on the approved iPad and iPhone candidates, then perform
+  launch/log, VoiceOver, owner-finger, output-pixel and thermal checks. The App
+  Store Connect tester-row installation status does not close any of these
+  connected-device gates.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)` and `00.01.72 (173)`
   records are preserved in Reports/release notes but are not active candidate
