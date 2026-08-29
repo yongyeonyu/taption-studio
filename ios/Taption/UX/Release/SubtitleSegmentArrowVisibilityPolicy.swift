@@ -387,6 +387,8 @@ nonisolated enum SubtitleSegmentArrowPlacement: Equatable, Sendable {
 nonisolated struct SubtitleSegmentArrowSideVisibility: Equatable, Sendable {
     let showsStartArrow: Bool
     let showsEndArrow: Bool
+    let startOpacity: CGFloat
+    let endOpacity: CGFloat
     /// Where the visible arrows are drawn. Meaningless when both sides are
     /// hidden; `.interior` then keeps the previous geometry.
     let placement: SubtitleSegmentArrowPlacement
@@ -394,11 +396,15 @@ nonisolated struct SubtitleSegmentArrowSideVisibility: Equatable, Sendable {
     init(
         showsStartArrow: Bool,
         showsEndArrow: Bool,
-        placement: SubtitleSegmentArrowPlacement = .interior
+        placement: SubtitleSegmentArrowPlacement = .interior,
+        startOpacity: CGFloat = 1,
+        endOpacity: CGFloat = 1
     ) {
         self.showsStartArrow = showsStartArrow
         self.showsEndArrow = showsEndArrow
         self.placement = placement
+        self.startOpacity = startOpacity
+        self.endOpacity = endOpacity
     }
 
     static let hidden = SubtitleSegmentArrowSideVisibility(
@@ -418,6 +424,39 @@ nonisolated struct SubtitleSegmentArrowSideVisibility: Equatable, Sendable {
 /// top-level overlay that follows transient geometry. This prevents a dragged
 /// edge from leaving a second arrow at its source position.
 nonisolated enum SubtitleSegmentTransientArrowOwnershipPolicy {
+    static let originEchoOpacity: CGFloat = 0.50
+
+    static func originVisibility(
+        baseline: SubtitleSegmentArrowSideVisibility,
+        segmentID: UUID,
+        activeSegmentID: UUID?,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        activeBoundaryEdge: SubtitleTimelineLiveBoundaryEdge?
+    ) -> SubtitleSegmentArrowSideVisibility {
+        guard segmentID == activeSegmentID,
+              visualKind == .boundaryTrim else {
+            return .hidden
+        }
+        switch activeBoundaryEdge {
+        case .start:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: baseline.showsStartArrow,
+                showsEndArrow: false,
+                placement: baseline.placement,
+                startOpacity: originEchoOpacity
+            )
+        case .end:
+            return SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: false,
+                showsEndArrow: baseline.showsEndArrow,
+                placement: baseline.placement,
+                endOpacity: originEchoOpacity
+            )
+        case nil:
+            return .hidden
+        }
+    }
+
     static func retainedVisibility(
         baseline: SubtitleSegmentArrowSideVisibility,
         segmentID: UUID,
@@ -463,12 +502,14 @@ nonisolated enum SubtitleSegmentTransientArrowOwnershipPolicy {
         case .start:
             return SubtitleSegmentArrowSideVisibility(
                 showsStartArrow: true,
-                showsEndArrow: false
+                showsEndArrow: false,
+                startOpacity: 1
             )
         case .end:
             return SubtitleSegmentArrowSideVisibility(
                 showsStartArrow: false,
-                showsEndArrow: true
+                showsEndArrow: true,
+                endOpacity: 1
             )
         case nil:
             return .hidden

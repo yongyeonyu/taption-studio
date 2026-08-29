@@ -73,6 +73,34 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(liveEnd.showsEndArrow)
     }
 
+    @Test func liveTrimKeepsOneDimmedOriginEchoPerDraggedEdge() {
+        let segmentID = UUID()
+        let originStart = SubtitleSegmentTransientArrowOwnershipPolicy
+            .originVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .start
+            )
+        #expect(originStart.showsStartArrow)
+        #expect(!originStart.showsEndArrow)
+        #expect(originStart.startOpacity == 0.50)
+        #expect(originStart.endOpacity == 1)
+
+        let originEnd = SubtitleSegmentTransientArrowOwnershipPolicy
+            .originVisibility(
+                baseline: .visible,
+                segmentID: segmentID,
+                activeSegmentID: segmentID,
+                visualKind: .boundaryTrim,
+                activeBoundaryEdge: .end
+            )
+        #expect(!originEnd.showsStartArrow)
+        #expect(originEnd.showsEndArrow)
+        #expect(originEnd.endOpacity == 0.50)
+    }
+
     @Test func wholeMoveOwnsOnlyTheLiveArrowPairAndIdleRestoresCanonicalPair() {
         let segmentID = UUID()
         #expect(

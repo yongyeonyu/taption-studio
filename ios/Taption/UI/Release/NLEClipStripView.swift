@@ -1021,7 +1021,9 @@ struct NLEClipStripView: View {
             // whenever it is enabled, so it can transfer selection on the
             // current project-frame callback. This clear SwiftUI surface keeps
             // the full 72x52 trim hit target without painting a stale duplicate.
-            showsVisual: !usesRetainedVectorBase
+            showsVisual:
+                !usesRetainedVectorBase
+                && activeTrimInteractionState.phase != .editingPreview
         )
             .contentShape(Rectangle())
             // The UIKit scrub overlay yields this selected edge's complete

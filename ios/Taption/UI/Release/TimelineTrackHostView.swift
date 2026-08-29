@@ -5699,6 +5699,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     && boundaryArrowVisibility.showsEndArrow
             startArrowLayer.isHidden = !showsStartArrow
             endArrowLayer.isHidden = !showsEndArrow
+            startArrowLayer.opacity = Float(
+                max(0, min(1, boundaryArrowVisibility.startOpacity))
+            )
+            endArrowLayer.opacity = Float(
+                max(0, min(1, boundaryArrowVisibility.endOpacity))
+            )
             if showsStartArrow || showsEndArrow {
                 let arrowBounds = CGRect(
                     x: 0,
@@ -6609,6 +6615,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var lastWholeMoveLayerAuditCheapAnomaly = false
     private var wholeMoveRejectedPacketCount = 0
     private let sourceGhostLayer = CAShapeLayer()
+    private let sourceBoundaryArrowLayer = CAShapeLayer()
     private let overwriteBoundaryLayer = CAShapeLayer()
     private let activeBoundaryArrowLayer = CAShapeLayer()
     private let activeDiamondGuideLayer = CAShapeLayer()
@@ -6995,6 +7002,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         ]
         for overlayLayer in [
             sourceGhostLayer,
+            sourceBoundaryArrowLayer,
             overwriteBoundaryLayer,
             activeBoundaryArrowLayer,
             activeDiamondGuideLayer,
@@ -7018,6 +7026,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             layer.addSublayer(overlayLayer)
         }
         sourceGhostLayer.zPosition = SubtitleSegmentVisualContract.sourceGhostZ
+        sourceBoundaryArrowLayer.zPosition =
+            SubtitleSegmentVisualContract.sourceGhostZ + 1
         overwriteBoundaryLayer.zPosition = SubtitleSegmentVisualContract.overwriteBoundaryZ
         activeBoundaryArrowLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
         activeDiamondGuideLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
@@ -9677,6 +9687,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     ) {
         for overlayLayer in [
             sourceGhostLayer,
+            sourceBoundaryArrowLayer,
             overwriteBoundaryLayer,
             activeBoundaryArrowLayer,
             activeDiamondGuideLayer,
@@ -9714,6 +9725,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 .boundaryLayerDashPattern
             sourceGhostLayer.isHidden = path.isEmpty
         }
+
+        sourceBoundaryArrowLayer.isHidden = true
+        sourceBoundaryArrowLayer.path = nil
+        sourceBoundaryArrowLayer.opacity = 1
 
         if liveOverwriteBoundaryFrames.isEmpty {
             overwriteBoundaryLayer.isHidden = true
@@ -9754,6 +9769,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             activeBoundaryArrowLayer.isHidden = true
             activeBoundaryArrowLayer.path = nil
             activeBoundaryArrowCount = 0
+            sourceBoundaryArrowLayer.isHidden = true
+            sourceBoundaryArrowLayer.path = nil
             activeDiamondGuideLayer.isHidden = true
             activeDiamondLayer.isHidden = true
             activeDiamondGuideLayer.path = nil
@@ -9781,6 +9798,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             activeBoundaryArrowLayer.isHidden = true
             activeBoundaryArrowLayer.path = nil
             activeBoundaryArrowCount = 0
+            sourceBoundaryArrowLayer.isHidden = true
+            sourceBoundaryArrowLayer.path = nil
             activeDiamondGuideLayer.isHidden = true
             activeDiamondLayer.isHidden = true
             activeDiamondGuideLayer.path = nil
@@ -9803,43 +9822,66 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
         if liveArrowVisibility.showsAnyArrow,
            let placement = resolvedArrowPlacement {
-            let centerOffset = SubtitleSegmentArrowVisibilityPolicy
-                .arrowCenterOffsetFromBoundary(
-                    placement: placement,
-                    arrowWidth: config.arrowWidth,
-                    arrowInteriorInset: config.arrowInset
-                )
             let centerY = selectedGeometry.screenRect.midY
-            let startRect = CGRect(
-                x: selectedGeometry.screenRect.minX + centerOffset
-                    - config.arrowWidth / 2,
-                y: centerY - config.arrowHeight / 2,
-                width: config.arrowWidth,
-                height: config.arrowHeight
-            )
-            let endRect = CGRect(
-                x: selectedGeometry.screenRect.maxX - centerOffset
-                    - config.arrowWidth / 2,
-                y: centerY - config.arrowHeight / 2,
-                width: config.arrowWidth,
-                height: config.arrowHeight
-            )
             let arrowPath = CGMutablePath()
-            if liveArrowVisibility.showsStartArrow {
-                arrowPath.addPath(
-                    SubtitleBoundaryArrowShape(edge: .start)
-                        .path(in: startRect).cgPath
+            if livePreviewVisualKind == .boundaryTrim,
+               let activeBoundaryEdge = liveActiveBoundaryEdge {
+                let frame = activeBoundaryEdge == .start
+                    ? startFrame
+                    : endFrame
+                let x = projection.edgeX(
+                    startFrame: frame,
+                    endFrame: frame
+                ).minimumX
+                let rect = CGRect(
+                    x: x - config.arrowWidth / 2,
+                    y: centerY - config.arrowHeight / 2,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
                 )
-            }
-            if liveArrowVisibility.showsEndArrow {
                 arrowPath.addPath(
-                    SubtitleBoundaryArrowShape(edge: .end)
-                        .path(in: endRect).cgPath
+                    SubtitleBoundaryArrowShape(
+                        edge: activeBoundaryEdge == .start ? .start : .end
+                    ).path(in: rect).cgPath
                 )
+            } else {
+                let centerOffset = SubtitleSegmentArrowVisibilityPolicy
+                    .arrowCenterOffsetFromBoundary(
+                        placement: placement,
+                        arrowWidth: config.arrowWidth,
+                        arrowInteriorInset: config.arrowInset
+                    )
+                let startRect = CGRect(
+                    x: selectedGeometry.screenRect.minX + centerOffset
+                        - config.arrowWidth / 2,
+                    y: centerY - config.arrowHeight / 2,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
+                let endRect = CGRect(
+                    x: selectedGeometry.screenRect.maxX - centerOffset
+                        - config.arrowWidth / 2,
+                    y: centerY - config.arrowHeight / 2,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
+                if liveArrowVisibility.showsStartArrow {
+                    arrowPath.addPath(
+                        SubtitleBoundaryArrowShape(edge: .start)
+                            .path(in: startRect).cgPath
+                    )
+                }
+                if liveArrowVisibility.showsEndArrow {
+                    arrowPath.addPath(
+                        SubtitleBoundaryArrowShape(edge: .end)
+                            .path(in: endRect).cgPath
+                    )
+                }
             }
             activeBoundaryArrowLayer.path = arrowPath
             activeBoundaryArrowLayer.fillColor = config.arrowFillColor.cgColor
             activeBoundaryArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+            activeBoundaryArrowLayer.opacity = 1
             activeBoundaryArrowLayer.lineWidth = 1
             activeBoundaryArrowLayer.lineJoin = .round
             activeBoundaryArrowLayer.lineCap = .round
@@ -9851,6 +9893,46 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             activeBoundaryArrowLayer.isHidden = true
             activeBoundaryArrowLayer.path = nil
             activeBoundaryArrowCount = 0
+        }
+
+        let originArrowVisibility =
+            SubtitleSegmentTransientArrowOwnershipPolicy.originVisibility(
+                baseline: .visible,
+                segmentID: selectedSegmentID,
+                activeSegmentID: selectedSegmentID,
+                visualKind: livePreviewVisualKind,
+                activeBoundaryEdge: liveActiveBoundaryEdge
+            )
+        if originArrowVisibility.showsAnyArrow,
+           let activeBoundaryEdge = liveActiveBoundaryEdge,
+           let sourceRange = liveSourceGhostFrameRanges[selectedSegmentID] {
+            let originFrame = activeBoundaryEdge == .start
+                ? sourceRange.startFrame
+                : sourceRange.endFrame
+            let originX = projection.edgeX(
+                startFrame: originFrame,
+                endFrame: originFrame
+            ).minimumX
+            let originRect = CGRect(
+                x: originX - config.arrowWidth / 2,
+                y: selectedGeometry.screenRect.midY - config.arrowHeight / 2,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            sourceBoundaryArrowLayer.path = SubtitleBoundaryArrowShape(
+                edge: activeBoundaryEdge == .start ? .start : .end
+            ).path(in: originRect).cgPath
+            sourceBoundaryArrowLayer.fillColor = config.arrowIdleFillColor.cgColor
+            sourceBoundaryArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+            sourceBoundaryArrowLayer.lineWidth = 1
+            sourceBoundaryArrowLayer.lineJoin = .round
+            sourceBoundaryArrowLayer.lineCap = .round
+            sourceBoundaryArrowLayer.opacity = Float(
+                activeBoundaryEdge == .start
+                    ? originArrowVisibility.startOpacity
+                    : originArrowVisibility.endOpacity
+            )
+            sourceBoundaryArrowLayer.isHidden = false
         }
 
         let guidePath = CGMutablePath()
@@ -10233,6 +10315,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         densityStripNode?.hide()
         sourceGhostLayer.isHidden = true
+        sourceBoundaryArrowLayer.isHidden = true
         overwriteBoundaryLayer.isHidden = true
         activeBoundaryArrowLayer.isHidden = true
         activeDiamondGuideLayer.isHidden = true
@@ -10294,6 +10377,9 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     let arrowInset: CGFloat
     let displayScale: CGFloat
     let isPlaying: Bool
+    /// Dynamic trim-preview arrows are drawn in the waveform plane, so the
+    /// retained clip node must not paint a duplicate canonical pair.
+    let hidesTrimArrowsDuringPreview: Bool
     /// The SwiftUI drag layer owns this clip's transient move preview. Hiding
     /// its canonical retained node prevents a stale border/title at the source.
     let suppressedClipID: String?
@@ -11662,7 +11748,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
                     ),
                 showsTrimArrows:
                     NLEClipTrimHandlesVisualPolicy.isEnabled
-                    && !frameInput.isPlaying,
+                    && !frameInput.isPlaying
+                    && !config.hidesTrimArrowsDuringPreview,
                 leadingArrowInset:
                     config.protectedLeadingClipIDs.contains(clip.id)
                         ? NLEClipTransitionBoundaryHitTestingPolicy.visualSize / 2

@@ -267,6 +267,8 @@ struct WaveformPanelView: View {
                                     .arrowInteriorInset,
                             displayScale: displayScale,
                             isPlaying: isPlaying,
+                            hidesTrimArrowsDuringPreview:
+                                clipTrimGhostPreview != nil,
                             suppressedClipID: nil,
                             protectedLeadingClipIDs:
                                 clipPresentation.protectedLeadingClipIDs,
@@ -1132,6 +1134,11 @@ struct WaveformPanelView: View {
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
+            clipTrimGhostArrowOverlay(
+                layout: layout,
+                totalFrames: totalFrames,
+                waveformHeight: waveformHeight
+            )
             if !usesLegacyWaveform {
                 Color.clear
             } else if !loadState.isResolvedForPresentation && !loadState.isLoading {
@@ -1238,6 +1245,90 @@ struct WaveformPanelView: View {
             }
         }
         .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
+    }
+
+    /// During clip trim, the waveform is the visual plane in front of the
+    /// origin/destination arrows. The transparent trim targets remain in the
+    /// retained clip page above this view, so moving the arrows here changes
+    /// only pixels, never gesture ownership.
+    @ViewBuilder
+    private func clipTrimGhostArrowOverlay(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        waveformHeight: CGFloat
+    ) -> some View {
+        if let ghost = clipTrimGhostPreview,
+           let selectedNLEClipID,
+           let selectedClip = nleTimelineClips.first(where: {
+               $0.id == selectedNLEClipID
+           }) {
+            let originFrame = ghost.edge == .leading
+                ? selectedClip.timelineStartFrame
+                : selectedClip.timelineEndFrame
+            let originX = NLEClipStripTimelineLayout.contentX(
+                forFrame: originFrame,
+                totalFrames: max(totalFrames, 1),
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            )
+            let destinationX = NLEClipStripTimelineLayout.contentX(
+                forFrame: ghost.boundaryFrame,
+                totalFrames: max(totalFrames, 1),
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            )
+            let edge: SubtitleBoundaryEdge = ghost.edge == .leading
+                ? .start
+                : .end
+            clipTrimGhostArrow(
+                edge: edge,
+                color: editorInterfaceSettings.palette.boundaryArrowIdleFill,
+                opacity: SubtitleSegmentTransientArrowOwnershipPolicy
+                    .originEchoOpacity
+            )
+            .position(
+                x: TimelineDestinationGuideVisual.pixelAlignedX(
+                    originX,
+                    displayScale: displayScale
+                ),
+                y: waveformHeight / 2
+            )
+            clipTrimGhostArrow(
+                edge: edge,
+                color: editorInterfaceSettings.palette.boundaryArrowFill,
+                opacity: 1
+            )
+            .position(
+                x: TimelineDestinationGuideVisual.pixelAlignedX(
+                    destinationX,
+                    displayScale: displayScale
+                ),
+                y: waveformHeight / 2
+            )
+        }
+    }
+
+    private func clipTrimGhostArrow(
+        edge: SubtitleBoundaryEdge,
+        color: Color,
+        opacity: CGFloat
+    ) -> some View {
+        SubtitleBoundaryArrowShape(edge: edge)
+            .fill(color)
+            .overlay(
+                SubtitleBoundaryArrowShape(edge: edge)
+                    .stroke(
+                        editorInterfaceSettings.palette.boundaryArrowStroke,
+                        lineWidth: 1
+                    )
+            )
+            .frame(
+                width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                height: BoundaryHandleInteractionTuning.arrowVisibleHeight
+            )
+            .opacity(opacity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// Clip artwork and input live in a retained page separate from the

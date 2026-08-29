@@ -1621,6 +1621,21 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(timelineSource.contains("let modelApplied = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
     }
 
+    @Test func trimPreviewKeepsOriginAndDestinationArrowsBelowWaveform() throws {
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let surfaceSource = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
+        let timelineSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+
+        #expect(waveformSource.contains("clipTrimGhostArrowOverlay("))
+        #expect(waveformSource.contains("boundaryArrowIdleFill"))
+        #expect(waveformSource.contains("originEchoOpacity"))
+        #expect(waveformSource.contains("allowsHitTesting(false)"))
+        #expect(surfaceSource.contains("sourceBoundaryArrowLayer"))
+        #expect(surfaceSource.contains("SubtitleBoundaryArrowShape("))
+        #expect(surfaceSource.contains("hidesTrimArrowsDuringPreview"))
+        #expect(timelineSource.contains("activeTrimInteractionState.phase != .editingPreview"))
+    }
+
     @Test func uiBatch3OwnerChromeMetricsStayPinned() throws {
         let boundarySource = try sourceText("Taption/UI/Release/EditorWidgetLayoutHandleView.swift")
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")

@@ -1725,6 +1725,7 @@ struct TimelineSegmentSurfaceHostTests {
             arrowInset: 3,
             displayScale: 2,
             isPlaying: false,
+            hidesTrimArrowsDuringPreview: false,
             suppressedClipID: nil,
             protectedLeadingClipIDs: [],
             protectedTrailingClipIDs: [],
