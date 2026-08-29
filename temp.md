@@ -2451,28 +2451,6 @@ become the new canonical 1.3.0 runtime.
 
 > Group ID: `GR28OPS006` · queue order: 08
 
-- [ ] `RL9F4M2Q7V` Cut the next clean-main release candidate for the five app
-  commits after `00.01.74 (176)`, push `main`, archive and upload it to
-  TestFlight, wait for valid processing, attach it to the `Internal` group and
-  read back both the group build list and tester screen. Independently build
-  the same frozen source for the connected iPad Pro, install it, read back the
-  bundle/version/build and launch it; do not treat those facts as owner-finger,
-  XCUITest or TestFlight-client installation proof.
-
-  **Cause analysis.** The active candidate freezes source SHA
-  `c8f615794bc3881448ae7e568afa3526a0517825`, while clean `main` now contains
-  five later commits through `63444143ddc14ff8f4c19f4f830e8d784f24e3c7`.
-  Reusing build 176 would distribute changed app code under an admitted older
-  label, and upload success alone would not prove processing, Internal-group
-  exposure, tester visibility or the connected-device identity.
-
-  **Solution.** Increment patch/build together after confirming App Store
-  Connect has no collision, validate all four version owners, commit and push
-  the frozen candidate, then preserve separate archive/export/upload,
-  processing/group/tester, iPad install/readback and launch evidence. Remove
-  this completed queue row only after every requested gate has a current-cycle
-  readback; retain unrequested physical-interaction gates in `test.md`.
-
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
   `00.01.75 (177)` candidate's remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
@@ -2480,18 +2458,20 @@ become the new canonical 1.3.0 runtime.
   separate gates.
 
   **Current truth (2026-08-29).** AppVersion, Xcode settings, checkpoint and
-  release note agree on `00.01.75 (177)`. App Store Connect readback showed
-  `00.01.74 (176)` as the latest prior build and no build-177 collision. The
-  exact candidate commit, signed archive/export, TestFlight processing,
-  Internal-group visibility and connected-iPad identity are being recorded by
-  `RL9F4M2Q7V`; no later physical gate is inferred from that release workflow.
+  release note agree on `00.01.75 (177)`. Candidate SHA
+  `6c63cd5099e2bbd1787204ad6a64adcf0ac3e62f` is pushed; signed Release
+  archive/export and embedded-SHA readback pass. TestFlight delivery
+  `a1bd6ac5-f64e-46dd-a9f9-73e967f2df21` is `VALID`, `INTERNAL_ONLY`, visible
+  as `테스트 중` in `Internal`, and its tester screen reports build 177
+  installed. The connected iPad Pro independently reads back
+  `com.taption.studio`, `00.01.75 (177)` and launches successfully; device-side
+  executable SHA, XCUITest and owner-finger behavior remain unproved.
 
-  **Remaining gates.** After `RL9F4M2Q7V` closes its requested release and iPad
-  identity gates, run the outstanding D3, Speaker-repair and HEVC-alpha signed
-  Release repetitions. Independently complete iPhone install/readback and
-  launch/log plus iPad/iPhone VoiceOver, owner-finger, output-pixel and thermal
-  checks. The App Store Connect tester-row installation status does not close
-  any connected-device gate.
+  **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
+  signed Release repetitions. Independently complete iPhone install/readback
+  and launch/log plus iPad/iPhone VoiceOver, owner-finger, output-pixel,
+  XCUITest and thermal checks. The App Store Connect tester-row installation
+  status does not close any connected-device gate.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)` and
   `00.01.74 (176)`

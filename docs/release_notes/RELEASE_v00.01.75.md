@@ -71,9 +71,9 @@
 
 ## Evidence status
 
-- Version/document agreement, the isolated release checkpoint, localization
-  validation, documentation validation and whitespace validation are PASS for
-  `00.01.75 (177)`.
+- Version/document agreement, localization validation, documentation validation
+  and whitespace validation are PASS for `00.01.75 (177)`. The exact-candidate
+  version checkpoint is `1 / 1` PASS on the connected iPad Pro 12.9-inch.
 - The current Clip Edit, ripple trim, Canvas Adjust, Subtitle Time Edit and
   player-raster batch is `459 / 459` focused Debug PASS: `458 / 458` in the
   candidate set plus the corrected Canvas callback contract at `1 / 1`.
@@ -128,15 +128,24 @@
   `TaptionSubtitlePolicy 31 / 31`, `TaptionThemeKit 25 / 25`,
   `TaptionAvatarPolicy 9 / 9`, `TaptionBottomMenuKit 9 / 9`,
   `TaptionSpeechPolicy 10 / 10` and `TaptionCutAnalysisKit 115 / 115`.
-- Signed Release archive/export, IPA identity/signature, TestFlight upload and
-  processing, `Internal` group attachment and group/tester UI readback are
-  pending for this newly cut candidate.
-- Candidate-wide iPad/iPhone install, independent embedded-SHA readback,
-  launch/log and automated matrices remain pending; the App Store Connect
-  tester-row installation status is not an independent connected-device
-  readback. Owner-finger motion, optical layout, VoiceOver, output-pixel and
-  thermal observations remain separate physical gates even when automation
-  passes.
+- Signed Release archive/export are PASS for source SHA
+  `6c63cd5099e2bbd1787204ad6a64adcf0ac3e62f`; the exported IPA independently
+  reads back `00.01.75 (177)`, `com.taption.studio`, the same embedded SHA and
+  an Apple Distribution signature for team `4FWG8XXYM7`. TestFlight delivery
+  `a1bd6ac5-f64e-46dd-a9f9-73e967f2df21` is `VALID`, `INTERNAL_ONLY` and not
+  expired. App Store Connect API and UI readback both show build `177` as
+  `테스트 중` in the `Internal` group with one tester; the group tester screen
+  reports that tester as installed on `00.01.75 (177)`.
+- The connected iPad Pro 12.9-inch Release build, install, app-list readback and
+  launch are PASS for `com.taption.studio`, `00.01.75 (177)`; post-launch process
+  readback found PID `2563`. The installed app was produced from local build
+  provenance SHA `6c63cd5099e2`, but `devicectl` exposes no independent installed
+  executable/SHA readback, so that narrower claim remains unproved. iPhone
+  install/readback and automated matrices remain pending.
+- The App Store Connect tester-row installation status is independent from the
+  connected-iPad readback. Owner-finger motion, optical layout, VoiceOver,
+  output-pixel, XCUITest and thermal observations remain separate physical
+  gates even when install and launch pass.
 - D3 performance repair/recheck and Release repetition of both the Speaker
   repair and the passing Debug HEVC-alpha proof remain pending and must use only
   this exact candidate after archive provenance is recorded.
