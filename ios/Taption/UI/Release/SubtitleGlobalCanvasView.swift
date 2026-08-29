@@ -365,7 +365,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             isFitToView: zoomState.isFitToView,
             horizontalSensitivityMultiplier:
                 editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection,
+            isInverted: false,
             surface: .globalCanvasDrag
         )
         onScrubFrame(targetFrame, finished)

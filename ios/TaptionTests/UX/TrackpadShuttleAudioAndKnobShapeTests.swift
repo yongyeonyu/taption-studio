@@ -807,6 +807,33 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
     }
 
+    @Test func globalCanvasDragIgnoresTrackDirectionWhileTrackNavigationStillUsesIt() throws {
+        let globalCanvas = try Self.source(
+            "Taption/UI/Release/SubtitleGlobalCanvasView.swift"
+        )
+        let globalCanvasDrag = try Self.slice(
+            globalCanvas,
+            from: "    private func navigateDrag(",
+            to: "    private func recordUpperNavigationDragSummary("
+        )
+        #expect(globalCanvasDrag.contains("isInverted: false"))
+        #expect(!globalCanvasDrag.contains("invertsTrackpadDirection"))
+
+        let trackpadView = try Self.source(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let trackpadNavigation = try Self.slice(
+            trackpadView,
+            from: "    private func navigateTrackpadLikeGlobalCanvas(",
+            to: "private struct TimelineTrackpadDotPatternView"
+        )
+        #expect(
+            trackpadNavigation.contains(
+                "isInverted: editorInterfaceSettings.invertsTrackpadDirection"
+            )
+        )
+    }
+
     @Test func theInversionSettingFlipsAllThreeModesTogether() throws {
         // Full matrix over the setting × {pan/precise, shuttle}: the shared
         // function is the only thing that decides the sign, so all three
