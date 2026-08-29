@@ -337,6 +337,21 @@ final-source v3 evidence, test logs and SHA identities are in
 `25 + 1 + 4` file hashes; the current candidate source intentionally does not
 equal the v1.2 source lock and no runtime/app rebuild has occurred.
 
+Resume blocker checkpoint (2026-08-30, `TP30CAVBLK`): live readback confirmed
+`main = upstream/main = dd7a158672177ec4e925161583634e5ca06f4214`, a clean
+worktree, app `00.01.75 (177)` and unchanged sealed runtime `1.2.0`. Corpus
+adjudication remains blocked at `77` admitted decisions, `60` exact transition
+labels and `sealed = false`: `/Volumes/photo` is absent and macOS detects no
+external physical disk, so the unresolved `12` A3/B3 overlap items, `38` B3
+coarse candidates and `5` PTS-ambiguous events cannot receive decoded-source
+adjacent-frame truth or a corpus seal. Reconnect the original `photo` volume,
+verify each source against the frozen SHA/inventory, complete owner
+adjudication and seal the corpus first. Only after that gate passes may work
+continue, in order, with an external-load-free 4K cold-seven, source-runtime
+parity and app recovery integration. Until all gates pass, do not adopt or
+build runtime `1.3.0`, change the app version/build, upload to TestFlight or
+deploy to a device.
+
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame
 truth candidates, with every disagreement reserved for owner adjudication.
