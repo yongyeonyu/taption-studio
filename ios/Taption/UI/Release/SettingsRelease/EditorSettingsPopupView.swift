@@ -30,13 +30,14 @@ struct EditorSettingsPopupView: View {
     }
 
     enum SettingsCategory: String, CaseIterable, Identifiable {
-        case control, display, speech, system
+        case control, display, speech, ai, system
         var id: String { self.rawValue }
         var localizationKey: String {
             switch self {
             case .control: return "settings.category.control"
             case .display: return "settings.category.display"
             case .speech: return "settings.category.speech"
+            case .ai: return "settings.category.ai"
             case .system: return "settings.category.system"
             }
         }
@@ -45,6 +46,7 @@ struct EditorSettingsPopupView: View {
             case .control: return "Control"
             case .display: return "Display"
             case .speech: return "Speech"
+            case .ai: return AppUIStrings.settingsCategoryAITitle
             case .system: return "System"
             }
         }
@@ -188,6 +190,8 @@ struct EditorSettingsPopupView: View {
                                 displayCategoryContent
                             case .speech:
                                 speechCategoryContent
+                            case .ai:
+                                aiCategoryContent
                             case .system:
                                 systemCategoryContent
                         }
