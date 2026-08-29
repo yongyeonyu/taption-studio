@@ -2,15 +2,15 @@ import Testing
 import Foundation
 @testable import Taption
 
-/// Owner 2026-07-29 edit-mode redesign. Pins the view-only subtitle overlay's
-/// selection window, placement, truncation and refresh contracts.
+/// Pins the edit-mode subtitle overlay's expanded selection window, placement,
+/// truncation and playback refresh contracts.
 @Suite("EditModeSubtitleOverlayPolicy")
 struct EditModeSubtitleOverlayPolicyTests {
     private func ids(_ count: Int) -> [UUID] {
         (0..<count).map { _ in UUID() }
     }
 
-    // MARK: - Spec 3 / 10: three slots, current always centred
+    // MARK: - Second-row anchor and expanded following rows
 
     @Test func windowIsPreviousCurrentNextInThatOrder() {
         let subtitleIDs = ids(5)
@@ -20,17 +20,57 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
         #expect(window.entries.map(\.slot) == [.previous, .current, .next])
         #expect(window.entries.map(\.segmentIndex) == [1, 2, 3])
-        #expect(window.entries.count == EditModeSubtitleOverlayWindowPolicy.lineCount)
+        #expect(
+            window.entries.count
+                == EditModeSubtitleOverlayWindowPolicy.minimumVisibleRowCount
+        )
+    }
+
+    @Test func expandedWindowKeepsCurrentSecondAndFillsFollowingRows() {
+        let subtitleIDs = ids(8)
+        let window = EditModeSubtitleOverlayWindowPolicy.window(
+            subtitleIDs: subtitleIDs,
+            currentSegmentID: subtitleIDs[2],
+            visibleRowCount: 7
+        )
+
+        #expect(window.entries.map(\.relativeOffset) == [-1, 0, 1, 2, 3, 4, 5])
+        #expect(
+            window.entries.map(\.slot)
+                == [.previous, .current, .next, .following, .following, .following, .following]
+        )
+        #expect(window.entries.map(\.segmentIndex) == [1, 2, 3, 4, 5, 6, 7])
+        #expect(window.entries[1].slot == .current)
+    }
+
+    @Test func visibleRowCountUsesTheAvailableRedRegionHeight() {
+        #expect(
+            EditModeSubtitleOverlayWindowPolicy.visibleRowCount(
+                availableHeight: 192,
+                rowHeight: 22,
+                topPadding: 8,
+                rowSpacing: 1
+            ) == 8
+        )
+        #expect(
+            EditModeSubtitleOverlayWindowPolicy.visibleRowCount(
+                availableHeight: 20,
+                rowHeight: 22,
+                topPadding: 8,
+                rowSpacing: 1
+            ) == EditModeSubtitleOverlayWindowPolicy.minimumVisibleRowCount
+        )
     }
 
     @Test func firstSubtitleKeepsAnEmptyPreviousSlotInsteadOfSliding() {
         let subtitleIDs = ids(4)
         let window = EditModeSubtitleOverlayWindowPolicy.window(
             subtitleIDs: subtitleIDs,
-            currentSegmentID: subtitleIDs[0]
+            currentSegmentID: subtitleIDs[0],
+            visibleRowCount: 6
         )
-        // The window must NOT become [0, 1, 2]; the current line stays centred.
-        #expect(window.entries.map(\.segmentIndex) == [nil, 0, 1])
+        // The current line remains in the second slot at the document start.
+        #expect(window.entries.map(\.segmentIndex) == [nil, 0, 1, 2, 3, nil])
         #expect(window.currentSegmentIndex == 0)
     }
 
@@ -38,9 +78,10 @@ struct EditModeSubtitleOverlayPolicyTests {
         let subtitleIDs = ids(4)
         let window = EditModeSubtitleOverlayWindowPolicy.window(
             subtitleIDs: subtitleIDs,
-            currentSegmentID: subtitleIDs[3]
+            currentSegmentID: subtitleIDs[3],
+            visibleRowCount: 6
         )
-        #expect(window.entries.map(\.segmentIndex) == [2, 3, nil])
+        #expect(window.entries.map(\.segmentIndex) == [2, 3, nil, nil, nil, nil])
         #expect(window.currentSegmentIndex == 3)
     }
 
@@ -93,6 +134,28 @@ struct EditModeSubtitleOverlayPolicyTests {
                 selectedSubtitleID: nil,
                 activeSubtitleID: active
             ) == active
+        )
+    }
+
+    @Test func playbackResolutionUsesTheActiveSubtitleEvenWithAnEditSession() {
+        let editing = UUID()
+        let selected = UUID()
+        let active = UUID()
+        #expect(
+            EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
+                isPlaying: true,
+                editingSubtitleID: editing,
+                selectedSubtitleID: selected,
+                activeSubtitleID: active
+            ) == active
+        )
+        #expect(
+            EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
+                isPlaying: true,
+                editingSubtitleID: editing,
+                selectedSubtitleID: selected,
+                activeSubtitleID: nil
+            ) == nil
         )
     }
 
@@ -195,9 +258,8 @@ struct EditModeSubtitleOverlayPolicyTests {
         #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "") == 1)
     }
 
-    @Test func theOverlayStillShowsThreeRowsWithTheTimeTagOnTheSubtitlesOwnLine() {
-        // "1줄로" is about the subtitle, not the overlay: three slots stay.
-        #expect(EditModeSubtitleOverlayWindowPolicy.lineCount == 3)
+    @Test func theOverlayKeepsAtLeastThreeRowsWithOneSubtitlePerLine() {
+        #expect(EditModeSubtitleOverlayWindowPolicy.minimumVisibleRowCount == 3)
         #expect(EditModeSubtitleOverlayTextPolicy.timeTagSharesTextLine)
     }
 
@@ -241,13 +303,14 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    @Test func playbackCannotDragTheOverlayOffAnActiveEditSession() {
+    @Test func playbackTransactionsDriveTheOverlayOnlyWhilePlaying() {
         #expect(
-            EditModeSubtitleOverlayRefreshPolicy.acceptsPlaybackDrivenSegment(editingSubtitleID: nil)
+            EditModeSubtitleOverlayRefreshPolicy
+                .acceptsPlaybackDrivenSegment(isPlaying: true)
         )
         #expect(
             EditModeSubtitleOverlayRefreshPolicy
-                .acceptsPlaybackDrivenSegment(editingSubtitleID: UUID()) == false
+                .acceptsPlaybackDrivenSegment(isPlaying: false) == false
         )
     }
 

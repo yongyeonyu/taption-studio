@@ -8,11 +8,12 @@ import UIKit
 /// >  필요없어. 마치 vscode같은 코드편집기처럼 텍스트가 보이고 이 텍스트도
 /// >  선택되서 편집되게 하는거야."
 ///
-/// So: **no card, no border, no fill** — glyphs on the touch widget. Three rows
-/// (`previous / current / next`), each subtitle on exactly one line with its
-/// time tag beside it rather than stacked above it. Tapping a glyph places the
-/// caret; Return splits the subtitle at the caret; Backspace at column 0 merges
-/// it into the row above. Tapping a neighbour row moves the playhead to it.
+/// So: **no card, no border, no fill** — glyphs on the touch widget. The
+/// current subtitle stays in the second row, with one previous row above and as
+/// many following rows as fit below. Each subtitle occupies exactly one line
+/// with its time tag beside it. Tapping a glyph places the caret; Return splits
+/// the subtitle at the caret; Backspace at column 0 merges it into the row
+/// above. Tapping another row moves the playhead to it.
 ///
 /// ### What this view does *not* own
 /// Nothing structural. Return and Backspace only ask
@@ -30,6 +31,8 @@ import UIKit
 struct EditModeSubtitleOverlayView: View, Equatable {
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
+    let sourceName: String
+    let isPlaying: Bool
     let editingSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let activeSubtitleID: UUID?
@@ -54,15 +57,21 @@ struct EditModeSubtitleOverlayView: View, Equatable {
     @State private var draftSegmentID: UUID?
     @State private var isTextFocused = false
     @State private var pendingTextCommitTask: Task<Void, Never>?
+    @State private var playbackActiveSubtitleID: UUID?
+    @State private var hasPlaybackActiveSubtitleOverride = false
 
     private static let textCommitDebounceNanoseconds: UInt64 = 220_000_000
+    private static let rowSpacing: CGFloat = 1
+    private static let topPadding: CGFloat = 8
     /// The overlay never grows past this, so the touch widget keeps most of its
-    /// surface even though the three rows are now hit-testable.
+    /// horizontal surface even when every fitted row is hit-testable.
     private static let maximumRowWidth: CGFloat = 460
 
     static func == (lhs: EditModeSubtitleOverlayView, rhs: EditModeSubtitleOverlayView) -> Bool {
         lhs.subtitlesRevision == rhs.subtitlesRevision
             && lhs.subtitles.count == rhs.subtitles.count
+            && lhs.sourceName == rhs.sourceName
+            && lhs.isPlaying == rhs.isPlaying
             && lhs.editingSubtitleID == rhs.editingSubtitleID
             && lhs.selectedSubtitleID == rhs.selectedSubtitleID
             && lhs.activeSubtitleID == rhs.activeSubtitleID
@@ -74,19 +83,35 @@ struct EditModeSubtitleOverlayView: View, Equatable {
 
     // MARK: - Resolved state
 
+    private var effectiveActiveSubtitleID: UUID? {
+        if isPlaying, hasPlaybackActiveSubtitleOverride {
+            return playbackActiveSubtitleID
+        }
+        return activeSubtitleID
+    }
+
     private var currentSegmentID: UUID? {
         EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
+            isPlaying: isPlaying,
             editingSubtitleID: editingSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
-            activeSubtitleID: activeSubtitleID
+            activeSubtitleID: effectiveActiveSubtitleID
         )
     }
 
-    private var window: EditModeSubtitleOverlayWindowPolicy.Window {
+    private func window(
+        visibleRowCount: Int
+    ) -> EditModeSubtitleOverlayWindowPolicy.Window {
         EditModeSubtitleOverlayWindowPolicy.window(
             subtitleIDs: subtitles.map(\.id),
-            currentSegmentID: currentSegmentID
+            currentSegmentID: currentSegmentID,
+            visibleRowCount: visibleRowCount
         )
+    }
+
+    private var hasVisibleWindow: Bool {
+        guard let currentSegmentID else { return false }
+        return subtitles.contains(where: { $0.id == currentSegmentID })
     }
 
     private var side: EditModeSubtitleOverlayPlacementPolicy.Side {
@@ -153,14 +178,22 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                 120,
                 min(Self.maximumRowWidth, proxy.size.width - 24)
             )
-            VStack(alignment: stackAlignment, spacing: 1) {
-                ForEach(window.entries, id: \.slot) { entry in
+            let visibleRowCount = EditModeSubtitleOverlayWindowPolicy
+                .visibleRowCount(
+                    availableHeight: proxy.size.height,
+                    rowHeight: rowHeight,
+                    topPadding: Self.topPadding,
+                    rowSpacing: Self.rowSpacing
+                )
+            let visibleWindow = window(visibleRowCount: visibleRowCount)
+            VStack(alignment: stackAlignment, spacing: Self.rowSpacing) {
+                ForEach(visibleWindow.entries, id: \.relativeOffset) { entry in
                     row(for: entry)
                         .frame(width: rowWidth, height: rowHeight, alignment: rowAlignment)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .padding(.top, Self.topPadding)
             // Owner: "배경이나 이런거 필요없어." No card, no border, no fill —
             // the only concession to legibility over video is the palette-token
             // halo each glyph carries (see `textShadowColor`).
@@ -181,7 +214,41 @@ struct EditModeSubtitleOverlayView: View, Equatable {
             appUILocalization.text(AppUIStrings.editModeSubtitleOverlayTitle)
         )
         .accessibilityValue(isEmphasised ? "editing" : "viewing")
-        .opacity(window.isEmpty ? 0 : 1)
+        .opacity(hasVisibleWindow ? 1 : 0)
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            guard transaction.sourceName == sourceName,
+                  transaction.presentationSource == .playback,
+                  EditModeSubtitleOverlayRefreshPolicy
+                    .acceptsPlaybackDrivenSegment(isPlaying: isPlaying) else {
+                return
+            }
+            #if DEBUG
+            guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+                .subtitleEditor,
+                transaction: transaction
+            ) else { return }
+            #endif
+            let renderedSegmentID = hasPlaybackActiveSubtitleOverride
+                ? playbackActiveSubtitleID
+                : activeSubtitleID
+            guard !hasPlaybackActiveSubtitleOverride
+                    || EditModeSubtitleOverlayRefreshPolicy.shouldRefresh(
+                        renderedSegmentID: renderedSegmentID,
+                        incomingSegmentID: transaction.activeSubtitleID
+                    ) else {
+                return
+            }
+            playbackActiveSubtitleID = transaction.activeSubtitleID
+            hasPlaybackActiveSubtitleOverride = true
+        }
+        .onChange(of: sourceName) { _, _ in
+            resetPlaybackActiveSubtitleOverride()
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if !playing {
+                resetPlaybackActiveSubtitleOverride()
+            }
+        }
         .onChange(of: editingSubtitleID) { _, newValue in
             syncDraft(to: newValue)
         }
@@ -192,6 +259,7 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         .onDisappear {
             pendingTextCommitTask?.cancel()
             pendingTextCommitTask = nil
+            resetPlaybackActiveSubtitleOverride()
         }
     }
 
@@ -215,8 +283,13 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         .contentShape(EditModeSubtitleOverlayRowHitShape(isActive: resolved != nil))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
-            "overlay.edit_mode.subtitle_row.\(entry.slot.accessibilitySuffix)"
+            "overlay.edit_mode.subtitle_row.\(entry.accessibilitySuffix)"
         )
+    }
+
+    private func resetPlaybackActiveSubtitleOverride() {
+        playbackActiveSubtitleID = nil
+        hasPlaybackActiveSubtitleOverride = false
     }
 
     @ViewBuilder

@@ -95,6 +95,8 @@ extension EditorCanvasView {
                             EditModeSubtitleOverlayView(
                                 subtitles: timelineContext.subtitles,
                                 subtitlesRevision: timelineContext.subtitlesRevision,
+                                sourceName: timelineContext.videoState.sourceName,
+                                isPlaying: timelineContext.isPlaying,
                                 editingSubtitleID: timelineContext.editingSubtitleID,
                                 selectedSubtitleID: timelineContext.selectedSubtitleID,
                                 activeSubtitleID: timelineContext.activeSubtitleID,

@@ -1,18 +1,16 @@
+import CoreGraphics
 import Foundation
 
-/// Owner 2026-07-29 edit-mode redesign, spec 1-3: in edit mode the left subtitle
-/// editor panel is gone. A **view-only** three-line overlay rides on top of the
-/// touch widget instead, showing `previous / current / next`.
+/// In edit mode the left subtitle editor panel is gone. An expanded row overlay
+/// rides on top of the touch widget instead, showing one previous row, the
+/// current row in the second slot, and as many following rows as fit.
 ///
 /// This policy owns the *selection* half of that contract so the window can be
 /// proven without a live SwiftUI pass:
 ///
-/// - The window is always exactly three slots. Document boundaries do **not**
-///   slide the window — a missing neighbour renders as an empty reserved slot so
-///   the current line keeps the same vertical position at the first and last
-///   subtitle as it does in the middle of the document. (Owner picked
-///   "앞 1 · 현재 · 뒤 1"; a sliding window would move the current line off
-///   center at the edges.)
+/// - The window always has at least three slots. Document boundaries do **not**
+///   slide it — missing rows remain reserved so the current subtitle stays in
+///   the second slot at the first and last subtitle too.
 /// - Gap/silence rows participate exactly like normal rows: the owner asked for
 ///   "일반 모드에서 보이는 항목 전부", and normal mode lists gap rows.
 nonisolated enum EditModeSubtitleOverlayWindowPolicy {
@@ -20,16 +18,25 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
         case previous
         case current
         case next
-
-        /// Stable accessibility suffix. XCUI pins
-        /// `overlay.edit_mode.subtitle_row.<suffix>`.
-        var accessibilitySuffix: String { rawValue }
+        case following
     }
 
     struct Entry: Equatable, Sendable {
         let slot: Slot
+        let relativeOffset: Int
         /// `nil` at a document boundary — the slot is still reserved.
         let segmentIndex: Int?
+
+        /// Stable accessibility suffix. The original previous/current/next IDs
+        /// remain unchanged; expanded following rows receive unique offsets.
+        var accessibilitySuffix: String {
+            switch slot {
+            case .previous, .current, .next:
+                slot.rawValue
+            case .following:
+                "following_\(relativeOffset)"
+            }
+        }
     }
 
     struct Window: Equatable, Sendable {
@@ -44,49 +51,96 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
         }
 
         static let empty = Window(entries: [
-            Entry(slot: .previous, segmentIndex: nil),
-            Entry(slot: .current, segmentIndex: nil),
-            Entry(slot: .next, segmentIndex: nil)
+            Entry(slot: .previous, relativeOffset: -1, segmentIndex: nil),
+            Entry(slot: .current, relativeOffset: 0, segmentIndex: nil),
+            Entry(slot: .next, relativeOffset: 1, segmentIndex: nil)
         ])
     }
 
-    /// Number of rows the overlay renders. Fixed by the owner spec.
-    static let lineCount = 3
+    static let minimumVisibleRowCount = 3
+
+    static func visibleRowCount(
+        availableHeight: CGFloat,
+        rowHeight: CGFloat,
+        topPadding: CGFloat,
+        rowSpacing: CGFloat
+    ) -> Int {
+        guard availableHeight > 0, rowHeight > 0 else {
+            return minimumVisibleRowCount
+        }
+        let spacing = max(0, rowSpacing)
+        let usableHeight = max(0, availableHeight - max(0, topPadding))
+        let fittedCount = Int((usableHeight + spacing) / (rowHeight + spacing))
+        return max(minimumVisibleRowCount, fittedCount)
+    }
 
     /// Resolves which subtitle the overlay treats as "current".
     ///
-    /// Editing target wins over selection, selection wins over the playhead's
-    /// active subtitle. This mirrors the order every other edit-mode surface
-    /// already uses (`editingTimelineSubtitleID ?? selectedSubtitleID ??
-    /// activeSubtitleID`), so the overlay can never disagree with the caret.
+    /// Playback always wins so the second row follows the canonical active
+    /// subtitle while the edit session is retained with its caret suspended.
+    /// When stopped, editing target wins over selection and playhead state.
     static func currentSegmentID(
+        isPlaying: Bool = false,
         editingSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?
     ) -> UUID? {
-        editingSubtitleID ?? selectedSubtitleID ?? activeSubtitleID
+        if isPlaying {
+            return activeSubtitleID
+        }
+        return editingSubtitleID ?? selectedSubtitleID ?? activeSubtitleID
     }
 
-    /// Builds the three-slot window around `currentSegmentID`.
+    /// Builds a second-row-anchored window around `currentSegmentID`.
     ///
     /// `subtitleIDs` must be the rendered row order (the same array the timeline
     /// subtitle track draws), so the overlay's neighbours are the visual
     /// neighbours and not a re-sorted view.
     static func window(
         subtitleIDs: [UUID],
-        currentSegmentID: UUID?
+        currentSegmentID: UUID?,
+        visibleRowCount: Int = minimumVisibleRowCount
     ) -> Window {
+        let resolvedRowCount = max(minimumVisibleRowCount, visibleRowCount)
         guard let currentSegmentID,
               let currentIndex = subtitleIDs.firstIndex(of: currentSegmentID) else {
-            return .empty
+            return emptyWindow(visibleRowCount: resolvedRowCount)
         }
-        let previousIndex = currentIndex > 0 ? currentIndex - 1 : nil
-        let nextIndex = currentIndex + 1 < subtitleIDs.count ? currentIndex + 1 : nil
-        return Window(entries: [
-            Entry(slot: .previous, segmentIndex: previousIndex),
-            Entry(slot: .current, segmentIndex: currentIndex),
-            Entry(slot: .next, segmentIndex: nextIndex)
-        ])
+        return Window(entries: (0..<resolvedRowCount).map { rowIndex in
+            let relativeOffset = rowIndex - 1
+            let candidateIndex = currentIndex + relativeOffset
+            return Entry(
+                slot: slot(for: relativeOffset),
+                relativeOffset: relativeOffset,
+                segmentIndex: subtitleIDs.indices.contains(candidateIndex)
+                    ? candidateIndex
+                    : nil
+            )
+        })
+    }
+
+    private static func emptyWindow(visibleRowCount: Int) -> Window {
+        Window(entries: (0..<visibleRowCount).map { rowIndex in
+            let relativeOffset = rowIndex - 1
+            return Entry(
+                slot: slot(for: relativeOffset),
+                relativeOffset: relativeOffset,
+                segmentIndex: nil
+            )
+        })
+    }
+
+    private static func slot(for relativeOffset: Int) -> Slot {
+        switch relativeOffset {
+        case -1:
+            .previous
+        case 0:
+            .current
+        case 1:
+            .next
+        default:
+            .following
+        }
     }
 
     /// Spec 4: the overlay is a viewer until a *keyboard* edit session exists.
@@ -177,11 +231,10 @@ nonisolated enum EditModeSubtitleOverlayRefreshPolicy {
         renderedSegmentID != incomingSegmentID
     }
 
-    /// While a text-edit session owns a segment, playback must not drag the
-    /// overlay off that segment — the caret and the emphasised line have to stay
-    /// on the same row.
-    static func acceptsPlaybackDrivenSegment(editingSubtitleID: UUID?) -> Bool {
-        editingSubtitleID == nil
+    /// Playback transactions remain authoritative even while an edit session
+    /// is retained; the caret is suspended and restored separately on stop.
+    static func acceptsPlaybackDrivenSegment(isPlaying: Bool) -> Bool {
+        isPlaying
     }
 }
 
@@ -190,9 +243,8 @@ nonisolated enum EditModeSubtitleOverlayRefreshPolicy {
 /// > "자막 프롬프트는 로그처럼 텍스트만 나오게 해줘. 1줄로."
 ///
 /// The morning build let a single subtitle wrap onto three rendered lines and
-/// stacked the start / end time tags vertically, so one subtitle could eat two
-/// or more rows of a three-row overlay. The overlay now reads like a log: three
-/// rows, three subtitles, each on exactly one line with its time tag beside it.
+/// stacked the start / end time tags vertically. The overlay now reads like a
+/// log: each visible row owns exactly one subtitle line and its adjacent tag.
 nonisolated enum EditModeSubtitleOverlayTextPolicy {
     /// Authored line breaks still exist in the document — they are just not
     /// *rendered* as extra rows any more. They surface as the same visible

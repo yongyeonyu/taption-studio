@@ -47,6 +47,31 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("45_000_000"))
     }
 
+    @Test func editModeSubtitleOverlayConsumesPlaybackBoundaryWithoutDeferral() throws {
+        let overlaySource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditModeSubtitleOverlayView.swift"
+        )
+        let receiver = try sourceSlice(
+            overlaySource,
+            from: ".onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher)",
+            to: ".onChange(of: sourceName)"
+        )
+
+        #expect(receiver.contains("transaction.sourceName == sourceName"))
+        #expect(receiver.contains("transaction.presentationSource == .playback"))
+        #expect(receiver.contains("acceptsPlaybackDrivenSegment(isPlaying: isPlaying)"))
+        #expect(receiver.contains("playbackActiveSubtitleID = transaction.activeSubtitleID"))
+        #expect(receiver.contains("hasPlaybackActiveSubtitleOverride = true"))
+        #expect(!receiver.contains("DispatchQueue.main.async"))
+        #expect(!receiver.contains("Task {"))
+
+        let landscapeSource = try sourceFile(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        #expect(landscapeSource.contains("sourceName: timelineContext.videoState.sourceName"))
+        #expect(landscapeSource.contains("isPlaying: timelineContext.isPlaying"))
+    }
+
     @Test func lowZoomEditEntryPreservesZoomAndDoesNotScheduleASecondToggle() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
