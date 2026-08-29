@@ -67,6 +67,21 @@ public struct TaptionCutAnalyzer: Sendable {
         )
     }
 
+    @_spi(Tuning)
+    public func prepare(
+        videoURL: URL,
+        level: CutAnalysisLevel,
+        progress: CutAnalysisProgressHandler? = nil,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) async throws -> CutAnalysisFeatureCache {
+        try await prepare(
+            source: CutAnalysisAssetSource(asset: AVURLAsset(url: videoURL), metadata: nil),
+            preparedLevel: level,
+            progress: progress,
+            cancellationToken: cancellationToken
+        )
+    }
+
     public func prepare(
         source: CutAnalysisAssetSource,
         progress: CutAnalysisProgressHandler? = nil,
@@ -288,6 +303,26 @@ public struct TaptionCutAnalyzer: Sendable {
 
     @_spi(Tuning)
     public func transitionDiagnostics(
+        prepared cache: CutAnalysisFeatureCache,
+        includesGradualTransitions: Bool,
+        cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()
+    ) throws -> [CutAnalysisTransitionDiagnostic] {
+        if let preparedLevel = cache.preparedLevel,
+           preparedLevel.rawValue != 10 {
+            throw CutAnalysisError.insufficientFeatureCache(
+                preparedLevel: preparedLevel.rawValue,
+                requestedLevel: 10
+            )
+        }
+        return try CutBoundaryDetector.transitionDiagnostics(
+            cache: cache,
+            includesGradualTransitions: includesGradualTransitions,
+            cancellationToken: cancellationToken
+        )
+    }
+
+    @_spi(Tuning)
+    public func incompleteTransitionDiagnosticsForEvaluation(
         prepared cache: CutAnalysisFeatureCache,
         includesGradualTransitions: Bool,
         cancellationToken: CutAnalysisCancellationToken = CutAnalysisCancellationToken()

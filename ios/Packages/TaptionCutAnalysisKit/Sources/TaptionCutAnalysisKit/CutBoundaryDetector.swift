@@ -160,6 +160,7 @@ enum CutBoundaryDetector {
                 uniqueKeysWithValues: try GradualTransitionDetector.detect(
                     in: cache.frames,
                     edgeFlowEvidence: cache.edgeFlowEvidence,
+                    appearanceChanges: metrics.map(\.hard),
                     cancellationToken: cancellationToken,
                     tuningTelemetry: tuningTelemetry
                 ).map {
@@ -345,6 +346,7 @@ enum CutBoundaryDetector {
                 contentsOf: try gradualTransitionCandidates(
                     frames: cache.frames,
                     edgeFlowEvidence: cache.edgeFlowEvidence,
+                    appearanceChanges: metrics.map(\.hard),
                     through: level,
                     profile: profile,
                     cancellationToken: cancellationToken,
@@ -1874,6 +1876,7 @@ enum CutBoundaryDetector {
     private static func gradualTransitionCandidates(
         frames: [CutFrameFeature],
         edgeFlowEvidence: [DenseEdgeFlowEvidence],
+        appearanceChanges: [Double],
         through requestedLevel: CutAnalysisLevel,
         profile: CutAnalysisProfile,
         cancellationToken: CutAnalysisCancellationToken,
@@ -1885,6 +1888,7 @@ enum CutBoundaryDetector {
         let intervals = try GradualTransitionDetector.detect(
             in: frames,
             edgeFlowEvidence: edgeFlowEvidence,
+            appearanceChanges: appearanceChanges,
             cancellationToken: cancellationToken,
             progress: progress,
             tuningTelemetry: tuningTelemetry

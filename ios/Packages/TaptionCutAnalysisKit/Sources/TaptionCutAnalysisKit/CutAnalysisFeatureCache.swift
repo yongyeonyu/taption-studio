@@ -295,6 +295,7 @@ enum CutAnalysisFeatureDecoder {
         var pendingFrames = CutDecodedFramePending<CutPendingDecodedSample>()
         var lastCommittedPixelBuffer: CVPixelBuffer?
         let flowNominator = CutFlowCandidateNominator(level: preparedLevel)
+        var samplingLayout: CutFrameSamplingLayout?
 
         func applyFlowPatches(
             _ patches: [DenseEdgeFlowEvidencePatch],
@@ -320,6 +321,7 @@ enum CutAnalysisFeatureDecoder {
                 presentationSeconds: entry.value.presentationSeconds,
                 orientation: orientation,
                 plan: featurePlan,
+                samplingLayout: &samplingLayout,
                 tuningTelemetry: tuningTelemetry
             )
 
@@ -586,7 +588,7 @@ struct CutFeaturePlan {
     }
 }
 
-enum CutFrameOrientation {
+enum CutFrameOrientation: Equatable {
     case up
     case right
     case down
@@ -656,10 +658,169 @@ enum CutFrameOrientation {
     }
 }
 
+struct CutFrameSamplingLayoutKey: Equatable {
+    let pixelFormat: OSType
+    let width: Int
+    let height: Int
+    let uvWidth: Int
+    let uvHeight: Int
+    let yStride: Int
+    let uvStride: Int
+    let orientation: CutFrameOrientation
+    let sampleWidth: Int
+    let sampleHeight: Int
+    let verificationWidth: Int
+    let verificationHeight: Int
+    let includesDetail: Bool
+    let includesMotionTracking: Bool
+    let includesSkinCandidate: Bool
+}
+
+struct CutFrameSamplingLayout {
+    let key: CutFrameSamplingLayoutKey
+    let canonicalYOffsets: [Int]
+    let canonicalUVOffsets: [Int]
+    let canonicalSpatialIndices: [UInt8]
+    let canonicalDetailIndices: [UInt16]
+    let canonicalCentralMask: [Bool]
+    let verificationYOffsets: [Int]
+    let verificationUVOffsets: [Int]
+    let trackingWidth: Int
+    let trackingHeight: Int
+    let trackingUVOffsets: [Int]
+    let trackingEncodedPoints: [Int]
+
+    init(key: CutFrameSamplingLayoutKey) {
+        self.key = key
+        let canonicalCount = key.sampleWidth * key.sampleHeight
+        var resolvedCanonicalYOffsets: [Int] = []
+        var resolvedCanonicalUVOffsets: [Int] = []
+        var resolvedSpatialIndices: [UInt8] = []
+        var resolvedDetailIndices: [UInt16] = []
+        var resolvedCentralMask: [Bool] = []
+        resolvedCanonicalYOffsets.reserveCapacity(canonicalCount)
+        resolvedCanonicalUVOffsets.reserveCapacity(canonicalCount)
+        resolvedSpatialIndices.reserveCapacity(canonicalCount)
+        if key.includesDetail {
+            resolvedDetailIndices.reserveCapacity(canonicalCount)
+        }
+        resolvedCentralMask.reserveCapacity(canonicalCount)
+        for sampleY in 0 ..< key.sampleHeight {
+            for sampleX in 0 ..< key.sampleWidth {
+                let coordinate = key.orientation.sourceCoordinate(
+                    sampleX: sampleX,
+                    sampleY: sampleY,
+                    sampleWidth: key.sampleWidth,
+                    sampleHeight: key.sampleHeight,
+                    width: key.width,
+                    height: key.height
+                )
+                resolvedCanonicalYOffsets.append(
+                    coordinate.1 * key.yStride + coordinate.0
+                )
+                let uvX = min(key.uvWidth - 1, coordinate.0 / 2)
+                let uvY = min(key.uvHeight - 1, coordinate.1 / 2)
+                resolvedCanonicalUVOffsets.append(uvY * key.uvStride + uvX * 2)
+                let spatialX = min(
+                    CutFrameFeatureExtractor.spatialSide - 1,
+                    sampleX * CutFrameFeatureExtractor.spatialSide / key.sampleWidth
+                )
+                let spatialY = min(
+                    CutFrameFeatureExtractor.spatialSide - 1,
+                    sampleY * CutFrameFeatureExtractor.spatialSide / key.sampleHeight
+                )
+                resolvedSpatialIndices.append(
+                    UInt8(spatialY * CutFrameFeatureExtractor.spatialSide + spatialX)
+                )
+                if key.includesDetail {
+                    let detailX = min(
+                        CutFrameFeatureExtractor.detailWidth - 1,
+                        sampleX * CutFrameFeatureExtractor.detailWidth / key.sampleWidth
+                    )
+                    let detailY = min(
+                        CutFrameFeatureExtractor.detailHeight - 1,
+                        sampleY * CutFrameFeatureExtractor.detailHeight / key.sampleHeight
+                    )
+                    resolvedDetailIndices.append(
+                        UInt16(detailY * CutFrameFeatureExtractor.detailWidth + detailX)
+                    )
+                }
+                resolvedCentralMask.append(
+                    sampleX >= key.sampleWidth / 4
+                        && sampleX < key.sampleWidth * 3 / 4
+                        && sampleY >= key.sampleHeight / 5
+                        && sampleY < key.sampleHeight * 4 / 5
+                )
+            }
+        }
+        canonicalYOffsets = resolvedCanonicalYOffsets
+        canonicalUVOffsets = resolvedCanonicalUVOffsets
+        canonicalSpatialIndices = resolvedSpatialIndices
+        canonicalDetailIndices = resolvedDetailIndices
+        canonicalCentralMask = resolvedCentralMask
+
+        let verificationCount = key.verificationWidth * key.verificationHeight
+        var resolvedVerificationYOffsets: [Int] = []
+        var resolvedVerificationUVOffsets: [Int] = []
+        resolvedVerificationYOffsets.reserveCapacity(verificationCount)
+        resolvedVerificationUVOffsets.reserveCapacity(verificationCount)
+        for sampleY in 0 ..< key.verificationHeight {
+            for sampleX in 0 ..< key.verificationWidth {
+                let coordinate = key.orientation.sourceCoordinate(
+                    sampleX: sampleX,
+                    sampleY: sampleY,
+                    sampleWidth: key.verificationWidth,
+                    sampleHeight: key.verificationHeight,
+                    width: key.width,
+                    height: key.height
+                )
+                resolvedVerificationYOffsets.append(
+                    coordinate.1 * key.yStride + coordinate.0
+                )
+                let uvX = min(key.uvWidth - 1, coordinate.0 / 2)
+                let uvY = min(key.uvHeight - 1, coordinate.1 / 2)
+                resolvedVerificationUVOffsets.append(uvY * key.uvStride + uvX * 2)
+            }
+        }
+        verificationYOffsets = resolvedVerificationYOffsets
+        verificationUVOffsets = resolvedVerificationUVOffsets
+
+        let resolvedTrackingWidth = key.includesSkinCandidate ? 256 : 128
+        let resolvedTrackingHeight = key.includesSkinCandidate ? 144 : 72
+        trackingWidth = key.includesMotionTracking ? resolvedTrackingWidth : 0
+        trackingHeight = key.includesMotionTracking ? resolvedTrackingHeight : 0
+        var resolvedTrackingUVOffsets: [Int] = []
+        var resolvedTrackingEncodedPoints: [Int] = []
+        if key.includesMotionTracking {
+            let trackingCount = resolvedTrackingWidth * resolvedTrackingHeight * 3 / 10
+            resolvedTrackingUVOffsets.reserveCapacity(trackingCount)
+            resolvedTrackingEncodedPoints.reserveCapacity(trackingCount)
+            for y in resolvedTrackingHeight * 9 / 20 ..< resolvedTrackingHeight * 17 / 20 {
+                for x in resolvedTrackingWidth / 4 ..< resolvedTrackingWidth * 3 / 4 {
+                    let coordinate = key.orientation.sourceCoordinate(
+                        sampleX: x,
+                        sampleY: y,
+                        sampleWidth: resolvedTrackingWidth,
+                        sampleHeight: resolvedTrackingHeight,
+                        width: key.width,
+                        height: key.height
+                    )
+                    let uvX = min(key.uvWidth - 1, coordinate.0 / 2)
+                    let uvY = min(key.uvHeight - 1, coordinate.1 / 2)
+                    resolvedTrackingUVOffsets.append(uvY * key.uvStride + uvX * 2)
+                    resolvedTrackingEncodedPoints.append(y * resolvedTrackingWidth + x)
+                }
+            }
+        }
+        trackingUVOffsets = resolvedTrackingUVOffsets
+        trackingEncodedPoints = resolvedTrackingEncodedPoints
+    }
+}
+
 enum CutFrameFeatureExtractor {
-    private static let spatialSide = 8
-    private static let detailWidth = 32
-    private static let detailHeight = 18
+    static let spatialSide = 8
+    static let detailWidth = 32
+    static let detailHeight = 18
     private static let faceWidth = 48
     private static let faceHeight = 36
     private static let lumaBins = 16
@@ -671,6 +832,7 @@ enum CutFrameFeatureExtractor {
         presentationSeconds: Double,
         orientation: CutFrameOrientation,
         plan: CutFeaturePlan,
+        samplingLayout: inout CutFrameSamplingLayout?,
         tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
     ) throws -> CutFrameFeature {
         guard CVPixelBufferGetPlaneCount(pixelBuffer) >= 2 else {
@@ -694,6 +856,29 @@ enum CutFrameFeatureExtractor {
         let uvStride = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
         let yBytes = yBaseAddress.assumingMemoryBound(to: UInt8.self)
         let uvBytes = uvBaseAddress.assumingMemoryBound(to: UInt8.self)
+        let samplingKey = CutFrameSamplingLayoutKey(
+            pixelFormat: CVPixelBufferGetPixelFormatType(pixelBuffer),
+            width: width,
+            height: height,
+            uvWidth: uvWidth,
+            uvHeight: uvHeight,
+            yStride: yStride,
+            uvStride: uvStride,
+            orientation: orientation,
+            sampleWidth: plan.sampleWidth,
+            sampleHeight: plan.sampleHeight,
+            verificationWidth: plan.verificationWidth,
+            verificationHeight: plan.verificationHeight,
+            includesDetail: plan.includesDetail,
+            includesMotionTracking: plan.includesMotionTracking,
+            includesSkinCandidate: plan.includesSkinCandidate
+        )
+        if samplingLayout?.key != samplingKey {
+            samplingLayout = CutFrameSamplingLayout(key: samplingKey)
+        }
+        guard let samplingLayout else {
+            throw CutAnalysisError.unsupportedPixelBuffer
+        }
 
         var lumaHistogram = Array(repeating: Float.zero, count: lumaBins)
         var chromaHistogram = Array(repeating: Float.zero, count: chromaBinsPerChannel * 2)
@@ -719,28 +904,21 @@ enum CutFrameFeatureExtractor {
         for sampleY in 0 ..< plan.sampleHeight {
             var previousLuma: Float = 0
             for sampleX in 0 ..< plan.sampleWidth {
-                let (sourceX, sourceY) = orientation.sourceCoordinate(
-                    sampleX: sampleX,
-                    sampleY: sampleY,
-                    sampleWidth: plan.sampleWidth,
-                    sampleHeight: plan.sampleHeight,
-                    width: width,
-                    height: height
-                )
-                let yValue = yBytes[sourceY * yStride + sourceX]
+                let sampleIndex = sampleY * plan.sampleWidth + sampleX
+                let yValue = yBytes[samplingLayout.canonicalYOffsets[sampleIndex]]
                 let luma = min(1, max(0, (Float(yValue) - 16) / 219))
                 totalLuma += luma
                 lumaHistogram[min(lumaBins - 1, Int(luma * Float(lumaBins)))] += 1
 
-                let spatialX = min(spatialSide - 1, sampleX * spatialSide / plan.sampleWidth)
-                let spatialY = min(spatialSide - 1, sampleY * spatialSide / plan.sampleHeight)
-                let spatialIndex = spatialY * spatialSide + spatialX
+                let spatialIndex = Int(
+                    samplingLayout.canonicalSpatialIndices[sampleIndex]
+                )
                 spatialSums[spatialIndex] += luma
                 spatialCounts[spatialIndex] += 1
                 if plan.includesDetail {
-                    let detailX = min(detailWidth - 1, sampleX * detailWidth / plan.sampleWidth)
-                    let detailY = min(detailHeight - 1, sampleY * detailHeight / plan.sampleHeight)
-                    let detailIndex = detailY * detailWidth + detailX
+                    let detailIndex = Int(
+                        samplingLayout.canonicalDetailIndices[sampleIndex]
+                    )
                     detailSums[detailIndex] += luma
                     detailCounts[detailIndex] += 1
                 }
@@ -756,9 +934,7 @@ enum CutFrameFeatureExtractor {
                 previousRow[sampleX] = luma
 
                 if plan.includesChroma {
-                    let uvX = min(uvWidth - 1, sourceX / 2)
-                    let uvY = min(uvHeight - 1, sourceY / 2)
-                    let uvOffset = uvY * uvStride + uvX * 2
+                    let uvOffset = samplingLayout.canonicalUVOffsets[sampleIndex]
                     let cb = uvBytes[uvOffset]
                     let cr = uvBytes[uvOffset + 1]
                     chromaHistogram[min(chromaBinsPerChannel - 1, Int(cb) * chromaBinsPerChannel / 256)] += 1
@@ -768,8 +944,7 @@ enum CutFrameFeatureExtractor {
                     ] += 1
 
                     if plan.includesMotionTracking,
-                       sampleX >= plan.sampleWidth / 4, sampleX < plan.sampleWidth * 3 / 4,
-                       sampleY >= plan.sampleHeight / 5, sampleY < plan.sampleHeight * 4 / 5 {
+                       samplingLayout.canonicalCentralMask[sampleIndex] {
                         centralSamples += 1
                         if (70 ... 130).contains(cb), (130 ... 180).contains(cr), cr > cb {
                             centralSkinSamples += 1
@@ -808,13 +983,7 @@ enum CutFrameFeatureExtractor {
         let trackingGrid = plan.includesMotionTracking
             ? warmForegroundTrackingGrid(
                 uvBytes: uvBytes,
-                uvStride: uvStride,
-                uvWidth: uvWidth,
-                uvHeight: uvHeight,
-                sourceWidth: width,
-                sourceHeight: height,
-                orientation: orientation,
-                highPrecision: plan.includesSkinCandidate
+                samplingLayout: samplingLayout
             )
             : (width: 0, height: 0, points: [])
         let trackedSubjectPoints = trackedSubjectComponent(
@@ -841,16 +1010,8 @@ enum CutFrameFeatureExtractor {
             : []
         let verification = verificationEvidence(
             yBytes: yBytes,
-            yStride: yStride,
             uvBytes: uvBytes,
-            uvStride: uvStride,
-            uvWidth: uvWidth,
-            uvHeight: uvHeight,
-            sourceWidth: width,
-            sourceHeight: height,
-            orientation: orientation,
-            sampleWidth: plan.verificationWidth,
-            sampleHeight: plan.verificationHeight
+            samplingLayout: samplingLayout
         )
         tuningTelemetry?.recordVerificationDetail(
             seconds: ProcessInfo.processInfo.systemUptime - verificationDetailStarted
@@ -890,17 +1051,11 @@ enum CutFrameFeatureExtractor {
     /// without moving a lower-level boundary.
     private static func verificationEvidence(
         yBytes: UnsafePointer<UInt8>,
-        yStride: Int,
         uvBytes: UnsafePointer<UInt8>,
-        uvStride: Int,
-        uvWidth: Int,
-        uvHeight: Int,
-        sourceWidth: Int,
-        sourceHeight: Int,
-        orientation: CutFrameOrientation,
-        sampleWidth: Int,
-        sampleHeight: Int
+        samplingLayout: CutFrameSamplingLayout
     ) -> VerificationEvidence {
+        let sampleWidth = samplingLayout.key.verificationWidth
+        let sampleHeight = samplingLayout.key.verificationHeight
         var lumaHistogram = Array(repeating: Float.zero, count: lumaBins)
         var chromaHistogram = Array(repeating: Float.zero, count: chromaBinsPerChannel * 2)
         var previousRow = Array(repeating: Float.zero, count: sampleWidth)
@@ -909,17 +1064,15 @@ enum CutFrameFeatureExtractor {
         for sampleY in 0 ..< sampleHeight {
             var previousLuma: Float = 0
             for sampleX in 0 ..< sampleWidth {
-                let (sourceX, sourceY) = orientation.sourceCoordinate(
-                    sampleX: sampleX,
-                    sampleY: sampleY,
-                    sampleWidth: sampleWidth,
-                    sampleHeight: sampleHeight,
-                    width: sourceWidth,
-                    height: sourceHeight
-                )
+                let sampleIndex = sampleY * sampleWidth + sampleX
                 let luma = min(
                     1,
-                    max(0, (Float(yBytes[sourceY * yStride + sourceX]) - 16) / 219)
+                    max(
+                        0,
+                        (Float(yBytes[
+                            samplingLayout.verificationYOffsets[sampleIndex]
+                        ]) - 16) / 219
+                    )
                 )
                 lumaHistogram[min(lumaBins - 1, Int(luma * Float(lumaBins)))] += 1
                 if sampleX > 0 {
@@ -933,9 +1086,7 @@ enum CutFrameFeatureExtractor {
                 previousLuma = luma
                 previousRow[sampleX] = luma
 
-                let uvX = min(uvWidth - 1, sourceX / 2)
-                let uvY = min(uvHeight - 1, sourceY / 2)
-                let offset = uvY * uvStride + uvX * 2
+                let offset = samplingLayout.verificationUVOffsets[sampleIndex]
                 let cb = uvBytes[offset]
                 let cr = uvBytes[offset + 1]
                 chromaHistogram[
@@ -984,37 +1135,22 @@ enum CutFrameFeatureExtractor {
 
     private static func warmForegroundTrackingGrid(
         uvBytes: UnsafePointer<UInt8>,
-        uvStride: Int,
-        uvWidth: Int,
-        uvHeight: Int,
-        sourceWidth: Int,
-        sourceHeight: Int,
-        orientation: CutFrameOrientation,
-        highPrecision: Bool
+        samplingLayout: CutFrameSamplingLayout
     ) -> (width: Int, height: Int, points: [(x: Int, y: Int)]) {
-        let trackingWidth = highPrecision ? 256 : 128
-        let trackingHeight = highPrecision ? 144 : 72
+        let trackingWidth = samplingLayout.trackingWidth
+        let trackingHeight = samplingLayout.trackingHeight
         var points: [(x: Int, y: Int)] = []
         points.reserveCapacity(trackingWidth * trackingHeight / 80)
-        for y in trackingHeight * 9 / 20 ..< trackingHeight * 17 / 20 {
-            for x in trackingWidth / 4 ..< trackingWidth * 3 / 4 {
-                let coordinate = orientation.sourceCoordinate(
-                    sampleX: x,
-                    sampleY: y,
-                    sampleWidth: trackingWidth,
-                    sampleHeight: trackingHeight,
-                    width: sourceWidth,
-                    height: sourceHeight
-                )
-                let uvX = min(uvWidth - 1, coordinate.0 / 2)
-                let uvY = min(uvHeight - 1, coordinate.1 / 2)
-                let offset = uvY * uvStride + uvX * 2
-                let cb = uvBytes[offset]
-                let cr = uvBytes[offset + 1]
-                // Compact warm/saturated components provide a cheap subject
-                // anchor. Detection still depends on luma evidence, so the
-                // anchor cannot create a boundary by itself.
-                if cr >= 174, cb <= 120 { points.append((x, y)) }
+        for index in samplingLayout.trackingUVOffsets.indices {
+            let offset = samplingLayout.trackingUVOffsets[index]
+            let cb = uvBytes[offset]
+            let cr = uvBytes[offset + 1]
+            // Compact warm/saturated components provide a cheap subject
+            // anchor. Detection still depends on luma evidence, so the
+            // anchor cannot create a boundary by itself.
+            if cr >= 174, cb <= 120 {
+                let encodedPoint = samplingLayout.trackingEncodedPoints[index]
+                points.append((encodedPoint % trackingWidth, encodedPoint / trackingWidth))
             }
         }
         return (trackingWidth, trackingHeight, points)

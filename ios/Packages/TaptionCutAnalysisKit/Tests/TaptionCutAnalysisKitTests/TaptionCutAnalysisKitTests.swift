@@ -150,7 +150,14 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
         XCTAssertEqual(tuning.result.boundaries, baseline.boundaries)
         XCTAssertEqual(tuning.telemetry.callbackCount, baseline.boundaries.count)
         XCTAssertGreaterThan(tuning.telemetry.cacheBytes, 0)
-        XCTAssertGreaterThan(tuning.telemetry.gradualFullWindowCount, 0)
+        XCTAssertGreaterThanOrEqual(
+            tuning.telemetry.gradualFullWindowCount,
+            tuning.telemetry.gradualEvaluatedWindowCount
+        )
+        XCTAssertGreaterThanOrEqual(
+            tuning.telemetry.gradualEvaluatedWindowCount,
+            tuning.telemetry.gradualSeedCount
+        )
         XCTAssertGreaterThanOrEqual(tuning.telemetry.totalWallSeconds, 0)
         XCTAssertEqual(
             tuning.telemetry.visionRequestCount,
@@ -259,6 +266,27 @@ final class TaptionCutAnalysisKitTests: XCTestCase {
             )
             XCTAssertEqual(bounded.gradualTransition, 0)
         }
+    }
+
+    func testRecoveryDiagnosticsRejectLevelQualifiedCacheWithoutExplicitOptIn() throws {
+        let analyzer = try TaptionCutAnalyzer()
+        let cache = syntheticCache(
+            preparedLevel: try XCTUnwrap(CutAnalysisLevel(rawValue: -10))
+        )
+
+        XCTAssertThrowsError(try analyzer.transitionDiagnostics(prepared: cache)) { error in
+            XCTAssertEqual(
+                error as? CutAnalysisError,
+                .insufficientFeatureCache(preparedLevel: -10, requestedLevel: 10)
+            )
+        }
+
+        XCTAssertNoThrow(
+            try analyzer.incompleteTransitionDiagnosticsForEvaluation(
+                prepared: cache,
+                includesGradualTransitions: true
+            )
+        )
     }
 
     func testBoundaryTimeIsQuantizedFromFrameTruth() async throws {

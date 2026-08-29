@@ -303,6 +303,40 @@ authorized internal TestFlight delivery
 of clean app candidate `00.01.67 (168)` under `TF9K4M2Q8R`; that distribution
 does not seal v1.3 or convert these quality gates to PASS.
 
+Final source-candidate checkpoint (2026-08-30, `CA29F8M4QX`): exact
+sampling-layout precomputation, bounded ordered gradual-window rejection,
+hard-score reuse, explicit gradual telemetry, level-qualified preparation and
+gradual-disabled diagnostics are implemented in the review package. Partial
+caches below `+10` now fail closed as full recovery evidence; only an explicitly
+named tuning-evaluation SPI can emit incomplete diagnostics. Diagnostics schema
+v2 analyzes a stable source-video snapshot and locks video/package/executable/
+profile-origin/profile-manifest/build identity before and after each run. The
+evaluator validates strict JSON/gzip, complete profile semantics, mode, actual
+artifacts, frame continuity, finite values and all 15 app-consumed fields from
+retained gzip evidence. Dense-flow
+retained workspaces failed their phase gate and were fully reverted;
+`DenseEdgeFlowAnalyzer.swift` remains identical to base `main`.
+Final package tests are `124 / 124` PASS and six script suites are `115 / 115`
+PASS. The final-source recreated 4K shared-cache golden is exact and monotonic
+at all 21 levels, including `+10 = 63 / 63`, zero extras and zero frame error;
+it is one shared repetition and therefore not cold-seven timing or seal proof.
+On the fixed small fixture, all outputs and logical scratch remain exact across
+seven runs at `-10`, `0` and `+10`.
+
+Phase 1 app adoption remains blocked by measured evidence, not by missing code:
+selected-level diagnostics differ from the all-level recovery baseline on the
+recreated ladder at every level below `+10` (`-10`: `5,658 / 5,759` transitions,
+`0`: `1,790`, `+9`: `83`) and on a moving 4K sample (`-10`: `469 / 478`, `0`: `7`).
+Only `+10` is exact. The full-cache gradual-disabled route is exact across all
+`5,759` recreated-ladder and `478` moving-sample transitions and all 15 fields,
+but immutable runtime `1.2.0` does not expose that tuning SPI. Keep the app on
+v1.2 until corpus adjudication/seal, clean cold-seven performance,
+source-runtime parity and app recovery integration pass. Replayable compressed
+final-source v3 evidence, test logs and SHA identities are in
+`ios/Reports/CA29F8M4QX/summary.md`. The sealed v1.2 artifact still passes its
+`25 + 1 + 4` file hashes; the current candidate source intentionally does not
+equal the v1.2 source lock and no runtime/app rebuild has occurred.
+
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame
 truth candidates, with every disagreement reserved for owner adjudication.

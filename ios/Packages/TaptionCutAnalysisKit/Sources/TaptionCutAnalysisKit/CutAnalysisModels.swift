@@ -346,7 +346,10 @@ public struct CutAnalysisTuningTelemetry: Codable, Equatable, Sendable {
     public let visionSeconds: TimeInterval
     public let metricConstructionSeconds: TimeInterval
     public let gradualSeedCount: Int
+    /// Every bounded gradual-transition window considered before cheap rejection.
     public let gradualFullWindowCount: Int
+    /// Windows that reached full photometric validation after cheap rejection.
+    public let gradualEvaluatedWindowCount: Int
     public let gradualAcceptedIntervalCount: Int
     public let callbackCount: Int
     public let callbackSeconds: TimeInterval
@@ -383,6 +386,7 @@ final class CutAnalysisTuningTelemetryCollector: @unchecked Sendable {
         var metricConstructionSeconds: TimeInterval = 0
         var gradualSeedCount = 0
         var gradualFullWindowCount = 0
+        var gradualEvaluatedWindowCount = 0
         var gradualAcceptedIntervalCount = 0
         var callbackCount = 0
         var callbackSeconds: TimeInterval = 0
@@ -446,10 +450,16 @@ final class CutAnalysisTuningTelemetryCollector: @unchecked Sendable {
         update { $0.metricConstructionSeconds += max(0, seconds) }
     }
 
-    func recordGradualScan(seeds: Int, fullWindows: Int, acceptedIntervals: Int) {
+    func recordGradualScan(
+        seeds: Int,
+        fullWindows: Int,
+        evaluatedWindows: Int,
+        acceptedIntervals: Int
+    ) {
         update {
             $0.gradualSeedCount += max(0, seeds)
             $0.gradualFullWindowCount += max(0, fullWindows)
+            $0.gradualEvaluatedWindowCount += max(0, evaluatedWindows)
             $0.gradualAcceptedIntervalCount += max(0, acceptedIntervals)
         }
     }
@@ -492,6 +502,7 @@ final class CutAnalysisTuningTelemetryCollector: @unchecked Sendable {
             metricConstructionSeconds: state.metricConstructionSeconds,
             gradualSeedCount: state.gradualSeedCount,
             gradualFullWindowCount: state.gradualFullWindowCount,
+            gradualEvaluatedWindowCount: state.gradualEvaluatedWindowCount,
             gradualAcceptedIntervalCount: state.gradualAcceptedIntervalCount,
             callbackCount: state.callbackCount,
             callbackSeconds: state.callbackSeconds,

@@ -133,6 +133,7 @@ enum GradualTransitionDetector {
             edgeFlowEvidence: edgeFlowEvidence,
             configuration: configuration,
             edgeFlowConfiguration: edgeFlowConfiguration,
+            appearanceChanges: nil,
             cancellationToken: nil,
             progress: nil,
             tuningTelemetry: nil
@@ -144,6 +145,7 @@ enum GradualTransitionDetector {
         edgeFlowEvidence: [DenseEdgeFlowEvidence],
         configuration: Configuration = Configuration(),
         edgeFlowConfiguration: EdgeFlowConfiguration = EdgeFlowConfiguration(),
+        appearanceChanges: [Double]? = nil,
         cancellationToken: CutAnalysisCancellationToken,
         progress: CutAnalysisProgressHandler? = nil,
         tuningTelemetry: CutAnalysisTuningTelemetryCollector? = nil
@@ -153,6 +155,7 @@ enum GradualTransitionDetector {
             edgeFlowEvidence: edgeFlowEvidence,
             configuration: configuration,
             edgeFlowConfiguration: edgeFlowConfiguration,
+            appearanceChanges: appearanceChanges,
             cancellationToken: cancellationToken,
             progress: progress,
             tuningTelemetry: tuningTelemetry
@@ -187,6 +190,7 @@ enum GradualTransitionDetector {
         edgeFlowEvidence: [DenseEdgeFlowEvidence],
         configuration: Configuration,
         edgeFlowConfiguration: EdgeFlowConfiguration,
+        appearanceChanges suppliedAppearanceChanges: [Double]?,
         cancellationToken: CutAnalysisCancellationToken?,
         progress: CutAnalysisProgressHandler?,
         tuningTelemetry: CutAnalysisTuningTelemetryCollector?
@@ -207,10 +211,15 @@ enum GradualTransitionDetector {
         guard !photometric.isEmpty else { return [] }
         var validated: [Candidate] = []
         validated.reserveCapacity(photometric.count)
-        let appearanceChanges = try sustainedAppearanceChanges(
-            in: frames,
-            cancellationToken: cancellationToken
-        )
+        let appearanceChanges = if let suppliedAppearanceChanges,
+            suppliedAppearanceChanges.count == frames.count - 1 {
+            suppliedAppearanceChanges
+        } else {
+            try sustainedAppearanceChanges(
+                in: frames,
+                cancellationToken: cancellationToken
+            )
+        }
         for (index, candidate) in photometric.enumerated() {
             if index.isMultiple(of: 16) {
                 try checkCancellation(cancellationToken)
@@ -249,6 +258,7 @@ enum GradualTransitionDetector {
         tuningTelemetry?.recordGradualScan(
             seeds: 0,
             fullWindows: 0,
+            evaluatedWindows: 0,
             acceptedIntervals: merged.count
         )
         return merged
@@ -388,9 +398,15 @@ enum GradualTransitionDetector {
 
         var candidates: [Candidate] = []
         var fullWindowCount = 0
+        var evaluatedWindowCount = 0
         var workspace = PhotometricWorkspace(
             sampleCount: sampleCount,
             maximumSpan: maximumSpan
+        )
+        let pathMetrics = try PhotometricPathMetrics(
+            normalizedFrames: normalizedFrames,
+            sampleCount: sampleCount,
+            cancellationToken: cancellationToken
         )
         let lastStart = frames.count - plateauCount - minimumSpan - 1
         guard lastStart >= plateauCount else { return [] }
@@ -414,8 +430,17 @@ enum GradualTransitionDetector {
             let largestSpan = min(maximumSpan, frames.count - plateauCount - 1 - lowerIndex)
             guard largestSpan >= minimumSpan else { continue }
             for span in minimumSpan ... largestSpan {
-                fullWindowCount += 1
                 let upperIndex = lowerIndex + span
+                fullWindowCount += 1
+                guard pathMetrics.canSatisfyNecessaryBounds(
+                    lowerIndex: lowerIndex,
+                    upperIndex: upperIndex,
+                    sampleCount: sampleCount,
+                    configuration: configuration
+                ) else {
+                    continue
+                }
+                evaluatedWindowCount += 1
                 if let candidate = evaluate(
                     normalizedFrames: normalizedFrames,
                     lowerIndex: lowerIndex,
@@ -423,6 +448,7 @@ enum GradualTransitionDetector {
                     plateauCount: plateauCount,
                     sampleCount: sampleCount,
                     configuration: configuration,
+                    pathMetrics: pathMetrics,
                     workspace: &workspace
                 ) {
                     candidates.append(candidate)
@@ -440,6 +466,7 @@ enum GradualTransitionDetector {
         tuningTelemetry?.recordGradualScan(
             seeds: candidates.count,
             fullWindows: fullWindowCount,
+            evaluatedWindows: evaluatedWindowCount,
             acceptedIntervals: 0
         )
         return candidates
@@ -738,6 +765,130 @@ enum GradualTransitionDetector {
         }
     }
 
+    /// Computes each adjacent-frame scalar distance once. Every bounded window
+    /// is accumulated in the same order used by full validation, avoiding a
+    /// long-source prefix subtraction at exact threshold boundaries.
+    private struct PhotometricPathMetrics {
+        let steps: [(rootMeanSquare: Double, absolute: Double)]
+        let rootMeanSquareNorms: [Double]
+        let absoluteNorms: [Double]
+
+        init(
+            normalizedFrames: [PhotometricallyNormalizedFrame],
+            sampleCount: Int,
+            cancellationToken: CutAnalysisCancellationToken?
+        ) throws {
+            var resolvedSteps: [(rootMeanSquare: Double, absolute: Double)] = []
+            resolvedSteps.reserveCapacity(max(0, normalizedFrames.count - 1))
+            var resolvedRootNorms: [Double] = []
+            var resolvedAbsoluteNorms: [Double] = []
+            resolvedRootNorms.reserveCapacity(normalizedFrames.count)
+            resolvedAbsoluteNorms.reserveCapacity(normalizedFrames.count)
+            for (frameIndex, frame) in normalizedFrames.enumerated() {
+                if frameIndex.isMultiple(of: 32) {
+                    try checkCancellation(cancellationToken)
+                }
+                var energy = 0.0
+                var absolute = 0.0
+                for sampleIndex in 0 ..< sampleCount {
+                    let value = frame[sampleIndex]
+                    energy += value * value
+                    absolute += abs(value)
+                }
+                resolvedRootNorms.append(sqrt(energy / Double(sampleCount)))
+                resolvedAbsoluteNorms.append(absolute)
+            }
+            if normalizedFrames.count >= 2 {
+                for index in 1 ..< normalizedFrames.count {
+                    if index.isMultiple(of: 32) {
+                        try checkCancellation(cancellationToken)
+                    }
+                    let distances = stepDistances(
+                        normalizedFrames[index - 1],
+                        normalizedFrames[index],
+                        count: sampleCount
+                    )
+                    resolvedSteps.append(distances)
+                }
+            }
+            try checkCancellation(cancellationToken)
+            steps = resolvedSteps
+            rootMeanSquareNorms = resolvedRootNorms
+            absoluteNorms = resolvedAbsoluteNorms
+        }
+
+        func canSatisfyNecessaryBounds(
+            lowerIndex: Int,
+            upperIndex: Int,
+            sampleCount: Int,
+            configuration: Configuration
+        ) -> Bool {
+            guard lowerIndex >= 0,
+                  upperIndex > lowerIndex,
+                  upperIndex <= steps.count else {
+                return false
+            }
+            let path = distances(lowerIndex: lowerIndex, upperIndex: upperIndex)
+            let rootPath = path.rootMeanSquare
+            let span = Double(upperIndex - lowerIndex)
+            let rootTolerance = max(1e-10, abs(rootPath) * span * 1e-12)
+            // Endpoint RMS cannot exceed the sum of adjacent RMS distances.
+            if rootPath + rootTolerance < configuration.minimumEndpointDistance {
+                return false
+            }
+            if configuration.minimumPathEfficiency > 0 {
+                let maximumEndpointDistance = rootMeanSquareNorms[lowerIndex]
+                    + rootMeanSquareNorms[upperIndex]
+                let maximumAdmissiblePath = maximumEndpointDistance
+                    / configuration.minimumPathEfficiency
+                let tolerance = max(
+                    rootTolerance,
+                    abs(maximumAdmissiblePath) * span * 1e-12
+                )
+                if rootPath > maximumAdmissiblePath + tolerance {
+                    return false
+                }
+            }
+            if configuration.minimumPixelPathEfficiency > 0 {
+                let absolutePath = path.absolute
+                let maximumEndpointDistance = absoluteNorms[lowerIndex]
+                    + absoluteNorms[upperIndex]
+                let maximumAdmissiblePath = maximumEndpointDistance
+                    / configuration.minimumPixelPathEfficiency
+                let tolerance = max(
+                    1e-10 * Double(sampleCount),
+                    max(abs(absolutePath), abs(maximumAdmissiblePath)) * span * 1e-12
+                )
+                if absolutePath > maximumAdmissiblePath + tolerance {
+                    return false
+                }
+            }
+            return true
+        }
+
+        func distances(lowerIndex: Int, upperIndex: Int)
+            -> (rootMeanSquare: Double, absolute: Double) {
+            var rootMeanSquare = 0.0
+            var absolute = 0.0
+            for index in lowerIndex ..< upperIndex {
+                rootMeanSquare += steps[index].rootMeanSquare
+                absolute += steps[index].absolute
+            }
+            return (rootMeanSquare, absolute)
+        }
+
+        func averageRootMeanSquare(in range: ClosedRange<Int>) -> Double {
+            guard range.upperBound > range.lowerBound else { return 0 }
+            var total = 0.0
+            var count = 0
+            for index in range.lowerBound ..< range.upperBound {
+                total += steps[index].rootMeanSquare
+                count += 1
+            }
+            return count > 0 ? total / Double(count) : 0
+        }
+    }
+
     private static func checkCancellation(
         _ cancellationToken: CutAnalysisCancellationToken?
     ) throws {
@@ -755,6 +906,7 @@ enum GradualTransitionDetector {
         plateauCount: Int,
         sampleCount: Int,
         configuration: Configuration,
+        pathMetrics: PhotometricPathMetrics,
         workspace: inout PhotometricWorkspace
     ) -> Candidate? {
         workspace.reset()
@@ -794,17 +946,12 @@ enum GradualTransitionDetector {
 
         let transitionSteps = workspace.projections.count - 1
         guard transitionSteps >= 3 else { return nil }
-        var pathLength = 0.0
-        var pixelPathLength = 0.0
-        for frameIndex in (lowerIndex + 1) ... upperIndex {
-            let distances = stepDistances(
-                normalizedFrames[frameIndex - 1],
-                normalizedFrames[frameIndex],
-                count: sampleCount
-            )
-            pathLength += distances.rootMeanSquare
-            pixelPathLength += distances.absolute
-        }
+        let distances = pathMetrics.distances(
+            lowerIndex: lowerIndex,
+            upperIndex: upperIndex
+        )
+        let pathLength = distances.rootMeanSquare
+        let pixelPathLength = distances.absolute
         let pathEfficiency = endpointDistance / max(endpointDistance, pathLength)
         guard pathEfficiency >= configuration.minimumPathEfficiency else { return nil }
         var endpointPixelDistance = 0.0
@@ -860,16 +1007,8 @@ enum GradualTransitionDetector {
 
         let preRange = (lowerIndex - plateauCount) ... lowerIndex
         let postRange = upperIndex ... (upperIndex + plateauCount)
-        let preMotion = averageStepDistance(
-            normalizedFrames,
-            range: preRange,
-            sampleCount: sampleCount
-        )
-        let postMotion = averageStepDistance(
-            normalizedFrames,
-            range: postRange,
-            sampleCount: sampleCount
-        )
+        let preMotion = pathMetrics.averageRootMeanSquare(in: preRange)
+        let postMotion = pathMetrics.averageRootMeanSquare(in: postRange)
         let plateauMotionRatio = max(preMotion, postMotion) / max(endpointDistance, 1e-9)
         guard plateauMotionRatio <= configuration.maximumPlateauMotionRatio else { return nil }
 
@@ -958,25 +1097,6 @@ enum GradualTransitionDetector {
         return sqrt(energy / Double(count))
     }
 
-    private static func averageStepDistance(
-        _ normalizedFrames: [PhotometricallyNormalizedFrame],
-        range: ClosedRange<Int>,
-        sampleCount: Int
-    ) -> Double {
-        guard range.upperBound > range.lowerBound else { return 0 }
-        var total = 0.0
-        var steps = 0
-        for frameIndex in (range.lowerBound + 1) ... range.upperBound {
-            total += rootMeanSquareDistance(
-                normalizedFrames[frameIndex - 1],
-                normalizedFrames[frameIndex],
-                count: sampleCount
-            )
-            steps += 1
-        }
-        return steps > 0 ? total / Double(steps) : 0
-    }
-
     private static func plateauProjectionDrift(
         _ normalizedFrames: [PhotometricallyNormalizedFrame],
         range: ClosedRange<Int>,
@@ -998,14 +1118,6 @@ enum GradualTransitionDetector {
             largest = max(largest, abs(projection - target))
         }
         return largest
-    }
-
-    private static func rootMeanSquareDistance(
-        _ lhs: PhotometricallyNormalizedFrame,
-        _ rhs: PhotometricallyNormalizedFrame,
-        count: Int
-    ) -> Double {
-        stepDistances(lhs, rhs, count: count).rootMeanSquare
     }
 
     private static func stepDistances(

@@ -145,13 +145,42 @@ private func currentPhysicalFootprintBytes() -> UInt64 {
     #endif
 }
 
+private struct ExplicitOptionalInteger: Encodable {
+    let value: Int?
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if let value {
+            try container.encode(value)
+        } else {
+            try container.encodeNil()
+        }
+    }
+}
+
 private struct DiagnosticReport: Encodable {
-    let schema = "taption_cut_analysis_diagnostics_v1"
+    let schema = "taption_cut_analysis_diagnostics_v2"
     let sourceVideo: String
     let sourceVideoSHA256: String
     let sourceFPS: Double
     let totalFrames: Int
+    let preparedLevel: ExplicitOptionalInteger
+    let includesGradualTransitions: Bool
+    let packageRoot: String
+    let packageSourceSHA256: String
+    let executablePath: String
+    let executableSHA256: String
+    let profileOrigin: String
+    let profileManifest: String
+    let profileSHA256: String
+    let buildConfiguration: String
     let transitions: [CutAnalysisTransitionDiagnostic]
+}
+
+private struct DiagnosticVideoSnapshot {
+    let directoryURL: URL
+    let videoURL: URL
+    let sha256: String
 }
 
 private enum LabMode: String {
@@ -169,6 +198,7 @@ private struct LabArguments {
     let packageRootURL: URL?
     let repetitions: Int
     let fixtureIdentity: String
+    let includesGradualTransitions: Bool
 
     static func parse(_ arguments: [String]) throws -> Self {
         guard let modeText = arguments.first,
@@ -182,6 +212,7 @@ private struct LabArguments {
         var packageRootURL: URL?
         var repetitions = canonicalRepetitions
         var fixtureIdentity: String?
+        var includesGradualTransitions = true
         var index = 1
         while index < arguments.count {
             let option = arguments[index]
@@ -206,12 +237,20 @@ private struct LabArguments {
                 repetitions = parsed
             case "--fixture-identity":
                 fixtureIdentity = value
+            case "--includes-gradual-transitions":
+                guard value == "true" || value == "false" else {
+                    throw LabError.usage
+                }
+                includesGradualTransitions = value == "true"
             default:
                 throw LabError.unknownOption(option)
             }
             index += 2
         }
         guard let videoURL else { throw LabError.usage }
+        if mode == .diagnostics, level != nil, !includesGradualTransitions {
+            throw LabError.usage
+        }
         let inferredIdentity = videoURL.deletingPathExtension().lastPathComponent
             .replacingOccurrences(of: "-", with: "_")
         return Self(
@@ -222,7 +261,8 @@ private struct LabArguments {
             outputURL: outputURL,
             packageRootURL: packageRootURL,
             repetitions: repetitions,
-            fixtureIdentity: fixtureIdentity ?? inferredIdentity
+            fixtureIdentity: fixtureIdentity ?? inferredIdentity,
+            includesGradualTransitions: includesGradualTransitions
         )
     }
 
@@ -235,6 +275,7 @@ private enum LabError: Error, LocalizedError {
     case usage
     case unknownOption(String)
     case invalidRepetitions
+    case invalidSourceVideo(String)
     case invalidPackageRoot(String)
     case cannotResolveExecutable
     case cannotEncodeProfile
@@ -248,7 +289,7 @@ private enum LabError: Error, LocalizedError {
             Usage:
               TaptionCutLab tune --video PATH [--fixture-identity ID] [--repetitions N] [--profile PATH] [--package-root PATH] [--output PATH]
               TaptionCutLab cold --video PATH [--level -10...10] [--fixture-identity ID] [--repetitions N] [--profile PATH] [--package-root PATH] [--output PATH]
-              TaptionCutLab diagnostics --video PATH [--output PATH]
+              TaptionCutLab diagnostics --video PATH [--level -10...10] [--includes-gradual-transitions true|false] [--profile PATH] [--package-root PATH] [--output PATH]
 
             The canonical seal run uses cold mode without --level and the default 7 repetitions.
             """
@@ -256,6 +297,8 @@ private enum LabError: Error, LocalizedError {
             "Unknown option: \(option)"
         case .invalidRepetitions:
             "--repetitions must be at least 1; the canonical seal requires 7."
+        case let .invalidSourceVideo(path):
+            "The diagnostic source video is unavailable or invalid: \(path)"
         case let .invalidPackageRoot(path):
             "Package root is unavailable or invalid: \(path)"
         case .cannotResolveExecutable:
@@ -280,19 +323,6 @@ private enum TaptionCutLabMain {
                 throw LabError.outputAlreadyExists(outputURL.path)
             }
             let analyzer = try TaptionCutAnalyzer(profileURL: arguments.profileURL)
-            if arguments.mode == .diagnostics {
-                let cache = try await analyzer.prepare(videoURL: arguments.videoURL)
-                let report = DiagnosticReport(
-                    sourceVideo: arguments.videoURL.path,
-                    sourceVideoSHA256: try sha256(of: arguments.videoURL),
-                    sourceFPS: cache.sourceFPS,
-                    totalFrames: cache.totalFrames,
-                    transitions: try analyzer.transitionDiagnostics(prepared: cache)
-                )
-                try write(report, to: arguments.outputURL)
-                return
-            }
-
             let packageRoot = try resolvedPackageRoot(arguments.packageRootURL)
             let executableURL = try resolvedExecutableURL()
             let profileManifest = try encodedProfileManifest(analyzer.profile)
@@ -300,6 +330,60 @@ private enum TaptionCutLabMain {
             let initialSourceVideoSHA256 = try sha256(of: arguments.videoURL)
             let initialPackageSourceSHA256 = try packageSourceSHA256(packageRoot)
             let initialExecutableSHA256 = try sha256(of: executableURL)
+            if arguments.mode == .diagnostics {
+                let snapshot = try diagnosticVideoSnapshot(
+                    of: arguments.videoURL,
+                    expectedSHA256: initialSourceVideoSHA256
+                )
+                defer { try? FileManager.default.removeItem(at: snapshot.directoryURL) }
+                let cache = if let level = arguments.level {
+                    try await analyzer.prepare(videoURL: snapshot.videoURL, level: level)
+                } else {
+                    try await analyzer.prepare(videoURL: snapshot.videoURL)
+                }
+                let transitions = if arguments.level != nil {
+                    try analyzer.incompleteTransitionDiagnosticsForEvaluation(
+                        prepared: cache,
+                        includesGradualTransitions: arguments.includesGradualTransitions
+                    )
+                } else {
+                    try analyzer.transitionDiagnostics(
+                        prepared: cache,
+                        includesGradualTransitions: arguments.includesGradualTransitions
+                    )
+                }
+                guard try sha256(of: arguments.videoURL) == snapshot.sha256 else {
+                    throw LabError.inputChangedDuringRun("source video")
+                }
+                guard try packageSourceSHA256(packageRoot) == initialPackageSourceSHA256 else {
+                    throw LabError.inputChangedDuringRun("package source tree")
+                }
+                guard try sha256(of: executableURL) == initialExecutableSHA256 else {
+                    throw LabError.inputChangedDuringRun("TaptionCutLab executable")
+                }
+                let report = DiagnosticReport(
+                    sourceVideo: arguments.videoURL.path,
+                    sourceVideoSHA256: snapshot.sha256,
+                    sourceFPS: cache.sourceFPS,
+                    totalFrames: cache.totalFrames,
+                    preparedLevel: ExplicitOptionalInteger(
+                        value: cache.preparedLevel?.rawValue
+                    ),
+                    includesGradualTransitions: arguments.includesGradualTransitions,
+                    packageRoot: packageRoot.path,
+                    packageSourceSHA256: initialPackageSourceSHA256,
+                    executablePath: executableURL.path,
+                    executableSHA256: initialExecutableSHA256,
+                    profileOrigin: profileOrigin,
+                    profileManifest: profileManifest,
+                    profileSHA256: sha256(Data(profileManifest.utf8)),
+                    buildConfiguration: buildConfiguration,
+                    transitions: transitions
+                )
+                try write(report, to: arguments.outputURL)
+                return
+            }
+
             let levels = arguments.mode == .tune
                 ? CutAnalysisLevel.allCases
                 : arguments.level.map { [$0] } ?? CutAnalysisLevel.allCases
@@ -509,6 +593,42 @@ private enum TaptionCutLabMain {
             throw LabError.invalidPackageRoot(root.path)
         }
         return root
+    }
+
+    private static func diagnosticVideoSnapshot(
+        of sourceURL: URL,
+        expectedSHA256: String
+    ) throws -> DiagnosticVideoSnapshot {
+        let values = try? sourceURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+        )
+        guard values?.isRegularFile == true, values?.isSymbolicLink != true else {
+            throw LabError.invalidSourceVideo(sourceURL.path)
+        }
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionCutLab-diagnostics-\(UUID().uuidString)")
+        do {
+            try FileManager.default.createDirectory(
+                at: directoryURL,
+                withIntermediateDirectories: false
+            )
+            let snapshotURL = directoryURL.appendingPathComponent(
+                "source.\(sourceURL.pathExtension.isEmpty ? "video" : sourceURL.pathExtension)"
+            )
+            try FileManager.default.copyItem(at: sourceURL, to: snapshotURL)
+            let snapshotSHA256 = try sha256(of: snapshotURL)
+            guard snapshotSHA256 == expectedSHA256 else {
+                throw LabError.inputChangedDuringRun("source video while snapshotting")
+            }
+            return DiagnosticVideoSnapshot(
+                directoryURL: directoryURL,
+                videoURL: snapshotURL,
+                sha256: snapshotSHA256
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: directoryURL)
+            throw error
+        }
     }
 
     private static func resolvedExecutableURL() throws -> URL {

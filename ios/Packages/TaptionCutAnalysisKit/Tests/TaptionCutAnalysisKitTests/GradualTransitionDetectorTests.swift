@@ -1,5 +1,5 @@
 import XCTest
-@testable import TaptionCutAnalysisKit
+@_spi(Tuning) @testable import TaptionCutAnalysisKit
 
 final class GradualTransitionDetectorTests: XCTestCase {
     func testFindsShortAndLongDissolvesAtOneMidpointEach() {
@@ -327,6 +327,73 @@ final class GradualTransitionDetectorTests: XCTestCase {
                 ).isEmpty
             )
         }
+    }
+
+    func testPrecomputedAppearanceChangesPreserveExactIntervalsAndScores() throws {
+        let sceneA = pattern(seed: 73)
+        let sceneB = pattern(seed: 101)
+        var grids = Array(repeating: sceneA, count: 7)
+        let start = grids.count - 1
+        grids.append(contentsOf: linearPath(from: sceneA, to: sceneB, steps: 30))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 7))
+        let frameFeatures = features(grids, fps: 60, includesGlobalAppearance: true)
+        let evidence = flowEvidence(
+            frameCount: grids.count,
+            spans: [
+                FlowSpan(
+                    range: start ..< end,
+                    birth: 0.052,
+                    death: 0.047,
+                    coverage: 0.25
+                ),
+            ]
+        )
+        let baseline = GradualTransitionDetector.detect(
+            in: frameFeatures,
+            edgeFlowEvidence: evidence
+        )
+        let appearanceChanges = zip(frameFeatures, frameFeatures.dropFirst()).map {
+            CutBoundaryDetector.canonicalHardScore(previous: $0.0, current: $0.1)
+        }
+        let telemetry = CutAnalysisTuningTelemetryCollector()
+        let reused = try GradualTransitionDetector.detect(
+            in: frameFeatures,
+            edgeFlowEvidence: evidence,
+            appearanceChanges: appearanceChanges,
+            cancellationToken: CutAnalysisCancellationToken(),
+            tuningTelemetry: telemetry
+        )
+        let snapshot = telemetry.snapshot(cacheBytes: 0, totalWallSeconds: 0)
+
+        XCTAssertEqual(reused, baseline)
+        XCTAssertEqual(reused.count, 1)
+        XCTAssertEqual(reused.first?.startFrame, start)
+        XCTAssertEqual(reused.first?.endFrame, end)
+        XCTAssertEqual(reused.first?.midpointFrame, (start + end) / 2)
+        XCTAssertGreaterThan(snapshot.gradualFullWindowCount, 0)
+        XCTAssertGreaterThan(
+            snapshot.gradualFullWindowCount,
+            snapshot.gradualEvaluatedWindowCount
+        )
+        XCTAssertGreaterThanOrEqual(
+            snapshot.gradualEvaluatedWindowCount,
+            snapshot.gradualSeedCount
+        )
+        XCTAssertEqual(snapshot.gradualAcceptedIntervalCount, reused.count)
+
+        let stableFeatures = features(
+            Array(repeating: sceneA, count: 12),
+            fps: 60,
+            includesGlobalAppearance: true
+        )
+        let stable = try GradualTransitionDetector.detect(
+            in: stableFeatures,
+            edgeFlowEvidence: flowEvidence(frameCount: stableFeatures.count),
+            appearanceChanges: Array(repeating: 0, count: stableFeatures.count - 1),
+            cancellationToken: CutAnalysisCancellationToken()
+        )
+        XCTAssertTrue(stable.isEmpty)
     }
 
     private let width = 32
