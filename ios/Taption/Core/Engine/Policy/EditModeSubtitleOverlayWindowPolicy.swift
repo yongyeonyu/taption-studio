@@ -238,54 +238,31 @@ nonisolated enum EditModeSubtitleOverlayRefreshPolicy {
     }
 }
 
-/// Owner 2026-07-29 second pass: **one subtitle = one screen line.**
-///
-/// > "자막 프롬프트는 로그처럼 텍스트만 나오게 해줘. 1줄로."
-///
-/// The morning build let a single subtitle wrap onto three rendered lines and
-/// stacked the start / end time tags vertically. The overlay now reads like a
-/// log: each visible row owns exactly one subtitle line and its adjacent tag.
+/// Owner 2026-08-30: the touch-widget overlay shows the complete authored
+/// subtitle. Explicit line breaks remain real line breaks and long text wraps
+/// instead of being collapsed or tail-truncated.
 nonisolated enum EditModeSubtitleOverlayTextPolicy {
-    /// Authored line breaks still exist in the document — they are just not
-    /// *rendered* as extra rows any more. They surface as the same visible
-    /// marker the subtitle editor already draws (`SubtitleEditorLineWrappingPolicy
-    /// .explicitLineBreakMarker`), so a two-line subtitle is still legible as
-    /// one, without silently losing information.
+    /// The overlay never substitutes a display marker for authored structure.
     static let preservesAuthoredLineBreaks = true
-
-    /// Owner "1줄로": exactly one rendered line per subtitle. Text beyond the
-    /// row width is tail-truncated with `…`.
-    static let maximumRenderedLinesPerSubtitle = 1
 
     /// Owner: the overlay draws no card, border or fill — glyphs only.
     static let rendersBackgroundChrome = false
 
-    /// Owner: the time tag and the text share the row instead of stacking.
+    /// The time tag remains beside the first text baseline instead of becoming
+    /// a separate subtitle row.
     static let timeTagSharesTextLine = true
 
-    /// Normalises CR / CRLF, trims blank edge lines, then folds every remaining
-    /// authored break into the visible marker so the subtitle occupies one line.
+    /// Normalises platform newline variants without trimming or folding any
+    /// authored line, including intentionally blank edge lines.
     static func displayText(for rawText: String) -> String {
-        let normalized = rawText
+        rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\u{2028}", with: "\n")
-        var lines = normalized.components(separatedBy: "\n")
-        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
-            lines.removeLast()
-        }
-        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
-            lines.removeFirst()
-        }
-        return lines.joined(
-            separator: " \(SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker) "
-        )
     }
 
-    /// Always 1 now. Kept as a function because the overlay's row height derives
-    /// from it, and because a regression back to multi-line rendering should
-    /// fail a test rather than quietly re-tile the overlay.
+    /// Pins explicit-line preservation independently of SwiftUI layout.
     static func renderedLineCount(for rawText: String) -> Int {
-        maximumRenderedLinesPerSubtitle
+        displayText(for: rawText).components(separatedBy: "\n").count
     }
 }

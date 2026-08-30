@@ -1,8 +1,8 @@
-# Taption 00.01.76 (178)
+# Taption 00.01.77 (179)
 
-- Release app version: `00.01.76`
-- Document version: `00.01.76-ios`
-- App build number: `178`
+- Release app version: `00.01.77`
+- Document version: `00.01.77-ios`
+- App build number: `179`
 - Engine source contract: `TaptionCoreEngine 01.23.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Frozen full-engine binary artifact: `01.18.00`
@@ -22,20 +22,29 @@
 - Resolves a natural completion at the exclusive media-end frame through the
   last valid media frame while retaining the existing no-caret result when the
   actual final frame is a subtitle gap.
+- Shows each subtitle's complete wrapped text in the edit-mode touch widget,
+  preserving authored line breaks instead of folding or tail-truncating them.
+- Reflows the active touch-widget row from the synchronous input draft, so a
+  newly inserted line break or wrap is visible before the existing document
+  commit boundary.
 
 ## Evidence status
 
 - Version/document agreement is valid and the exact-candidate version
-  checkpoint is `1 / 1` PASS for `00.01.76 (178)`.
-- Candidate-source focused tests are `58 / 58` PASS and the keyboard, text-input,
-  editor-mode, playback and overlay regression set is `240 / 240` PASS on an
-  iPad Pro 12.9-inch (6th generation) Simulator.
-- The focused landscape edit-mode UI flow is `1 / 1` PASS on that Simulator.
-  It proves same-row stop, cross-row stop, `>>` navigation and natural media
-  completion with a visible keyboard, an active text responder, document-end
-  caret application and canonical focused-state publication.
+  checkpoint is `1 / 1` PASS for `00.01.77 (179)`.
+- Candidate-source touch-widget policy and input tests are `75 / 75` PASS, and
+  the complete-text/live-reflow landscape UI flow is `1 / 1` PASS on an iPad
+  Pro 12.9-inch (6th generation) Simulator.
+- The keyboard, text-input, editor-mode, playback, overlay and sealed-runtime
+  boundary regression set is `251 / 251` PASS on that Simulator.
+- The current-source caret playback-stop landscape UI flow is `1 / 1` PASS. It
+  proves same-row stop, cross-row stop, `>>` navigation and natural media
+  completion with a visible keyboard and active text responder.
 - Generic signed-device build, wired-iPad install/readback, repeated owner-touch
-  play/stop, natural-end observation and current-session device logs remain
+  play/stop, natural-end observation, multiline touch-widget interaction and
+  current-session device logs remain pending because the wired iPad is not
+  currently available.
+- TestFlight archive, upload, processing and Internal-group visibility remain
   pending for this exact candidate.
 - Cut Analysis v1.3 remains unsealed and is not adopted by this candidate.
   Runtime, app integration and release metadata remain on

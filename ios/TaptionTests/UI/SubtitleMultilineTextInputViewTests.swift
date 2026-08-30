@@ -367,6 +367,41 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func hardwareShiftReturnPublishesTheSoftBreakInTheSameCallback() {
+        var textValue = "First"
+        var focusedValue = true
+        var changedText: String?
+        let view = SubtitleMultilineTextInputView(
+            text: Binding(
+                get: { textValue },
+                set: { textValue = $0 }
+            ),
+            isFocused: Binding(
+                get: { focusedValue },
+                set: { focusedValue = $0 }
+            ),
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.shift_return.live_break",
+            keyboardNavigationController: EditorTextInputNavigationController(),
+            onTextChanged: { changedText = $0 }
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 80)
+        )
+        textView.delegate = coordinator
+        textView.text = textValue
+        textView.selectedRange = NSRange(location: 5, length: 0)
+
+        textView.handleShiftReturnKeyCommand()
+
+        #expect(textValue == "First\n")
+        #expect(changedText == "First\n")
+        #expect(focusedValue)
+    }
+
+    @MainActor
     @Test func typingOnNewSubtitlePlaceholderClearsItImmediately() {
         var textValue = AppUIStrings.newSubtitleText
         let bindingText = Binding<String>(

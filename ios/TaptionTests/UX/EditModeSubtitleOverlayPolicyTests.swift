@@ -3,7 +3,7 @@ import Foundation
 @testable import Taption
 
 /// Pins the edit-mode subtitle overlay's expanded selection window, placement,
-/// truncation and playback refresh contracts.
+/// complete-text presentation and playback refresh contracts.
 @Suite("EditModeSubtitleOverlayPolicy")
 struct EditModeSubtitleOverlayPolicyTests {
     private func ids(_ count: Int) -> [UUID] {
@@ -248,17 +248,16 @@ struct EditModeSubtitleOverlayPolicyTests {
         #expect(EditModeSubtitleOverlayPlacementPolicy.textAlignment(for: leftColumn) == .trailing)
     }
 
-    // MARK: - Owner "1줄로": one subtitle occupies exactly one rendered line
+    // MARK: - Complete authored subtitle text
 
-    @Test func oneSubtitleRendersOnExactlyOneLine() {
-        #expect(EditModeSubtitleOverlayTextPolicy.maximumRenderedLinesPerSubtitle == 1)
+    @Test func oneSubtitleKeepsEveryAuthoredLine() {
         let many = (0..<12).map(String.init).joined(separator: "\n")
-        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: many) == 1)
-        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "a\nb") == 1)
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: many) == 12)
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "a\nb") == 2)
         #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "") == 1)
     }
 
-    @Test func theOverlayKeepsAtLeastThreeRowsWithOneSubtitlePerLine() {
+    @Test func theOverlayKeepsAtLeastThreeSubtitleSlots() {
         #expect(EditModeSubtitleOverlayWindowPolicy.minimumVisibleRowCount == 3)
         #expect(EditModeSubtitleOverlayTextPolicy.timeTagSharesTextLine)
     }
@@ -268,13 +267,12 @@ struct EditModeSubtitleOverlayPolicyTests {
         #expect(EditModeSubtitleOverlayTextPolicy.rendersBackgroundChrome == false)
     }
 
-    @Test func authoredLineBreaksFoldIntoTheVisibleMarkerInsteadOfExtraRows() {
-        let marker = SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker
+    @Test func authoredLineBreaksRemainVisibleLinesIncludingBlankEdges() {
         #expect(EditModeSubtitleOverlayTextPolicy.preservesAuthoredLineBreaks)
-        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\r\nb") == "a \(marker) b")
-        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "\na\nb\n") == "a \(marker) b")
-        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\u{2028}b") == "a \(marker) b")
-        // A single-line subtitle stays untouched — no marker is invented.
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\r\nb") == "a\nb")
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "\na\nb\n") == "\na\nb\n")
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\u{2028}b") == "a\nb")
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "\na\nb\n") == 4)
         #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "plain") == "plain")
     }
 

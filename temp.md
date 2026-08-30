@@ -76,6 +76,44 @@
   cycles with real subtitles and simultaneous current-session console/app-log
   evidence before deleting this item.
 
+  **Candidate status (2026-08-30).** Current-source policy and regression proof
+  is `251 / 251` PASS and the exact landscape playback-stop/natural-end UI flow
+  is `1 / 1` PASS for candidate `00.01.77 (179)`. The wired iPad remains
+  unavailable, so signed install/readback, repeated owner touch and
+  current-session device-log proof remain open; keep this item active.
+
+- [ ] `TW30SUBLIV` In subtitle edit mode, the touchpad widget must show the
+  complete subtitle instead of collapsing or truncating it to one line. An
+  authored or newly inserted line break must update the visible widget text and
+  its multiline layout in the same input callback, while preserving the
+  existing edit session, keyboard behavior and frame-exact subtitle data.
+
+  **Current-state cause analysis.** `EditModeSubtitleOverlayTextPolicy` still
+  folds authored line breaks into a visible marker and caps each subtitle at
+  one rendered line. `EditModeSubtitleOverlayView` then applies tail truncation
+  and fixed one-line heights to both display and editable rows, so the complete
+  subtitle cannot be shown and the row cannot grow when the live draft gains a
+  line break. `SubtitleMultilineTextInputView` already publishes its bound
+  draft synchronously; the missing link is presentation sizing from that live
+  draft, not a new text-input state machine.
+
+  **Smallest solution and proof.** Preserve normalized authored line breaks in
+  the overlay policy, render display text without a one-line limit or tail
+  truncation, and size the active row from the synchronous `draftText` so a
+  line break visibly reflows immediately. Keep document/undo persistence on the
+  existing commit boundary and do not change unrelated timeline or keyboard
+  UX. Replace the superseded one-line policy tests, add focused source/UI proof
+  for complete multiline display and immediate line-break reflow, then verify
+  the exact signed candidate on the wired iPad before deleting this item.
+
+  **Candidate status (2026-08-30).** The complete-text and synchronous
+  Shift-Return input tests are `75 / 75` PASS, the broader edit/runtime
+  regression is `251 / 251` PASS, and the exact landscape touch-widget UI flow
+  is `1 / 1` PASS for candidate `00.01.77 (179)`. The UI proof shows an authored
+  two-line subtitle and immediate row-height growth from the live draft. The
+  wired iPad remains unavailable, so signed install/readback and physical
+  line-break interaction remain open; keep this item active.
+
 # Complete AV1 ingest, editing, preview and export with a permissive codec stack
 
 > Group ID: `GR28MED002` · queue order: 02
@@ -386,6 +424,12 @@ continue, in order, with an external-load-free 4K cold-seven, source-runtime
 parity and app recovery integration. Until all gates pass, do not adopt or
 build runtime `1.3.0`, change the app version/build, upload to TestFlight or
 deploy to a device.
+
+Owner distribution override (2026-08-30): the Cut Analysis v1.3 program is
+held, but the owner explicitly authorized the unrelated edit-mode app candidate
+`00.01.77 (179)` for main push, TestFlight and wired-iPad delivery while it
+continues to link the unchanged sealed runtime `1.2.0`. This does not authorize
+a v1.3 build, adoption, tag, seal or quality-gate promotion.
 
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame

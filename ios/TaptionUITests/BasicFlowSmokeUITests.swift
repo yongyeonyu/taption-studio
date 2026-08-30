@@ -249,22 +249,32 @@ final class BasicFlowSmokeUITests: XCTestCase {
         )
         waitForEditorReady(app, step: "edit-mode-launch")
 
-        // At the default (unzoomed) timeline scale the inline block is too
-        // narrow to host text, so the forced edit surfaces as the full-canvas
-        // overlay editor (`field.edit_mode_overlay_text.*`) instead of the
-        // in-block field; accept either seam.
+        // Landscape edit mode owns the touch-widget overlay editor. This exact
+        // surface must grow from its live draft instead of waiting for the
+        // debounced document commit.
         let textInput = app.textViews.matching(
             NSPredicate(
-                format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
-                "field.subtitle_timeline_text.", "field.edit_mode_overlay_text."
+                format: "identifier BEGINSWITH %@",
+                "field.edit_mode_overlay_text."
             )
         ).firstMatch
-        XCTAssertTrue(textInput.waitForExistence(timeout: 10), "Missing timeline subtitle text field in forced edit mode")
+        XCTAssertTrue(textInput.waitForExistence(timeout: 10), "Missing touch-widget subtitle text field in forced edit mode")
         screenshotStage(app, "09-edit-mode-entered")
 
         textInput.tap()
-        textInput.typeText(" smoke-typed")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        let heightBeforeLiveWrap = textInput.frame.height
+        let valueBeforeLiveWrap = textInput.value as? String ?? ""
+        XCTAssertGreaterThan(
+            valueBeforeLiveWrap.components(separatedBy: "\n").count,
+            1,
+            "The authored multiline fixture was collapsed in the touch widget"
+        )
+        textInput.typeText(String(repeating: " live-reflow", count: 6))
+        XCTAssertGreaterThan(
+            textInput.frame.height,
+            heightBeforeLiveWrap,
+            "Touch-widget subtitle row did not reflow from the live draft: before=\(heightBeforeLiveWrap) after=\(textInput.frame.height)"
+        )
         screenshotStage(app, "10-edit-mode-typed")
 
         let hideButton = app.keyboards.firstMatch.buttons
