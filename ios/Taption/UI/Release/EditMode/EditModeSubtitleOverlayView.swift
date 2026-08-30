@@ -252,6 +252,10 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         .onChange(of: editingSubtitleID) { _, newValue in
             syncDraft(to: newValue)
         }
+        .onChange(of: focusedEditingSubtitleID) { _, newValue in
+            isTextFocused = newValue == editingSubtitleID
+                && !suppressesTextFocusAcquisition
+        }
         .onChange(of: subtitlesRevision) { _, _ in
             syncDraftTextFromDocumentIfIdle()
         }

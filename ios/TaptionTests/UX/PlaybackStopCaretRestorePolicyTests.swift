@@ -39,6 +39,7 @@ struct PlaybackStopCaretRestorePolicyTests {
         let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: subtitles,
             committedFrame: 700,
+            totalFrames: 979,
             fps: Self.fps
         )
         #expect(target == subtitles[0].id)
@@ -52,6 +53,7 @@ struct PlaybackStopCaretRestorePolicyTests {
         let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: subtitles,
             committedFrame: 804,
+            totalFrames: 979,
             fps: Self.fps
         )
         #expect(target == subtitles[1].id)
@@ -65,6 +67,7 @@ struct PlaybackStopCaretRestorePolicyTests {
         let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: subtitles,
             committedFrame: 747,
+            totalFrames: 979,
             fps: Self.fps
         )
         #expect(target == subtitles[1].id)
@@ -75,6 +78,7 @@ struct PlaybackStopCaretRestorePolicyTests {
         let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: subtitles,
             committedFrame: 930,
+            totalFrames: 979,
             fps: Self.fps
         )
         #expect(target == nil)
@@ -85,6 +89,35 @@ struct PlaybackStopCaretRestorePolicyTests {
         let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: subtitles,
             committedFrame: 100,
+            totalFrames: 979,
+            fps: Self.fps
+        )
+        #expect(target == nil)
+    }
+
+    @Test func naturalEndUsesTheLastMediaFrameForTargetResolution() {
+        let subtitles = [
+            Self.segment(index: 0, startFrame: 0, endFrame: 60),
+            Self.segment(index: 1, startFrame: 60, endFrame: 120)
+        ]
+        let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
+            subtitles: subtitles,
+            committedFrame: 120,
+            totalFrames: 120,
+            fps: Self.fps
+        )
+        #expect(target == subtitles[1].id)
+    }
+
+    @Test func naturalEndWithATrailingGapStillReturnsNil() {
+        let subtitles = [
+            Self.segment(index: 0, startFrame: 0, endFrame: 60),
+            Self.segment(index: 1, startFrame: 60, endFrame: 120, isGap: true)
+        ]
+        let target = PlaybackStopCaretRestorePolicy.restoreTargetID(
+            subtitles: subtitles,
+            committedFrame: 120,
+            totalFrames: 120,
             fps: Self.fps
         )
         #expect(target == nil)

@@ -195,16 +195,80 @@ struct EditorPlayheadHighlightCaretRequestPolicyTests {
         #expect(helper.contains("beginSubtitleEditorTextEditing("))
         #expect(helper.contains("beginTimelineSubtitleTextEditing("))
         // No editing session -> nothing to place a caret in.
-        #expect(helper.contains("guard let editingSurface = editorMode.activeEditingSession?.surface"))
-        // A row that already holds the focused registration owns a live caret;
-        // re-arming would only churn first responder.
+        #expect(helper.contains("guard let editingSession = editorMode.activeEditingSession"))
+        // A row that already holds the focused registration owns a live caret
+        // only when the canonical editing session agrees that it is focused.
         #expect(helper.contains("targetHasFocusedRegistration"))
+        #expect(helper.contains("editingSession.focusState == .focused"))
+        #expect(helper.contains("let targetOwnsLiveCaret ="))
 
         // The per-route diagnostics the next device log is read with.
         #expect(helper.contains(#""caret_requested_on_highlight""#))
         #expect(helper.contains(#""caret_request_suppressed_reason""#))
         #expect(helper.contains(#"phase: "caret_requested_on_settled_highlight""#))
         #expect(helper.contains(#"phase: "caret_request_suppressed""#))
+    }
+
+    /// Playback intentionally leaves the UITextView registered while the
+    /// canonical session is `.keyboardRetained`. A same-row stop therefore
+    /// must not take the already-focused shortcut until the session is focused
+    /// again.
+    @Test func playbackRetainedRegistrationDoesNotSuppressCaretReacquisition() throws {
+        let source = try Self.sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let helper = try Self.sourceSlice(
+            source,
+            from: "func requestDocumentEndCaretForSettledHighlightIfNeeded(",
+            to: "func handlePlaybackStateChangedForTimelineTextFocus"
+        )
+
+        let liveCaretDecision = try Self.sourceSlice(
+            helper,
+            from: "let targetOwnsLiveCaret =",
+            to: "guard !targetOwnsLiveCaret else {"
+        )
+        #expect(liveCaretDecision.contains("currentEditingID == editableTargetID"))
+        #expect(liveCaretDecision.contains("targetHasFocusedRegistration"))
+        #expect(liveCaretDecision.contains("editingSession.focusState == .focused"))
+    }
+
+    /// A playback restore can reuse the same UIKit first responder, so no new
+    /// did-begin callback is guaranteed. The canonical focus state must be
+    /// reconciled synchronously after the caret target is restored.
+    @Test func liveResponderRestorePublishesCanonicalFocusedState() throws {
+        let source = try Self.sourceFile(
+            "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift"
+        )
+        let body = try Self.sourceSlice(
+            source,
+            from: "func beginSubtitleTextEditingCommon(",
+            to: "func moveKeyboardNavigationUp()"
+        )
+
+        #expect(body.contains("hasActiveTextInputRegistration("))
+        #expect(body.contains("hasFocusedTextInputRegistration"))
+        #expect(body.contains("activeEditingSession?.focusState != .focused"))
+        #expect(body.contains("editorMode.updatingFocusState(.focused)"))
+        #expect(body.contains(#"phase: "focus_state_reconciled_from_live_responder""#))
+        #expect(body.contains(#"reconciliation_reason": .string("live_responder_after_caret_restore")"#))
+    }
+
+    /// A playback touch can dismantle the active overlay text view while the
+    /// keyboard-retention field stays mounted. Re-publishing the same editing
+    /// target must therefore drive the overlay's local focus binding instead
+    /// of relying on `editingSubtitleID` to change.
+    @Test func playbackRestoreRearmsMountedEditModeOverlayFocusBinding() throws {
+        let source = try Self.sourceFile(
+            "Taption/UI/Release/EditMode/EditModeSubtitleOverlayView.swift"
+        )
+        let body = try Self.sourceSlice(
+            source,
+            from: ".onChange(of: editingSubtitleID)",
+            to: ".onChange(of: subtitlesRevision)"
+        )
+
+        #expect(body.contains(".onChange(of: focusedEditingSubtitleID)"))
+        #expect(body.contains("isTextFocused = newValue == editingSubtitleID"))
+        #expect(body.contains("&& !suppressesTextFocusAcquisition"))
     }
 
     /// 654: the play-button suspension is the only thing that arms the stop
@@ -228,6 +292,35 @@ struct EditorPlayheadHighlightCaretRequestPolicyTests {
         #expect(fallback.contains("caretOwnership: playheadHighlightCaretOwnership"))
         // The armed-suspension route is untouched.
         #expect(body.contains("resumePlaybackSuspendedCaretIfPossible("))
+    }
+
+    /// Natural media completion must publish the same stopped edge as a manual
+    /// pause so the single EditorCanvas observer runs the identical caret
+    /// restore path.
+    @Test func naturalPlaybackEndPublishesTheCanonicalCaretRestoreEdge() throws {
+        let playbackSource = try Self.sourceFile(
+            "Taption/UX/Release/VideoPlaybackUXController.swift"
+        )
+        let observer = try Self.sourceSlice(
+            playbackSource,
+            from: "playbackEndObserver = NotificationCenter.default.addObserver(",
+            to: "playbackStalledObserver = NotificationCenter.default.addObserver("
+        )
+        #expect(observer.contains(".AVPlayerItemDidPlayToEndTime"))
+        #expect(observer.contains("self?.syncPlaybackActive(false)"))
+        #expect(observer.contains("onPlaybackEnded()"))
+
+        let canvasSource = try Self.sourceFile(
+            "Taption/UI/Release/EditorCanvasView.swift"
+        )
+        let stoppedEdge = try Self.sourceSlice(
+            canvasSource,
+            from: ".onChange(of: isPlaying)",
+            to: ".onChange(of: videoState.totalFrames)"
+        )
+        #expect(stoppedEdge.contains("handlePlaybackStateChangedForTimelineTextFocus("))
+        #expect(stoppedEdge.contains("wasPlaying: oldValue"))
+        #expect(stoppedEdge.contains("isPlaying: newValue"))
     }
 
     /// Ownership is derived from the gesture flags that already exist. A new

@@ -158,6 +158,33 @@ extension EditorCanvasView {
                 initialDelayNanoseconds: immediateSubtitleEditorFocus ? 0 : nil
             )
         }
+        // Playback hides the caret without resigning the text view so the
+        // keyboard can stay mounted. On stop, that same live responder does not
+        // emit another did-begin callback; reconcile the canonical session here
+        // after the focus target and document-end selection have been restored.
+        if !isGap,
+           textInputNavigationController.hasActiveTextInputRegistration(
+               mode: targetTextInputMode,
+               segmentID: segmentID
+           ),
+           textInputNavigationController.hasFocusedTextInputRegistration,
+           editorMode.activeEditingSession?.targetSegmentID == segmentID,
+           editorMode.activeEditingSession?.focusState != .focused {
+            editorModeTransitionStore.updateEditingSession(
+                editorMode.updatingFocusState(.focused)
+            )
+            logEditorInteractionTrace(
+                action: "text_focus",
+                phase: "focus_state_reconciled_from_live_responder",
+                source: focusTokenPrefix,
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "editing_surface": .string("\(targetTextInputMode)"),
+                    "reconciliation_reason": .string("live_responder_after_caret_restore")
+                ],
+                flush: true
+            )
+        }
         logEditorInteractionTrace(
             action: "text_editing",
             phase: "begin_committed",

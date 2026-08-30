@@ -479,9 +479,10 @@ extension EditorCanvasView {
         caretOwnership: PlayheadHighlightCaretOwnership
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
-        guard let editingSurface = editorMode.activeEditingSession?.surface else {
+        guard let editingSession = editorMode.activeEditingSession else {
             return false
         }
+        let editingSurface = editingSession.surface
         let editableTargetID = editableTimelineTextTargetID(targetID)
         let decision = PlayheadHighlightCaretRequestPolicy.decision(
             ownership: caretOwnership,
@@ -504,9 +505,10 @@ extension EditorCanvasView {
             )
             return false
         }
-        // Same reacquisition guard as the scrub commit: a target that already
-        // holds the focused registration already owns a live caret, so re-arming
-        // would only churn first responder.
+        // A focused registration is sufficient only when the canonical editing
+        // session agrees that the caret is focused. Playback deliberately keeps
+        // the UITextView registered while publishing `.keyboardRetained`; that
+        // responder must be re-armed instead of being mistaken for a live caret.
         let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
         let registrationMode: KeyboardNavigationOverlayMode =
             editingSurface == .subtitleEditor ? .subtitleEditor : .timeline
@@ -516,7 +518,10 @@ extension EditorCanvasView {
                 segmentID: editableTargetID
             )
             && textInputNavigationController.hasFocusedTextInputRegistration
-        guard currentEditingID != editableTargetID || !targetHasFocusedRegistration else {
+        let targetOwnsLiveCaret = currentEditingID == editableTargetID
+            && targetHasFocusedRegistration
+            && editingSession.focusState == .focused
+        guard !targetOwnsLiveCaret else {
             logEditorInteractionTrace(
                 action: "timeline_highlight_caret_sync",
                 phase: "caret_already_focused_on_target",
@@ -526,7 +531,8 @@ extension EditorCanvasView {
                     "caret_ownership": .string("\(caretOwnership)"),
                     "caret_requested_on_highlight": .bool(false),
                     "caret_request_suppressed_reason": .string("already_focused"),
-                    "editing_surface": .string("\(editingSurface)")
+                    "editing_surface": .string("\(editingSurface)"),
+                    "editing_focus_state": .string("\(editingSession.focusState)")
                 ],
                 flush: true
             )
@@ -952,6 +958,7 @@ extension EditorCanvasView {
         PlaybackStopCaretRestorePolicy.restoreTargetID(
             subtitles: timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles,
             committedFrame: committedFrame,
+            totalFrames: videoState.totalFrames,
             fps: videoState.normalizedFPS
         )
     }

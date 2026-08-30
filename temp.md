@@ -41,6 +41,41 @@
   후속 선택지로 남깁니다. 정확한 로컬 모델/버전은 별도 artifact admission
   결과 없이는 확정하지 않습니다.
 
+# Keep the subtitle-edit caret active after playback stops
+
+> Group ID: `GR28EDIT08` · queue order: 01
+
+- [ ] `EC30PLYACT` In subtitle edit mode, starting playback may temporarily hide
+  the text caret, but stopping or reaching the natural end must immediately
+  restore an active caret on the editable subtitle under the committed playhead
+  frame. Preserve the edit session and software keyboard; do not seek back to
+  the playback-start row, create a caret in a gap, or change UI layout.
+
+  **Current-state cause analysis.** `KEYBOARD_INPUT_SCENES.md` already requires
+  playback stop to restore the caret, and `EditorCanvasView+Keyboard.swift`
+  contains both the armed-suspension restore and the stop-without-suspension
+  fallback. The remaining device symptom is consistent with a responder-state
+  mismatch: playback can retain an active text-input registration while hiding
+  the caret, then the settled-highlight helper treats that registration as
+  `already_focused` and skips the acquisition needed to reactivate the caret.
+  Competing hypotheses remain that the playback-stop observer is not reached,
+  the suspension/session is cleared before restore, or the committed frame is
+  in a gap. Distinguish them on the connected iPad with current-session phases
+  `playback_stopped_observed`, `caret_restore_requested_after_playback`,
+  `caret_already_focused_on_target`, `restore_cancelled_no_live_editing_session`
+  and `caret_suspended_in_gap_keyboard_retained` before changing source.
+
+  **Smallest solution and proof.** Keep the existing session, keyboard and
+  committed-frame policy. Make playback-stop restoration idempotently reacquire
+  the target text responder when the caret was playback-suspended, even if the
+  same row still owns a focused registration; retain the current no-caret gap
+  result and live-gesture suppression. Add focused policy/source tests for the
+  same-row stop, cross-row stop, natural end, gap and explicit keyboard-hide
+  cases. Then build one new candidate, commit and push clean `main`, install and
+  read it back on the wired iPad, and verify repeated play/stop plus natural-end
+  cycles with real subtitles and simultaneous current-session console/app-log
+  evidence before deleting this item.
+
 # Complete AV1 ingest, editing, preview and export with a permissive codec stack
 
 > Group ID: `GR28MED002` · queue order: 02

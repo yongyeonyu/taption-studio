@@ -27,19 +27,25 @@ enum PlaybackStopCaretRestorePolicy {
     ///   - subtitles: the timeline (or editor) subtitle rows in document order.
     ///   - committedFrame: the actual, committed stop frame — never the frame
     ///     playback started from.
+    ///   - totalFrames: the media frame count. Natural completion publishes
+    ///     this exclusive upper bound, so target lookup uses its last frame.
     ///   - fps: the timeline frame rate used to project each segment's range.
     static func restoreTargetID(
         subtitles: [SubtitleSegment],
         committedFrame: Int,
+        totalFrames: Int,
         fps: Double
     ) -> UUID? {
-        subtitles.first { segment in
+        let lookupFrame = totalFrames > 0 && committedFrame >= totalFrames
+            ? totalFrames - 1
+            : committedFrame
+        return subtitles.first { segment in
             guard !segment.isGap else { return false }
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
             // The existing callers treat the projected upper bound as an
             // exclusive end frame; keep that predicate identical so this policy
             // is a behavioural no-op except for the committed-frame guarantee.
-            return range.lowerBound <= committedFrame && committedFrame < range.upperBound
+            return range.lowerBound <= lookupFrame && lookupFrame < range.upperBound
         }?.id
     }
 }

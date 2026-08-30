@@ -91,7 +91,9 @@ final class TaptionUITests: XCTestCase {
         }
         return outputURL.path
     }
-    private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
+    private var longScrollbarSrtPath: String {
+        repositoryFixturePath("subtitle_editor_scrollbar_long.srt")
+    }
     private var ipadBurstReproBenchVideoPath: String {
         repositoryFixturePath("Performance/taption-perf-30m.mp4")
     }
@@ -737,6 +739,49 @@ final class TaptionUITests: XCTestCase {
             .filter { ($0["event"] as? String) == "video_playback_toggled" }
     }
 
+    private func inputEditorTraceEntries(
+        action: String,
+        phase: String
+    ) -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? [])
+            .filter {
+                ($0["event"] as? String) == "input_editor_trace"
+                    && ($0["action"] as? String) == action
+                    && ($0["phase"] as? String) == phase
+            }
+    }
+
+    private func waitForInputEditorTrace(
+        after initialCount: Int,
+        action: String,
+        phase: String,
+        timeout: TimeInterval,
+        step: String
+    ) -> Int {
+        guard currentDiagnosticsRootURL != nil else {
+            RunLoop.current.run(until: Date().addingTimeInterval(timeout))
+            let attachment = XCTAttachment(
+                string: "\(step): host-side \(action)/\(phase) audit required"
+            )
+            attachment.name = "\(step)-physical-input-log-audit-deferred"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            return initialCount
+        }
+
+        let deadline = Date().addingTimeInterval(timeout)
+        var entries = inputEditorTraceEntries(action: action, phase: phase)
+        while Date() < deadline {
+            entries = inputEditorTraceEntries(action: action, phase: phase)
+            if entries.count > initialCount {
+                return entries.count
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTFail("\(step) missing \(action)/\(phase); entries=\(entries)")
+        return entries.count
+    }
+
     private func lHandleDragEntries() -> [[String: Any]] {
         ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
             .filter { ($0["event"] as? String) == "editor_layout_l_handle_drag" }
@@ -1016,6 +1061,42 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(
             editorSessionExits.isEmpty,
             "\(step) should not emit editor_session_exited in the current run"
+        )
+    }
+
+    private func assertCurrentRunPublishedCaretFocus(
+        after initialCount: Int,
+        step: String
+    ) {
+        guard currentDiagnosticsRootURL != nil else {
+            let attachment = XCTAttachment(
+                string: "\(step): host-side canonical focus publication audit required"
+            )
+            attachment.name = "\(step)-physical-focus-log-audit-deferred"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            return
+        }
+        let deadline = Date().addingTimeInterval(3)
+        var matchingEntries: [[String: Any]] = []
+        while Date() < deadline {
+            let inputEntries =
+                (try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? []
+            matchingEntries = inputEntries.filter {
+                ($0["event"] as? String) == "input_editor_trace"
+                    && ($0["action"] as? String) == "text_focus"
+                    && [
+                        "focus_state_reconciled_from_live_responder",
+                        "focused_committed"
+                    ].contains($0["phase"] as? String)
+            }
+            if matchingEntries.count > initialCount {
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTFail(
+            "\(step) should publish the canonical focused state after caret restoration; entries=\(matchingEntries)"
         )
     }
 
@@ -1975,7 +2056,10 @@ final class TaptionUITests: XCTestCase {
         // view that actually HAS keyboard focus; fall back to tree order only if
         // the focused query resolves nothing within the timeout.
         let timelineFieldPredicate = NSPredicate(
-            format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."
+            format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+            "field.subtitle_timeline_text.",
+            "field.subtitle_segment_text.",
+            "field.edit_mode_overlay_text."
         )
         let focusedTimelineTextInput = app.textViews
             .matching(timelineFieldPredicate)
@@ -5233,6 +5317,8 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testLandscapeEditModePlaybackStopRestoresCaretAndTouchWidgetNavigationKeepsEditing() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         // v360 device contract (log 20260718-163012, session F305DEC4): while a
         // subtitle edit session is live —
         //  1. PLAY keeps the edit session and the software keyboard (no
@@ -5246,37 +5332,109 @@ final class TaptionUITests: XCTestCase {
         //     real focus acquisition; the caret no longer stays on the old row).
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
                 "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
-        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
-        let editingEnabled = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
-        expectation(for: editingEnabled, evaluatedWith: subtitleEditorPanel)
-        waitForExpectations(timeout: 8)
+        XCTAssertTrue(
+            establishSoftwareKeyboardForSubtitleEditing(
+                app,
+                step: "playback-stop-restore-entry"
+            ),
+            "Could not enter subtitle editing before the playback-stop proof"
+        )
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
 
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
-        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing transport play button")
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing playback button")
 
         let initialHideCount = keyboardHideCount(app)
         let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-initial")
 
-        // 1. PLAY — the edit session and keyboard survive playback start.
-        playPauseButton.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let initialFocusPublicationCount: Int
+        if currentDiagnosticsRootURL != nil {
+            initialFocusPublicationCount = (
+                (try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? []
+            ).filter {
+                ($0["event"] as? String) == "input_editor_trace"
+                    && ($0["action"] as? String) == "text_focus"
+                    && [
+                        "focus_state_reconciled_from_live_responder",
+                        "focused_committed"
+                    ].contains($0["phase"] as? String)
+            }.count
+        } else {
+            initialFocusPublicationCount = 0
+        }
+
+        // Same-row PLAY/STOP is the responder-state regression: UIKit can keep
+        // the original text view as first responder while playback marks the
+        // canonical session keyboard-retained. Stop must restore both truths.
+        // The keyboard covers the button's center in this layout, while its
+        // upper edge remains visible and is the same transport action.
+        let initialPlaybackToggleCount = playbackToggleEntries().count
+        playPauseButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        let sameRowPlaybackToggleCount = waitForPlaybackToggle(
+            after: initialPlaybackToggleCount,
+            isPlaying: true,
+            step: "playback-stop-restore-same-row-play"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        playPauseButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        let stoppedPlaybackToggleCount = waitForPlaybackToggle(
+            after: sameRowPlaybackToggleCount,
+            isPlaying: false,
+            step: "playback-stop-restore-same-row-stop"
+        )
+        assertCurrentRunPublishedCaretFocus(
+            after: initialFocusPublicationCount,
+            step: "playback-stop-restore-same-row"
+        )
+        let focusedSameRowTextInput = app.textViews
+            .matching(
+                NSPredicate(
+                    format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasKeyboardFocus == true",
+                    "field.subtitle_timeline_text.",
+                    "field.subtitle_segment_text.",
+                    "field.edit_mode_overlay_text."
+                )
+            )
+            .firstMatch
+        XCTAssertTrue(
+            focusedSameRowTextInput.waitForExistence(timeout: 8),
+            "Same-row stop must restore an active subtitle caret: \(keyboardNavigationDebugSummary(app))"
+        )
+        XCTAssertEqual(
+            focusedSameRowTextInput.identifier,
+            initialTextInputID,
+            "Same-row stop must reactivate the current subtitle instead of retargeting it"
+        )
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "playback-stop-restore-playing"
+            step: "playback-stop-restore-same-row"
+        )
+
+        // 1. PLAY — the edit session and keyboard survive playback start.
+        playPauseButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        let crossedRowPlaybackToggleCount = waitForPlaybackToggle(
+            after: stoppedPlaybackToggleCount,
+            isPlaying: true,
+            step: "playback-stop-restore-cross-row-play"
         )
         XCTAssertTrue(
-            editingEnabled.evaluate(with: subtitleEditorPanel),
+            app.keyboards.firstMatch.exists,
+            "Playback start must keep the software keyboard visible"
+        )
+        XCTAssertTrue(
+            cursorLeftButton.exists,
             "Playback start must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
         )
 
@@ -5285,15 +5443,19 @@ final class TaptionUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(2.2))
 
         // 2. STOP — caret restores on the row under the committed stop frame.
-        playPauseButton.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        playPauseButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        _ = waitForPlaybackToggle(
+            after: crossedRowPlaybackToggleCount,
+            isPlaying: false,
+            step: "playback-stop-restore-cross-row-stop"
+        )
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
             step: "playback-stop-restore-stopped"
         )
         XCTAssertTrue(
-            editingEnabled.evaluate(with: subtitleEditorPanel),
+            cursorLeftButton.waitForExistence(timeout: 4),
             "Playback stop must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
         )
         let restoredTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
@@ -5306,9 +5468,11 @@ final class TaptionUITests: XCTestCase {
 
         // 3. Transport boundary jump (>>) — edit mode + keyboard survive and the
         // focused text input follows the jump target.
-        let nextCutButton = app.buttons["button.video.nextCut"].firstMatch
-        XCTAssertTrue(nextCutButton.waitForExistence(timeout: 8), "Missing transport next-cut button")
-        nextCutButton.tap()
+        let nextCutButtons = app.descendants(matching: .any)
+            .matching(identifier: "button.video.nextCut")
+        let nextCutButton = nextCutButtons.firstMatch
+        XCTAssertTrue(nextCutButton.waitForExistence(timeout: 8), "Missing video next-cut button")
+        nextCutButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.9))
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
@@ -5316,7 +5480,7 @@ final class TaptionUITests: XCTestCase {
             step: "playback-stop-restore-next-cut"
         )
         XCTAssertTrue(
-            editingEnabled.evaluate(with: subtitleEditorPanel),
+            cursorLeftButton.waitForExistence(timeout: 4),
             "A transport boundary jump must keep the live edit session: \(keyboardNavigationDebugSummary(app))"
         )
         let navigatedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
@@ -5326,6 +5490,69 @@ final class TaptionUITests: XCTestCase {
             ">> must move the focused text input to the jump-target row instead of leaving the caret on the previous row: \(keyboardNavigationDebugSummary(app))"
         )
         attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-final")
+
+        // 4. Natural media completion must run the same canonical stop restore
+        // without a second transport tap.
+        let naturalEndStopCount = inputEditorTraceEntries(
+            action: "playback_text_focus",
+            phase: "playback_stopped_observed"
+        ).count
+        let naturalEndRestoreCount = inputEditorTraceEntries(
+            action: "playback_text_focus",
+            phase: "caret_restore_requested_after_playback"
+        ).count
+        let naturalEndFocusPublicationCount = inputEditorTraceEntries(
+            action: "text_focus",
+            phase: "focused_committed"
+        ).count + inputEditorTraceEntries(
+            action: "text_focus",
+            phase: "focus_state_reconciled_from_live_responder"
+        ).count
+        let naturalEndPlaybackToggleCount = playbackToggleEntries().count
+        playPauseButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        _ = waitForPlaybackToggle(
+            after: naturalEndPlaybackToggleCount,
+            isPlaying: true,
+            step: "playback-stop-restore-natural-end-play"
+        )
+        _ = waitForInputEditorTrace(
+            after: naturalEndStopCount,
+            action: "playback_text_focus",
+            phase: "playback_stopped_observed",
+            timeout: 8,
+            step: "playback-stop-restore-natural-end-stop"
+        )
+        _ = waitForInputEditorTrace(
+            after: naturalEndRestoreCount,
+            action: "playback_text_focus",
+            phase: "caret_restore_requested_after_playback",
+            timeout: 3,
+            step: "playback-stop-restore-natural-end-caret"
+        )
+        assertCurrentRunPublishedCaretFocus(
+            after: naturalEndFocusPublicationCount,
+            step: "playback-stop-restore-natural-end"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "playback-stop-restore-natural-end"
+        )
+        XCTAssertTrue(
+            app.textViews
+                .matching(
+                    NSPredicate(
+                        format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasKeyboardFocus == true",
+                        "field.subtitle_timeline_text.",
+                        "field.subtitle_segment_text.",
+                        "field.edit_mode_overlay_text."
+                    )
+                )
+                .firstMatch
+                .waitForExistence(timeout: 8),
+            "Natural playback end must restore an active subtitle caret"
+        )
+        attachKeyboardAuditSnapshot(app, name: "playback-stop-restore-natural-end-final")
     }
 
     @MainActor
