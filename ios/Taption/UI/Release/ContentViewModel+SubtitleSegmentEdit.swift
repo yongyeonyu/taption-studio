@@ -58,23 +58,9 @@ extension ContentViewModel {
             guard !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return
             }
-            let before = subtitles
-            let newSegment = preanalyzingSpeakerAvatarPerformance(in: SubtitleSegment(
-                id: segmentID,
-                index: nextSubtitlePersistentIndex(in: before),
-                start: current.start,
-                end: current.end,
-                text: newText,
-                source: SubtitleSegment.manualAddRowSource
-            ))
-            let insertionIndex = subtitles.firstIndex(where: { $0.start >= current.end }) ?? subtitles.count
-            subtitles.insert(newSegment, at: insertionIndex)
-            selectedSubtitleID = segmentID
-            registerSubtitleEdit(
-                before: before,
-                beforeRange: insertionIndex..<insertionIndex,
-                afterRange: insertionIndex..<(insertionIndex + 1)
-            )
+            guard let createdID = convertSilenceSegmentToSubtitle(current, text: newText) else {
+                return
+            }
             markWhisperProgressiveInteractiveEditActive()
             statusMessage = AppUIStrings.subtitleTextEditedMessage
             logAutomation(
@@ -83,8 +69,8 @@ extension ContentViewModel {
                     "action": .string("edit_text"),
                     "surface": .string("subtitle_editor_text"),
                     "segment_id": .string(segmentID.uuidString),
-                    "created_segment_id": .string(segmentID.uuidString),
-                    "index": .int(newSegment.index),
+                    "created_segment_id": .string(createdID.uuidString),
+                    "index": .int(subtitles.first(where: { $0.id == createdID })?.index ?? current.index),
                     "text_length": .int(newText.count),
                     "was_gap_conversion": .bool(true),
                     "status": .string("ok")

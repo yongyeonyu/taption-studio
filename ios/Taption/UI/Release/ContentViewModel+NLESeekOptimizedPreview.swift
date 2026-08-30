@@ -214,6 +214,33 @@ extension ContentViewModel {
                             sourceTotalFrames: request.sourceTotalFrames,
                             plan: request.plan
                         )
+                    let currentGeneration = self?
+                        .nleMultisourceCompositionGeneration
+                    let terminalStatus =
+                        NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                            taskIsCancelled: Task.isCancelled,
+                            currentGeneration: currentGeneration,
+                            expectedGeneration: generation
+                        )
+                    if let terminalStatus {
+                        if terminalStatus == "cancelled",
+                           currentGeneration == generation {
+                            self?.nleSeekOptimizedPreviewRuntimeState
+                                .generationStatus = "cancelled"
+                        }
+                        self?.logAutomation(
+                            "nle_seek_preview_generation_completed",
+                            fields: [
+                                "generation": .int(generation),
+                                "source_index": .int(index),
+                                "source_count": .int(requests.count),
+                                "source_key": .string(request.sourceKey),
+                                "status": .string(terminalStatus),
+                                "terminal_reason": .string(terminalStatus)
+                            ]
+                        )
+                        break
+                    }
                     self?.nleSeekOptimizedPreviewRuntimeState
                         .completedSourceCount += 1
                     self?.logAutomation(
@@ -241,29 +268,130 @@ extension ContentViewModel {
                             "status": .string("ok")
                         ]
                     )
-                } catch is CancellationError {
+                } catch let error as NLESeekOptimizedPreviewError
+                    where error.context.failureKind == .cancellation {
+                    let terminalStatus =
+                        NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                            taskIsCancelled: Task.isCancelled,
+                            currentGeneration: self?
+                                .nleMultisourceCompositionGeneration,
+                            expectedGeneration: generation
+                        )
+                    if let terminalStatus {
+                        if terminalStatus == "cancelled",
+                           self?.nleMultisourceCompositionGeneration
+                                == generation {
+                            self?.nleSeekOptimizedPreviewRuntimeState
+                                .generationStatus = "cancelled"
+                        }
+                        self?.logAutomation(
+                            "nle_seek_preview_generation_completed",
+                            fields: [
+                                "generation": .int(generation),
+                                "source_index": .int(index),
+                                "source_count": .int(requests.count),
+                                "source_key": .string(request.sourceKey),
+                                "status": .string(terminalStatus),
+                                "terminal_reason": .string(terminalStatus)
+                            ]
+                        )
+                        break
+                    }
                     self?.nleSeekOptimizedPreviewRuntimeState
                         .generationStatus = "cancelled"
+                    var fields = Self.nleSeekPreviewErrorFields(error)
+                    fields["generation"] = .int(generation)
+                    fields["source_key"] = .string(request.sourceKey)
+                    fields["status"] = .string("cancelled")
                     self?.logAutomation(
                         "nle_seek_preview_generation_completed",
-                        fields: [
-                            "generation": .int(generation),
-                            "source_key": .string(request.sourceKey),
-                            "status": .string("cancelled")
-                        ]
+                        fields: fields
+                    )
+                    break
+                } catch is CancellationError {
+                    let terminalStatus =
+                        NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                            taskIsCancelled: Task.isCancelled,
+                            currentGeneration: self?
+                                .nleMultisourceCompositionGeneration,
+                            expectedGeneration: generation
+                        )
+                    if let terminalStatus {
+                        if terminalStatus == "cancelled",
+                           self?.nleMultisourceCompositionGeneration
+                                == generation {
+                            self?.nleSeekOptimizedPreviewRuntimeState
+                                .generationStatus = "cancelled"
+                        }
+                        self?.logAutomation(
+                            "nle_seek_preview_generation_completed",
+                            fields: [
+                                "generation": .int(generation),
+                                "source_index": .int(index),
+                                "source_count": .int(requests.count),
+                                "source_key": .string(request.sourceKey),
+                                "status": .string(terminalStatus),
+                                "terminal_reason": .string(terminalStatus)
+                            ]
+                        )
+                        break
+                    }
+                    self?.nleSeekOptimizedPreviewRuntimeState
+                        .generationStatus = "cancelled"
+                    var fields: [String: AutomationLogValue] = [
+                        "generation": .int(generation),
+                        "source_key": .string(request.sourceKey),
+                        "failure_kind": .string(
+                            NLESeekOptimizedPreviewFailureKind
+                                .cancellation.rawValue
+                        ),
+                        "cache_maximum_byte_count": .int(
+                            Int(NLESeekOptimizedPreviewCache.maximumByteCount)
+                        ),
+                        "generated_temp_byte_count": .int(-1),
+                        "reader_status": .string(""),
+                        "writer_status": .string(""),
+                        "ns_error_domain": .string(""),
+                        "ns_error_code": .int(-1),
+                        "status": .string("cancelled")
+                    ]
+                    fields["ns_error_chain"] = .string("")
+                    self?.logAutomation(
+                        "nle_seek_preview_generation_completed",
+                        fields: fields
                     )
                     break
                 } catch {
+                    let terminalStatus =
+                        NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                            taskIsCancelled: Task.isCancelled,
+                            currentGeneration: self?
+                                .nleMultisourceCompositionGeneration,
+                            expectedGeneration: generation
+                        )
+                    if let terminalStatus {
+                        self?.logAutomation(
+                            "nle_seek_preview_generation_completed",
+                            fields: [
+                                "generation": .int(generation),
+                                "source_index": .int(index),
+                                "source_count": .int(requests.count),
+                                "source_key": .string(request.sourceKey),
+                                "status": .string(terminalStatus),
+                                "terminal_reason": .string(terminalStatus)
+                            ]
+                        )
+                        break
+                    }
                     self?.nleSeekOptimizedPreviewRuntimeState
                         .failedSourceCount += 1
+                    var fields = Self.nleSeekPreviewErrorFields(error)
+                    fields["generation"] = .int(generation)
+                    fields["source_key"] = .string(request.sourceKey)
+                    fields["status"] = .string("error")
                     self?.logAutomation(
                         "nle_seek_preview_generation_completed",
-                        fields: [
-                            "generation": .int(generation),
-                            "source_key": .string(request.sourceKey),
-                            "reason": .string(error.localizedDescription),
-                            "status": .string("error")
-                        ]
+                        fields: fields
                     )
                 }
             }
@@ -280,5 +408,50 @@ extension ContentViewModel {
                 self?.nleSeekOptimizedPreviewGenerationTask = nil
             }
         }
+    }
+
+    private static func nleSeekPreviewErrorFields(
+        _ error: Swift.Error
+    ) -> [String: AutomationLogValue] {
+        guard let typedError = error as? NLESeekOptimizedPreviewError else {
+            return [
+                "failure_kind": .string(
+                    NLESeekOptimizedPreviewFailureKind.filesystem.rawValue
+                ),
+                "reason": .string(error.localizedDescription),
+                "generated_temp_byte_count": .int(-1),
+                "cache_maximum_byte_count": .int(
+                    Int(NLESeekOptimizedPreviewCache.maximumByteCount)
+                ),
+                "reader_status": .string(""),
+                "writer_status": .string(""),
+                "ns_error_domain": .string(""),
+                "ns_error_code": .int(-1),
+                "ns_error_chain": .string("")
+            ]
+        }
+        let context = typedError.context
+        let firstNSError = context.nsErrorChain.first
+        let chain = context.nsErrorChain.map {
+            "\($0.domain):\($0.code)"
+        }.joined(separator: " > ")
+        return [
+            "failure_kind": .string(context.failureKind.rawValue),
+            "reason": .string(context.message),
+            "generated_temp_byte_count": .int(
+                Int(context.generatedTemporaryByteCount ?? -1)
+            ),
+            "cache_maximum_byte_count": .int(
+                Int(
+                    context.cacheMaximumByteCount
+                        ?? NLESeekOptimizedPreviewCache.maximumByteCount
+                )
+            ),
+            "reader_status": .string(context.readerStatus ?? ""),
+            "writer_status": .string(context.writerStatus ?? ""),
+            "ns_error_domain": .string(firstNSError?.domain ?? ""),
+            "ns_error_code": .int(firstNSError?.code ?? -1),
+            "ns_error_chain": .string(chain)
+        ]
     }
 }

@@ -47,7 +47,7 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("45_000_000"))
     }
 
-    @Test func editModeSubtitleOverlayConsumesPlaybackBoundaryWithoutDeferral() throws {
+    @Test func editModeSubtitleOverlayConsumesLiveCueBoundaryWithoutDeferral() throws {
         let overlaySource = try sourceFile(
             "Taption/UI/Release/EditMode/EditModeSubtitleOverlayView.swift"
         )
@@ -58,10 +58,10 @@ struct EditorInputCallbackVisibilityContractTests {
         )
 
         #expect(receiver.contains("transaction.sourceName == sourceName"))
-        #expect(receiver.contains("transaction.presentationSource == .playback"))
-        #expect(receiver.contains("acceptsPlaybackDrivenSegment(isPlaying: isPlaying)"))
-        #expect(receiver.contains("playbackActiveSubtitleID = transaction.activeSubtitleID"))
-        #expect(receiver.contains("hasPlaybackActiveSubtitleOverride = true"))
+        #expect(receiver.contains("transaction.presentationSource.isTimelineScrub"))
+        #expect(receiver.contains("acceptsVisualTransaction("))
+        #expect(receiver.contains("liveActiveSubtitleID = transaction.activeSubtitleID"))
+        #expect(receiver.contains("liveActiveSubtitleSource = transaction.presentationSource"))
         #expect(!receiver.contains("DispatchQueue.main.async"))
         #expect(!receiver.contains("Task {"))
 

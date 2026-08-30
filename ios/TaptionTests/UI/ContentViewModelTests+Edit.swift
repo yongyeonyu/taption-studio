@@ -1384,7 +1384,7 @@ extension ContentViewModelTests {
         #expect(!model.undoSubtitleEdit())
     }
 
-    @Test func updateSubtitleTextOnGapConvertsItIntoManualSubtitleOnlyWhenTextIsNonBlank() {
+    @Test func updateSubtitleTextOnGapCreatesFreshSubtitleOnlyWhenTextIsNonBlank() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
@@ -1401,11 +1401,78 @@ extension ContentViewModelTests {
 
         model.updateSubtitleText(for: gap.id, to: "Inserted from gap")
 
-        let inserted = model.subtitles.first(where: { $0.id == gap.id })
+        let insertedID = model.selectedSubtitleID
+        let inserted = insertedID.flatMap { id in
+            model.subtitles.first(where: { $0.id == id })
+        }
         #expect(inserted?.isGap == false)
         #expect(inserted?.text == "Inserted from gap")
         #expect(inserted?.source == SubtitleSegment.manualAddRowSource)
-        #expect(model.selectedSubtitleID == gap.id)
+        #expect(insertedID != nil)
+        #expect(insertedID != gap.id)
+        #expect(model.subtitles.filter { $0.id == insertedID }.count == 1)
+        #expect(Set(model.subtitles.map(\.id)).count == model.subtitles.count)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+        #expect(!model.undoSubtitleEdit())
+    }
+
+    @Test func updateSubtitleTextOnPersistedGapRemovesGapAndPublishesOnce() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let gap = SubtitleSegment(
+            index: 2,
+            start: 1.0,
+            end: 2.0,
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let second = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, gap, second]
+
+        var publishCount = 0
+        var publishedSelectedIDs: [UUID?] = []
+        let cancellable = model.$subtitles.dropFirst().sink { _ in
+            publishCount += 1
+            publishedSelectedIDs.append(model.selectedSubtitleID)
+        }
+        model.updateSubtitleText(for: gap.id, to: "Exact typed text")
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishCount == 1)
+            #expect(model.subtitles.count == 3)
+            #expect(model.subtitles.contains(where: { $0.id == gap.id }) == false)
+            #expect(Set(model.subtitles.map(\.id)).count == model.subtitles.count)
+            #expect(model.selectedSubtitleID != gap.id)
+            #expect(publishedSelectedIDs.count == 1)
+            #expect(publishedSelectedIDs[0] == model.selectedSubtitleID)
+            #expect(publishedSelectedIDs[0] != gap.id)
+            #expect(model.subtitles.first(where: { $0.id == model.selectedSubtitleID })?.text == "Exact typed text")
+            #expect(model.subtitleUndoCount == 1)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == [first, gap, second])
+            #expect(!model.undoSubtitleEdit())
+        }
+    }
+
+    @Test func staleSilenceSegmentCallbackIsNoOp() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+        let staleGap = model.timelineSubtitles.first { $0.isGap }
+        #expect(staleGap != nil)
+        guard let staleGap else { return }
+
+        model.subtitles = [first, second.updatingTiming(start: 1.0, end: 3.0)]
+        let before = model.subtitles
+        model.selectedSubtitleID = nil
+
+        #expect(model.convertSilenceSegmentToSubtitle(staleGap, text: "Stale input") == nil)
+        #expect(model.subtitles == before)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.subtitleUndoCount == 0)
     }
 
     @Test func addSubtitleFromSilenceSegmentPublishesSubtitlesOnce() {
@@ -1447,6 +1514,8 @@ extension ContentViewModelTests {
             #expect(inserted != nil)
             #expect(inserted?.isGap == false)
             #expect(inserted?.text == AppUIStrings.newSubtitleText)
+            #expect(inserted?.id != gap.id)
+            #expect(Set(model.subtitles.map(\.id)).count == model.subtitles.count)
             #expect(model.subtitles.map(\.start) == model.subtitles.map(\.start).sorted())
 
             // The warm cache reflects the inserted row (splice or rebuild — the
@@ -1457,6 +1526,40 @@ extension ContentViewModelTests {
                         .displayedSubtitleFrameIndex.segment(id: insertedID) != nil
                 )
             }
+            #expect(model.subtitleUndoCount == 1)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == [first, second])
+            #expect(!model.undoSubtitleEdit())
+        }
+    }
+
+    @Test func addSubtitleFromSilenceSegmentPreservesExplicitGapText() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+        _ = model.timelineDerivedState()
+
+        guard let gap = model.timelineSubtitles.first(where: { $0.isGap }) else {
+            Issue.record("Expected a generated silence gap between subtitles.")
+            return
+        }
+        var publishCount = 0
+        let cancellable = model.$subtitles.dropFirst().sink { _ in publishCount += 1 }
+
+        let createdID = model.addSubtitleFromSilenceSegment(
+            gap.updatingText("Typed retention input")
+        )
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishCount == 1)
+            #expect(model.subtitles.first(where: { $0.id == createdID })?.text ==
+                "Typed retention input")
+            #expect(model.subtitles.filter { $0.id == createdID }.count == 1)
+            #expect(Set(model.subtitles.map(\.id)).count == model.subtitles.count)
+            #expect(model.subtitleUndoCount == 1)
+            #expect(model.undoSubtitleEdit())
+            #expect(model.subtitles == [first, second])
         }
     }
 

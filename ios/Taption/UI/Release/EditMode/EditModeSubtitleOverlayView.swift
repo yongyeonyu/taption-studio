@@ -58,8 +58,8 @@ struct EditModeSubtitleOverlayView: View, Equatable {
     @State private var draftSegmentID: UUID?
     @State private var isTextFocused = false
     @State private var pendingTextCommitTask: Task<Void, Never>?
-    @State private var playbackActiveSubtitleID: UUID?
-    @State private var hasPlaybackActiveSubtitleOverride = false
+    @State private var liveActiveSubtitleID: UUID?
+    @State private var liveActiveSubtitleSource: ActiveSubtitleVisualTransactionSource?
 
     private static let textCommitDebounceNanoseconds: UInt64 = 220_000_000
     private static let rowSpacing: CGFloat = 1
@@ -84,16 +84,20 @@ struct EditModeSubtitleOverlayView: View, Equatable {
 
     // MARK: - Resolved state
 
+    private var followsLiveActiveSubtitle: Bool {
+        isPlaying || liveActiveSubtitleSource?.isTimelineScrub == true
+    }
+
     private var effectiveActiveSubtitleID: UUID? {
-        if isPlaying, hasPlaybackActiveSubtitleOverride {
-            return playbackActiveSubtitleID
+        if followsLiveActiveSubtitle, liveActiveSubtitleSource != nil {
+            return liveActiveSubtitleID
         }
         return activeSubtitleID
     }
 
     private var currentSegmentID: UUID? {
         EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
-            isPlaying: isPlaying,
+            followsLivePlayhead: followsLiveActiveSubtitle,
             editingSubtitleID: editingSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             activeSubtitleID: effectiveActiveSubtitleID
@@ -222,9 +226,11 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         .opacity(hasVisibleWindow ? 1 : 0)
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName,
-                  transaction.presentationSource == .playback,
                   EditModeSubtitleOverlayRefreshPolicy
-                    .acceptsPlaybackDrivenSegment(isPlaying: isPlaying) else {
+                    .acceptsVisualTransaction(
+                        isPlaying: isPlaying,
+                        isTimelineScrub: transaction.presentationSource.isTimelineScrub
+                    ) else {
                 return
             }
             #if DEBUG
@@ -233,25 +239,32 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                 transaction: transaction
             ) else { return }
             #endif
-            let renderedSegmentID = hasPlaybackActiveSubtitleOverride
-                ? playbackActiveSubtitleID
+            if !EditModeSubtitleOverlayRefreshPolicy.retainsLiveOverride(
+                isTimelineScrub: transaction.presentationSource.isTimelineScrub,
+                isFinal: transaction.isFinal
+            ) {
+                resetLiveActiveSubtitleOverride()
+                return
+            }
+            let renderedSegmentID = liveActiveSubtitleSource != nil
+                ? liveActiveSubtitleID
                 : activeSubtitleID
-            guard !hasPlaybackActiveSubtitleOverride
+            guard liveActiveSubtitleSource != transaction.presentationSource
                     || EditModeSubtitleOverlayRefreshPolicy.shouldRefresh(
                         renderedSegmentID: renderedSegmentID,
                         incomingSegmentID: transaction.activeSubtitleID
                     ) else {
                 return
             }
-            playbackActiveSubtitleID = transaction.activeSubtitleID
-            hasPlaybackActiveSubtitleOverride = true
+            liveActiveSubtitleID = transaction.activeSubtitleID
+            liveActiveSubtitleSource = transaction.presentationSource
         }
         .onChange(of: sourceName) { _, _ in
-            resetPlaybackActiveSubtitleOverride()
+            resetLiveActiveSubtitleOverride()
         }
         .onChange(of: isPlaying) { _, playing in
-            if !playing {
-                resetPlaybackActiveSubtitleOverride()
+            if !playing, liveActiveSubtitleSource == .playback {
+                resetLiveActiveSubtitleOverride()
             }
         }
         .onChange(of: editingSubtitleID) { _, newValue in
@@ -268,7 +281,7 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         .onDisappear {
             pendingTextCommitTask?.cancel()
             pendingTextCommitTask = nil
-            resetPlaybackActiveSubtitleOverride()
+            resetLiveActiveSubtitleOverride()
         }
     }
 
@@ -296,9 +309,10 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         )
     }
 
-    private func resetPlaybackActiveSubtitleOverride() {
-        playbackActiveSubtitleID = nil
-        hasPlaybackActiveSubtitleOverride = false
+    private func resetLiveActiveSubtitleOverride() {
+        guard liveActiveSubtitleSource != nil else { return }
+        liveActiveSubtitleID = nil
+        liveActiveSubtitleSource = nil
     }
 
     @ViewBuilder

@@ -137,13 +137,13 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    @Test func playbackResolutionUsesTheActiveSubtitleEvenWithAnEditSession() {
+    @Test func livePlayheadUsesOneActiveSubtitleOrClearsTheWindowInAGap() {
         let editing = UUID()
         let selected = UUID()
         let active = UUID()
         #expect(
             EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
-                isPlaying: true,
+                followsLivePlayhead: true,
                 editingSubtitleID: editing,
                 selectedSubtitleID: selected,
                 activeSubtitleID: active
@@ -151,7 +151,7 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
         #expect(
             EditModeSubtitleOverlayWindowPolicy.currentSegmentID(
-                isPlaying: true,
+                followsLivePlayhead: true,
                 editingSubtitleID: editing,
                 selectedSubtitleID: selected,
                 activeSubtitleID: nil
@@ -301,14 +301,48 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    @Test func playbackTransactionsDriveTheOverlayOnlyWhilePlaying() {
+    @Test func playbackRequiresPlayingButTimelineSearchDrivesThePausedOverlay() {
         #expect(
             EditModeSubtitleOverlayRefreshPolicy
-                .acceptsPlaybackDrivenSegment(isPlaying: true)
+                .acceptsVisualTransaction(
+                    isPlaying: true,
+                    isTimelineScrub: false
+                )
         )
         #expect(
             EditModeSubtitleOverlayRefreshPolicy
-                .acceptsPlaybackDrivenSegment(isPlaying: false) == false
+                .acceptsVisualTransaction(
+                    isPlaying: false,
+                    isTimelineScrub: false
+                ) == false
+        )
+        #expect(
+            EditModeSubtitleOverlayRefreshPolicy
+                .acceptsVisualTransaction(
+                    isPlaying: false,
+                    isTimelineScrub: true
+                )
+        )
+    }
+
+    @Test func timelineSearchOverrideClearsOnlyAfterTheFinalFrame() {
+        #expect(
+            EditModeSubtitleOverlayRefreshPolicy.retainsLiveOverride(
+                isTimelineScrub: true,
+                isFinal: false
+            )
+        )
+        #expect(
+            EditModeSubtitleOverlayRefreshPolicy.retainsLiveOverride(
+                isTimelineScrub: true,
+                isFinal: true
+            ) == false
+        )
+        #expect(
+            EditModeSubtitleOverlayRefreshPolicy.retainsLiveOverride(
+                isTimelineScrub: false,
+                isFinal: true
+            )
         )
     }
 

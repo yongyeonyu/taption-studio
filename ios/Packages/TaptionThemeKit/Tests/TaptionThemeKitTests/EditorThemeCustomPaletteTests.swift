@@ -3,15 +3,20 @@ import Testing
 @testable import TaptionThemeKit
 
 struct EditorThemeCustomPaletteTests {
-    @Test func factorySeedPreservesObsidianGoldBlueAndAll108Leaves() throws {
+    @Test func factorySeedUsesBundledCustomDefaultAndAll108Leaves() throws {
         let catalog = EditorThemePaletteCatalog.bundled
         let seed = try EditorThemeCustomPalette.factorySeed(in: catalog)
-        let blue = catalog.theme(id: EditorThemeCustomPalette.factorySeedThemeID)
+        let customDefault = try #require(catalog.customThemeDefault)
 
+        #expect(seed == customDefault)
         #expect(seed.baseThemeID == "blue")
-        #expect(seed.appearanceFamily == blue.appearanceFamily)
-        #expect(seed.splitArrangement == blue.splitArrangement)
-        #expect(seed.colors == blue.colors)
+        #expect(seed.appearanceFamily == "dark")
+        #expect(seed.splitArrangement == nil)
+        #expect(seed.colors[EditorThemeColorID.surfaceApp] == "#0E1118")
+        #expect(seed.colors[EditorThemeColorID.accentSignature + ".onDark"] == "#2656FF")
+        #expect(seed.colors[EditorThemeColorID.accentA + ".onDark"] == "#7B3DFF")
+        #expect(seed.colors[EditorThemeColorID.accentB + ".onDark"] == "#00D4FF")
+        #expect(seed.colors[EditorThemeColorID.stateDestructive + ".onDark"] == "#FF4D9E")
         #expect(seed.colors.count == 108)
         #expect(Set(seed.colors.keys) == EditorThemeColorID.requiredThemeIDs)
     }
@@ -150,6 +155,7 @@ struct EditorThemeCustomPaletteTests {
 
     @Test func resolutionUsesCustomLeavesAndPreservesBuiltInCatalog() throws {
         let bundled = EditorThemePaletteCatalog.bundled
+        let blue = bundled.theme(id: "blue")
         let seed = try EditorThemeCustomPalette.factorySeed(in: bundled)
         var colors = seed.colors
         colors[EditorThemeColorID.accentA + ".onDark"] = "#010203"
@@ -177,7 +183,7 @@ struct EditorThemeCustomPaletteTests {
             onLightSurface: false
         ) == expectedAccent)
         #expect(bundled.themes.count == 27)
-        #expect(bundled.theme(id: "blue").colors == seed.colors)
+        #expect(bundled.theme(id: "blue").colors == blue.colors)
     }
 
     @Test func resolutionFillsAForwardCatalogLeafFromTheSavedBaseOnly() throws {

@@ -276,6 +276,45 @@ public struct EditorThemePaletteCatalog: Decodable, Equatable, Sendable {
     public let roleBindings: [String: String]
     public let stateRules: EditorThemeStateRules
     public let themes: [EditorThemePaletteDefinition]
+    public let customThemeDefault: EditorThemeCustomPalette?
+
+    public init(
+        schemaVersion: Int,
+        colorGroupOrder: [String],
+        roleBindings: [String: String],
+        stateRules: EditorThemeStateRules,
+        themes: [EditorThemePaletteDefinition],
+        customThemeDefault: EditorThemeCustomPalette? = nil
+    ) {
+        self.schemaVersion = schemaVersion
+        self.colorGroupOrder = colorGroupOrder
+        self.roleBindings = roleBindings
+        self.stateRules = stateRules
+        self.themes = themes
+        self.customThemeDefault = customThemeDefault
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case colorGroupOrder
+        case roleBindings
+        case stateRules
+        case themes
+        case customThemeDefault
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        colorGroupOrder = try container.decode([String].self, forKey: .colorGroupOrder)
+        roleBindings = try container.decode([String: String].self, forKey: .roleBindings)
+        stateRules = try container.decode(EditorThemeStateRules.self, forKey: .stateRules)
+        themes = try container.decode([EditorThemePaletteDefinition].self, forKey: .themes)
+        customThemeDefault = try container.decodeIfPresent(
+            EditorThemeCustomPalette.self,
+            forKey: .customThemeDefault
+        )
+    }
 
     private static let validRoleColorBases: Set<String> = [
         EditorThemeColorID.accentA,
@@ -350,6 +389,9 @@ public struct EditorThemePaletteCatalog: Decodable, Equatable, Sendable {
             for hex in theme.colors.values {
                 _ = try EditorThemeRGB(hex: hex)
             }
+        }
+        if let customThemeDefault {
+            try customThemeDefault.validate(in: self)
         }
     }
 

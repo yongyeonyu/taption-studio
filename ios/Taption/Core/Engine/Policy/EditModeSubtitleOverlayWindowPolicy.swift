@@ -76,16 +76,17 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
 
     /// Resolves which subtitle the overlay treats as "current".
     ///
-    /// Playback always wins so the second row follows the canonical active
-    /// subtitle while the edit session is retained with its caret suspended.
-    /// When stopped, editing target wins over selection and playhead state.
+    /// Playback and live timeline search always win so the second row follows
+    /// the canonical active subtitle while the edit session is retained with
+    /// its caret suspended. Otherwise editing target wins over selection and
+    /// playhead state.
     static func currentSegmentID(
-        isPlaying: Bool = false,
+        followsLivePlayhead: Bool = false,
         editingSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?
     ) -> UUID? {
-        if isPlaying {
+        if followsLivePlayhead {
             return activeSubtitleID
         }
         return editingSubtitleID ?? selectedSubtitleID ?? activeSubtitleID
@@ -231,10 +232,24 @@ nonisolated enum EditModeSubtitleOverlayRefreshPolicy {
         renderedSegmentID != incomingSegmentID
     }
 
-    /// Playback transactions remain authoritative even while an edit session
-    /// is retained; the caret is suspended and restored separately on stop.
-    static func acceptsPlaybackDrivenSegment(isPlaying: Bool) -> Bool {
-        isPlaying
+    /// Playback transactions require live playback. Timeline-search
+    /// transactions are already the canonical input frame and remain
+    /// authoritative while playback is parked.
+    static func acceptsVisualTransaction(
+        isPlaying: Bool,
+        isTimelineScrub: Bool
+    ) -> Bool {
+        isPlaying || isTimelineScrub
+    }
+
+    /// Intermediate search frames stay local so the retained edit session does
+    /// not hold an older row. Release has already committed the final root
+    /// selection, so the local override hands back immediately.
+    static func retainsLiveOverride(
+        isTimelineScrub: Bool,
+        isFinal: Bool
+    ) -> Bool {
+        !isTimelineScrub || !isFinal
     }
 }
 

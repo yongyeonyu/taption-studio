@@ -9,8 +9,8 @@ import Foundation
 public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
     public static let currentSchemaVersion = 1
 
-    /// The factory selection is the catalog's persisted `blue` theme, whose
-    /// product-facing name is Obsidian Gold.
+    /// Fallback base theme used when a catalog does not provide a custom
+    /// default payload.
     public static let factorySeedThemeID = "blue"
     public static let defaultResolvedThemeID = "custom"
 
@@ -84,11 +84,15 @@ public struct EditorThemeCustomPalette: Codable, Equatable, Sendable {
         try validate(in: catalog)
     }
 
-    /// Seeds the custom draft from the exact factory/Obsidian Gold palette.
+    /// Seeds the custom draft from the catalog's custom default payload.
     public static func factorySeed(
         in catalog: EditorThemePaletteCatalog = .bundled
     ) throws -> Self {
-        try Self(baseThemeID: factorySeedThemeID, in: catalog)
+        if let customThemeDefault = catalog.customThemeDefault {
+            try customThemeDefault.validate(in: catalog)
+            return customThemeDefault
+        }
+        return try Self(baseThemeID: factorySeedThemeID, in: catalog)
     }
 
     public init(from decoder: Decoder) throws {
@@ -331,7 +335,7 @@ public extension EditorThemePaletteDefinition {
 
 public extension EditorThemePaletteCatalog {
     /// Seeds a custom draft from an existing catalog theme. The factory
-    /// default remains the built-in `blue` / Obsidian Gold definition.
+    /// default payload is exposed by EditorThemeCustomPalette.factorySeed().
     func seededCustomPalette(
         baseThemeID: String = EditorThemeCustomPalette.factorySeedThemeID
     ) throws -> EditorThemeCustomPalette {
@@ -368,7 +372,8 @@ public extension EditorThemePaletteCatalog {
             colorGroupOrder: colorGroupOrder,
             roleBindings: roleBindings,
             stateRules: stateRules,
-            themes: themes + [definition]
+            themes: themes + [definition],
+            customThemeDefault: customThemeDefault
         )
         try catalog.validate()
         return catalog

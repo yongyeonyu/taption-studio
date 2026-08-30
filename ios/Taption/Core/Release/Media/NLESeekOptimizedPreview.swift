@@ -102,6 +102,93 @@ nonisolated enum NLESeekOptimizedPreviewSourceIdentity {
     }
 }
 
+nonisolated enum NLESeekOptimizedPreviewFailureKind: String, Equatable, Sendable {
+    case cacheCapacity = "cache_cap"
+    case filesystem
+    case readerWriter = "reader_writer"
+    case cancellation
+    case input
+}
+
+nonisolated enum NLESeekOptimizedPreviewGenerationGate {
+    static func terminalStatus(
+        taskIsCancelled: Bool,
+        currentGeneration: Int?,
+        expectedGeneration: Int
+    ) -> String? {
+        if taskIsCancelled { return "cancelled" }
+        if currentGeneration != expectedGeneration { return "stale" }
+        return nil
+    }
+}
+
+nonisolated struct NLESeekOptimizedPreviewNSErrorSummary: Equatable, Sendable {
+    let domain: String
+    let code: Int
+}
+
+nonisolated struct NLESeekOptimizedPreviewErrorContext: Equatable, Sendable {
+    let failureKind: NLESeekOptimizedPreviewFailureKind
+    let message: String
+    let generatedTemporaryByteCount: Int64?
+    let cacheMaximumByteCount: Int64?
+    let readerStatus: String?
+    let writerStatus: String?
+    let nsErrorChain: [NLESeekOptimizedPreviewNSErrorSummary]
+}
+
+nonisolated struct NLESeekOptimizedPreviewError:
+    Swift.Error, LocalizedError, Equatable, Sendable
+{
+    let context: NLESeekOptimizedPreviewErrorContext
+
+    init(context: NLESeekOptimizedPreviewErrorContext) {
+        self.context = context
+    }
+
+    init(
+        failureKind: NLESeekOptimizedPreviewFailureKind,
+        message: String,
+        generatedTemporaryByteCount: Int64? = nil,
+        cacheMaximumByteCount: Int64? = nil,
+        readerStatus: String? = nil,
+        writerStatus: String? = nil,
+        underlyingError: Swift.Error? = nil
+    ) {
+        context = NLESeekOptimizedPreviewErrorContext(
+            failureKind: failureKind,
+            message: message,
+            generatedTemporaryByteCount: generatedTemporaryByteCount,
+            cacheMaximumByteCount: cacheMaximumByteCount,
+            readerStatus: readerStatus,
+            writerStatus: writerStatus,
+            nsErrorChain: Self.errorChain(from: underlyingError)
+        )
+    }
+
+    var errorDescription: String? { context.message }
+
+    private static func errorChain(
+        from error: Swift.Error?
+    ) -> [NLESeekOptimizedPreviewNSErrorSummary] {
+        guard let error else { return [] }
+        var summaries: [NLESeekOptimizedPreviewNSErrorSummary] = []
+        var current: NSError? = error as NSError
+        var depth = 0
+        while let nsError = current, depth < 8 {
+            summaries.append(
+                NLESeekOptimizedPreviewNSErrorSummary(
+                    domain: nsError.domain,
+                    code: nsError.code
+                )
+            )
+            current = nsError.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return summaries
+    }
+}
+
 nonisolated enum NLESeekOptimizedPreviewCache {
     static let schemaVersion = 2
     static let maximumEntryCount = 4
@@ -267,7 +354,14 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         guard maximumByteCount > 0,
               generatedByteCount <= maximumByteCount,
               Int64(metadataData.count) <= maximumByteCount - generatedByteCount else {
-            throw CocoaError(.fileWriteOutOfSpace)
+            let underlying = CocoaError(.fileWriteOutOfSpace)
+            throw NLESeekOptimizedPreviewService.failure(
+                kind: .cacheCapacity,
+                message: underlying.localizedDescription,
+                generatedTemporaryByteCount: generatedByteCount,
+                cacheMaximumByteCount: maximumByteCount,
+                underlying: underlying
+            )
         }
         let root = rootDirectory(
             fileManager: fileManager,
@@ -676,8 +770,8 @@ nonisolated enum NLESeekOptimizedPreviewVideoComposition {
                   preferredTransform: preferredTransform,
                   renderSize: plan.renderSize
               ) else {
-            throw NLESeekOptimizedPreviewService.error(
-                code: 10,
+            throw NLESeekOptimizedPreviewService.failure(
+                kind: .input,
                 message: "NLE preview video geometry is invalid."
             )
         }
@@ -713,7 +807,10 @@ nonisolated enum NLESeekOptimizedPreviewService {
         plan: NLESeekOptimizedPreviewPlan,
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
-        temporaryDirectoryURL: URL? = nil
+        temporaryDirectoryURL: URL? = nil,
+        maximumCacheByteCount: Int64 =
+            NLESeekOptimizedPreviewCache.maximumByteCount,
+        stagingCopy: ((URL, URL) throws -> Void)? = nil
     ) async throws -> NLESeekOptimizedPreviewArtifact {
         let directory = temporaryDirectoryURL
             ?? TaptionTemporaryWorkspace.videoCompatibilityDirectory()
@@ -722,41 +819,100 @@ nonisolated enum NLESeekOptimizedPreviewService {
             directoryURL: directory,
             fileManager: fileManager
         ) { temporaryURL in
-            let counts = try await encode(
-                asset: asset,
-                outputURL: temporaryURL,
-                sourceFPS: sourceFPS,
-                plan: plan
-            )
-            try Task.checkCancellation()
-            let cachedURL = try NLESeekOptimizedPreviewCache.store(
-                generatedURL: temporaryURL,
-                sourceKey: sourceKey,
-                sourceFPS: sourceFPS,
-                sourceTotalFrames: sourceTotalFrames,
-                plan: plan,
-                fileManager: fileManager,
-                cachesDirectoryURL: cachesDirectoryURL
-            )
-            let byteCount = (
-                (try? fileManager.attributesOfItem(
-                    atPath: cachedURL.path
-                )[.size]) as? NSNumber
-            )?.intValue ?? 0
-            return NLESeekOptimizedPreviewArtifact(
-                url: cachedURL,
-                videoSampleCount: counts.video,
-                audioSampleCount: counts.audio,
-                elapsedMilliseconds: max(
-                    0,
-                    Int(
-                        (
-                            ProcessInfo.processInfo.systemUptime - startedAt
-                        ) * 1_000
+            do {
+                let counts = try await encode(
+                    asset: asset,
+                    outputURL: temporaryURL,
+                    sourceFPS: sourceFPS,
+                    plan: plan,
+                    fileManager: fileManager
+                )
+                try Task.checkCancellation()
+                let generatedByteCount = fileByteCount(
+                    at: temporaryURL,
+                    fileManager: fileManager
+                )
+                let cachedURL: URL
+                do {
+                    cachedURL = try NLESeekOptimizedPreviewCache.store(
+                        generatedURL: temporaryURL,
+                        sourceKey: sourceKey,
+                        sourceFPS: sourceFPS,
+                        sourceTotalFrames: sourceTotalFrames,
+                        plan: plan,
+                        maximumByteCount: maximumCacheByteCount,
+                        fileManager: fileManager,
+                        cachesDirectoryURL: cachesDirectoryURL,
+                        stagingCopy: stagingCopy
                     )
-                ),
-                byteCount: byteCount
-            )
+                } catch {
+                    if let typedError = error as?
+                        NLESeekOptimizedPreviewError {
+                        throw typedError
+                    }
+                    if error is CancellationError {
+                        throw failure(
+                            kind: .cancellation,
+                            message: "NLE preview cache store was cancelled.",
+                            generatedTemporaryByteCount: generatedByteCount,
+                            cacheMaximumByteCount: maximumCacheByteCount,
+                            underlying: error
+                        )
+                    }
+                    throw failure(
+                        kind: .filesystem,
+                        message: error.localizedDescription,
+                        generatedTemporaryByteCount: generatedByteCount,
+                        cacheMaximumByteCount: maximumCacheByteCount,
+                        underlying: error
+                    )
+                }
+                let byteCount = (
+                    (try? fileManager.attributesOfItem(
+                        atPath: cachedURL.path
+                    )[.size]) as? NSNumber
+                )?.intValue ?? 0
+                let artifact = NLESeekOptimizedPreviewArtifact(
+                    url: cachedURL,
+                    videoSampleCount: counts.video,
+                    audioSampleCount: counts.audio,
+                    elapsedMilliseconds: max(
+                        0,
+                        Int(
+                            (
+                                ProcessInfo.processInfo.systemUptime
+                                    - startedAt
+                            ) * 1_000
+                        )
+                    ),
+                    byteCount: byteCount
+                )
+                try Task.checkCancellation()
+                return artifact
+            } catch let error as NLESeekOptimizedPreviewError {
+                throw error
+            } catch is CancellationError {
+                throw failure(
+                    kind: .cancellation,
+                    message: "NLE preview generation was cancelled.",
+                    generatedTemporaryByteCount: fileByteCount(
+                        at: temporaryURL,
+                        fileManager: fileManager
+                    ),
+                    cacheMaximumByteCount: maximumCacheByteCount
+                )
+            } catch {
+                throw failure(
+                    kind: failureKind(for: error),
+                    message: error.localizedDescription,
+                    generatedTemporaryByteCount: fileByteCount(
+                        at: temporaryURL,
+                        fileManager: fileManager
+                    ),
+                    cacheMaximumByteCount: maximumCacheByteCount,
+                    underlying: error
+                )
+            }
         }
     }
 
@@ -764,12 +920,16 @@ nonisolated enum NLESeekOptimizedPreviewService {
         asset: AVAsset,
         outputURL: URL,
         sourceFPS: Double,
-        plan: NLESeekOptimizedPreviewPlan
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager
     ) async throws -> (video: Int, audio: Int) {
         try Task.checkCancellation()
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         guard let videoTrack = videoTracks.first else {
-            throw error(code: 1, message: "NLE preview has no video track.")
+            throw failure(
+                kind: .input,
+                message: "NLE preview has no video track."
+            )
         }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         let videoComposition = try await
@@ -780,7 +940,16 @@ nonisolated enum NLESeekOptimizedPreviewService {
                 plan: plan
             )
 
-        let reader = try AVAssetReader(asset: asset)
+        let reader: AVAssetReader
+        do {
+            reader = try AVAssetReader(asset: asset)
+        } catch {
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview reader could not be created.",
+                underlying: error
+            )
+        }
         let videoOutput = AVAssetReaderVideoCompositionOutput(
             videoTracks: [videoTrack],
             videoSettings: [
@@ -791,9 +960,10 @@ nonisolated enum NLESeekOptimizedPreviewService {
         videoOutput.videoComposition = videoComposition
         videoOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(videoOutput) else {
-            throw error(
-                code: 3,
-                message: "NLE preview video reader is unavailable."
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview video reader is unavailable.",
+                readerStatus: statusName(reader.status)
             )
         }
         reader.add(videoOutput)
@@ -818,11 +988,20 @@ nonisolated enum NLESeekOptimizedPreviewService {
             }
         }
 
-        try? FileManager.default.removeItem(at: outputURL)
-        let writer = try AVAssetWriter(
-            outputURL: outputURL,
-            fileType: .mp4
-        )
+        try? fileManager.removeItem(at: outputURL)
+        let writer: AVAssetWriter
+        do {
+            writer = try AVAssetWriter(
+                outputURL: outputURL,
+                fileType: .mp4
+            )
+        } catch {
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview writer could not be created.",
+                underlying: error
+            )
+        }
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
             outputSettings:
@@ -833,9 +1012,11 @@ nonisolated enum NLESeekOptimizedPreviewService {
         )
         videoInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(videoInput) else {
-            throw error(
-                code: 4,
-                message: "NLE preview video writer is unavailable."
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview video writer is unavailable.",
+                readerStatus: statusName(reader.status),
+                writerStatus: statusName(writer.status)
             )
         }
         writer.add(videoInput)
@@ -861,9 +1042,13 @@ nonisolated enum NLESeekOptimizedPreviewService {
         }
 
         guard writer.startWriting(), reader.startReading() else {
-            throw writer.error
-                ?? reader.error
-                ?? error(code: 5, message: "NLE preview encode did not start.")
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview encode did not start.",
+                readerStatus: statusName(reader.status),
+                writerStatus: statusName(writer.status),
+                underlying: writer.error ?? reader.error
+            )
         }
         writer.startSession(atSourceTime: .zero)
         let counts: (Int, Int)
@@ -885,39 +1070,196 @@ nonisolated enum NLESeekOptimizedPreviewService {
             async let audioSampleCount = audioPump?.writeSamples() ?? 0
             counts = try await (videoSampleCount, audioSampleCount)
             guard counts.0 > 0 else {
-                throw error(
-                    code: 6,
-                    message: "NLE preview encoded no video frames."
+                throw failure(
+                    kind: .readerWriter,
+                    message: "NLE preview encoded no video frames.",
+                    readerStatus: statusName(reader.status),
+                    writerStatus: statusName(writer.status)
                 )
             }
         } catch {
+            let readerStatus = statusName(reader.status)
+            let writerStatus = statusName(writer.status)
             reader.cancelReading()
             writer.cancelWriting()
-            throw error
+            if error is CancellationError {
+                throw failure(
+                    kind: .cancellation,
+                    message: "NLE preview generation was cancelled.",
+                    generatedTemporaryByteCount: fileByteCount(
+                        at: outputURL,
+                        fileManager: fileManager
+                    ),
+                    readerStatus: readerStatus,
+                    writerStatus: writerStatus
+                )
+            }
+            if let typedError = error as? NLESeekOptimizedPreviewError {
+                throw NLESeekOptimizedPreviewError(
+                    context: NLESeekOptimizedPreviewErrorContext(
+                        failureKind: typedError.context.failureKind,
+                        message: typedError.context.message,
+                        generatedTemporaryByteCount: fileByteCount(
+                            at: outputURL,
+                            fileManager: fileManager
+                        ),
+                        cacheMaximumByteCount:
+                            typedError.context.cacheMaximumByteCount,
+                        readerStatus: readerStatus,
+                        writerStatus: writerStatus,
+                        nsErrorChain: typedError.context.nsErrorChain
+                    )
+                )
+            }
+            throw failure(
+                kind: .readerWriter,
+                message: error.localizedDescription,
+                generatedTemporaryByteCount: fileByteCount(
+                    at: outputURL,
+                    fileManager: fileManager
+                ),
+                readerStatus: readerStatus,
+                writerStatus: writerStatus,
+                underlying: error
+            )
         }
         guard reader.status != .failed else {
             writer.cancelWriting()
-            throw reader.error
-                ?? error(code: 7, message: "NLE preview reader failed.")
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview reader failed.",
+                generatedTemporaryByteCount: fileByteCount(
+                    at: outputURL,
+                    fileManager: fileManager
+                ),
+                readerStatus: statusName(reader.status),
+                writerStatus: statusName(writer.status),
+                underlying: reader.error
+            )
         }
-        await withCheckedContinuation {
-            (continuation: CheckedContinuation<Void, Never>) in
-            writer.finishWriting { continuation.resume() }
-        }
+        await NLESeekOptimizedPreviewFinishWritingController(
+            writer: writer
+        ).wait()
+        try Task.checkCancellation()
         guard writer.status == .completed,
-              FileManager.default.fileExists(atPath: outputURL.path) else {
-            throw writer.error
-                ?? error(code: 8, message: "NLE preview writer failed.")
+              fileManager.fileExists(atPath: outputURL.path) else {
+            throw failure(
+                kind: .readerWriter,
+                message: "NLE preview writer failed.",
+                generatedTemporaryByteCount: fileByteCount(
+                    at: outputURL,
+                    fileManager: fileManager
+                ),
+                readerStatus: statusName(reader.status),
+                writerStatus: statusName(writer.status),
+                underlying: writer.error
+            )
         }
         return (counts.0, counts.1)
     }
 
-    fileprivate static func error(code: Int, message: String) -> NSError {
-        NSError(
-            domain: "NLESeekOptimizedPreview",
-            code: code,
-            userInfo: [NSLocalizedDescriptionKey: message]
+    fileprivate static func failure(
+        kind: NLESeekOptimizedPreviewFailureKind,
+        message: String,
+        generatedTemporaryByteCount: Int64? = nil,
+        cacheMaximumByteCount: Int64? = nil,
+        readerStatus: String? = nil,
+        writerStatus: String? = nil,
+        underlying: Swift.Error? = nil
+    ) -> NLESeekOptimizedPreviewError {
+        NLESeekOptimizedPreviewError(
+            failureKind: kind,
+            message: message,
+            generatedTemporaryByteCount: generatedTemporaryByteCount,
+            cacheMaximumByteCount: cacheMaximumByteCount,
+            readerStatus: readerStatus,
+            writerStatus: writerStatus,
+            underlyingError: underlying
         )
+    }
+
+    private static func fileByteCount(
+        at url: URL,
+        fileManager: FileManager
+    ) -> Int64? {
+        guard let value = try? fileManager.attributesOfItem(
+            atPath: url.path
+        )[.size] as? NSNumber else { return nil }
+        return value.int64Value
+    }
+
+    private static func statusName<T>(_ status: T) -> String {
+        String(describing: status)
+    }
+
+    private static func failureKind(
+        for error: Swift.Error
+    ) -> NLESeekOptimizedPreviewFailureKind {
+        let domain = (error as NSError).domain
+        return domain == "AVFoundationErrorDomain"
+            ? .readerWriter
+            : .filesystem
+    }
+}
+
+private nonisolated final class NLESeekOptimizedPreviewFinishWritingWaiter:
+    @unchecked Sendable
+{
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var completed = false
+
+    func install(
+        _ continuation: CheckedContinuation<Void, Never>
+    ) -> Bool {
+        lock.lock()
+        guard !completed else {
+            lock.unlock()
+            continuation.resume()
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
+    }
+
+    func resume() {
+        lock.lock()
+        guard !completed else {
+            lock.unlock()
+            return
+        }
+        completed = true
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume()
+    }
+}
+
+private nonisolated final class NLESeekOptimizedPreviewFinishWritingController:
+    @unchecked Sendable
+{
+    private let writer: AVAssetWriter
+    private let waiter = NLESeekOptimizedPreviewFinishWritingWaiter()
+
+    init(writer: AVAssetWriter) {
+        self.writer = writer
+    }
+
+    func wait() async {
+        await withTaskCancellationHandler(operation: {
+            await withCheckedContinuation {
+                (continuation: CheckedContinuation<Void, Never>) in
+                guard self.waiter.install(continuation) else { return }
+                self.writer.finishWriting {
+                    self.waiter.resume()
+                }
+            }
+        }, onCancel: {
+            self.writer.cancelWriting()
+            self.waiter.resume()
+        })
     }
 }
 
@@ -954,8 +1296,8 @@ private nonisolated final class NLESeekOptimizedPreviewSamplePump:
             }
             guard let sample = output.copyNextSampleBuffer() else { break }
             guard input.append(sample) else {
-                throw NLESeekOptimizedPreviewService.error(
-                    code: 9,
+                throw NLESeekOptimizedPreviewService.failure(
+                    kind: .readerWriter,
                     message: "NLE preview sample append failed."
                 )
             }

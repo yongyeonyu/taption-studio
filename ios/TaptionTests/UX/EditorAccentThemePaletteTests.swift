@@ -390,6 +390,7 @@ struct EditorAccentThemePaletteTests {
 
         #expect(source.contains("Text(uiText(accentThemeDisplayName(settings.accentTheme)))"))
         #expect(source.contains("customThemePreviewSwatch"))
+        #expect(source.contains("EditorThemeCustomPalette.factorySeed()"))
         #expect(source.contains("settingsAccentThemeCustomTitle"))
         #expect(source.contains("button.settings.accent_theme.custom.edit"))
         #expect(source.contains("button.settings.accent_theme.custom.select"))

@@ -1,8 +1,18 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
 검토일: 2026-08-30
-현재 기준: 앱 후보 `00.01.77 (179)`의 배포 바이너리 SHA는 `fea01fe4761c74386a42a35a295b653f72a287a5`이며 TestFlight delivery `467de3da-e651-408a-af2e-e09384b7dce2`가 `VALID`, `INTERNAL_ONLY`, `Internal`의 `테스트 중`으로 노출됩니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
+현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`입니다. 정확한 배포 바이너리 SHA와 TestFlight delivery는 커밋·archive·upload·processing·Internal readback을 각각 통과한 뒤 기록하며, 직전 유효 배포는 `00.01.77 (179)`입니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
+
+## `DB31ALL001` — 잔여 owner 승인 gate
+
+- [ ] `CO31CAN001`: `SubtitleTimelineCommittedPresentation` coordinator가
+  consumer가 거부한 중복-ID packet도 latest canonical로 저장해 restore에 다시
+  사용할 수 있습니다. presentation coordinator owner 확장 승인 후 malformed
+  packet 저장 거부와 restore 회귀 테스트를 추가합니다.
+- [ ] `DG31MASK01`: NLE public release diagnostics의 raw `source_key`/`reason`은
+  공통 diagnostics masking owner 확장 승인 후 민감값 비노출 계약과 테스트를
+  추가합니다.
 
 ## 실행 그룹 순서
 
@@ -22,7 +32,7 @@
 ## 정리 결과
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
-- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.74 (176)`의 Release/archive/upload/processing/internal-group/device 게이트만 남겼습니다.
+- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.78 (180)`의 Release/archive/upload/processing/internal-group/device 게이트만 남겼습니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
 ## 인터뷰 결과
@@ -358,6 +368,91 @@ held, but the owner explicitly authorized the unrelated edit-mode app candidate
 `00.01.77 (179)` for main push, TestFlight and wired-iPad delivery while it
 continues to link the unchanged sealed runtime `1.2.0`. This does not authorize
 a v1.3 build, adoption, tag, seal or quality-gate promotion.
+
+Owner execution request (2026-08-30, `CA30UP1301`): resume the v1.3 gate chain
+and promote `TaptionCutAnalysisRuntime 1.3.0` only after corpus source identity,
+remaining adjudication and seal, external-load-free 4K cold-seven,
+source-runtime parity and app recovery integration pass in that order. The
+request authorizes the scoped source/runtime/app changes needed after each gate;
+it does not waive a failed or missing gate, and it does not authorize an app
+version/build bump, TestFlight upload or physical-device delivery.
+
+`CA30UP1301` source-identity checkpoint: all `60 / 60` NAS originals
+(`144641952867` bytes) match the frozen inventory size and SHA-256 with zero
+mismatches. Evidence is retained in
+`ios/Reports/CO9P4M2Q7X-corpus/CA30UP1301-source-identity-20260830.md`. The next
+gate is independent adjudication of the neutral 38-interval roster and corpus
+seal; runtime `1.2.0` remains unchanged.
+
+`CA30UP1301` independent-adjudication pass 1 checkpoint: both Luna lanes cover
+the neutral roster `38 / 38` with exact source identity, but neither output is
+admission-ready. Lane A retains `116` scene-score candidates and `28` uncertain
+intervals; lane B retains `157` candidates and `27` uncertain intervals. Their
+exact-frame sets differ in `12` intervals, and B's recorded PTS/time-base pairs
+fail `314 / 314`. No pass-1 label was admitted; see
+`ios/Reports/CO9P4M2Q7X-corpus/CA30UP1301-independent-label-comparison-pass1.md`.
+The independent correction pass repaired bounds and PTS parity (`210 / 210`
+for A, `292 / 292` for B), but both lanes still report
+`exact-confirmed = 0`. Their remaining candidate sets overlap at `74` frames
+across `9` intervals and differ in `10` intervals (`31` A-only, `72` B-only).
+These are proposals, not corpus truth, so owner adjudication remains required;
+see `CA30UP1301-independent-label-comparison-pass2.md`. Corpus
+`sealed = false` and runtime `1.2.0` remains unchanged. Cold-seven,
+source-runtime parity, app recovery integration and runtime `1.3.0` adoption
+remain prohibited by the requested gate order.
+
+Owner restart request (2026-08-30, `CA30RETRY1`): restart from the failed
+corpus-adjudication gate without discarding or promoting the pass-1/pass-2
+evidence. Root cause: both independent lanes stopped at scene-score/adjacent-
+pair candidates and never asserted exact hard-cut or gradual semantics, so
+mechanical overlap could not become corpus truth. Resolution: keep the already
+verified 60-source identity, have both isolated Luna lanes independently review
+expanded multi-frame strips around their own candidates, require exact native
+frame/PTS plus hard/gradual/no-transition semantics or an explicit uncertainty
+mask, compare only after both lanes close, and reserve every disagreement for
+owner adjudication. Corpus seal remains the first gate; runtime `1.2.0` stays
+immutable until it passes.
+
+`CA30RETRY1` expanded-strip checkpoint (2026-08-31): lane A reviewed `105 / 105`
+strips and proposed `83` exact hard cuts, `3` rejects and `19` uncertainties;
+lane B covered `146 / 146` candidates with `139` reviewed strips and proposed
+`32` exact hard cuts, `82` rejects and `32` uncertainties. The source-continuity
+audit passes B `32 / 32`, but A passes only `14 / 83`: `67` last-before PTS
+values disagree with decoded source order and `2` first-new PTS values do not
+exist in the source decode. The final asserted frame sets share only `4`
+boundaries and none has identical stored frame/PTS truth; after source PTS
+normalization those four are owner-admission candidates, while every other
+boundary, reject conflict, missing counterpart and uncertainty still requires
+owner adjudication. At this comparison checkpoint no label was admitted; the
+canonical ledger was still `77` decisions, `60` exact transition labels and
+`sealed = false`. See
+`ios/Reports/CO9P4M2Q7X-corpus/CA30RETRY1-independent-label-comparison.md`.
+The owner then selected option 1 and approved the four source-normalized
+agreement rows in `CA30RETRY1-owner-agreement-packet.md`. The canonical ledger
+now contains `81` decisions and `64` exact transition labels (`63` hard, `1`
+gradual, `17` no-transition; `77` tune, `4` holdout). Its JSON schema, manifest
+identities, counts and `81 / 81` unique decision IDs pass mechanical readback.
+The corpus remains `sealed = false`: A-only `79`, B-only `28`, reject-versus-cut,
+missing-counterpart and uncertainty conflicts still require owner adjudication.
+Cold-seven, source-runtime parity, app recovery integration and runtime `1.3.0`
+adoption remain blocked until that first gate is explicitly sealed.
+
+`CA31CMP001` option-1 continuation checkpoint (2026-08-31): replacement lane C
+covered `38 / 38` intervals and `652 / 652` source-native focused strips, but
+retained every candidate and interval as `uncertain` with `0` exact final
+labels. Replacement lane D covered `38 / 38` intervals and directly admitted
+one hard-cut row while retaining `37` interval uncertainties. D's row is
+source-global ordinal `180 -> 181`, PTS `540540 -> 543542`; it is the frame
+immediately before the already approved distinct b100 row `181 -> 182`, PTS
+`543542 -> 546545`, and C retained the earlier pair as proposal-only
+uncertainty. Mechanical comparison therefore yields `0` new final-label
+agreements and no new canonical decision. The ledger remains `81` decisions,
+`64` exact transition labels and `sealed = false`. Corpus adjudication/seal is
+`FAIL`; per the ordered gate contract, cold-seven, source-runtime parity, app
+recovery integration, runtime `1.3.0` adoption and merge were not run. The
+unchanged sealed runtime `1.2.0` passes its `25 + 4 + 1` binary, distribution
+and profile hash readback. See
+`ios/Reports/CO9P4M2Q7X-corpus/CA31CMP001-independent-label-comparison.md`.
 
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame
@@ -2399,23 +2494,20 @@ become the new canonical 1.3.0 runtime.
 > Group ID: `GR28OPS006` · queue order: 08
 
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
-  `00.01.77 (179)` candidate's remaining physical-device Release gates.
+  `00.01.78 (180)` candidate's delivery and remaining physical-device Release
+  gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-08-30).** AppVersion, Xcode settings, checkpoint and
-  release note agree on `00.01.77 (179)`. Candidate SHA
-  `fea01fe4761c74386a42a35a295b653f72a287a5` is pushed; signed Release
-  archive/export and embedded-SHA/runtime readback pass. TestFlight delivery
-  `467de3da-e651-408a-af2e-e09384b7dce2` is `VALID`, `INTERNAL_ONLY`, visible
-  as `테스트 중` in `Internal`, and the group exposes build 179 to its one
-  tester. The tester screen now reports build 179 installed on the iPad14,6.
-  On that wired iPad, the exact retained Release app was installed, read back as
-  `00.01.77 (179)` and launched successfully after two independent physical
-  XCUITests passed for playback-stop/natural-end caret restoration and complete
-  multiline touch-widget editing. Device-side executable hashing and
-  owner-finger behavior remain unproved.
+  **Current truth (2026-08-31).** AppVersion, Xcode settings, checkpoint and
+  release note agree on `00.01.78 (180)`. ThemeKit is `25 / 25` PASS and the
+  gap conversion, duplicate-packet rejection, NLE diagnostics, live subtitle
+  overlay and custom-theme focused set is `19 / 19` PASS. Candidate SHA,
+  signed archive/export, iPad install/readback and TestFlight delivery remain
+  separate gates until their exact readback is recorded. The previous
+  `00.01.77 (179)` delivery remains the last confirmed `VALID`,
+  `INTERNAL_ONLY`, Internal-visible build during this cut.
 
   **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
   signed Release repetitions. Independently complete iPhone install/readback
@@ -2424,6 +2516,6 @@ become the new canonical 1.3.0 runtime.
   not close any connected-device gate.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)`,
-  `00.01.74 (176)` and `00.01.75 (177)`
+  `00.01.74 (176)`, `00.01.75 (177)` and `00.01.77 (179)`
   records are preserved in Reports/release notes but are not active candidate
-  tasks. Do not claim them as evidence for `00.01.77 (179)`.
+  tasks. Do not claim them as evidence for `00.01.78 (180)`.

@@ -4816,6 +4816,79 @@ struct TimelineSegmentSurfaceHostTests {
         )
     }
 
+    @Test func committedDuplicateSnapshotIsRejectedBeforeHostInstall() {
+        let segmentID = UUID()
+        let frameInput = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 30,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 800,
+            isPlaying: false
+        )
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 0,
+                    endFrame: 30,
+                    isGap: false,
+                    text: "Canonical"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: canonicalSnapshot, frameInput: frameInput)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.frameRangeForTesting(segmentID: segmentID) ==
+            SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 30))
+
+        let malformedSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 300,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 0,
+                    endFrame: 30,
+                    isGap: false,
+                    text: "Canonical"
+                ),
+                .init(
+                    id: segmentID,
+                    startFrame: 40,
+                    endFrame: 90,
+                    isGap: false,
+                    text: "Duplicate"
+                )
+            ],
+            clips: []
+        )
+        let receipt = host.applyCommittedSubtitlePresentation(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "duplicate-snapshot",
+                mutationKind: "replacement",
+                selectedSegmentID: segmentID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: malformedSnapshot
+            )
+        )
+
+        #expect(!receipt.applied)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.frameRangeForTesting(segmentID: segmentID) ==
+            SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 30))
+    }
+
     /// Interaction visuals are an owned API, not values UI files may recreate.
     /// These source checks deliberately reject the literals that previously
     /// drifted between SwiftUI and retained-layer implementations.
@@ -4877,5 +4950,79 @@ struct TimelineSegmentSurfaceHostTests {
             SubtitleSegmentVisualContract.diamondGuideLayerDashPattern
                 .map(\.doubleValue) == [2, 4]
         )
+    }
+
+    @Test func subtitleSnapshotDifferenceRejectsDuplicateIDsWithoutUniqueDictionaryTrap() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hostSource = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelineTrackHostView.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(hostSource.contains("duplicateIncomingSegments"))
+        #expect(hostSource.contains("duplicateCanonicalSegments"))
+        #expect(hostSource.contains("Dictionary(grouping: canonical.segments"))
+        #expect(hostSource.contains("Dictionary(grouping: incoming.segments"))
+        #expect(!hostSource.contains("uniqueKeysWithValues: canonical.segments"))
+    }
+
+    @Test func gapTextEntryReplacesTheTargetBeforeEditingModePublication() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift"
+            ),
+            encoding: .utf8
+        )
+        let gapEntry = try #require(
+            source.range(of: "let requestedIsGap")
+        )
+        let modePublication = try #require(
+            source.range(of: "let requestedMode", range: gapEntry.upperBound..<source.endIndex)
+        )
+        let entryBody = String(source[gapEntry.lowerBound..<modePublication.lowerBound])
+        #expect(entryBody.contains("onAddSubtitleFromSilenceSegmentReturningID"))
+        #expect(entryBody.contains("effectiveMode = mode.updatingEditingTarget(createdID)"))
+        #expect(entryBody.contains("effectiveSegmentID = createdID"))
+    }
+
+    @Test func keyboardRetentionGapInputUsesReturnedIDBeforeFocusTransfer() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/EditorCanvasView+Keyboard.swift"
+            ),
+            encoding: .utf8
+        )
+        let inputStart = try #require(
+            source.range(of: "func handleKeyboardRetentionTextInput")
+        )
+        let inputEnd = try #require(
+            source.range(of: "@discardableResult\n    func createSubtitleFromSelectedSilenceForKeyboardEnter",
+                         range: inputStart.upperBound..<source.endIndex)
+        )
+        let inputBody = String(source[inputStart.lowerBound..<inputEnd.lowerBound])
+        let callback = try #require(
+            inputBody.range(of: "guard let createdID = onAddSubtitleFromSilenceSegmentReturningID")
+        )
+        let transfer = try #require(
+            inputBody.range(of: "prepareSubtitleEditorTransfer(\n            to: createdID",
+                            range: callback.upperBound..<inputBody.endIndex)
+        )
+        #expect(inputBody.contains("let gapWithSeedText = segment.updatingText(seedText)"))
+        #expect(!inputBody.contains("onEditSubtitleText(segmentID"))
+        #expect(inputBody.contains("beginTimelineSubtitleTextEditing(\n                createdID"))
+        #expect(inputBody.contains("beginSubtitleEditorTextEditing(\n                createdID"))
+        #expect(callback.lowerBound < transfer.lowerBound)
     }
 }

@@ -347,7 +347,7 @@ extension EditorSettingsPopupView {
 
     private var customThemePreviewSwatch: some View {
         let custom = settings.customTheme
-            ?? (try? EditorThemeCustomPalette(baseThemeID: settings.accentTheme == .custom ? "blue" : settings.accentTheme.rawValue))
+            ?? (try? EditorThemeCustomPalette.factorySeed())
         let colors = custom?.colors ?? [:]
         return ZStack {
             VStack(spacing: 0) {
@@ -557,13 +557,10 @@ extension EditorSettingsPopupView {
     func openCustomThemeEditor() {
         let snapshot = effectiveSettingsForSave
         let seed: EditorThemeCustomPalette?
-        if snapshot.accentTheme == .custom, let custom = snapshot.customTheme {
+        if let custom = snapshot.customTheme {
             seed = custom
         } else {
-            let baseThemeID = snapshot.accentTheme == .custom
-                ? EditorThemeCustomPalette.factorySeedThemeID
-                : snapshot.accentTheme.rawValue
-            seed = try? EditorThemeCustomPalette(baseThemeID: baseThemeID)
+            seed = try? EditorThemeCustomPalette.factorySeed()
         }
         guard let seed else { return }
         customThemeEditorSnapshot = snapshot

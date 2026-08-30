@@ -1912,18 +1912,47 @@ extension EditorCanvasView {
             return
         }
 
+        let navigationModeBeforeConversion = effectiveKeyboardNavigationMode
+            ?? (editingSubtitleEditorID != nil ? .subtitleEditor : .timeline)
+        let gapWithSeedText = segment.updatingText(seedText)
+        guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(
+            gapWithSeedText
+        ) else {
+            return
+        }
+
         logEditorInteractionTrace(
             action: "keyboard_retention_text_input",
             phase: "routed_to_gap",
             source: "keyboard",
             fields: [
                 "target_segment_id": .string(segmentID.uuidString),
+                "created_segment_id": .string(createdID.uuidString),
                 "text_length": .int(seedText.count)
             ],
             flush: true
         )
-        textInputNavigationController.prepareSubtitleEditorTransfer(to: segmentID, preserveKeyboard: true)
-        onEditSubtitleText(segmentID, seedText)
+        textInputNavigationController.prepareSubtitleEditorTransfer(
+            to: createdID,
+            preserveKeyboard: true
+        )
+        switch navigationModeBeforeConversion {
+        case .timeline:
+            beginTimelineSubtitleTextEditing(
+                createdID,
+                syncPlayback: false,
+                recenterSelection: false,
+                immediateFocus: true
+            )
+        case .subtitleEditor:
+            beginSubtitleEditorTextEditing(
+                createdID,
+                syncPlayback: false,
+                recenterSelection: false,
+                immediateFocus: true,
+                centersEditorRow: false
+            )
+        }
     }
 
     @discardableResult

@@ -7793,6 +7793,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         isTransientSubtitlePresentation: Bool,
         source: SnapshotInputSource
     ) {
+        guard Self.hasUniqueSubtitleIDs(snapshot) else {
+            recordRejectedDuplicateSnapshotIfNeeded(
+                snapshot: snapshot,
+                source: source
+            )
+            return
+        }
         let resolvedCanonicalRevision =
             canonicalSubtitleRevision ?? committedSubtitleRevision
         if let resolvedCanonicalRevision {
@@ -7899,6 +7906,49 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             && frameInput.contentWidth > 1
             && frameInput.viewportWidth.isFinite
             && frameInput.viewportWidth > 1
+    }
+
+    private nonisolated static func hasUniqueSubtitleIDs(
+        _ snapshot: TimelineSnapshot
+    ) -> Bool {
+        var ids = Set<UUID>()
+        ids.reserveCapacity(snapshot.segments.count)
+        for segment in snapshot.segments {
+            if !ids.insert(segment.id).inserted {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func recordRejectedDuplicateSnapshotIfNeeded(
+        snapshot: TimelineSnapshot,
+        source: SnapshotInputSource
+    ) {
+        guard !Self.hasUniqueSubtitleIDs(snapshot) else { return }
+        var seen = Set<UUID>()
+        var duplicateIDs: [UUID] = []
+        for segment in snapshot.segments {
+            if !seen.insert(segment.id).inserted,
+               duplicateIDs.count < 8 {
+                duplicateIDs.append(segment.id)
+            }
+        }
+        AutomationLogger.shared.log(
+            "subtitle_segment_surface_snapshot_rejected_duplicate_id",
+            fields: [
+                "surface_id": .string(subtitlePresentationDiagnosticID),
+                "presentation_source": .string(source.rawValue),
+                "snapshot_document_version": .string(
+                    String(snapshot.documentVersion)
+                ),
+                "snapshot_segment_count": .int(snapshot.segments.count),
+                "duplicate_segment_ids": .string(
+                    duplicateIDs.map(\.uuidString).joined(separator: ",")
+                ),
+                "status": .string("rejected")
+            ]
+        )
     }
 
     private func recordRejectedProjectionIfNeeded(
@@ -8036,6 +8086,46 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
         }
 
+        var incomingIDs = Set<UUID>()
+        incomingIDs.reserveCapacity(incoming.segments.count)
+        var duplicateIncomingSegments: [TimelineSnapshot.Segment] = []
+        for incomingSegment in incoming.segments {
+            if !incomingIDs.insert(incomingSegment.id).inserted {
+                duplicateIncomingSegments.append(incomingSegment)
+            }
+        }
+        var canonicalIDs = Set<UUID>()
+        canonicalIDs.reserveCapacity(canonical.segments.count)
+        var duplicateCanonicalSegments: [TimelineSnapshot.Segment] = []
+        for canonicalSegment in canonical.segments {
+            if !canonicalIDs.insert(canonicalSegment.id).inserted {
+                duplicateCanonicalSegments.append(canonicalSegment)
+            }
+        }
+        for duplicate in duplicateIncomingSegments {
+            recordMismatch(
+                id: duplicate.id,
+                incomingSegment: duplicate,
+                canonicalSegment: nil
+            )
+        }
+        for duplicate in duplicateCanonicalSegments {
+            recordMismatch(
+                id: duplicate.id,
+                incomingSegment: nil,
+                canonicalSegment: duplicate
+            )
+        }
+        guard duplicateIncomingSegments.isEmpty,
+              duplicateCanonicalSegments.isEmpty else {
+            return SubtitleSnapshotDifference(
+                mismatchCount: mismatchCount,
+                mismatchIDs: mismatchIDs,
+                firstIncomingRange: firstIncomingRange,
+                firstCanonicalRange: firstCanonicalRange
+            )
+        }
+
         let positionalIDsMatch = incoming.segments.count == canonical.segments.count
             && zip(incoming.segments, canonical.segments).allSatisfy {
                 $0.0.id == $0.1.id
@@ -8055,14 +8145,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
             }
         } else {
-            let canonicalByID = Dictionary(
-                uniqueKeysWithValues: canonical.segments.map { ($0.id, $0) }
-            )
-            var incomingIDs = Set<UUID>()
-            incomingIDs.reserveCapacity(incoming.segments.count)
+            let canonicalByID = Dictionary(grouping: canonical.segments, by: \.id)
             for incomingSegment in incoming.segments {
-                incomingIDs.insert(incomingSegment.id)
-                let canonicalSegment = canonicalByID[incomingSegment.id]
+                let canonicalSegment = canonicalByID[incomingSegment.id]?.first
                 guard canonicalSegment.map({
                     subtitleSegmentsMatch(incomingSegment, $0)
                 }) != true else { continue }
@@ -8105,9 +8190,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         preservingSubtitleDocumentFrom canonical: TimelineSnapshot,
         adoptingNonSubtitleStateFrom incoming: TimelineSnapshot
     ) -> TimelineSnapshot {
-        let incomingToneByID = Dictionary(
-            uniqueKeysWithValues: incoming.segments.map { ($0.id, $0.textTone) }
-        )
+        let incomingSegmentsByID = Dictionary(grouping: incoming.segments, by: \.id)
         let segments = canonical.segments.map { segment in
             TimelineSnapshot.Segment(
                 id: segment.id,
@@ -8115,7 +8198,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 endFrame: segment.endFrame,
                 isGap: segment.isGap,
                 text: segment.text,
-                textTone: incomingToneByID[segment.id] ?? segment.textTone
+                textTone: incomingSegmentsByID[segment.id]?.first?.textTone
+                    ?? segment.textTone
             )
         }
         return TimelineSnapshot(
@@ -8826,6 +8910,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         let startedAt = ProcessInfo.processInfo.systemUptime
         let previousRevision = lastCanonicalSubtitleRevision
         let previousSnapshot = lastSnapshot
+        guard Self.hasUniqueSubtitleIDs(packet.snapshot) else {
+            recordRejectedDuplicateSnapshotIfNeeded(
+                snapshot: packet.snapshot,
+                source: .committedPacket
+            )
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: false,
+                revision: packet.revision,
+                elapsedMilliseconds: max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - startedAt
+                ) * 1_000,
+                visibleNodeCount: visibleNodeCount
+            )
+        }
         guard packet.revision >= lastCanonicalSubtitleRevision,
               let frameInput = lastFrameInput else {
             return SubtitleTimelineCommittedPresentationReceipt(

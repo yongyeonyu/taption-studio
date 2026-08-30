@@ -278,15 +278,33 @@ extension ContentViewModel {
     /// Returns the created segment's ID so callers that immediately begin
     /// editing it (pencil entry on a gap — KEYBOARD_INPUT_SCENES.md) don't
     /// have to re-resolve it from stale view props after the publish.
+    /// Replaces a currently-present silence row with one real subtitle. The
+    /// row may be synthetic (and therefore absent from `subtitles`) or an
+    /// explicitly persisted gap, but the callback must still describe the
+    /// current gap before it can mutate the document.
     @discardableResult
-    func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) -> UUID? {
-        guard silence.isGap else { return nil }
+    func convertSilenceSegmentToSubtitle(
+        _ silence: SubtitleSegment,
+        text: String
+    ) -> UUID? {
+        guard silence.isGap,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let currentGap = timelineSubtitles.first(where: {
+                  $0.id == silence.id
+                      && $0.isGap
+                      && $0.start == silence.start
+                      && $0.end == silence.end
+              }) else {
+            return nil
+        }
+
         let before = subtitles
         let newSegment = SubtitleSegment(
             index: nextSubtitlePersistentIndex(in: before),
-            start: silence.start,
-            end: silence.end,
-            text: AppUIStrings.newSubtitleText
+            start: currentGap.start,
+            end: currentGap.end,
+            text: text,
+            source: SubtitleSegment.manualAddRowSource
         )
 
         // A generated gap is normally absent from the source document. Insert
@@ -294,7 +312,9 @@ extension ContentViewModel {
         // invoking the general sort + persistent-index reconciliation path.
         // This keeps the D1 timeline splice warm and publishes exactly once.
         var updated = before
-        let existingIndex = updated.firstIndex(where: { $0.id == silence.id })
+        let existingIndex = updated.firstIndex(where: {
+            $0.id == currentGap.id && $0.isGap
+        })
         if let existingIndex {
             updated.remove(at: existingIndex)
         }
@@ -305,38 +325,58 @@ extension ContentViewModel {
         updated.insert(newSegment, at: insertionIndex)
         let beforeRange = existingIndex.map { $0..<($0 + 1) }
             ?? insertionIndex..<insertionIndex
+        // The committed presentation packet reads selection synchronously from
+        // the model's current state. Stage the replacement ID before the
+        // document publish so the packet can never advertise the removed gap.
+        selectedSubtitleID = newSegment.id
         commitSubtitles(
             updated,
             replacingBeforeRange: beforeRange
         )
-        selectedSubtitleID = newSegment.id
         registerSubtitleEdit(
             before: before,
             beforeRange: beforeRange,
             afterRange: insertionIndex..<(insertionIndex + 1)
         )
-        statusMessage = AppUIStrings.silenceSegmentAddedMessage
+        return newSegment.id
+    }
+
+    @discardableResult
+    func addSubtitleFromSilenceSegment(_ silence: SubtitleSegment) -> UUID? {
+        let countBefore = subtitles.count
+        let requestedText = silence.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? AppUIStrings.newSubtitleText
+            : silence.text
+        guard let createdID = convertSilenceSegmentToSubtitle(
+            silence,
+            text: requestedText
+        ) else {
+            return nil
+        }
+
+        let newSegment = subtitles.first(where: { $0.id == createdID })
         let fps = videoState.normalizedFPS
         let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
         let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
+        statusMessage = AppUIStrings.silenceSegmentAddedMessage
         logAutomation(
             "silence_segment_added_as_subtitle",
             fields: [
                 "action": .string("add"),
                 "surface": .string("silence_segment"),
                 "source_segment_id": .string(silence.id.uuidString),
-                "created_segment_id": .string(newSegment.id.uuidString),
-                "index": .int(silence.index),
-                "count_before": .int(before.count),
+                "created_segment_id": .string(createdID.uuidString),
+                "index": .int(newSegment?.index ?? silence.index),
+                "count_before": .int(countBefore),
                 "count_after": .int(subtitles.count),
                 "start_sec": .double(silence.start),
                 "end_sec": .double(silence.end),
                 "start_frame": .int(startFrame),
                 "end_frame": .int(endFrame),
-                "text_length": .int(newSegment.text.count),
+                "text_length": .int(newSegment?.text.count ?? 0),
                 "status": .string("ok")
             ]
         )
-        return newSegment.id
+        return createdID
     }
 }

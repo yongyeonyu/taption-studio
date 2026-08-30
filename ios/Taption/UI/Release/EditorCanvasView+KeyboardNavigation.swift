@@ -33,7 +33,11 @@ extension EditorCanvasView {
         // Same reason for the hardware-keyboard presumption: a notification-only
         // latch must not survive into an edit entry unexamined.
         reconcileHardwareKeyboardPresumptionIfExpired(source: focusTokenPrefix)
-        if let preferredSurface = mode.activeEditingSession?.surface,
+        let requestedSegmentIsGap = timelineSubtitles.first(where: {
+            $0.id == segmentID
+        })?.isGap == true
+        if !requestedSegmentIsGap,
+           let preferredSurface = mode.activeEditingSession?.surface,
            handlePlaybackSuspendedSubtitleRowTap(
                segmentID,
                preferredSurface: preferredSurface,
@@ -74,32 +78,43 @@ extension EditorCanvasView {
             source: focusTokenPrefix
         )
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        var effectiveSegmentID = segmentID
+        var effectiveMode = mode
+        let requestedIsGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
+        if requestedIsGap {
+            guard let gap = subtitles.first(where: { $0.id == segmentID }),
+                  let createdID = onAddSubtitleFromSilenceSegmentReturningID(gap) else {
+                return
+            }
+            effectiveSegmentID = createdID
+            effectiveMode = mode.updatingEditingTarget(createdID)
+        }
+        let effectiveIsGap = false
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
         logEditorInteractionTrace(
             action: "text_editing",
             phase: "begin_requested",
             source: focusTokenPrefix,
             fields: [
-                "target_segment_id": .string(segmentID.uuidString),
+                "target_segment_id": .string(effectiveSegmentID.uuidString),
                 "previous_editor_mode": .string(previousEditorMode),
-                "new_editor_mode": .string(mode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
+                "new_editor_mode": .string(effectiveMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
                 "mode_transition_reason": .string(focusTokenPrefix),
-                "is_gap": .bool(isGap),
+                "is_gap": .bool(effectiveIsGap),
                 "sync_playback": .bool(syncPlayback),
                 "recenter_selection": .bool(recenterSelection)
             ],
             flush: true
         )
         let targetTextInputMode: KeyboardNavigationOverlayMode =
-            mode.editingSubtitleEditorID == segmentID ? .subtitleEditor : .timeline
+            effectiveMode.editingSubtitleEditorID == effectiveSegmentID ? .subtitleEditor : .timeline
         prepareTextEditingTransferIfNeeded(
-            to: segmentID,
+            to: effectiveSegmentID,
             targetMode: targetTextInputMode
         )
-        let requestedMode = mode
-            .updatingSelectedSubtitleID(segmentID)
-            .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
+        let requestedMode = effectiveMode
+            .updatingSelectedSubtitleID(effectiveSegmentID)
+            .updatingFocusState(effectiveIsGap ? .keyboardRetained : .pendingAcquisition)
             .updatingKeyboardNavigation(
                 active: textInputNavigationController.isKeyboardNavigationInteractionActive
             )
@@ -110,8 +125,8 @@ extension EditorCanvasView {
             return
         }
         textInputNavigationController.syncNavigationTargetForEditingEntry(
-            to: segmentID,
-            isGap: isGap,
+            to: effectiveSegmentID,
+            isGap: effectiveIsGap,
             mode: targetTextInputMode
         )
         onPrepare()
@@ -121,17 +136,17 @@ extension EditorCanvasView {
             ? .editingEntry
             : (recenterSelection ? .keyboardNavigation : .editorSelection)
         timelineNavigationFocusFrame = recenterSelection
-            ? selectionCenterFrame(for: segmentID)
+            ? selectionCenterFrame(for: effectiveSegmentID)
             : nil
         if syncPlayback {
-            onSelectSubtitleWithPlayhead(segmentID, nil)
+            onSelectSubtitleWithPlayhead(effectiveSegmentID, nil)
         } else {
-            onSelectSubtitle(segmentID)
+            onSelectSubtitle(effectiveSegmentID)
         }
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = recenterSelection
-            ? "\(focusTokenPrefix):\(segmentID.uuidString):\(UUID().uuidString)"
+            ? "\(focusTokenPrefix):\(effectiveSegmentID.uuidString):\(UUID().uuidString)"
             : nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
@@ -143,18 +158,16 @@ extension EditorCanvasView {
         // installed lets that outgoing row consume the UUID, so the newly
         // created subtitle-editor row never observes a focus transition until
         // the user drags.
-        beginNormalSubtitleEditTextFocus(to: segmentID, isGap: isGap)
+        beginNormalSubtitleEditTextFocus(to: effectiveSegmentID, isGap: effectiveIsGap)
 
-        if isGap {
-            textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
-        } else if mode.editingTimelineSubtitleID == segmentID {
+        if effectiveMode.editingTimelineSubtitleID == effectiveSegmentID {
             scheduleDeferredSubtitleEditTextFocus(
-                to: segmentID,
+                to: effectiveSegmentID,
                 initialDelayNanoseconds: immediateTimelineFocus ? 0 : nil
             )
-        } else if mode.editingSubtitleEditorID == segmentID {
+        } else if effectiveMode.editingSubtitleEditorID == effectiveSegmentID {
             scheduleDeferredSubtitleEditorTextFocus(
-                to: segmentID,
+                to: effectiveSegmentID,
                 initialDelayNanoseconds: immediateSubtitleEditorFocus ? 0 : nil
             )
         }
@@ -162,13 +175,13 @@ extension EditorCanvasView {
         // keyboard can stay mounted. On stop, that same live responder does not
         // emit another did-begin callback; reconcile the canonical session here
         // after the focus target and document-end selection have been restored.
-        if !isGap,
+        if !effectiveIsGap,
            textInputNavigationController.hasActiveTextInputRegistration(
                mode: targetTextInputMode,
-               segmentID: segmentID
+               segmentID: effectiveSegmentID
            ),
            textInputNavigationController.hasFocusedTextInputRegistration,
-           editorMode.activeEditingSession?.targetSegmentID == segmentID,
+           editorMode.activeEditingSession?.targetSegmentID == effectiveSegmentID,
            editorMode.activeEditingSession?.focusState != .focused {
             editorModeTransitionStore.updateEditingSession(
                 editorMode.updatingFocusState(.focused)
@@ -178,7 +191,7 @@ extension EditorCanvasView {
                 phase: "focus_state_reconciled_from_live_responder",
                 source: focusTokenPrefix,
                 fields: [
-                    "target_segment_id": .string(segmentID.uuidString),
+                    "target_segment_id": .string(effectiveSegmentID.uuidString),
                     "editing_surface": .string("\(targetTextInputMode)"),
                     "reconciliation_reason": .string("live_responder_after_caret_restore")
                 ],
@@ -190,11 +203,11 @@ extension EditorCanvasView {
             phase: "begin_committed",
             source: focusTokenPrefix,
             fields: [
-                "target_segment_id": .string(segmentID.uuidString),
+                "target_segment_id": .string(effectiveSegmentID.uuidString),
                 "previous_editor_mode": .string(previousEditorMode),
                 "new_editor_mode": .string(editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
                 "mode_transition_reason": .string(focusTokenPrefix),
-                "is_gap": .bool(isGap)
+                "is_gap": .bool(effectiveIsGap)
             ],
             flush: true
         )

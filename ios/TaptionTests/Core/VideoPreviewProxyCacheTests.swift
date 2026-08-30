@@ -858,7 +858,7 @@ struct VideoPreviewProxyCacheTests {
 
         let oversized = root.appendingPathComponent("oversized.mp4")
         try Data(repeating: 9, count: 100).write(to: oversized)
-        #expect(throws: CocoaError.self) {
+        do {
             _ = try NLESeekOptimizedPreviewCache.store(
                 generatedURL: oversized,
                 sourceKey: "oversized",
@@ -867,6 +867,18 @@ struct VideoPreviewProxyCacheTests {
                 plan: plan,
                 maximumByteCount: 100,
                 cachesDirectoryURL: caches
+            )
+            Issue.record("Expected cache-cap failure.")
+        } catch let error as NLESeekOptimizedPreviewError {
+            #expect(error.context.failureKind == .cacheCapacity)
+            #expect(error.context.generatedTemporaryByteCount == 100)
+            #expect(error.context.cacheMaximumByteCount == 100)
+            #expect(error.context.nsErrorChain.map(\.domain) == [
+                NSCocoaErrorDomain
+            ])
+            #expect(
+                error.context.nsErrorChain.first?.code
+                    == CocoaError.Code.fileWriteOutOfSpace.rawValue
             )
         }
     }
@@ -1028,6 +1040,175 @@ struct VideoPreviewProxyCacheTests {
             track: audioTrack,
             outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM]
         ))
+    }
+
+    @Test func nleSeekPreviewCacheCapacityFailurePreservesDiagnostics()
+        async throws
+    {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceURL = root.appendingPathComponent("source.mp4")
+        try await makeTinyNLEVideo(
+            at: sourceURL,
+            width: 160,
+            height: 90,
+            frameRate: 30,
+            frameCount: 30
+        )
+        let plan = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 160, height: 90),
+                fps: 30
+            )
+        )
+        do {
+            _ = try await NLESeekOptimizedPreviewService
+                .generateArtifactAndStore(
+                    asset: AVURLAsset(url: sourceURL),
+                    sourceKey: "cache-cap-source",
+                    sourceFPS: 30,
+                    sourceTotalFrames: 30,
+                    plan: plan,
+                    cachesDirectoryURL: root.appendingPathComponent(
+                        "Caches",
+                        isDirectory: true
+                    ),
+                    temporaryDirectoryURL: root.appendingPathComponent(
+                        "Temporary",
+                        isDirectory: true
+                    ),
+                    maximumCacheByteCount: 1
+                )
+            Issue.record("Expected cache-cap failure.")
+        } catch let error as NLESeekOptimizedPreviewError {
+            #expect(error.context.failureKind == .cacheCapacity)
+            #expect((error.context.generatedTemporaryByteCount ?? 0) > 0)
+            #expect(error.context.cacheMaximumByteCount == 1)
+            #expect(error.context.readerStatus == nil)
+            #expect(error.context.writerStatus == nil)
+            #expect(error.context.nsErrorChain.first?.domain == NSCocoaErrorDomain)
+            #expect(
+                error.context.nsErrorChain.first?.code
+                    == CocoaError.Code.fileWriteOutOfSpace.rawValue
+            )
+        }
+    }
+
+    @Test func nleSeekPreviewErrorContextRetainsReaderWriterAndCancellationKinds() {
+        let nested = NSError(
+            domain: "AVFoundationErrorDomain",
+            code: -11800,
+            userInfo: [NSLocalizedDescriptionKey: "reader failed"]
+        )
+        let underlying = NSError(
+            domain: "NLETest",
+            code: 42,
+            userInfo: [
+                NSLocalizedDescriptionKey: "writer failed",
+                NSUnderlyingErrorKey: nested
+            ]
+        )
+        let error = NLESeekOptimizedPreviewError(
+            failureKind: .readerWriter,
+            message: "encode failed",
+            generatedTemporaryByteCount: 128,
+            cacheMaximumByteCount: 512,
+            readerStatus: "failed",
+            writerStatus: "cancelled",
+            underlyingError: underlying
+        )
+        #expect(error.context.failureKind == .readerWriter)
+        #expect(error.context.generatedTemporaryByteCount == 128)
+        #expect(error.context.cacheMaximumByteCount == 512)
+        #expect(error.context.readerStatus == "failed")
+        #expect(error.context.writerStatus == "cancelled")
+        #expect(error.context.nsErrorChain.map(\.domain) == [
+            "NLETest",
+            "AVFoundationErrorDomain"
+        ])
+        #expect(
+            NLESeekOptimizedPreviewFailureKind.cancellation.rawValue
+                == "cancellation"
+        )
+    }
+
+    @Test func nleSeekPreviewGenerationGateSeparatesCurrentStaleAndCancelled() {
+        #expect(
+            NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                taskIsCancelled: false,
+                currentGeneration: 7,
+                expectedGeneration: 7
+            ) == nil
+        )
+        #expect(
+            NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                taskIsCancelled: false,
+                currentGeneration: 8,
+                expectedGeneration: 7
+            ) == "stale"
+        )
+        #expect(
+            NLESeekOptimizedPreviewGenerationGate.terminalStatus(
+                taskIsCancelled: true,
+                currentGeneration: 7,
+                expectedGeneration: 7
+            ) == "cancelled"
+        )
+    }
+
+    @Test func nleSeekPreviewStagingOutOfSpaceIsFilesystemFailure()
+        async throws
+    {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sourceURL = root.appendingPathComponent("source.mp4")
+        try await makeTinyNLEVideo(
+            at: sourceURL,
+            width: 160,
+            height: 90,
+            frameRate: 30,
+            frameCount: 30
+        )
+        let plan = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 160, height: 90),
+                fps: 30
+            )
+        )
+        do {
+            _ = try await NLESeekOptimizedPreviewService
+                .generateArtifactAndStore(
+                    asset: AVURLAsset(url: sourceURL),
+                    sourceKey: "filesystem-source",
+                    sourceFPS: 30,
+                    sourceTotalFrames: 30,
+                    plan: plan,
+                    cachesDirectoryURL: root.appendingPathComponent(
+                        "Caches",
+                        isDirectory: true
+                    ),
+                    temporaryDirectoryURL: root.appendingPathComponent(
+                        "Temporary",
+                        isDirectory: true
+                    ),
+                    maximumCacheByteCount: 10_000_000,
+                    stagingCopy: { _, _ in
+                        throw CocoaError(.fileWriteOutOfSpace)
+                    }
+                )
+            Issue.record("Expected staging filesystem failure.")
+        } catch let error as NLESeekOptimizedPreviewError {
+            #expect(error.context.failureKind == .filesystem)
+            #expect((error.context.generatedTemporaryByteCount ?? 0) > 0)
+            #expect(error.context.cacheMaximumByteCount == 10_000_000)
+            #expect(error.context.nsErrorChain.first?.domain == NSCocoaErrorDomain)
+            #expect(
+                error.context.nsErrorChain.first?.code
+                    == CocoaError.Code.fileWriteOutOfSpace.rawValue
+            )
+        }
     }
 
     private struct CompressedVideoEvidence {
