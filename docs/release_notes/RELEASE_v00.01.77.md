@@ -40,12 +40,17 @@
 - The current-source caret playback-stop landscape UI flow is `1 / 1` PASS. It
   proves same-row stop, cross-row stop, `>>` navigation and natural media
   completion with a visible keyboard and active text responder.
-- Generic signed-device build, wired-iPad install/readback, repeated owner-touch
-  play/stop, natural-end observation, multiline touch-widget interaction and
-  current-session device logs remain pending because the wired iPad is not
-  currently available.
-- TestFlight archive, upload, processing and Internal-group visibility remain
-  pending for this exact candidate.
+- The signed Release archive and Internal-only IPA read back version
+  `00.01.77 (179)`, binary source SHA
+  `fea01fe4761c74386a42a35a295b653f72a287a5`, valid Distribution signing and
+  `TaptionCutAnalysisRuntime 1.2.0`.
+- TestFlight delivery `467de3da-e651-408a-af2e-e09384b7dce2` is `VALID`,
+  `INTERNAL_ONLY`, not expired and visible as `테스트 중` in `Internal`. API
+  and UI readback show this exact build in the group and one Internal tester.
+- The tester screen still reports `00.01.75 (177)` installed. Wired-iPad
+  install/readback, repeated owner-touch play/stop and natural-end observation,
+  physical multiline interaction and current-session device logs remain
+  pending because the iPad is unavailable.
 - Cut Analysis v1.3 remains unsealed and is not adopted by this candidate.
   Runtime, app integration and release metadata remain on
   `TaptionCutAnalysisRuntime 1.2.0`.

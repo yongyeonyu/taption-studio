@@ -1,7 +1,7 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
-검토일: 2026-08-28
-현재 기준: 앱 후보 `00.01.74 (176)`의 배포 바이너리 SHA는 `c8f615794bc3881448ae7e568afa3526a0517825`이며 TestFlight Internal 처리가 완료됐습니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
+검토일: 2026-08-30
+현재 기준: 앱 후보 `00.01.77 (179)`의 배포 바이너리 SHA는 `fea01fe4761c74386a42a35a295b653f72a287a5`이며 TestFlight delivery `467de3da-e651-408a-af2e-e09384b7dce2`가 `VALID`, `INTERNAL_ONLY`, `Internal`의 `테스트 중`으로 노출됩니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
 ## 실행 그룹 순서
@@ -80,7 +80,9 @@
   is `251 / 251` PASS and the exact landscape playback-stop/natural-end UI flow
   is `1 / 1` PASS for candidate `00.01.77 (179)`. The wired iPad remains
   unavailable, so signed install/readback, repeated owner touch and
-  current-session device-log proof remain open; keep this item active.
+  current-session device-log proof remain open. The exact TestFlight delivery
+  is `VALID`, `INTERNAL_ONLY` and visible as `테스트 중` in `Internal`; keep
+  this item active until the separate physical gate passes.
 
 - [ ] `TW30SUBLIV` In subtitle edit mode, the touchpad widget must show the
   complete subtitle instead of collapsing or truncating it to one line. An
@@ -112,7 +114,9 @@
   is `1 / 1` PASS for candidate `00.01.77 (179)`. The UI proof shows an authored
   two-line subtitle and immediate row-height growth from the live draft. The
   wired iPad remains unavailable, so signed install/readback and physical
-  line-break interaction remain open; keep this item active.
+  line-break interaction remain open. The exact TestFlight delivery is
+  `VALID`, `INTERNAL_ONLY` and visible as `테스트 중` in `Internal`; keep this
+  item active until the separate physical gate passes.
 
 # Complete AV1 ingest, editing, preview and export with a permissive codec stack
 
@@ -2471,20 +2475,21 @@ become the new canonical 1.3.0 runtime.
 > Group ID: `GR28OPS006` · queue order: 08
 
 - [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
-  `00.01.75 (177)` candidate's remaining physical-device Release gates.
+  `00.01.77 (179)` candidate's remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-08-29).** AppVersion, Xcode settings, checkpoint and
-  release note agree on `00.01.75 (177)`. Candidate SHA
-  `6c63cd5099e2bbd1787204ad6a64adcf0ac3e62f` is pushed; signed Release
-  archive/export and embedded-SHA readback pass. TestFlight delivery
-  `a1bd6ac5-f64e-46dd-a9f9-73e967f2df21` is `VALID`, `INTERNAL_ONLY`, visible
-  as `테스트 중` in `Internal`, and its tester screen reports build 177
-  installed. The connected iPad Pro independently reads back
-  `com.taption.studio`, `00.01.75 (177)` and launches successfully; device-side
-  executable SHA, XCUITest and owner-finger behavior remain unproved.
+  **Current truth (2026-08-30).** AppVersion, Xcode settings, checkpoint and
+  release note agree on `00.01.77 (179)`. Candidate SHA
+  `fea01fe4761c74386a42a35a295b653f72a287a5` is pushed; signed Release
+  archive/export and embedded-SHA/runtime readback pass. TestFlight delivery
+  `467de3da-e651-408a-af2e-e09384b7dce2` is `VALID`, `INTERNAL_ONLY`, visible
+  as `테스트 중` in `Internal`, and the group exposes build 179 to its one
+  tester. The tester screen still reports build 177 installed. The iPad is
+  currently unavailable, so candidate-179 device install/readback, launch,
+  device-side executable SHA, XCUITest and owner-finger behavior remain
+  unproved.
 
   **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
   signed Release repetitions. Independently complete iPhone install/readback
@@ -2492,7 +2497,7 @@ become the new canonical 1.3.0 runtime.
   XCUITest and thermal checks. The App Store Connect tester-row installation
   status does not close any connected-device gate.
 
-  Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)` and
-  `00.01.74 (176)`
+  Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)`,
+  `00.01.74 (176)` and `00.01.75 (177)`
   records are preserved in Reports/release notes but are not active candidate
-  tasks. Do not claim them as evidence for `00.01.75 (177)`.
+  tasks. Do not claim them as evidence for `00.01.77 (179)`.
