@@ -41,83 +41,6 @@
   후속 선택지로 남깁니다. 정확한 로컬 모델/버전은 별도 artifact admission
   결과 없이는 확정하지 않습니다.
 
-# Keep the subtitle-edit caret active after playback stops
-
-> Group ID: `GR28EDIT08` · queue order: 01
-
-- [ ] `EC30PLYACT` In subtitle edit mode, starting playback may temporarily hide
-  the text caret, but stopping or reaching the natural end must immediately
-  restore an active caret on the editable subtitle under the committed playhead
-  frame. Preserve the edit session and software keyboard; do not seek back to
-  the playback-start row, create a caret in a gap, or change UI layout.
-
-  **Current-state cause analysis.** `KEYBOARD_INPUT_SCENES.md` already requires
-  playback stop to restore the caret, and `EditorCanvasView+Keyboard.swift`
-  contains both the armed-suspension restore and the stop-without-suspension
-  fallback. The remaining device symptom is consistent with a responder-state
-  mismatch: playback can retain an active text-input registration while hiding
-  the caret, then the settled-highlight helper treats that registration as
-  `already_focused` and skips the acquisition needed to reactivate the caret.
-  Competing hypotheses remain that the playback-stop observer is not reached,
-  the suspension/session is cleared before restore, or the committed frame is
-  in a gap. Distinguish them on the connected iPad with current-session phases
-  `playback_stopped_observed`, `caret_restore_requested_after_playback`,
-  `caret_already_focused_on_target`, `restore_cancelled_no_live_editing_session`
-  and `caret_suspended_in_gap_keyboard_retained` before changing source.
-
-  **Smallest solution and proof.** Keep the existing session, keyboard and
-  committed-frame policy. Make playback-stop restoration idempotently reacquire
-  the target text responder when the caret was playback-suspended, even if the
-  same row still owns a focused registration; retain the current no-caret gap
-  result and live-gesture suppression. Add focused policy/source tests for the
-  same-row stop, cross-row stop, natural end, gap and explicit keyboard-hide
-  cases. Then build one new candidate, commit and push clean `main`, install and
-  read it back on the wired iPad, and verify repeated play/stop plus natural-end
-  cycles with real subtitles and simultaneous current-session console/app-log
-  evidence before deleting this item.
-
-  **Candidate status (2026-08-30).** Current-source policy and regression proof
-  is `251 / 251` PASS and the exact landscape playback-stop/natural-end UI flow
-  is `1 / 1` PASS for candidate `00.01.77 (179)`. The wired iPad remains
-  unavailable, so signed install/readback, repeated owner touch and
-  current-session device-log proof remain open. The exact TestFlight delivery
-  is `VALID`, `INTERNAL_ONLY` and visible as `테스트 중` in `Internal`; keep
-  this item active until the separate physical gate passes.
-
-- [ ] `TW30SUBLIV` In subtitle edit mode, the touchpad widget must show the
-  complete subtitle instead of collapsing or truncating it to one line. An
-  authored or newly inserted line break must update the visible widget text and
-  its multiline layout in the same input callback, while preserving the
-  existing edit session, keyboard behavior and frame-exact subtitle data.
-
-  **Current-state cause analysis.** `EditModeSubtitleOverlayTextPolicy` still
-  folds authored line breaks into a visible marker and caps each subtitle at
-  one rendered line. `EditModeSubtitleOverlayView` then applies tail truncation
-  and fixed one-line heights to both display and editable rows, so the complete
-  subtitle cannot be shown and the row cannot grow when the live draft gains a
-  line break. `SubtitleMultilineTextInputView` already publishes its bound
-  draft synchronously; the missing link is presentation sizing from that live
-  draft, not a new text-input state machine.
-
-  **Smallest solution and proof.** Preserve normalized authored line breaks in
-  the overlay policy, render display text without a one-line limit or tail
-  truncation, and size the active row from the synchronous `draftText` so a
-  line break visibly reflows immediately. Keep document/undo persistence on the
-  existing commit boundary and do not change unrelated timeline or keyboard
-  UX. Replace the superseded one-line policy tests, add focused source/UI proof
-  for complete multiline display and immediate line-break reflow, then verify
-  the exact signed candidate on the wired iPad before deleting this item.
-
-  **Candidate status (2026-08-30).** The complete-text and synchronous
-  Shift-Return input tests are `75 / 75` PASS, the broader edit/runtime
-  regression is `251 / 251` PASS, and the exact landscape touch-widget UI flow
-  is `1 / 1` PASS for candidate `00.01.77 (179)`. The UI proof shows an authored
-  two-line subtitle and immediate row-height growth from the live draft. The
-  wired iPad remains unavailable, so signed install/readback and physical
-  line-break interaction remain open. The exact TestFlight delivery is
-  `VALID`, `INTERNAL_ONLY` and visible as `테스트 중` in `Internal`; keep this
-  item active until the separate physical gate passes.
-
 # Complete AV1 ingest, editing, preview and export with a permissive codec stack
 
 > Group ID: `GR28MED002` · queue order: 02
@@ -2487,16 +2410,18 @@ become the new canonical 1.3.0 runtime.
   archive/export and embedded-SHA/runtime readback pass. TestFlight delivery
   `467de3da-e651-408a-af2e-e09384b7dce2` is `VALID`, `INTERNAL_ONLY`, visible
   as `테스트 중` in `Internal`, and the group exposes build 179 to its one
-  tester. The tester screen still reports build 177 installed. The iPad is
-  currently unavailable, so candidate-179 device install/readback, launch,
-  device-side executable SHA, XCUITest and owner-finger behavior remain
-  unproved.
+  tester. The tester screen now reports build 179 installed on the iPad14,6.
+  On that wired iPad, the exact retained Release app was installed, read back as
+  `00.01.77 (179)` and launched successfully after two independent physical
+  XCUITests passed for playback-stop/natural-end caret restoration and complete
+  multiline touch-widget editing. Device-side executable hashing and
+  owner-finger behavior remain unproved.
 
   **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
   signed Release repetitions. Independently complete iPhone install/readback
-  and launch/log plus iPad/iPhone VoiceOver, owner-finger, output-pixel,
-  XCUITest and thermal checks. The App Store Connect tester-row installation
-  status does not close any connected-device gate.
+  and launch/log plus iPad/iPhone VoiceOver, owner-finger, output-pixel and
+  thermal checks. The App Store Connect tester-row installation status does
+  not close any connected-device gate.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)`,
   `00.01.74 (176)` and `00.01.75 (177)`

@@ -9227,6 +9227,206 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalDeviceSubtitleCaretRestoresAfterManualStopAndNaturalEnd() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"invertsTrackpadDirection":false}"#,
+                "TAPTION_XCUI_STAGED_MEDIA_FILENAME": "no_audio_fallback_8s.mp4",
+                "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME": "subtitle_playback_8s_four_rows.srt",
+                "TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME": "no_audio_fallback_8s.mp4",
+                "TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME": "subtitle_playback_8s_four_rows.srt",
+                "TAPTION_BETA_DEVICE_TEST_DIRECTORY": "Documents/playback-stop",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "8.0"
+            ]
+        )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+
+        XCTAssertTrue(
+            establishSoftwareKeyboardForSubtitleEditing(
+                app,
+                step: "physical-playback-stop-caret-entry"
+            ),
+            "Could not enter subtitle editing for the playback-stop caret proof"
+        )
+
+        func focusedSubtitleField(timeout: TimeInterval) -> XCUIElement {
+            let field = app.textViews
+                .matching(
+                    NSPredicate(
+                        format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasKeyboardFocus == true",
+                        "field.subtitle_timeline_text.",
+                        "field.subtitle_segment_text.",
+                        "field.edit_mode_overlay_text."
+                    )
+                )
+                .firstMatch
+            XCTAssertTrue(
+                field.waitForExistence(timeout: timeout),
+                "Missing focused subtitle field: \(keyboardNavigationDebugSummary(app))"
+            )
+            return field
+        }
+
+        let globalCanvas = globalCanvasInteractionElement(app)
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing interactive global canvas")
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 10), "Missing footer play button")
+
+        let initialFieldID = focusedSubtitleField(timeout: 10).identifier
+        let initialHideCount = keyboardHideCount(app)
+
+        globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        playPauseButton.tap()
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Pause", timeout: 3),
+            "Playback must start for the manual-stop caret proof"
+        )
+        XCTAssertTrue(
+            app.keyboards.firstMatch.exists,
+            "Playback must retain the software keyboard before manual stop"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        playPauseButton.tap()
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Play", timeout: 3),
+            "Playback must stop for the manual-stop caret proof"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-playback-stop-caret-after-manual-stop"
+        )
+        let manualStopFieldID = focusedSubtitleField(timeout: 5).identifier
+        app.typeText("M")
+
+        globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        playPauseButton.tap()
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Pause", timeout: 3),
+            "Playback must start for the natural-end caret proof"
+        )
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Play", timeout: 5),
+            "The eight-second fixture must reach natural completion"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-playback-stop-caret-after-natural-end"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "physical-playback-stop-caret-after-natural-end"
+        )
+        let naturalEndFieldID = focusedSubtitleField(timeout: 5).identifier
+        app.typeText("N")
+
+        let attachment = XCTAttachment(
+            string: [
+                "initialFieldID=\(initialFieldID)",
+                "manualStopFieldID=\(manualStopFieldID)",
+                "naturalEndFieldID=\(naturalEndFieldID)",
+                "initialKeyboardHideCount=\(initialHideCount)",
+                "finalKeyboardVisible=\(app.keyboards.firstMatch.exists)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "physical-playback-stop-natural-end-caret-contract"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceTouchWidgetShowsCompleteSubtitleAndLiveLineBreak() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "TAPTION_XCUI_STAGED_MEDIA_FILENAME": "no_audio_fallback_8s.mp4",
+                "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME": "multiline_shift_enter_preview.srt",
+                "TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME": "no_audio_fallback_8s.mp4",
+                "TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME": "multiline_shift_enter_preview.srt",
+                "TAPTION_BETA_DEVICE_TEST_DIRECTORY": "Documents/touch-widget-multiline",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "8.0"
+            ]
+        )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+
+        XCTAssertTrue(
+            establishSoftwareKeyboardForSubtitleEditing(
+                app,
+                step: "physical-touch-widget-live-line-break-entry"
+            ),
+            "Could not enter subtitle editing for the touch-widget multiline proof"
+        )
+
+        let overlayFieldPredicate = NSPredicate(
+            format: "identifier BEGINSWITH %@ AND hasKeyboardFocus == true",
+            "field.edit_mode_overlay_text."
+        )
+        let initialField = app.textViews.matching(overlayFieldPredicate).firstMatch
+        XCTAssertTrue(
+            initialField.waitForExistence(timeout: 10),
+            "Missing focused touch-widget subtitle field: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let fieldIdentifier = initialField.identifier
+        let initialValue = (initialField.value as? String) ?? ""
+        let initialHeight = initialField.frame.height
+        XCTAssertTrue(
+            initialValue.contains("First subtitle line")
+                && initialValue.contains("Second subtitle line")
+                && initialValue.contains("\n"),
+            "The touch widget must expose the complete authored two-line subtitle: \(initialValue)"
+        )
+
+        app.typeText("\nLive line break")
+
+        let updatedField = app.textViews[fieldIdentifier]
+        XCTAssertTrue(updatedField.waitForExistence(timeout: 3), "Touch-widget field disappeared after Return")
+        let updatedValue = (updatedField.value as? String) ?? ""
+        let updatedHeight = updatedField.frame.height
+        XCTAssertTrue(
+            updatedValue.contains("First subtitle line")
+                && updatedValue.contains("Second subtitle line")
+                && updatedValue.contains("Live line break")
+                && updatedValue.components(separatedBy: "\n").count >= 3,
+            "The live Return input did not publish the complete multiline draft: \(updatedValue)"
+        )
+        XCTAssertGreaterThan(
+            updatedHeight,
+            initialHeight,
+            "The touch-widget subtitle row did not grow from the live line break: before=\(initialHeight) after=\(updatedHeight)"
+        )
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The live line break must preserve the software keyboard")
+        XCTAssertTrue(
+            app.textViews.matching(overlayFieldPredicate).firstMatch.exists,
+            "The live line break must preserve the focused edit session"
+        )
+
+        let summary = XCTAttachment(
+            string: [
+                "fieldIdentifier=\(fieldIdentifier)",
+                "initialValue=\(initialValue)",
+                "updatedValue=\(updatedValue)",
+                "initialHeight=\(initialHeight)",
+                "updatedHeight=\(updatedHeight)",
+                "keyboardVisible=\(app.keyboards.firstMatch.exists)"
+            ].joined(separator: "\n")
+        )
+        summary.name = "physical-touch-widget-complete-live-multiline-contract"
+        summary.lifetime = .keepAlways
+        add(summary)
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "physical-touch-widget-complete-live-multiline"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testPhysicalDeviceTrackpadMultiTouchPinchProof() throws {
         let app = launchAppWithStagedTouchKeyboardFixture(
             extraEnvironment: [

@@ -40,17 +40,24 @@
 - The current-source caret playback-stop landscape UI flow is `1 / 1` PASS. It
   proves same-row stop, cross-row stop, `>>` navigation and natural media
   completion with a visible keyboard and active text responder.
+- On the wired iPad14,6 running iPadOS 26.6.1, the physical playback-stop and
+  natural-end caret XCUITest is `1 / 1` PASS, and the complete multiline
+  touch-widget/live-line-break XCUITest is independently `1 / 1` PASS. The
+  retained attachments show the focused edit target and keyboard after both
+  stop paths, plus immediate row growth from `32.5` to `48.5` points.
 - The signed Release archive and Internal-only IPA read back version
   `00.01.77 (179)`, binary source SHA
   `fea01fe4761c74386a42a35a295b653f72a287a5`, valid Distribution signing and
   `TaptionCutAnalysisRuntime 1.2.0`.
+- The exact retained Release app was reinstalled on that wired iPad after the
+  XCUITests, read back as `00.01.77 (179)` and launched successfully.
 - TestFlight delivery `467de3da-e651-408a-af2e-e09384b7dce2` is `VALID`,
   `INTERNAL_ONLY`, not expired and visible as `테스트 중` in `Internal`. API
   and UI readback show this exact build in the group and one Internal tester.
-- The tester screen still reports `00.01.75 (177)` installed. Wired-iPad
-  install/readback, repeated owner-touch play/stop and natural-end observation,
-  physical multiline interaction and current-session device logs remain
-  pending because the iPad is unavailable.
+- The Internal tester screen now reports `00.01.77 (179)` installed on the
+  iPad14,6 running iPadOS 26.6.1. Owner-finger, VoiceOver, output-pixel and
+  thermal checks remain separate physical gates; the passing iPad XCUITests do
+  not claim those observations.
 - Cut Analysis v1.3 remains unsealed and is not adopted by this candidate.
   Runtime, app integration and release metadata remain on
   `TaptionCutAnalysisRuntime 1.2.0`.
