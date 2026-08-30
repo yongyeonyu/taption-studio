@@ -414,20 +414,21 @@ final-source v3 evidence, test logs and SHA identities are in
 `25 + 1 + 4` file hashes; the current candidate source intentionally does not
 equal the v1.2 source lock and no runtime/app rebuild has occurred.
 
-Resume blocker checkpoint (2026-08-30, `TP30CAVB04`): live readback confirmed
-`main = upstream/main = 1f80c8b7604d07e0c313f5f6afcea7be6215ca14`, a clean
-worktree, app `00.01.75 (177)` and unchanged sealed runtime `1.2.0`. Corpus
-adjudication remains blocked at `77` admitted decisions, `60` exact transition
-labels and `sealed = false`: `/Volumes/photo` is absent and macOS detects no
-external physical disk, so the unresolved `12` A3/B3 overlap items, `38` B3
-coarse candidates and `5` PTS-ambiguous events cannot receive decoded-source
-adjacent-frame truth or a corpus seal. Reconnect the original `photo` volume,
-verify each source against the frozen SHA/inventory, complete owner
-adjudication and seal the corpus first. Only after that gate passes may work
-continue, in order, with an external-load-free 4K cold-seven, source-runtime
-parity and app recovery integration. Until all gates pass, do not adopt or
-build runtime `1.3.0`, change the app version/build, upload to TestFlight or
-deploy to a device.
+Resume blocker checkpoint (2026-08-30, `TP30CAVB04`): the earlier live readback
+found `/Volumes/photo` absent while corpus admission remained at `77` decisions,
+`60` exact transition labels and `sealed = false`.
+
+NAS reconnect readback (2026-08-30): `/Volumes/photo` is now mounted readably
+from `DDuDDu_NAS` over SMB, with approximately `26 TiB` total and `17 TiB`
+available. This clears only the missing-volume precondition. The unresolved
+`12` A3/B3 overlap items, `38` B3 coarse candidates and `5` PTS-ambiguous events
+have not yet been revalidated against the frozen SHA/inventory or owner-
+adjudicated because the Cut Analysis program is held. The next unverified gate
+therefore remains corpus source-identity readback, adjudication and seal. Only
+after that gate passes may work continue, in order, with an external-load-free
+4K cold-seven, source-runtime parity and app recovery integration. Until all
+gates pass, do not adopt or build runtime `1.3.0` or promote any v1.3 result to
+TestFlight or a device.
 
 Owner distribution override (2026-08-30): the Cut Analysis v1.3 program is
 held, but the owner explicitly authorized the unrelated edit-mode app candidate
