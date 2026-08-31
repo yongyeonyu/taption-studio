@@ -33,9 +33,19 @@
   `#00D4FF` and `#0E1118` colors.
 - The gap conversion, duplicate-packet rejection, NLE diagnostics, live overlay
   and custom-theme focused Simulator set is `19 / 19` PASS.
-- Exact committed-SHA version validation, clean candidate build/archive,
-  signed iPad install/readback and TestFlight processing/Internal visibility
-  are release gates for this candidate and are recorded separately when run.
+- Exact candidate SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f` passed version
+  validation, a clean arm64 Release Simulator build and Distribution-signed
+  archive/export. The IPA SHA-256 is
+  `d768259dbc468538df0f12d664ad7147efcccbc32e6f292907aca7ccb6429c54`.
+- The wired iPad installed and read back `com.taption.studio` `00.01.78 (180)`
+  from the exact candidate and launched successfully. Actual owner touch,
+  fast-playback rendering, 240 Hz measurements and remaining physical matrices
+  are separate open gates in `test.md`.
+- TestFlight delivery/build `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0` is
+  `VALID`, `INTERNAL_ONLY` and not expired. API readback confirms the exact
+  build in the `Internal` group and one tester. Browser UI list/detail/tester
+  readback remains open because no available browser had an authenticated Apple
+  session.
 - Cut Analysis v1.3 remains unsealed and is not adopted by this candidate.
   Runtime, app integration and release metadata remain on
   `TaptionCutAnalysisRuntime 1.2.0`.

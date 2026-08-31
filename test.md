@@ -214,13 +214,17 @@ screenshot alone.
 - The diagnostics-root and verdict corrections are committed at
   `4ce25a418` on `main`; this is harness evidence only and does not create a
   new release candidate.
-- `TF8M4Q2K7P` remains in `temp.md` because candidate admission and delivery are
-  not closed. The cue-exact replacement harness is clean on main at
-  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, and exact-SHA iPad Debug run
-  `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` passed the real hardware HEVC-alpha
-  gate with 3 / 3 cue groups and 9 / 9 decoded samples. That is not a signed
-  Release/TestFlight candidate; physical closeout of the admitted Release
-  build must still reuse the export matrix below.
+- `TF8M4Q2K7P` candidate admission and delivery are complete for exact source
+  `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`, version `00.01.78`, build `180`.
+  The Distribution-signed IPA uploaded as delivery/build ID
+  `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`; App Store Connect API readback is
+  `VALID`, `INTERNAL_ONLY`, not expired, present in the Internal group with one
+  tester. The same candidate installed, read back and launched on the wired
+  iPad. Authenticated browser UI readback and all owner-finger, rendered,
+  output, thermal and cross-device clauses remain open. The earlier exact-SHA
+  Debug run `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` remains harness evidence only;
+  physical closeout of the admitted Release build must still reuse the export
+  matrix below.
 
 ## Candidate 172 cold-timeline performance blocker
 
@@ -408,9 +412,13 @@ screenshot alone.
   - With the representative large subtitle document, measure reconciliation
     p50/p95/max and dropped-frame/thermal impact of duplicate-ID validation;
     reject any regression outside the 240 Hz interaction budget.
-  - Record install/readback, launch/logs, actual input/render observation and
-    post-run `.ips` inventory as separate gates. The current `14/14` focused
-  XCTest and arm64 Simulator build PASS are source evidence only.
+  - Exact candidate `a75799ac480ec248a2e17e2ddcb5016cf164fd9f` installed and
+    read back as `com.taption.studio` `00.01.78 (180)` on the wired iPad and
+    launched successfully. Built-app provenance matches the same SHA and Cut
+    Analysis remains `1.2.0`. Actual input/render observation, current-session
+    logs bound to each flow and post-run `.ips` inventory remain separate open
+    gates; the current `19/19` focused XCTest and arm64 Release Simulator build
+    PASS are source evidence only.
 
 - [ ] `OV31PHY001` On the exact `00.01.78 (180)` candidate, verify the
   edit-mode subtitle preview during fast playback and timeline search.
@@ -425,8 +433,10 @@ screenshot alone.
   - Record subtitle-refresh p50/p95/max/count against the 240 Hz `4.167 ms`
     interaction budget, plus dropped-frame and thermal state, a screen
     recording, current app/console logs and exact install identity.
-  - The current live-cue policy and synchronous callback set is `4 / 4` PASS on
-    Simulator; this is source evidence only and does not close this row.
+  - The exact candidate is installed/read back and launched on the wired iPad;
+    the current live-cue policy and synchronous callback set is `4 / 4` PASS on
+    Simulator. Neither fact proves the x2/faster rendered behavior or 240 Hz
+    measurements, so this row remains open.
 
 - [ ] `LOG6P4N8Q2`, `LE9K4M2Q7V`, `ST18RIPBLK`, `ST18BOUND0`,
   `CR8M4Q2K7N`, `MV19K2Q7R4`, `CA9R2M7K4Q`, `SE8M3Q7K2R` On one admitted

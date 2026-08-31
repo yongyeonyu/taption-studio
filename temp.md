@@ -1,7 +1,7 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
 검토일: 2026-08-30
-현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`입니다. 정확한 배포 바이너리 SHA와 TestFlight delivery는 커밋·archive·upload·processing·Internal readback을 각각 통과한 뒤 기록하며, 직전 유효 배포는 `00.01.77 (179)`입니다. 구현 완료 항목은 active queue에서 제거하고, 물리·렌더링·성능 증거는 `test.md`에 유지합니다.
+현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`, 배포 바이너리 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`입니다. signed archive/export, wired-iPad 설치·버전/빌드 readback·launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`, `VALID`/`INTERNAL_ONLY`, Internal 그룹의 exact build와 테스터 1명 API readback까지 통과했습니다. 실제 터치·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
 ## `DB31ALL001` — 잔여 owner 승인 gate
@@ -2503,17 +2503,23 @@ become the new canonical 1.3.0 runtime.
   **Current truth (2026-08-31).** AppVersion, Xcode settings, checkpoint and
   release note agree on `00.01.78 (180)`. ThemeKit is `25 / 25` PASS and the
   gap conversion, duplicate-packet rejection, NLE diagnostics, live subtitle
-  overlay and custom-theme focused set is `19 / 19` PASS. Candidate SHA,
-  signed archive/export, iPad install/readback and TestFlight delivery remain
-  separate gates until their exact readback is recorded. The previous
-  `00.01.77 (179)` delivery remains the last confirmed `VALID`,
-  `INTERNAL_ONLY`, Internal-visible build during this cut.
+  overlay and custom-theme focused set is `19 / 19` PASS. Main and
+  `upstream/main` contained the exact candidate at
+  `a75799ac480ec248a2e17e2ddcb5016cf164fd9f` when the archive was cut. The
+  Distribution-signed IPA, wired-iPad install/readback as `00.01.78 (180)`,
+  launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`,
+  `VALID`/`INTERNAL_ONLY`, non-expired state, Internal-group exact-build
+  relationship and one tester are confirmed. Cut Analysis remains sealed at
+  runtime `1.2.0`. App Store Connect browser screens remain a separate
+  readback gate because neither available browser had an authenticated Apple
+  session; the API relationship itself is confirmed.
 
-  **Remaining gates.** Run the outstanding D3, Speaker-repair and HEVC-alpha
-  signed Release repetitions. Independently complete iPhone install/readback
-  and launch/log plus iPad/iPhone VoiceOver, owner-finger, output-pixel and
-  thermal checks. The App Store Connect tester-row installation status does
-  not close any connected-device gate.
+  **Remaining gates.** Read back the exact build/group/tester rows in an
+  authenticated App Store Connect browser. Run the outstanding D3,
+  Speaker-repair and HEVC-alpha signed Release repetitions. Independently
+  complete iPhone install/readback and launch/log plus iPad/iPhone VoiceOver,
+  owner-finger, output-pixel and thermal checks. The App Store Connect
+  tester-row installation status does not close any connected-device gate.
 
   Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)`,
   `00.01.74 (176)`, `00.01.75 (177)` and `00.01.77 (179)`
