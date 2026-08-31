@@ -578,7 +578,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
     }
 
     @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
-        #expect(EditorAccentTheme.allCases.count == 27)
+        #expect(EditorAccentTheme.allCases.count == 36)
         #expect(EditorAccentTheme(rawValue: "violet-noir") == .violetNoir)
         #expect(EditorAccentTheme(rawValue: "lavender-fog") == .lavenderFog)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
@@ -878,7 +878,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "standard light themes share a scroll surface: \(seen)"
         )
 
-        // The Ivory Gold default is warm-white RANK 1: the brightest, most
+        // The Ivory Compass default is warm-white RANK 1: the brightest, most
         // neutral paper of the six-step ramp, and still never a glowing pure
         // white.
         #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F9F7F6")
@@ -895,7 +895,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             )
         }
 
-        // Teal Split is the inverse split: its upper editor remains dark,
+        // Mint Monolith is the inverse split: its upper editor remains dark,
         // while the lower control/trackpad material is a warm porcelain.
         let monoTouch = ContrastMath.components(Self.palette(.monoContrast).touchWidgetBase)
         #expect(monoTouch.blue < monoTouch.red)

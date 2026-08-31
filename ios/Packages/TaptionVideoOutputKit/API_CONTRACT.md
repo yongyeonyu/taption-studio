@@ -32,6 +32,9 @@ The current source contract is `01.00.00`.
 - `HardwareVideoPipelinePolicy` and `HardwareVideoEncoder`: bounded
   VideoToolbox submission, hardware-required session creation, positive
   hardware readback, encoder identity and compressed-sample delivery.
+- `ServerSubtitleOutputRequest` and `ServerSubtitleVideoOutputAdapter`: web-
+  server output requests with a concrete CoreText transparent HEVC-alpha MOV
+  adapter. Burned video remains a host-injected source-reader/compositor path.
 
 The runtime never falls back to a software encoder or export session. The app
 must reject unsupported configurations and surface the package error before

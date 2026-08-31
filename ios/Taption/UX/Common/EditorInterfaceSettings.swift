@@ -100,6 +100,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case whiteModeEnabled
         case accentTheme
         case customTheme
+        case selectedUserThemeID
         case trackpadHorizontalSensitivityStep
         case fastSearchMaximumRate
         case textSizeStep
@@ -215,6 +216,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     }
     var accentTheme: EditorAccentTheme = .blue
     var customTheme: EditorThemeCustomPalette?
+    /// Optional identity of the selected entry in the personal theme catalog.
+    /// The complete custom palette remains embedded in settings for portability.
+    var selectedUserThemeID: UUID?
     var trackpadHorizontalSensitivityStep = defaultTrackpadHorizontalSensitivityStep
     var fastSearchMaximumRate = defaultFastSearchMaximumRate
     var textSizeStep = defaultTextSizeStep
@@ -371,7 +375,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         specialButtonPlacements: [SpecialButtonCatalog] = defaultSpecialButtonPlacements,
         specialButtonKeyBindings: [SpecialButtonKeyBinding] = defaultSpecialButtonKeyBindings,
         accentTheme: EditorAccentTheme = .blue,
-        customTheme: EditorThemeCustomPalette? = nil
+        customTheme: EditorThemeCustomPalette? = nil,
+        selectedUserThemeID: UUID? = nil
     ) {
         self = EditorInterfaceSettings(
             rawInvertsTrackpadDirection: invertsTrackpadDirection,
@@ -411,8 +416,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         self.showsSubtitleEditLog = showsSubtitleEditLog
         self.customTheme = Self.validatedCustomTheme(customTheme)
+        self.selectedUserThemeID = selectedUserThemeID
         if self.accentTheme == .custom, self.customTheme == nil {
             self.accentTheme = .blue
+            self.selectedUserThemeID = nil
+        } else if self.accentTheme != .custom {
+            self.selectedUserThemeID = nil
         }
     }
 
@@ -469,8 +478,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
         normalized.speakerLearningEnabled = speakerLearningEnabled
         normalized.customTheme = Self.validatedCustomTheme(customTheme)
+        normalized.selectedUserThemeID = selectedUserThemeID
         if normalized.accentTheme == .custom, normalized.customTheme == nil {
             normalized.accentTheme = .blue
+            normalized.selectedUserThemeID = nil
+        } else if normalized.accentTheme != .custom {
+            normalized.selectedUserThemeID = nil
         }
         return normalized
     }
@@ -619,6 +632,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingAccentTheme(_ theme: EditorAccentTheme) -> EditorInterfaceSettings {
         var copy = self
         copy.accentTheme = theme
+        if theme != .custom {
+            copy.selectedUserThemeID = nil
+        }
         return copy.normalized
     }
 
@@ -626,6 +642,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         var copy = self
         copy.customTheme = customTheme
         copy.accentTheme = .custom
+        return copy.normalized
+    }
+
+    func updatingSelectedUserThemeID(_ id: UUID?) -> EditorInterfaceSettings {
+        var copy = self
+        copy.selectedUserThemeID = id
         return copy.normalized
     }
 
@@ -945,6 +967,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         // the payload by falling back only this field to the stable blue theme.
         let rawAccentTheme = try container.decodeIfPresent(String.self, forKey: .accentTheme)
         let accentTheme = rawAccentTheme.flatMap(EditorAccentTheme.init(rawValue:)) ?? .blue
+        let selectedUserThemeID = try container.decodeIfPresent(UUID.self, forKey: .selectedUserThemeID)
         let customTheme: EditorThemeCustomPalette?
         do {
             customTheme = try container.decodeIfPresent(
@@ -1015,6 +1038,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         decoded.speakerRecognitionMaximumSpeakerCount = speakerRecognitionMaximumSpeakerCount
         decoded.speakerLearningEnabled = speakerLearningEnabled
         decoded.customTheme = Self.validatedCustomTheme(customTheme)
+        decoded.selectedUserThemeID = selectedUserThemeID
         if decoded.accentTheme == .custom, decoded.customTheme == nil {
             decoded.accentTheme = .blue
         }
@@ -1028,6 +1052,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.trackpadHapticsEnabled, forKey: .trackpadHapticsEnabled)
         try container.encode(normalized.accentTheme, forKey: .accentTheme)
         try container.encodeIfPresent(normalized.customTheme, forKey: .customTheme)
+        try container.encodeIfPresent(normalized.selectedUserThemeID, forKey: .selectedUserThemeID)
         try container.encode(normalized.trackpadHorizontalSensitivityStep, forKey: .trackpadHorizontalSensitivityStep)
         try container.encode(normalized.fastSearchMaximumRate, forKey: .fastSearchMaximumRate)
         try container.encode(normalized.textSizeStep, forKey: .textSizeStep)

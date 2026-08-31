@@ -31,7 +31,10 @@ struct TaptionThemeKitTests {
         "watercolor-split", "amber-shield-light", "amber-shield-dark",
         "blueprint-dark", "electric-lime-dark", "neon-pulse-dark",
         "pastel-mono-light", "hanji-warm-light", "forest-canopy-light",
-        "moonlit-sea-split", "pastel-sky-split", "desert-sun-split"
+        "moonlit-sea-split", "pastel-sky-split", "desert-sun-split",
+        "velvet-signal-dark", "copper-nocturne-dark", "evergreen-cinema-dark",
+        "porcelain-arcade-light", "mint-ledger-light", "apricot-gallery-light",
+        "midnight-mosaic-split", "eclipse-garden-split", "graphite-lagoon-split"
     ]
 
     @Test func bundledCatalogOwnsEveryStableThemeAndItemID() {
@@ -40,7 +43,7 @@ struct TaptionThemeKitTests {
         #expect(catalog.schemaVersion == 2)
         #expect(catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(catalog.themes.map(\.id) == Self.themeIDs)
-        #expect(catalog.themes.count == 27)
+        #expect(catalog.themes.count == 36)
         #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
 
         for theme in catalog.themes {

@@ -1,8 +1,51 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
+## `TMP01RUN01` — 병렬 실행 총괄
+
+원인: 승인된 장기 큐가 서로 다른 기능 소유자에 걸쳐 순차 대기하면서 완료
+시간이 늘어났습니다. 해결: 공유 checkout에서는 경로가 겹치지 않는 항목만
+Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·tracker 정리는
+총괄 트랙에서 단일 처리합니다. 각 항목은 소스·집중 테스트·필요한 빌드 증거가
+모두 통과한 뒤에만 이 파일에서 삭제하며, owner 승인·물리 장치·외부 계정이
+필요한 게이트는 미완료로 유지합니다. staging·commit·push·upload는 하지
+않습니다.
+
 검토일: 2026-08-30
 현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`, 배포 바이너리 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`입니다. signed archive/export, wired-iPad 설치·버전/빌드 readback·launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`, `VALID`/`INTERNAL_ONLY`, Internal 그룹의 exact build와 테스터 1명 API readback까지 통과했습니다. 실제 터치·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
+
+## `IPD32REL01` — clean main, iPad delivery, TestFlight, new-chat protocol
+
+원인: 현재 워크트리에는 완료된 Theme/QE/catalog/AV1/XCTest tracked 변경과
+아직 미완성인 `TaptionSpeechServerCore`·ServerSubtitle 초안 및 그 `.build`
+생성물이 함께 있습니다. 전부 stage/commit하면 미완성 서버 자막 초안이 배포
+후보에 섞이고, 전부 삭제하면 대표님 작업물이 유실됩니다. 또한 새 채팅에서
+재개할 때는 현재 SHA·버전·기기·ASC 상태를 다시 읽어야 합니다.
+
+해결방안: 먼저 현재 변경을 읽기 전용으로 allowlist/보호목록으로 분리하고,
+보호목록 보존 방법을 확정한 뒤에만 clean을 수행합니다. 승인된 tracked 변경만
+main에 커밋·push하고, 동일 SHA의 Release archive/export·iPad 설치/readback/
+launch/log·TestFlight upload/processing/Internal group·tester readback을 각각
+검증합니다. 새 채팅은 이 항목의 시작 순서와 미완료 게이트를 읽어 재검증하며,
+별도 handoff 파일은 만들지 않습니다.
+
+현재 상태(실행 승인): 대표님이 `3`번(서버 자막 초안까지 커밋)을 선택해
+보호목록 보존 방식을 확정했습니다. 생성물
+`ios/Packages/TaptionSpeechServerCore/.build`는 제거했고, 소스·테스트 초안은
+이번 `main` 커밋 범위에 포함합니다. 버전은 `00.01.79 (181)`로 올렸으며
+기존 배포 후보 `00.01.78 (180)`과 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`는
+역사적 증거로만 유지합니다. 새 후보의 archive/export·iPad 설치/readback/
+launch/log·TestFlight processing/Internal group·tester 브라우저 readback은
+아직 미완료입니다.
+
+새 채팅 시작 순서:
+1. `git status --short --branch`와 upstream fetch/HEAD 비교.
+2. `AppVersion.swift`, 활성 release note, `temp.md`, 최신 handoff/Reports 확인.
+3. clean allowlist·보호목록·버전/build/SHA를 다시 확정.
+4. `ios/Scripts/validate_version.sh`, focused tests, archive/export 실행.
+5. 연결 기기 동적 검색 후 iPad install/readback/launch/log.
+6. TestFlight upload 후 processing/VALID·Internal exact build·tester 화면 readback.
+7. 완료된 게이트만 이 항목과 관련 queue에서 삭제하고 미완료 게이트는 유지.
 
 ## `DB31ALL001` — 잔여 owner 승인 gate
 
@@ -453,6 +496,198 @@ recovery integration, runtime `1.3.0` adoption and merge were not run. The
 unchanged sealed runtime `1.2.0` passes its `25 + 4 + 1` binary, distribution
 and profile hash readback. See
 `ios/Reports/CO9P4M2Q7X-corpus/CA31CMP001-independent-label-comparison.md`.
+
+Owner execution approval (2026-08-31, `CA31V13001`): adopt
+`TaptionCutAnalysisRuntime 1.3.0`, but do not weaken or skip the existing
+ordered admission contract. The immediate cause is not a missing source
+implementation: the canonical corpus now has `168` decisions and `136` exact
+transition labels, but `22` B3 intervals remain unresolved and `sealed = false`,
+so clean cold-seven, source/runtime parity and app recovery integration have
+not been admitted. Finish owner adjudication, seal the frozen corpus only after
+its manifest and holdout rules pass, then run external-load-free 4K cold-seven,
+build a distinct immutable `cut-analysis-v1.3.0` runtime, prove source/runtime
+and app-recovery parity, and only then switch the app.
+Keep the active `1.2.0` artifact and the unrelated dirty server-subtitle draft
+untouched until those gates pass. Because runtime adoption changes app source,
+the existing `00.01.78 (180)` binary cannot represent it; cut the next app
+version/build only after the 1.3 app integration is source-complete. This
+approval does not authorize TestFlight upload, App Store changes, commit,
+push, tag creation or physical-device delivery.
+
+B3 all-remaining batch (2026-08-31, `CA31B3A001`): after `CA31B3P006`, audit
+every remaining B3 interval in one run. The cause splits into (a) retained
+exact/PTS candidates not yet mapped to canonical owner truth and (b) the
+existing full-rate source-native scan's hard, gradual and rejected candidate
+peaks that never received direct owner outcomes. Reuse existing owner decisions,
+source-native maps and retained focused strips first, mechanically close only
+complete unambiguous coverage, and publish one consolidated Korean owner review
+(`CA31B3A002`) covering every residual candidate with A/B thumbnails or gradual
+context. The page must persist progress, support keyboard-only consecutive
+classification and export a single machine-readable decision file. Do not
+change runtime/source/version or seal the corpus until the consolidated export
+is admitted and the full tune/holdout manifest gates pass.
+
+Hard-cut sliced owner review closeout (2026-08-31, `CA31HCL001`): all seven
+packets passed roster, adjacent-frame, PTS and hash parity across 266/266 unique
+items. Owner outcomes contain 159 admitted hard cuts (132 tune, 27 holdout) and
+107 deferred `not_hard_cut` results (97 tune, 10 holdout). The canonical ledger
+now has `327` admitted decisions and `295` exact labels, split as `289` tune and
+`38` holdout, with `sealed = false`. The next owner packet `CA31GRD001` contains
+the 28 disjoint gradual-transition proposals; none overlaps an admitted hard
+cut or existing gradual range. Confirm the proposed exact start/midpoint/end,
+reject it as one continuous shot, or route it to narrower refinement. After
+that, classify the 107 deferred hard-cut rejections and 29 algorithmic rejects
+without treating a negative hard-cut outcome as automatic `no_transition`.
+Do not change runtime/source/version while corpus admission remains incomplete.
+
+Grouped answer-sheet audit request (2026-08-31, `CA31AUD001`): the seven
+hard-cut packets were judged in mixed source order, so category-wide mistakes
+are difficult to spot even though per-item roster and frame parity passed.
+Build correction-capable review packets grouped only by the current outcome:
+159 `hard_cut` answers, 107 `not_hard_cut` answers, 28 gradual proposals and
+29 algorithmic rejects. Keep tune/holdout provenance isolated, show the same
+exact source evidence used by the original decision, preserve prior answers as
+the visible default and export only explicit keep/correct outcomes. Limit each
+page to at most 40 items, deduplicate by canonical review key, and do not mutate
+the ledger until every correction export in that category passes roster, hash,
+frame/PTS and conflict checks. The 28 gradual rows are still proposals rather
+than owner-confirmed answers; either audit them now under that label or first
+finish `CA31GRD001` and then generate an answer-only gradual audit. Runtime,
+source and version remain unchanged throughout this audit.
+
+Owner selected the immediate category audit (`1`) and approved execution on
+2026-08-31. Generated twelve correction packets without changing the canonical
+ledger: `CA31AUDH01`-`CA31AUDH05` (159 current `hard_cut`),
+`CA31AUDN01`-`CA31AUDN04` (107 current `not_hard_cut`), `CA31AUDG01` (28
+gradual proposals), and `CA31AUDR01`-`CA31AUDR02` (29 algorithmic rejects).
+Tune and holdout rows are isolated into separate packets. All 323 source rows
+are present exactly once, each page contains at most 40 items, and the
+ledger/runtime remain frozen. Begin with `CA31AUDH01`; collect and jointly
+validate all twelve owner exports before applying any correction or sealing
+the corpus.
+
+`CA31AUDH01` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 39 explicit `keep hard_cut` decisions, no correction,
+and one `needs_context` defer (`2d3f1f8bb23c-supplement-1482`); the exact raw
+export SHA-256 is
+`4f471855ba6e325a0092461beae4374cf5a3003c6570443ffac183d09d4876dc`.
+The canonical ledger remains unchanged at
+`9d8571fa7badbaf5241cf6c0980b9b87cae24e62175c4bbfeb63e4f24334f139`.
+Continue with `CA31AUDH02`; resolve the deferred context only after all grouped
+exports have passed joint validation.
+
+`CA31AUDH02` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 30 explicit `keep hard_cut` decisions, 10
+`correct not_hard_cut` decisions and no defer; the exact raw export SHA-256 is
+`3bd87cb06f580e8151f9c20bb81f897b6324cdac6ba53795799e66e746978842`.
+Keep those corrections pending rather than retracting ledger decisions until
+all twelve grouped exports pass joint conflict validation. Continue with
+`CA31AUDH03`.
+
+`CA31AUDH03` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 34 explicit `keep hard_cut` decisions, 6
+`correct not_hard_cut` decisions and no defer; the exact raw export SHA-256 is
+`e318b16c7afb1f10526ef011f7d83786f06dda1c605765ba038bfa7eb9507cee`.
+Keep those corrections pending with the earlier audit results and continue
+with `CA31AUDH04`.
+
+`CA31AUDH04` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. All 12 decisions explicitly keep `hard_cut`; there is no correction
+or defer. The exact raw export SHA-256 is
+`02eec32a44b99450ac3f1a6ecf2d3e4eebdbbfa2a8b03075070d7f0cd85c7dc4`.
+Continue with the isolated holdout packet `CA31AUDH05` while keeping the ledger
+unchanged.
+
+`CA31AUDH05` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. All 27 holdout decisions explicitly keep `hard_cut`; the exact raw
+export SHA-256 is
+`a4ec990d747744f1639d54c5be73dfb85ba3ebe2b7a16e10eea4a3c2194f0841`.
+The completed 159-row `hard_cut` audit subtotal is 142 keep, 16
+`correct not_hard_cut`, and one `needs_context` defer. Do not apply that
+subtotal to the ledger yet. Continue with `CA31AUDN01`.
+
+`CA31AUDN01` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 39 explicit `keep not_hard_cut` decisions, no
+correction, and one `needs_context` defer (`7f936757d803-hard-22250`); the exact
+raw export SHA-256 is
+`606340f8c2023c7fd3df0b27d847b7482df2e60017c9bab98663c161ba88b46a`.
+Keep the defer pending, leave the ledger unchanged, and continue with
+`CA31AUDN02`.
+
+`CA31AUDN02` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 38 explicit `keep not_hard_cut` decisions, 2
+`correct hard_cut` decisions and no defer; the exact raw export SHA-256 is
+`6818e3534dc60c3471fe98b5559f2e25083b9519fa34c5dda69fafa1aa76fee5`.
+Keep both corrections pending, leave the ledger unchanged, and continue with
+`CA31AUDN03`.
+
+`CA31AUDN03` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 6 explicit `keep not_hard_cut` decisions, 11
+`correct hard_cut` decisions and no defer; the exact raw export SHA-256 is
+`7d1acf6e13d53f895d936a4ba08de9469bae533db126ccc520fc691c23a3f1dc`.
+Keep those corrections pending and continue with the isolated holdout packet
+`CA31AUDN04` while leaving the ledger unchanged.
+
+`CA31AUDN04` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. It contains 6 explicit `keep not_hard_cut` decisions, 4
+`correct hard_cut` decisions and no defer; the exact raw export SHA-256 is
+`d0f7e1b81e132b9889afb4e15751b1a17f94bfb3733d615b7a3898d46f45af59`.
+The completed 107-row `not_hard_cut` audit subtotal is 89 keep, 17
+`correct hard_cut`, and one `needs_context` defer. Across both exact categories,
+264 of 266 rows now have explicit final audit outcomes (159 `hard_cut`, 105
+`not_hard_cut`) and two remain deferred; these counts are pending only and do
+not mutate the ledger. Continue with `CA31AUDG01`.
+
+`CA31AUDG01` owner export was received and roster/hash/range/PTS validated on
+2026-08-31. Of 28 proposals, 3 explicitly confirm `gradual_transition`, 23
+correct to `no_transition`, and 2 require narrower refinement; the exact raw
+export SHA-256 is
+`24a300ab5ff2544406c58ff4f9a17f0479a05de555f3f5f81b4d2e1ac424f8de`.
+Keep all outcomes pending and leave the ledger unchanged. Continue with
+`CA31AUDR01`.
+
+`CA31AUDR01` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. Of 18 tune rejects, 12 explicitly confirm `no_transition`, 5
+correct to `hard_cut`, and one requires more context; the exact raw export
+SHA-256 is
+`c083fc2a5da23cb5cfb1bde931fc68bb36b0d269cc48c514e92aa1f1beab1efb`.
+Keep all outcomes pending, leave the ledger unchanged, and continue with the
+last grouped packet `CA31AUDR02`.
+
+`CA31AUDR02` owner export was received and roster/hash/frame/PTS validated on
+2026-08-31. Of 11 holdout rejects, 8 explicitly confirm `no_transition`, 3
+correct to `hard_cut`, and none require more context; the exact raw export
+SHA-256 is
+`4bfef8b2cdfdb67439569a186f9c628b4a357d0bd86fcd4a96172f42516b3be5`.
+All twelve grouped exports are now present. Their provisional 323-row outcome
+roster is 167 `hard_cut`, 105 explicit same-scene `not_hard_cut`, 3
+`gradual_transition`, 43 `no_transition`, and 5 `needs_context`. Run one joint
+roster/hash/frame/PTS/range/conflict validation, then route only those five
+deferred rows to a focused refinement packet before mutating or sealing the
+ledger.
+
+Joint validation completed on 2026-09-01: all 12 exports cover 323/323 unique
+review keys, every source/hash/frame/PTS/range field matches, hard-cut versus
+confirmed-gradual conflicts are zero, and the ledger SHA remains unchanged.
+The closeout is `CA31AUD001-owner-audit-closeout.json` with SHA-256
+`b9a7d50a111084f973ac679524859b544196d4c9f0405cec4526e6b59a0f98d0`.
+Generated `CA31CTX001` for only the five `needs_context` rows, including a new
+two-second wide strip for the one row that lacked a context asset. Its review
+set SHA-256 is
+`096aec4e63b81a9da5b7d44629ae87778f8abae1394b983edadb1a5ebf1005cc`.
+Require all five explicit final classifications before any ledger mutation;
+any `gradual_needs_range` result must receive one final range refinement.
+
+Corpus admission closeout (2026-09-01, `CA31ADM001`): the five context rows and
+the final owner-confirmed hard-cut boundary `22249 -> 22250` passed roster,
+source SHA, frame/PTS, split and conflict validation. The canonical ledger now
+has `489` owner decisions: `302` hard cuts, `7` gradual transitions and `180`
+no-transition decisions (`430` tune, `59` holdout), with `309` exact labels,
+zero unresolved groups and `sealed = true`. Canonical ledger SHA-256 is
+`2ebedf89924835a793c0e9cad2be1db377ba13ee704e359dd1f4285b0cf2e8c7`.
+This closes only corpus adjudication/seal. The next gate is the external-load-
+free 4K cold-seven; source/runtime parity, app recovery integration and runtime
+`1.3.0` adoption remain unrun, and the active runtime stays `1.2.0`.
 
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame

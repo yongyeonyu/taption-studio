@@ -104,6 +104,14 @@ struct EditorSettingsPopupView: View {
     @State var customThemeHexDrafts: [String: String] = [:]
     @State var customThemeEditorSnapshot: EditorInterfaceSettings?
     @State var isCustomThemeEditorPresented = false
+    @State var userThemeCatalog: EditorInterfaceUserThemeCatalogDocument = .empty
+    @State var isUserThemeNamePromptPresented = false
+    @State var userThemeNameDraft = ""
+    @State var pendingNewUserThemeName: String?
+    @State var userThemeConflictName: String?
+    @State var pendingRenameUserThemeID: UUID?
+    @State var pendingDeleteUserThemeID: UUID?
+    @State var userThemeOperationError: String?
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
@@ -289,6 +297,7 @@ struct EditorSettingsPopupView: View {
         .accessibilityIdentifier("popup.settings")
         .onAppear {
             onRefreshTemporaryWorkspaceUsage()
+            userThemeCatalog = EditorInterfaceUserSettingsStore().loadUserThemeCatalog()
             // No user-default auto-apply on entry: it silently overwrote LIVE
             // settings with the stored default whenever this popup
             // (re)appeared — device jsonl showed a fresh Subtitle Slice
@@ -307,6 +316,91 @@ struct EditorSettingsPopupView: View {
         .onChange(of: showsVoiceSettings) { _, newValue in
             guard !newValue else { return }
             normalizeSelectedCategory()
+        }
+        .alert(
+            uiText(AppUIStrings.settingsAccentThemeNamePromptTitle),
+            isPresented: $isUserThemeNamePromptPresented
+        ) {
+            TextField(
+                uiText(AppUIStrings.settingsAccentThemeNamePlaceholder),
+                text: $userThemeNameDraft
+            )
+            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
+                userThemeNameDraft = ""
+                pendingRenameUserThemeID = nil
+            }
+            Button(uiText(
+                pendingRenameUserThemeID == nil
+                    ? AppUIStrings.settingsAccentThemeSaveAsThemeTitle
+                    : AppUIStrings.settingsAccentThemeRenameTitle
+            )) {
+                if let renameID = pendingRenameUserThemeID {
+                    renameUserTheme(id: renameID, name: userThemeNameDraft)
+                } else {
+                    pendingNewUserThemeName = userThemeNameDraft
+                    userThemeNameDraft = ""
+                    openCustomThemeEditor()
+                }
+            }
+            .disabled(userThemeNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        } message: {
+            Text(uiText(AppUIStrings.settingsAccentThemeNamePlaceholder))
+        }
+        .alert(
+            uiText(AppUIStrings.settingsAccentThemeMyThemesTitle),
+            isPresented: Binding(
+                get: { userThemeOperationError != nil },
+                set: { if !$0 { userThemeOperationError = nil } }
+            )
+        ) {
+            Button(uiText(AppUIStrings.commonOKTitle), role: .cancel) {
+                userThemeOperationError = nil
+            }
+        } message: {
+            Text(userThemeOperationError ?? "")
+        }
+        .alert(
+            uiText(AppUIStrings.settingsAccentThemeDuplicateNameTitle),
+            isPresented: Binding(
+                get: { userThemeConflictName != nil },
+                set: { if !$0 { userThemeConflictName = nil } }
+            )
+        ) {
+            Button(uiText(AppUIStrings.settingsAccentThemeReplaceTitle)) {
+                resolveUserThemeConflict(policy: .replace)
+            }
+            Button(uiText(AppUIStrings.settingsAccentThemeSaveAsCopyTitle)) {
+                resolveUserThemeConflict(policy: .saveAsCopy)
+            }
+            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
+                userThemeConflictName = nil
+            }
+        } message: {
+            Text(uiText(AppUIStrings.settingsAccentThemeDuplicateNameMessage))
+        }
+        .alert(
+            uiText(AppUIStrings.settingsAccentThemeDeleteTitle),
+            isPresented: Binding(
+                get: { pendingDeleteUserThemeID != nil },
+                set: { if !$0 { pendingDeleteUserThemeID = nil } }
+            ),
+            presenting: pendingDeleteUserThemeID.flatMap { id in
+                userThemeCatalog.theme(id: id)
+            }
+        ) { theme in
+            Button(uiText(AppUIStrings.settingsAccentThemeDeleteTitle), role: .destructive) {
+                deleteUserTheme(theme)
+            }
+            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
+                pendingDeleteUserThemeID = nil
+            }
+        } message: { theme in
+            Text(
+                appUILocalization.text(
+                    AppUIStrings.settingsAccentThemeDeleteMessage,
+                    replacements: ["{name}": theme.name]
+                )
+            )
         }
     }
 

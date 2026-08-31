@@ -423,16 +423,26 @@ public struct SubtitleRenderPlan: Equatable, Sendable {
 
     /// Compute a content frame from measured glyph ink. Text measurement is
     /// renderer-owned; the resulting frame is not.
-    public func contentFrame(measuredInkSize: CGSize, hasAvatar: Bool = false) -> CGRect {
+    public func contentFrame(
+        measuredInkSize: CGSize,
+        hasAvatar: Bool = false,
+        fitBackgroundWidth: CGFloat? = nil
+    ) -> CGRect {
         let measuredWidth = Self.finiteNonNegative(measuredInkSize.width)
         let measuredHeight = Self.finiteNonNegative(measuredInkSize.height)
         let width = min(Self.maxGeometryValue, measuredWidth + (hasAvatar ? avatarSize : 0))
         let height = min(Self.maxGeometryValue, measuredHeight)
         let x: CGFloat
-        switch alignment {
-        case .left: x = horizontalMargin
-        case .right: x = CGFloat(canvas.width) - width - horizontalMargin
-        case .center: x = (CGFloat(canvas.width) - width) / 2
+        if let fitBackgroundWidth,
+           fitBackgroundWidth.isFinite,
+           fitBackgroundWidth > 0 {
+            x = (CGFloat(canvas.width) - width) / 2
+        } else {
+            switch alignment {
+            case .left: x = horizontalMargin
+            case .right: x = CGFloat(canvas.width) - width - horizontalMargin
+            case .center: x = (CGFloat(canvas.width) - width) / 2
+            }
         }
         let y = CGFloat(canvas.height) - height - bottomRasterMargin - verticalOffset
         return CGRect(x: x, y: y, width: width, height: height)

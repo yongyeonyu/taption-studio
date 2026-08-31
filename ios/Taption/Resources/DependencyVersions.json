@@ -1,149 +1,221 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "entries": [
     {
       "id": "library-dav1d",
       "name": "dav1d",
       "version": "1.5.2",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/ThirdParty/dav1d/README.md",
+      "scope": "shipping"
     },
     {
       "id": "library-libfvad",
       "name": "libfvad",
       "version": "v1.0-14-g532ab66",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/Taption/Core/Release/Speech/ThirdParty/libfvad/SOURCE.md",
+      "scope": "shipping"
     },
     {
       "id": "library-libvpx",
       "name": "libvpx",
       "version": "1.15.2",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/ThirdParty/webm-codecs/README.md",
+      "scope": "shipping"
     },
     {
       "id": "library-libwebm",
       "name": "libwebm",
       "version": "1.0.0.32",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/ThirdParty/webm-codecs/README.md",
+      "scope": "shipping"
     },
     {
       "id": "library-opus",
       "name": "Opus",
       "version": "1.5.2",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/ThirdParty/webm-codecs/README.md",
+      "scope": "shipping"
+    },
+    {
+      "id": "library-taptioncutanalysiskit",
+      "name": "TaptionCutAnalysisKit",
+      "version": "1.2.0",
+      "kind": "library",
+      "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
+      "scope": "shipping"
+    },
+    {
+      "id": "library-taptiondav1d",
+      "name": "TaptionDav1d",
+      "version": "1.0.0",
+      "kind": "library",
+      "sourceOwner": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework",
+      "scope": "shipping"
     },
     {
       "id": "taption-waveform-runtime",
       "name": "TaptionWaveformRuntime",
       "version": "01.09.00",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/Packages/TaptionCoreEngine/Binaries/TaptionWaveformRuntime.xcframework",
+      "scope": "shipping"
+    },
+    {
+      "id": "library-taptionwebmcodecs",
+      "name": "TaptionWebMCodecs",
+      "version": "1.0.0",
+      "kind": "library",
+      "sourceOwner": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
+      "scope": "shipping"
     },
     {
       "id": "library-webrtc-apm",
       "name": "WebRTC APM",
       "version": "v2.1",
-      "kind": "library"
+      "kind": "library",
+      "sourceOwner": "ios/ThirdParty/WebRTCAPM/SOURCE.md",
+      "scope": "shipping"
     },
     {
       "id": "swift-package-argmax-oss-swift",
       "name": "argmax-oss-swift",
       "version": "1.0.0",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "https://github.com/argmaxinc/argmax-oss-swift.git",
+      "scope": "shipping"
     },
     {
       "id": "swift-package-fluidaudio",
       "name": "FluidAudio",
       "version": "0.15.5",
-      "kind": "package"
-    },
-    {
-      "id": "swift-package-swift-argument-parser",
-      "name": "swift-argument-parser",
-      "version": "1.8.2",
-      "kind": "package"
-    },
-    {
-      "id": "swift-package-swift-custom-dump",
-      "name": "swift-custom-dump",
-      "version": "1.6.1",
-      "kind": "package"
-    },
-    {
-      "id": "swift-package-swift-snapshot-testing",
-      "name": "swift-snapshot-testing",
-      "version": "1.19.2",
-      "kind": "package"
-    },
-    {
-      "id": "swift-package-swift-syntax",
-      "name": "swift-syntax",
-      "version": "603.0.2",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "https://github.com/FluidInference/FluidAudio.git",
+      "scope": "shipping"
     },
     {
       "id": "taptionavatarpolicy",
       "name": "TaptionAvatarPolicy",
       "version": "01.00.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionAvatarPolicy/Sources/TaptionAvatarPolicy/TaptionAvatarPolicyVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptionbottommenukit",
       "name": "TaptionBottomMenuKit",
       "version": "01.01.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionBottomMenuKit/Sources/TaptionBottomMenuKit/TaptionBottomMenuKitVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptioncoreengine",
       "name": "TaptionCoreEngine",
       "version": "01.23.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptioncutanalysisruntime",
       "name": "TaptionCutAnalysisRuntime",
       "version": "1.2.0",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
+      "scope": "shipping"
     },
     {
       "id": "taptiondav1d",
       "name": "TaptionDav1d",
       "version": "1.0.0",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework",
+      "scope": "shipping"
     },
     {
       "id": "taptionspeechpolicy",
       "name": "TaptionSpeechPolicy",
       "version": "01.02.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionSpeechPolicy/Sources/TaptionSpeechPolicy/TaptionSpeechPolicyVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptionsubtitlepolicy",
       "name": "TaptionSubtitlePolicy",
       "version": "01.02.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionSubtitlePolicy/Sources/TaptionSubtitlePolicy/TaptionSubtitlePolicyVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptionthemekit",
       "name": "TaptionThemeKit",
       "version": "01.00.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/TaptionThemeKitVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptionvideooutputkit",
       "name": "TaptionVideoOutputKit",
       "version": "01.00.00",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionVideoOutputKit/Sources/TaptionVideoOutputKit/TaptionVideoOutputKitVersion.swift",
+      "scope": "shipping"
     },
     {
       "id": "taptionwebmcodecs",
       "name": "TaptionWebMCodecs",
       "version": "1.0.0",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
+      "scope": "shipping"
+    },
+    {
+      "id": "swift-package-swift-argument-parser",
+      "name": "swift-argument-parser",
+      "version": "1.8.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/apple/swift-argument-parser.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-custom-dump",
+      "name": "swift-custom-dump",
+      "version": "1.6.1",
+      "kind": "package",
+      "sourceOwner": "https://github.com/pointfreeco/swift-custom-dump",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-snapshot-testing",
+      "name": "swift-snapshot-testing",
+      "version": "1.19.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/pointfreeco/swift-snapshot-testing.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-syntax",
+      "name": "swift-syntax",
+      "version": "603.0.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/swiftlang/swift-syntax",
+      "scope": "build_test"
     },
     {
       "id": "swift-package-xctest-dynamic-overlay",
       "name": "xctest-dynamic-overlay",
       "version": "1.11.0",
-      "kind": "package"
+      "kind": "package",
+      "sourceOwner": "https://github.com/pointfreeco/xctest-dynamic-overlay",
+      "scope": "build_test"
     }
   ]
 }

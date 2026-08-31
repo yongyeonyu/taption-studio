@@ -675,6 +675,38 @@ A net-new feature is not ready to merge until:
   precision preference and existing canonical cut boundaries are never mutated
   by this runtime gate.
 
+## Headless Studio speech runtime boundary (`STU31RTM08`)
+
+- `Packages/TaptionSpeechServerCore/` owns only UI-free request/result DTOs,
+  provenance, canonical integer-frame cue conversion, cancellation and the
+  ordered `VAD -> Whisper -> packaging/refinement` route. It must not own a
+  second decoder, timing policy, model catalog or media renderer.
+- The concrete adapter is an extraction of the existing Studio speech owners:
+  `Core/Release/Media/AudioSpeechRegionExtractor.swift`,
+  `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`,
+  `Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift` and
+  `Core/Release/Speech/SubtitleTimingRefinementPipeline.swift`. The extraction
+  keeps the same WhisperKit model descriptor/manifest, WebRTC VAD settings,
+  language packaging, final-boundary policy, frame clock and provenance fields;
+  a copied or simplified server implementation cannot claim Studio parity.
+- The macOS host owns process lifecycle, validated media/model paths, bounded
+  progress transport and artifact publication. It does not mutate subtitle
+  text/timing/style or silently select a different model. The iOS app remains
+  a composition bridge to the same package and cannot keep a competing speech
+  algorithm.
+- Model artifacts and third-party licenses remain explicit inputs. WhisperKit
+  (Argmax OSS), libfvad (BSD), and any bundled timing-model artifact must be
+  recorded in provenance and the third-party notice before a preflight can
+  pass. A missing or hash-mismatched model fails closed; it cannot return an
+  empty or placeholder success.
+- `FIX31ASR06` whisper.cpp remains a separately labeled fallback path. Its SRT
+  output is useful for recovery only and is not evidence that the shared Studio
+  route is connected.
+- Focused proof is the package contract suite, extracted-runtime/unit tests,
+  CLI preflight with a complete model manifest, then one real fixture proving
+  non-empty SRT plus deterministic provenance/cache key and host media output.
+  UI preview/style/export tests remain under their existing package owners.
+
 ## Persisted silence-segment editing boundary
 
 - `TaptionCoreEngine/SubtitleEditing/SubtitleSegmentInteractionPolicy.swift`

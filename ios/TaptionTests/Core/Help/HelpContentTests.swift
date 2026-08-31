@@ -349,15 +349,24 @@ struct HelpContentTests {
             "dependency-library-libvpx": "1.15.2",
             "dependency-library-opus": "1.5.2",
             "dependency-library-webrtc-apm": "v2.1",
-            "dependency-library-libfvad": "v1.0-14-g532ab66"
+            "dependency-library-libfvad": "v1.0-14-g532ab66",
+            "dependency-library-taptioncutanalysiskit": "1.2.0",
+            "dependency-library-taptiondav1d": "1.0.0",
+            "dependency-taption-waveform-runtime": "01.09.00",
+            "dependency-library-taptionwebmcodecs": "1.0.0"
         ]
 
         #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries])
         #expect(groups[0].entries.map(\.id) == ["app", "build", "commit", "date"])
         #expect(dependencyGroups.map(\.kind) == [.packages, .libraries])
-        #expect(dependencyEntries.count == 24)
+        #expect(dependencyEntries.count == 27)
         #expect(Set(dependencyEntries.map(\.id)).count == dependencyEntries.count)
         #expect(dependencyVersions == expectedDependencyVersions)
+        #expect(
+            dependencyEntries.allSatisfy {
+                $0.sourceOwner?.isEmpty == false
+            }
+        )
         #expect(
             dependencyEntries.first {
                 $0.id == "dependency-taptioncoreengine"
@@ -367,7 +376,7 @@ struct HelpContentTests {
         let packageEntries = dependencyGroups[0].entries
         let libraryEntries = dependencyGroups[1].entries
         #expect(packageEntries.count == 17)
-        #expect(libraryEntries.count == 7)
+        #expect(libraryEntries.count == 10)
         #expect(
             packageEntries.filter {
                 $0.id == "dependency-taptioncutanalysisruntime"
@@ -378,7 +387,27 @@ struct HelpContentTests {
                 $0.id == "dependency-taptioncutanalysiskit"
             } == false
         )
-        for entries in [packageEntries, libraryEntries] {
+        #expect(
+            packageEntries.filter { $0.scope == .shipping }.count == 12
+        )
+        #expect(
+            packageEntries.filter { $0.scope == .buildTest }.map(\.fallbackTitle)
+                == [
+                    "swift-argument-parser",
+                    "swift-custom-dump",
+                    "swift-snapshot-testing",
+                    "swift-syntax",
+                    "xctest-dynamic-overlay"
+                ]
+        )
+        #expect(
+            libraryEntries.allSatisfy { $0.scope == .shipping }
+        )
+        for entries in [
+            packageEntries.filter { $0.scope == .shipping },
+            packageEntries.filter { $0.scope == .buildTest },
+            libraryEntries
+        ] {
             let names = entries.map(\.fallbackTitle)
             #expect(
                 names == names.sorted {
@@ -417,8 +446,15 @@ struct HelpContentTests {
             HelpVersionCatalog.dependencyGroups(from: invalidSchema)
                 == missing
         )
+        let missingMetadata = Data(
+            #"{"schemaVersion":3,"entries":[{"id":"same","name":"A","version":"1","kind":"library"}]}"#.utf8
+        )
+        #expect(
+            HelpVersionCatalog.dependencyGroups(from: missingMetadata)
+                == missing
+        )
         let duplicate = Data(
-            #"{"schemaVersion":2,"entries":[{"id":"same","name":"A","version":"1","kind":"library"},{"id":"same","name":"B","version":"2","kind":"package"}]}"#.utf8
+            #"{"schemaVersion":3,"entries":[{"id":"same","name":"A","version":"1","kind":"library","sourceOwner":"a","scope":"shipping"},{"id":"same","name":"B","version":"2","kind":"package","sourceOwner":"b","scope":"build_test"}]}"#.utf8
         )
         #expect(
             HelpVersionCatalog.dependencyGroups(from: duplicate)

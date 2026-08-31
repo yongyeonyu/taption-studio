@@ -28,7 +28,9 @@ enum EditorInterfaceCustomThemeCatalogError: Error, Equatable {
 struct EditorInterfaceUserSettingsStore: Sendable {
     let baseDirectoryURL: URL
     let settingsURL: URL
+    /// Legacy single-palette location retained only for one-time migration.
     let customThemeCatalogURL: URL
+    let userThemeCatalogURL: URL
 
     init(baseDirectoryURL: URL? = nil) {
         let resolvedBaseDirectoryURL = baseDirectoryURL ?? Self.defaultBaseDirectoryURL()
@@ -36,6 +38,9 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         self.settingsURL = resolvedBaseDirectoryURL.appendingPathComponent("user_settings.json")
         self.customThemeCatalogURL = resolvedBaseDirectoryURL.appendingPathComponent(
             "custom_theme.json"
+        )
+        self.userThemeCatalogURL = resolvedBaseDirectoryURL.appendingPathComponent(
+            "custom_themes.json"
         )
     }
 
@@ -60,10 +65,10 @@ struct EditorInterfaceUserSettingsStore: Sendable {
 
     func save(_ settings: EditorInterfaceSettings) throws {
         try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
-        try saveCustomTheme(settings.normalized.customTheme)
+        let normalized = try saveUserThemeSelection(settings.normalized)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(settings.normalized)
+        let data = try encoder.encode(normalized)
         try data.write(to: settingsURL, options: .atomic)
     }
 
@@ -85,7 +90,68 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         try data.write(to: customThemeCatalogURL, options: .atomic)
     }
 
+    func loadUserThemeCatalog() -> EditorInterfaceUserThemeCatalogDocument {
+        guard let data = try? Data(contentsOf: userThemeCatalogURL),
+              let document = try? JSONDecoder().decode(
+                  EditorInterfaceUserThemeCatalogDocument.self,
+                  from: data
+              ),
+              (try? document.validated()) != nil else {
+            return .empty
+        }
+        return document
+    }
+
+    func saveUserThemeCatalog(
+        _ catalog: EditorInterfaceUserThemeCatalogDocument
+    ) throws {
+        try catalog.validated()
+        try FileManager.default.createDirectory(at: baseDirectoryURL, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(catalog).write(to: userThemeCatalogURL, options: .atomic)
+    }
+
+    func createUserTheme(
+        name: String,
+        palette: EditorThemeCustomPalette,
+        duplicateNamePolicy: EditorInterfaceUserThemeDuplicateNamePolicy = .reject,
+        now: Date = Date()
+    ) throws -> EditorInterfaceUserTheme {
+        let result = try loadUserThemeCatalog().inserting(
+            name: name,
+            palette: palette,
+            now: now,
+            duplicateNamePolicy: duplicateNamePolicy
+        )
+        try saveUserThemeCatalog(result.catalog)
+        return result.theme
+    }
+
+    func updateUserTheme(
+        id: UUID,
+        name: String? = nil,
+        palette: EditorThemeCustomPalette? = nil,
+        now: Date = Date()
+    ) throws -> EditorInterfaceUserTheme {
+        let result = try loadUserThemeCatalog().updating(
+            id: id,
+            name: name,
+            palette: palette,
+            now: now
+        )
+        try saveUserThemeCatalog(result.catalog)
+        return result.theme
+    }
+
+    func deleteUserTheme(id: UUID) throws {
+        try saveUserThemeCatalog(loadUserThemeCatalog().deleting(id: id))
+    }
+
     func removeSavedSettings() throws {
+        if FileManager.default.fileExists(atPath: userThemeCatalogURL.path) {
+            try FileManager.default.removeItem(at: userThemeCatalogURL)
+        }
         if FileManager.default.fileExists(atPath: customThemeCatalogURL.path) {
             try FileManager.default.removeItem(at: customThemeCatalogURL)
         }
@@ -97,26 +163,82 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         in settings: EditorInterfaceSettings
     ) -> EditorInterfaceSettings {
         var resolved = settings
-        if !FileManager.default.fileExists(atPath: customThemeCatalogURL.path),
-           let legacyCustomTheme = resolved.customTheme,
-           (try? legacyCustomTheme.validate(in: .bundled)) != nil {
-            try? saveCustomTheme(legacyCustomTheme)
+        if FileManager.default.fileExists(atPath: userThemeCatalogURL.path) {
+            guard let data = try? Data(contentsOf: userThemeCatalogURL),
+                  let document = try? JSONDecoder().decode(
+                      EditorInterfaceUserThemeCatalogDocument.self,
+                      from: data
+                  ),
+                  (try? document.validated()) != nil else {
+                resolved.customTheme = nil
+                resolved.selectedUserThemeID = nil
+                if resolved.accentTheme == .custom {
+                    resolved.accentTheme = .blue
+                }
+                return resolved.normalized
+            }
+            if let selectedID = resolved.selectedUserThemeID,
+               let selected = document.theme(id: selectedID) {
+                resolved.customTheme = selected.palette
+                resolved.accentTheme = .custom
+            } else if resolved.selectedUserThemeID != nil {
+                resolved.selectedUserThemeID = nil
+            }
             return resolved.normalized
         }
+        if let legacyCustomTheme = loadLegacyCustomTheme() ?? resolved.customTheme,
+           (try? legacyCustomTheme.validate(in: .bundled)) != nil {
+            if let migrated = try? EditorInterfaceUserTheme(
+                name: "My Theme",
+                palette: legacyCustomTheme
+            ),
+               let catalog = try? EditorInterfaceUserThemeCatalogDocument(themes: [migrated]) {
+                try? saveUserThemeCatalog(catalog)
+                resolved.customTheme = migrated.palette
+                resolved.selectedUserThemeID = migrated.id
+                resolved.accentTheme = .custom
+            }
+            return resolved.normalized
+        }
+        resolved.customTheme = nil
+        resolved.selectedUserThemeID = nil
+        if resolved.accentTheme == .custom {
+            resolved.accentTheme = .blue
+        }
+        return resolved.normalized
+    }
+
+    private func saveUserThemeSelection(
+        _ settings: EditorInterfaceSettings
+    ) throws -> EditorInterfaceSettings {
+        guard settings.accentTheme == .custom, let customTheme = settings.customTheme else {
+            return settings
+        }
+        var catalog = loadUserThemeCatalog()
+        var resolvedSettings = settings
+        if let selectedID = settings.selectedUserThemeID,
+           let selected = catalog.theme(id: selectedID) {
+            let updated = try catalog.updating(id: selected.id, palette: customTheme)
+            catalog = updated.catalog
+        } else if catalog.themes.isEmpty {
+            let created = try catalog.inserting(name: "My Theme", palette: customTheme)
+            catalog = created.catalog
+            resolvedSettings.selectedUserThemeID = created.theme.id
+        }
+        try saveUserThemeCatalog(catalog)
+        return resolvedSettings.normalized
+    }
+
+    private func loadLegacyCustomTheme() -> EditorThemeCustomPalette? {
         guard let data = try? Data(contentsOf: customThemeCatalogURL),
               let document = try? JSONDecoder().decode(
                   EditorInterfaceCustomThemeCatalogDocument.self,
                   from: data
               ),
               let customTheme = try? document.validatedTheme() else {
-            resolved.customTheme = nil
-            if resolved.accentTheme == .custom {
-                resolved.accentTheme = .blue
-            }
-            return resolved.normalized
+            return nil
         }
-        resolved.customTheme = customTheme
-        return resolved.normalized
+        return customTheme
     }
 
     private static func defaultBaseDirectoryURL() -> URL {

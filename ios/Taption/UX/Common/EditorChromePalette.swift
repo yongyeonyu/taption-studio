@@ -87,6 +87,15 @@ enum EditorAccentTheme: String, Codable, Sendable {
     case moonlitSeaSplit = "moonlit-sea-split"
     case pastelSkySplit = "pastel-sky-split"
     case desertSunSplit = "desert-sun-split"
+    case velvetSignalDark = "velvet-signal-dark"
+    case copperNocturneDark = "copper-nocturne-dark"
+    case evergreenCinemaDark = "evergreen-cinema-dark"
+    case porcelainArcadeLight = "porcelain-arcade-light"
+    case mintLedgerLight = "mint-ledger-light"
+    case apricotGalleryLight = "apricot-gallery-light"
+    case midnightMosaicSplit = "midnight-mosaic-split"
+    case eclipseGardenSplit = "eclipse-garden-split"
+    case graphiteLagoonSplit = "graphite-lagoon-split"
 
     /// Built-in catalog order only. The custom sentinel is rendered as its own
     /// leading settings row and never participates in bundled-palette audits.
@@ -97,14 +106,15 @@ enum EditorAccentTheme: String, Codable, Sendable {
         .cobaltSplit, .watercolorSplit, .amberShieldLight, .amberShieldDark,
         .blueprintDark, .electricLimeDark, .neonPulseDark,
         .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight,
-        .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
+        .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit,
+        .velvetSignalDark, .copperNocturneDark, .evergreenCinemaDark,
+        .porcelainArcadeLight, .mintLedgerLight, .apricotGalleryLight,
+        .midnightMosaicSplit, .eclipseGardenSplit, .graphiteLagoonSplit
     ]
 
     // Theme-slot references are visual starting points, not persisted names.
-    // Public labels stay neutral and color-based: Obsidian Gold, Ivory Gold,
-    // Gold Split, Papaya, Emerald Green, Sky Blue, Silver Teal, Signal Red,
-    // Rose Pink, Sage Green, Deep Navy, Lavender Blue, Warm Red, Teal Split
-    // and Cobalt Split. Persisted ids and existing palette values remain stable.
+    // Public labels are authored product names in the localization catalog.
+    // Persisted ids and existing palette values remain stable.
 
     enum AppearanceFamily: String, Sendable {
         case dark
@@ -129,14 +139,17 @@ enum EditorAccentTheme: String, Codable, Sendable {
                     : "dark"
             ) ?? .dark
         case .blue, .orange, .green, .yellow, .violetNoir, .blueprintDark,
-             .electricLimeDark, .neonPulseDark:
+             .electricLimeDark, .neonPulseDark, .velvetSignalDark,
+             .copperNocturneDark, .evergreenCinemaDark:
             return .dark
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
-             .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight:
+             .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight,
+             .porcelainArcadeLight, .mintLedgerLight, .apricotGalleryLight:
             return .light
         case .auroraContrast, .fluorescentSplit, .neonSplit,
              .monoContrast, .cobaltSplit, .watercolorSplit, .moonlitSeaSplit,
-             .pastelSkySplit, .desertSunSplit:
+             .pastelSkySplit, .desertSunSplit, .midnightMosaicSplit,
+             .eclipseGardenSplit, .graphiteLagoonSplit:
             return .split
         case .amberShieldLight:
             return .light
@@ -158,6 +171,8 @@ enum EditorAccentTheme: String, Codable, Sendable {
              .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit:
             return .lightUpperDarkLower
         case .monoContrast, .cobaltSplit, .watercolorSplit:
+            return .darkUpperLightLower
+        case .midnightMosaicSplit, .eclipseGardenSplit, .graphiteLagoonSplit:
             return .darkUpperLightLower
         default:
             return nil

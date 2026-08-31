@@ -8,7 +8,7 @@ import TaptionThemeKit
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func twentySevenEditorPalettesInStableMigrationSafeOrder() {
+    @Test func thirtySixEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow, .violetNoir,
@@ -18,14 +18,17 @@ struct EditorAccentThemePaletteTests {
                 .amberShieldLight, .amberShieldDark,
                 .blueprintDark, .electricLimeDark, .neonPulseDark,
                 .pastelMonoLight, .hanjiWarmLight, .forestCanopyLight,
-                .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
+                .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit,
+                .velvetSignalDark, .copperNocturneDark, .evergreenCinemaDark,
+                .porcelainArcadeLight, .mintLedgerLight, .apricotGalleryLight,
+                .midnightMosaicSplit, .eclipseGardenSplit, .graphiteLagoonSplit
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 27)
+        #expect(EditorAccentTheme.allCases.count == 36)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
-        #expect(EditorAccentTheme.darkThemes.count == 9)
-        #expect(EditorAccentTheme.lightThemes.count == 9)
-        #expect(EditorAccentTheme.splitThemes.count == 9)
+        #expect(EditorAccentTheme.darkThemes.count == 12)
+        #expect(EditorAccentTheme.lightThemes.count == 12)
+        #expect(EditorAccentTheme.splitThemes.count == 12)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
@@ -41,7 +44,7 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog].allSatisfy { $0.appearanceFamily == .light })
         #expect(EditorAccentTheme.splitThemes.allSatisfy { $0.appearanceFamily == .split })
         #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 6)
-        #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 3)
+        #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 6)
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
         #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)
@@ -297,7 +300,10 @@ struct EditorAccentThemePaletteTests {
             .auroraContrast, .fluorescentSplit, .neonSplit,
             .moonlitSeaSplit, .pastelSkySplit, .desertSunSplit
         ])
-        #expect(darkUpper == [.monoContrast, .cobaltSplit, .watercolorSplit])
+        #expect(darkUpper == [
+            .monoContrast, .cobaltSplit, .watercolorSplit,
+            .midnightMosaicSplit, .eclipseGardenSplit, .graphiteLagoonSplit
+        ])
 
         for theme in lightUpper {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
@@ -376,7 +382,7 @@ struct EditorAccentThemePaletteTests {
         #expect(decoded.accentTheme == .blue)
     }
 
-    @Test func displayPickerShowsTheSelectedThemeNameWithoutAppearanceGroupLabels() throws {
+    @Test func displayPickerShowsTheSelectedThemeNameWithAppearanceGroupLabels() throws {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -396,15 +402,15 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains("button.settings.accent_theme.custom.select"))
         #expect(source.contains("Rectangle()"))
         #expect(source.contains("editorInterfaceSettings.palette.divider"))
-        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.darkThemes)"))
-        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.lightThemes)"))
-        #expect(source.contains("accentThemeSwatchRow(EditorAccentTheme.splitThemes)"))
-        #expect(source.contains(".frame(maxWidth: .infinity, alignment: .trailing)"))
+        #expect(source.contains("themeGallerySection"))
+        #expect(source.contains("settingsAccentThemeMyThemesTitle"))
+        #expect(source.contains("themeGalleryColumnCount"))
+        #expect(source.contains("LazyVGrid"))
         #expect(source.contains("field.settings.custom_theme.\\(colorID)"))
         #expect(source.contains(".foregroundStyle(customThemeHexFieldForeground)"))
-        #expect(!source.contains("settingsAccentThemeDarkGroupTitle"))
-        #expect(!source.contains("settingsAccentThemeLightGroupTitle"))
-        #expect(!source.contains("settingsAccentThemeSplitGroupTitle"))
+        #expect(source.contains("settingsAccentThemeDarkGroupTitle"))
+        #expect(source.contains("settingsAccentThemeLightGroupTitle"))
+        #expect(source.contains("settingsAccentThemeSplitGroupTitle"))
     }
 
     @Test func customHexFieldContrastFollowsTheLiveDraftAppearance() throws {

@@ -12,7 +12,7 @@ struct EditorThemePaletteCatalogTests {
         #expect(Self.catalog.schemaVersion == 2)
         #expect(Self.catalog.colorGroupOrder == EditorThemeColorGroupID.ordered)
         #expect(Self.catalog.themes.map(\.id) == EditorAccentTheme.allCases.map(\.rawValue))
-        #expect(Self.catalog.themes.count == 27)
+        #expect(Self.catalog.themes.count == 36)
         #expect(EditorThemeColorID.requiredThemeIDs.count == 108)
         #expect(Set(Self.catalog.roleBindings.keys) == EditorThemeRoleID.required)
 

@@ -191,6 +191,16 @@ extension EditorSettingsPopupView {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("button.settings.accent_theme.custom.select")
                         }
+                        Button(action: beginNewUserTheme) {
+                            Text(uiText(AppUIStrings.settingsAccentThemeSaveAsThemeTitle))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.settings.accent_theme.save_as_theme")
                         Button(action: openCustomThemeEditor) {
                             Text(uiText(AppUIStrings.settingsAccentThemeCustomEditTitle))
                                 .font(.system(
@@ -209,11 +219,19 @@ extension EditorSettingsPopupView {
                         .frame(height: 1)
                         .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        accentThemeSwatchRow(EditorAccentTheme.darkThemes)
-                        accentThemeSwatchRow(EditorAccentTheme.lightThemes)
-                        accentThemeSwatchRow(EditorAccentTheme.splitThemes)
-                    }
+                    themeGallerySection(
+                        title: AppUIStrings.settingsAccentThemeDarkGroupTitle,
+                        themes: EditorAccentTheme.darkThemes
+                    )
+                    themeGallerySection(
+                        title: AppUIStrings.settingsAccentThemeLightGroupTitle,
+                        themes: EditorAccentTheme.lightThemes
+                    )
+                    themeGallerySection(
+                        title: AppUIStrings.settingsAccentThemeSplitGroupTitle,
+                        themes: EditorAccentTheme.splitThemes
+                    )
+                    userThemeGallerySection
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("picker.settings.accent_theme")
                 }
@@ -221,68 +239,268 @@ extension EditorSettingsPopupView {
         )
     }
 
-    private func accentThemeSwatchRow(_ themes: [EditorAccentTheme]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(themes, id: \.self) { theme in
-                accentThemeSwatch(theme)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+    private var themeGalleryColumnCount: Int {
+        horizontalSizeClass == .compact ? 3 : 6
     }
 
-    private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
+    private func themeGallerySection(
+        title: String,
+        themes: [EditorAccentTheme]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(uiText(title))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            themeGalleryGrid(themes)
+        }
+    }
+
+    private func themeGalleryGrid(_ themes: [EditorAccentTheme]) -> some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(minimum: 44), spacing: 6),
+            count: themeGalleryColumnCount
+        )
+        let placeholderCount = (themeGalleryColumnCount - themes.count % themeGalleryColumnCount)
+            % themeGalleryColumnCount
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+            ForEach(themes, id: \.self) { theme in
+                accentThemeGalleryTile(theme)
+            }
+            ForEach(0..<placeholderCount, id: \.self) { _ in
+                Color.clear
+                    .frame(minHeight: 64)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func accentThemeGalleryTile(_ theme: EditorAccentTheme) -> some View {
         let isSelected = settings.accentTheme == theme
         let palette = editorInterfaceSettings.palette
         let preview = theme.previewColors
-        return AnyView(
-            Button {
-                onChange(effectiveSettingsForSave.updatingAccentTheme(theme))
-            } label: {
+        return Button {
+            onChange(effectiveSettingsForSave.updatingAccentTheme(theme))
+        } label: {
+            VStack(spacing: 4) {
                 ZStack {
                     VStack(spacing: 0) {
                         Rectangle().fill(preview[0])
                         Rectangle().fill(preview[1])
                     }
-
                     Circle()
                         .fill(preview[2])
-                        .frame(width: 11, height: 11)
+                        .frame(width: 13, height: 13)
                         .overlay(Circle().stroke(Color.white.opacity(0.78), lineWidth: 1))
-                        .padding(.trailing, 2)
                 }
-                    .frame(width: 36, height: 24)
+                .frame(maxWidth: .infinity)
+                .frame(height: 27)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(palette.border, lineWidth: 1)
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: appearanceBadgeSystemName(for: theme))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(appearanceBadgeForeground(for: theme))
+                        .frame(width: 16, height: 16)
+                        .background(appearanceBadgeBackground(for: theme))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(palette.border, lineWidth: 0.5))
+                        .offset(x: 3, y: 3)
+                        .accessibilityHidden(true)
+                }
+                Text(uiText(accentThemeDisplayName(theme)))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: isSelected ? .semibold : .medium
+                    ))
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 22)
+            }
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(palette.subtleControlFill)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(
+                        isSelected ? palette.primaryText : palette.border,
+                        lineWidth: isSelected ? 2 : 1
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
+    }
+
+    private var userThemeGallerySection: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(uiText(AppUIStrings.settingsAccentThemeMyThemesTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+
+            let columns = Array(
+                repeating: GridItem(.flexible(minimum: 44), spacing: 6),
+                count: themeGalleryColumnCount
+            )
+            let itemCount = userThemeCatalog.themes.count + 1
+            let placeholderCount = (themeGalleryColumnCount - itemCount % themeGalleryColumnCount)
+                % themeGalleryColumnCount
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+                ForEach(userThemeCatalog.themes) { theme in
+                    userThemeGalleryTile(theme)
+                }
+                newUserThemeGalleryTile
+                ForEach(0..<placeholderCount, id: \.self) { _ in
+                    Color.clear
+                        .frame(minHeight: 64)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    private func userThemeGalleryTile(
+        _ theme: EditorInterfaceUserTheme
+    ) -> some View {
+        let customPalette = EditorChromePalette(
+            isWhiteModeEnabled: CustomThemeHexFieldContrastPolicy
+                .prefersLightAppearance(for: theme.palette),
+            accentTheme: .custom,
+            customTheme: theme.palette
+        )
+        let isSelected = settings.accentTheme == .custom
+            && settings.selectedUserThemeID == theme.id
+        let preview = [
+            customPalette.appBackground,
+            customPalette.panelBackground,
+            customPalette.accentPrimary
+        ]
+        return ZStack(alignment: .topTrailing) {
+            Button {
+                selectUserTheme(theme)
+            } label: {
+                VStack(spacing: 4) {
+                    ZStack {
+                        VStack(spacing: 0) {
+                            Rectangle().fill(preview[0])
+                            Rectangle().fill(preview[1])
+                        }
+                        Circle().fill(preview[2]).frame(width: 13, height: 13)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 27)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(palette.primaryText, lineWidth: isSelected ? 2 : 0)
-                            .padding(-3)
+                            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(palette.border, lineWidth: 1)
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: appearanceBadgeSystemName(for: theme))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.metadataFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(appearanceBadgeForeground(for: theme))
-                            .frame(width: 16, height: 16)
-                            .background(appearanceBadgeBackground(for: theme))
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(palette.border, lineWidth: 0.5))
-                            .offset(x: 3, y: 3)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(width: 44, height: 36)
-                    .contentShape(Rectangle())
+                    Text(theme.name)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: isSelected ? .semibold : .medium
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                }
+                .padding(5)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(
+                            isSelected
+                                ? editorInterfaceSettings.palette.primaryText
+                                : editorInterfaceSettings.palette.border,
+                            lineWidth: isSelected ? 2 : 1
+                        )
+                )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(uiText(accentThemeDisplayName(theme)))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(theme.name)
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            .accessibilityIdentifier("button.settings.accent_theme.\(theme.rawValue)")
-        )
+            .accessibilityIdentifier("button.settings.my_theme.\(theme.id.uuidString)")
+
+            Menu {
+                Button(uiText(AppUIStrings.settingsAccentThemeCustomEditTitle)) {
+                    selectUserTheme(theme)
+                    openCustomThemeEditor()
+                }
+                Button(uiText(AppUIStrings.settingsAccentThemeSaveAsCopyTitle)) {
+                    duplicateUserTheme(theme)
+                }
+                Button(uiText(AppUIStrings.settingsAccentThemeRenameTitle)) {
+                    beginRenameUserTheme(theme)
+                }
+                Button(uiText(AppUIStrings.settingsAccentThemeDeleteTitle), role: .destructive) {
+                    requestDeleteUserTheme(theme)
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(4)
+                    .background(editorInterfaceSettings.palette.subtleControlFill)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(theme.name)
+            .accessibilityIdentifier("menu.settings.my_theme.\(theme.id.uuidString)")
+            .offset(x: 3, y: -3)
+        }
+    }
+
+    private var newUserThemeGalleryTile: some View {
+        Button(action: beginNewUserTheme) {
+            VStack(spacing: 4) {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 27)
+                Text(uiText(AppUIStrings.settingsAccentThemeNewThemeTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, minHeight: 22)
+            }
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(editorInterfaceSettings.palette.subtleControlFill)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("button.settings.my_theme.new")
+        .accessibilityLabel(uiText(AppUIStrings.settingsAccentThemeNewThemeTitle))
     }
 
     private func appearanceBadgeSystemName(for theme: EditorAccentTheme) -> String {
@@ -342,6 +560,15 @@ extension EditorSettingsPopupView {
         case .moonlitSeaSplit: return AppUIStrings.settingsAccentThemeMoonlitSeaSplitTitle
         case .pastelSkySplit: return AppUIStrings.settingsAccentThemePastelSkySplitTitle
         case .desertSunSplit: return AppUIStrings.settingsAccentThemeDesertSunSplitTitle
+        case .velvetSignalDark: return AppUIStrings.settingsAccentThemeVelvetSignalDarkTitle
+        case .copperNocturneDark: return AppUIStrings.settingsAccentThemeCopperNocturneDarkTitle
+        case .evergreenCinemaDark: return AppUIStrings.settingsAccentThemeEvergreenCinemaDarkTitle
+        case .porcelainArcadeLight: return AppUIStrings.settingsAccentThemePorcelainArcadeLightTitle
+        case .mintLedgerLight: return AppUIStrings.settingsAccentThemeMintLedgerLightTitle
+        case .apricotGalleryLight: return AppUIStrings.settingsAccentThemeApricotGalleryLightTitle
+        case .midnightMosaicSplit: return AppUIStrings.settingsAccentThemeMidnightMosaicSplitTitle
+        case .eclipseGardenSplit: return AppUIStrings.settingsAccentThemeEclipseGardenSplitTitle
+        case .graphiteLagoonSplit: return AppUIStrings.settingsAccentThemeGraphiteLagoonSplitTitle
         }
     }
 
@@ -402,24 +629,25 @@ extension EditorSettingsPopupView {
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(EditorThemeColorGroupID.ordered, id: \.self) { group in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(uiText(customThemeGroupTitle(group)))
-                                    .font(.system(
-                                        size: TaptionTypographyMetrics.bodyFontSize,
-                                        weight: .semibold
-                                    ))
-                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-
-                                ForEach(customThemeColorIDs(in: group), id: \.self) { colorID in
-                                    customThemeColorRow(colorID, group: group)
-                                }
-                            }
+                if horizontalSizeClass == .compact {
+                    if let customThemeDraft {
+                        EditorThemePreviewScene(
+                            palette: customThemePreviewPalette(customThemeDraft)
+                        )
+                        .frame(height: 220)
+                    }
+                    customThemeColorControls
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        customThemeColorControls
+                            .frame(maxWidth: .infinity)
+                        if let customThemeDraft {
+                            EditorThemePreviewScene(
+                                palette: customThemePreviewPalette(customThemeDraft)
+                            )
+                            .frame(width: 280)
                         }
                     }
-                    .padding(.trailing, 4)
                 }
 
                 HStack(spacing: TaptionDesignMetrics.compactSpacing) {
@@ -442,7 +670,7 @@ extension EditorSettingsPopupView {
             }
             .padding(TaptionDesignMetrics.standardPadding)
             .frame(
-                width: horizontalSizeClass == .compact ? 360 : 620,
+                width: horizontalSizeClass == .compact ? 360 : 900,
                 height: horizontalSizeClass == .compact ? 610 : 680,
                 alignment: .topLeading
             )
@@ -450,6 +678,39 @@ extension EditorSettingsPopupView {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.settings.custom_theme")
         }
+    }
+
+    private var customThemeColorControls: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(EditorThemeColorGroupID.ordered, id: \.self) { group in
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(uiText(customThemeGroupTitle(group)))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
+                        ForEach(customThemeColorIDs(in: group), id: \.self) { colorID in
+                            customThemeColorRow(colorID, group: group)
+                        }
+                    }
+                }
+            }
+            .padding(.trailing, 4)
+        }
+    }
+
+    private func customThemePreviewPalette(
+        _ customTheme: EditorThemeCustomPalette
+    ) -> EditorChromePalette {
+        EditorChromePalette(
+            isWhiteModeEnabled: CustomThemeHexFieldContrastPolicy
+                .prefersLightAppearance(for: customTheme),
+            accentTheme: .custom,
+            customTheme: customTheme
+        )
     }
 
     private func customThemeColorRow(_ colorID: String, group: String) -> some View {
@@ -569,6 +830,77 @@ extension EditorSettingsPopupView {
         isCustomThemeEditorPresented = true
     }
 
+    func beginNewUserTheme() {
+        guard userThemeCatalog.themes.count < EditorInterfaceUserThemeCatalogDocument.maximumThemeCount else {
+            userThemeOperationError = uiText(AppUIStrings.settingsAccentThemeMaximumReached)
+            return
+        }
+        userThemeNameDraft = ""
+        isUserThemeNamePromptPresented = true
+    }
+
+    func selectUserTheme(_ theme: EditorInterfaceUserTheme) {
+        let applied = effectiveSettingsForSave
+            .updatingCustomTheme(theme.palette)
+            .updatingSelectedUserThemeID(theme.id)
+        onChange(applied)
+    }
+
+    func duplicateUserTheme(_ theme: EditorInterfaceUserTheme) {
+        do {
+            let store = EditorInterfaceUserSettingsStore()
+            _ = try store.createUserTheme(
+                name: theme.name,
+                palette: theme.palette,
+                duplicateNamePolicy: .saveAsCopy
+            )
+            userThemeCatalog = store.loadUserThemeCatalog()
+        } catch {
+            userThemeOperationError = userThemeErrorMessage(error)
+        }
+    }
+
+    func beginRenameUserTheme(_ theme: EditorInterfaceUserTheme) {
+        pendingRenameUserThemeID = theme.id
+        userThemeNameDraft = theme.name
+        isUserThemeNamePromptPresented = true
+    }
+
+    func renameUserTheme(id: UUID, name: String) {
+        do {
+            let store = EditorInterfaceUserSettingsStore()
+            _ = try store.updateUserTheme(id: id, name: name)
+            userThemeCatalog = store.loadUserThemeCatalog()
+            pendingRenameUserThemeID = nil
+            userThemeNameDraft = ""
+        } catch {
+            userThemeOperationError = userThemeErrorMessage(error)
+        }
+    }
+
+    func requestDeleteUserTheme(_ theme: EditorInterfaceUserTheme) {
+        let current = effectiveSettingsForSave
+        if current.accentTheme == .custom,
+           current.selectedUserThemeID == theme.id {
+            userThemeOperationError = uiText(
+                AppUIStrings.settingsAccentThemeActiveDeleteBlocked
+            )
+            return
+        }
+        pendingDeleteUserThemeID = theme.id
+    }
+
+    func deleteUserTheme(_ theme: EditorInterfaceUserTheme) {
+        do {
+            let store = EditorInterfaceUserSettingsStore()
+            try store.deleteUserTheme(id: theme.id)
+            userThemeCatalog = store.loadUserThemeCatalog()
+            pendingDeleteUserThemeID = nil
+        } catch {
+            userThemeOperationError = userThemeErrorMessage(error)
+        }
+    }
+
     func cancelCustomThemeEditor() {
         if let snapshot = customThemeEditorSnapshot {
             onPreviewTheme(snapshot)
@@ -577,23 +909,139 @@ extension EditorSettingsPopupView {
         customThemeHexDrafts = [:]
         customThemeEditorSnapshot = nil
         isCustomThemeEditorPresented = false
+        pendingNewUserThemeName = nil
+        userThemeConflictName = nil
     }
 
     func applyCustomThemeEditor() {
         guard !customThemeHasInvalidHex,
               let customThemeDraft,
               let snapshot = customThemeEditorSnapshot else { return }
-        let applied = snapshot.updatingCustomTheme(customThemeDraft)
+        let applied: EditorInterfaceSettings
+        if let name = pendingNewUserThemeName {
+            do {
+                let saved = try persistNamedUserTheme(
+                    name: name,
+                    palette: customThemeDraft,
+                    duplicateNamePolicy: .reject
+                )
+                applied = snapshot
+                    .updatingCustomTheme(saved.palette)
+                    .updatingSelectedUserThemeID(saved.id)
+            } catch EditorInterfaceUserThemeCatalogError.duplicateName {
+                userThemeConflictName = name
+                return
+            } catch {
+                userThemeOperationError = userThemeErrorMessage(error)
+                return
+            }
+        } else if let selectedID = snapshot.selectedUserThemeID,
+                  userThemeCatalog.theme(id: selectedID) != nil {
+            do {
+                let saved = try persistNamedUserTheme(
+                    id: selectedID,
+                    palette: customThemeDraft
+                )
+                applied = snapshot
+                    .updatingCustomTheme(saved.palette)
+                    .updatingSelectedUserThemeID(saved.id)
+            } catch {
+                userThemeOperationError = userThemeErrorMessage(error)
+                return
+            }
+        } else {
+            applied = snapshot.updatingCustomTheme(customThemeDraft)
+        }
+        finishCustomThemeEditor(with: applied)
+    }
+
+    func resolveUserThemeConflict(
+        policy: EditorInterfaceUserThemeDuplicateNamePolicy
+    ) {
+        guard let name = pendingNewUserThemeName,
+              let customThemeDraft,
+              let snapshot = customThemeEditorSnapshot else {
+            userThemeConflictName = nil
+            return
+        }
+        do {
+            let saved = try persistNamedUserTheme(
+                name: name,
+                palette: customThemeDraft,
+                duplicateNamePolicy: policy
+            )
+            userThemeConflictName = nil
+            finishCustomThemeEditor(
+                with: snapshot
+                    .updatingCustomTheme(saved.palette)
+                    .updatingSelectedUserThemeID(saved.id)
+            )
+        } catch {
+            userThemeConflictName = nil
+            userThemeOperationError = userThemeErrorMessage(error)
+        }
+    }
+
+    private func persistNamedUserTheme(
+        name: String,
+        palette: EditorThemeCustomPalette,
+        duplicateNamePolicy: EditorInterfaceUserThemeDuplicateNamePolicy
+    ) throws -> EditorInterfaceUserTheme {
+        let store = EditorInterfaceUserSettingsStore()
+        let saved = try store.createUserTheme(
+            name: name,
+            palette: palette,
+            duplicateNamePolicy: duplicateNamePolicy
+        )
+        let readback = store.loadUserThemeCatalog()
+        guard let persisted = readback.theme(id: saved.id) else {
+            throw EditorInterfaceUserThemeCatalogError.themeNotFound(saved.id)
+        }
+        userThemeCatalog = readback
+        return persisted
+    }
+
+    private func persistNamedUserTheme(
+        id: UUID,
+        palette: EditorThemeCustomPalette
+    ) throws -> EditorInterfaceUserTheme {
+        let store = EditorInterfaceUserSettingsStore()
+        let saved = try store.updateUserTheme(id: id, palette: palette)
+        let readback = store.loadUserThemeCatalog()
+        guard let persisted = readback.theme(id: saved.id) else {
+            throw EditorInterfaceUserThemeCatalogError.themeNotFound(saved.id)
+        }
+        userThemeCatalog = readback
+        return persisted
+    }
+
+    private func finishCustomThemeEditor(with applied: EditorInterfaceSettings) {
         onCommitTheme(applied)
         if var baseline = originalSettingsSnapshot {
-            baseline.customTheme = customThemeDraft
+            baseline.customTheme = applied.customTheme
             baseline.accentTheme = .custom
+            baseline.selectedUserThemeID = applied.selectedUserThemeID
             originalSettingsSnapshot = baseline.normalized
         }
         self.customThemeDraft = nil
         customThemeHexDrafts = [:]
         customThemeEditorSnapshot = nil
         isCustomThemeEditorPresented = false
+        pendingNewUserThemeName = nil
+        userThemeConflictName = nil
+    }
+
+    private func userThemeErrorMessage(_ error: Error) -> String {
+        switch error {
+        case EditorInterfaceUserThemeCatalogError.maximumThemeCountReached:
+            return uiText(AppUIStrings.settingsAccentThemeMaximumReached)
+        case EditorInterfaceUserThemeCatalogError.blankName,
+             EditorInterfaceUserThemeCatalogError.nameTooLong,
+             EditorInterfaceUserThemeCatalogError.nameContainsControlCharacter:
+            return uiText(AppUIStrings.settingsAccentThemeInvalidName)
+        default:
+            return uiText(AppUIStrings.settingsAccentThemeOperationFailed)
+        }
     }
 
     func updateCustomThemeHex(_ colorID: String, text: String) {

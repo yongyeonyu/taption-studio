@@ -21,11 +21,34 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+enum HelpVersionScope: String, CaseIterable, Equatable, Sendable {
+    case shipping
+    case buildTest = "build_test"
+}
+
 struct HelpVersionEntry: Identifiable, Equatable, Sendable {
     let id: String
     let titleKey: String?
     let fallbackTitle: String
     let value: String?
+    let sourceOwner: String?
+    let scope: HelpVersionScope
+
+    init(
+        id: String,
+        titleKey: String?,
+        fallbackTitle: String,
+        value: String?,
+        sourceOwner: String? = nil,
+        scope: HelpVersionScope = .shipping
+    ) {
+        self.id = id
+        self.titleKey = titleKey
+        self.fallbackTitle = fallbackTitle
+        self.value = value
+        self.sourceOwner = sourceOwner
+        self.scope = scope
+    }
 }
 
 struct HelpVersionGroup: Identifiable, Equatable, Sendable {
@@ -44,7 +67,7 @@ struct HelpVersionGroup: Identifiable, Equatable, Sendable {
 enum HelpVersionCatalog {
     private static let dependencyResourceName = "DependencyVersions"
     private static let dependencyResourceExtension = "json"
-    private static let dependencySchemaVersion = 2
+    private static let dependencySchemaVersion = 3
 
     static var groups: [HelpVersionGroup] {
         let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
@@ -116,18 +139,22 @@ enum HelpVersionCatalog {
         }
         var seen = Set<String>()
         return try manifest.entries.map { dependency in
-            guard seen.insert(dependency.id).inserted,
+            guard let identifier = normalizedValue(dependency.id),
+                  seen.insert(identifier).inserted,
                   let name = normalizedValue(dependency.name),
-                  let version = normalizedValue(dependency.version) else {
+                  let version = normalizedValue(dependency.version),
+                  let sourceOwner = normalizedValue(dependency.sourceOwner) else {
                 throw DependencyManifestError.invalidEntry
             }
             return DecodedDependencyEntry(
                 kind: dependency.kind,
                 entry: HelpVersionEntry(
-                    id: "dependency-\(dependency.id)",
+                    id: "dependency-\(identifier)",
                     titleKey: nil,
                     fallbackTitle: name,
-                    value: version
+                    value: version,
+                    sourceOwner: sourceOwner,
+                    scope: dependency.scope
                 )
             )
         }
@@ -187,10 +214,37 @@ enum HelpVersionCatalog {
             case package
         }
 
+        enum Scope: String, Decodable {
+            case shipping
+            case buildTest = "build_test"
+        }
+
         let id: String
         let name: String
         let version: String
         let kind: Kind
+        let sourceOwner: String
+        let scope: HelpVersionScope
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case version
+            case kind
+            case sourceOwner
+            case scope
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            version = try container.decode(String.self, forKey: .version)
+            kind = try container.decode(Kind.self, forKey: .kind)
+            sourceOwner = try container.decode(String.self, forKey: .sourceOwner)
+            let rawScope = try container.decode(Scope.self, forKey: .scope)
+            scope = HelpVersionScope(rawValue: rawScope.rawValue) ?? .shipping
+        }
     }
 
     private struct DecodedDependencyEntry {

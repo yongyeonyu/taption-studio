@@ -51,7 +51,7 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(store.loadSavedSettings() == nil)
     }
 
-    @Test func customThemeUsesVersionedStandaloneCatalogAndRoundTripsAllLeaves() throws {
+    @Test func customThemeUsesVersionedUserCatalogAndRoundTripsAllLeaves() throws {
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.custom.\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directoryURL) }
@@ -62,13 +62,16 @@ struct EditorInterfaceUserSettingsStoreTests {
         try store.save(saved)
 
         let document = try JSONDecoder().decode(
-            EditorInterfaceCustomThemeCatalogDocument.self,
-            from: Data(contentsOf: store.customThemeCatalogURL)
+            EditorInterfaceUserThemeCatalogDocument.self,
+            from: Data(contentsOf: store.userThemeCatalogURL)
         )
         #expect(document.schemaVersion == 1)
-        #expect(document.customTheme.colors.count == 108)
+        #expect(document.themes.count == 1)
+        #expect(document.themes[0].name == "My Theme")
+        #expect(document.themes[0].palette.colors.count == 108)
         #expect(store.load().accentTheme == .custom)
         #expect(store.load().customTheme == custom)
+        #expect(store.load().selectedUserThemeID == document.themes[0].id)
     }
 
     @Test func missingCustomCatalogMigratesValidInlineTheme() throws {
@@ -83,7 +86,7 @@ struct EditorInterfaceUserSettingsStoreTests {
 
         #expect(store.load().accentTheme == .custom)
         #expect(store.load().customTheme == custom)
-        #expect(FileManager.default.fileExists(atPath: store.customThemeCatalogURL.path))
+        #expect(FileManager.default.fileExists(atPath: store.userThemeCatalogURL.path))
     }
 
     @Test func malformedCustomCatalogFailsClosedToObsidianGold() throws {
@@ -96,7 +99,7 @@ struct EditorInterfaceUserSettingsStoreTests {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try JSONEncoder().encode(settings).write(to: store.settingsURL, options: .atomic)
 
-        try Data("not-json".utf8).write(to: store.customThemeCatalogURL, options: .atomic)
+        try Data("not-json".utf8).write(to: store.userThemeCatalogURL, options: .atomic)
         #expect(store.load().accentTheme == .blue)
         #expect(store.load().customTheme == nil)
     }
@@ -113,7 +116,66 @@ struct EditorInterfaceUserSettingsStoreTests {
         try store.removeSavedSettings()
 
         #expect(!FileManager.default.fileExists(atPath: store.settingsURL.path))
+        #expect(!FileManager.default.fileExists(atPath: store.userThemeCatalogURL.path))
         #expect(!FileManager.default.fileExists(atPath: store.customThemeCatalogURL.path))
         #expect(store.load().accentTheme == .blue)
+    }
+
+    @Test func userThemeCatalogSupportsRenameEditDuplicateAndDelete() throws {
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        let alternate = try EditorThemeCustomPalette(
+            schemaVersion: custom.schemaVersion,
+            baseThemeID: custom.baseThemeID,
+            appearanceFamily: custom.appearanceFamily,
+            splitArrangement: custom.splitArrangement,
+            colors: custom.colors.merging([
+                EditorThemeColorID.accentSignature + ".onDark": "#FFB347"
+            ]) { _, new in new }
+        )
+        let createdAt = Date(timeIntervalSince1970: 1_000)
+        let first = try EditorInterfaceUserTheme(
+            name: "  Studio   Night ",
+            palette: custom,
+            createdAt: createdAt,
+            modifiedAt: createdAt
+        )
+        let catalog = try EditorInterfaceUserThemeCatalogDocument(themes: [first])
+        #expect(catalog.themes[0].name == "Studio Night")
+        #expect(throws: EditorInterfaceUserThemeCatalogError.duplicateName("studio night")) {
+            try catalog.inserting(name: "studio night", palette: custom)
+        }
+
+        let copied = try catalog.inserting(
+            name: "studio night",
+            palette: alternate,
+            now: Date(timeIntervalSince1970: 2_000),
+            duplicateNamePolicy: .saveAsCopy
+        )
+        #expect(copied.catalog.themes.count == 2)
+        #expect(copied.theme.name == "studio night (Copy)")
+        #expect(copied.theme.id != first.id)
+
+        let renamed = try copied.catalog.updating(
+            id: first.id,
+            name: "Studio Dawn",
+            palette: alternate,
+            now: Date(timeIntervalSince1970: 3_000)
+        )
+        #expect(renamed.theme.id == first.id)
+        #expect(renamed.theme.createdAt == createdAt)
+        #expect(renamed.theme.modifiedAt == Date(timeIntervalSince1970: 3_000))
+        let deleted = try renamed.catalog.deleting(id: copied.theme.id)
+        #expect(deleted.themes.map { $0.name } == ["Studio Dawn"])
+    }
+
+    @Test func selectingBuiltInThemeClearsPersonalSelection() throws {
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        let id = UUID()
+        let settings = EditorInterfaceSettings()
+            .updatingCustomTheme(custom)
+            .updatingSelectedUserThemeID(id)
+        let builtIn = settings.updatingAccentTheme(.violetNoir)
+        #expect(builtIn.accentTheme == .violetNoir)
+        #expect(builtIn.selectedUserThemeID == nil)
     }
 }

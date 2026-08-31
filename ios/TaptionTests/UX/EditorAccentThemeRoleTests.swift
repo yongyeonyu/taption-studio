@@ -8,7 +8,7 @@ import Testing
 /// families together (old yellow / blue / purple / cyan families), not just
 /// the single accent — with complementary pairing inside each theme. The
 /// persisted `.blue` slot is the migration-safe default, now rendered as
-/// Obsidian Gold chrome.
+/// Gilded Eclipse chrome.
 @Suite(.serialized)
 struct EditorAccentThemeRoleTests {
     @Test func blueDefaultUsesObsidianGoldRoleColors() {

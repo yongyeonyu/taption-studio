@@ -45,37 +45,50 @@ struct AppUILocalizationTests {
         #expect(korean.text(AppUIStrings.emptyVideoMessage) == "영상이 없습니다.")
     }
 
-    @Test func accentThemeNamesUseNeutralColorLabelsInsteadOfRacingTeams() {
-        let englishNames = [
-            AppUIStrings.settingsAccentThemeAmberShieldDarkTitle,
-            AppUIStrings.settingsAccentThemeAmberShieldLightTitle,
-            AppUIStrings.settingsAccentThemeCobaltSplitTitle,
-            AppUIStrings.settingsAccentThemeGreenTitle,
-            AppUIStrings.settingsAccentThemeLavenderFogTitle,
-            AppUIStrings.settingsAccentThemeMonoContrastTitle,
-            AppUIStrings.settingsAccentThemeRosePaperTitle,
-            AppUIStrings.settingsAccentThemeSageStudioTitle,
-            AppUIStrings.settingsAccentThemeWarmSandTitle
-        ]
-        #expect(
-            englishNames == [
-                "Signal Red",
-                "Warm Red",
-                "Cobalt Split",
-                "Emerald Green",
-                "Lavender Blue",
-                "Teal Split",
-                "Rose Pink",
-                "Sage Green",
-                "Deep Navy"
-            ]
-        )
-
+    @Test func accentThemeNamesUseApprovedEnglishAndKoreanNames() {
         let korean = AppUILocalization(language: .korean)
-        #expect(korean.text(AppUIStrings.settingsAccentThemeAmberShieldDarkTitle) == "시그널 레드")
-        #expect(korean.text(AppUIStrings.settingsAccentThemeGreenTitle) == "에메랄드 그린")
-        #expect(korean.text(AppUIStrings.settingsAccentThemeMonoContrastTitle) == "틸 반반")
-        #expect(korean.text(AppUIStrings.settingsAccentThemeWarmSandTitle) == "딥 네이비")
+        let names: [(String, String)] = [
+            (AppUIStrings.settingsAccentThemeBlueTitle, "황금 일식"),
+            (AppUIStrings.settingsAccentThemeOrangeTitle, "시트러스 전류"),
+            (AppUIStrings.settingsAccentThemeGreenTitle, "에메랄드 축제"),
+            (AppUIStrings.settingsAccentThemeYellowTitle, "빙하의 일출"),
+            (AppUIStrings.settingsAccentThemeVioletNoirTitle, "민트 주조소"),
+            (AppUIStrings.settingsAccentThemeArcticBlueTitle, "상아빛 나침반"),
+            (AppUIStrings.settingsAccentThemeRosePaperTitle, "난초빛 편지"),
+            (AppUIStrings.settingsAccentThemeSageStudioTitle, "정원의 작업실"),
+            (AppUIStrings.settingsAccentThemeWarmSandTitle, "남빛 도자기"),
+            (AppUIStrings.settingsAccentThemeLavenderFogTitle, "초롱꽃 양피지"),
+            (AppUIStrings.settingsAccentThemeAuroraContrastTitle, "황금 지평선"),
+            (AppUIStrings.settingsAccentThemeFluorescentSplitTitle, "라임 등불"),
+            (AppUIStrings.settingsAccentThemeNeonSplitTitle, "자외선 파도"),
+            (AppUIStrings.settingsAccentThemeMonoContrastTitle, "민트 기념비"),
+            (AppUIStrings.settingsAccentThemeCobaltSplitTitle, "코발트 시장"),
+            (AppUIStrings.settingsAccentThemeWatercolorSplitTitle, "비에 씻긴 흙빛"),
+            (AppUIStrings.settingsAccentThemeAmberShieldLightTitle, "사프란 화롯불"),
+            (AppUIStrings.settingsAccentThemeAmberShieldDarkTitle, "진홍 불씨"),
+            (AppUIStrings.settingsAccentThemeBlueprintDarkTitle, "건축가의 밤"),
+            (AppUIStrings.settingsAccentThemeElectricLimeDarkTitle, "전류의 숲"),
+            (AppUIStrings.settingsAccentThemeNeonPulseDarkTitle, "네온 성운"),
+            (AppUIStrings.settingsAccentThemePastelMonoLightTitle, "은빛 종이"),
+            (AppUIStrings.settingsAccentThemeHanjiWarmLightTitle, "한지의 잔광"),
+            (AppUIStrings.settingsAccentThemeForestCanopyLightTitle, "숲의 아침"),
+            (AppUIStrings.settingsAccentThemeMoonlitSeaSplitTitle, "달빛 피오르"),
+            (AppUIStrings.settingsAccentThemePastelSkySplitTitle, "유리빛 항구"),
+            (AppUIStrings.settingsAccentThemeDesertSunSplitTitle, "사막의 태양"),
+            (AppUIStrings.settingsAccentThemeVelvetSignalDarkTitle, "벨벳 신호"),
+            (AppUIStrings.settingsAccentThemeCopperNocturneDarkTitle, "구리빛 야상곡"),
+            (AppUIStrings.settingsAccentThemeEvergreenCinemaDarkTitle, "상록의 극장"),
+            (AppUIStrings.settingsAccentThemePorcelainArcadeLightTitle, "도자기 회랑"),
+            (AppUIStrings.settingsAccentThemeMintLedgerLightTitle, "민트 장부"),
+            (AppUIStrings.settingsAccentThemeApricotGalleryLightTitle, "살구빛 화랑"),
+            (AppUIStrings.settingsAccentThemeMidnightMosaicSplitTitle, "자정의 모자이크"),
+            (AppUIStrings.settingsAccentThemeEclipseGardenSplitTitle, "일식의 정원"),
+            (AppUIStrings.settingsAccentThemeGraphiteLagoonSplitTitle, "흑연빛 석호")
+        ]
+        for (english, koreanName) in names {
+            #expect(AppUILocalization.english.text(english) == english)
+            #expect(korean.text(english) == koreanName)
+        }
     }
 
     /// Owner (build 39) renamed both labels in the per-speaker style editor, so

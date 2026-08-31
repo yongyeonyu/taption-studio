@@ -1423,9 +1423,9 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func openHelpScreen(in app: XCUIApplication) {
-        let directHelpButton = app.buttons[helpTitle]
+        let directHelpButton = specialElement(app, id: "button.help")
         if directHelpButton.waitForExistence(timeout: 2) {
-            directHelpButton.tap()
+            directHelpButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         } else {
             let phoneMoreButton = specialElement(app, id: "button.phone.tab.more")
             tapSpecialElement(phoneMoreButton, failureMessage: "Missing Help button and phone More tab")
@@ -2344,7 +2344,7 @@ final class TaptionUITests: XCTestCase {
     func testEditorAutomationIdentifiersExist() throws {
         let app = launchAppWithLocalFixture()
         print("DEBUG HIERARCHY FOR TEST: \n\(app.debugDescription)")
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
+        XCTAssertTrue(specialElement(app, id: "panel.subtitle_editor").waitForExistence(timeout: 5), "Missing subtitle editor panel")
 
         XCTAssertTrue(app.descendants(matching: .any)["button.openFiles"].firstMatch.waitForExistence(timeout: 5), "Missing Open File button")
         XCTAssertTrue(app.descendants(matching: .any)["button.openVideo"].firstMatch.waitForExistence(timeout: 5), "Missing Video button")
@@ -8082,6 +8082,8 @@ final class TaptionUITests: XCTestCase {
     func testHelpButtonOpensHelpScreen() throws {
         let app = launchAppWithLocalFixture()
 
+        let helpButton = app.descendants(matching: .any)["button.help"]
+        XCTAssertTrue(helpButton.waitForExistence(timeout: 5), "Missing Help button")
         openHelpScreen(in: app)
 
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing Help topic list")
@@ -8100,19 +8102,34 @@ final class TaptionUITests: XCTestCase {
             app.descendants(matching: .any)["popup.help.version_details"].waitForExistence(timeout: 5),
             "Version Details did not open inside Help"
         )
-        XCTAssertTrue(app.staticTexts["Core Engine Library"].exists, "Missing core engine version row")
-        XCTAssertTrue(app.staticTexts["Waveform Runtime Library"].exists, "Missing waveform version row")
-        XCTAssertTrue(app.staticTexts["LoRA Policy"].exists, "Missing LoRA version row")
-        XCTAssertTrue(app.staticTexts["DL Policy"].exists, "Missing DL version row")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.help.version_details.dependency-taptioncoreengine"].exists,
+            "Missing core engine version row"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.help.version_details.dependency-taption-waveform-runtime"].exists,
+            "Missing waveform version row"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.help.version_details.lora"].exists,
+            "Missing LoRA version row"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.help.version_details.dl"].exists,
+            "Missing DL version row"
+        )
         let underlyingPlayback = specialElement(app, id: "button.trackpad.special.playback")
         XCTAssertTrue(
             !underlyingPlayback.exists || !underlyingPlayback.isHittable,
             "Help must block the underlying playback control"
         )
 
-        let versionDoneButton = app.buttons["button.help.version_details.done"]
-        XCTAssertTrue(versionDoneButton.isHittable, "Missing Version Details Done button")
-        versionDoneButton.tap()
+        let versionDetailsPopup = app.descendants(matching: .any)["popup.help.version_details"]
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.1)).tap()
+        XCTAssertTrue(
+            versionDetailsPopup.waitForNonExistence(timeout: 5),
+            "Version Details did not close from the dismiss scrim"
+        )
         XCTAssertTrue(
             app.descendants(matching: .any)["screen.help"].waitForExistence(timeout: 5),
             "Closing Version Details must keep Help open"
@@ -8193,11 +8210,12 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button on Home")
-        app.buttons[exitTitle].tap()
+        let homeExitButton = specialElement(app, id: "button.exit")
+        XCTAssertTrue(homeExitButton.waitForExistence(timeout: 5), "Missing Exit button on Home")
+        homeExitButton.tap()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Home Exit must retain the hosting scene")
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Home Exit must keep the app home available")
+        XCTAssertTrue(homeExitButton.waitForExistence(timeout: 5), "Home Exit must keep the app home available")
 
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "home-exit-hosting-scene-retained"
@@ -8307,7 +8325,8 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
-        XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button on fresh launch")
+        let openFileButton = specialElement(app, id: "button.openFiles")
+        XCTAssertTrue(openFileButton.waitForExistence(timeout: 5), "Missing Open File button on fresh launch")
         XCTAssertFalse(app.staticTexts["Allow Folder Access"].exists, "Startup folder prompt should not appear on fresh launch")
     }
 
