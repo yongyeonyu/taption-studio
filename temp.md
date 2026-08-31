@@ -34,9 +34,15 @@ launch/log·TestFlight upload/processing/Internal group·tester readback을 각�
 `ios/Packages/TaptionSpeechServerCore/.build`는 제거했고, 소스·테스트 초안은
 이번 `main` 커밋 범위에 포함합니다. 버전은 `00.01.79 (181)`로 올렸으며
 기존 배포 후보 `00.01.78 (180)`과 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`는
-역사적 증거로만 유지합니다. 새 후보의 archive/export·iPad 설치/readback/
-launch/log·TestFlight processing/Internal group·tester 브라우저 readback은
-아직 미완료입니다.
+역사적 증거로만 유지합니다. 새 후보 `00.01.79 (181)`은
+`3e7d3f88cbd31cb190e4303e1b3d107481f55c03`에서 archive/export,
+IPA SHA `7eb320574bd4451cb27c680b99fa96b0b01f292347f8d39fcec4a6bab8d5f41c`,
+iPad 설치/readback/launch, TestFlight processing `VALID`·`INTERNAL_ONLY`,
+Internal exact build·tester API/UI readback까지 완료했습니다.
+TestFlight용 Beta IPA의 직접 `devicectl` 설치는 Apple 프로파일 정책
+`0xe800801f`로 거부됐지만, 인증된 tester 화면과 iPad `devicectl` readback은
+동일 후보가 설치·실행 중임을 확인합니다. 남은 실제 터치·렌더링·성능·
+VoiceOver·thermal 게이트는 `test.md`에서 계속 추적합니다.
 
 새 채팅 시작 순서:
 1. `git status --short --branch`와 upstream fetch/HEAD 비교.
@@ -45,7 +51,8 @@ launch/log·TestFlight processing/Internal group·tester 브라우저 readback�
 4. `ios/Scripts/validate_version.sh`, focused tests, archive/export 실행.
 5. 연결 기기 동적 검색 후 iPad install/readback/launch/log.
 6. TestFlight upload 후 processing/VALID·Internal exact build·tester 화면 readback.
-7. 완료된 게이트만 이 항목과 관련 queue에서 삭제하고 미완료 게이트는 유지.
+7. 위 게이트가 이미 닫혔으면 중복 업로드·재설치 없이 `test.md`의 남은
+   실제 터치·렌더링·성능 게이트만 실행하고, 완료된 게이트만 큐에서 삭제.
 
 ## `DB31ALL001` — 잔여 owner 승인 gate
 
