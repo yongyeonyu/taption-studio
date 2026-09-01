@@ -22,7 +22,7 @@ nonisolated enum MediaCompatibilityInspector {
     }
 
     static func inspect(url: URL) async throws -> MediaCompatibilityInspection {
-        if url.pathExtension.lowercased() == "webm" {
+        if MediaContainerSniffer.isMatroska(at: url) {
             return try inspectWebM(url: url)
         }
         let asset = AVURLAsset(url: url)
@@ -73,13 +73,20 @@ nonisolated enum MediaCompatibilityInspector {
         }
         defer { taption_webm_decoder_close(decoder) }
         let codec: MediaCodecVideoCodec = switch info.videoCodec {
+        case 1: .av1
         case 8: .vp8
         case 9: .vp9
         default: .unknown
         }
+        let codecFourCC: String = switch codec {
+        case .av1: "av01"
+        case .vp8: "VP80"
+        case .vp9: "VP90"
+        default: ""
+        }
         return MediaCompatibilityInspection(
             codec: codec,
-            codecFourCC: codec == .vp8 ? "VP80" : (codec == .vp9 ? "VP90" : ""),
+            codecFourCC: codecFourCC,
             durationSeconds: max(Double(info.durationNanoseconds) / 1_000_000_000, 0),
             width: Int(info.width),
             height: Int(info.height),
@@ -125,5 +132,39 @@ nonisolated enum MediaCompatibilityInspector {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
             }
             .filter { !$0.isEmpty }
+    }
+}
+
+nonisolated enum MediaContainerSniffer {
+    private static let prefixByteCount = 12
+    private static let matroskaSignature = Data([0x1A, 0x45, 0xDF, 0xA3])
+    private static let isoBaseMediaBoxType = Data("ftyp".utf8)
+
+    static func container(at url: URL) -> String {
+        let extensionContainer = url.pathExtension
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard let prefix = prefix(at: url) else { return extensionContainer }
+        if prefix.starts(with: matroskaSignature) {
+            return extensionContainer == "webm" ? "webm" : "mkv"
+        }
+        if prefix.count >= 8,
+           prefix.subdata(in: 4..<8) == isoBaseMediaBoxType {
+            return ["mov", "m4v"].contains(extensionContainer) ? extensionContainer : "mp4"
+        }
+        return extensionContainer
+    }
+
+    static func isMatroska(at url: URL) -> Bool {
+        prefix(at: url)?.starts(with: matroskaSignature) == true
+    }
+
+    private static func prefix(at url: URL) -> Data? {
+        guard url.isFileURL,
+              let handle = try? FileHandle(forReadingFrom: url) else {
+            return nil
+        }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: prefixByteCount)
     }
 }

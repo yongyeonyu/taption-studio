@@ -10,6 +10,7 @@ final class SubtitleLearningViewModel: ObservableObject {
     @Published private(set) var correctionRuleCount: Int = 0
     @Published private(set) var trainingLanguages: Set<String> = []
     @Published var lastMessage: String?
+    @Published private(set) var lastMessageReplacements: [String: String] = [:]
 
     private let customStore: CustomSubtitlePolicyStore
     private let noteStore: WordCorrectionNoteStore
@@ -55,7 +56,7 @@ final class SubtitleLearningViewModel: ObservableObject {
             return
         }
         trainingLanguages.insert(key)
-        lastMessage = "Training…"
+        setMessage(AppUIStrings.settingsSubtitleLearningTrainingMessage)
         let timedTexts = targetSegments.learningTimedTexts
         Task { @MainActor [weak self] in
             let bundle = await Task.detached(priority: .utility) {
@@ -67,22 +68,27 @@ final class SubtitleLearningViewModel: ObservableObject {
             guard let self else { return }
             self.trainingLanguages.remove(key)
             guard self.observedSourceRevision == expectedSourceRevision else {
-                self.lastMessage = "Captions changed. Train again with the current document."
+                self.setMessage(AppUIStrings.settingsSubtitleLearningCaptionsChangedMessage)
                 return
             }
             if let bundle {
                 do {
                     try self.customStore.store(bundle)
                 } catch {
-                    self.lastMessage = "Could not save the trained policy."
+                    self.setMessage(AppUIStrings.settingsSubtitleLearningSaveFailedMessage)
                     self.refresh()
                     return
                 }
-                self.lastMessage = bundle.validated
-                    ? "Training complete — active (\(Int(bundle.coverage * 100))% coverage)"
-                    : "Training complete — validation failed; keeping the built-in policy"
+                if bundle.validated {
+                    self.setMessage(
+                        AppUIStrings.settingsSubtitleLearningCompleteActiveTemplate,
+                        replacements: ["{percent}": String(Int(bundle.coverage * 100))]
+                    )
+                } else {
+                    self.setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
+                }
             } else {
-                self.lastMessage = "More caption samples are required."
+                self.setMessage(AppUIStrings.settingsSubtitleLearningMoreSamplesMessage)
             }
             self.refresh()
         }
@@ -104,5 +110,13 @@ final class SubtitleLearningViewModel: ObservableObject {
     func setUseBuiltin(_ useBuiltin: Bool, language: String, kind: SubtitlePolicyKind) {
         _ = try? customStore.setUseBuiltin(useBuiltin, language: language, kind: kind)
         refresh()
+    }
+
+    private func setMessage(
+        _ source: String,
+        replacements: [String: String] = [:]
+    ) {
+        lastMessage = source
+        lastMessageReplacements = replacements
     }
 }

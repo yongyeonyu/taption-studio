@@ -144,6 +144,7 @@ struct SettingsPopupSliderValueControl: View {
 }
 
 struct SettingsPopupToggleControl: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let title: String
     let detail: String?
     let isOn: Bool
@@ -161,7 +162,13 @@ struct SettingsPopupToggleControl: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityHint(detail ?? "")
-        .accessibilityValue(isOn ? "on" : "off")
+        .accessibilityValue(
+            appUILocalization.text(
+                isOn
+                    ? AppUIStrings.commonOnAccessibilityValue
+                    : AppUIStrings.commonOffAccessibilityValue
+            )
+        )
         .accessibilityIdentifier(accessibilityID)
     }
 }

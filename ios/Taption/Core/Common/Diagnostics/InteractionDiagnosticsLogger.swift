@@ -16,6 +16,9 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private let outputURL: URL
     private let clock: @Sendable () -> Date
     private let timestampString: @Sendable (Date) -> String
+    private let fieldMask: @Sendable (
+        [String: AutomationLogValue]
+    ) -> [String: AutomationLogValue]
     private let lock = NSLock()
     private let writeQueue = DispatchQueue(label: "com.taption.studio.interaction-diagnostics-writer")
     private let encoder: JSONEncoder
@@ -45,11 +48,15 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         clock: @escaping @Sendable () -> Date = Date.init,
         timestampString: @escaping @Sendable (Date) -> String = {
             AutomationLogger.timestampString(from: $0)
-        }
+        },
+        fieldMask: @escaping @Sendable (
+            [String: AutomationLogValue]
+        ) -> [String: AutomationLogValue] = DiagnosticsUserContentMaskPolicy.applied(to:)
     ) {
         self.outputURL = outputURL
         self.clock = clock
         self.timestampString = timestampString
+        self.fieldMask = fieldMask
         self.lastFlushDate = clock()
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
@@ -192,7 +199,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
                 let record = AutomationLogRecord(
                     event: pendingRecord.event,
                     timestamp: timestampString(pendingRecord.timestamp),
-                    fields: DiagnosticsUserContentMaskPolicy.applied(to: pendingRecord.fields)
+                    fields: fieldMask(pendingRecord.fields)
                 )
                 var line = try encoder.encode(record)
                 line.append(0x0A)

@@ -89,19 +89,32 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(FileManager.default.fileExists(atPath: store.userThemeCatalogURL.path))
     }
 
-    @Test func malformedCustomCatalogFailsClosedToObsidianGold() throws {
+    @Test func corruptCustomCatalogPreservesEmbeddedSnapshotAndClearsSelection() throws {
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.malformedCustom.\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let store = EditorInterfaceUserSettingsStore(baseDirectoryURL: directoryURL)
         let custom = try EditorThemeCustomPalette.factorySeed()
-        let settings = EditorInterfaceSettings().updatingCustomTheme(custom)
+        let selectedID = UUID()
+        let settings = EditorInterfaceSettings(textSizeStep: 3)
+            .updatingCustomTheme(custom)
+            .updatingSelectedUserThemeID(selectedID)
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try JSONEncoder().encode(settings).write(to: store.settingsURL, options: .atomic)
 
         try Data("not-json".utf8).write(to: store.userThemeCatalogURL, options: .atomic)
-        #expect(store.load().accentTheme == .blue)
-        #expect(store.load().customTheme == nil)
+        let loaded = store.load()
+        #expect(loaded.accentTheme == .custom)
+        #expect(loaded.customTheme == custom)
+        #expect(loaded.selectedUserThemeID == nil)
+        #expect(loaded.textSizeStep == 3)
+
+        let builtInSettings = settings.updatingAccentTheme(.green)
+        try JSONEncoder().encode(builtInSettings).write(to: store.settingsURL, options: .atomic)
+        let builtInLoaded = store.load()
+        #expect(builtInLoaded.accentTheme == .green)
+        #expect(builtInLoaded.customTheme == custom)
+        #expect(builtInLoaded.selectedUserThemeID == nil)
     }
 
     @Test func removingSavedSettingsAlsoRemovesCustomThemeCatalog() throws {

@@ -12,6 +12,7 @@ typedef struct TaptionWebMDecoder TaptionWebMDecoder;
 
 typedef enum TaptionWebMVideoCodec {
     TaptionWebMVideoCodecUnsupported = 0,
+    TaptionWebMVideoCodecAV1 = 1,
     TaptionWebMVideoCodecVP8 = 8,
     TaptionWebMVideoCodecVP9 = 9
 } TaptionWebMVideoCodec;
@@ -52,6 +53,14 @@ typedef struct TaptionWebMAudioView {
     int64_t timestampNanoseconds;
 } TaptionWebMAudioView;
 
+typedef struct TaptionWebMAV1PacketView {
+    const uint8_t *bytes;
+    size_t byteCount;
+    int64_t timestampNanoseconds;
+    int64_t durationNanoseconds;
+    int keyFrame;
+} TaptionWebMAV1PacketView;
+
 typedef int (*TaptionWebMPictureCallback)(
     void *context,
     const TaptionWebMPictureView *picture
@@ -60,6 +69,11 @@ typedef int (*TaptionWebMPictureCallback)(
 typedef int (*TaptionWebMAudioCallback)(
     void *context,
     const TaptionWebMAudioView *audio
+);
+
+typedef int (*TaptionWebMAV1PacketCallback)(
+    void *context,
+    const TaptionWebMAV1PacketView *packet
 );
 
 const char *taption_libvpx_version(void);
@@ -77,6 +91,13 @@ const char *taption_webm_decoder_last_error(const TaptionWebMDecoder *decoder);
 int taption_webm_decoder_decode(
     TaptionWebMDecoder *decoder,
     TaptionWebMPictureCallback pictureCallback,
+    TaptionWebMAudioCallback audioCallback,
+    void *callbackContext
+);
+
+int taption_webm_decoder_decode_av1(
+    TaptionWebMDecoder *decoder,
+    TaptionWebMAV1PacketCallback packetCallback,
     TaptionWebMAudioCallback audioCallback,
     void *callbackContext
 );

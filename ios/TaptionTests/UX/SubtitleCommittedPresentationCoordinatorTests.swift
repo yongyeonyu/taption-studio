@@ -94,6 +94,41 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         }
     }
 
+    private final class DuplicateRejectingProbeConsumer:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var committedPackets: [
+            SubtitleTimelineCommittedPresentationPacket
+        ] = []
+        private(set) var livePackets: [
+            SubtitleTimelineLivePresentationPacket
+        ] = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            committedPackets.append(packet)
+            let segmentIDs = packet.snapshot.segments.map(\.id)
+            return .init(
+                applied: Set(segmentIDs).count == segmentIDs.count,
+                revision: packet.revision,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            livePackets.append(packet)
+            return .init(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.frameRanges.count
+            )
+        }
+    }
+
     @Test func coordinatorPublishesEveryMountedConsumerInline() {
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         let first = ProbeConsumer()
@@ -148,6 +183,102 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(
             coordinator.latestCommittedPresentation?
                 .allMountedConsumersApplied == true
+        )
+    }
+
+    @Test func duplicateIDPacketCannotReplaceCanonicalRestoreSnapshot() throws {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let consumer = DuplicateRejectingProbeConsumer()
+        coordinator.register(consumer)
+        let segmentID = UUID()
+        _ = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 10,
+                mutationID: "valid-r10",
+                mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: TimelineSnapshot(
+                    documentVersion: 10,
+                    totalFrames: 300,
+                    fps: 30,
+                    segments: [
+                        .init(
+                            id: segmentID,
+                            startFrame: 30,
+                            endFrame: 90,
+                            isGap: false,
+                            text: "Valid"
+                        )
+                    ],
+                    clips: []
+                )
+            )
+        )
+        let activeLive = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                segmentID: .init(startFrame: 36, endFrame: 96)
+            ],
+            selectedSegmentID: segmentID,
+            wholeSegmentMoveReplacementSegmentIDs: [segmentID]
+        )
+
+        let rejected = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 11,
+                mutationID: "duplicate-r11",
+                mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: TimelineSnapshot(
+                    documentVersion: 11,
+                    totalFrames: 300,
+                    fps: 30,
+                    segments: [
+                        .init(
+                            id: segmentID,
+                            startFrame: 120,
+                            endFrame: 150,
+                            isGap: false,
+                            text: "Duplicate A"
+                        ),
+                        .init(
+                            id: segmentID,
+                            startFrame: 180,
+                            endFrame: 210,
+                            isGap: false,
+                            text: "Duplicate B"
+                        )
+                    ],
+                    clips: []
+                )
+            )
+        )
+
+        #expect(rejected.consumerCount == 1)
+        #expect(rejected.appliedConsumerCount == 0)
+        #expect(consumer.committedPackets.map(\.revision) == [10])
+        #expect(coordinator.latestCommittedPresentation?.revision == 10)
+        #expect(coordinator.latestCommittedPresentation?.mutationID == "valid-r10")
+
+        let replayConsumer = DuplicateRejectingProbeConsumer()
+        coordinator.register(replayConsumer)
+        #expect(replayConsumer.livePackets.map(\.generation) == [activeLive.liveGeneration])
+        #expect(
+            replayConsumer.livePackets.first?.frameRanges[segmentID]
+                == SubtitleBoundaryFrameRange(startFrame: 36, endFrame: 96)
+        )
+
+        _ = coordinator.publishCanonicalRestore(
+            segmentIDs: [segmentID],
+            selectedSegmentID: segmentID
+        )
+        let restore = try #require(consumer.livePackets.last)
+        #expect(
+            restore.frameRanges[segmentID]
+                == SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 90)
         )
     }
 

@@ -417,6 +417,39 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains("replaceAndDeleteUserTheme"))
     }
 
+    @Test func customThemePreviewReusesReadOnlyAppComponents() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/SettingsRelease/EditorThemePreviewScene.swift"
+                ),
+            encoding: .utf8
+        )
+
+        for component in [
+            "CenterPlaybackOverlayView(",
+            "PlaybackPositionBadgeView(",
+            "StyledSubtitleTextView(",
+            "TimelineRulerView(",
+            "WaveformFallbackTimelineView(",
+            "SegmentToolButton(",
+            "PrimaryEditorFooterActionButton("
+        ] {
+            #expect(source.contains(component), "missing \\(component)")
+        }
+        #expect(source.contains("SettingsPopupCard {"), "missing SettingsPopupCard")
+        #expect(source.contains(".environment(\\.editorInterfaceSettings, settings)"))
+        #expect(source.contains(".allowsHitTesting(false)"))
+        #expect(source.contains(".accessibilityHidden(true)"))
+        #expect(source.contains(".accessibilityElement(children: .ignore)"))
+        #expect(source.contains("MagnificationGesture()"))
+        #expect(source.contains("DragGesture()"))
+        #expect(!source.contains("ForEach(0..<22"))
+    }
+
     @Test func customHexFieldContrastFollowsTheLiveDraftAppearance() throws {
         let seed = try EditorThemeCustomPalette.factorySeed()
         let light = try EditorThemeCustomPalette(

@@ -134,7 +134,11 @@ extension ContentViewModel {
             let cachedURL = try AV1EncodedMediaCache.store(
                 transcodedURL: result.outputURL,
                 sourceURL: configuration.mediaURL,
-                sourceDuration: sourceInspection.durationSeconds
+                sourceDuration: sourceInspection.durationSeconds,
+                outputCodec: .hevc,
+                outputContainer: .mp4,
+                conversionPolicyID: AV1EncodedMediaCachePolicy
+                    .matroskaToHEVCAACMP4
             )
             defer { try? FileManager.default.removeItem(at: result.outputURL) }
             let cachedInspection = try await MediaCompatibilityInspector.inspect(url: cachedURL)
@@ -149,7 +153,11 @@ extension ContentViewModel {
             let cacheReuse: Bool
             switch AV1EncodedMediaCache.lookup(
                 sourceURL: configuration.mediaURL,
-                sourceDuration: sourceInspection.durationSeconds
+                sourceDuration: sourceInspection.durationSeconds,
+                outputCodec: .hevc,
+                outputContainer: .mp4,
+                conversionPolicyID: AV1EncodedMediaCachePolicy
+                    .matroskaToHEVCAACMP4
             ) {
             case .hit(let reusedURL):
                 cacheReuse = reusedURL.standardizedFileURL == cachedURL.standardizedFileURL

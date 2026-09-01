@@ -27,9 +27,9 @@ components. It contains no VLC, libVLC or FFmpeg code.
 ## Packaged artifact
 
 - Device framework binary SHA-256:
-  `5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936`
+  `7d4080714bf0a5d868695ad2d3747e65aa75bd1b1b6f9859ed240abab5faffa0`
 - Simulator framework binary SHA-256:
-  `b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8`
+  `17a520ed535b682042b4915ca091f71afba5d47c2e38f45fc2d64a5c913a5050`
 
 `Scripts/build_xcframework.sh` builds decoder-only VP8/VP9 libvpx, static Opus,
 the two libwebm parser sources and the narrow Taption bridge for arm64 iOS and
@@ -39,6 +39,7 @@ The script fixes archive member timestamps with `ZERO_AR_DATE=1`; two
 consecutive clean rebuilds must produce the packaged hashes above.
 
 Complete BSD notices and WebM patent grants are retained under `Licenses/`.
-The Taption bridge exposes only container inspection, VP8/VP9 decoded YUV and
-Opus decoded PCM. AVFoundation/VideoToolbox remains responsible for H.265/AAC
-output.
+The Taption bridge exposes only container inspection, compressed AV1 packets,
+VP8/VP9 decoded YUV and Opus decoded PCM. The existing pinned dav1d package
+decodes AV1 packets; AVFoundation/VideoToolbox remains responsible for
+H.265/AAC output.

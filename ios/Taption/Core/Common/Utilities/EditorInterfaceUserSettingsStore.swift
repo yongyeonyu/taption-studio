@@ -170,8 +170,12 @@ struct EditorInterfaceUserSettingsStore: Sendable {
                       from: data
                   ),
                   (try? document.validated()) != nil else {
-                resolved.customTheme = nil
                 resolved.selectedUserThemeID = nil
+                if let embeddedCustomTheme = resolved.customTheme,
+                   (try? embeddedCustomTheme.validate(in: .bundled)) != nil {
+                    return resolved.normalized
+                }
+                resolved.customTheme = nil
                 if resolved.accentTheme == .custom {
                     resolved.accentTheme = .blue
                 }

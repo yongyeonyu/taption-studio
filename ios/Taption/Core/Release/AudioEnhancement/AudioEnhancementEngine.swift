@@ -1,0 +1,302 @@
+import Foundation
+
+enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
+    case webRTCAudioProcessing = "webrtc-audio-processing"
+
+    var version: String {
+        switch self {
+        case .webRTCAudioProcessing:
+            return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5"
+        }
+    }
+}
+
+enum AudioEnhancementOutputCodec: String, Codable, Hashable, Sendable {
+    case alac
+}
+
+enum AudioEnhancementOutputContainer: String, Codable, Hashable, Sendable {
+    case m4a
+}
+
+struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
+    let engine: AudioEnhancementEngineID
+    let suppressionLevel: Int32
+
+    init(
+        engine: AudioEnhancementEngineID = .webRTCAudioProcessing,
+        suppressionLevel: Int32 = WebRTCAPMNoiseSuppressor.defaultLevel.rawValue
+    ) {
+        self.engine = engine
+        self.suppressionLevel = suppressionLevel
+    }
+}
+
+struct AudioEnhancementPCM: Equatable, Sendable {
+    let sampleRate: Int
+    let channelCount: Int
+    let interleavedSamples: [Int16]
+
+    var frameCount: Int {
+        guard channelCount > 0 else { return 0 }
+        return interleavedSamples.count / channelCount
+    }
+}
+
+struct AudioEnhancementSourceSnapshot: Sendable {
+    let mediaURL: URL
+    let audioTrackIdentity: String
+    let projectRevision: UInt64
+    let pcm: AudioEnhancementPCM
+}
+
+enum AudioEnhancementInputAdmission {
+    static let supportedSampleRates: Set<Int> = [16_000, 32_000, 48_000]
+
+    static func validate(_ pcm: AudioEnhancementPCM) throws {
+        guard supportedSampleRates.contains(pcm.sampleRate) else {
+            throw AudioEnhancementError.unsupportedSampleRate(pcm.sampleRate)
+        }
+        guard pcm.channelCount == 1 else {
+            throw AudioEnhancementError.unsupportedChannelCount(pcm.channelCount)
+        }
+        guard !pcm.interleavedSamples.isEmpty else {
+            throw AudioEnhancementError.emptyInput
+        }
+        guard pcm.interleavedSamples.count.isMultiple(of: pcm.channelCount) else {
+            throw AudioEnhancementError.invalidSampleCount
+        }
+    }
+}
+
+enum AudioEnhancementError: Error, Equatable {
+    case unsupportedSampleRate(Int)
+    case unsupportedChannelCount(Int)
+    case emptyInput
+    case invalidSampleCount
+    case invalidSuppressionLevel(Int32)
+    case cancelled
+    case staleGeneration
+    case destinationIsOriginal
+    case sourceMediaMissing
+    case sourceReadFailed
+    case sourceChangedDuringRun
+    case outputDirectoryUnavailable
+    case outputWriteFailed
+    case outputReadbackFailed
+    case outputFormatMismatch
+    case outputSampleCountMismatch(expected: Int, actual: Int)
+    case outputSamplesMismatch(index: Int)
+    case outputChecksumFailed
+}
+
+struct AudioEnhancementProgress: Equatable, Sendable {
+    let processedFrameCount: Int
+    let totalFrameCount: Int
+    let fractionComplete: Double
+}
+
+struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
+    let sampleCount: Int
+    let durationSeconds: Double
+    let rms: Double
+    let peak: Double
+    let clippedSampleCount: Int
+
+    static func measure(samples: [Int16], sampleRate: Int) -> Self {
+        guard !samples.isEmpty, sampleRate > 0 else {
+            return Self(
+                sampleCount: samples.count,
+                durationSeconds: 0,
+                rms: 0,
+                peak: 0,
+                clippedSampleCount: 0
+            )
+        }
+
+        var sumSquares = 0.0
+        var peak = 0.0
+        var clippedSampleCount = 0
+        for sample in samples {
+            let normalized = Double(sample) / 32_768.0
+            sumSquares += normalized * normalized
+            peak = max(peak, abs(normalized))
+            if sample == Int16.min || sample == Int16.max {
+                clippedSampleCount += 1
+            }
+        }
+        return Self(
+            sampleCount: samples.count,
+            durationSeconds: Double(samples.count) / Double(sampleRate),
+            rms: sqrt(sumSquares / Double(samples.count)),
+            peak: peak,
+            clippedSampleCount: clippedSampleCount
+        )
+    }
+}
+
+final class AudioEnhancementRunCoordinator: @unchecked Sendable {
+    private let lock = NSLock()
+    private var latestGeneration: UInt64 = 0
+    private var cancelledGenerations: Set<UInt64> = []
+
+    func begin() -> AudioEnhancementRunToken {
+        lock.lock()
+        defer { lock.unlock() }
+        latestGeneration &+= 1
+        return AudioEnhancementRunToken(generation: latestGeneration, coordinator: self)
+    }
+
+    func cancel(_ token: AudioEnhancementRunToken) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard token.coordinatorIdentity == ObjectIdentifier(self) else { return }
+        cancelledGenerations.insert(token.generation)
+    }
+
+    fileprivate func check(generation: UInt64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if cancelledGenerations.contains(generation) {
+            throw AudioEnhancementError.cancelled
+        }
+        guard generation == latestGeneration else {
+            throw AudioEnhancementError.staleGeneration
+        }
+    }
+
+    fileprivate func publish(
+        generation: UInt64,
+        operation: () throws -> Void
+    ) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if cancelledGenerations.contains(generation) {
+            throw AudioEnhancementError.cancelled
+        }
+        guard generation == latestGeneration else {
+            throw AudioEnhancementError.staleGeneration
+        }
+        try operation()
+    }
+}
+
+final class AudioEnhancementRunToken: @unchecked Sendable {
+    let generation: UInt64
+    fileprivate let coordinatorIdentity: ObjectIdentifier
+    private let coordinator: AudioEnhancementRunCoordinator
+
+    fileprivate init(generation: UInt64, coordinator: AudioEnhancementRunCoordinator) {
+        self.generation = generation
+        self.coordinatorIdentity = ObjectIdentifier(coordinator)
+        self.coordinator = coordinator
+    }
+
+    func cancel() {
+        coordinator.cancel(self)
+    }
+
+    func check() throws {
+        try coordinator.check(generation: generation)
+    }
+
+    func publish(operation: () throws -> Void) throws {
+        try coordinator.publish(generation: generation, operation: operation)
+    }
+}
+
+struct AudioEnhancementEngineResult: Sendable {
+    let engine: AudioEnhancementEngineID
+    let inputSamples: [Int16]
+    let samples: [Int16]
+    let inputMetrics: AudioEnhancementSignalMetrics
+    let outputMetrics: AudioEnhancementSignalMetrics
+    let processedFrameCount: Int
+    let processingElapsedMilliseconds: Double
+
+    var changedSampleCount: Int {
+        zip(inputSamples, samples).reduce(into: 0) { count, pair in
+            if pair.0 != pair.1 { count += 1 }
+        }
+    }
+}
+
+struct WebRTCAudioEnhancementEngine {
+    static let engineID = AudioEnhancementEngineID.webRTCAudioProcessing
+
+    func process(
+        _ source: AudioEnhancementPCM,
+        settings: AudioEnhancementSettings = .init(),
+        run: AudioEnhancementRunToken,
+        onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
+    ) throws -> AudioEnhancementEngineResult {
+        try AudioEnhancementInputAdmission.validate(source)
+        guard settings.engine == Self.engineID else {
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.suppressionLevel)
+        }
+        guard let level = WebRTCAPMNoiseSuppressor.Level(rawValue: settings.suppressionLevel) else {
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.suppressionLevel)
+        }
+
+        try run.check()
+        let start = DispatchTime.now().uptimeNanoseconds
+        let inputSamples = source.interleavedSamples
+        let totalFrameCount = source.frameCount
+        let frameSize = source.sampleRate / 100
+        let apmFrameCount = (totalFrameCount + frameSize - 1) / frameSize
+        let suppressor = try WebRTCAPMNoiseSuppressor(
+            sampleRate: source.sampleRate,
+            level: level
+        )
+        var outputSamples: [Int16] = []
+        outputSamples.reserveCapacity(inputSamples.count)
+        var consumedFrames = 0
+
+        for frameStart in stride(from: 0, to: inputSamples.count, by: frameSize) {
+            try run.check()
+            let frameEnd = min(inputSamples.count, frameStart + frameSize)
+            let frame = Array(inputSamples[frameStart..<frameEnd])
+            outputSamples.append(contentsOf: try suppressor.append(frame))
+            consumedFrames = frameEnd
+            onProgress?(AudioEnhancementProgress(
+                processedFrameCount: min(apmFrameCount, (consumedFrames + frameSize - 1) / frameSize),
+                totalFrameCount: apmFrameCount,
+                fractionComplete: min(1, Double(consumedFrames) / Double(inputSamples.count))
+            ))
+            try run.check()
+        }
+
+        outputSamples.append(contentsOf: try suppressor.finalize())
+        try run.check()
+        guard outputSamples.count == inputSamples.count else {
+            throw AudioEnhancementError.outputSampleCountMismatch(
+                expected: inputSamples.count,
+                actual: outputSamples.count
+            )
+        }
+        onProgress?(AudioEnhancementProgress(
+            processedFrameCount: apmFrameCount,
+            totalFrameCount: apmFrameCount,
+            fractionComplete: 1
+        ))
+
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
+        let inputMetrics = AudioEnhancementSignalMetrics.measure(
+            samples: inputSamples,
+            sampleRate: source.sampleRate
+        )
+        let outputMetrics = AudioEnhancementSignalMetrics.measure(
+            samples: outputSamples,
+            sampleRate: source.sampleRate
+        )
+        return AudioEnhancementEngineResult(
+            engine: Self.engineID,
+            inputSamples: inputSamples,
+            samples: outputSamples,
+            inputMetrics: inputMetrics,
+            outputMetrics: outputMetrics,
+            processedFrameCount: apmFrameCount,
+            processingElapsedMilliseconds: elapsed
+        )
+    }
+}

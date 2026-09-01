@@ -335,7 +335,7 @@ struct HelpContentTests {
             "dependency-taptionsubtitlepolicy": "01.02.00",
             "dependency-taptionthemekit": "01.00.00",
             "dependency-taptionvideooutputkit": "01.00.00",
-            "dependency-taptionwebmcodecs": "1.0.0",
+            "dependency-taptionwebmcodecs": "1.1.0",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
             "dependency-swift-package-fluidaudio": "0.15.5",
@@ -352,7 +352,7 @@ struct HelpContentTests {
             "dependency-library-libfvad": "v1.0-14-g532ab66",
             "dependency-library-taptioncutanalysiskit": "1.3.0",
             "dependency-library-taptiondav1d": "1.0.0",
-            "dependency-library-taptionwebmcodecs": "1.0.0"
+            "dependency-library-taptionwebmcodecs": "1.1.0"
         ]
 
         #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries])

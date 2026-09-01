@@ -69,9 +69,11 @@ enum DiagnosticsUserContentMask {
 /// names even for emission sites this change did not touch individually.
 ///
 /// It is deliberately a *deny list over field keys*: an allow list would strip
-/// the status/reason/mode vocabulary the logs are made of. New user-content
-/// keys are caught by `DiagnosticsUserContentMaskingSourceTests`, which fails
-/// closed when a release emission introduces an unmasked one.
+/// the status/mode vocabulary the logs are made of. Reasons are opaque in a
+/// public report because system and media errors may embed user paths or names.
+/// New user-content keys are caught by
+/// `DiagnosticsUserContentMaskingSourceTests`, which fails closed when a
+/// release emission introduces an unmasked one.
 enum DiagnosticsUserContentMaskPolicy {
     enum Rule: String, Equatable, Sendable {
         case filename
@@ -105,6 +107,12 @@ enum DiagnosticsUserContentMaskPolicy {
         // media's exact coordinates. Keep both exact for internal device proof,
         // but treat them as opaque user content in public diagnostics.
         if key == "displayed_rows" || key == "location" {
+            return .text
+        }
+        if key == "source_key" {
+            return .text
+        }
+        if key == "reason" || key.hasSuffix("_reason") {
             return .text
         }
         if key == "filename" || key.hasSuffix("_filename")

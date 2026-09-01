@@ -7,6 +7,173 @@ struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let description: String
 }
 
+struct HelpGestureAnimationSpec: Equatable, Sendable {
+    enum Action: String, CaseIterable, Hashable, Sendable {
+        case horizontalScrub
+        case preciseScrub
+        case shuttle
+        case twoFingerGesture
+        case multiFingerTap
+        case splitSubtitle
+        case keyboardPreservingScrub
+        case playbackMenu
+        case specialButtons
+        case zoomControls
+    }
+
+    let slideID: String
+    let action: Action
+    let durationSeconds: TimeInterval
+}
+
+struct HelpGestureAnimationFrame: Equatable, Sendable {
+    let index: Int
+    let count: Int
+    let progress: Double
+    let isTerminal: Bool
+}
+
+enum HelpGestureAnimationPolicy {
+    static let framesPerSecond = 12
+    static let frameDuration = 1.0 / Double(framesPerSecond)
+    static let minimumDuration: TimeInterval = 1
+    static let maximumDuration: TimeInterval = 3
+
+    static let specs: [HelpGestureAnimationSpec] = [
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-1",
+            action: .horizontalScrub,
+            durationSeconds: 1.25
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-2",
+            action: .preciseScrub,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-3",
+            action: .shuttle,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-4",
+            action: .twoFingerGesture,
+            durationSeconds: 2
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-5",
+            action: .multiFingerTap,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-6",
+            action: .splitSubtitle,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-7",
+            action: .keyboardPreservingScrub,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-8",
+            action: .playbackMenu,
+            durationSeconds: 2
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-9",
+            action: .specialButtons,
+            durationSeconds: 1.25
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-10",
+            action: .zoomControls,
+            durationSeconds: 1
+        )
+    ]
+
+    static func spec(for slideID: String) -> HelpGestureAnimationSpec? {
+        specs.first { $0.slideID == slideID }
+    }
+
+    static func frameCount(for duration: TimeInterval) -> Int {
+        let boundedDuration = min(
+            max(duration, minimumDuration),
+            maximumDuration
+        )
+        return max(1, Int((boundedDuration * Double(framesPerSecond)).rounded()))
+    }
+
+    static func frame(
+        at elapsed: TimeInterval,
+        duration: TimeInterval,
+        loops: Bool,
+        isPlaying: Bool,
+        completed: Bool
+    ) -> HelpGestureAnimationFrame {
+        let count = frameCount(for: duration)
+        let boundedDuration = min(
+            max(duration, minimumDuration),
+            maximumDuration
+        )
+
+        if loops {
+            let positiveElapsed = elapsed.isFinite ? max(0, elapsed) : 0
+            let loopElapsed = positiveElapsed.truncatingRemainder(
+                dividingBy: boundedDuration
+            )
+            return makeFrame(
+                index: index(for: loopElapsed, duration: boundedDuration, count: count),
+                count: count,
+                isTerminal: false
+            )
+        }
+
+        guard isPlaying else {
+            return makeFrame(
+                index: completed ? count - 1 : 0,
+                count: count,
+                isTerminal: completed
+            )
+        }
+
+        let boundedElapsed = min(
+            max(elapsed.isFinite ? elapsed : 0, 0),
+            boundedDuration
+        )
+        let isTerminal = boundedElapsed >= boundedDuration
+        return makeFrame(
+            index: index(for: boundedElapsed, duration: boundedDuration, count: count),
+            count: count,
+            isTerminal: isTerminal
+        )
+    }
+
+    private static func index(
+        for elapsed: TimeInterval,
+        duration: TimeInterval,
+        count: Int
+    ) -> Int {
+        min(
+            count - 1,
+            max(0, Int((elapsed * Double(framesPerSecond)).rounded()))
+        )
+    }
+
+    private static func makeFrame(
+        index: Int,
+        count: Int,
+        isTerminal: Bool
+    ) -> HelpGestureAnimationFrame {
+        HelpGestureAnimationFrame(
+            index: index,
+            count: count,
+            progress: count == 1 ? 1 : Double(index) / Double(count - 1),
+            isTerminal: isTerminal
+        )
+    }
+}
+
 struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
     let id: String
     let title: String

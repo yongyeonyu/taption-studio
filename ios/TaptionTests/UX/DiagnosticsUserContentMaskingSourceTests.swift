@@ -91,13 +91,19 @@ struct DiagnosticsUserContentMaskingSourceTests {
 
     @Test func bothDiagnosticWritersRunTheUserContentMaskPolicy() throws {
         let automation = try sourceText("Taption/Core/Common/Diagnostics/AutomationLogger.swift")
-        #expect(automation.contains("DiagnosticsUserContentMaskPolicy.applied(to: fields)"))
+        #expect(
+            automation.contains(
+                "DiagnosticsUserContentMaskPolicy.applied(to:)"
+            )
+        )
 
         let interaction = try sourceText(
             "Taption/Core/Common/Diagnostics/InteractionDiagnosticsLogger.swift"
         )
         #expect(
-            interaction.contains("DiagnosticsUserContentMaskPolicy.applied(to: pendingRecord.fields)")
+            interaction.contains(
+                "DiagnosticsUserContentMaskPolicy.applied(to:)"
+            )
         )
     }
 
@@ -110,7 +116,8 @@ struct DiagnosticsUserContentMaskingSourceTests {
             "zip_filename", "source_name", "source_names", "display_name",
             "display_title", "project", "project_title", "title",
             "chapter_title", "merged_text", "first_subtitle_text",
-            "displayed_rows", "location"
+            "displayed_rows", "location", "source_key", "reason",
+            "terminal_reason"
         ]
         for key in knownKeys {
             #expect(

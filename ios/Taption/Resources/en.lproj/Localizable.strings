@@ -1784,6 +1784,8 @@
 "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet." = "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet.";
 "settingsAIProvidersSectionTitle" = "Providers";
 "Providers" = "Providers";
+"settingsAICorrectionNotesTabTitle" = "Correction Notes";
+"Correction Notes" = "Correction Notes";
 "settingsAIProviderAppleFoundationModelsTitle" = "Apple Foundation Models";
 "Apple Foundation Models" = "Apple Foundation Models";
 "settingsAIProviderAppleFoundationModelsDetail" = "The Apple Foundation Models runtime is unavailable in this build.";
@@ -1824,6 +1826,28 @@
 "Consent required" = "Consent required";
 "settingsAIAvailabilityErrorTitle" = "Error";
 "Error" = "Error";
+"settingsSubtitleLearningMyTrainingSourceTitle" = "My Training";
+"My Training" = "My Training";
+"settingsSubtitleLearningBuiltinSourceTitle" = "Built-in";
+"Built-in" = "Built-in";
+"settingsSubtitleLearningGenericSourceTitle" = "Generic";
+"Generic" = "Generic";
+"settingsSubtitleLearningTrainingMessage" = "Training…";
+"Training…" = "Training…";
+"settingsSubtitleLearningCaptionsChangedMessage" = "Captions changed. Train again with the current document.";
+"Captions changed. Train again with the current document." = "Captions changed. Train again with the current document.";
+"settingsSubtitleLearningSaveFailedMessage" = "Could not save the trained policy.";
+"Could not save the trained policy." = "Could not save the trained policy.";
+"settingsSubtitleLearningCompleteActiveTemplate" = "Training complete — active ({percent}% coverage)";
+"Training complete — active ({percent}% coverage)" = "Training complete — active ({percent}% coverage)";
+"settingsSubtitleLearningValidationFailedMessage" = "Training complete — validation failed; keeping the built-in policy";
+"Training complete — validation failed; keeping the built-in policy" = "Training complete — validation failed; keeping the built-in policy";
+"settingsSubtitleLearningMoreSamplesMessage" = "More caption samples are required.";
+"More caption samples are required." = "More caption samples are required.";
+"settingsWordCorrectionEnterSourceMessage" = "Enter the text to correct.";
+"Enter the text to correct." = "Enter the text to correct.";
+"settingsWordCorrectionSaveFailedMessage" = "Could not save the correction note.";
+"Could not save the correction note." = "Could not save the correction note.";
 
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";
@@ -2005,7 +2029,6 @@
 "subtitleStyleSpeakerAvatarBackgroundTransparentTitle" = "Transparent";
 "Transparent" = "Transparent";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "Built-in";
-"Built-in" = "Built-in";
 "subtitleStyleSpeakerAvatarCharactersTitle" = "Characters";
 "Characters" = "Characters";
 "subtitleStyleSpeakerAvatarCircleTitle" = "Circle";

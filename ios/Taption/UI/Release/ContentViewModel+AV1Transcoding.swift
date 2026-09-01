@@ -93,7 +93,11 @@ extension ContentViewModel {
                         try? AV1EncodedMediaCache.store(
                             transcodedURL: outputURL,
                             sourceURL: sourceURL,
-                            sourceDuration: prompt.sourceDuration
+                            sourceDuration: prompt.sourceDuration,
+                            outputCodec: .hevc,
+                            outputContainer: .mp4,
+                            conversionPolicyID: AV1EncodedMediaCachePolicy
+                                .av1ToHEVCMP4
                         )
                     }.value
                 } else {
@@ -207,7 +211,11 @@ extension ContentViewModel {
             try? AV1EncodedMediaCache.store(
                 transcodedURL: result.outputURL,
                 sourceURL: sourceURL,
-                sourceDuration: prompt.sourceDuration
+                sourceDuration: prompt.sourceDuration,
+                outputCodec: .hevc,
+                outputContainer: .mp4,
+                conversionPolicyID: AV1EncodedMediaCachePolicy
+                    .matroskaToHEVCAACMP4
             )
         }.value
         let playbackURL = managedCacheOutputURL ?? result.outputURL

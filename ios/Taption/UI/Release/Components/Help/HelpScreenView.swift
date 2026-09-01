@@ -853,7 +853,7 @@ struct HelpTopicDetailView: View {
 
     private var localSlidesView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 // Topic Summary Section
                 VStack(alignment: .leading, spacing: 6) {
                     Text(topic.summary)

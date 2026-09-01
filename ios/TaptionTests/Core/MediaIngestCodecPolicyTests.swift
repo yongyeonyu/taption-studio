@@ -72,7 +72,7 @@ struct MediaIngestCodecPolicyTests {
         #expect(path == .conversionPrompt)
     }
 
-    @Test func av1InWebMIsRejectedOnEveryDeviceBecauseAVFoundationCannotDemuxIt() {
+    @Test func av1InWebMAndMKVUsesTheExplicitDav1dCompatibilityRoute() {
         #expect(
             MediaIngestCodecPolicy.path(
                 for: probe(
@@ -83,18 +83,19 @@ struct MediaIngestCodecPolicyTests {
                     hasVideoTrack: false,
                     hardwareDecodeSupported: true
                 )
-            ) == .rejected
+            ) == .conversionPrompt
         )
         #expect(
             MediaIngestCodecPolicy.path(
                 for: probe(
                     container: "mkv",
-                    codec: .unknown,
+                    codec: .av1,
+                    fourCC: "av01",
                     isPlayable: false,
                     hasVideoTrack: false,
                     hardwareDecodeSupported: false
                 )
-            ) == .rejected
+            ) == .conversionPrompt
         )
     }
 
@@ -206,7 +207,7 @@ struct MediaIngestCodecPolicyTests {
         #expect(fields["filename"] == .string("owner.mp4"))
     }
 
-    @Test func rejectedWebMProbeRowStillNamesEveryField() {
+    @Test func convertingWebMProbeRowStillNamesEveryField() {
         let subject = probe(
             container: "webm",
             codec: .av1,
@@ -222,7 +223,7 @@ struct MediaIngestCodecPolicyTests {
             filename: "owner.webm"
         )
 
-        #expect(fields["chosen_path"] == .string("rejected"))
+        #expect(fields["chosen_path"] == .string("conversion_prompt"))
         #expect(fields["is_playable"] == .bool(false))
         #expect(fields["has_video_track"] == .bool(false))
         #expect(fields["container"] == .string("webm"))
@@ -321,9 +322,8 @@ struct MediaIngestCodecPolicyTests {
 
     // MARK: - Matroska CodecID sniffer
 
-    /// The bundled libwebm bridge only reports VP8/VP9, so the refusal message
-    /// for an AV1 WebM used to read "Unknown". The sniffer names it from the
-    /// container's own ASCII CodecID.
+    /// The prefix sniffer remains a fail-closed fallback when the bundled
+    /// libwebm bridge cannot open or fully inspect a Matroska source.
     @Test func matroskaSnifferNamesTheCodecIDInAPrefix() throws {
         let prefix = Data("\u{1F}\u{43}\u{B6}\u{75}...V_AV1...trailing".utf8)
         let sniffed = try #require(MatroskaCodecIDSniffer.codec(inPrefix: prefix))

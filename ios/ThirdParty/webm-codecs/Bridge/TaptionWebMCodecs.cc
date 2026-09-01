@@ -146,6 +146,30 @@ int decode_video_frame(
     );
 }
 
+int deliver_av1_packet(
+    TaptionWebMDecoder *decoder,
+    const mkvparser::Block::Frame &frame,
+    int64_t timestampNanoseconds,
+    bool keyFrame,
+    TaptionWebMAV1PacketCallback callback,
+    void *callbackContext
+) {
+    std::vector<unsigned char> packet(static_cast<size_t>(frame.len));
+    if (frame.Read(&decoder->reader, packet.data()) != 0) {
+        set_error(decoder, "libwebm could not read an AV1 frame.");
+        return -115;
+    }
+    TaptionWebMAV1PacketView view = {
+        .bytes = packet.data(),
+        .byteCount = packet.size(),
+        .timestampNanoseconds = timestampNanoseconds,
+        .durationNanoseconds = decoder->videoFrameDurationNanoseconds,
+        .keyFrame = keyFrame ? 1 : 0
+    };
+    const int callbackResult = callback(callbackContext, &view);
+    return callbackResult == 0 ? 0 : callbackResult;
+}
+
 int decode_opus_frame(
     TaptionWebMDecoder *decoder,
     const mkvparser::Block::Frame &frame,
@@ -262,12 +286,17 @@ TaptionWebMDecoder *taption_webm_decoder_open(
         }
         if (decoder->videoTrack == nullptr && track->GetType() == mkvparser::Track::kVideo) {
             const char *codec = track->GetCodecId();
-            if (codec_is(codec, "V_VP8") || codec_is(codec, "V_VP9")) {
+            if (codec_is(codec, "V_AV1") || codec_is(codec, "V_VP8") ||
+                codec_is(codec, "V_VP9")) {
                 decoder->videoTrack = static_cast<const mkvparser::VideoTrack *>(track);
                 decoder->videoTrackNumber = track->GetNumber();
-                decoder->videoCodec = codec_is(codec, "V_VP8")
-                    ? TaptionWebMVideoCodecVP8
-                    : TaptionWebMVideoCodecVP9;
+                if (codec_is(codec, "V_AV1")) {
+                    decoder->videoCodec = TaptionWebMVideoCodecAV1;
+                } else {
+                    decoder->videoCodec = codec_is(codec, "V_VP8")
+                        ? TaptionWebMVideoCodecVP8
+                        : TaptionWebMVideoCodecVP9;
+                }
             }
         } else if (decoder->audioTrack == nullptr &&
                    track->GetType() == mkvparser::Track::kAudio) {
@@ -279,7 +308,7 @@ TaptionWebMDecoder *taption_webm_decoder_open(
         }
     }
     if (decoder->videoTrack == nullptr) {
-        return fail_open("The WebM file has no VP8 or VP9 video track.");
+        return fail_open("The WebM file has no AV1, VP8 or VP9 video track.");
     }
 
     const double frameRate = decoder->videoTrack->GetFrameRate();
@@ -288,28 +317,30 @@ TaptionWebMDecoder *taption_webm_decoder_open(
         ? static_cast<int64_t>(defaultDuration)
         : static_cast<int64_t>(std::llround(1'000'000'000.0 / std::max(frameRate, 30.0)));
 
-    vpx_codec_dec_cfg_t config = {};
-    config.threads = 2;
-    config.w = static_cast<unsigned int>(decoder->videoTrack->GetWidth());
-    config.h = static_cast<unsigned int>(decoder->videoTrack->GetHeight());
-    vpx_codec_iface_t *interface = decoder->videoCodec == TaptionWebMVideoCodecVP8
-        ? vpx_codec_vp8_dx()
-        : vpx_codec_vp9_dx();
-    const vpx_codec_flags_t flags = 0;
-    const vpx_codec_err_t vpxStatus = vpx_codec_dec_init(
-        &decoder->vpxContext,
-        interface,
-        &config,
-        flags
-    );
-    if (vpxStatus != VPX_CODEC_OK) {
-        lastOpenError = std::string("libvpx decoder initialization failed: ") +
-            vpx_codec_err_to_string(vpxStatus) +
-            " caps=" + std::to_string(vpx_codec_get_caps(interface)) +
-            " flags=" + std::to_string(flags);
-        return nullptr;
+    if (decoder->videoCodec != TaptionWebMVideoCodecAV1) {
+        vpx_codec_dec_cfg_t config = {};
+        config.threads = 2;
+        config.w = static_cast<unsigned int>(decoder->videoTrack->GetWidth());
+        config.h = static_cast<unsigned int>(decoder->videoTrack->GetHeight());
+        vpx_codec_iface_t *interface = decoder->videoCodec == TaptionWebMVideoCodecVP8
+            ? vpx_codec_vp8_dx()
+            : vpx_codec_vp9_dx();
+        const vpx_codec_flags_t flags = 0;
+        const vpx_codec_err_t vpxStatus = vpx_codec_dec_init(
+            &decoder->vpxContext,
+            interface,
+            &config,
+            flags
+        );
+        if (vpxStatus != VPX_CODEC_OK) {
+            lastOpenError = std::string("libvpx decoder initialization failed: ") +
+                vpx_codec_err_to_string(vpxStatus) +
+                " caps=" + std::to_string(vpx_codec_get_caps(interface)) +
+                " flags=" + std::to_string(flags);
+            return nullptr;
+        }
+        decoder->vpxInitialized = true;
     }
-    decoder->vpxInitialized = true;
 
     int audioChannels = 0;
     int audioSampleRate = 0;
@@ -358,15 +389,15 @@ const char *taption_webm_decoder_last_error(const TaptionWebMDecoder *decoder) {
     return decoder == nullptr ? "WebM decoder is unavailable." : decoder->lastError.c_str();
 }
 
-int taption_webm_decoder_decode(
+namespace {
+
+int decode_tracks(
     TaptionWebMDecoder *decoder,
     TaptionWebMPictureCallback pictureCallback,
+    TaptionWebMAV1PacketCallback av1PacketCallback,
     TaptionWebMAudioCallback audioCallback,
     void *callbackContext
 ) {
-    if (decoder == nullptr || pictureCallback == nullptr) {
-        return -120;
-    }
     if (decoder->audioCodec == TaptionWebMAudioCodecUnsupported && audioCallback != nullptr) {
         set_error(decoder, "The WebM audio codec is not supported by the permissive decoder set.");
         return -121;
@@ -390,16 +421,29 @@ int taption_webm_decoder_decode(
             const long long trackNumber = block->GetTrackNumber();
             for (int frameIndex = 0; frameIndex < block->GetFrameCount(); ++frameIndex) {
                 const mkvparser::Block::Frame &frame = block->GetFrame(frameIndex);
+                const int64_t frameTimestamp = timestamp +
+                    static_cast<int64_t>(frameIndex) * decoder->videoFrameDurationNanoseconds;
                 int decodeResult = 0;
                 if (trackNumber == decoder->videoTrackNumber) {
-                    lastVideoTimestamp = timestamp;
-                    decodeResult = decode_video_frame(
-                        decoder,
-                        frame,
-                        timestamp,
-                        pictureCallback,
-                        callbackContext
-                    );
+                    lastVideoTimestamp = frameTimestamp;
+                    if (decoder->videoCodec == TaptionWebMVideoCodecAV1) {
+                        decodeResult = deliver_av1_packet(
+                            decoder,
+                            frame,
+                            frameTimestamp,
+                            block->IsKey(),
+                            av1PacketCallback,
+                            callbackContext
+                        );
+                    } else {
+                        decodeResult = decode_video_frame(
+                            decoder,
+                            frame,
+                            frameTimestamp,
+                            pictureCallback,
+                            callbackContext
+                        );
+                    }
                 } else if (trackNumber == decoder->audioTrackNumber &&
                            decoder->audioCodec == TaptionWebMAudioCodecOpus) {
                     decodeResult = decode_opus_frame(
@@ -424,6 +468,9 @@ int taption_webm_decoder_decode(
         cluster = decoder->segment->GetNext(cluster);
     }
 
+    if (decoder->videoCodec == TaptionWebMVideoCodecAV1) {
+        return 0;
+    }
     if (vpx_codec_decode(&decoder->vpxContext, nullptr, 0, nullptr, 0) != VPX_CODEC_OK) {
         set_error(decoder, vpx_codec_error(&decoder->vpxContext));
         return -125;
@@ -432,6 +479,52 @@ int taption_webm_decoder_decode(
         decoder,
         lastVideoTimestamp + decoder->videoFrameDurationNanoseconds,
         pictureCallback,
+        callbackContext
+    );
+}
+
+}  // namespace
+
+int taption_webm_decoder_decode(
+    TaptionWebMDecoder *decoder,
+    TaptionWebMPictureCallback pictureCallback,
+    TaptionWebMAudioCallback audioCallback,
+    void *callbackContext
+) {
+    if (decoder == nullptr || pictureCallback == nullptr) {
+        return -120;
+    }
+    if (decoder->videoCodec == TaptionWebMVideoCodecAV1) {
+        set_error(decoder, "AV1 requires the compressed-packet decode entry point.");
+        return -126;
+    }
+    return decode_tracks(
+        decoder,
+        pictureCallback,
+        nullptr,
+        audioCallback,
+        callbackContext
+    );
+}
+
+int taption_webm_decoder_decode_av1(
+    TaptionWebMDecoder *decoder,
+    TaptionWebMAV1PacketCallback packetCallback,
+    TaptionWebMAudioCallback audioCallback,
+    void *callbackContext
+) {
+    if (decoder == nullptr || packetCallback == nullptr) {
+        return -127;
+    }
+    if (decoder->videoCodec != TaptionWebMVideoCodecAV1) {
+        set_error(decoder, "The compressed-packet entry point accepts AV1 only.");
+        return -128;
+    }
+    return decode_tracks(
+        decoder,
+        nullptr,
+        packetCallback,
+        audioCallback,
         callbackContext
     );
 }

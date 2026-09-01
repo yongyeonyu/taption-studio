@@ -671,7 +671,7 @@ extension EditorSettingsPopupView {
                 if horizontalSizeClass == .compact {
                     if let customThemeDraft {
                         EditorThemePreviewScene(
-                            palette: customThemePreviewPalette(customThemeDraft)
+                            settings: customThemePreviewSettings(customThemeDraft)
                         )
                         .frame(height: 220)
                     }
@@ -682,7 +682,7 @@ extension EditorSettingsPopupView {
                             .frame(maxWidth: .infinity)
                         if let customThemeDraft {
                             EditorThemePreviewScene(
-                                palette: customThemePreviewPalette(customThemeDraft)
+                                settings: customThemePreviewSettings(customThemeDraft)
                             )
                             .frame(width: 280)
                         }
@@ -741,12 +741,10 @@ extension EditorSettingsPopupView {
         }
     }
 
-    private func customThemePreviewPalette(
+    private func customThemePreviewSettings(
         _ customTheme: EditorThemeCustomPalette
-    ) -> EditorChromePalette {
-        EditorChromePalette(
-            isWhiteModeEnabled: CustomThemeHexFieldContrastPolicy
-                .prefersLightAppearance(for: customTheme),
+    ) -> EditorInterfaceSettings {
+        EditorInterfaceSettings(
             accentTheme: .custom,
             customTheme: customTheme
         )
@@ -1759,38 +1757,6 @@ extension EditorSettingsPopupView {
         onShareBugReport(anchor)
     }
 
-    var subtitleLearningRow: some View {
-        menuSettingRow(
-            title: uiText("Subtitle Learning"),
-            detail: uiText("Train per-language caption policies, edit correction rules, and prepare bilingual exports.")
-        ) {
-            Button(action: onOpenSubtitleLearning) {
-                HStack(spacing: 10) {
-                    Image(systemName: "text.badge.checkmark")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.standardIconSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                    Text(uiText("Open"))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(editorInterfaceSettings.palette.subtleControlFill)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.border
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("button.settings.subtitle_learning")
-        }
-    }
-
     var waveformFloorRow: some View {
         let floorBinding = Binding<Double>(
             get: { settings.waveformFloor },
@@ -2020,9 +1986,6 @@ extension EditorSettingsPopupView {
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             voiceInputLocaleRow
-            if SubtitleLearningFeature.isEnabled {
-                subtitleLearningRow
-            }
             temporaryStorageRow
             modelStorageRow
             diagnosticsLogExportRow

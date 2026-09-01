@@ -349,9 +349,22 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        latestActiveLivePacket = nil
         removeReleasedConsumers()
         let liveConsumers = consumers.values.compactMap(\.value)
+        let segmentIDs = packet.snapshot.segments.map(\.id)
+        guard Set(segmentIDs).count == segmentIDs.count else {
+            return PublishSummary(
+                liveGeneration: nil,
+                consumerCount: liveConsumers.count,
+                appliedConsumerCount: 0,
+                maximumConsumerMilliseconds: 0,
+                elapsedMilliseconds: max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - startedAt
+                ) * 1_000
+            )
+        }
+        latestActiveLivePacket = nil
         var appliedConsumerCount = 0
         var maximumConsumerMilliseconds = 0.0
 

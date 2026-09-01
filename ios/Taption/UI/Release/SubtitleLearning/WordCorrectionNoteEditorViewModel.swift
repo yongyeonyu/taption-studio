@@ -9,32 +9,49 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
     @Published private(set) var suggestions: [WordCorrectionRule] = []
     @Published var autoApplyAfterRecognition: Bool
     @Published var lastMessage: String?
+    @Published private(set) var hasUnsavedChanges = false
 
     private let store: WordCorrectionNoteStore
     private let directory: URL
     private let language: String?
+    private let defersPersistence: Bool
     private var note: WordCorrectionNote
+    private var baselineNote: WordCorrectionNote
+    private var baselineAutoApplyAfterRecognition: Bool
     private var suggestionRefreshTask: Task<Void, Never>?
 
-    init(directory: URL, language: String? = nil) {
+    init(
+        directory: URL,
+        language: String? = nil,
+        defersPersistence: Bool = false
+    ) {
         self.store = WordCorrectionNoteStore(directory: directory)
         self.directory = directory
         self.language = language
+        self.defersPersistence = defersPersistence
         self.note = store.load()
+        self.baselineNote = note
         self.rules = note.rules
-        self.autoApplyAfterRecognition = SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition
+        let autoApplyAfterRecognition = SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition
+        self.autoApplyAfterRecognition = autoApplyAfterRecognition
+        self.baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
         refreshSuggestions()
     }
 
+    @discardableResult
     func addRule(
         from: String,
         to: String,
         match: WordCorrectionRule.Match = .word,
         caseSensitive: Bool = false,
         scopeLanguage: String? = nil
-    ) {
+    ) -> Bool {
         let trimmed = from.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { lastMessage = "Enter the text to correct."; return }
+        guard !trimmed.isEmpty else {
+            lastMessage = AppUIStrings.settingsWordCorrectionEnterSourceMessage
+            return false
+        }
+        let previousNote = note
         note.rules.append(
             WordCorrectionRule(
                 from: trimmed,
@@ -44,7 +61,11 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
                 scopeLanguage: scopeLanguage?.lowercased()
             )
         )
-        persist()
+        guard persist() else {
+            note = previousNote
+            return false
+        }
+        return true
     }
 
     func deleteRules(at offsets: IndexSet) {
@@ -62,7 +83,39 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
 
     func setAutoApplyAfterRecognition(_ enabled: Bool) {
         autoApplyAfterRecognition = enabled
-        SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition = enabled
+        if defersPersistence {
+            updateDraftState()
+        } else {
+            SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition = enabled
+            baselineAutoApplyAfterRecognition = enabled
+            hasUnsavedChanges = false
+        }
+    }
+
+    @discardableResult
+    func commit() -> Bool {
+        guard defersPersistence, hasUnsavedChanges else { return true }
+        do {
+            try store.save(note)
+            SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition = autoApplyAfterRecognition
+            baselineNote = note
+            baselineAutoApplyAfterRecognition = autoApplyAfterRecognition
+            hasUnsavedChanges = false
+            return true
+        } catch {
+            lastMessage = AppUIStrings.settingsWordCorrectionSaveFailedMessage
+            return false
+        }
+    }
+
+    func discard() {
+        guard defersPersistence else { return }
+        note = baselineNote
+        rules = note.rules
+        autoApplyAfterRecognition = baselineAutoApplyAfterRecognition
+        hasUnsavedChanges = false
+        lastMessage = nil
+        refreshSuggestions()
     }
 
     func acceptSuggestion(_ rule: WordCorrectionRule) {
@@ -85,14 +138,24 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
 
     @discardableResult
     private func persist() -> Bool {
+        if defersPersistence {
+            rules = note.rules
+            updateDraftState()
+            return true
+        }
         do {
             try store.save(note)
             rules = note.rules
             return true
         } catch {
-            lastMessage = "Could not save the correction note."
+            lastMessage = AppUIStrings.settingsWordCorrectionSaveFailedMessage
             return false
         }
+    }
+
+    private func updateDraftState() {
+        hasUnsavedChanges = note != baselineNote
+            || autoApplyAfterRecognition != baselineAutoApplyAfterRecognition
     }
 
     private func refreshSuggestions() {

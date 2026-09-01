@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,9 +22,13 @@ from typing import Any, Iterable
 
 REQUEST_ID = "QE8A4M2Q7V"
 SCHEMA = "taption.qe_surface_matrix.v1"
+RUN_MANIFEST_SCHEMA = "taption.qe_surface_matrix.run_manifest.v1"
 SPECIAL_CATALOG_PATH = Path("ios/Taption/UX/Common/SpecialButtonCatalog.swift")
 BOTTOM_MENU_CATALOG_PATH = Path(
     "ios/Packages/TaptionBottomMenuKit/Sources/TaptionBottomMenuKit/BottomMenuCatalog.swift"
+)
+AI_SETTINGS_CATALOG_PATH = Path(
+    "ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift"
 )
 APP_SOURCE_ROOT = Path("ios/Taption")
 UI_TEST_ROOT = Path("ios/TaptionUITests")
@@ -55,6 +60,17 @@ ACTION_PREFIXES = {
     "trackpad",
     "gesture",
 }
+
+EXPLICIT_EXECUTION_CLASSIFICATIONS = frozenset(
+    {"manual", "device", "external", "blocked"}
+)
+EXECUTION_CLASSIFICATIONS = EXPLICIT_EXECUTION_CLASSIFICATIONS | {
+    "named_xcuitest"
+}
+KNOWN_DEVICE_SCOPES = frozenset({"iPad", "iPhone"})
+VALID_EXECUTION_STATUSES = frozenset(
+    {"not_run", "running", "passed", "failed", "blocked", "skipped"}
+)
 
 
 @dataclass(frozen=True)
@@ -127,6 +143,7 @@ def swift_catalogs(repo_root: Path) -> dict[str, Any]:
     bottom_path = repo_root / BOTTOM_MENU_CATALOG_PATH
     special_text = read_text(special_path)
     bottom_text = read_text(bottom_path)
+    ai_settings_text = read_text(repo_root / AI_SETTINGS_CATALOG_PATH)
     special_cases = enum_cases(special_text, "SpecialButtonCatalog")
     bottom_cases = enum_cases(bottom_text, "BottomMenuItemID")
     phone_cases = enum_cases(bottom_text, "PhoneTabBarActionID")
@@ -138,9 +155,11 @@ def swift_catalogs(repo_root: Path) -> dict[str, Any]:
         "pad_right_item_cases": array_cases(bottom_text, "rightItemIDs"),
         "phone_tab_item_cases": array_cases(bottom_text, "tabActionIDs"),
         "phone_more_item_cases": array_cases(bottom_text, "moreMenuActionIDs"),
+        "ai_settings_tab_cases": enum_cases(ai_settings_text, "AISettingsTab"),
         "sources": {
             "special_button_catalog": str(SPECIAL_CATALOG_PATH),
             "bottom_menu_catalog": str(BOTTOM_MENU_CATALOG_PATH),
+            "ai_settings_catalog": str(AI_SETTINGS_CATALOG_PATH),
         },
     }
 
@@ -193,6 +212,10 @@ def phone_action_identifier(case: str) -> str:
     tab_cases = {"openFiles", "voice", "youTubeChapters", "style", "stt"}
     prefix = "button.phone.tab." if case in tab_cases else "button.phone_more_menu."
     return f"{prefix}{raw}"
+
+
+def ai_settings_tab_identifier(case: str) -> str:
+    return f"button.settings.ai.tab.{case}"
 
 
 def parse_accessibility_identifiers(repo_root: Path) -> tuple[dict[str, list[SourceRef]], list[SourceRef]]:
@@ -257,6 +280,430 @@ def test_references(repo_root: Path, known_identifiers: Iterable[str]) -> dict[s
             ):
                 references[identifier].append({"file": relative, "test": "<helper/source>"})
     return dict(references)
+
+
+def selector_key(selector: dict[str, str]) -> tuple[str, str]:
+    return (selector.get("file", ""), selector.get("test", ""))
+
+
+def selector_catalog(references: dict[str, list[dict[str, str]]]) -> list[dict[str, str]]:
+    selectors = {
+        selector_key(selector)
+        for rows in references.values()
+        for selector in rows
+        if selector.get("test") != "<helper/source>"
+    }
+    return [
+        {"file": path, "test": test}
+        for path, test in sorted(selectors)
+    ]
+
+
+def resolved_device_scope(scopes: Iterable[str]) -> list[str]:
+    resolved: set[str] = set()
+    for scope in scopes:
+        if scope == "iPad+iPhone":
+            resolved.update(KNOWN_DEVICE_SCOPES)
+        elif scope in KNOWN_DEVICE_SCOPES:
+            resolved.add(scope)
+    return sorted(resolved)
+
+
+def owner_scope_for(
+    identifier: str,
+    surfaces: set[str],
+    source_refs: list[SourceRef],
+) -> tuple[str, list[str]]:
+    evidence = sorted({ref.path for ref in source_refs})
+    if "special_button" in surfaces:
+        return "catalog:special_button", evidence
+    if surfaces & {"pad_bottom_menu", "phone_tab_bar", "phone_more_menu"}:
+        return "catalog:bottom_menu", evidence
+    if "ai_settings_tab" in surfaces:
+        return "catalog:ai_settings", evidence
+    if identifier.startswith("<dynamic"):
+        return "dynamic_accessibility_route", evidence
+    if len(evidence) == 1:
+        return f"source:{evidence[0]}", evidence
+    # Multiple call sites for one identifier are one logical source owner when
+    # no catalog owner exists. Keep the call sites as evidence and make the
+    # resolution deterministic instead of silently dropping one.
+    family = identifier.split(".", 1)[0] or "unknown"
+    return f"source-family:{family}", evidence
+
+
+def execution_classification(
+    identifier: str,
+    actions: list[str],
+    resolved_scope: list[str],
+    named_selectors: list[dict[str, str]],
+) -> str:
+    if named_selectors:
+        return "named_xcuitest"
+    if identifier.startswith("<dynamic"):
+        return "blocked"
+    value = f"{identifier} {' '.join(actions)}".lower()
+    if any(
+        token in value
+        for token in (
+            "export",
+            "share",
+            "mail",
+            "photo",
+            "file",
+            "icloud",
+            "download",
+            "upload",
+        )
+    ):
+        return "external"
+    if resolved_scope == ["iPhone"]:
+        return "device"
+    return "manual"
+
+
+def first_unverified_gate(
+    *,
+    hierarchy_status: str,
+    execution_status: str,
+    classification: str,
+) -> str:
+    if hierarchy_status != "present":
+        return "rendered_ipad_hierarchy"
+    if execution_status in {"failed", "blocked"}:
+        return "runtime_failure_triage"
+    if execution_status != "passed":
+        return {
+            "named_xcuitest": "named_xcuitest_execution",
+            "device": "physical_device_execution",
+            "external": "external_effect_readback",
+            "blocked": "blocked_precondition",
+            "manual": "manual_owner_observation",
+        }.get(classification, "execution_classification")
+    return "none"
+
+
+def _validation_error(
+    code: str,
+    *,
+    case_id: str | None = None,
+    field: str | None = None,
+    detail: str | None = None,
+) -> dict[str, str]:
+    error = {"code": code}
+    if case_id is not None:
+        error["case_id"] = case_id
+    if field is not None:
+        error["field"] = field
+    if detail is not None:
+        error["detail"] = detail
+    return error
+
+
+def validate_qe_manifest(
+    payload: dict[str, Any],
+    available_selectors: Iterable[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Validate structural QE coverage metadata without running the app.
+
+    This validator deliberately does not turn a named source reference into a
+    runtime PASS. It only verifies that every actionable row is either tied to
+    a real named selector or explicitly classified for a manual/device/
+    external/blocked gate, with an unambiguous owner and device scope.
+    """
+    errors: list[dict[str, str]] = []
+    if payload.get("schema") != SCHEMA:
+        errors.append(
+            _validation_error(
+                "unsupported_inventory_schema",
+                detail=f"expected {SCHEMA}",
+            )
+        )
+    rows = payload.get("inventory")
+    if not isinstance(rows, list):
+        errors.append(_validation_error("inventory_is_not_a_list", field="inventory"))
+        rows = []
+
+    case_ids = [
+        row.get("case_id")
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("case_id"), str)
+    ]
+    duplicate_case_ids = sorted(
+        case_id
+        for case_id, count in Counter(case_ids).items()
+        if case_id and count > 1
+    )
+    for case_id in duplicate_case_ids:
+        errors.append(
+            _validation_error(
+                "duplicate_case_id",
+                case_id=str(case_id),
+                field="case_id",
+            )
+        )
+
+    catalog_value = payload.get("named_xcuitest_selector_catalog")
+    catalog: set[tuple[str, str]] = set()
+    if not isinstance(catalog_value, list):
+        errors.append(
+            _validation_error(
+                "missing_selector_catalog",
+                field="named_xcuitest_selector_catalog",
+            )
+        )
+    else:
+        for selector in catalog_value:
+            if not isinstance(selector, dict):
+                errors.append(
+                    _validation_error(
+                        "invalid_test_selector",
+                        field="named_xcuitest_selector_catalog",
+                    )
+                )
+                continue
+            path, test = selector_key(selector)
+            if (
+                not isinstance(path, str)
+                or not isinstance(test, str)
+                or not path
+                or not test
+                or not test.startswith("test")
+            ):
+                errors.append(
+                    _validation_error(
+                        "invalid_test_selector",
+                        field="named_xcuitest_selector_catalog",
+                    )
+                )
+                continue
+            key = (path, test)
+            if key in catalog:
+                errors.append(
+                    _validation_error(
+                        "duplicate_test_selector",
+                        field="named_xcuitest_selector_catalog",
+                        detail=f"{path}::{test}",
+                    )
+                )
+            catalog.add(key)
+
+    if available_selectors is not None:
+        catalog = set(available_selectors)
+
+    for row in rows:
+        if not isinstance(row, dict):
+            errors.append(_validation_error("inventory_row_is_not_an_object"))
+            continue
+        case_id = row.get("case_id")
+        case_id_text = str(case_id) if case_id is not None else None
+        if not isinstance(case_id, str) or not case_id.strip():
+            errors.append(
+                _validation_error("missing_case_id", case_id=case_id_text, field="case_id")
+            )
+
+        owner = row.get("owner_scope")
+        owner_evidence = row.get("owner_scope_evidence")
+        if (
+            not isinstance(owner, str)
+            or not owner.strip()
+            or row.get("owner_scope_status") != "resolved"
+            or row.get("owner_scope_ambiguous") is not False
+            or isinstance(owner, (list, dict))
+            or not isinstance(owner_evidence, list)
+            or not owner_evidence
+            or any(not isinstance(path, str) or not path.strip() for path in owner_evidence)
+        ):
+            errors.append(
+                _validation_error(
+                    "ambiguous_owner_scope",
+                    case_id=case_id_text,
+                    field="owner_scope",
+                )
+            )
+
+        legacy_scope = row.get("device_scope")
+        resolved_scope = row.get("resolved_device_scope")
+        scope_values: list[str] = []
+        if isinstance(legacy_scope, list):
+            for value in legacy_scope:
+                if isinstance(value, str) and value in KNOWN_DEVICE_SCOPES | {"iPad+iPhone"}:
+                    scope_values.extend(
+                        KNOWN_DEVICE_SCOPES if value == "iPad+iPhone" else {value}
+                    )
+                else:
+                    errors.append(
+                        _validation_error(
+                            "ambiguous_device_scope",
+                            case_id=case_id_text,
+                            field="device_scope",
+                        )
+                    )
+        else:
+            errors.append(
+                _validation_error(
+                    "ambiguous_device_scope",
+                    case_id=case_id_text,
+                    field="device_scope",
+                )
+            )
+        expected_scope = sorted(set(scope_values))
+        resolved_scope_is_valid = (
+            isinstance(resolved_scope, list)
+            and all(isinstance(value, str) for value in resolved_scope)
+        )
+        if (
+            row.get("device_scope_status") != "resolved"
+            or row.get("device_scope_ambiguous") is not False
+            or not resolved_scope_is_valid
+            or sorted(resolved_scope) != expected_scope
+            or not expected_scope
+            or len(resolved_scope) != len(set(resolved_scope))
+            or any(value not in KNOWN_DEVICE_SCOPES for value in resolved_scope)
+        ):
+            errors.append(
+                _validation_error(
+                    "ambiguous_device_scope",
+                    case_id=case_id_text,
+                    field="resolved_device_scope",
+                )
+            )
+
+        classification = row.get("execution_classification")
+        if classification not in EXECUTION_CLASSIFICATIONS:
+            errors.append(
+                _validation_error(
+                    "missing_execution_classification",
+                    case_id=case_id_text,
+                    field="execution_classification",
+                )
+            )
+        if not isinstance(row.get("first_unverified_gate"), str) or not row[
+            "first_unverified_gate"
+        ].strip():
+            errors.append(
+                _validation_error(
+                    "missing_first_unverified_gate",
+                    case_id=case_id_text,
+                    field="first_unverified_gate",
+                )
+            )
+        if row.get("execution_status") not in VALID_EXECUTION_STATUSES:
+            errors.append(
+                _validation_error(
+                    "invalid_execution_status",
+                    case_id=case_id_text,
+                    field="execution_status",
+                )
+            )
+
+        selectors_value = row.get("named_xcuitest_selectors")
+        selectors = selectors_value if isinstance(selectors_value, list) else []
+        valid_selectors: list[tuple[str, str]] = []
+        for selector in selectors:
+            if not isinstance(selector, dict):
+                errors.append(
+                    _validation_error(
+                        "missing_test_selector",
+                        case_id=case_id_text,
+                        field="named_xcuitest_selectors",
+                    )
+                )
+                continue
+            path, test = selector_key(selector)
+            key = (path, test)
+            if (
+                not isinstance(path, str)
+                or not isinstance(test, str)
+                or not path
+                or not test
+                or not test.startswith("test")
+                or key not in catalog
+            ):
+                errors.append(
+                    _validation_error(
+                        "missing_test_selector",
+                        case_id=case_id_text,
+                        field="named_xcuitest_selectors",
+                        detail=f"{path}::{test}",
+                    )
+                )
+                continue
+            valid_selectors.append(key)
+        if len(valid_selectors) != len(set(valid_selectors)):
+            errors.append(
+                _validation_error(
+                    "duplicate_test_selector",
+                    case_id=case_id_text,
+                    field="named_xcuitest_selectors",
+                )
+            )
+
+        legacy_cases = row.get("named_xcuitest_cases")
+        legacy_keys: set[tuple[str, str]] = set()
+        if isinstance(legacy_cases, list):
+            legacy_keys = {
+                selector_key(selector)
+                for selector in legacy_cases
+                if isinstance(selector, dict)
+                and selector.get("test") != "<helper/source>"
+            }
+        if legacy_keys != set(valid_selectors):
+            errors.append(
+                _validation_error(
+                    "test_selector_reconciliation_mismatch",
+                    case_id=case_id_text,
+                    field="named_xcuitest_cases",
+                )
+            )
+        if legacy_keys and not valid_selectors:
+            errors.append(
+                _validation_error(
+                    "missing_test_selector",
+                    case_id=case_id_text,
+                    field="named_xcuitest_selectors",
+                )
+            )
+        if row.get("source_test_status") == "covered_by_named_test" and not valid_selectors:
+            errors.append(
+                _validation_error(
+                    "missing_test_selector",
+                    case_id=case_id_text,
+                    field="source_test_status",
+                )
+            )
+
+        actionable = row.get("actionable") is True
+        has_named_selector = bool(valid_selectors)
+        has_explicit_classification = classification in EXPLICIT_EXECUTION_CLASSIFICATIONS
+        if actionable and not (has_named_selector or has_explicit_classification):
+            errors.append(
+                _validation_error(
+                    "actionable_row_without_execution_classification",
+                    case_id=case_id_text,
+                    field="execution_classification",
+                )
+            )
+
+    errors.sort(
+        key=lambda error: (
+            error.get("case_id", ""),
+            error.get("code", ""),
+            error.get("field", ""),
+            error.get("detail", ""),
+        )
+    )
+    actionable_rows = [
+        row for row in rows if isinstance(row, dict) and row.get("actionable") is True
+    ]
+    return {
+        "schema": "taption.qe_surface_matrix.validation.v1",
+        "status": "PASS" if not errors else "FAIL",
+        "checked_rows": len(rows),
+        "checked_actionable_rows": len(actionable_rows),
+        "error_count": len(errors),
+        "errors": errors,
+    }
 
 
 def known_condition(identifier: str, surface: str) -> list[str]:
@@ -436,6 +883,19 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
         add_row(rows, phone_action_identifier(case), surface="phone_tab_bar", action=f"phone_tab_bar.{case}", device_scope="iPhone", ref=catalog_case_ref(repo_root, BOTTOM_MENU_CATALOG_PATH, case))
     for case in catalogs["phone_more_item_cases"]:
         add_row(rows, phone_action_identifier(case), surface="phone_more_menu", action=f"phone_more_menu.{case}", device_scope="iPhone", ref=catalog_case_ref(repo_root, BOTTOM_MENU_CATALOG_PATH, case))
+    for case in catalogs["ai_settings_tab_cases"]:
+        add_row(
+            rows,
+            ai_settings_tab_identifier(case),
+            surface="ai_settings_tab",
+            action=f"ai_settings_tab.{case}",
+            device_scope="iPad+iPhone",
+            ref=catalog_case_ref(
+                repo_root,
+                AI_SETTINGS_CATALOG_PATH,
+                case,
+            ),
+        )
     bottom_text = read_text(repo_root / BOTTOM_MENU_CATALOG_PATH)
     more_offset = bottom_text.find("moreButtonAccessibilityID")
     add_row(rows, "button.phone.tab.more", surface="phone_tab_bar", action="phone_tab_bar.more", device_scope="iPhone", ref=SourceRef(str(BOTTOM_MENU_CATALOG_PATH), line_number(bottom_text, more_offset) if more_offset >= 0 else 1))
@@ -470,6 +930,23 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
         else:
             hierarchy_status = "unverified"
         actionable = identifier.startswith("button.special.") or identifier.split(".", 1)[0] in ACTION_PREFIXES
+        named_selectors = [
+            selector
+            for selector in test_rows
+            if selector.get("test") != "<helper/source>"
+        ]
+        owner_scope, owner_evidence = owner_scope_for(
+            identifier,
+            row.surfaces,
+            refs,
+        )
+        resolved_scope = resolved_device_scope(row.device_scopes)
+        classification = execution_classification(
+            identifier,
+            row.actions,
+            resolved_scope,
+            named_selectors,
+        )
         inventory.append(
             {
                 "case_id": f"{REQUEST_ID}-{index:04d}",
@@ -491,11 +968,26 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
                     for ref in refs
                 ],
                 "named_xcuitest_cases": test_rows,
-                "source_test_status": "covered_by_named_test" if any(item["test"] != "<helper/source>" for item in test_rows) else "no_named_test_case",
+                "named_xcuitest_selectors": named_selectors,
+                "named_xcuitest_selector": named_selectors[0] if len(named_selectors) == 1 else None,
+                "source_test_status": "covered_by_named_test" if named_selectors else "no_named_test_case",
                 "execution_status": "not_run",
                 "rendered_ipad_hierarchy_status": hierarchy_status,
                 "actionable": actionable,
                 "template_identifier": "\\(" in identifier,
+                "owner_scope": owner_scope,
+                "owner_scope_status": "resolved",
+                "owner_scope_ambiguous": False,
+                "owner_scope_evidence": owner_evidence,
+                "resolved_device_scope": resolved_scope,
+                "device_scope_status": "resolved" if resolved_scope else "ambiguous",
+                "device_scope_ambiguous": not bool(resolved_scope),
+                "execution_classification": classification,
+                "first_unverified_gate": first_unverified_gate(
+                    hierarchy_status=hierarchy_status,
+                    execution_status="not_run",
+                    classification=classification,
+                ),
             }
         )
 
@@ -505,12 +997,14 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
         "pad_menu_cases_unique": len(set(catalogs["bottom_menu_item_cases"])) == len(catalogs["bottom_menu_item_cases"]),
         "pad_visible_cases_are_catalog_cases": set(catalogs["pad_left_item_cases"] + catalogs["pad_right_item_cases"]).issubset(set(catalogs["bottom_menu_item_cases"])),
         "phone_visible_cases_are_catalog_cases": set(catalogs["phone_tab_item_cases"] + catalogs["phone_more_item_cases"]).issubset(set(catalogs["phone_tab_bar_action_cases"])),
+        "ai_settings_tabs_are_stable": catalogs["ai_settings_tab_cases"] == ["providers", "subtitleLearning", "correctionNotes"],
         "literal_accessibility_identifiers_unique_after_source_merge": len(rows) == len(set(rows)),
         "no_duplicate_case_ids": len(inventory) == len({row["case_id"] for row in inventory}),
     }
     actionable_rows = [row for row in inventory if row["actionable"]]
     named_cases = [row for row in actionable_rows if row["source_test_status"] == "covered_by_named_test"]
     group_rows = group_reconciliation(inventory)
+    named_selector_catalog = selector_catalog(references)
     summary = {
         "total_inventory_rows": len(inventory),
         "actionable_rows": len(actionable_rows),
@@ -524,6 +1018,7 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
             "ipad_bottom_menu_right": len(catalogs["pad_right_item_cases"]),
             "iphone_tab_bar": len(catalogs["phone_tab_item_cases"]),
             "iphone_more_menu": len(catalogs["phone_more_item_cases"]),
+            "ai_settings_tabs": len(catalogs["ai_settings_tab_cases"]),
         },
         "group_counts": dict(Counter(row["group"] for row in inventory)),
         "group_reconciliation_status": "PASS" if all(item["reconciliation_status"] == "PASS" for item in group_rows) else "OPEN",
@@ -536,17 +1031,19 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
         "physical_execution_status": "NOT_RUN",
         "overall_status": "OPEN",
     }
-    return {
+    payload = {
         "schema": SCHEMA,
         "request_id": REQUEST_ID,
         "generated_from": {
             "special_button_catalog": str(SPECIAL_CATALOG_PATH),
             "bottom_menu_catalog": str(BOTTOM_MENU_CATALOG_PATH),
+            "ai_settings_catalog": str(AI_SETTINGS_CATALOG_PATH),
             "app_source_root": str(APP_SOURCE_ROOT),
             "ui_test_root": str(UI_TEST_ROOT),
             "rendered_ipad_hierarchy": str(rendered_hierarchy) if rendered_hierarchy else None,
         },
         "catalogs": catalogs,
+        "named_xcuitest_selector_catalog": named_selector_catalog,
         "summary": summary,
         "group_reconciliation": group_rows,
         "inventory": inventory,
@@ -567,6 +1064,69 @@ def build_inventory(repo_root: Path, rendered_hierarchy: Path | None = None) -> 
             "Physical iPad is the primary execution surface; iPhone rows are compact/availability differences.",
         ],
     }
+    validation = validate_qe_manifest(payload)
+    classification_counts = Counter(
+        row["execution_classification"] for row in inventory
+    )
+    first_gate_counts = Counter(row["first_unverified_gate"] for row in inventory)
+    summary.update(
+        {
+            "qe_manifest_validation_status": validation["status"],
+            "qe_manifest_validation_error_count": validation["error_count"],
+            "execution_classification_counts": dict(sorted(classification_counts.items())),
+            "first_unverified_gate_counts": dict(sorted(first_gate_counts.items())),
+        }
+    )
+    payload["validation"] = validation
+    payload["gates"]["qe_manifest_validation"] = validation["status"]
+    return payload
+
+
+def serialize_inventory(payload: dict[str, Any]) -> bytes:
+    return (
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    ).encode("utf-8")
+
+
+def build_run_manifest(
+    payload: dict[str, Any],
+    *,
+    inventory_path: str = "inventory.json",
+) -> dict[str, Any]:
+    """Build a deterministic source-only run manifest for the QE artifact."""
+    summary = payload["summary"]
+    named_mapping_count = sum(
+        len(row["named_xcuitest_selectors"])
+        for row in payload["inventory"]
+    )
+    inventory_bytes = serialize_inventory(payload)
+    return {
+        "schema": RUN_MANIFEST_SCHEMA,
+        "request_id": payload["request_id"],
+        "status": "SOURCE_VALIDATED"
+        if payload["validation"]["status"] == "PASS"
+        else "SOURCE_VALIDATION_FAILED",
+        "inventory_schema": payload["schema"],
+        "inventory_artifact": {
+            "path": inventory_path,
+            "sha256": hashlib.sha256(inventory_bytes).hexdigest(),
+        },
+        "live_readback": {
+            "readback_kind": "live_source_scan",
+            "total_rows": summary["total_inventory_rows"],
+            "actionable_rows": summary["actionable_rows"],
+            "named_xcuitest_mapping_rows": summary["actionable_named_test_case_count"],
+            "named_xcuitest_mapping_count": named_mapping_count,
+            "source_integrity_status": summary["source_integrity_status"],
+        },
+        "validation": payload["validation"],
+        "execution": {
+            "status": summary["physical_execution_status"],
+            "classification_counts": summary["execution_classification_counts"],
+            "first_unverified_gate_counts": summary["first_unverified_gate_counts"],
+        },
+        "gates": payload["gates"],
+    }
 
 
 def markdown_report(payload: dict[str, Any]) -> str:
@@ -580,6 +1140,7 @@ def markdown_report(payload: dict[str, Any]) -> str:
         f"- Inventory: **{summary['total_inventory_rows']}** rows ({summary['actionable_rows']} actionable, {summary['supporting_surface_rows']} supporting)",
         f"- Catalog actions: {summary['catalog_action_counts']}",
         f"- Existing named XCUITest cases: {summary['actionable_named_test_case_count']} actionable rows; {summary['actionable_without_named_test_case_count']} remain without a named case",
+        f"- QE run-manifest validation: **{summary['qe_manifest_validation_status']}** ({summary['qe_manifest_validation_error_count']} errors)",
         f"- Category reconciliation: **{summary['group_reconciliation_status']}** ({summary['group_reconciliation_blocked_group_count']} groups blocked; fail-closed)",
         "- Rendered iPad hierarchy: **UNVERIFIED**",
         "- Physical iPad/iPhone execution: **NOT_RUN**",
@@ -635,13 +1196,22 @@ def main() -> int:
     if args.output_dir:
         output_dir = args.output_dir if args.output_dir.is_absolute() else repo_root / args.output_dir
         output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "inventory.json").write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        inventory_path = output_dir / "inventory.json"
+        inventory_path.write_bytes(serialize_inventory(payload))
+        (output_dir / "inventory.md").write_text(markdown_report(payload), encoding="utf-8")
+        run_manifest = build_run_manifest(
+            payload,
+            inventory_path=inventory_path.name,
+        )
+        (output_dir / "run-manifest.json").write_text(
+            json.dumps(run_manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        (output_dir / "inventory.md").write_text(markdown_report(payload), encoding="utf-8")
     print(json.dumps(payload["summary"], ensure_ascii=False, sort_keys=True))
-    return 0 if payload["summary"]["source_integrity_status"] == "PASS" else 5
+    return 0 if (
+        payload["summary"]["source_integrity_status"] == "PASS"
+        and payload["summary"]["qe_manifest_validation_status"] == "PASS"
+    ) else 5
 
 
 if __name__ == "__main__":

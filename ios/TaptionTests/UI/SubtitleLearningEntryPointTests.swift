@@ -30,48 +30,17 @@ struct SubtitleLearningEntryPointTests {
         return window
     }
 
-    /// Recursively reflects over a SwiftUI view *value* tree looking for a
-    /// string (e.g. an `.accessibilityIdentifier` literal). The Subtitle
-    /// Learning gate is a runtime `if SubtitleLearningFeature.isEnabled`
-    /// branch, so the gated row's identifier only exists in the built value
-    /// tree when the gate actually passes — this is a deterministic liveness
-    /// probe that does not depend on the accessibility runtime.
-    private func valueTreeContainsString(
-        _ needle: String,
-        in value: Any,
-        depth: Int = 0,
-        visited: inout Set<ObjectIdentifier>
-    ) -> Bool {
-        guard depth < 64 else { return false }
-        if let string = value as? String, string.contains(needle) {
-            return true
-        }
-        if type(of: value) is AnyClass {
-            let identifier = ObjectIdentifier(value as AnyObject)
-            guard visited.insert(identifier).inserted else { return false }
-        }
-        let mirror = Mirror(reflecting: value)
-        for child in mirror.children {
-            if valueTreeContainsString(
-                needle,
-                in: child.value,
-                depth: depth + 1,
-                visited: &visited
-            ) {
-                return true
-            }
-        }
-        return false
+    private func makeCorrectionNoteModel() -> WordCorrectionNoteEditorViewModel {
+        WordCorrectionNoteEditorViewModel(
+            directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("SubtitleLearningEntryPointTests.\(UUID().uuidString)"),
+            defersPersistence: true
+        )
     }
 
-    private func viewValueTreeContains(_ needle: String, in view: some View) -> Bool {
-        var visited = Set<ObjectIdentifier>()
-        return valueTreeContainsString(needle, in: view, visited: &visited)
-    }
+    // MARK: - Entry point 1: Settings > AI tabs
 
-    // MARK: - Entry point 1: Settings > System row
-
-    @Test func settingsSystemCategoryExposesSubtitleLearningRow() {
+    @Test func settingsAICategoryExposesSubtitleLearningTabs() {
         let popup = EditorSettingsPopupView(
             settings: EditorInterfaceSettings(),
             isPremiumActive: true,
@@ -79,7 +48,7 @@ struct SubtitleLearningEntryPointTests {
             showsSpeakerSettings: true,
             showsDiagnosticsLogExport: false,
             temporaryWorkspaceUsage: .empty,
-            initialCategory: .system,
+            initialCategory: .ai,
             onChange: { _ in },
             onLoadUserDefault: {},
             onSaveUserDefault: { _ in },
@@ -87,45 +56,38 @@ struct SubtitleLearningEntryPointTests {
             onRefreshTemporaryWorkspaceUsage: {},
             onClearTemporaryWorkspace: {},
             onPrepareDiagnosticsLogPackage: {},
-            onOpenSubtitleLearning: {},
             onDismiss: {}
         )
-        // Hosting smoke: the system category renders without crashing.
-        let window = host(popup.systemCategoryContent)
-        #expect(window.rootViewController?.view != nil)
-        // Gate liveness: the row (carrying its accessibility identifier) is
-        // present in the built view value only because the runtime
-        // `if SubtitleLearningFeature.isEnabled` branch took the enabled path.
-        #expect(
-            viewValueTreeContains(
-                "button.settings.subtitle_learning",
-                in: popup.systemCategoryContent
-            )
-        )
+        let window = host(popup.aiCategoryContent)
+        defer { window.isHidden = true }
+        #expect(window.rootViewController?.viewIfLoaded?.window === window)
+        #expect(window.rootViewController?.viewIfLoaded?.bounds.size == window.bounds.size)
     }
 
-    @Test func settingsRowOpenActionFiresCallback() {
-        var opened = false
-        let popup = EditorSettingsPopupView(
-            settings: EditorInterfaceSettings(),
-            isPremiumActive: true,
-            showsVoiceSettings: true,
-            showsSpeakerSettings: true,
-            showsDiagnosticsLogExport: false,
-            temporaryWorkspaceUsage: .empty,
-            initialCategory: .system,
-            onChange: { _ in },
-            onLoadUserDefault: {},
-            onSaveUserDefault: { _ in },
-            onRequestPremiumFeature: { _ in },
-            onRefreshTemporaryWorkspaceUsage: {},
-            onClearTemporaryWorkspace: {},
-            onPrepareDiagnosticsLogPackage: {},
-            onOpenSubtitleLearning: { opened = true },
-            onDismiss: {}
+    @Test func settingsAICategoryKeepsTheFixedTabOrderAndNoStandaloneRoute() throws {
+        let source = try String(
+            contentsOf: repositoryURL(
+                "ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift"
+            ),
+            encoding: .utf8
         )
-        popup.onOpenSubtitleLearning()
-        #expect(opened)
+        let popupSource = try String(
+            contentsOf: repositoryURL(
+                "ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift"
+            ),
+            encoding: .utf8
+        )
+        let canvasSource = try String(
+            contentsOf: repositoryURL("ios/Taption/UI/Release/EditorCanvasView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("items: AISettingsTab.allCases"))
+        #expect(source.contains("case .subtitleLearning, .correctionNotes:"))
+        #expect(!source.contains("NavigationStack"))
+        #expect(!popupSource.contains("subtitleLearningRow"))
+        #expect(!canvasSource.contains("SubtitleLearningHostView("))
+        #expect(!canvasSource.contains("isSubtitleLearningPresented"))
     }
 
     // MARK: - Entry point 2/3: presentation sheet + host view
@@ -136,49 +98,63 @@ struct SubtitleLearningEntryPointTests {
             SubtitleSegment(index: 2, start: 2, end: 4, text: "반갑습니다")
         ]
         let hostView = SubtitleLearningHostView(
+            activeTab: .subtitleLearning,
             captions: captions,
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
+            correctionNoteModel: makeCorrectionNoteModel(),
             onApplyWordCorrections: { _ in },
-            onPrepareEnglishTranslation: {},
-            onDismiss: {}
+            onPrepareEnglishTranslation: {}
         )
-        // Instantiation-level check: the sheet content (NavigationStack,
-        // learning view and shared bilingual-prep forwarding action) builds
-        // and hosts without crashing in the simulator.
         let window = host(hostView)
+        defer { window.isHidden = true }
         let hostedView = window.rootViewController?.view
         #expect(hostedView != nil)
-        #expect(hostedView?.subviews.isEmpty == false)
+        #expect(hostedView?.window === window)
+        #expect(hostedView?.bounds.size == window.bounds.size)
     }
 
     @Test func subtitleLearningHostInstantiatesInSharedCompactAndRegularLayouts() {
         let captions = [
             SubtitleSegment(index: 1, start: 0, end: 2, text: "안녕하세요")
         ]
-        let hostView = SubtitleLearningHostView(
+        let compactHostView = SubtitleLearningHostView(
+            activeTab: .subtitleLearning,
             captions: captions,
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
+            correctionNoteModel: makeCorrectionNoteModel(),
             onApplyWordCorrections: { _ in },
-            onPrepareEnglishTranslation: {},
-            onDismiss: {}
+            onPrepareEnglishTranslation: {}
         )
 
         let compactWindow = host(
-            hostView
+            compactHostView
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.dynamicTypeSize, .accessibility3)
                 .environment(\.colorScheme, .dark),
             size: CGSize(width: 393, height: 852)
         )
-        #expect(compactWindow.rootViewController?.view.subviews.isEmpty == false)
+        #expect(compactWindow.rootViewController?.viewIfLoaded?.window === compactWindow)
+        #expect(compactWindow.rootViewController?.viewIfLoaded?.bounds.size == compactWindow.bounds.size)
+        compactWindow.isHidden = true
 
+        let regularHostView = SubtitleLearningHostView(
+            activeTab: .subtitleLearning,
+            captions: captions,
+            subtitleSourceRevision: 1,
+            currentLanguageTag: "ko-KR",
+            correctionNoteModel: makeCorrectionNoteModel(),
+            onApplyWordCorrections: { _ in },
+            onPrepareEnglishTranslation: {}
+        )
         let regularWindow = host(
-            hostView.environment(\.horizontalSizeClass, .regular),
+            regularHostView.environment(\.horizontalSizeClass, .regular),
             size: CGSize(width: 1_366, height: 1_024)
         )
-        #expect(regularWindow.rootViewController?.view.subviews.isEmpty == false)
+        defer { regularWindow.isHidden = true }
+        #expect(regularWindow.rootViewController?.viewIfLoaded?.window === regularWindow)
+        #expect(regularWindow.rootViewController?.viewIfLoaded?.bounds.size == regularWindow.bounds.size)
     }
 
     @Test func settingsAndLearningUseTheSamePopupLayoutAndChromeOwners() throws {
@@ -199,6 +175,12 @@ struct SubtitleLearningEntryPointTests {
             ),
             encoding: .utf8
         )
+        let aiSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift"
+            ),
+            encoding: .utf8
+        )
         let languageSource = try String(
             contentsOf: iosDirectory.appendingPathComponent(
                 "Taption/UI/Release/SubtitleLearning/SubtitleLearningView.swift"
@@ -212,7 +194,16 @@ struct SubtitleLearningEntryPointTests {
             encoding: .utf8
         )
 
-        for source in [settingsSource, learningSource] {
+        #expect(settingsSource.contains("ScrollView {"))
+        #expect(aiSource.contains("CompactPopupSegmentedControl("))
+        #expect(aiSource.contains("SettingsPopupCard"))
+        #expect(aiSource.contains("settingsAICorrectionNotesTabTitle"))
+        #expect(!learningSource.contains("NavigationStack"))
+        #expect(!learningSource.contains("navigationDestination"))
+        #expect(!learningSource.contains("PrimaryEditorPopupScrim"))
+        #expect(learningSource.contains("SettingsPopupFooterActionButton"))
+        #expect(learningSource.contains("taptionSoftControlChrome") == false)
+        for source in [settingsSource] {
             #expect(source.contains("PopupViewportPolicy.primaryEditorLayout("))
             #expect(source.contains("PrimaryEditorPopupScrim("))
             #expect(source.contains(".taptionMainScreenPopupChrome(palette:"))
@@ -222,9 +213,7 @@ struct SubtitleLearningEntryPointTests {
         #expect(learningSource.contains("horizontalSizeClass == .compact"))
         #expect(!learningSource.contains("EditorSettingsPopupView.Metrics.regularPopup"))
         #expect(learningSource.contains("SettingsPopupCard"))
-        #expect(learningSource.contains("SettingsPopupFooterActionButton"))
         #expect(learningSource.contains("settingsPopupValueChrome"))
-        #expect(learningSource.contains("taptionSoftControlChrome"))
         #expect(languageSource.contains("SettingsPopupCard"))
         #expect(languageSource.contains("SettingsPopupSectionLabel"))
         #expect(languageSource.contains("SettingsPopupToggleControl"))
@@ -255,21 +244,22 @@ struct SubtitleLearningEntryPointTests {
     @Test func legacyTranslationActionForwardsToSharedCoordinatorCallback() {
         var prepared = false
         let hostView = SubtitleLearningHostView(
+            activeTab: .subtitleLearning,
             captions: [
                 SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
             ],
             subtitleSourceRevision: 1,
             currentLanguageTag: "ko-KR",
+            correctionNoteModel: makeCorrectionNoteModel(),
             onApplyWordCorrections: { _ in },
-            onPrepareEnglishTranslation: { prepared = true },
-            onDismiss: {}
+            onPrepareEnglishTranslation: { prepared = true }
         )
 
         hostView.onPrepareEnglishTranslation()
         #expect(prepared)
     }
 
-    @Test func correctionNoteDestinationRestoresNavigationAndUsesPopupPalette() throws {
+    @Test func correctionNotesTabUsesTheSharedSurfaceWithoutNestedNavigation() throws {
         let testFile = URL(fileURLWithPath: #filePath)
         let iosDirectory = testFile
             .deletingLastPathComponent()
@@ -288,9 +278,10 @@ struct SubtitleLearningEntryPointTests {
             encoding: .utf8
         )
 
-        #expect(hostSource.contains(".toolbar(.hidden, for: .navigationBar)"))
-        #expect(hostSource.contains(".toolbar(.visible, for: .navigationBar)"))
-        #expect(editorSource.contains("ScrollView"))
+        #expect(!hostSource.contains("NavigationStack"))
+        #expect(!hostSource.contains("navigationDestination"))
+        #expect(!editorSource.contains("navigationTitle"))
+        #expect(!editorSource.contains("ScrollView"))
         #expect(editorSource.contains("palette.cardBackground"))
         #expect(editorSource.contains("button.word_correction.delete."))
         #expect(editorSource.contains("model.dismissSuggestion(rule)"))
@@ -356,5 +347,14 @@ struct SubtitleLearningEntryPointTests {
         ]
         #expect(messages.allSatisfy { !$0.isEmpty })
         #expect(Set(messages).count == messages.count)
+    }
+
+    private func repositoryURL(_ relativePath: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(relativePath)
     }
 }

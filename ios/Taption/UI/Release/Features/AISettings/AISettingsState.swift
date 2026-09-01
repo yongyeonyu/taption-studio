@@ -1,5 +1,13 @@
 import Foundation
 
+enum AISettingsTab: String, CaseIterable, Identifiable {
+    case providers
+    case subtitleLearning
+    case correctionNotes
+
+    var id: String { rawValue }
+}
+
 nonisolated struct AISettingsProviderRow: Identifiable, Equatable, Sendable {
     let id: AIProviderID
     let availability: AIProviderAvailability

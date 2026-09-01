@@ -51,13 +51,20 @@ build_slice() {
         -DOPUS_CUSTOM_MODES=OFF
     cmake --build "$opus_build" --target opus -j4
 
-    cxx_flags="-std=c++17 -target $target -isysroot $sdk_path -fPIC -fvisibility=hidden -O2"
-    includes="-I$WEBM -I$VPX -I$OPUS/include -I$ROOT_DIR/Bridge"
-    xcrun --sdk "$sdk" clang++ $cxx_flags $includes \
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
         -c "$WEBM/mkvparser/mkvparser.cc" -o "$object_dir/mkvparser.o"
-    xcrun --sdk "$sdk" clang++ $cxx_flags $includes \
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
         -c "$WEBM/mkvparser/mkvreader.cc" -o "$object_dir/mkvreader.o"
-    xcrun --sdk "$sdk" clang++ $cxx_flags $includes \
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
         -c "$ROOT_DIR/Bridge/TaptionWebMCodecs.cc" -o "$object_dir/TaptionWebMCodecs.o"
     xcrun --sdk "$sdk" libtool -static -o "$framework/TaptionWebMCodecs" \
         "$vpx_build/libvpx.a" "$opus_build/libopus.a" \
@@ -76,8 +83,11 @@ build_slice() {
         '<plist version="1.0"><dict>' \
         '<key>CFBundleExecutable</key><string>TaptionWebMCodecs</string>' \
         '<key>CFBundleIdentifier</key><string>com.taption.codec.TaptionWebMCodecs</string>' \
+        '<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>' \
         '<key>CFBundleName</key><string>TaptionWebMCodecs</string>' \
         '<key>CFBundlePackageType</key><string>FMWK</string>' \
+        '<key>CFBundleShortVersionString</key><string>1.1.0</string>' \
+        '<key>CFBundleVersion</key><string>2</string>' \
         '<key>MinimumOSVersion</key><string>18.0</string>' \
         '</dict></plist>' > "$framework/Info.plist"
 }

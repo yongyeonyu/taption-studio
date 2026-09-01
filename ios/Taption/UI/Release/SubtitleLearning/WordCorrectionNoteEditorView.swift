@@ -15,8 +15,7 @@ struct WordCorrectionNoteEditorView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
-        ScrollView {
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
                 SettingsPopupSectionLabel(
                     title: appUILocalization.text("Automatic Application")
                 )
@@ -120,11 +119,14 @@ struct WordCorrectionNoteEditorView: View {
                             accessibilityID: "button.word_correction.add",
                             isProminent: true
                         ) {
-                            model.addRule(from: newFrom, to: newTo, match: newMatch)
-                            newFrom = ""
-                            newTo = ""
+                            if model.addRule(from: newFrom, to: newTo, match: newMatch) {
+                                newFrom = ""
+                                newTo = ""
+                            }
                         }
-                        .disabled(newFrom.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(
+                            newFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
                     }
                 }
 
@@ -179,13 +181,10 @@ struct WordCorrectionNoteEditorView: View {
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     }
                 }
-            }
-            .padding(TaptionDesignMetrics.standardPadding)
         }
+        .padding(TaptionDesignMetrics.standardPadding)
         .background(editorInterfaceSettings.palette.cardBackground)
         .tint(editorInterfaceSettings.palette.accentPrimary)
-        .navigationTitle(appUILocalization.text("Word Correction Note"))
-        .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("screen.word_correction_note")
     }
 

@@ -3,11 +3,12 @@ import Foundation
 
 /// Managed, bounded AV1 -> HEVC compatibility cache.
 ///
-/// The cache keeps a successful encode in Library/Caches and validates the
-/// source's size, modification time, and duration before reuse. It is derived
-/// data: Clear Cache may remove it at any time and a miss simply retranscodes.
+/// The cache keeps a successful encode in Library/Caches and reuses it only
+/// when the full source hash and the requested codec/container/policy identity
+/// match. It is derived data: Clear Cache may remove it at any time and a miss
+/// simply retranscodes.
 nonisolated enum AV1EncodedMediaCache {
-    static let schemaVersion = 2
+    static let schemaVersion = 3
     private static let metadataFilename = "metadata.json.gz"
     private static let legacyMetadataFilename = "metadata.json"
     private static let maximumMetadataByteCount: Int64 = 1 * 1_024 * 1_024
@@ -35,12 +36,46 @@ nonisolated enum AV1EncodedMediaCache {
         let durationMicros: Int64
     }
 
+    struct DerivativeIdentity: Codable, Equatable, Sendable {
+        let sourceContentHash: String
+        let outputCodec: String
+        let outputContainer: String
+        let conversionPolicyID: String
+    }
+
     private struct Metadata: Codable, Equatable, Sendable {
+        let schemaVersion: Int
+        let derivativeIdentity: DerivativeIdentity
+        let outputFilename: String
+        let createdAtMicros: Int64
+        var lastAccessedAtMicros: Int64
+    }
+
+    private struct LegacyMetadataV2: Codable, Equatable, Sendable {
         let schemaVersion: Int
         let sourceSignature: SourceSignature
         let outputFilename: String
         let createdAtMicros: Int64
-        var lastAccessedAtMicros: Int64
+        let lastAccessedAtMicros: Int64
+    }
+
+    private enum StoredMetadata {
+        case current(Metadata)
+        case legacyV2(LegacyMetadataV2)
+
+        var outputFilename: String {
+            switch self {
+            case .current(let metadata): metadata.outputFilename
+            case .legacyV2(let metadata): metadata.outputFilename
+            }
+        }
+
+        var lastAccessedAtMicros: Int64 {
+            switch self {
+            case .current(let metadata): metadata.lastAccessedAtMicros
+            case .legacyV2(let metadata): metadata.lastAccessedAtMicros
+            }
+        }
     }
 
     private struct EvictionCandidate {
@@ -52,10 +87,24 @@ nonisolated enum AV1EncodedMediaCache {
     static func lookup(
         sourceURL: URL,
         sourceDuration: TimeInterval,
+        outputCodec: MediaCodecVideoCodec,
+        outputContainer: MediaCodecContainer,
+        conversionPolicyID: String,
         now: Date = Date(),
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil
     ) -> LookupResult {
+        guard sourceDuration.isFinite,
+              sourceDuration > 0,
+              let identity = derivativeIdentity(
+                sourceURL: sourceURL,
+                outputCodec: outputCodec,
+                outputContainer: outputContainer,
+                conversionPolicyID: conversionPolicyID,
+                fileManager: fileManager
+              ) else {
+            return .miss(.missingSourceMetadata)
+        }
         let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
@@ -63,13 +112,6 @@ nonisolated enum AV1EncodedMediaCache {
         return TaptionManagedCacheTransactionCoordinator.withEncodedMediaRoot(
             root: root
         ) {
-            guard let signature = sourceSignature(
-                sourceURL: sourceURL,
-                sourceDuration: sourceDuration,
-                fileManager: fileManager
-            ) else {
-                return .miss(.missingSourceMetadata)
-            }
             let entryDirectory = entryDirectory(
                 for: sourceURL,
                 fileManager: fileManager,
@@ -81,15 +123,20 @@ nonisolated enum AV1EncodedMediaCache {
             ) else {
                 return .miss(.missingEntry)
             }
-            guard var metadata = readMetadata(
+            guard let storedMetadata = readMetadata(
                 in: entryDirectory,
                 fileManager: fileManager
-            ),
-                  metadata.schemaVersion == schemaVersion else {
+            ) else {
                 return .miss(.unreadableMetadata)
             }
-            guard metadata.sourceSignature == signature else {
-                try? fileManager.removeItem(at: entryDirectory)
+            guard case .current(var metadata) = storedMetadata else {
+                return .miss(.unreadableMetadata)
+            }
+            guard metadata.derivativeIdentity == identity else {
+                if metadata.derivativeIdentity.sourceContentHash
+                    != identity.sourceContentHash {
+                    try? fileManager.removeItem(at: entryDirectory)
+                }
                 return .miss(.staleSource)
             }
             let outputURL = entryDirectory.appendingPathComponent(metadata.outputFilename)
@@ -113,6 +160,9 @@ nonisolated enum AV1EncodedMediaCache {
         transcodedURL: URL,
         sourceURL: URL,
         sourceDuration: TimeInterval,
+        outputCodec: MediaCodecVideoCodec,
+        outputContainer: MediaCodecContainer,
+        conversionPolicyID: String,
         now: Date = Date(),
         maximumEntryCount: Int = defaultMaximumEntryCount,
         maximumByteCount: Int64 = defaultMaximumByteCount,
@@ -120,11 +170,21 @@ nonisolated enum AV1EncodedMediaCache {
         cachesDirectoryURL: URL? = nil,
         stagingCopy: ((URL, URL) throws -> Void)? = nil
     ) throws -> URL {
-        guard let signature = sourceSignature(
-            sourceURL: sourceURL,
-            sourceDuration: sourceDuration,
-            fileManager: fileManager
-        ) else {
+        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        let generation = TaptionManagedCacheTransactionCoordinator
+            .beginEncodedMediaStore(root: root)
+        guard sourceDuration.isFinite,
+              sourceDuration > 0,
+              let identity = derivativeIdentity(
+                sourceURL: sourceURL,
+                outputCodec: outputCodec,
+                outputContainer: outputContainer,
+                conversionPolicyID: conversionPolicyID,
+                fileManager: fileManager
+              ) else {
             throw CocoaError(.fileReadUnknown)
         }
         let generatedByteCount = (
@@ -135,12 +195,13 @@ nonisolated enum AV1EncodedMediaCache {
         guard generatedByteCount > 0 else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let fileExtension = transcodedURL.pathExtension.isEmpty ? "mp4" : transcodedURL.pathExtension
-        let outputFilename = sourceURL.deletingPathExtension().lastPathComponent + "_enc." + fileExtension
+        let outputFilename = sourceURL.deletingPathExtension().lastPathComponent
+            + "_enc."
+            + outputContainer.fileExtension
         let timestamp = timestampMicros(now)
         let metadata = Metadata(
             schemaVersion: schemaVersion,
-            sourceSignature: signature,
+            derivativeIdentity: identity,
             outputFilename: outputFilename,
             createdAtMicros: timestamp,
             lastAccessedAtMicros: timestamp
@@ -152,10 +213,6 @@ nonisolated enum AV1EncodedMediaCache {
               Int64(metadataData.count) <= maximumByteCount - generatedByteCount else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
-        let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
-            fileManager: fileManager,
-            cachesDirectoryURL: cachesDirectoryURL
-        )
         let entryDirectory = entryDirectory(
             for: sourceURL,
             fileManager: fileManager,
@@ -170,8 +227,6 @@ nonisolated enum AV1EncodedMediaCache {
             UUID().uuidString,
             isDirectory: true
         )
-        let generation = TaptionManagedCacheTransactionCoordinator
-            .beginEncodedMediaStore(root: root)
         TaptionManagedCacheTransactionCoordinator
             .beginEncodedMediaStaging(stagingEntry)
         defer {
@@ -200,6 +255,15 @@ nonisolated enum AV1EncodedMediaCache {
                 to: stagingEntry.appendingPathComponent(metadataFilename),
                 maximumInputByteCount: maximumMetadataByteCount
             )
+            guard derivativeIdentity(
+                sourceURL: sourceURL,
+                outputCodec: outputCodec,
+                outputContainer: outputContainer,
+                conversionPolicyID: conversionPolicyID,
+                fileManager: fileManager
+            ) == identity else {
+                throw CocoaError(.fileReadUnknown)
+            }
             let publishedURL = try TaptionManagedCacheTransactionCoordinator
                 .publishEncodedMedia(
                     root: root,
@@ -268,6 +332,93 @@ nonisolated enum AV1EncodedMediaCache {
         )
     }
 
+    static func sourceContentHash(
+        sourceURL: URL,
+        fileManager: FileManager = .default,
+        chunkByteCount: Int = 1 * 1_024 * 1_024
+    ) -> String? {
+        guard chunkByteCount > 0,
+              let before = sourceFileState(
+                sourceURL: sourceURL,
+                fileManager: fileManager
+              ),
+              let handle = try? FileHandle(forReadingFrom: sourceURL) else {
+            return nil
+        }
+        defer { try? handle.close() }
+
+        var hasher = SHA256()
+        var totalByteCount: Int64 = 0
+        do {
+            while let chunk = try handle.read(upToCount: chunkByteCount),
+                  !chunk.isEmpty {
+                hasher.update(data: chunk)
+                totalByteCount += Int64(chunk.count)
+            }
+        } catch {
+            return nil
+        }
+        guard totalByteCount == before.fileSize,
+              sourceFileState(
+                sourceURL: sourceURL,
+                fileManager: fileManager
+              ) == before else {
+            return nil
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func derivativeIdentity(
+        sourceURL: URL,
+        outputCodec: MediaCodecVideoCodec,
+        outputContainer: MediaCodecContainer,
+        conversionPolicyID: String,
+        fileManager: FileManager = .default
+    ) -> DerivativeIdentity? {
+        let policyID = conversionPolicyID.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard outputCodec != .unknown,
+              !policyID.isEmpty,
+              let contentHash = sourceContentHash(
+                sourceURL: sourceURL,
+                fileManager: fileManager
+              ) else {
+            return nil
+        }
+        return DerivativeIdentity(
+            sourceContentHash: contentHash,
+            outputCodec: outputCodec.rawValue,
+            outputContainer: outputContainer.rawValue,
+            conversionPolicyID: policyID
+        )
+    }
+
+    private struct SourceFileState: Equatable {
+        let fileSize: Int64
+        let modificationTimeMicros: Int64
+    }
+
+    private static func sourceFileState(
+        sourceURL: URL,
+        fileManager: FileManager
+    ) -> SourceFileState? {
+        guard sourceURL.isFileURL,
+              let attributes = try? fileManager.attributesOfItem(
+                atPath: sourceURL.path
+              ),
+              (attributes[.type] as? FileAttributeType) == .typeRegular,
+              let fileSize = (attributes[.size] as? NSNumber)?.int64Value,
+              fileSize > 0,
+              let modificationDate = attributes[.modificationDate] as? Date else {
+            return nil
+        }
+        return SourceFileState(
+            fileSize: fileSize,
+            modificationTimeMicros: timestampMicros(modificationDate)
+        )
+    }
+
     private static func entryDirectory(
         for sourceURL: URL,
         fileManager: FileManager,
@@ -308,7 +459,6 @@ nonisolated enum AV1EncodedMediaCache {
                     in: directory,
                     fileManager: fileManager
                   ),
-                  metadata.schemaVersion == schemaVersion,
                   ((try? directory.appendingPathComponent(metadata.outputFilename)
                       .resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) > 0 else {
                 if directory != preservedDirectory,
@@ -377,7 +527,7 @@ nonisolated enum AV1EncodedMediaCache {
     private static func readMetadata(
         in directory: URL,
         fileManager: FileManager
-    ) -> Metadata? {
+    ) -> StoredMetadata? {
         let compressedURL = directory.appendingPathComponent(metadataFilename)
         if fileManager.fileExists(atPath: compressedURL.path) {
             if let stored = try? TaptionManagedCacheTransactionCoordinator
@@ -390,7 +540,7 @@ nonisolated enum AV1EncodedMediaCache {
                     maximumOutputByteCount: Int(maximumMetadataByteCount),
                     allowsRaw: false
                ),
-               let metadata = try? JSONDecoder().decode(Metadata.self, from: data) {
+               let metadata = decodedMetadata(data) {
                 return metadata
             }
         }
@@ -405,13 +555,27 @@ nonisolated enum AV1EncodedMediaCache {
                 stored,
                 maximumOutputByteCount: Int(maximumMetadataByteCount)
               ),
-              let metadata = try? JSONDecoder().decode(Metadata.self, from: data) else {
+              let metadata = decodedMetadata(data) else {
             return nil
         }
-        if (try? write(metadata, in: directory, fileManager: fileManager)) != nil {
+        if case .current(let current) = metadata,
+           (try? write(current, in: directory, fileManager: fileManager)) != nil {
             try? fileManager.removeItem(at: legacyURL)
         }
         return metadata
+    }
+
+    private static func decodedMetadata(_ data: Data) -> StoredMetadata? {
+        let decoder = JSONDecoder()
+        if let metadata = try? decoder.decode(Metadata.self, from: data),
+           metadata.schemaVersion == schemaVersion {
+            return .current(metadata)
+        }
+        if let metadata = try? decoder.decode(LegacyMetadataV2.self, from: data),
+           metadata.schemaVersion == 2 {
+            return .legacyV2(metadata)
+        }
+        return nil
     }
 
     private static func write(
@@ -446,5 +610,25 @@ nonisolated enum AV1EncodedMediaCache {
 
     private static func timestampMicros(_ date: Date) -> Int64 {
         Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
+    }
+}
+
+nonisolated enum AV1EncodedMediaCachePolicy {
+    static let av1ToHEVCMP4 = "av1-to-hevc-mp4-v3"
+    static let matroskaToHEVCAACMP4 = "matroska-to-hevc-aac-mp4-v3"
+
+    static func compatibilityPolicyID(
+        sourceCodec: MediaCodecVideoCodec,
+        sourceContainer: String
+    ) -> String {
+        let container = sourceContainer.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        if ["webm", "mkv"].contains(container)
+            || sourceCodec == .vp8
+            || sourceCodec == .vp9 {
+            return matroskaToHEVCAACMP4
+        }
+        return av1ToHEVCMP4
     }
 }

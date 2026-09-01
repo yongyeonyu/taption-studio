@@ -10,60 +10,17 @@ Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·t
 필요한 게이트는 미완료로 유지합니다. 대표님이 이번 source batch의
 staging·main commit·push를 승인했으며, TestFlight upload는 승인 범위가 아닙니다.
 
-검토일: 2026-09-01
-현재 source batch 시작 기준 `main`/`upstream/main`은 `abc1ed801b215c29027af08f152efae0ae8eb982`로 일치했습니다. 이번 batch는 테마 카탈로그·설정 UI·localization·경계 문서와 exact-parity Cut Analysis median allocation 최적화만 포함합니다. 설치 후보는 `00.01.80 (182)`, 소스 커밋 `32d8dc901b42aabf0d6449921a63833704a94796`, Release 실행 파일 SHA-256 `502d1e7e422d1e470633e65ac8677ffd87772f8890b32a652dabc41196abba1f`이며 iPad/iPhone 설치·readback·launch는 통과했습니다. Cut Analysis runtime 1.3.0 sealed corpus와 기존 자동 검증도 통과했지만, 이번 source batch는 설치 후보에 포함되지 않았습니다. `cut-analysis-v1.3.0` annotated tag는 현재 로컬과 `upstream` 모두에서 readback되며, 이번 작업에서는 tag push를 실행하지 않았고 추가 push도 금지합니다.
-TestFlight upload/processing/Internal 그룹 연결은 실행하지 않았고, 실제 터치·렌더링·성능·VoiceOver·thermal과 현재 세션 로그는 `test.md`의 미완료 게이트로 유지합니다.
+검토일: 2026-09-02
+현재 source batch 시작 기준 `main`/`upstream/main`은
+`76da5082fab4540e903faeb0ab571530be5e5a11`로 일치했고 앱은
+`00.01.81 (183)`이었습니다. 변경된 앱 소스 때문에 네 버전 소유자를
+`00.01.82 (184)`로 맞췄으며, 최신 committed SHA·signed Release·기기 설치는
+아직 확정 전입니다. Cut Analysis runtime은 sealed `1.3.0`을 유지합니다.
+`cut-analysis-v1.3.0` annotated tag는 로컬에만 있고 `upstream`에는 없으며,
+이번 범위에서 tag push는 금지합니다. TestFlight upload/processing/Internal
+그룹 연결은 승인되지 않았습니다. 실제 터치·렌더링·성능·VoiceOver·thermal과
+현재 세션 로그는 `test.md`의 미완료 게이트로 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
-
-## `IPD32REL01` — clean main, iPad delivery, TestFlight, new-chat protocol
-
-원인: 현재 워크트리에는 완료된 Theme/QE/catalog/AV1/XCTest tracked 변경과
-아직 미완성인 `TaptionSpeechServerCore`·ServerSubtitle 초안 및 그 `.build`
-생성물이 함께 있습니다. 전부 stage/commit하면 미완성 서버 자막 초안이 배포
-후보에 섞이고, 전부 삭제하면 대표님 작업물이 유실됩니다. 또한 새 채팅에서
-재개할 때는 현재 SHA·버전·기기·ASC 상태를 다시 읽어야 합니다.
-
-해결방안: 먼저 현재 변경을 읽기 전용으로 allowlist/보호목록으로 분리하고,
-보호목록 보존 방법을 확정한 뒤에만 clean을 수행합니다. 승인된 tracked 변경만
-main에 커밋·push하고, 동일 SHA의 Release archive/export·iPad 설치/readback/
-launch/log·TestFlight upload/processing/Internal group·tester readback을 각각
-검증합니다. 새 채팅은 이 항목의 시작 순서와 미완료 게이트를 읽어 재검증하며,
-별도 handoff 파일은 만들지 않습니다.
-
-현재 상태(실행 승인): 대표님이 `3`번(서버 자막 초안까지 커밋)을 선택해
-보호목록 보존 방식을 확정했습니다. 생성물
-`ios/Packages/TaptionSpeechServerCore/.build`는 제거했고, 소스·테스트 초안은
-이번 `main` 커밋 범위에 포함합니다. 버전은 `00.01.79 (181)`로 올렸으며
-기존 배포 후보 `00.01.78 (180)`과 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`는
-역사적 증거로만 유지합니다. 새 후보 `00.01.79 (181)`은
-`3e7d3f88cbd31cb190e4303e1b3d107481f55c03`에서 archive/export,
-IPA SHA `7eb320574bd4451cb27c680b99fa96b0b01f292347f8d39fcec4a6bab8d5f41c`,
-iPad 설치/readback/launch, TestFlight processing `VALID`·`INTERNAL_ONLY`,
-Internal exact build·tester API/UI readback까지 완료했습니다.
-TestFlight용 Beta IPA의 직접 `devicectl` 설치는 Apple 프로파일 정책
-`0xe800801f`로 거부됐지만, 인증된 tester 화면과 iPad `devicectl` readback은
-동일 후보가 설치·실행 중임을 확인합니다. 남은 실제 터치·렌더링·성능·
-VoiceOver·thermal 게이트는 `test.md`에서 계속 추적합니다.
-
-새 채팅 시작 순서:
-1. `git status --short --branch`와 upstream fetch/HEAD 비교.
-2. `AppVersion.swift`, 활성 release note, `temp.md`, 최신 handoff/Reports 확인.
-3. clean allowlist·보호목록·버전/build/SHA를 다시 확정.
-4. `ios/Scripts/validate_version.sh`, focused tests, archive/export 실행.
-5. 연결 기기 동적 검색 후 iPad install/readback/launch/log.
-6. TestFlight upload 후 processing/VALID·Internal exact build·tester 화면 readback.
-7. 위 게이트가 이미 닫혔으면 중복 업로드·재설치 없이 `test.md`의 남은
-   실제 터치·렌더링·성능 게이트만 실행하고, 완료된 게이트만 큐에서 삭제.
-
-## `DB31ALL001` — 잔여 owner 승인 gate
-
-- [ ] `CO31CAN001`: `SubtitleTimelineCommittedPresentation` coordinator가
-  consumer가 거부한 중복-ID packet도 latest canonical로 저장해 restore에 다시
-  사용할 수 있습니다. presentation coordinator owner 확장 승인 후 malformed
-  packet 저장 거부와 restore 회귀 테스트를 추가합니다.
-- [ ] `DG31MASK01`: NLE public release diagnostics의 raw `source_key`/`reason`은
-  공통 diagnostics masking owner 확장 승인 후 민감값 비노출 계약과 테스트를
-  추가합니다.
 
 ## `CUTA0901C3` — Cut Analysis 공통 속도 최적화 방향
 
@@ -119,7 +76,9 @@ R² 0.695722로 canonical seal을 통과하지 못해 1.3.1 XCFramework 생성·
 ## 정리 결과
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
-- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.80 (182)`의 Release/archive/device 상태와 TestFlight 미실행 상태를 분리해 유지합니다.
+- 배포 항목의 과거 후보 증거는 release note와 Reports의 역사 사실로만 유지하고,
+  현재 `00.01.82 (184)`의 source/build/device 상태는 아래 active gate에서
+  서로 분리해 추적합니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
 ## 인터뷰 결과
@@ -293,10 +252,12 @@ R² 0.695722로 canonical seal을 통과하지 못해 1.3.1 XCFramework 생성·
   capability, or label the feature legally cleared before the exact release
   artifact and notices pass the approval gate.
 
-  **Execution status.** The AV1 product decisions are complete, but this remains
-  a queued architecture/dependency feature. Do not implement, add a package,
-  build or perform Git operations until a later explicit batch execution
-  approval exists.
+  **Execution status (2026-09-02).** The P1 import slice is applied: the pinned
+  `TaptionWebMCodecs 1.1.0` bridge accepts `V_AV1`, feeds the existing dav1d
+  route, and the app owns an atomic AV1 proxy/cache with a licensed WebM/Opus
+  fixture. The prior focused route result is `42/42 PASS`. The new output
+  policy is planning-only: no AV1 encoder, WebM AV1 muxer, export UI, output
+  readback or physical-device parity exists, so this item remains open.
 
 # Cut-analysis v1.3 performance, memory and accuracy program
 
@@ -1542,6 +1503,14 @@ become the new canonical 1.3.0 runtime.
   admission. Do not edit dependencies, training inputs or binary artifacts
   until those gates are closed.
 
+  **Execution status (2026-09-02).** A UI-free first-party engine slice now
+  processes bounded mono buffers without changing the source and writes an
+  atomic ALAC `.m4a` derivative whose ISO-BMFF `ftyp` container is read back.
+  The 12-candidate/49-primary-source research manifest is sealed separately.
+  Engine selection UI, DeepFilterNet/Clear Voice admission, project/player/
+  waveform/VAD/STT/export routing, A/B listening, quality benchmarks and
+  physical-device evidence remain unimplemented; this item stays open.
+
 # Evaluate AI translation routes available on iPad
 
 > Group ID: `GR28AI0003` · queue order: 05
@@ -1726,6 +1695,13 @@ become the new canonical 1.3.0 runtime.
   canonical subtitle mutation; no duplicated translation store/export system;
   and no unlicensed or unbenchmarked model artifact.
 
+  **Execution status (2026-09-02).** A provider-neutral immutable
+  `SubtitleTranslationProposal` and fail-closed validator now bind request,
+  generation, source revision, stable cue IDs/order and target metadata.
+  OpenAI/Gemini transport, backend credentials, downloaded local model,
+  consent UI, preview/apply integration and external-service evidence do not
+  exist, so no provider is advertised as connected and this item remains open.
+
 - [ ] `AI8S4M2Q7V` Add a dedicated **AI Settings** category to the existing
   Settings popup as the single user-facing place to inspect and manage local
   LLM, ChatGPT/OpenAI, Gemini and future approved AI-service availability. This
@@ -1798,6 +1774,13 @@ become the new canonical 1.3.0 runtime.
   no unapproved model artifact; no silent upload; no automatic application of
   AI output; and no duplicate translation, proofreading, model or persistence
   owner.
+
+  **Execution status (2026-09-02).** Settings now includes the fixed top-level
+  AI category with read-only provider/capability rows and the fixed inner tabs
+  `Providers`, `Subtitle Learning`, `Correction Notes`. English/Korean copy is
+  catalog-owned. Connection, credential, model download, provider selection,
+  consent, billing and runtime state are still absent; the registry truthfully
+  reports unavailable/not admitted and this item remains open.
 
 # ChatGPT-plan Codex connection review for iPad
 
@@ -2151,6 +2134,15 @@ become the new canonical 1.3.0 runtime.
   surface uses the fixed inner-tab order `Providers`, `Subtitle Learning`,
   `Correction Notes`.
 
+  **Execution status (2026-09-02).** The standalone route is removed and the
+  three fixed AI tabs share one parent-owned Correction Notes draft across tab
+  changes. Apply commits atomically, failed save keeps the draft open, Cancel
+  restores the baseline, and blank correction input is rejected without
+  clearing the entered fields. The existing per-language training surface is
+  embedded, but language admission, dataset picker, Photos/Files pairing, Mac
+  trainer, all three artifact families, artifact lifecycle and physical-device
+  layout/VoiceOver remain open.
+
 # Rebuild Touch Widget Help as 12fps Obsidian Gold gesture animations
 
 > Group ID: `GR28UIUX05` · queue order: 06
@@ -2273,9 +2265,15 @@ become the new canonical 1.3.0 runtime.
   at exactly `12 fps` for its natural `1...3 second` duration. While visible,
   continuously repeat the sequence. When Reduce Motion is enabled, present the
   start/result still state and play once only on tap, stopping on the result;
-  another tap replays it. These decisions complete the WH interview. Until a
-  later explicit batch `ㄱㄱ`, do not capture screens, invoke image generation,
-  create assets, change help copy, build or run Git operations.
+  another tap replays it. These decisions complete the WH interview.
+
+  **Execution status (2026-09-02).** A deterministic `12 fps`, `1...3 second`
+  TimelineView/Canvas baseline and three generated no-text hand assets are
+  applied for the ten existing Touch Widget slides, including Reduce Motion
+  one-shot behavior and visible/background pause. One-slide-per-every-action
+  coverage, physical Obsidian Gold captures, full Help/context-popup layout,
+  VoiceOver order, output-pixel inspection, decoder/memory proof and owner-
+  finger observation remain open.
 
 # Rebuild the theme gallery and save named user themes with a zoomable app preview
 
@@ -2533,16 +2531,21 @@ become the new canonical 1.3.0 runtime.
   25/25. The installed `00.01.80 (182)` candidate predates these source changes,
   so no physical PASS is inferred from its earlier install/readback.
 
+  The current source additionally reuses real editor components in the
+  read-only preview and preserves an embedded custom-theme snapshot when the
+  external catalog is corrupt, while hiding preview-only controls from
+  VoiceOver. Physical zoom/pan/gallery interaction, visual fidelity, contrast,
+  Dynamic Type and VoiceOver readback remain open.
+
 # Clean-room Taption Agent Editing Command Layer review
 
 > Group ID: `GR28ARCH07` · queue order: 07
 
-- [ ] `PIRE827B02` Evaluate a staged, clean-room command layer through which
+- [ ] `PIRE827B02` Continue a staged, clean-room command layer through which
   Taption UI, keyboard actions, internal automation and a future agent can call
   the existing edit owners without mutating `ContentViewModel` state or model
-  arrays directly. This entry is queue-only: it does not authorize
-  implementation, expansion of the active batch, a branch, commit, push or an
-  external integration.
+  arrays directly. P0/P1 are now source-complete; P2-P4 remain separately
+  gated and no external integration is authorized.
 
   **Source and license boundary.** The product reference is
   <https://github.com/pireel/pireel> at reviewed commit
@@ -2585,6 +2588,14 @@ become the new canonical 1.3.0 runtime.
      separate owner approval. Do not begin with a Pireel-style HTTP or browser
      bridge inside the iOS app.
 
+  **Execution status (2026-09-02).** `TaptionCoreEngine 01.24.00` now owns the
+  UI-free generation/revision-stamped snapshot, bounded deterministic dry-run,
+  proposal and receipt contracts. It rejects stale/cancelled work, operation/
+  repetition/clip budgets, direct or indirect locked-clip changes and partial
+  engine failure; the focused Swift Testing run is `12/12 PASS`. App-side P2
+  atomic Apply, one Undo/save transaction, save/reopen/export parity, local
+  visual proof and every P3/P4 transport remain unimplemented.
+
   Bound every proposal by operation count, vectorized batch size, repeated
   inspection of the same frame, elapsed time, memory, thermal state and
   cancellation. Media, subtitle and voice data remain local by default; no
@@ -2620,7 +2631,8 @@ become the new canonical 1.3.0 runtime.
   evidence as separate gates; move any future physical-only gate to `test.md`
   only when that implementation is separately approved.
 
-  **Explicit exclusions.** No implementation in the current batch; no new
+  **Explicit exclusions for remaining stages.** No P2-P4 implementation in
+  this batch; no new
   timeline, stable-ID, Transcript, render, export, Undo or save domain; no
   direct internal-array mutation; no persisted agent state by default; no
   Pireel code/schema/prompt/test/asset reuse; no AGPL dependency or server
@@ -2867,39 +2879,35 @@ become the new canonical 1.3.0 runtime.
   - [ ] Save/reopen, Undo/Redo and exact project/frame persistence.
   - [ ] SRT/FCPXML/video exports plus real Files, Photos, share and mail effects.
   - [ ] Compact-iPhone differences, cancellation, interruption and recovery.
-# Clean main and TestFlight delivery
+
+  **Current source-manifest evidence (2026-09-02).** The fail-closed generator
+  reads `484` rows, classifies `234` actionable rows and maps `53` rows to
+  named XCUITest selectors after the standalone Subtitle Learning route was
+  removed. Its 12 deterministic Python tests pass and manifest validation is
+  `PASS`; overall/group reconciliation remain `OPEN`, rendered iPad hierarchy
+  is `UNVERIFIED`, and physical execution is `NOT_RUN`. No case group is
+  deleted from this queue.
+# Clean main and device delivery
 
 > Group ID: `GR28OPS006` · queue order: 08
 
-- [ ] `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4Q2Q8R` Finish the current
-  `00.01.78 (180)` candidate's delivery and remaining physical-device Release
-  gates.
+- [ ] `ALL92RUN01` Finish the current `00.01.82 (184)` candidate's clean-main
+  delivery and remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-08-31).** AppVersion, Xcode settings, checkpoint and
-  release note agree on `00.01.78 (180)`. ThemeKit is `25 / 25` PASS and the
-  gap conversion, duplicate-packet rejection, NLE diagnostics, live subtitle
-  overlay and custom-theme focused set is `19 / 19` PASS. Main and
-  `upstream/main` contained the exact candidate at
-  `a75799ac480ec248a2e17e2ddcb5016cf164fd9f` when the archive was cut. The
-  Distribution-signed IPA, wired-iPad install/readback as `00.01.78 (180)`,
-  launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`,
-  `VALID`/`INTERNAL_ONLY`, non-expired state, Internal-group exact-build
-  relationship and one tester are confirmed. Cut Analysis remains sealed at
-  runtime `1.2.0`. App Store Connect browser screens remain a separate
-  readback gate because neither available browser had an authenticated Apple
-  session; the API relationship itself is confirmed.
+  **Current truth (2026-09-02, pre-release).** AppVersion, Xcode settings,
+  checkpoint literals and the sole active release note agree on
+  `00.01.82 (184)`. The version, localization and documentation validators pass;
+  the edit planner and QE generator each pass `12 / 12`, and the current
+  candidate-focused Simulator XCTest passes `216 / 216` with its
+  zero-execution gate. The latest committed `main` and `upstream/main` are still
+  `76da5082fab4540e903faeb0ab571530be5e5a11`; source commit/push, signed Release
+  and connected-device evidence remain open.
 
-  **Remaining gates.** Read back the exact build/group/tester rows in an
-  authenticated App Store Connect browser. Run the outstanding D3,
-  Speaker-repair and HEVC-alpha signed Release repetitions. Independently
-  complete iPhone install/readback and launch/log plus iPad/iPhone VoiceOver,
-  owner-finger, output-pixel and thermal checks. The App Store Connect
-  tester-row installation status does not close any connected-device gate.
-
-  Historical `00.01.67 (168)`, `00.01.71 (172)`, `00.01.72 (173)`,
-  `00.01.74 (176)`, `00.01.75 (177)` and `00.01.77 (179)`
-  records are preserved in Reports/release notes but are not active candidate
-  tasks. Do not claim them as evidence for `00.01.78 (180)`.
+  **Remaining gates.** Commit and push the exact source, build one signed
+  Release from that clean SHA, then
+  install/read back/launch the same app on connected iPad and iPhone. Keep
+  owner-finger touch, keyboard, VoiceOver, output-pixel, sustained performance
+  and thermal checks open until directly observed. TestFlight is out of scope.

@@ -86,7 +86,14 @@ struct EditorSettingsPopupView: View {
     let onPrepareDiagnosticsLogPackage: () -> Void
     /// Opens Mail only after this view's non-persisted consent gate succeeds.
     var onShareBugReport: (CGRect) -> Void = { _ in }
-    let onOpenSubtitleLearning: () -> Void
+    var subtitleLearningCaptions: [SubtitleSegment] = []
+    var subtitleLearningSourceRevision = 0
+    var subtitleLearningLanguageTag: String? = nil
+    var onApplyWordCorrections: (String?) -> Void = { _ in }
+    var onPrepareEnglishTranslation: () -> Void = {}
+    var onSubtitleLearningDraftChanged: (Bool) -> Void = { _ in }
+    var onCommitSubtitleLearningDraft: () -> Bool = { true }
+    var onDiscardSubtitleLearningDraft: () -> Void = {}
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
@@ -115,6 +122,11 @@ struct EditorSettingsPopupView: View {
     @State var userThemeOperationError: String?
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
+    @StateObject var correctionNoteModel = WordCorrectionNoteEditorViewModel(
+        directory: ContentViewModel.wordCorrectionNoteDirectory(),
+        defersPersistence: true
+    )
+    @State var hasSubtitleLearningDraftChanges = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
 
     private var visibleCategories: [SettingsCategory] {
@@ -163,6 +175,7 @@ struct EditorSettingsPopupView: View {
                 color: chromeStyle.overlayScrim,
                 onDismiss: {
                     let changed = effectiveSettingsForSave.normalized != originalSettingsSnapshot?.normalized
+                        || hasSubtitleLearningDraftChanges
                     if changed {
                         isSaveConfirmationPresented = true
                     } else {
@@ -298,6 +311,7 @@ struct EditorSettingsPopupView: View {
         .accessibilityIdentifier("popup.settings")
         .onAppear {
             onRefreshTemporaryWorkspaceUsage()
+            onSubtitleLearningDraftChanged(correctionNoteModel.hasUnsavedChanges)
             userThemeCatalog = EditorInterfaceUserSettingsStore().loadUserThemeCatalog()
             // No user-default auto-apply on entry: it silently overwrote LIVE
             // settings with the stored default whenever this popup
@@ -512,6 +526,10 @@ struct EditorSettingsPopupView: View {
     }
 
     func cancelAndDismiss() {
+        correctionNoteModel.discard()
+        onDiscardSubtitleLearningDraft()
+        hasSubtitleLearningDraftChanges = false
+        onSubtitleLearningDraftChanged(false)
         if let original = originalSettingsSnapshot {
             onChange(original)
         }
@@ -527,6 +545,7 @@ struct EditorSettingsPopupView: View {
     }
 
     func applyDraftSettingsAndDismiss() {
+        guard commitSubtitleLearningDraft() else { return }
         let applied = effectiveSettingsForSave.normalized
         if applied != settings.normalized {
             onChange(applied)
@@ -536,6 +555,7 @@ struct EditorSettingsPopupView: View {
     }
 
     func saveDraftSettingsAsUserDefault() {
+        guard commitSubtitleLearningDraft() else { return }
         let applied = effectiveSettingsForSave.normalized
         if applied != settings.normalized {
             onChange(applied)
@@ -545,10 +565,20 @@ struct EditorSettingsPopupView: View {
     }
 
     func applyDraftSettingsKeepingPopupOpen() {
+        guard commitSubtitleLearningDraft() else { return }
         let applied = effectiveSettingsForSave.normalized
         if applied != settings.normalized {
             onChange(applied)
         }
         originalSettingsSnapshot = applied
+    }
+
+    @discardableResult
+    func commitSubtitleLearningDraft() -> Bool {
+        guard onCommitSubtitleLearningDraft(),
+              correctionNoteModel.commit() else { return false }
+        hasSubtitleLearningDraftChanges = false
+        onSubtitleLearningDraftChanged(false)
+        return true
     }
 }

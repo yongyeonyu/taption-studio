@@ -20,7 +20,7 @@ struct AV1EncodedMediaCacheTests {
         let sharedResults = AV1CacheStoreResultCollector()
         DispatchQueue.concurrentPerform(iterations: sharedOutputs.count) { index in
             do {
-                let url = try AV1EncodedMediaCache.store(
+                let url = try storeTestDerivative(
                     transcodedURL: sharedOutputs[index],
                     sourceURL: sharedSource,
                     sourceDuration: 20,
@@ -39,7 +39,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(Set(sharedResults.urls.map(\.path)).count == 1)
         let sharedURL = try #require(sharedResults.urls.first)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: sharedSource,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -58,7 +58,7 @@ struct AV1EncodedMediaCacheTests {
         DispatchQueue.concurrentPerform(iterations: sourcesAndOutputs.count) { index in
             let pair = sourcesAndOutputs[index]
             do {
-                let url = try AV1EncodedMediaCache.store(
+                let url = try storeTestDerivative(
                     transcodedURL: pair.1,
                     sourceURL: pair.0,
                     sourceDuration: 20,
@@ -75,7 +75,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(distinctResults.errors.isEmpty)
         #expect(Set(distinctResults.urls.map(\.path)).count == sourcesAndOutputs.count)
         #expect(sourcesAndOutputs.allSatisfy { pair in
-            if case .hit = AV1EncodedMediaCache.lookup(
+            if case .hit = lookupTestDerivative(
                 sourceURL: pair.0,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -102,7 +102,7 @@ struct AV1EncodedMediaCacheTests {
         let results = AV1CacheStoreResultCollector()
         DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
             do {
-                results.append(try AV1EncodedMediaCache.store(
+                results.append(try storeTestDerivative(
                     transcodedURL: pairs[index].1,
                     sourceURL: pairs[index].0,
                     sourceDuration: 20,
@@ -116,7 +116,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(results.errors.isEmpty)
         #expect(managedEntryCount(caches: caches) == 1)
         let hitCount = pairs.filter { pair in
-            if case .hit = AV1EncodedMediaCache.lookup(
+            if case .hit = lookupTestDerivative(
                 sourceURL: pair.0,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -143,7 +143,7 @@ struct AV1EncodedMediaCacheTests {
         let results = AV1CacheStoreResultCollector()
         DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
             do {
-                results.append(try AV1EncodedMediaCache.store(
+                results.append(try storeTestDerivative(
                     transcodedURL: pairs[index].1,
                     sourceURL: pairs[index].0,
                     sourceDuration: 20,
@@ -157,7 +157,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(results.errors.isEmpty)
         #expect(managedEntryCount(caches: caches) == 1)
         #expect(pairs.filter { pair in
-            if case .hit = AV1EncodedMediaCache.lookup(
+            if case .hit = lookupTestDerivative(
                 sourceURL: pair.0,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -184,7 +184,7 @@ struct AV1EncodedMediaCacheTests {
         let result = AV1CacheStoreResultCollector()
         DispatchQueue.global().async {
             do {
-                result.append(try AV1EncodedMediaCache.store(
+                result.append(try storeTestDerivative(
                     transcodedURL: output,
                     sourceURL: source,
                     sourceDuration: 20,
@@ -200,7 +200,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(copyStarted.wait(timeout: .now() + 2) == .success)
 
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -220,7 +220,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(result.urls.isEmpty)
         #expect(result.errors.first is CancellationError)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -242,7 +242,7 @@ struct AV1EncodedMediaCacheTests {
         try Data(repeating: 1, count: 64).write(to: source)
         try Data(repeating: 2, count: 128).write(to: oldOutput)
         try Data(repeating: 3, count: 256).write(to: newOutput)
-        let oldURL = try AV1EncodedMediaCache.store(
+        let oldURL = try storeTestDerivative(
             transcodedURL: oldOutput,
             sourceURL: source,
             sourceDuration: 20,
@@ -253,7 +253,7 @@ struct AV1EncodedMediaCacheTests {
         let result = AV1CacheStoreResultCollector()
         DispatchQueue.global().async {
             do {
-                result.append(try AV1EncodedMediaCache.store(
+                result.append(try storeTestDerivative(
                     transcodedURL: newOutput,
                     sourceURL: source,
                     sourceDuration: 20,
@@ -268,7 +268,7 @@ struct AV1EncodedMediaCacheTests {
         }
         #expect(copyStarted.wait(timeout: .now() + 2) == .success)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -281,7 +281,7 @@ struct AV1EncodedMediaCacheTests {
         }
         let newURL = try #require(result.urls.first)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -308,7 +308,7 @@ struct AV1EncodedMediaCacheTests {
         let result = AV1CacheStoreResultCollector()
         DispatchQueue.global().async {
             do {
-                result.append(try AV1EncodedMediaCache.store(
+                result.append(try storeTestDerivative(
                     transcodedURL: output,
                     sourceURL: source,
                     sourceDuration: 20,
@@ -328,7 +328,7 @@ struct AV1EncodedMediaCacheTests {
         heartbeat = true
         #expect(heartbeat)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -343,7 +343,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(result.urls.count == 1)
     }
 
-    @Test func storedEncodeIsReusedOnlyWhileSourceSignatureMatches() throws {
+    @Test func storedEncodeIsReusedOnlyWhileSourceContentHashMatches() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -356,7 +356,7 @@ struct AV1EncodedMediaCacheTests {
         let modifiedAt = Date(timeIntervalSince1970: 1_700_000_000)
         try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: source.path)
 
-        let cachedURL = try AV1EncodedMediaCache.store(
+        let cachedURL = try storeTestDerivative(
             transcodedURL: encoded,
             sourceURL: source,
             sourceDuration: 12.5,
@@ -389,7 +389,7 @@ struct AV1EncodedMediaCacheTests {
             options: .atomic
         )
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 12.5,
                 cachesDirectoryURL: caches
@@ -401,7 +401,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(cachedURL.lastPathComponent == "source_enc.mp4")
         #expect(FileManager.default.fileExists(atPath: cachedURL.path))
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 12.5,
                 cachesDirectoryURL: caches
@@ -410,7 +410,7 @@ struct AV1EncodedMediaCacheTests {
 
         try Data(repeating: 3, count: 65).write(to: source)
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 12.5,
                 cachesDirectoryURL: caches
@@ -419,7 +419,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(!FileManager.default.fileExists(atPath: cachedURL.path))
     }
 
-    @Test func durationMismatchInvalidatesEncodeEvenWhenFileMetadataMatches() throws {
+    @Test func durationIsNotPartOfExactDerivativeIdentity() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -429,7 +429,7 @@ struct AV1EncodedMediaCacheTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data(repeating: 4, count: 32).write(to: source)
         try Data(repeating: 5, count: 48).write(to: encoded)
-        _ = try AV1EncodedMediaCache.store(
+        let cachedURL = try storeTestDerivative(
             transcodedURL: encoded,
             sourceURL: source,
             sourceDuration: 30,
@@ -437,12 +437,195 @@ struct AV1EncodedMediaCacheTests {
         )
 
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 31,
                 cachesDirectoryURL: caches
+            ) == .hit(cachedURL)
+        )
+    }
+
+    @Test func contentHashInvalidatesSameSizeAndModificationTimeMutation() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("same-metadata.webm")
+        let encoded = root.appendingPathComponent("encoded.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 4, count: 64).write(to: source)
+        try Data(repeating: 5, count: 128).write(to: encoded)
+        let modifiedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes(
+            [.modificationDate: modifiedAt],
+            ofItemAtPath: source.path
+        )
+        let cachedURL = try storeTestDerivative(
+            transcodedURL: encoded,
+            sourceURL: source,
+            sourceDuration: 20,
+            cachesDirectoryURL: caches
+        )
+
+        try Data(repeating: 6, count: 64).write(to: source)
+        try FileManager.default.setAttributes(
+            [.modificationDate: modifiedAt],
+            ofItemAtPath: source.path
+        )
+
+        #expect(
+            lookupTestDerivative(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
             ) == .miss(.staleSource)
         )
+        #expect(!FileManager.default.fileExists(atPath: cachedURL.path))
+    }
+
+    @Test func fullContentHashDetectsMiddleByteMutation() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("multi-chunk.webm")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var bytes = Data(repeating: 7, count: 3 * 1_024 * 1_024)
+        try bytes.write(to: source)
+        let modifiedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes(
+            [.modificationDate: modifiedAt],
+            ofItemAtPath: source.path
+        )
+        let before = AV1EncodedMediaCache.sourceContentHash(sourceURL: source)
+
+        bytes[bytes.count / 2] = 8
+        try bytes.write(to: source)
+        try FileManager.default.setAttributes(
+            [.modificationDate: modifiedAt],
+            ofItemAtPath: source.path
+        )
+        let after = AV1EncodedMediaCache.sourceContentHash(sourceURL: source)
+
+        #expect(before != nil)
+        #expect(after != nil)
+        #expect(before != after)
+    }
+
+    @Test func derivativeIdentityRequiresCodecContainerAndPolicyMatch() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("identity.webm")
+        let encoded = root.appendingPathComponent("identity.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 9, count: 64).write(to: source)
+        try Data(repeating: 10, count: 128).write(to: encoded)
+        let cachedURL = try storeTestDerivative(
+            transcodedURL: encoded,
+            sourceURL: source,
+            sourceDuration: 20,
+            cachesDirectoryURL: caches
+        )
+
+        for (codec, container, policyID) in [
+            (MediaCodecVideoCodec.h264, MediaCodecContainer.mp4, testDerivativePolicyID),
+            (.hevc, .mov, testDerivativePolicyID),
+            (.hevc, .mp4, "different-policy")
+        ] {
+            #expect(
+                AV1EncodedMediaCache.lookup(
+                    sourceURL: source,
+                    sourceDuration: 20,
+                    outputCodec: codec,
+                    outputContainer: container,
+                    conversionPolicyID: policyID,
+                    cachesDirectoryURL: caches
+                ) == .miss(.staleSource)
+            )
+        }
+        #expect(
+            lookupTestDerivative(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .hit(cachedURL)
+        )
+    }
+
+    @Test func legacyV2MetadataIsNotReusedOrRewritten() throws {
+        let fixture = try makeLegacyV2Entry()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        #expect(
+            lookupTestDerivative(
+                sourceURL: fixture.source,
+                sourceDuration: 20,
+                cachesDirectoryURL: fixture.caches
+            ) == .miss(.unreadableMetadata)
+        )
+        #expect(FileManager.default.fileExists(atPath: fixture.legacyMetadata.path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.compressedMetadata.path))
+        #expect(FileManager.default.fileExists(atPath: fixture.cachedURL.path))
+    }
+
+    @Test func legacyV2EntryIsReplacedAtomicallyByV3Store() throws {
+        let fixture = try makeLegacyV2Entry()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let replacement = fixture.root.appendingPathComponent("replacement.mp4")
+        try Data(repeating: 12, count: 256).write(to: replacement)
+
+        let published = try storeTestDerivative(
+            transcodedURL: replacement,
+            sourceURL: fixture.source,
+            sourceDuration: 20,
+            cachesDirectoryURL: fixture.caches
+        )
+
+        #expect(published == fixture.cachedURL)
+        #expect((try Data(contentsOf: published)).count == 256)
+        #expect(!FileManager.default.fileExists(atPath: fixture.legacyMetadata.path))
+        #expect(FileManager.default.fileExists(atPath: fixture.compressedMetadata.path))
+        #expect(
+            lookupTestDerivative(
+                sourceURL: fixture.source,
+                sourceDuration: 20,
+                cachesDirectoryURL: fixture.caches
+            ) == .hit(published)
+        )
+    }
+
+    @Test func sourceMutationDuringStagingDoesNotPublish() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("mutating.webm")
+        let encoded = root.appendingPathComponent("encoded.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 13, count: 64).write(to: source)
+        try Data(repeating: 14, count: 128).write(to: encoded)
+
+        #expect(throws: CocoaError.self) {
+            _ = try storeTestDerivative(
+                transcodedURL: encoded,
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches,
+                stagingCopy: { input, staged in
+                    try FileManager.default.copyItem(at: input, to: staged)
+                    try Data(repeating: 15, count: 64).write(to: source)
+                }
+            )
+        }
+        #expect(
+            lookupTestDerivative(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .miss(.missingEntry)
+        )
+        #expect(stagingEntries(caches: caches).isEmpty)
     }
 
     @Test func leastRecentlyUsedEntryIsEvictedAtBound() throws {
@@ -457,7 +640,7 @@ struct AV1EncodedMediaCacheTests {
             let encoded = root.appendingPathComponent("encoded-\(index).mp4")
             try Data(repeating: UInt8(index + 1), count: 32).write(to: source)
             try Data(repeating: UInt8(index + 2), count: 64).write(to: encoded)
-            _ = try AV1EncodedMediaCache.store(
+            _ = try storeTestDerivative(
                 transcodedURL: encoded,
                 sourceURL: source,
                 sourceDuration: 20,
@@ -470,14 +653,14 @@ struct AV1EncodedMediaCacheTests {
         }
 
         #expect(
-            AV1EncodedMediaCache.lookup(
+            lookupTestDerivative(
                 sourceURL: sources[0],
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
             ) == .miss(.missingEntry)
         )
         for source in sources.dropFirst() {
-            guard case .hit = AV1EncodedMediaCache.lookup(
+            guard case .hit = lookupTestDerivative(
                 sourceURL: source,
                 sourceDuration: 20,
                 cachesDirectoryURL: caches
@@ -500,7 +683,7 @@ struct AV1EncodedMediaCacheTests {
         try Data(repeating: 2, count: 100).write(to: encoded)
 
         #expect(throws: CocoaError.self) {
-            _ = try AV1EncodedMediaCache.store(
+            _ = try storeTestDerivative(
                 transcodedURL: encoded,
                 sourceURL: source,
                 sourceDuration: 20,
@@ -546,7 +729,7 @@ struct AV1EncodedMediaCacheTests {
         try Data(repeating: 1, count: 32).write(to: source)
         try Data(repeating: 2, count: 64).write(to: encoded)
 
-        _ = try AV1EncodedMediaCache.store(
+        _ = try storeTestDerivative(
             transcodedURL: encoded,
             sourceURL: source,
             sourceDuration: 20,
@@ -555,6 +738,65 @@ struct AV1EncodedMediaCacheTests {
 
         #expect(!FileManager.default.fileExists(atPath: malformed.path))
         #expect(!FileManager.default.fileExists(atPath: staging.path))
+    }
+
+    private func makeLegacyV2Entry() throws -> (
+        root: URL,
+        caches: URL,
+        source: URL,
+        cachedURL: URL,
+        legacyMetadata: URL,
+        compressedMetadata: URL
+    ) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("legacy-v2.webm")
+        let encoded = root.appendingPathComponent("legacy-v2.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 10, count: 64).write(to: source)
+        try Data(repeating: 11, count: 128).write(to: encoded)
+        let cachedURL = try storeTestDerivative(
+            transcodedURL: encoded,
+            sourceURL: source,
+            sourceDuration: 20,
+            cachesDirectoryURL: caches
+        )
+        guard let signature = AV1EncodedMediaCache.sourceSignature(
+            sourceURL: source,
+            sourceDuration: 20
+        ) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let entryDirectory = cachedURL.deletingLastPathComponent()
+        let compressedMetadata = entryDirectory.appendingPathComponent(
+            "metadata.json.gz"
+        )
+        let legacyMetadata = entryDirectory.appendingPathComponent(
+            "metadata.json"
+        )
+        let metadata: [String: Any] = [
+            "schemaVersion": 2,
+            "sourceSignature": [
+                "fileSize": signature.fileSize,
+                "modificationTimeMicros": signature.modificationTimeMicros,
+                "durationMicros": signature.durationMicros
+            ],
+            "outputFilename": cachedURL.lastPathComponent,
+            "createdAtMicros": 1_700_000_000_000_000 as Int64,
+            "lastAccessedAtMicros": 1_700_000_000_000_000 as Int64
+        ]
+        try FileManager.default.removeItem(at: compressedMetadata)
+        try JSONSerialization.data(withJSONObject: metadata, options: [.sortedKeys])
+            .write(to: legacyMetadata, options: .atomic)
+        return (
+            root,
+            caches,
+            source,
+            cachedURL,
+            legacyMetadata,
+            compressedMetadata
+        )
     }
 
     private func managedEntryCount(caches: URL) -> Int {
@@ -596,6 +838,54 @@ struct AV1EncodedMediaCacheTests {
         }
         return total
     }
+}
+
+private let testDerivativePolicyID = "test-hevc-mp4-v3"
+
+private func lookupTestDerivative(
+    sourceURL: URL,
+    sourceDuration: TimeInterval,
+    now: Date = Date(),
+    fileManager: FileManager = .default,
+    cachesDirectoryURL: URL? = nil
+) -> AV1EncodedMediaCache.LookupResult {
+    AV1EncodedMediaCache.lookup(
+        sourceURL: sourceURL,
+        sourceDuration: sourceDuration,
+        outputCodec: .hevc,
+        outputContainer: .mp4,
+        conversionPolicyID: testDerivativePolicyID,
+        now: now,
+        fileManager: fileManager,
+        cachesDirectoryURL: cachesDirectoryURL
+    )
+}
+
+private func storeTestDerivative(
+    transcodedURL: URL,
+    sourceURL: URL,
+    sourceDuration: TimeInterval,
+    now: Date = Date(),
+    maximumEntryCount: Int = AV1EncodedMediaCache.defaultMaximumEntryCount,
+    maximumByteCount: Int64 = AV1EncodedMediaCache.defaultMaximumByteCount,
+    fileManager: FileManager = .default,
+    cachesDirectoryURL: URL? = nil,
+    stagingCopy: ((URL, URL) throws -> Void)? = nil
+) throws -> URL {
+    try AV1EncodedMediaCache.store(
+        transcodedURL: transcodedURL,
+        sourceURL: sourceURL,
+        sourceDuration: sourceDuration,
+        outputCodec: .hevc,
+        outputContainer: .mp4,
+        conversionPolicyID: testDerivativePolicyID,
+        now: now,
+        maximumEntryCount: maximumEntryCount,
+        maximumByteCount: maximumByteCount,
+        fileManager: fileManager,
+        cachesDirectoryURL: cachesDirectoryURL,
+        stagingCopy: stagingCopy
+    )
 }
 
 private final class AV1CacheStoreResultCollector: @unchecked Sendable {

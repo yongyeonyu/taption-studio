@@ -2,16 +2,93 @@ import SwiftUI
 
 extension EditorSettingsPopupView {
     var aiCategoryContent: some View {
-        AISettingsCategoryView()
+        AISettingsCategoryView(
+            captions: subtitleLearningCaptions,
+            sourceRevision: subtitleLearningSourceRevision,
+            currentLanguageTag: subtitleLearningLanguageTag,
+            correctionNoteModel: correctionNoteModel,
+            onApplyWordCorrections: onApplyWordCorrections,
+            onPrepareEnglishTranslation: onPrepareEnglishTranslation,
+            onDraftChanged: { hasSubtitleLearningDraftChanges = $0 }
+        )
     }
 }
 
 private struct AISettingsCategoryView: View {
+    let captions: [SubtitleSegment]
+    let sourceRevision: Int
+    let currentLanguageTag: String?
+    @ObservedObject var correctionNoteModel: WordCorrectionNoteEditorViewModel
+    let onApplyWordCorrections: (String?) -> Void
+    let onPrepareEnglishTranslation: () -> Void
+    let onDraftChanged: (Bool) -> Void
     @StateObject private var coordinator = AISettingsCoordinator()
+    @State private var selectedTab: AISettingsTab = .providers
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    init(
+        captions: [SubtitleSegment],
+        sourceRevision: Int,
+        currentLanguageTag: String?,
+        correctionNoteModel: WordCorrectionNoteEditorViewModel,
+        onApplyWordCorrections: @escaping (String?) -> Void,
+        onPrepareEnglishTranslation: @escaping () -> Void,
+        onDraftChanged: @escaping (Bool) -> Void
+    ) {
+        self.captions = captions
+        self.sourceRevision = sourceRevision
+        self.currentLanguageTag = currentLanguageTag
+        self.correctionNoteModel = correctionNoteModel
+        self.onApplyWordCorrections = onApplyWordCorrections
+        self.onPrepareEnglishTranslation = onPrepareEnglishTranslation
+        self.onDraftChanged = onDraftChanged
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
+            CompactPopupSegmentedControl(
+                items: AISettingsTab.allCases,
+                selectedItem: selectedTab,
+                title: tabTitle,
+                showsPremiumBadge: { _ in false },
+                accessibilityIdentifier: { tab in
+                    "button.settings.ai.tab.\(tab.rawValue)"
+                },
+                onSelect: { selectedTab = $0 }
+            )
+            .accessibilityIdentifier("tabs.settings.ai")
+
+            Group {
+                switch selectedTab {
+                case .providers:
+                    providerContent
+                case .subtitleLearning, .correctionNotes:
+                    SubtitleLearningHostView(
+                        activeTab: selectedTab,
+                        captions: captions,
+                        subtitleSourceRevision: sourceRevision,
+                        currentLanguageTag: currentLanguageTag,
+                        correctionNoteModel: correctionNoteModel,
+                        onApplyWordCorrections: onApplyWordCorrections,
+                        onPrepareEnglishTranslation: onPrepareEnglishTranslation
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .padding(.bottom, EditorSettingsPopupView.Metrics.panelPadding)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("section.settings.ai")
+        .onAppear {
+            onDraftChanged(correctionNoteModel.hasUnsavedChanges)
+        }
+        .onChange(of: correctionNoteModel.hasUnsavedChanges) { _, value in
+            onDraftChanged(value)
+        }
+    }
+
+    private var providerContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
             VStack(alignment: .leading, spacing: 5) {
                 SettingsPopupSectionLabel(
@@ -44,9 +121,17 @@ private struct AISettingsCategoryView: View {
                 )
             }
         }
-        .padding(.bottom, EditorSettingsPopupView.Metrics.panelPadding)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("section.settings.ai")
+    }
+
+    private func tabTitle(_ tab: AISettingsTab) -> String {
+        switch tab {
+        case .providers:
+            return appUILocalization.text(AppUIStrings.settingsAIProvidersSectionTitle)
+        case .subtitleLearning:
+            return appUILocalization.text("Subtitle Learning")
+        case .correctionNotes:
+            return appUILocalization.text(AppUIStrings.settingsAICorrectionNotesTabTitle)
+        }
     }
 }
 

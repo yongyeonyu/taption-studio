@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreMedia
 import Foundation
+import TaptionDav1d
 import TaptionWebMCodecs
 
 struct WebMHEVCTranscodeResult: Sendable {
@@ -36,6 +37,39 @@ nonisolated private func taptionWebMAudioCallback(
         .consume(audio: audio.pointee)
 }
 
+nonisolated private func taptionWebMAV1PacketCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ packet: UnsafePointer<TaptionWebMAV1PacketView>?
+) -> Int32 {
+    guard let context, let packet else { return webMDecodeCallbackFailure }
+    return Unmanaged<WebMAV1DecodeContext>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+        .consume(packet: packet.pointee)
+}
+
+nonisolated private func taptionWebMAV1AudioCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ audio: UnsafePointer<TaptionWebMAudioView>?
+) -> Int32 {
+    guard let context, let audio else { return webMDecodeCallbackFailure }
+    return Unmanaged<WebMAV1DecodeContext>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+        .consume(audio: audio.pointee)
+}
+
+nonisolated private func taptionWebMAV1PictureCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ picture: UnsafePointer<TaptionDav1dPictureView>?
+) -> Int32 {
+    guard let context, let picture else { return webMDecodeCallbackFailure }
+    return Unmanaged<WebMAV1DecodeContext>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+        .consume(picture: picture.pointee)
+}
+
 nonisolated final class WebMHEVCTranscodingService {
     func transcode(
         sourceURL: URL,
@@ -44,8 +78,8 @@ nonisolated final class WebMHEVCTranscodingService {
     ) async throws -> WebMHEVCTranscodeResult {
         let started = ProcessInfo.processInfo.systemUptime
         let source = try await MediaCompatibilityInspector.inspect(url: sourceURL)
-        guard source.codec == .vp8 || source.codec == .vp9 else {
-            throw Self.error(code: -1, message: "The source is not VP8 or VP9 WebM media.")
+        guard source.codec == .av1 || source.codec == .vp8 || source.codec == .vp9 else {
+            throw Self.error(code: -1, message: "The source is not AV1, VP8 or VP9 WebM media.")
         }
         if source.hasAudio,
            (source.audioChannels == nil || source.audioSampleRate == nil) {
@@ -162,6 +196,36 @@ nonisolated final class WebMHEVCTranscodingService {
         }
         defer { taption_webm_decoder_close(decoder) }
 
+        if mediaInfo.videoCodec == 1 {
+            let context = try WebMAV1DecodeContext(
+                configuration: configuration,
+                audioOutputURL: audioOutputURL,
+                audioChannels: audioChannels,
+                audioSampleRate: audioSampleRate,
+                progressHandler: progressHandler
+            )
+            let opaque = Unmanaged.passRetained(context).toOpaque()
+            defer { Unmanaged<WebMAV1DecodeContext>.fromOpaque(opaque).release() }
+
+            do {
+                let result = taption_webm_decoder_decode_av1(
+                    decoder,
+                    taptionWebMAV1PacketCallback,
+                    audioOutputURL == nil ? nil : taptionWebMAV1AudioCallback,
+                    opaque
+                )
+                let codecMessage = String(cString: taption_webm_decoder_last_error(decoder))
+                try context.throwPendingError(
+                    codecResult: result,
+                    codecMessage: codecMessage
+                )
+                return try await context.finish()
+            } catch {
+                context.cancel()
+                throw error
+            }
+        }
+
         let context = try WebMDecodeContext(
             configuration: configuration,
             audioOutputURL: audioOutputURL,
@@ -180,7 +244,11 @@ nonisolated final class WebMHEVCTranscodingService {
                 opaque
             )
             let codecMessage = String(cString: taption_webm_decoder_last_error(decoder))
-            try context.throwPendingError(codecResult: result, codecMessage: codecMessage)
+            try context.throwPendingError(
+                codecResult: result,
+                codecMessage: codecMessage,
+                codecName: "libvpx"
+            )
             return try await context.finish()
         } catch {
             context.cancel()
@@ -398,7 +466,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     }
 
     func consume(picture: TaptionWebMPictureView) -> Int32 {
-        let result = videoWriter.consume(
+        consume(
             SoftwareYUVPictureView(
                 width: Int(picture.width),
                 height: Int(picture.height),
@@ -413,6 +481,28 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
                 timestampTimescale: 1_000_000_000
             )
         )
+    }
+
+    func consume(picture: TaptionDav1dPictureView) -> Int32 {
+        consume(
+            SoftwareYUVPictureView(
+                width: Int(picture.width),
+                height: Int(picture.height),
+                bitDepth: Int(picture.bitDepth),
+                layout: picture.layout,
+                plane0: picture.planes.0,
+                plane1: picture.planes.1,
+                plane2: picture.planes.2,
+                lumaStride: Int(picture.strides.0),
+                chromaStride: Int(picture.strides.1),
+                timestamp: picture.timestamp,
+                timestampTimescale: 1_000_000_000
+            )
+        )
+    }
+
+    private func consume(_ picture: SoftwareYUVPictureView) -> Int32 {
+        let result = videoWriter.consume(picture)
         if result == 0 {
             let progress = min(videoWriter.progress * 0.75, 0.75)
             stateLock.lock()
@@ -462,16 +552,22 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
         }
     }
 
-    func throwPendingError(codecResult: Int32, codecMessage: String) throws {
+    func throwPendingError(
+        codecResult: Int32,
+        codecMessage: String,
+        codecName: String
+    ) throws {
         stateLock.lock()
         let error = pendingError
         stateLock.unlock()
         if let error { throw error }
-        try videoWriter.throwPendingError(orCodecResult: codecResult, codecName: "libvpx")
+        try videoWriter.throwPendingError(orCodecResult: 0, codecName: codecName)
         if codecResult < 0 {
             throw WebMHEVCTranscodingService.error(
                 code: Int(codecResult),
-                message: codecMessage.isEmpty ? "The WebM decoder failed." : codecMessage
+                message: codecMessage.isEmpty
+                    ? "\(codecName) could not decode the WebM video."
+                    : codecMessage
             )
         }
     }
@@ -486,5 +582,92 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     func cancel() {
         videoWriter.cancel()
         audioFile = nil
+    }
+}
+
+private nonisolated final class WebMAV1DecodeContext: @unchecked Sendable {
+    private let base: WebMDecodeContext
+    private let decoder: OpaquePointer
+
+    init(
+        configuration: AV1HEVCFrameConfiguration,
+        audioOutputURL: URL?,
+        audioChannels: Int?,
+        audioSampleRate: Int?,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) throws {
+        guard let decoder = taption_dav1d_decoder_create(2, 1) else {
+            throw WebMHEVCTranscodingService.error(
+                code: -40,
+                message: "Failed to initialize dav1d for WebM AV1."
+            )
+        }
+        self.decoder = decoder
+        do {
+            base = try WebMDecodeContext(
+                configuration: configuration,
+                audioOutputURL: audioOutputURL,
+                audioChannels: audioChannels,
+                audioSampleRate: audioSampleRate,
+                progressHandler: progressHandler
+            )
+        } catch {
+            taption_dav1d_decoder_destroy(decoder)
+            throw error
+        }
+    }
+
+    deinit {
+        taption_dav1d_decoder_destroy(decoder)
+    }
+
+    func consume(packet: TaptionWebMAV1PacketView) -> Int32 {
+        guard let bytes = packet.bytes, packet.byteCount > 0 else {
+            return webMDecodeCallbackFailure
+        }
+        let result = taption_dav1d_decoder_decode(
+            decoder,
+            bytes,
+            packet.byteCount,
+            packet.timestampNanoseconds,
+            packet.durationNanoseconds,
+            taptionWebMAV1PictureCallback,
+            Unmanaged.passUnretained(self).toOpaque()
+        )
+        return result < 0 ? result : 0
+    }
+
+    func consume(audio: TaptionWebMAudioView) -> Int32 {
+        base.consume(audio: audio)
+    }
+
+    func consume(picture: TaptionDav1dPictureView) -> Int32 {
+        base.consume(picture: picture)
+    }
+
+    func throwPendingError(codecResult: Int32, codecMessage: String) throws {
+        try base.throwPendingError(
+            codecResult: codecResult,
+            codecMessage: codecMessage,
+            codecName: "dav1d"
+        )
+    }
+
+    func finish() async throws -> Int {
+        let drainResult = taption_dav1d_decoder_drain(
+            decoder,
+            taptionWebMAV1PictureCallback,
+            Unmanaged.passUnretained(self).toOpaque()
+        )
+        try base.throwPendingError(
+            codecResult: drainResult,
+            codecMessage: "",
+            codecName: "dav1d"
+        )
+        return try await base.finish()
+    }
+
+    func cancel() {
+        base.cancel()
     }
 }

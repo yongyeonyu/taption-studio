@@ -79,6 +79,56 @@ struct AutomationLoggerTests {
         #expect(automationSessionID == interactionSessionID)
     }
 
+    @Test func bothJsonlWritersMaskSourceKeyAndReasonBeforeDisk() throws {
+        let automationURL = temporaryLogURL()
+        let interactionURL = temporaryLogURL(filename: "input.jsonl")
+        let mask: @Sendable ([String: AutomationLogValue]) -> [String: AutomationLogValue] = {
+            DiagnosticsUserContentMaskPolicy.maskedFields($0)
+        }
+        let automationLogger = AutomationLogger(
+            outputURL: automationURL,
+            fieldMask: mask
+        )
+        let interactionLogger = InteractionDiagnosticsLogger(
+            outputURL: interactionURL,
+            fieldMask: mask
+        )
+        let sourceKey = "file:///var/mobile/대표님/비공개.mov"
+        let reason = "비공개.mov could not be opened"
+
+        automationLogger.log(
+            "privacy_readback",
+            fields: [
+                "source_key": .string(sourceKey),
+                "reason": .string(reason)
+            ]
+        )
+        interactionLogger.log(
+            "privacy_readback",
+            fields: [
+                "source_key": .string(sourceKey),
+                "reason": .string(reason)
+            ],
+            flush: true
+        )
+        automationLogger.flush()
+        interactionLogger.flush()
+
+        for record in try readRecords(from: automationURL)
+            + readRecords(from: interactionURL) {
+            #expect(
+                record["source_key"] as? String
+                    == DiagnosticsUserContentMask.text(sourceKey)
+            )
+            #expect(
+                record["reason"] as? String
+                    == DiagnosticsUserContentMask.text(reason)
+            )
+            #expect(!(record["source_key"] as? String ?? "").contains("비공개"))
+            #expect(!(record["reason"] as? String ?? "").contains("비공개"))
+        }
+    }
+
     @Test func appendsOneEventPerLine() throws {
         let url = temporaryLogURL()
         let logger = AutomationLogger(outputURL: url)

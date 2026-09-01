@@ -28,7 +28,6 @@ struct BugReportShareTests {
             onClearTemporaryWorkspace: {},
             onPrepareDiagnosticsLogPackage: {},
             onShareBugReport: onShareBugReport,
-            onOpenSubtitleLearning: {},
             onDismiss: {}
         )
     }
@@ -97,7 +96,6 @@ struct BugReportShareTests {
             onRefreshTemporaryWorkspaceUsage: {},
             onClearTemporaryWorkspace: {},
             onPrepareDiagnosticsLogPackage: { uploaded = true },
-            onOpenSubtitleLearning: {},
             onDismiss: {}
         )
         popup.onPrepareDiagnosticsLogPackage()

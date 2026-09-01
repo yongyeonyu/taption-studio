@@ -68,6 +68,39 @@ nonisolated struct AppleSubtitleTranslationBatchItem: Equatable, Sendable {
 
 nonisolated enum SubtitleTranslationTrackBuilder {
     static func build(
+        request: SubtitleTranslationRequest,
+        proposal: SubtitleTranslationProposal
+    ) -> SubtitleTranslationTrack? {
+        guard (try? SubtitleTranslationProposalValidator.validate(
+            request: request,
+            proposal: proposal
+        )) != nil else { return nil }
+
+        let translatedByID = Dictionary(
+            uniqueKeysWithValues: proposal.cues.map {
+                ($0.cueID, $0.translatedText)
+            }
+        )
+        let cues = request.sourceSegments.map { segment in
+            SubtitleTranslationCue(
+                sourceSegment: segment,
+                translatedText: translatedByID[segment.id] ?? "",
+                requestSucceeded: translatedByID[segment.id] != nil,
+                failureDetail: nil
+            )
+        }
+        let track = SubtitleTranslationTrack(
+            sourceRevision: request.sourceRevision,
+            sourceLanguage: request.sourceLanguage,
+            targetLanguageTag: request.targetLanguageTag,
+            providerID: request.providerID,
+            outputStyle: request.outputStyle,
+            cues: cues
+        )
+        return track.isComplete ? track : nil
+    }
+
+    static func build(
         sourceSegments: [SubtitleSegment],
         sourceRevision: Int,
         sourceLanguage: SubtitleSourceLanguageProvenance,
@@ -76,42 +109,47 @@ nonisolated enum SubtitleTranslationTrackBuilder {
         outputStyle: SubtitleTranslationOutputStyle,
         responses: [AppleSubtitleTranslationBatchItem]
     ) -> SubtitleTranslationTrack? {
-        let source = sourceSegments.filter {
-            !$0.isGap
-                && !$0.text.trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                ).isEmpty
-        }
-        var translatedByID: [String: String] = [:]
-        for response in responses {
-            let text = response.translatedText.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
-            guard !response.clientIdentifier.isEmpty,
-                  !text.isEmpty,
-                  translatedByID[response.clientIdentifier] == nil else {
-                return nil
-            }
-            translatedByID[response.clientIdentifier] = response.translatedText
-        }
-        guard translatedByID.count == source.count else { return nil }
-        let cues = source.map { segment in
-            SubtitleTranslationCue(
-                sourceSegment: segment,
-                translatedText: translatedByID[segment.id.uuidString] ?? "",
-                requestSucceeded: translatedByID[segment.id.uuidString] != nil,
-                failureDetail: nil
-            )
-        }
-        let track = SubtitleTranslationTrack(
+        let request = SubtitleTranslationRequest(
             sourceRevision: sourceRevision,
             sourceLanguage: sourceLanguage,
             targetLanguageTag: targetLanguageTag,
             providerID: providerID,
             outputStyle: outputStyle,
+            sourceSegments: sourceSegments
+        )
+        var translatedByID: [UUID: String] = [:]
+        for response in responses {
+            guard let cueID = UUID(uuidString: response.clientIdentifier),
+                  translatedByID[cueID] == nil else {
+                return nil
+            }
+            translatedByID[cueID] = response.translatedText
+        }
+        let cues = request.sourceSegments.compactMap { segment -> SubtitleTranslationProposalCue? in
+            guard let translatedText = translatedByID[segment.id] else {
+                return nil
+            }
+            return SubtitleTranslationProposalCue(
+                cueID: segment.id,
+                translatedText: translatedText
+            )
+        }
+        guard translatedByID.count == cues.count,
+              cues.count == request.sourceSegments.count else {
+            return nil
+        }
+        let proposal = SubtitleTranslationProposal(
+            requestID: request.requestID,
+            generationID: request.generationID,
+            sourceRevision: request.sourceRevision,
+            sourceLanguage: request.sourceLanguage,
+            targetLanguageTag: request.targetLanguageTag,
+            providerID: request.providerID,
+            outputStyle: request.outputStyle,
+            sourceSegments: request.sourceSegments,
             cues: cues
         )
-        return track.isComplete ? track : nil
+        return build(request: request, proposal: proposal)
     }
 }
 

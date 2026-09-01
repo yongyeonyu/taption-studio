@@ -1,0 +1,124 @@
+import XCTest
+@testable import Taption
+
+final class AudioEnhancementEngineTests: XCTestCase {
+    func testAdmissionFailsClosedForStereoAndUnsupportedSampleRate() {
+        XCTAssertThrowsError(
+            try AudioEnhancementInputAdmission.validate(
+                AudioEnhancementPCM(
+                    sampleRate: 48_000,
+                    channelCount: 2,
+                    interleavedSamples: Array(repeating: 0, count: 20)
+                )
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .unsupportedChannelCount(2))
+        }
+
+        XCTAssertThrowsError(
+            try AudioEnhancementInputAdmission.validate(
+                AudioEnhancementPCM(
+                    sampleRate: 44_100,
+                    channelCount: 1,
+                    interleavedSamples: [0, 1]
+                )
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .unsupportedSampleRate(44_100))
+        }
+    }
+
+    func testWebRTCEngineKeepsMonoSampleCountAndReportsSignalMetrics() throws {
+        let source = AudioEnhancementPCM(
+            sampleRate: 16_000,
+            channelCount: 1,
+            interleavedSamples: Self.fixtureSamples(count: 1_607)
+        )
+        let coordinator = AudioEnhancementRunCoordinator()
+        let token = coordinator.begin()
+        let progress = ProgressBox()
+
+        let result = try WebRTCAudioEnhancementEngine().process(
+            source,
+            run: token,
+            onProgress: { progress.append($0) }
+        )
+
+        XCTAssertEqual(result.engine, .webRTCAudioProcessing)
+        XCTAssertEqual(result.engine.version, "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5")
+        XCTAssertEqual(result.inputSamples, source.interleavedSamples)
+        XCTAssertEqual(result.samples.count, source.interleavedSamples.count)
+        XCTAssertEqual(result.inputMetrics.sampleCount, source.interleavedSamples.count)
+        XCTAssertEqual(result.outputMetrics.sampleCount, source.interleavedSamples.count)
+        XCTAssertEqual(result.processedFrameCount, 11)
+        XCTAssertEqual(result.changedSampleCount, zip(source.interleavedSamples, result.samples)
+            .reduce(into: 0) { count, pair in
+                if pair.0 != pair.1 { count += 1 }
+            })
+        XCTAssertEqual(progress.last?.fractionComplete, 1)
+        XCTAssertLessThanOrEqual(result.outputMetrics.peak, 1)
+        XCTAssertGreaterThanOrEqual(result.outputMetrics.rms, 0)
+    }
+
+    func testCancellationStopsTheEngineBeforeReturningAResult() {
+        let coordinator = AudioEnhancementRunCoordinator()
+        let token = coordinator.begin()
+        let source = AudioEnhancementPCM(
+            sampleRate: 48_000,
+            channelCount: 1,
+            interleavedSamples: Self.fixtureSamples(count: 48_000)
+        )
+
+        XCTAssertThrowsError(
+            try WebRTCAudioEnhancementEngine().process(
+                source,
+                run: token,
+                onProgress: { _ in token.cancel() }
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .cancelled)
+        }
+    }
+
+    func testNewerRunMakesAnOlderEngineGenerationStale() {
+        let coordinator = AudioEnhancementRunCoordinator()
+        let oldToken = coordinator.begin()
+        _ = coordinator.begin()
+        let source = AudioEnhancementPCM(
+            sampleRate: 16_000,
+            channelCount: 1,
+            interleavedSamples: Self.fixtureSamples(count: 160)
+        )
+
+        XCTAssertThrowsError(
+            try WebRTCAudioEnhancementEngine().process(source, run: oldToken)
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .staleGeneration)
+        }
+    }
+
+    private static func fixtureSamples(count: Int) -> [Int16] {
+        (0..<count).map { index in
+            let carrier = index.isMultiple(of: 3) ? 8_500 : -6_000
+            let background = index.isMultiple(of: 17) ? 700 : 0
+            return Int16(carrier + background)
+        }
+    }
+}
+
+private final class ProgressBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [AudioEnhancementProgress] = []
+
+    var last: AudioEnhancementProgress? {
+        lock.lock()
+        defer { lock.unlock() }
+        return values.last
+    }
+
+    func append(_ value: AudioEnhancementProgress) {
+        lock.lock()
+        values.append(value)
+        lock.unlock()
+    }
+}

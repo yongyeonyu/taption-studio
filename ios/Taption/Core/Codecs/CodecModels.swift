@@ -51,6 +51,7 @@ nonisolated enum MediaCodecVideoCodec: String, Equatable, Sendable {
 nonisolated enum MediaCodecContainer: String, Equatable, Sendable {
     case mp4
     case mov
+    case webm
 
     var fileExtension: String { rawValue }
 }

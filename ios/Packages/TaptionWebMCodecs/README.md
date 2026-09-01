@@ -2,7 +2,7 @@
 
 Taption's narrow bridge around independently pinned BSD sources:
 
-- libwebm for WebM container demux
+- libwebm for WebM/Matroska container demux and compressed AV1 packet delivery
 - libvpx for VP8/VP9 decode
 - Opus for WebM Opus audio decode
 

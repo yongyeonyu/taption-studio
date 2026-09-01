@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.23.00`. Its tag and frozen XCFramework are
+The current source contract is `01.24.00`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -73,6 +73,14 @@ performance improvements do not require a version bump.
   direction, edge and failure values: fail-closed immutable trim, split, move
   and delete operations for one video track. The app adapter reattaches media
   metadata and owns undo, save, player, waveform and visible publication.
+- `TaptionEditingDocumentIdentity`, `TaptionEditingSnapshot`,
+  `TaptionEditingCommandBatch`, `TaptionEditingCommandLimits`,
+  `TaptionEditingCommandPlanner`, `TaptionEditingProposal`,
+  `TaptionEditingChangeReceipt` and their clip-change, rejection, plan and
+  acceptance values: a transport-free, bounded clean-room adapter over the
+  existing NLE command owner. Dry runs are immutable and revision stamped;
+  acceptance requires the exact previewed snapshot. App publication, Undo,
+  save, rendering, persistence and external transports remain outside.
 - `NLEClipReorderModeSnapshot`, `NLEClipReorderModePolicy` and failure values:
   stable-ID reorder sessions with an immutable convenience API plus a uniquely
   owned in-place permutation path for high-frequency input. Document preview,

@@ -68,7 +68,7 @@
     {
       "id": "library-taptionwebmcodecs",
       "name": "TaptionWebMCodecs",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "library",
       "sourceOwner": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
       "scope": "shipping"
@@ -116,7 +116,7 @@
     {
       "id": "taptioncoreengine",
       "name": "TaptionCoreEngine",
-      "version": "01.23.00",
+      "version": "01.24.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift",
       "scope": "shipping"
@@ -172,7 +172,7 @@
     {
       "id": "taptionwebmcodecs",
       "name": "TaptionWebMCodecs",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
       "scope": "shipping"

@@ -1657,6 +1657,8 @@
 "This read-only list reports capability availability. Provider connections and model downloads are not admitted yet." = "이 읽기 전용 목록은 기능 사용 가능 여부를 표시합니다. 제공자 연결과 모델 다운로드는 아직 허용되지 않았습니다.";
 "settingsAIProvidersSectionTitle" = "제공자";
 "Providers" = "제공자";
+"settingsAICorrectionNotesTabTitle" = "교정 노트";
+"Correction Notes" = "교정 노트";
 "settingsAIProviderAppleFoundationModelsTitle" = "Apple Foundation Models";
 "Apple Foundation Models" = "Apple Foundation Models";
 "settingsAIProviderAppleFoundationModelsDetail" = "이 빌드에서는 Apple Foundation Models 런타임을 사용할 수 없습니다.";
@@ -1697,6 +1699,28 @@
 "Consent required" = "동의 필요";
 "settingsAIAvailabilityErrorTitle" = "오류";
 "Error" = "오류";
+"settingsSubtitleLearningMyTrainingSourceTitle" = "내 학습 결과";
+"My Training" = "내 학습 결과";
+"settingsSubtitleLearningBuiltinSourceTitle" = "기본 제공";
+"Built-in" = "기본 제공";
+"settingsSubtitleLearningGenericSourceTitle" = "일반";
+"Generic" = "일반";
+"settingsSubtitleLearningTrainingMessage" = "학습 중…";
+"Training…" = "학습 중…";
+"settingsSubtitleLearningCaptionsChangedMessage" = "자막이 변경되었습니다. 현재 문서로 다시 학습하세요.";
+"Captions changed. Train again with the current document." = "자막이 변경되었습니다. 현재 문서로 다시 학습하세요.";
+"settingsSubtitleLearningSaveFailedMessage" = "학습된 정책을 저장할 수 없습니다.";
+"Could not save the trained policy." = "학습된 정책을 저장할 수 없습니다.";
+"settingsSubtitleLearningCompleteActiveTemplate" = "학습 완료 — 활성화됨(적용 범위 {percent}%)";
+"Training complete — active ({percent}% coverage)" = "학습 완료 — 활성화됨(적용 범위 {percent}%)";
+"settingsSubtitleLearningValidationFailedMessage" = "학습 완료 — 검증에 실패하여 기본 제공 정책을 유지합니다";
+"Training complete — validation failed; keeping the built-in policy" = "학습 완료 — 검증에 실패하여 기본 제공 정책을 유지합니다";
+"settingsSubtitleLearningMoreSamplesMessage" = "추가 자막 샘플이 필요합니다.";
+"More caption samples are required." = "추가 자막 샘플이 필요합니다.";
+"settingsWordCorrectionEnterSourceMessage" = "교정할 텍스트를 입력하세요.";
+"Enter the text to correct." = "교정할 텍스트를 입력하세요.";
+"settingsWordCorrectionSaveFailedMessage" = "교정 노트를 저장할 수 없습니다.";
+"Could not save the correction note." = "교정 노트를 저장할 수 없습니다.";
 
 /* Screen: subtitle_style */
 "styleMenuTitle" = "자막";
@@ -1856,7 +1880,6 @@
 "subtitleStyleSpeakerAvatarBackgroundTransparentTitle" = "투명";
 "Transparent" = "투명";
 "subtitleStyleSpeakerAvatarBuiltInTitle" = "기본 제공";
-"Built-in" = "기본 제공";
 "subtitleStyleSpeakerAvatarCharactersTitle" = "캐릭터";
 "Characters" = "캐릭터";
 "subtitleStyleSpeakerAvatarCircleTitle" = "원형";

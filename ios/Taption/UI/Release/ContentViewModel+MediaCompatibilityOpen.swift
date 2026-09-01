@@ -58,20 +58,23 @@ extension ContentViewModel {
                 async let av1Detection = self.detectAV1Codec(in: sourceAsset)
                 async let compatibilityInspection: MediaCompatibilityInspection? = try? await MediaCompatibilityInspector.inspect(url: url)
                 async let playabilityProbe = MediaIngestAssetProbe.load(from: sourceAsset)
-                let (sourceMetadata, isAV1, inspection, playability) = await (
+                async let detectedContainer = Task.detached(priority: .userInitiated) {
+                    MediaContainerSniffer.container(at: url)
+                }.value
+                let (sourceMetadata, isAV1, inspection, playability, container) = await (
                     metadataLoad,
                     av1Detection,
                     compatibilityInspection,
-                    playabilityProbe
+                    playabilityProbe,
+                    detectedContainer
                 )
                 guard !Task.isCancelled else { return }
                 let inspectedCodec = inspection?.codec ?? .unknown
-                // The libwebm bridge only names VP8/VP9, so an AV1 WebM would
-                // reach the refusal message as "Unknown". Sniff the Matroska
-                // CodecID (bounded prefix read, off the main actor) only when
-                // nothing better is already known.
+                // Keep a bounded CodecID fallback for damaged or unsupported
+                // Matroska sources that the primary libwebm inspection cannot
+                // identify.
                 let matroskaCodec = inspectedCodec == .unknown
-                    && MediaIngestCodecPolicy.isUnsupportedContainer(url.pathExtension)
+                    && MediaIngestCodecPolicy.isUnsupportedContainer(container)
                     ? await Task.detached(priority: .userInitiated) {
                         MatroskaCodecIDSniffer.codec(at: url)
                     }.value
@@ -81,7 +84,7 @@ extension ContentViewModel {
                     ? (matroskaCodec?.codec ?? .unknown)
                     : inspectedCodec
                 let probe = MediaIngestCodecProbe(
-                    container: url.pathExtension,
+                    container: container,
                     videoCodec: isAV1 ? .av1 : compatibilityCodec,
                     codecFourCC: nonEmptyFourCC(
                         playability.codecFourCC,
@@ -117,10 +120,20 @@ extension ContentViewModel {
                 if ingestPath == .conversionPrompt {
                     let sourceCodec: MediaCodecVideoCodec = isAV1 ? .av1 : compatibilityCodec
                     let sourceDuration = inspection?.durationSeconds ?? sourceMetadata.duration
-                    switch AV1EncodedMediaCache.lookup(
-                        sourceURL: url,
-                        sourceDuration: sourceDuration
-                    ) {
+                    let cacheLookup = await Task.detached(priority: .utility) {
+                        AV1EncodedMediaCache.lookup(
+                            sourceURL: url,
+                            sourceDuration: sourceDuration,
+                            outputCodec: .hevc,
+                            outputContainer: .mp4,
+                            conversionPolicyID: AV1EncodedMediaCachePolicy
+                                .compatibilityPolicyID(
+                                    sourceCodec: sourceCodec,
+                                    sourceContainer: probe.container
+                                )
+                        )
+                    }.value
+                    switch cacheLookup {
                     case .hit(let cachedURL):
                         self.logAutomation(
                             "av1_transcode_cache_hit",

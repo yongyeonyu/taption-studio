@@ -35,6 +35,21 @@ final class PermissiveCodecIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testLibwebmInspectsBundledAV1AndOpusFixture() async throws {
+        let sourceURL = try fixture(named: "taption_test_sample_av1_opus", extension: "webm")
+
+        let inspection = try await MediaCompatibilityInspector.inspect(url: sourceURL)
+
+        XCTAssertEqual(inspection.codec, .av1)
+        XCTAssertEqual(inspection.width, 320)
+        XCTAssertEqual(inspection.height, 180)
+        XCTAssertEqual(inspection.audioChannels, 2)
+        XCTAssertEqual(inspection.audioSampleRate, 48_000)
+        XCTAssertEqual(inspection.framesPerSecond, 30, accuracy: 0.01)
+        XCTAssertEqual(inspection.durationSeconds, 2.008, accuracy: 0.02)
+    }
+
+    @MainActor
     func testLibvpxTranscodesBundledVP8AndVP9ToHEVCWithAACAudio() async throws {
         for stem in ["taption_test_sample_vp8", "taption_test_sample_vp9"] {
             let sourceURL = try fixture(named: stem, extension: "webm")
@@ -98,6 +113,26 @@ final class PermissiveCodecIntegrationTests: XCTestCase {
         XCTAssertGreaterThan(inspection.durationSeconds, 0)
         XCTAssertEqual(inspection.width, Int(targetSize.width))
         XCTAssertEqual(inspection.height, Int(targetSize.height))
+    }
+
+    @MainActor
+    func testDav1dTranscodesBundledAV1WebMToHEVCWithAACAudio() async throws {
+        let sourceURL = try fixture(named: "taption_test_sample_av1_opus", extension: "webm")
+        let outputDirectory = temporaryDirectory(named: "dav1d-av1-webm")
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+
+        let result = try await WebMHEVCTranscodingService().transcode(
+            sourceURL: sourceURL,
+            outputDirectory: outputDirectory
+        )
+
+        XCTAssertEqual(result.sourceInspection.codec, .av1)
+        XCTAssertEqual(result.outputInspection.codec, .hevc)
+        XCTAssertTrue(result.outputInspection.hasAudio)
+        XCTAssertGreaterThan(result.decodedAudioSampleCount, 0)
+        XCTAssertEqual(result.outputInspection.width, 320)
+        XCTAssertEqual(result.outputInspection.height, 180)
+        XCTAssertEqual(result.outputInspection.durationSeconds, 2.008, accuracy: 0.08)
     }
 
     private func fixture(named name: String, extension pathExtension: String) throws -> URL {

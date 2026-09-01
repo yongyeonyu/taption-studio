@@ -67,6 +67,9 @@ struct DiagnosticsUserContentMaskTests {
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "merged_text", value: "x") == .text)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "displayed_rows", value: "[]") == .text)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "location", value: "37.3, -122.0") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "source_key", value: "file:///private/clip.mov") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "reason", value: "private/clip.mov failed") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "terminal_reason", value: "clip.mov") == .text)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "video_path", value: "/a/b.mp4") == .path)
     }
 
@@ -74,7 +77,7 @@ struct DiagnosticsUserContentMaskTests {
         // Counts, frames, UUIDs, geometry and status vocabulary are diagnostics,
         // not user content.
         for key in [
-            "status", "reason", "segment_count", "frame", "surface_id",
+            "status", "segment_count", "frame", "surface_id",
             "segment_id", "duration_frames", "content_offset_x", "path_extension",
             "model_base_path", "model_install_local_path", "path_tail"
         ] {
@@ -86,6 +89,8 @@ struct DiagnosticsUserContentMaskTests {
         // Route descriptors share the `_path` suffix but are not filesystem paths.
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "fast_path", value: "direct") == nil)
         #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "input_path", value: "synchronized") == nil)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "reason", value: "cache_miss") == .text)
+        #expect(DiagnosticsUserContentMaskPolicy.rule(forKey: "terminal_reason", value: "stale-generation") == .text)
     }
 
     @Test func maskedFieldsRewritesOnlyStringUserContent() {
@@ -96,6 +101,8 @@ struct DiagnosticsUserContentMaskTests {
             "displayed_rows": .string("[{\"rowID\":\"file\",\"value\":\"가족여행.mp4\"}]"),
             "location": .string("37.33490, -122.00902 | 12.5m"),
             "video_path": .string("/var/mobile/여행영상.mp4"),
+            "source_key": .string("file:///var/mobile/여행영상.mp4"),
+            "reason": .string("여행영상.mp4 could not be opened"),
             "segment_count": .int(12),
             "status": .string("ok"),
             "merges_identical_adjacent_text": .bool(true)
@@ -107,7 +114,7 @@ struct DiagnosticsUserContentMaskTests {
         #expect(masked["merges_identical_adjacent_text"] == .bool(true))
         for key in [
             "filename", "source_name", "chapter_title", "displayed_rows",
-            "location", "video_path"
+            "location", "video_path", "source_key", "reason"
         ] {
             guard case let .string(value) = masked[key] else {
                 Issue.record("\(key) missing")

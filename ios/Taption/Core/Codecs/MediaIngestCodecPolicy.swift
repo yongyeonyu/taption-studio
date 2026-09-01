@@ -90,7 +90,7 @@ nonisolated enum MediaIngestPath: String, Equatable, Sendable {
 }
 
 /// The measured facts an ingest decision is made from. Every field is observed
-/// (container from the URL, codec/tracks from the format description,
+/// (container from a bounded file signature, codec/tracks from the format description,
 /// `isPlayable` from AVFoundation, decode support from VideoToolbox) — never
 /// assumed from a static codec allowlist.
 nonisolated struct MediaIngestCodecProbe: Equatable, Sendable {
@@ -152,13 +152,9 @@ nonisolated enum MediaIngestAssetProbe {
     }
 }
 
-/// Names the video codec inside a WebM/Matroska file without a demuxer.
-///
-/// The bundled libwebm bridge only recognizes `V_VP8`/`V_VP9`, so an AV1 WebM
-/// reached the refusal message as "Unknown" — useless to an owner deciding what
-/// to re-export. Matroska stores `CodecID` as a plain ASCII string in the Tracks
-/// element near the head of the file, so a bounded prefix read names it. Purely
-/// cosmetic: the ingest decision never depends on this.
+/// Names the video codec inside a WebM/Matroska prefix when the primary
+/// libwebm inspection path cannot open the source. Matroska stores `CodecID` as
+/// a plain ASCII string in the Tracks element near the head of the file.
 nonisolated enum MatroskaCodecIDSniffer {
     static let maximumPrefixByteCount = 256 * 1024
 
@@ -234,10 +230,10 @@ nonisolated enum MediaIngestCodecPolicy {
 
     static func path(for probe: MediaIngestCodecProbe) -> MediaIngestPath {
         if isUnsupportedContainer(probe.container) {
-            // The WebM demuxer + libvpx decoder cover VP8/VP9 only. An AV1 (or
-            // unrecognized) track inside WebM has no route at all — refuse it
-            // loudly instead of handing AVPlayer a file it silently cannot open.
-            return probe.videoCodec == .vp8 || probe.videoCodec == .vp9
+            // The single libwebm bridge demuxes AV1 to the existing dav1d
+            // decoder and VP8/VP9 to libvpx. These routes remain an explicit
+            // compatibility action; AVPlayer never receives the source.
+            return probe.videoCodec == .av1 || probe.videoCodec == .vp8 || probe.videoCodec == .vp9
                 ? .conversionPrompt
                 : .rejected
         }

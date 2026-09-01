@@ -92,6 +92,9 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
 
     private let outputURL: URL
     private let clock: () -> Date
+    private let fieldMask: @Sendable (
+        [String: AutomationLogValue]
+    ) -> [String: AutomationLogValue]
     private let writeQueue = DispatchQueue(
         label: "com.taption.studio.automation-log-writer",
         qos: .utility
@@ -103,9 +106,16 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
     private var pendingRecords: [AutomationLogRecord] = []
     private var isFlushScheduled = false
 
-    init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
+    init(
+        outputURL: URL,
+        clock: @escaping () -> Date = Date.init,
+        fieldMask: @escaping @Sendable (
+            [String: AutomationLogValue]
+        ) -> [String: AutomationLogValue] = DiagnosticsUserContentMaskPolicy.applied(to:)
+    ) {
         self.outputURL = outputURL
         self.clock = clock
+        self.fieldMask = fieldMask
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
         // Proof-session log reset (dark, default off): keeps latest.jsonl
@@ -134,7 +144,7 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
             // Mask user content (media/project names, free text, paths) before
             // anything reaches disk, so a shared log package can never carry it.
             // Runs on the writer queue, never in the input callback.
-            var resolvedFields = DiagnosticsUserContentMaskPolicy.applied(to: fields)
+            var resolvedFields = fieldMask(fields)
             if resolvedFields["automation_session_id"] == nil {
                 resolvedFields["automation_session_id"] = .string(Self.automationSessionID)
             }

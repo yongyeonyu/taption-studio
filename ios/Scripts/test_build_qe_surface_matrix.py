@@ -1,3 +1,5 @@
+import copy
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -13,13 +15,17 @@ sys.path.insert(0, str(SCRIPT.parent))
 from build_qe_surface_matrix import (  # noqa: E402
     GROUPS,
     REQUEST_ID,
+    ai_settings_tab_identifier,
     build_inventory,
+    build_run_manifest,
     enum_cases,
     ipad_menu_identifier,
     markdown_report,
     phone_action_identifier,
     special_button_identifier,
     swift_catalogs,
+    serialize_inventory,
+    validate_qe_manifest,
 )
 
 
@@ -42,6 +48,10 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         )
         self.assertEqual(len(catalogs["phone_tab_item_cases"]), 5)
         self.assertEqual(len(catalogs["phone_more_item_cases"]), 13)
+        self.assertEqual(
+            catalogs["ai_settings_tab_cases"],
+            ["providers", "subtitleLearning", "correctionNotes"],
+        )
 
     def test_catalog_identifiers_are_stable_and_distinct_by_surface(self) -> None:
         catalogs = swift_catalogs(REPO_ROOT)
@@ -55,14 +65,34 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         self.assertIn("button.project_menu", ipad_ids)
         self.assertIn("File", phone_ids)
         self.assertIn("button.phone_more_menu.fcpxml_ipad", phone_ids)
+        self.assertEqual(
+            [
+                ai_settings_tab_identifier(case)
+                for case in swift_catalogs(REPO_ROOT)["ai_settings_tab_cases"]
+            ],
+            [
+                "button.settings.ai.tab.providers",
+                "button.settings.ai.tab.subtitleLearning",
+                "button.settings.ai.tab.correctionNotes",
+            ],
+        )
 
     def test_inventory_is_mechanically_reconciled_and_fail_closed(self) -> None:
         payload = build_inventory(REPO_ROOT)
         summary = payload["summary"]
         self.assertEqual(payload["request_id"], REQUEST_ID)
         self.assertEqual(summary["source_integrity_status"], "PASS")
+        self.assertEqual(
+            (
+                summary["total_inventory_rows"],
+                summary["actionable_rows"],
+                summary["actionable_named_test_case_count"],
+            ),
+            (484, 234, 53),
+        )
         self.assertGreaterEqual(summary["source_literal_identifier_count"], 300)
         self.assertEqual(summary["catalog_action_counts"]["special_buttons"], 16)
+        self.assertEqual(summary["catalog_action_counts"]["ai_settings_tabs"], 3)
         self.assertGreater(summary["actionable_rows"], 100)
         self.assertGreater(summary["actionable_without_named_test_case_count"], 0)
         self.assertEqual(summary["rendered_ipad_hierarchy_status"], "UNVERIFIED")
@@ -72,6 +102,23 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         self.assertTrue(any(row["control_identifier"] == "button.phone_more_menu.fcpxml_ipad" and row["conditional_route"] for row in payload["inventory"]))
         self.assertTrue(any(row["control_identifier"] == "button.special.cut_subtitle" and row["conditional_route"] for row in payload["inventory"]))
         self.assertTrue(any(row["source_test_status"] == "covered_by_named_test" for row in payload["inventory"]))
+        self.assertEqual(summary["qe_manifest_validation_status"], "PASS")
+        self.assertEqual(summary["qe_manifest_validation_error_count"], 0)
+
+        for row in payload["inventory"]:
+            self.assertTrue(row["owner_scope"])
+            self.assertEqual(row["owner_scope_status"], "resolved")
+            self.assertFalse(row["owner_scope_ambiguous"])
+            self.assertTrue(row["resolved_device_scope"])
+            self.assertEqual(row["device_scope_status"], "resolved")
+            self.assertFalse(row["device_scope_ambiguous"])
+            self.assertTrue(row["first_unverified_gate"])
+            if row["actionable"]:
+                self.assertTrue(
+                    row["named_xcuitest_selectors"]
+                    or row["execution_classification"]
+                    in {"manual", "device", "external", "blocked"}
+                )
 
     def test_category_reconciliation_is_stable_and_fail_closed(self) -> None:
         payload = build_inventory(REPO_ROOT)
@@ -151,6 +198,84 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
         self.assertIn("missing", set(statuses.values()))
         self.assertEqual(payload["summary"]["physical_execution_status"], "NOT_RUN")
 
+    def test_missing_test_selector_fails_closed(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        broken = copy.deepcopy(payload)
+        row = next(
+            row
+            for row in broken["inventory"]
+            if row["named_xcuitest_selectors"]
+        )
+        row["named_xcuitest_selectors"][0]["test"] = "testMissingFromCatalog"
+
+        validation = validate_qe_manifest(broken)
+
+        self.assertEqual(validation["status"], "FAIL")
+        self.assertTrue(
+            any(error["code"] == "missing_test_selector" for error in validation["errors"])
+        )
+
+    def test_duplicate_case_id_fails_closed(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        broken = copy.deepcopy(payload)
+        broken["inventory"][1]["case_id"] = broken["inventory"][0]["case_id"]
+
+        validation = validate_qe_manifest(broken)
+
+        self.assertEqual(validation["status"], "FAIL")
+        self.assertTrue(
+            any(error["code"] == "duplicate_case_id" for error in validation["errors"])
+        )
+
+    def test_ambiguous_owner_and_device_scope_fail_closed(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        broken = copy.deepcopy(payload)
+        broken["inventory"][0]["owner_scope"] = ["owner:a", "owner:b"]
+        broken["inventory"][0]["owner_scope_status"] = "ambiguous"
+        broken["inventory"][1]["device_scope"] = ["iPad", "Mac"]
+
+        validation = validate_qe_manifest(broken)
+
+        self.assertEqual(validation["status"], "FAIL")
+        codes = {error["code"] for error in validation["errors"]}
+        self.assertIn("ambiguous_owner_scope", codes)
+        self.assertIn("ambiguous_device_scope", codes)
+
+    def test_actionable_without_classification_fails_closed(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        broken = copy.deepcopy(payload)
+        row = next(
+            row
+            for row in broken["inventory"]
+            if row["actionable"] and not row["named_xcuitest_selectors"]
+        )
+        row["execution_classification"] = None
+
+        validation = validate_qe_manifest(broken)
+
+        self.assertEqual(validation["status"], "FAIL")
+        self.assertTrue(
+            any(
+                error["code"] == "actionable_row_without_execution_classification"
+                for error in validation["errors"]
+            )
+        )
+
+    def test_run_manifest_is_deterministic_and_binds_inventory_hash(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        first = build_run_manifest(payload)
+        second = build_run_manifest(payload)
+
+        self.assertEqual(first, second)
+        self.assertEqual(first["schema"], "taption.qe_surface_matrix.run_manifest.v1")
+        self.assertEqual(first["live_readback"]["total_rows"], 484)
+        self.assertEqual(first["live_readback"]["actionable_rows"], 234)
+        self.assertEqual(first["live_readback"]["named_xcuitest_mapping_rows"], 53)
+        self.assertEqual(
+            first["inventory_artifact"]["sha256"],
+            hashlib.sha256(serialize_inventory(payload)).hexdigest(),
+        )
+
     def test_cli_writes_json_and_markdown_without_mutating_source(self) -> None:
         before = subprocess.run(["git", "status", "--short"], cwd=REPO_ROOT, text=True, capture_output=True, check=True).stdout
         with tempfile.TemporaryDirectory() as directory:
@@ -165,6 +290,9 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
             payload = json.loads((Path(directory) / "inventory.json").read_text(encoding="utf-8"))
             self.assertEqual(payload["schema"], "taption.qe_surface_matrix.v1")
             self.assertTrue((Path(directory) / "inventory.md").is_file())
+            run_manifest = json.loads((Path(directory) / "run-manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(run_manifest["status"], "SOURCE_VALIDATED")
+            self.assertEqual(run_manifest["validation"]["status"], "PASS")
         after = subprocess.run(["git", "status", "--short"], cwd=REPO_ROOT, text=True, capture_output=True, check=True).stdout
         self.assertEqual(before, after)
 

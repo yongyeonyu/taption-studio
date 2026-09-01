@@ -113,45 +113,96 @@ Feature-owned async work must have cancellation, stale-result rejection,
 memory/thermal handling and a single publication owner before it is connected
 to the app model.
 
-## AI Settings boundary (`AI8S4M2Q7V`, P0 documentation only)
+## Clean-room edit command boundary (`PIRE827B02`, P0/P1)
 
-`AI8S4M2Q7V` registers the future AI Settings category and its ownership
-boundary. The following are planned owners; these paths do not yet exist, and
-P0 creates no source files:
+- `Packages/TaptionCoreEngine/EditingCommands/TaptionEditingCommandPlanner.swift`
+  owns a UI-free, independently authored adapter over the existing
+  `NLESingleVideoTrackEngine`. It accepts an immutable generation/revision
+  snapshot and a bounded batch of existing typed NLE commands, then returns a
+  zero-mutation proposal with exact affected, created, removed and frame-shifted
+  clip IDs and before/after frame ranges.
+- A proposal is valid only for the exact source generation, revision, frame
+  rate and clip snapshot from which it was planned. Stale, locked, malformed,
+  over-budget, repeated-target or unsupported work rejects atomically without
+  returning a partial result. Applying a proposal only yields an immutable
+  accepted snapshot and matching receipt; the app's existing edit bridge still
+  owns one document publication, one Undo entry and one save transaction.
+- The contract contains no transport, prompt, agent session, persistence, media
+  I/O, rendering, UIKit or SwiftUI. MCP, App Intents, HTTP, a Mac companion and
+  external providers remain outside this boundary and require separate owner
+  approval. No Pireel source, schema, prompt, test, asset or AGPL dependency may
+  enter the repository or built artifact.
+- Focused proof starts with `TaptionEditingCommandPlannerTests` for deterministic
+  dry runs, stale and locked rejection, operation/repetition budgets, no-op and
+  exact receipt identity. App integration is not admitted until one Undo/save
+  transaction and preview/apply parity are independently proven.
 
-- Planned `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift`
-  and `AISettingsCoordinator.swift` own the AI Settings draft, provider rows,
-  capability-specific selection and truthful availability presentation. The
-  future Settings popup host is a presentation adapter, not a second state
-  machine.
-- Planned `ios/Taption/Core/Release/AI/AIProviderCapabilityRegistry.swift` is
-  UI-free. It declares provider-neutral capabilities and availability for
-  Apple Foundation Models, a downloaded local LLM, ChatGPT/OpenAI, Gemini and
-  later approved providers; it does not execute a provider, download a model,
-  hold credentials or send network requests.
-- Planned
-  `ios/Taption/Core/Common/AI/AIProviderSecretStore.swift` owns any future
-  protected provider-secret metadata, while planned
-  `ios/Taption/Core/Common/AI/AIModelCatalogStore.swift` owns model identity,
-  compatibility and install-state metadata. These are separate from the UI
-  state/coordinator and capability registry, and neither stores credentials in
-  project data or authorizes a runtime.
-- Planned `ios/Taption/UI/Release/ContentViewModel+AISettings.swift` is a
-  composition-only bridge: it may construct the coordinator, route intents and
-  project immutable presentation state, but it may not own provider jobs,
-  credentials, model lifecycle, caches, transport or AI state transitions.
-- Planned `ios/TaptionTests/UI/AISettingsContractTests.swift` is the focused
-  contract-test owner for the state/coordinator, UI-free registry, separate
-  secret/model persistence and composition-only bridge boundaries, including
-  capability-specific availability truth.
+## AV1 workflow boundary (`AV1R4M2Q7V`)
+
+- `Core/Codecs/MediaIngestCodecPolicy.swift` owns content-derived import
+  admission. `Core/Codecs/MediaCodecAV1OutputPolicy.swift` owns output preset,
+  profile, rate-control and backend selection. Both are UI-free and fail closed;
+  neither may create files, choose a silent HEVC substitute or claim a backend
+  from a codec constant alone.
+- Existing `Core/Release/Media/AV1*.swift` services own bounded compatibility
+  derivatives. `AV1EncodedMediaCache.swift` owns exact source/policy identity,
+  atomic publication and reuse. The original media remains canonical and is
+  never replaced by a derivative.
+- `Packages/TaptionDav1d/` owns the pinned permissive AV1 decoder.
+  `Packages/TaptionWebMCodecs/` remains the only Matroska/WebM parser and owns a
+  future narrow AV1/Opus packet and mux seam. Any libaom encoder must live in a
+  separately pinned package after code, model-free artifact, patent, notice and
+  reproducibility admission; it may not turn into a generic codec framework.
+- Future `UI/Release/Features/AV1Workflow/` state/coordinator owns one immutable
+  request, progress, cancellation, typed failure and explicit alternative
+  approval. `ContentViewModel+AV1Transcoding.swift` may bridge that owner to the
+  current project and export snapshot, but may not own packet queues, encoder
+  sessions, cache lifecycle or project persistence.
+- WebM with AV1 video and Opus audio is the first AV1 output container. AV1
+  output is opaque. Alpha remains an explicit HEVC-with-alpha route. Hardware
+  AV1 is selected only after public session/profile probing and a short
+  readback; otherwise only an admitted libaom backend may run. Unsupported
+  profile, missing muxer, cancellation or failed readback publishes no partial
+  output and may only offer, never auto-select, an HEVC alternative.
+- Focused proof starts with `MediaIngestCodecPolicyTests`,
+  `MediaCodecAV1OutputPolicyTests`, independent encoded-container readback,
+  permissive dependency/private-symbol audits, cache/cancellation tests and
+  physical frame, PTS, color, audio, memory and thermal evidence.
+
+## AI Settings boundary (`AI8S4M2Q7V`, P1 read-only availability)
+
+`AI8S4M2Q7V` now exposes a read-only AI Settings category while keeping every
+provider execution path fail-closed:
+
+- `ios/Taption/Core/Release/AI/AIProviderCapabilityRegistry.swift` is UI-free.
+  It declares provider-neutral capabilities and truthful availability for Apple
+  Foundation Models, a downloaded local LLM, ChatGPT/OpenAI, Gemini and later
+  approved providers; it does not execute a provider, download a model, hold
+  credentials or send network requests.
+- `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift` and
+  `AISettingsCoordinator.swift` own immutable provider rows and ephemeral
+  presentation state. They do not own selection, jobs, persistence or runtime
+  transitions.
+- `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift`
+  is the localized read-only presentation adapter. It exposes stable section,
+  provider and capability accessibility identifiers and contains no action that
+  can connect, download or execute a provider.
+- `ios/TaptionTests/UI/AISettingsContractTests.swift` owns the focused registry,
+  state/coordinator, category-order, read-only source and localization-catalog
+  proof.
+- `ios/Taption/Core/Common/AI/AIProviderSecretStore.swift`,
+  `AIModelCatalogStore.swift` and
+  `ios/Taption/UI/Release/ContentViewModel+AISettings.swift` remain uncreated.
+  If admitted later, secret/model persistence must stay separate and the
+  `ContentViewModel` extension must remain a composition-only bridge rather
+  than owning jobs, model lifecycle, caches, transport or AI state transitions.
 
 This boundary composes the existing translation-track and subtitle-proofreading
 owners; it does not replace or duplicate their stores, providers, coordinators
-or document bridges. P0 authorizes no provider runtime, credentials, model
-downloads, external subtitle transfer or network transport. Consequently,
-credential entry, model install/download/delete, connection tests and provider
-requests remain future work behind separately approved runtime and transport
-boundaries.
+or document bridges. P1 authorizes no provider runtime, credentials, model
+downloads, external subtitle transfer or network transport. Credential entry,
+model install/download/delete, connection tests and provider requests remain
+future work behind separately approved runtime and transport boundaries.
 
 ## Subtitle proofreading boundary
 
@@ -658,6 +709,12 @@ A net-new feature is not ready to merge until:
 
 ## Subtitle translation-track ownership
 
+- `Core/Common/SubtitleTranslation/SubtitleTranslationProposal.swift` owns the
+  provider-neutral immutable request/proposal seam. It binds request and
+  generation IDs, source revision/language, target/style/provider and the exact
+  non-gap source snapshot, then rejects missing, duplicate, extra, reordered,
+  stale or blank cue results before a translated track can be built. It owns no
+  provider transport, credentials, canonical mutation or partial publication.
 - `Core/Common/SubtitleTranslation/SubtitleTranslationTrack.swift` owns the
   immutable source-track ID/revision, stable cue IDs, exact source timing and
   speaker/avatar metadata, translated text, output style, source/target BCP-47
@@ -699,42 +756,46 @@ A net-new feature is not ready to merge until:
   precision preference and existing canonical cut boundaries are never mutated
   by this runtime gate.
 
-## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P0)
+## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P1 engine-only)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
 it never rewrites or deletes the original media audio and remains Off until an
 explicit Run and Apply.
 
-- Planned `Core/Release/AudioEnhancement/AudioEnhancementSettings.swift` owns
-  immutable engine, preset, strength, source-identity and active-selection
-  values. Planned `AudioEnhancementCoordinator.swift` owns draft, bounded run,
-  cancellation, generation/revision rejection and one completed Apply result.
-- Planned `AudioEnhancementRuntime.swift` owns deterministic bounded streaming
-  PCM processing and the admitted engine adapters. It preserves source channel
-  count/layout, sample count, audio timing and declared algorithmic delay.
-  WebRTC APM, DeepFilterNet and Taption Clear Voice remain separately admitted
-  engine identities; no unavailable engine silently falls back to another one.
-- Planned `Core/Common/Project/AudioEnhancementAssetStore.swift` owns the
-  temporary lossless ALAC `.m4a` derivative, checksum/readback validation,
-  atomic publication, stale-generation cleanup, project reopen and original /
-  filtered selection. Failure, cancellation, interruption, low storage,
-  memory pressure or a stale source leaves the current active audio unchanged.
+- `Core/Release/AudioEnhancement/AudioEnhancementEngine.swift` owns the current
+  immutable WebRTC APM engine identity/settings, mono 16/32/48 kHz admission,
+  bounded 10 ms PCM processing, progress and generation/cancellation rejection.
+  It preserves the admitted mono sample count and reports input/output metrics;
+  it does not claim the future channel-preserving runtime contract.
+- `AudioEnhancementALACDerivativeStore.swift` owns original-file checksum
+  verification, temporary lossless ALAC `.m4a` encoding, exact sample/format
+  readback and generation-checked atomic publication. Its metadata records the
+  source track/revision, engine pin, signal metrics and both file checksums.
+  It is an engine evidence store, not yet the project reopen, active-selection
+  or replacement lifecycle owner.
+- A future channel-preserving runtime must preserve source channel count/layout,
+  sample count, audio timing and declared algorithmic delay. WebRTC APM,
+  DeepFilterNet and Taption Clear Voice remain separately admitted engine
+  identities; no unavailable engine may silently fall back to another one.
+- Planned `Core/Common/Project/AudioEnhancementAssetStore.swift` still owns
+  project reopen, replacement, cleanup and original/filtered selection once
+  admitted. Failure, cancellation, interruption, low storage, memory pressure
+  or a stale source must leave the current active audio unchanged.
 - Planned `UI/Release/Features/AudioEnhancement/` owns only draft and
   presentation state. `WaveformVADRunPopupView.swift` hosts the tab and its
   existing VAD controls remain unchanged. Planned
   `ContentViewModel+AudioEnhancement.swift` is a composition bridge to player,
   waveform, VAD, Auto Caption, speaker and export owners; it is not the filter
   state machine, job, cache or persistence owner.
-- The existing `WebRTCAPMNoiseSuppressor.swift` remains the VAD-analysis
-  compatibility adapter until the new route is implemented and admitted. New
+- The existing `WebRTCAPMNoiseSuppressor.swift` remains both the admitted P1
+  engine adapter and the existing VAD-analysis compatibility adapter. New
   dependencies, model weights, notices and visible strings require their own
   license/artifact/localization review before integration.
-- Focused proof is planned for settings/coordinator state, streaming PCM
-  determinism, channel/sample/frame preservation, atomic asset recovery,
-  cancellation/stale revision/bypass, all-consumer audio identity routing and
-  the Korean/English quality/resource matrix. This P0 registration authorizes
-  no runtime, dependency, model, UI, localization or project-schema source
-  change.
+- Focused P1 proof covers mono PCM determinism, sample preservation, ALAC
+  readback, original immutability, atomic replacement, cancellation and stale
+  generation. Channel/layout preservation, project reopen/bypass, all-consumer
+  routing, UI/localization and the Korean/English quality/resource matrix remain
+  pending. P1 adds no dependency, model weight or active playback/export route.
 
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 

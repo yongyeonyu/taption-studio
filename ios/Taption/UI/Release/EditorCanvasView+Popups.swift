@@ -3,13 +3,6 @@ import TaptionCoreEngine
 import UIKit
 
 extension EditorCanvasView {
-    var subtitleLearningPresentationBinding: Binding<Bool> {
-        Binding<Bool>(
-            get: { SubtitleLearningFeature.allowsPresentation(isSubtitleLearningPresented) },
-            set: { isSubtitleLearningPresented = SubtitleLearningFeature.allowsPresentation($0) }
-        )
-    }
-
     func requestForcedPopupFixturesIfNeeded() {
         requestForcedTimelineInlineEditIfNeeded()
         requestForcedSubtitleEditorInlineEditIfNeeded()
@@ -1477,14 +1470,11 @@ extension EditorCanvasView {
                     onShareBugReport: { anchor in
                         shareBugReportPackage(anchor: anchor)
                     },
-                    onOpenSubtitleLearning: {
-                        guard SubtitleLearningFeature.isEnabled else {
-                            return
-                        }
-                        isEditorSettingsPopupPresented = false
-                        editorSettingsInitialCategory = .control
-                        isSubtitleLearningPresented = true
-                    },
+                    subtitleLearningCaptions: timelineSubtitles,
+                    subtitleLearningSourceRevision: subtitleSourceRevision,
+                    subtitleLearningLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
+                    onApplyWordCorrections: onApplyWordCorrections,
+                    onPrepareEnglishTranslation: onPrepareEnglishTranslation,
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
