@@ -166,7 +166,7 @@ class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
     def test_v13_uses_a_distinct_annotated_source_tag(self) -> None:
-        self.assertIn('CONTRACT_VERSION="1.3.0"', self.source)
+        self.assertIn('CONTRACT_VERSION="1.3.1"', self.source)
         self.assertIn('CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"', self.source)
         self.assertIn('cat-file -t "refs/tags/$CONTRACT_TAG"', self.source)
         self.assertIn('[[ "$tag_type" == "tag" ]]', self.source)

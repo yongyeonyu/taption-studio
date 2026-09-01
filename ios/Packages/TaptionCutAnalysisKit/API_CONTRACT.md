@@ -185,12 +185,17 @@ physical behavior remain separate evidence gates.
 
 ## v1.3 recovery-path adoption
 
-The v1.3 source is identified only by the annotated tag
-`cut-analysis-v1.3.0`. It keeps public source compatibility and Mach-O
+The active v1.3 patch source is identified only by the annotated tag
+`cut-analysis-v1.3.1`. It keeps public source compatibility and Mach-O
 compatibility version `1.0.0`. The tuning SPI may omit gradual-transition
 scanning only when the caller prepared an all-level cache; every diagnostic
 field consumed by app recovery must remain exact against full diagnostics.
 Level-qualified caches continue to fail closed for this route.
+
+Version 1.3.1 changes only median aggregation storage: spatial, face and detail
+windows sort their newly collected values in place instead of creating a second
+sorted array. Ordering, median indexes, level profiles, frame truth, callbacks,
+diagnostics and public API remain identical to v1.3.0.
 
 Before the tag or binary is created, the admitted corpus must be sealed and the
 controlled 4K fixture must pass one exploratory accuracy run plus seven
