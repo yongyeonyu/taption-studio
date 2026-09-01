@@ -27,10 +27,19 @@
   focused XCTest is `33 / 33` PASS and matching builder/evaluator suites are
   `97 / 97` PASS.
 - Candidate `00.01.80 (182)` version agreement passes and the three focused
-  candidate suites are `34 / 34` PASS. A clean committed-source signed Release
-  build is required before physical delivery.
-- iPhone and iPad install, bundle/version/build/source readback and launch are
-  pending. Owner-finger, render, keyboard, VoiceOver, thermal and output-pixel
-  gates remain separate and unproved.
+  candidate suites are `34 / 34` PASS.
+- Candidate source commit
+  `32d8dc901b42aabf0d6449921a63833704a94796` produced a signed Release app
+  whose embedded provenance names that exact commit and whose executable
+  SHA-256 is
+  `502d1e7e422d1e470633e65ac8677ffd87772f8890b32a652dabc41196abba1f`.
+- The same signed Release app passed `devicectl` install, installed-app
+  bundle/version/build readback and launch on the connected iPad Pro (12.9-inch)
+  (6th generation) and iPhone 14 Pro. Device metadata does not independently
+  expose the installed source commit or executable hash, so those remain build
+  provenance plus exact-install-input evidence rather than device-side SHA
+  readback.
+- Owner-finger, actual touch/render, keyboard, VoiceOver, thermal and
+  output-pixel gates remain separate and unproved.
 - TestFlight upload, processing and Internal-group visibility are not part of
   this physical-device request and remain unproved for this candidate.

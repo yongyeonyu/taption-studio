@@ -14,19 +14,6 @@ Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·t
 현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`, 배포 바이너리 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`입니다. signed archive/export, wired-iPad 설치·버전/빌드 readback·launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`, `VALID`/`INTERNAL_ONLY`, Internal 그룹의 exact build와 테스터 1명 API readback까지 통과했습니다. 실제 터치·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
-## `RL32DEV001` — Cut Analysis 1.3 main·iPhone·iPad handoff
-
-원인: 동결 소스 커밋과 `cut-analysis-v1.3.0` 태그 뒤에 생성한 1.3
-XCFramework 및 앱 채택 변경이 아직 미커밋이며, 기존 `00.01.79 (181)`은 이
-변경을 포함하지 않아 두 물리 기기에 같은 라벨로 설치할 수 없습니다.
-
-해결방안: 변경 경계를 검증해 다음 물리 후보 `00.01.80 (182)`와 활성 release
-note를 함께 컷하고, 집중 테스트와 signed Release 빌드를 통과시킨 정확한 main
-SHA를 upstream에 push합니다. 그 뒤 연결 기기를 동적으로 찾아 iPhone과 iPad에
-각각 설치·bundle/version/build/SHA readback·launch를 별도 판정합니다. 이번
-요청은 TestFlight upload를 포함하지 않으며, 새 채팅 프롬프트는 별도 handoff
-파일 없이 최종 답변에만 제공합니다.
-
 ## `IPD32REL01` — clean main, iPad delivery, TestFlight, new-chat protocol
 
 원인: 현재 워크트리에는 완료된 Theme/QE/catalog/AV1/XCTest tracked 변경과
