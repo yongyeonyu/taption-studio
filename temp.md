@@ -14,6 +14,19 @@ Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·t
 현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`, 배포 바이너리 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`입니다. signed archive/export, wired-iPad 설치·버전/빌드 readback·launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`, `VALID`/`INTERNAL_ONLY`, Internal 그룹의 exact build와 테스터 1명 API readback까지 통과했습니다. 실제 터치·렌더링·성능 증거는 `test.md`에 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
+## `RL32DEV001` — Cut Analysis 1.3 main·iPhone·iPad handoff
+
+원인: 동결 소스 커밋과 `cut-analysis-v1.3.0` 태그 뒤에 생성한 1.3
+XCFramework 및 앱 채택 변경이 아직 미커밋이며, 기존 `00.01.79 (181)`은 이
+변경을 포함하지 않아 두 물리 기기에 같은 라벨로 설치할 수 없습니다.
+
+해결방안: 변경 경계를 검증해 다음 물리 후보 `00.01.80 (182)`와 활성 release
+note를 함께 컷하고, 집중 테스트와 signed Release 빌드를 통과시킨 정확한 main
+SHA를 upstream에 push합니다. 그 뒤 연결 기기를 동적으로 찾아 iPhone과 iPad에
+각각 설치·bundle/version/build/SHA readback·launch를 별도 판정합니다. 이번
+요청은 TestFlight upload를 포함하지 않으며, 새 채팅 프롬프트는 별도 handoff
+파일 없이 최종 답변에만 제공합니다.
+
 ## `IPD32REL01` — clean main, iPad delivery, TestFlight, new-chat protocol
 
 원인: 현재 워크트리에는 완료된 Theme/QE/catalog/AV1/XCTest tracked 변경과
@@ -695,6 +708,100 @@ zero unresolved groups and `sealed = true`. Canonical ledger SHA-256 is
 This closes only corpus adjudication/seal. The next gate is the external-load-
 free 4K cold-seven; source/runtime parity, app recovery integration and runtime
 `1.3.0` adoption remain unrun, and the active runtime stays `1.2.0`.
+
+Owner execution request (2026-09-01, `CA32ADP001`): complete the admitted
+post-seal chain and adopt `TaptionCutAnalysisRuntime 1.3.0`. Cause: corpus
+adjudication is complete (`489` owner decisions, `309` exact labels, zero
+unresolved groups, `sealed = true`), while cold-seven, source/runtime parity,
+app recovery integration and runtime adoption have no current-session proof.
+Resolution: preserve the ordered fail-closed contract and run external-load-
+free 4K cold-seven, source/runtime parity, app recovery integration, then the
+1.3 runtime switch. Keep app version/build, TestFlight, commit, push and device
+delivery out of scope; the closeout below records only those admitted gates.
+
+Cold-seven attempt 1 is invalid evidence: a separate Taption WBS `xcodebuild`
+started after `8m 26s`, so the measurement was terminated with exit `143`
+before any result artifact was published. Do not reuse or promote this run;
+restart from repetition one only after the shared Mac reaches a quiet window.
+
+Cold-seven attempt 2 is also invalid evidence: Plan and WBS Xcode processes
+resumed about one minute after launch despite the owner pause request, and the
+fail-closed watchdog terminated CutLab with exit `143`. No result artifact was
+published. Wait until those main chats have actually processed `PAR32PAU02`
+and the shared Mac remains quiet before restarting from repetition one.
+
+Cold-seven attempt 3 is also invalid evidence: although the preflight quiet
+window passed for 60 seconds, a detached Plan release archive appeared as soon
+as CutLab started. The fail-closed watchdog terminated CutLab with exit `143`,
+and no result artifact was published. Do not restart until all detached builds
+are stopped and another uninterrupted quiet window passes.
+
+Cold-seven attempt 4 is also invalid evidence: the run remained clean for
+`1h 47m 26s`, then a newly resumed cross-project management turn launched an
+`xcodebuild`. The fail-closed watchdog terminated CutLab with exit `143` and
+itself returned `86`; no result artifact was published. The WBS, Cam, Plan and
+Down coordinator chats were moved to idle workspaces and temporarily archived
+before any next restart so they cannot auto-resume during measurement.
+
+`CA32ADP001` post-seal checkpoint (2026-09-01): cold-seven attempt 5 completed
+after a clean 60-second quiet window with no external Xcode, XCTest, Swift,
+FFmpeg or HandBrake load. All `147 / 147` release runs passed the 21-level
+ladder: `+10 = 63 / 63`, zero misses, zero extras and zero frame error. Timing
+also passed with R-squared `0.9738543159589342`, endpoint ratio
+`2.2096046261167235`, and p50 total seconds `25.99156333395406` at `-10`,
+`45.90899829166769` at `0` and `57.4310785827107` at `+10`. The promoted timing
+evaluation is
+`ios/Reports/CA32ADP001/v1.3-seal/cold-seven-evaluation/cut-analysis-level-ladder-evaluation.json`.
+The earlier one-repetition cold accuracy artifact is not promoted because its
+measurement mode did not satisfy the accuracy-evidence contract; the matching
+shared-cache tune evaluation is the admitted accuracy input.
+
+The working-tree `1.3.0` source candidate has package provenance SHA-256
+`3124cac013ca9c92e7e60731cb80aa31140f122ffae856465daa44536cfc9ab2` and
+release TaptionCutLab SHA-256
+`941c05952c47076bc1508c9724f8ba73ccce0ebbeb92824d61c88a56400ef6fb`.
+Package tests are `124 / 124` PASS and matching builder/evaluator script tests
+are `97 / 97` PASS. Source-versus-sealed-runtime parity is exact between
+candidate `1.3.0` and immutable runtime `1.2.0`: `5,759` diagnostics, all `21`
+levels, `693` final boundaries, `693` progressive boundaries and `4,026`
+progress events match with no difference. Evidence is
+`ios/Reports/CA32ADP001/source-runtime-parity/evaluation-v1.3.json`.
+The `1.3.0` full-cache gradual-disabled app-recovery route also passes on both
+protected inputs: all `5,759` 4K transitions and `478` moving-sample
+transitions match every one of the 15 app-consumed fields with zero mismatch.
+Evidence is under `ios/Reports/CA32ADP001/app-recovery-v1.3/`.
+
+`CA32ADP001` closeout (2026-09-01): all admitted post-seal gates pass. Frozen
+source/policy commit `eabe98c7c52ce22b4aeabdac82938d6c9cee3316` has the
+annotated tag `cut-analysis-v1.3.0`. The canonical builder produced and
+`--verify-existing` accepted the active `TaptionCutAnalysisRuntime 1.3.0`, and
+the app now uses full-cache transition diagnostics with gradual transitions
+disabled. Simulator app readback reports contract `1.3.0`, tag
+`cut-analysis-v1.3.0`, the exact source revision above and Mach-O current
+version `1.3.0`. Post-adoption focused XCTest is `33 / 33` PASS in
+`ios/Reports/CA32ADP001/post-adoption-focused.xcresult`; the matching five
+builder/evaluator suites are `97 / 97` PASS. App `00.01.79 (181)` was not
+bumped, and no push, archive, upload, install, TestFlight or physical-device
+claim was made. Generated runtime and app-adoption changes remain uncommitted
+pending separate commit authority.
+
+Parallel queue execution request (2026-09-01, `PAR32SEQ01`): after each active
+Taption chat finishes its current approved item, reconcile that repository's
+live `temp.md` and continue its remaining approved items sequentially. Cause:
+single-item completion followed by an idle wait leaves approved queues pending
+across parallel chats. Resolution: preserve each repository's scope, owner and
+build-lock rules; never overlap two items inside one checkout, and stop only at
+an explicit owner/device/external-account blocker. Because those queues may run
+Xcode or media jobs, keep `CA32ADP001` cold-seven last and restart it only after
+all parallel queues report a quiet shared Mac.
+
+Owner priority override (2026-09-01, `PAR32PAU02`): pause the other Taption
+main chats so Studio can run cold-seven now. Cause: sequential parallel queues
+kept starting new Xcode and media jobs, preventing the required external-load-
+free measurement window. Resolution: tell each main chat to start no new
+build, test, encode or deployment work; safely stop interruptible work or
+finish only its current atomic step, then remain idle until Studio releases
+the shared Mac. Resume `PAR32SEQ01` only after the cold-seven gate is decided.
 
 Owner clarification (2026-08-26): local analysis of the 60 private corpus
 videos is approved. Two independent Luna labelers may produce separate frame

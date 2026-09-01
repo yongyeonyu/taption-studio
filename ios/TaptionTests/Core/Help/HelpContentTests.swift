@@ -329,7 +329,7 @@ struct HelpContentTests {
             "dependency-taptionavatarpolicy": "01.00.00",
             "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
-            "dependency-taptioncutanalysisruntime": "1.2.0",
+            "dependency-taptioncutanalysisruntime": "1.3.0",
             "dependency-taptiondav1d": "1.0.0",
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
@@ -350,9 +350,8 @@ struct HelpContentTests {
             "dependency-library-opus": "1.5.2",
             "dependency-library-webrtc-apm": "v2.1",
             "dependency-library-libfvad": "v1.0-14-g532ab66",
-            "dependency-library-taptioncutanalysiskit": "1.2.0",
+            "dependency-library-taptioncutanalysiskit": "1.3.0",
             "dependency-library-taptiondav1d": "1.0.0",
-            "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-library-taptionwebmcodecs": "1.0.0"
         ]
 

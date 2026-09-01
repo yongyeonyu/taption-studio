@@ -713,7 +713,7 @@ extension ContentViewModel {
                     "run_intent": .string(intent.rawValue),
                     "analysis_engine": .string(
                         intent.usesSealedRuntime
-                            ? "taption_cut_analysis_kit_v1_2"
+                            ? "taption_cut_analysis_kit_v1_3"
                             : "legacy_precise_detector"
                     ),
                     "performance_mode": .string(
@@ -1004,7 +1004,7 @@ extension ContentViewModel {
                                             "source": .string(detectionSource),
                                             "source_name": .string(sourceName),
                                             "analysis_engine": .string(
-                                                "taption_cut_analysis_kit_v1_2"
+                                                "taption_cut_analysis_kit_v1_3"
                                             ),
                                             "run_intent": .string(intent.rawValue),
                                             "boundary_kind": .string(boundary.kind.rawValue),
@@ -1089,21 +1089,21 @@ extension ContentViewModel {
                                     "run_id": .string(analysisRunID.uuidString),
                                     "request_id": .string(detectionRequestID.uuidString),
                                     "uptime_ms": .double(diagnosticsStartedUptime * 1_000),
-                                    "mode": .string("recovery_full_runtime_v1_2"),
-                                    "includes_gradual_transitions": .bool(true),
+                                    "mode": .string("recovery_full_no_gradual_runtime_v1_3"),
+                                    "includes_gradual_transitions": .bool(false),
                                     "status": .string("started")
                                 ]
                             )
                         }
-                        // The shipping 1.2 runtime exposes only the frozen,
-                        // full diagnostics entry point. Keep its synchronous
-                        // CPU work off the main actor; 1.3 adoption can switch
-                        // this call to the gradual-disabled tuning overload.
+                        // The sealed 1.3 runtime admits the full-cache,
+                        // gradual-disabled recovery route. Keep its synchronous
+                        // CPU work off the main actor.
                         let diagnostics = try await Task.detached(
                             priority: analysisPriority
                         ) {
                             try analyzer.transitionDiagnostics(
                                 prepared: cache,
+                                includesGradualTransitions: false,
                                 cancellationToken: cancellationToken
                             )
                         }.value
@@ -1121,8 +1121,8 @@ extension ContentViewModel {
                                     "elapsed_ms": .double(
                                         max(0, diagnosticsEndedUptime - diagnosticsStartedUptime) * 1_000
                                     ),
-                                    "mode": .string("recovery_full_runtime_v1_2"),
-                                    "includes_gradual_transitions": .bool(true),
+                                    "mode": .string("recovery_full_no_gradual_runtime_v1_3"),
+                                    "includes_gradual_transitions": .bool(false),
                                     "status": .string("completed")
                                 ]
                             )
@@ -1455,7 +1455,7 @@ extension ContentViewModel {
                                     "requested_route": .string(requestedRoute),
                                     "effective_route": .string(effectiveRoute),
                                     "source_revision": .string(sourceRevision),
-                                    "analysis_engine": .string("taption_cut_analysis_kit_v1_2"),
+                                    "analysis_engine": .string("taption_cut_analysis_kit_v1_3"),
                                     "run_intent": .string(intent.rawValue),
                                     "source_fps": .double(result.sourceFPS),
                                     "precision_step": .int(result.level.rawValue),
@@ -1517,8 +1517,8 @@ extension ContentViewModel {
                                 "source_name": .string(sourceName),
                                 "analysis_engine": .string(
                                     zeroCandidateRecovery == nil
-                                        ? "taption_cut_analysis_kit_v1_2"
-                                        : "taption_cut_analysis_kit_v1_2+zero_nomination_recovery"
+                                        ? "taption_cut_analysis_kit_v1_3"
+                                        : "taption_cut_analysis_kit_v1_3+zero_nomination_recovery"
                                 ),
                                 "run_intent": .string(intent.rawValue),
                                 "runtime_version": .string(runtimeIdentity.version),
@@ -1644,7 +1644,7 @@ extension ContentViewModel {
                             "requested_route": .string(requestedRoute),
                             "effective_route": .string(effectiveRoute),
                             "source_revision": .string(sourceRevision),
-                            "analysis_engine": .string("taption_cut_analysis_kit_v1_2"),
+                            "analysis_engine": .string("taption_cut_analysis_kit_v1_3"),
                             "run_intent": .string(intent.rawValue),
                             "precision_step": .int(precisionStep),
                             "error_code": .string(failure.errorCode),

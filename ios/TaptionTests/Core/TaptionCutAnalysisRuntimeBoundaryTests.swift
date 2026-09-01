@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 /// Mechanical integration boundary for the canonical sealed cut-analysis runtime.
-/// Explicit app analysis selects v1.2. Automatic prescan and concurrent Auto Caption keep their
+/// Explicit app analysis selects v1.3. Automatic prescan and concurrent Auto Caption keep their
 /// separate app-owned detectors.
 struct TaptionCutAnalysisRuntimeBoundaryTests {
     @Test func projectReferencesOnlyCanonicalRuntimeAsActiveProduct() throws {
@@ -29,6 +29,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
         #expect(manual.contains("let cache = try await analyzer.prepare("))
         #expect(manual.contains("try analyzer.transitionDiagnostics("))
+        #expect(manual.contains("includesGradualTransitions: false"))
+        #expect(manual.contains("recovery_full_no_gradual_runtime_v1_3"))
         #expect(manual.contains("CutAnalysisLevel(validating: precisionStep)"))
         #expect(manual.contains("if !intent.usesSealedRuntime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
@@ -142,7 +144,7 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(source.contains("superseded_by_precise_recovery"))
     }
 
-    @Test func canonicalV1_2DistributionIsTheOnlyActivePackage() throws {
+    @Test func canonicalV1_3DistributionIsTheOnlyActivePackage() throws {
         let fileManager = FileManager.default
         for relativePath in [
             "Packages/TaptionCutAnalysisRuntime/Package.swift",
@@ -165,8 +167,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         let metadata = try Self.sourceText(
             "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist"
         )
-        #expect(metadata.contains("1.2.0"))
-        #expect(metadata.contains("cut-analysis-v1.2.0"))
+        #expect(metadata.contains("1.3.0"))
+        #expect(metadata.contains("cut-analysis-v1.3.0"))
     }
 
     @Test func sealedRuntimeProgressMapsStageLocalFractionsMonotonically() {

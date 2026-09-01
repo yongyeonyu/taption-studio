@@ -6604,6 +6604,1546 @@
       },
       {
         "kind": "TypeDecl",
+        "name": "CutAnalysisTuningTelemetry",
+        "printedName": "CutAnalysisTuningTelemetry",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "readerSetupSeconds",
+            "printedName": "readerSetupSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV18readerSetupSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV18readerSetupSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV18readerSetupSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV18readerSetupSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "readerWaitSeconds",
+            "printedName": "readerWaitSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV17readerWaitSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV17readerWaitSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV17readerWaitSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV17readerWaitSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "canonicalExtractionSeconds",
+            "printedName": "canonicalExtractionSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV26canonicalExtractionSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV26canonicalExtractionSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV26canonicalExtractionSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV26canonicalExtractionSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "verificationDetailSeconds",
+            "printedName": "verificationDetailSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV25verificationDetailSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV25verificationDetailSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV25verificationDetailSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV25verificationDetailSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "orientationScaleSeconds",
+            "printedName": "orientationScaleSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV23orientationScaleSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV23orientationScaleSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV23orientationScaleSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV23orientationScaleSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "sobelSeconds",
+            "printedName": "sobelSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV12sobelSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV12sobelSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV12sobelSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV12sobelSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "cheapEdgeSeconds",
+            "printedName": "cheapEdgeSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16cheapEdgeSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16cheapEdgeSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16cheapEdgeSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16cheapEdgeSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "visionRequestCount",
+            "printedName": "visionRequestCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV18visionRequestCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV18visionRequestCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV18visionRequestCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV18visionRequestCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "independentVisionRequestCount",
+            "printedName": "independentVisionRequestCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV29independentVisionRequestCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV29independentVisionRequestCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV29independentVisionRequestCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV29independentVisionRequestCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "forcedContextVisionRequestCount",
+            "printedName": "forcedContextVisionRequestCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV31forcedContextVisionRequestCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV31forcedContextVisionRequestCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV31forcedContextVisionRequestCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV31forcedContextVisionRequestCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "visionSeconds",
+            "printedName": "visionSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV13visionSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV13visionSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV13visionSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV13visionSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "metricConstructionSeconds",
+            "printedName": "metricConstructionSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV25metricConstructionSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV25metricConstructionSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV25metricConstructionSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV25metricConstructionSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "gradualSeedCount",
+            "printedName": "gradualSeedCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16gradualSeedCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16gradualSeedCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16gradualSeedCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16gradualSeedCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "gradualFullWindowCount",
+            "printedName": "gradualFullWindowCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV22gradualFullWindowCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV22gradualFullWindowCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV22gradualFullWindowCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV22gradualFullWindowCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "gradualEvaluatedWindowCount",
+            "printedName": "gradualEvaluatedWindowCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV27gradualEvaluatedWindowCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV27gradualEvaluatedWindowCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl",
+              "RawDocComment"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV27gradualEvaluatedWindowCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV27gradualEvaluatedWindowCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "gradualAcceptedIntervalCount",
+            "printedName": "gradualAcceptedIntervalCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV28gradualAcceptedIntervalCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV28gradualAcceptedIntervalCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV28gradualAcceptedIntervalCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV28gradualAcceptedIntervalCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "callbackCount",
+            "printedName": "callbackCount",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV13callbackCountSivp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV13callbackCountSivp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV13callbackCountSivg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV13callbackCountSivg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "callbackSeconds",
+            "printedName": "callbackSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV15callbackSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV15callbackSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV15callbackSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV15callbackSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "scratchPeakBytes",
+            "printedName": "scratchPeakBytes",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt64",
+                "printedName": "Swift.UInt64",
+                "usr": "s:s6UInt64V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16scratchPeakBytess6UInt64Vvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16scratchPeakBytess6UInt64Vvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt64",
+                    "printedName": "Swift.UInt64",
+                    "usr": "s:s6UInt64V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16scratchPeakBytess6UInt64Vvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16scratchPeakBytess6UInt64Vvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "cacheBytes",
+            "printedName": "cacheBytes",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt64",
+                "printedName": "Swift.UInt64",
+                "usr": "s:s6UInt64V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV10cacheBytess6UInt64Vvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV10cacheBytess6UInt64Vvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt64",
+                    "printedName": "Swift.UInt64",
+                    "usr": "s:s6UInt64V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV10cacheBytess6UInt64Vvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV10cacheBytess6UInt64Vvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "timeToFirstBoundarySeconds",
+            "printedName": "timeToFirstBoundarySeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.Double?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV26timeToFirstBoundarySecondsSdSgvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV26timeToFirstBoundarySecondsSdSgvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Swift.Double?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Double",
+                        "printedName": "Swift.Double",
+                        "usr": "s:Sd"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV26timeToFirstBoundarySecondsSdSgvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV26timeToFirstBoundarySecondsSdSgvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "totalWallSeconds",
+            "printedName": "totalWallSeconds",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16totalWallSecondsSdvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16totalWallSecondsSdvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV16totalWallSecondsSdvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV16totalWallSecondsSdvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(from:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningTelemetry",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningTelemetry",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Decoder",
+                "printedName": "any Swift.Decoder",
+                "usr": "s:s7DecoderP"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV4fromACs7Decoder_p_tKcfc",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV4fromACs7Decoder_p_tKcfc",
+            "moduleName": "TaptionCutAnalysisKit",
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "encode",
+            "printedName": "encode(to:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Encoder",
+                "printedName": "any Swift.Encoder",
+                "usr": "s:s7EncoderP"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV6encode2toys7Encoder_p_tKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV6encode2toys7Encoder_p_tKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningTelemetry",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningTelemetry",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningTelemetry",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningTelemetry",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionCutAnalysisKit",
+            "static": true,
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV",
+        "mangledName": "$s21TaptionCutAnalysisKit0bC15TuningTelemetryV",
+        "moduleName": "TaptionCutAnalysisKit",
+        "declAttributes": [
+          "AccessControl",
+          "SPIAccessControl"
+        ],
+        "spi_group_names": [
+          "Tuning"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Decodable",
+            "printedName": "Decodable",
+            "usr": "s:Se",
+            "mangledName": "$sSe"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Encodable",
+            "printedName": "Encodable",
+            "usr": "s:SE",
+            "mangledName": "$sSE"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "CutAnalysisTuningRun",
+        "printedName": "CutAnalysisTuningRun",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "result",
+            "printedName": "result",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisResult",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisResult",
+                "usr": "s:21TaptionCutAnalysisKit0bC6ResultV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV6resultAA0bC6ResultVvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV6resultAA0bC6ResultVvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CutAnalysisResult",
+                    "printedName": "TaptionCutAnalysisKit.CutAnalysisResult",
+                    "usr": "s:21TaptionCutAnalysisKit0bC6ResultV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV6resultAA0bC6ResultVvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV6resultAA0bC6ResultVvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "telemetry",
+            "printedName": "telemetry",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningTelemetry",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningTelemetry",
+                "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV9telemetryAA0bcE9TelemetryVvp",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV9telemetryAA0bcE9TelemetryVvp",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "HasStorage",
+              "AccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CutAnalysisTuningTelemetry",
+                    "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningTelemetry",
+                    "usr": "s:21TaptionCutAnalysisKit0bC15TuningTelemetryV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV9telemetryAA0bcE9TelemetryVvg",
+                "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV9telemetryAA0bcE9TelemetryVvg",
+                "moduleName": "TaptionCutAnalysisKit",
+                "implicit": true,
+                "spi_group_names": [
+                  "Tuning"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(from:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningRun",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningRun",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Decoder",
+                "printedName": "any Swift.Decoder",
+                "usr": "s:s7DecoderP"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV4fromACs7Decoder_p_tKcfc",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV4fromACs7Decoder_p_tKcfc",
+            "moduleName": "TaptionCutAnalysisKit",
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "encode",
+            "printedName": "encode(to:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Encoder",
+                "printedName": "any Swift.Encoder",
+                "usr": "s:s7EncoderP"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV6encode2toys7Encoder_p_tKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV6encode2toys7Encoder_p_tKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningRun",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningRun",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningRun",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningRun",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV2eeoiySbAC_ACtFZ",
+            "moduleName": "TaptionCutAnalysisKit",
+            "static": true,
+            "implicit": true,
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV",
+        "mangledName": "$s21TaptionCutAnalysisKit0bC9TuningRunV",
+        "moduleName": "TaptionCutAnalysisKit",
+        "declAttributes": [
+          "AccessControl",
+          "SPIAccessControl"
+        ],
+        "spi_group_names": [
+          "Tuning"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Decodable",
+            "printedName": "Decodable",
+            "usr": "s:Se",
+            "mangledName": "$sSe"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Encodable",
+            "printedName": "Encodable",
+            "usr": "s:SE",
+            "mangledName": "$sSE"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
         "name": "CutAnalysisProgressStage",
         "printedName": "CutAnalysisProgressStage",
         "children": [
@@ -11073,6 +12613,78 @@
           {
             "kind": "Function",
             "name": "prepare",
+            "printedName": "prepare(videoURL:level:progress:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisFeatureCache",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisFeatureCache",
+                "usr": "s:21TaptionCutAnalysisKit0bC12FeatureCacheV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "URL",
+                "printedName": "Foundation.URL",
+                "usr": "s:10Foundation3URLV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisLevel",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisLevel",
+                "usr": "s:21TaptionCutAnalysisKit0bC5LevelV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutAnalysisProgress) -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutAnalysisProgress) -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CutAnalysisProgress",
+                        "printedName": "TaptionCutAnalysisKit.CutAnalysisProgress",
+                        "usr": "s:21TaptionCutAnalysisKit0bC8ProgressV"
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV7prepare8videoURL5level8progress17cancellationTokenAA0bC12FeatureCacheV10Foundation0H0V_AA0bC5LevelVyAA0bC8ProgressVYbcSgAA0bc12CancellationL0CtYaKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV7prepare8videoURL5level8progress17cancellationTokenAA0bC12FeatureCacheV10Foundation0H0V_AA0bC5LevelVyAA0bC8ProgressVYbcSgAA0bc12CancellationL0CtYaKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "prepare",
             "printedName": "prepare(source:progress:cancellationToken:)",
             "children": [
               {
@@ -11128,6 +12740,78 @@
             "moduleName": "TaptionCutAnalysisKit",
             "declAttributes": [
               "AccessControl"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "prepare",
+            "printedName": "prepare(source:level:progress:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisFeatureCache",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisFeatureCache",
+                "usr": "s:21TaptionCutAnalysisKit0bC12FeatureCacheV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisAssetSource",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisAssetSource",
+                "usr": "s:21TaptionCutAnalysisKit0bC11AssetSourceC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisLevel",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisLevel",
+                "usr": "s:21TaptionCutAnalysisKit0bC5LevelV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutAnalysisProgress) -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutAnalysisProgress) -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CutAnalysisProgress",
+                        "printedName": "TaptionCutAnalysisKit.CutAnalysisProgress",
+                        "usr": "s:21TaptionCutAnalysisKit0bC8ProgressV"
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV7prepare6source5level8progress17cancellationTokenAA0bC12FeatureCacheVAA0bC11AssetSourceC_AA0bC5LevelVyAA0bC8ProgressVYbcSgAA0bc12CancellationK0CtYaKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV7prepare6source5level8progress17cancellationTokenAA0bC12FeatureCacheVAA0bC11AssetSourceC_AA0bC5LevelVyAA0bC8ProgressVYbcSgAA0bc12CancellationK0CtYaKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
             ],
             "throwing": true,
             "funcSelfKind": "NonMutating"
@@ -11236,6 +12920,230 @@
             "moduleName": "TaptionCutAnalysisKit",
             "declAttributes": [
               "AccessControl"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "analyzeWithTuningTelemetry",
+            "printedName": "analyzeWithTuningTelemetry(videoURL:level:progress:boundaryResolved:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningRun",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningRun",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "URL",
+                "printedName": "Foundation.URL",
+                "usr": "s:10Foundation3URLV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisLevel",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisLevel",
+                "usr": "s:21TaptionCutAnalysisKit0bC5LevelV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutAnalysisProgress) -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutAnalysisProgress) -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CutAnalysisProgress",
+                        "printedName": "TaptionCutAnalysisKit.CutAnalysisProgress",
+                        "usr": "s:21TaptionCutAnalysisKit0bC8ProgressV"
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutBoundary, Swift.Int) async -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutBoundary, Swift.Int) async -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(TaptionCutAnalysisKit.CutBoundary, Swift.Int)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "CutBoundary",
+                            "printedName": "TaptionCutAnalysisKit.CutBoundary",
+                            "usr": "s:21TaptionCutAnalysisKit0B8BoundaryV"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Int",
+                            "printedName": "Swift.Int",
+                            "usr": "s:Si"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV26analyzeWithTuningTelemetry8videoURL5level8progress16boundaryResolved17cancellationTokenAA0bcH3RunV10Foundation0K0V_AA0bC5LevelVyAA0bC8ProgressVYbcSgyAA0B8BoundaryV_SitYaYbcSgAA0bc12CancellationQ0CtYaKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV26analyzeWithTuningTelemetry8videoURL5level8progress16boundaryResolved17cancellationTokenAA0bcH3RunV10Foundation0K0V_AA0bC5LevelVyAA0bC8ProgressVYbcSgyAA0B8BoundaryV_SitYaYbcSgAA0bc12CancellationQ0CtYaKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "analyzeWithTuningTelemetry",
+            "printedName": "analyzeWithTuningTelemetry(prepared:level:progress:boundaryResolved:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisTuningRun",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisTuningRun",
+                "usr": "s:21TaptionCutAnalysisKit0bC9TuningRunV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisFeatureCache",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisFeatureCache",
+                "usr": "s:21TaptionCutAnalysisKit0bC12FeatureCacheV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisLevel",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisLevel",
+                "usr": "s:21TaptionCutAnalysisKit0bC5LevelV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutAnalysisProgress) -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutAnalysisProgress) -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CutAnalysisProgress",
+                        "printedName": "TaptionCutAnalysisKit.CutAnalysisProgress",
+                        "usr": "s:21TaptionCutAnalysisKit0bC8ProgressV"
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((TaptionCutAnalysisKit.CutBoundary, Swift.Int) async -> ())?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(TaptionCutAnalysisKit.CutBoundary, Swift.Int) async -> ()",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Tuple",
+                        "printedName": "(TaptionCutAnalysisKit.CutBoundary, Swift.Int)",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "CutBoundary",
+                            "printedName": "TaptionCutAnalysisKit.CutBoundary",
+                            "usr": "s:21TaptionCutAnalysisKit0B8BoundaryV"
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Int",
+                            "printedName": "Swift.Int",
+                            "usr": "s:Si"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV26analyzeWithTuningTelemetry8prepared5level8progress16boundaryResolved17cancellationTokenAA0bcH3RunVAA0bC12FeatureCacheV_AA0bC5LevelVyAA0bC8ProgressVYbcSgyAA0B8BoundaryV_SitYaYbcSgAA0bc12CancellationP0CtYaKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV26analyzeWithTuningTelemetry8prepared5level8progress16boundaryResolved17cancellationTokenAA0bcH3RunVAA0bC12FeatureCacheV_AA0bC5LevelVyAA0bC8ProgressVYbcSgyAA0B8BoundaryV_SitYaYbcSgAA0bc12CancellationP0CtYaKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
             ],
             "throwing": true,
             "funcSelfKind": "NonMutating"
@@ -11502,6 +13410,112 @@
             ],
             "throwing": true,
             "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "transitionDiagnostics",
+            "printedName": "transitionDiagnostics(prepared:includesGradualTransitions:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CutAnalysisTransitionDiagnostic",
+                    "printedName": "TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic",
+                    "usr": "s:21TaptionCutAnalysisKit0bC20TransitionDiagnosticV"
+                  }
+                ],
+                "usr": "s:Sa"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisFeatureCache",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisFeatureCache",
+                "usr": "s:21TaptionCutAnalysisKit0bC12FeatureCacheV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV21transitionDiagnostics8prepared26includesGradualTransitions17cancellationTokenSayAA0bC20TransitionDiagnosticVGAA0bC12FeatureCacheV_SbAA0bc12CancellationM0CtKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV21transitionDiagnostics8prepared26includesGradualTransitions17cancellationTokenSayAA0bC20TransitionDiagnosticVGAA0bC12FeatureCacheV_SbAA0bc12CancellationM0CtKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "incompleteTransitionDiagnosticsForEvaluation",
+            "printedName": "incompleteTransitionDiagnosticsForEvaluation(prepared:includesGradualTransitions:cancellationToken:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CutAnalysisTransitionDiagnostic",
+                    "printedName": "TaptionCutAnalysisKit.CutAnalysisTransitionDiagnostic",
+                    "usr": "s:21TaptionCutAnalysisKit0bC20TransitionDiagnosticV"
+                  }
+                ],
+                "usr": "s:Sa"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisFeatureCache",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisFeatureCache",
+                "usr": "s:21TaptionCutAnalysisKit0bC12FeatureCacheV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CutAnalysisCancellationToken",
+                "printedName": "TaptionCutAnalysisKit.CutAnalysisCancellationToken",
+                "hasDefaultArg": true,
+                "usr": "s:21TaptionCutAnalysisKit0bC17CancellationTokenC"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:21TaptionCutAnalysisKit0aB8AnalyzerV44incompleteTransitionDiagnosticsForEvaluation8prepared26includesGradualTransitions17cancellationTokenSayAA0bcG10DiagnosticVGAA0bC12FeatureCacheV_SbAA0bc12CancellationP0CtKF",
+            "mangledName": "$s21TaptionCutAnalysisKit0aB8AnalyzerV44incompleteTransitionDiagnosticsForEvaluation8prepared26includesGradualTransitions17cancellationTokenSayAA0bcG10DiagnosticVGAA0bC12FeatureCacheV_SbAA0bc12CancellationP0CtKF",
+            "moduleName": "TaptionCutAnalysisKit",
+            "declAttributes": [
+              "AccessControl",
+              "SPIAccessControl"
+            ],
+            "spi_group_names": [
+              "Tuning"
+            ],
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
           }
         ],
         "declKind": "Struct",
@@ -11549,933 +13563,611 @@
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 4412,
+      "offset": 5883,
       "length": 2,
       "value": "64"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21804,
-      "length": 1,
-      "value": "8"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21843,
-      "length": 2,
-      "value": "32"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21884,
-      "length": 2,
-      "value": "18"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21922,
-      "length": 2,
-      "value": "48"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21961,
-      "length": 2,
-      "value": "36"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 21998,
-      "length": 2,
-      "value": "16"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22047,
-      "length": 1,
-      "value": "8"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22330,
-      "length": 1,
-      "value": "2"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22623,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22709,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22849,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22916,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22983,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23052,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23077,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23089,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23102,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23116,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23263,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23337,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 23646,
-      "length": 1,
-      "value": "2"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "Array",
-      "offset": 23964,
-      "length": 2,
-      "value": "[]"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "Array",
-      "offset": 24104,
-      "length": 2,
-      "value": "[]"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "Array",
-      "offset": 24152,
-      "length": 2,
-      "value": "[]"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24266,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24299,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24325,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24360,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24391,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24417,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24481,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24510,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24969,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24976,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 24996,
-      "length": 2,
-      "value": "16"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25002,
-      "length": 3,
-      "value": "219"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25087,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25123,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25175,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25269,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25481,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25576,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25674,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25892,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 25941,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26036,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26085,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26188,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26374,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26387,
-      "length": 1,
-      "value": "2"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26435,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26448,
-      "length": 1,
-      "value": "2"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
       "offset": 26509,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 26560,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 26609,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 26658,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 26703,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27093,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27145,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27683,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27701,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 26606,
+      "offset": 27749,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 26672,
+      "offset": 27767,
+      "length": 1,
+      "value": "2"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27847,
+      "length": 1,
+      "value": "2"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 27945,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 26708,
-      "length": 3,
-      "value": "256"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26717,
+      "offset": 28146,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 26858,
+      "offset": 28546,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 26894,
-      "length": 3,
-      "value": "256"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 26924,
+      "offset": 28763,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27032,
+      "offset": 29151,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27064,
+      "offset": 29208,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27068,
+      "offset": 29212,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27125,
+      "offset": 29271,
       "length": 1,
       "value": "5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27158,
+      "offset": 29329,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 27162,
+      "offset": 29333,
       "length": 1,
       "value": "5"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27208,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27238,
-      "length": 2,
-      "value": "70"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27245,
-      "length": 3,
-      "value": "130"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27265,
-      "length": 3,
-      "value": "130"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27273,
-      "length": 3,
-      "value": "180"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 27352,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 28022,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 28206,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 28345,
-      "length": 3,
-      "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "Array",
-      "offset": 29674,
+      "offset": 29780,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 29834,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 30316,
+      "offset": 30005,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 30351,
+      "offset": 30063,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 30794,
+      "offset": 30622,
       "length": 1,
-      "value": "0"
+      "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 30882,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32098,
+      "offset": 30640,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 32207,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32233,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32258,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32317,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32346,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32758,
+      "offset": 30688,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 32785,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32834,
-      "length": 2,
-      "value": "16"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32840,
-      "length": 3,
-      "value": "219"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32908,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32944,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 32975,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33070,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33119,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33222,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33363,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33376,
+      "offset": 30706,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 33420,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33433,
+      "offset": 30789,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 33488,
-      "length": 1,
-      "value": "2"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33573,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33656,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33692,
+      "offset": 31003,
       "length": 3,
       "value": "256"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 33718,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33847,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33883,
-      "length": 3,
-      "value": "256"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33909,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 33971,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 34334,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 34369,
-      "length": 1,
-      "value": "0"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 35830,
-      "length": 3,
-      "value": "256"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 35836,
+      "offset": 31009,
       "length": 3,
       "value": "128"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 35885,
+      "offset": 31078,
       "length": 3,
       "value": "144"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 35891,
+      "offset": 31084,
       "length": 2,
       "value": "72"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31164,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31245,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "Array",
-      "offset": 35935,
+      "offset": 31294,
+      "length": 2,
+      "value": "[]"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "Array",
+      "offset": 31348,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36002,
-      "length": 2,
-      "value": "80"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36040,
-      "length": 1,
-      "value": "9"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36044,
-      "length": 2,
-      "value": "20"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36068,
-      "length": 2,
-      "value": "17"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36073,
-      "length": 2,
-      "value": "20"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36115,
-      "length": 1,
-      "value": "4"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
-      "kind": "IntegerLiteral",
-      "offset": 36137,
+      "offset": 31472,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36141,
+      "offset": 31476,
+      "length": 2,
+      "value": "10"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31667,
+      "length": 1,
+      "value": "9"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31671,
+      "length": 2,
+      "value": "20"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31703,
+      "length": 2,
+      "value": "17"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31708,
+      "length": 2,
+      "value": "20"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31762,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36509,
+      "offset": 31792,
+      "length": 1,
+      "value": "3"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 31796,
+      "length": 1,
+      "value": "4"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32220,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36527,
+      "offset": 32238,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36571,
+      "offset": 32290,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36589,
+      "offset": 32308,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36644,
+      "offset": 32391,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36729,
+      "offset": 32710,
+      "length": 1,
+      "value": "8"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32741,
+      "length": 2,
+      "value": "32"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32774,
+      "length": 2,
+      "value": "18"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32812,
+      "length": 2,
+      "value": "48"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32851,
+      "length": 2,
+      "value": "36"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32888,
+      "length": 2,
+      "value": "16"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 32937,
+      "length": 1,
+      "value": "8"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43316,
+      "length": 1,
+      "value": "2"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43425,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43451,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43476,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43535,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43564,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43702,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36972,
+      "offset": 43754,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43902,
+      "length": 2,
+      "value": "16"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 43908,
       "length": 3,
-      "value": "174"
+      "value": "219"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
       "kind": "IntegerLiteral",
-      "offset": 36983,
+      "offset": 43997,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44033,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44064,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44159,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44208,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44311,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44574,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44657,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44693,
       "length": 3,
-      "value": "120"
+      "value": "256"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44719,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44848,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44884,
+      "length": 3,
+      "value": "256"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44910,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 44972,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 45335,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisFeatureCache.swift",
+      "kind": "IntegerLiteral",
+      "offset": 45370,
+      "length": 1,
+      "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
@@ -12521,57 +14213,190 @@
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 15902,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 15950,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16007,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16063,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16117,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16160,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16207,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16242,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16288,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16336,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16380,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16436,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16469,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16508,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16552,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16597,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16627,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16673,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
+      "kind": "IntegerLiteral",
+      "offset": 16714,
+      "length": 1,
+      "value": "0"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14331,
+      "offset": 21278,
       "length": 11,
       "value": "\"hard_cuts\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14369,
+      "offset": 21316,
       "length": 17,
       "value": "\"structural_cuts\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14411,
+      "offset": 21358,
       "length": 15,
       "value": "\"local_changes\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14450,
+      "offset": 21397,
       "length": 14,
       "value": "\"motion_jumps\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14491,
+      "offset": 21438,
       "length": 17,
       "value": "\"face_candidates\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "StringLiteral",
-      "offset": 14539,
+      "offset": 21486,
       "length": 21,
       "value": "\"gradual_transitions\""
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "IntegerLiteral",
-      "offset": 16157,
+      "offset": 23104,
       "length": 7,
       "value": "120000"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutAnalysisModels.swift",
       "kind": "BooleanLiteral",
-      "offset": 16414,
+      "offset": 23361,
       "length": 5,
       "value": "false"
     },
@@ -12752,624 +14577,631 @@
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
+      "kind": "BooleanLiteral",
+      "offset": 5873,
+      "length": 4,
+      "value": "true"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46620,
+      "offset": 47557,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46649,
+      "offset": 47586,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46677,
+      "offset": 47614,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46705,
+      "offset": 47642,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46731,
+      "offset": 47668,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 46757,
+      "offset": 47694,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 47657,
+      "offset": 48594,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 47688,
+      "offset": 48625,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 47722,
+      "offset": 48659,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 47750,
+      "offset": 48687,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112107,
+      "offset": 113240,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112135,
+      "offset": 113268,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112164,
+      "offset": 113297,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112195,
+      "offset": 113328,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112423,
+      "offset": 113556,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112439,
+      "offset": 113572,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112456,
+      "offset": 113589,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 112475,
+      "offset": 113608,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 117842,
+      "offset": 118975,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 117858,
+      "offset": 118991,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 120073,
+      "offset": 121206,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 120101,
+      "offset": 121234,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "Array",
-      "offset": 120117,
+      "offset": 121250,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 120305,
+      "offset": 121438,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 120653,
+      "offset": 121786,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 120966,
+      "offset": 122099,
       "length": 3,
       "value": "0.5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121196,
+      "offset": 122329,
       "length": 4,
       "value": "0.25"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121234,
+      "offset": 122367,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121341,
+      "offset": 122474,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 121443,
+      "offset": 122576,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121517,
+      "offset": 122650,
       "length": 4,
       "value": "0.25"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121632,
+      "offset": 122765,
       "length": 4,
       "value": "0.40"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121655,
+      "offset": 122788,
       "length": 4,
       "value": "0.35"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121700,
+      "offset": 122833,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 121732,
+      "offset": 122865,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124119,
+      "offset": 125252,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124135,
+      "offset": 125268,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124152,
+      "offset": 125285,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124376,
+      "offset": 125509,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124392,
+      "offset": 125525,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124409,
+      "offset": 125542,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 124431,
+      "offset": 125564,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 131859,
+      "offset": 132992,
       "length": 1,
       "value": "8"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "Array",
-      "offset": 131875,
+      "offset": 133008,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 131927,
+      "offset": 133060,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 131952,
+      "offset": 133085,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132021,
+      "offset": 133154,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132046,
+      "offset": 133179,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132093,
+      "offset": 133226,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132120,
+      "offset": 133253,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132145,
+      "offset": 133278,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132203,
+      "offset": 133336,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132262,
+      "offset": 133395,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132385,
+      "offset": 133518,
       "length": 4,
       "value": "1.75"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132395,
+      "offset": 133528,
       "length": 4,
       "value": "0.25"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 132412,
+      "offset": 133545,
       "length": 4,
       "value": "1e-9"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132443,
+      "offset": 133576,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132510,
+      "offset": 133643,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132583,
+      "offset": 133716,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 132619,
+      "offset": 133752,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133717,
+      "offset": 134850,
       "length": 2,
       "value": "32"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133741,
+      "offset": 134874,
       "length": 2,
       "value": "18"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133829,
+      "offset": 134962,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 133851,
+      "offset": 134984,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133875,
+      "offset": 135008,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133903,
+      "offset": 135036,
       "length": 1,
       "value": "5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133918,
+      "offset": 135051,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133922,
+      "offset": 135055,
       "length": 1,
       "value": "5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133955,
+      "offset": 135088,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133969,
+      "offset": 135102,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 133973,
+      "offset": 135106,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134091,
+      "offset": 135224,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134120,
+      "offset": 135253,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134169,
+      "offset": 135302,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134195,
+      "offset": 135328,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134383,
+      "offset": 135516,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 134524,
+      "offset": 135657,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134548,
+      "offset": 135681,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134574,
+      "offset": 135707,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134587,
+      "offset": 135720,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134591,
+      "offset": 135724,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134623,
+      "offset": 135756,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134636,
+      "offset": 135769,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134640,
+      "offset": 135773,
       "length": 1,
       "value": "4"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134770,
+      "offset": 135903,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134819,
+      "offset": 135952,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 134845,
+      "offset": 135978,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 135004,
+      "offset": 136137,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/CutBoundaryDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 135020,
+      "offset": 136153,
       "length": 1,
       "value": "0"
     },
@@ -13894,63 +15726,63 @@
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "IntegerLiteral",
-      "offset": 21171,
+      "offset": 21533,
       "length": 2,
       "value": "18"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Array",
-      "offset": 21349,
+      "offset": 21846,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Array",
-      "offset": 21480,
+      "offset": 21977,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Dictionary",
-      "offset": 21624,
+      "offset": 22121,
       "length": 3,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Dictionary",
-      "offset": 21685,
+      "offset": 22182,
       "length": 3,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Dictionary",
-      "offset": 21754,
+      "offset": 22251,
       "length": 3,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "Array",
-      "offset": 21829,
+      "offset": 22326,
       "length": 2,
       "value": "[]"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "IntegerLiteral",
-      "offset": 21876,
+      "offset": 22373,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/DenseEdgeFlowAnalyzer.swift",
       "kind": "IntegerLiteral",
-      "offset": 21920,
+      "offset": 22417,
       "length": 1,
       "value": "0"
     },
@@ -14125,469 +15957,469 @@
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 18640,
+      "offset": 20623,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 19762,
+      "offset": 21745,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 19857,
+      "offset": 21840,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 20323,
+      "offset": 22306,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 20527,
+      "offset": 22510,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 20550,
+      "offset": 22533,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21020,
+      "offset": 23003,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 21048,
+      "offset": 23031,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21129,
+      "offset": 23112,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 21157,
+      "offset": 23140,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21272,
+      "offset": 23255,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21472,
+      "offset": 23455,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21547,
+      "offset": 23530,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 21849,
+      "offset": 23832,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 21960,
+      "offset": 23943,
       "length": 3,
       "value": "0.5"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22198,
+      "offset": 24181,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 22241,
+      "offset": 24224,
       "length": 1,
       "value": "2"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22324,
+      "offset": 24307,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22440,
-      "length": 5,
-      "value": "1e-12"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
-      "kind": "IntegerLiteral",
-      "offset": 22547,
-      "length": 1,
-      "value": "1"
-    },
-    {
-      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
-      "kind": "FloatLiteral",
-      "offset": 22573,
+      "offset": 24423,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 22776,
+      "offset": 24530,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22802,
+      "offset": 24556,
+      "length": 5,
+      "value": "1e-12"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "IntegerLiteral",
+      "offset": 24759,
+      "length": 1,
+      "value": "1"
+    },
+    {
+      "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
+      "kind": "FloatLiteral",
+      "offset": 24785,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22904,
+      "offset": 24887,
       "length": 4,
       "value": "0.24"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22939,
+      "offset": 24922,
       "length": 4,
       "value": "0.16"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 22978,
+      "offset": 24961,
       "length": 4,
       "value": "0.16"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23016,
+      "offset": 24999,
       "length": 4,
       "value": "0.14"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23060,
+      "offset": 25043,
       "length": 4,
       "value": "0.12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23098,
+      "offset": 25081,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23136,
+      "offset": 25119,
       "length": 4,
       "value": "0.08"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23361,
+      "offset": 25344,
       "length": 4,
       "value": "0.80"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23384,
+      "offset": 25367,
       "length": 4,
       "value": "0.20"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 23950,
+      "offset": 25933,
       "length": 2,
       "value": "25"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 23987,
+      "offset": 25970,
       "length": 4,
       "value": "0.65"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24125,
+      "offset": 26108,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24197,
+      "offset": 26180,
       "length": 1,
       "value": "3"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24429,
+      "offset": 26412,
       "length": 4,
       "value": "0.65"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24521,
+      "offset": 26504,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24610,
+      "offset": 26593,
       "length": 4,
       "value": "0.85"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24684,
+      "offset": 26667,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24707,
+      "offset": 26690,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24747,
+      "offset": 26730,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24828,
+      "offset": 26811,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 24889,
+      "offset": 26872,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 24961,
+      "offset": 26944,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25143,
+      "offset": 27126,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25218,
+      "offset": 27201,
       "length": 5,
       "value": "1e-12"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25258,
+      "offset": 27241,
       "length": 4,
       "value": "0.24"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25372,
+      "offset": 27355,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25437,
+      "offset": 27420,
       "length": 4,
       "value": "0.50"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25478,
+      "offset": 27461,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25511,
+      "offset": 27494,
       "length": 4,
       "value": "0.15"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 25522,
+      "offset": 27505,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25560,
+      "offset": 27543,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 25593,
+      "offset": 27576,
       "length": 4,
       "value": "0.10"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 27645,
+      "offset": 29628,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 27672,
+      "offset": 29655,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27735,
+      "offset": 29718,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 27817,
+      "offset": 29800,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 27923,
+      "offset": 29906,
       "length": 3,
       "value": "0.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28011,
+      "offset": 29994,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "FloatLiteral",
-      "offset": 28203,
+      "offset": 30186,
       "length": 3,
       "value": "1.0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28209,
+      "offset": 30192,
       "length": 5,
       "value": "1024"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28241,
+      "offset": 30224,
       "length": 1,
       "value": "1"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28246,
+      "offset": 30229,
       "length": 3,
       "value": "255"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28375,
+      "offset": 30358,
       "length": 1,
       "value": "0"
     },
     {
       "filePath": "\/Users\/u_mo_c\/Documents\/taption studio\/ios\/Packages\/TaptionCutAnalysisKit\/Sources\/TaptionCutAnalysisKit\/GradualTransitionDetector.swift",
       "kind": "IntegerLiteral",
-      "offset": 28402,
+      "offset": 30385,
       "length": 1,
       "value": "0"
     },
@@ -14596,7 +16428,7 @@
       "kind": "StringLiteral",
       "offset": 134,
       "length": 7,
-      "value": "\"1.2.0\""
+      "value": "\"1.3.0\""
     }
   ]
 }
