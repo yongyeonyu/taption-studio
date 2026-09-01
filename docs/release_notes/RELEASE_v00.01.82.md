@@ -45,8 +45,19 @@
 - Candidate-focused Simulator XCTest passes `216 / 216`, including the version
   checkpoint; xcresult summary and the 216-minimum zero-execution gate pass.
   Localization generation/check, documentation validation, version agreement
-  and `git diff --check` pass. Signed Release and connected-device
-  install/readback/launch are pending this release cut.
+  and `git diff --check` pass.
+- Installed candidate app source commit:
+  `fdfcb134fd3ef947fed240082bc49bb08bc0aaa5`. The signed Release embeds that
+  exact clean provenance as `main@fdfcb134fd3e`; bundle metadata reads
+  `com.taption.studio`, `00.01.82 (184)`, and strict code-sign verification
+  passes. Executable SHA-256 is
+  `965d0a13d04b57cba98343de48c4d57bb0addb9878baa5ad8ad7a39fc4ccff4c`.
+- iPad Pro (12.9-inch) (6th generation) direct install, installed-app readback
+  and launch pass at `00.01.82 (184)`, `builtByDeveloper=true`, PID `11510`.
+  iPhone 14 Pro passes the same three gates with the identical Release app at
+  PID `22287`. Device installed-app metadata does not independently expose the
+  embedded source commit or executable hash, so no device-side SHA claim is
+  made.
 - Owner-finger touch, actual render, keyboard, VoiceOver, thermal, sustained
   performance and output-pixel gates remain separate and unproved.
 - TestFlight upload, processing and Internal-group visibility are not requested

@@ -14,8 +14,15 @@ staging·main commit·push를 승인했으며, TestFlight upload는 승인 범�
 현재 source batch 시작 기준 `main`/`upstream/main`은
 `76da5082fab4540e903faeb0ab571530be5e5a11`로 일치했고 앱은
 `00.01.81 (183)`이었습니다. 변경된 앱 소스 때문에 네 버전 소유자를
-`00.01.82 (184)`로 맞췄으며, 최신 committed SHA·signed Release·기기 설치는
-아직 확정 전입니다. Cut Analysis runtime은 sealed `1.3.0`을 유지합니다.
+`00.01.82 (184)`로 맞췄습니다. 설치 후보 앱 소스 커밋은
+`fdfcb134fd3ef947fed240082bc49bb08bc0aaa5`이며, clean `main` 소스에서 만든
+signed Release의 내장 provenance와 정확히 일치합니다. 동일 Release 앱은
+iPad Pro 12.9 6세대와 iPhone 14 Pro에 직접 install/readback/launch PASS했고,
+실행 파일 SHA-256은
+`965d0a13d04b57cba98343de48c4d57bb0addb9878baa5ad8ad7a39fc4ccff4c`입니다.
+이후 closeout은 release note와 이 tracker만 바꾸는 문서-only 변경이므로 앱
+소스·버전·빌드·설치 후보는 바뀌지 않습니다. Cut Analysis runtime은 sealed
+`1.3.0`을 유지합니다.
 `cut-analysis-v1.3.0` annotated tag는 로컬에만 있고 `upstream`에는 없으며,
 이번 범위에서 tag push는 금지합니다. TestFlight upload/processing/Internal
 그룹 연결은 승인되지 않았습니다. 실제 터치·렌더링·성능·VoiceOver·thermal과
@@ -57,6 +64,33 @@ R² 0.695722로 canonical seal을 통과하지 못해 1.3.1 XCFramework 생성·
 중단했습니다. iPad 1.3.0 기준선은 -10 276.052초, 0 186.403초, +10 180.021초이며,
 동일 조건의 1.3.1 candidate A/B와 개선율 판정은 미완료이므로 이 항목을 큐에
 유지합니다. 앱은 검증된 sealed runtime 1.3.0을 계속 사용합니다.
+
+## `BGA0902A01` — 분석 기능 백그라운드 실행 안정성
+
+상태: 대표님이 자막 인식, VAD, Cut Analysis, 화자 인식, 자동 번역의
+백그라운드 실행을 실기기에서 확인하도록 승인했습니다. 특히 Cut Analysis는
+앱을 백그라운드로 보낼 때 100% 실패하는 현상을 우선 재현하고 수정합니다.
+
+원인 가설: 기능별 비동기 작업 자체의 취소와 iOS 앱 생명주기 전환에 따른
+실행시간 만료가 구분되지 않았거나, Cut Analysis의 프레임 decode/runtime이
+background 진입 시 중단되며 상위 coordinator가 이를 일반 실패로 확정할 수
+있습니다. 공유 취소 토큰, expiration handler, scene phase 처리, 부분 결과 폐기,
+foreground 복귀 재개 정책이 다섯 기능 사이에서 불일치할 가능성도 경쟁
+가설로 둡니다. 현재 세션 로그로 구분하기 전에는 원인을 확정하지 않습니다.
+
+해결방안: 각 기능을 동일한 iPad에서 전경 시작한 뒤 Home 전환, 제한시간 내
+완료 또는 명시적 중단, foreground 복귀, 결과 publication/persistence까지
+기능별로 측정합니다. 먼저 생명주기·취소·expiration·runtime 오류를 구조화된
+로그로 분리하고, 확인된 소유자 안에서 최소 수정합니다. 성공처럼 보이는 부분
+결과나 stale generation은 게시하지 않으며 자막 텍스트·프레임·VAD·화자·번역
+계약과 UI는 변경하지 않습니다. 소스/집중 테스트/빌드/설치-readback/실기기
+background 관찰은 각각 별도 증거로 판정합니다.
+
+병렬 경계: Studio 메인에는 현상, 가설, 충돌 금지 범위와 로그 요청을 전달합니다.
+현재 트랙은 Cut Analysis 및 공통 앱 생명주기 경로를 단일 처리하고, 메인은
+STT/VAD/화자/번역의 기존 취소·복귀 계약을 읽기 전용 감사합니다. 동일 파일의
+동시 수정은 금지하며 실제 수정 allowlist는 재현 로그와 CODEMAP 소유자로
+확정합니다.
 
 ## 실행 그룹 순서
 
