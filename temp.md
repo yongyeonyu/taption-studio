@@ -1,17 +1,5 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
-## `IPD91REL03` — clean main push and iPad delivery
-
-원인: 현재 `main`의 테마·설정·Cut Analysis 소스는 설치된 00.01.80(182)
-후보 이후 변경됐으므로 같은 version/build로 재설치하면 설치 identity와 소스
-provenance가 어긋납니다.
-
-해결방안: 00.01.81(183)의 네 버전 소유자와 활성 release note를 함께 갱신하고,
-집중 검증 후 clean `main`에 commit/push합니다. 동일 SHA의 signed Release 앱을
-연결된 iPad Pro에 설치하고 bundle/version/build·build provenance·launch를
-각각 readback합니다. TestFlight와 실제 owner-finger 터치/렌더링은 별도 게이트로
-유지합니다.
-
 ## `TMP01RUN01` — 병렬 실행 총괄
 
 원인: 승인된 장기 큐가 서로 다른 기능 소유자에 걸쳐 순차 대기하면서 완료

@@ -36,8 +36,17 @@
 - Localization, documentation and version agreement checks pass. The paired
   Cut Analysis iPad baseline is recorded, but a 1.3.1 candidate runtime and
   paired improvement percentage remain unproved.
-- Candidate source SHA, signed Release build provenance, executable hash,
-  iPad install/readback and launch are pending this candidate cut.
+- Candidate source SHA
+  `603b8c38c71e469e3034a9292b11d581d9afc9db` produced a signed Release
+  app with exact embedded provenance `main@603b8c38c71e` and executable
+  SHA-256 `7303a31a1384b25c9f94e0643645106724cb56b38bd5cc51c1ef4d3f348eacee`.
+  Codesign verification passes with Team `4FWG8XXYM7` and CDHash
+  `805b45e5c742302e877c1a7bb65e70ebc5237baa`.
+- iPad Pro (12.9-inch) (6th generation), `iPad14,6`, direct install passes;
+  installed-app readback is `com.taption.studio`, `00.01.81`, `183`,
+  `builtByDeveloper=true`; launch passes at PID `11356` from the matching
+  current installation URL. Device metadata does not independently expose the
+  embedded source SHA or executable hash.
 - Owner-finger touch, actual render, keyboard, VoiceOver, thermal, sustained
   performance and output-pixel gates remain separate and unproved.
 - TestFlight upload, processing and Internal-group visibility are not requested
