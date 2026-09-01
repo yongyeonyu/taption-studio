@@ -64,7 +64,12 @@ struct EditorThemePreviewScene: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .accessibilityElement(children: .contain)
             .accessibilityLabel(previewText(AppUIStrings.settingsAccentThemePreviewAccessibilityLabel))
-            .accessibilityValue("\(percent) percent")
+            .accessibilityValue(
+                appUILocalization.text(
+                    AppUIStrings.settingsAccentThemePreviewZoomValueTemplate,
+                    replacements: ["{percent}": String(percent)]
+                )
+            )
         }
         .padding(10)
         .background(palette.panelBackground)

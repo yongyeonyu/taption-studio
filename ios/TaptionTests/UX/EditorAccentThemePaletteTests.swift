@@ -411,6 +411,10 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains("settingsAccentThemeDarkGroupTitle"))
         #expect(source.contains("settingsAccentThemeLightGroupTitle"))
         #expect(source.contains("settingsAccentThemeSplitGroupTitle"))
+        #expect(source.contains("TaptionDesignTokens.semantic.responsive.compact.layoutGap"))
+        #expect(source.contains("TaptionDesignTokens.semantic.responsive.regular.cardPadding"))
+        #expect(source.contains("TaptionControlMetrics.minimumTouchTargetHeight"))
+        #expect(source.contains("replaceAndDeleteUserTheme"))
     }
 
     @Test func customHexFieldContrastFollowsTheLiveDraftAppearance() throws {

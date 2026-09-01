@@ -111,6 +111,7 @@ struct EditorSettingsPopupView: View {
     @State var userThemeConflictName: String?
     @State var pendingRenameUserThemeID: UUID?
     @State var pendingDeleteUserThemeID: UUID?
+    @State var pendingActiveDeleteUserThemeID: UUID?
     @State var userThemeOperationError: String?
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
@@ -401,6 +402,54 @@ struct EditorSettingsPopupView: View {
                     replacements: ["{name}": theme.name]
                 )
             )
+        }
+        .confirmationDialog(
+            uiText(AppUIStrings.settingsAccentThemeDeleteTitle),
+            isPresented: Binding(
+                get: { pendingActiveDeleteUserThemeID != nil },
+                set: { if !$0 { pendingActiveDeleteUserThemeID = nil } }
+            ),
+            presenting: pendingActiveDeleteUserThemeID.flatMap { id in
+                userThemeCatalog.theme(id: id)
+            }
+        ) { theme in
+            Menu(uiText(AppUIStrings.settingsAccentThemeReplaceTitle)) {
+                Section(uiText(AppUIStrings.settingsAccentThemeDarkGroupTitle)) {
+                    ForEach(EditorAccentTheme.darkThemes, id: \.self) { replacement in
+                        Button(uiText(accentThemeDisplayName(replacement))) {
+                            replaceAndDeleteUserTheme(theme, with: replacement)
+                        }
+                    }
+                }
+                Section(uiText(AppUIStrings.settingsAccentThemeLightGroupTitle)) {
+                    ForEach(EditorAccentTheme.lightThemes, id: \.self) { replacement in
+                        Button(uiText(accentThemeDisplayName(replacement))) {
+                            replaceAndDeleteUserTheme(theme, with: replacement)
+                        }
+                    }
+                }
+                Section(uiText(AppUIStrings.settingsAccentThemeSplitGroupTitle)) {
+                    ForEach(EditorAccentTheme.splitThemes, id: \.self) { replacement in
+                        Button(uiText(accentThemeDisplayName(replacement))) {
+                            replaceAndDeleteUserTheme(theme, with: replacement)
+                        }
+                    }
+                }
+                if userThemeCatalog.themes.contains(where: { $0.id != theme.id }) {
+                    Section(uiText(AppUIStrings.settingsAccentThemeMyThemesTitle)) {
+                        ForEach(userThemeCatalog.themes.filter { $0.id != theme.id }) { replacement in
+                            Button(replacement.name) {
+                                replaceAndDeleteUserTheme(theme, with: replacement)
+                            }
+                        }
+                    }
+                }
+            }
+            Button(uiText(AppUIStrings.commonCancelTitle), role: .cancel) {
+                pendingActiveDeleteUserThemeID = nil
+            }
+        } message: { _ in
+            Text(uiText(AppUIStrings.settingsAccentThemeActiveDeleteBlocked))
         }
     }
 

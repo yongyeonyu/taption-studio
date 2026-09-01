@@ -7,11 +7,12 @@
 Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·tracker 정리는
 총괄 트랙에서 단일 처리합니다. 각 항목은 소스·집중 테스트·필요한 빌드 증거가
 모두 통과한 뒤에만 이 파일에서 삭제하며, owner 승인·물리 장치·외부 계정이
-필요한 게이트는 미완료로 유지합니다. staging·commit·push·upload는 하지
-않습니다.
+필요한 게이트는 미완료로 유지합니다. 대표님이 이번 source batch의
+staging·main commit·push를 승인했으며, TestFlight upload는 승인 범위가 아닙니다.
 
-검토일: 2026-08-30
-현재 기준: 이번 릴리스 컷은 `00.01.78 (180)`, 배포 바이너리 SHA `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`입니다. signed archive/export, wired-iPad 설치·버전/빌드 readback·launch, TestFlight delivery `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`, `VALID`/`INTERNAL_ONLY`, Internal 그룹의 exact build와 테스터 1명 API readback까지 통과했습니다. 실제 터치·렌더링·성능 증거는 `test.md`에 유지합니다.
+검토일: 2026-09-01
+현재 source batch 시작 기준 `main`/`upstream/main`은 `abc1ed801b215c29027af08f152efae0ae8eb982`로 일치했습니다. 이번 batch는 테마 카탈로그·설정 UI·localization·경계 문서와 exact-parity Cut Analysis median allocation 최적화만 포함합니다. 설치 후보는 `00.01.80 (182)`, 소스 커밋 `32d8dc901b42aabf0d6449921a63833704a94796`, Release 실행 파일 SHA-256 `502d1e7e422d1e470633e65ac8677ffd87772f8890b32a652dabc41196abba1f`이며 iPad/iPhone 설치·readback·launch는 통과했습니다. Cut Analysis runtime 1.3.0 sealed corpus와 기존 자동 검증도 통과했지만, 이번 source batch는 설치 후보에 포함되지 않았습니다. `cut-analysis-v1.3.0` annotated tag는 현재 로컬과 `upstream` 모두에서 readback되며, 이번 작업에서는 tag push를 실행하지 않았고 추가 push도 금지합니다.
+TestFlight upload/processing/Internal 그룹 연결은 실행하지 않았고, 실제 터치·렌더링·성능·VoiceOver·thermal과 현재 세션 로그는 `test.md`의 미완료 게이트로 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
 ## `IPD32REL01` — clean main, iPad delivery, TestFlight, new-chat protocol
@@ -64,6 +65,39 @@ VoiceOver·thermal 게이트는 `test.md`에서 계속 추적합니다.
   공통 diagnostics masking owner 확장 승인 후 민감값 비노출 계약과 테스트를
   추가합니다.
 
+## `CUTA0901C3` — Cut Analysis 공통 속도 최적화 방향
+
+상태: 대표님이 `정밀도는 유지하고 공통 최적화만 기본 적용`하는 3번을
+선택했습니다. 정밀도 UI, `-10...+10` 의미, 저장 필드, Auto Caption 연동,
+검출 결과 계약은 변경하지 않습니다. 별도 속도 메뉴나 정밀도-속도 매핑도
+이번 범위에서 추가하지 않습니다.
+
+원인: 현재 수동 경로는 선택 레벨보다 넓은 feature 준비 비용을 먼저 지불하고,
+실측 병목은 후보 선별보다 프레임별 decode/feature 추출입니다. 따라서
+`낮은 정밀도 = 항상 빠름`을 UI로 약속하면 실제 실행 비용과 어긋날 수 있습니다.
+
+해결방안: AI Subtitle Studio에서 확인한 품질 보존형 배치/벡터화/typed buffer/
+재사용 workspace/경계 결과 캐시 후보를 사용자 선택 없이 공통 경로에 적용합니다.
+각 단계는 v1.3 결과·프레임·진단 필드·취소·메모리 계약을 보존하는 exact-parity
+모드로 먼저 검증하며, 의도적으로 검증량을 줄이는 fast mode는 이 항목에 포함하지
+않습니다.
+
+병렬 경계: `studio 메인` task에는 방향과 충돌 금지 범위를 전달했습니다.
+메인 개발은 현재 app integration/release 게이트를 유지하고, 성능 트랙은
+`TaptionCutAnalysisKit`의 feature/decode owner와 disjoint한 focused tests 및
+benchmark/evidence만 우선 검토합니다. UI·localization·project schema·timeline
+소유자 파일은 수정하지 않으며, persistent cache가 app persistence owner를
+넘으면 별도 승인 항목으로 분리합니다.
+
+현재 구현·증거: `CutBoundaryDetector.swift`의 spatial/face/detail median 계산이
+동일 오름차순·동일 중앙값 인덱스를 유지하면서 `sorted()`의 두 번째 배열 생성을
+피하도록 in-place `sort()`를 사용합니다. `FeatureCacheFrameTruthTests` 7/7,
+exact-output telemetry 1/1, 전체 `TaptionCutAnalysisKit` package 124/124와
+`git diff --check`가 통과했습니다. 변경 전 4K -10 3회는 exact frame
+`[90, 180, 270]`을 유지했지만 외부 Xcode/StorageManagement CPU 부하 때문에
+39.74/44.75/44.69초로 오염되어 성능 증거로 사용하지 않습니다. 조용한 호스트의
+paired benchmark와 개선율 판정은 미완료이므로 이 항목을 큐에 유지합니다.
+
 ## 실행 그룹 순서
 
 | 순서 | 그룹 ID | 범위 |
@@ -82,7 +116,7 @@ VoiceOver·thermal 게이트는 `test.md`에서 계속 추적합니다.
 ## 정리 결과
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
-- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.78 (180)`의 Release/archive/upload/processing/internal-group/device 게이트만 남겼습니다.
+- 배포 항목의 과거 Debug/실패 후보 증거는 release note와 Reports의 역사 사실이므로 active queue에서 삭제하고, 현재 `00.01.80 (182)`의 Release/archive/device 상태와 TestFlight 미실행 상태를 분리해 유지합니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
 ## 인터뷰 결과
@@ -2248,26 +2282,25 @@ become the new canonical 1.3.0 runtime.
   three original Dark, three White and three dark-upper Split palettes, lay out every
   theme tile at equal width across the Settings menu, add a zoomable full-app
   preview to the right side of the custom color editor, and let the owner name
-  and save multiple custom palettes in a `My Themes` row at the bottom. This is
-  a queued theme-system expansion only. Do not edit ThemeKit, settings,
-  persistence, localization, tests, build, branch, commit or push until the
-  owner approves the batch with `ㄱㄱ` or `전체 진행`.
+  and save multiple custom palettes in a `My Themes` row at the bottom. The
+  source-side catalog, localization, persistence, gallery-token and active-delete
+  replacement work is now applied; this item remains open for full component
+  preview reuse and physical interaction/rendering/VoiceOver evidence.
 
-  **Live state and cause analysis.** The bundled ThemeKit catalog currently
-  owns 27 complete 108-role palettes: 9 Dark, 8 White and 10 Split. Three Split
-  themes already use a dark upper surface and a light lower surface. Their
-  public labels mix poetic names such as Desert Sun and Moonlit Sea with plain
-  color labels such as Sky Blue, Signal Red and Teal Split. The Settings picker
-  renders each family in a fixed 44-point swatch `HStack` aligned to the
-  trailing edge, so the available width is not distributed equally and no name
-  is visible on each tile.
+  **Live state and cause analysis.** The bundled ThemeKit catalog now owns 36
+  complete 108-role palettes: 12 Dark, 12 White and 12 Split. The nine added
+  palettes use stable raw IDs and the approved English/Korean product names;
+  every Split palette retains an explicit dark-upper/light-lower arrangement.
+  The Settings picker now renders each family and `My Themes` as equal-cell
+  responsive grids using ThemeKit spacing/card tokens and the shared 44-point
+  touch floor, with localized names and appearance badges on every tile.
 
-  Custom editing currently supports one unnamed `EditorThemeCustomPalette`,
-  persisted as one `custom_theme.json` payload. The overlay shows a long list
-  of color controls but no dedicated full-app preview pane. Apply replaces that
-  one palette and selects the `.custom` sentinel. Supporting a bottom row of
-  named user themes therefore requires a real collection/selection contract,
-  not another button around the single-palette file.
+  Custom editing now persists the bounded versioned user-theme catalog with
+  stable UUID/name/order entries, duplicate/rename/edit/delete operations and
+  a read-only zoomable preview. Deleting the active personal theme opens an
+  explicit built-in or remaining-user-theme replacement choice before the
+  catalog delete is committed. The remaining preview gap is reuse of the real
+  full app components instead of the representative scene.
 
   **Brand-reference boundary.** Use famous interfaces only to study general
   color relationships, hierarchy and restraint; independently author all
@@ -2490,6 +2523,12 @@ become the new canonical 1.3.0 runtime.
   new draft begins. When a case-insensitive normalized name already exists,
   present `Replace` and `Save as Copy`; replacement preserves the existing
   theme UUID, while a copy receives a new UUID and deterministic suffix.
+
+  **Current evidence state.** `TH32RUN06` passes the focused AppUI localization,
+  editor palette and user-theme persistence suites at 42/42; `TH32RUN03` passes
+  the 36-theme catalog suite at 13/13; and the ThemeKit package suite passes
+  25/25. The installed `00.01.80 (182)` candidate predates these source changes,
+  so no physical PASS is inferred from its earlier install/readback.
 
 # Clean-room Taption Agent Editing Command Layer review
 

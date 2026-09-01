@@ -243,6 +243,22 @@ extension EditorSettingsPopupView {
         horizontalSizeClass == .compact ? 3 : 6
     }
 
+    private var themeGalleryLayoutGap: CGFloat {
+        CGFloat(
+            horizontalSizeClass == .compact
+                ? TaptionDesignTokens.semantic.responsive.compact.layoutGap
+                : TaptionDesignTokens.semantic.responsive.regular.layoutGap
+        )
+    }
+
+    private var themeGalleryCardPadding: CGFloat {
+        CGFloat(
+            horizontalSizeClass == .compact
+                ? TaptionDesignTokens.semantic.responsive.compact.cardPadding
+                : TaptionDesignTokens.semantic.responsive.regular.cardPadding
+        )
+    }
+
     private func themeGallerySection(
         title: String,
         themes: [EditorAccentTheme]
@@ -260,18 +276,25 @@ extension EditorSettingsPopupView {
 
     private func themeGalleryGrid(_ themes: [EditorAccentTheme]) -> some View {
         let columns = Array(
-            repeating: GridItem(.flexible(minimum: 44), spacing: 6),
+            repeating: GridItem(
+                .flexible(minimum: TaptionControlMetrics.minimumTouchTargetHeight),
+                spacing: themeGalleryLayoutGap
+            ),
             count: themeGalleryColumnCount
         )
         let placeholderCount = (themeGalleryColumnCount - themes.count % themeGalleryColumnCount)
             % themeGalleryColumnCount
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+        return LazyVGrid(
+            columns: columns,
+            alignment: .leading,
+            spacing: themeGalleryLayoutGap
+        ) {
             ForEach(themes, id: \.self) { theme in
                 accentThemeGalleryTile(theme)
             }
             ForEach(0..<placeholderCount, id: \.self) { _ in
                 Color.clear
-                    .frame(minHeight: 64)
+                    .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                     .accessibilityHidden(true)
             }
         }
@@ -327,8 +350,11 @@ extension EditorSettingsPopupView {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 22)
             }
-            .padding(5)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .padding(themeGalleryCardPadding)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+            )
             .background(palette.subtleControlFill)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
@@ -357,20 +383,27 @@ extension EditorSettingsPopupView {
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
 
             let columns = Array(
-                repeating: GridItem(.flexible(minimum: 44), spacing: 6),
+                repeating: GridItem(
+                    .flexible(minimum: TaptionControlMetrics.minimumTouchTargetHeight),
+                    spacing: themeGalleryLayoutGap
+                ),
                 count: themeGalleryColumnCount
             )
             let itemCount = userThemeCatalog.themes.count + 1
             let placeholderCount = (themeGalleryColumnCount - itemCount % themeGalleryColumnCount)
                 % themeGalleryColumnCount
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+            LazyVGrid(
+                columns: columns,
+                alignment: .leading,
+                spacing: themeGalleryLayoutGap
+            ) {
                 ForEach(userThemeCatalog.themes) { theme in
                     userThemeGalleryTile(theme)
                 }
                 newUserThemeGalleryTile
                 ForEach(0..<placeholderCount, id: \.self) { _ in
                     Color.clear
-                        .frame(minHeight: 64)
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                         .accessibilityHidden(true)
                 }
             }
@@ -423,8 +456,11 @@ extension EditorSettingsPopupView {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 22)
                 }
-                .padding(5)
-                .frame(maxWidth: .infinity, minHeight: 64)
+                .padding(themeGalleryCardPadding)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                )
                 .background(editorInterfaceSettings.palette.subtleControlFill)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
@@ -489,8 +525,11 @@ extension EditorSettingsPopupView {
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, minHeight: 22)
             }
-            .padding(5)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .padding(themeGalleryCardPadding)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+            )
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
@@ -530,7 +569,7 @@ extension EditorSettingsPopupView {
         }
     }
 
-    private func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {
+    func accentThemeDisplayName(_ theme: EditorAccentTheme) -> String {
         switch theme {
         case .custom: return AppUIStrings.settingsAccentThemeCustomTitle
         case .blue: return AppUIStrings.settingsAccentThemeBlueTitle
@@ -882,20 +921,49 @@ extension EditorSettingsPopupView {
         let current = effectiveSettingsForSave
         if current.accentTheme == .custom,
            current.selectedUserThemeID == theme.id {
-            userThemeOperationError = uiText(
-                AppUIStrings.settingsAccentThemeActiveDeleteBlocked
-            )
+            pendingActiveDeleteUserThemeID = theme.id
             return
         }
         pendingDeleteUserThemeID = theme.id
     }
 
+    func replaceAndDeleteUserTheme(
+        _ theme: EditorInterfaceUserTheme,
+        with replacement: EditorAccentTheme
+    ) {
+        deleteUserTheme(
+            theme,
+            replacingWith: effectiveSettingsForSave.updatingAccentTheme(replacement)
+        )
+    }
+
+    func replaceAndDeleteUserTheme(
+        _ theme: EditorInterfaceUserTheme,
+        with replacement: EditorInterfaceUserTheme
+    ) {
+        let replacementSettings = effectiveSettingsForSave
+            .updatingCustomTheme(replacement.palette)
+            .updatingSelectedUserThemeID(replacement.id)
+        deleteUserTheme(theme, replacingWith: replacementSettings)
+    }
+
     func deleteUserTheme(_ theme: EditorInterfaceUserTheme) {
+        deleteUserTheme(theme, replacingWith: nil)
+    }
+
+    private func deleteUserTheme(
+        _ theme: EditorInterfaceUserTheme,
+        replacingWith replacement: EditorInterfaceSettings?
+    ) {
         do {
             let store = EditorInterfaceUserSettingsStore()
             try store.deleteUserTheme(id: theme.id)
             userThemeCatalog = store.loadUserThemeCatalog()
             pendingDeleteUserThemeID = nil
+            pendingActiveDeleteUserThemeID = nil
+            if let replacement {
+                onChange(replacement)
+            }
         } catch {
             userThemeOperationError = userThemeErrorMessage(error)
         }

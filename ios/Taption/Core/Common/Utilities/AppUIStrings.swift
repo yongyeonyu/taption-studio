@@ -246,6 +246,7 @@ enum AppUIStrings {
     static let settingsAccentThemePreviewResetTitle = "100%"
     static let settingsAccentThemePreviewZoomInTitle = "Zoom in"
     static let settingsAccentThemePreviewZoomOutTitle = "Zoom out"
+    static let settingsAccentThemePreviewZoomValueTemplate = "{percent}%"
     static let settingsAccentThemePreviewAccessibilityLabel = "Full app theme preview"
     static let settingsAccentThemePreviewSubtitle = "A representative subtitle"
     static let settingsAccentThemePreviewPopup = "Representative popup"

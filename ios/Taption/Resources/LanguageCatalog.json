@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "ffc5c4d9c190dd6b2f419456",
+  "signature": "45958faa0c6dd943fb5d69f6",
   "languageFields": [
     "eng",
     "kor",
@@ -10568,6 +10568,21 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "settingsAccentThemePreviewZoomValueTemplate",
+      "source": "{percent}%",
+      "eng": "{percent}%",
+      "kor": "{percent}%",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true,
       "screen": "settings"
     },
     {

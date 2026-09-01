@@ -1374,6 +1374,8 @@
 "Zoom in" = "Zoom in";
 "settingsAccentThemePreviewZoomOutTitle" = "Zoom out";
 "Zoom out" = "Zoom out";
+"settingsAccentThemePreviewZoomValueTemplate" = "{percent}%";
+"{percent}%" = "{percent}%";
 "settingsAccentThemePreviewAccessibilityLabel" = "Full app theme preview";
 "Full app theme preview" = "Full app theme preview";
 "settingsAccentThemePreviewSubtitle" = "A representative subtitle";

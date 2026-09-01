@@ -48,6 +48,30 @@ to `CODEMAP.md`. Select one owner for each required layer:
 Use only the layers the feature actually needs. A feature folder is an ownership
 boundary, not permission to create duplicate policy or storage.
 
+## Component registry and dependency graph boundary (`PL8R4M2Q7V`, Phase 0)
+
+- `ios/Scripts/build_dependency_graph_report.py` is the read-only Phase 0
+  owner. It reconciles Xcode-linked Swift package products, local
+  `Package.swift` manifests, `Package.resolved` pins, declared binary targets
+  and native/runtime provenance into one deterministic component graph. It
+  classifies customer-shipping and build/test-only components separately and
+  reports missing, duplicate or stale inventory plus directed cycles.
+- The generated `dependency-graph.json` and `dependency-graph.md` belong under
+  the request's `ios/Reports/PL8R4M2Q7V-*` evidence directory. They are evidence
+  of the current graph, not a source of runtime version truth and not a license
+  approval. The report must never resolve packages, build targets, move source
+  or change the Xcode project.
+- `ios/Scripts/test_build_dependency_graph_report.py` owns the focused proof:
+  deterministic output, zero cycles, bidirectional local-manifest/Xcode
+  reconciliation, shipping versus build/test scope, binary/native runtime
+  coverage and zero source mutation. A future Detailed Version inventory may
+  consume this registry only through an explicit app adapter; it must not make
+  `HelpContent` or `ContentViewModel` the graph owner.
+- Phase 0 closes only the read-only graph and component-registry contract.
+  Package target restructuring, new packages, VAD runtime extraction and
+  Detailed Version UI/catalog changes are separate phases with their own
+  allowlists, focused tests and build evidence.
+
 ## Factory and project-settings boundary
 
 - `Resources/FactoryDefaults.json` is the single immutable factory-value
@@ -675,6 +699,43 @@ A net-new feature is not ready to merge until:
   precision preference and existing canonical cut boundaries are never mutated
   by this runtime gate.
 
+## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P0)
+
+The Noise Filter/Clear Voice slice owns a separate project audio derivative;
+it never rewrites or deletes the original media audio and remains Off until an
+explicit Run and Apply.
+
+- Planned `Core/Release/AudioEnhancement/AudioEnhancementSettings.swift` owns
+  immutable engine, preset, strength, source-identity and active-selection
+  values. Planned `AudioEnhancementCoordinator.swift` owns draft, bounded run,
+  cancellation, generation/revision rejection and one completed Apply result.
+- Planned `AudioEnhancementRuntime.swift` owns deterministic bounded streaming
+  PCM processing and the admitted engine adapters. It preserves source channel
+  count/layout, sample count, audio timing and declared algorithmic delay.
+  WebRTC APM, DeepFilterNet and Taption Clear Voice remain separately admitted
+  engine identities; no unavailable engine silently falls back to another one.
+- Planned `Core/Common/Project/AudioEnhancementAssetStore.swift` owns the
+  temporary lossless ALAC `.m4a` derivative, checksum/readback validation,
+  atomic publication, stale-generation cleanup, project reopen and original /
+  filtered selection. Failure, cancellation, interruption, low storage,
+  memory pressure or a stale source leaves the current active audio unchanged.
+- Planned `UI/Release/Features/AudioEnhancement/` owns only draft and
+  presentation state. `WaveformVADRunPopupView.swift` hosts the tab and its
+  existing VAD controls remain unchanged. Planned
+  `ContentViewModel+AudioEnhancement.swift` is a composition bridge to player,
+  waveform, VAD, Auto Caption, speaker and export owners; it is not the filter
+  state machine, job, cache or persistence owner.
+- The existing `WebRTCAPMNoiseSuppressor.swift` remains the VAD-analysis
+  compatibility adapter until the new route is implemented and admitted. New
+  dependencies, model weights, notices and visible strings require their own
+  license/artifact/localization review before integration.
+- Focused proof is planned for settings/coordinator state, streaming PCM
+  determinism, channel/sample/frame preservation, atomic asset recovery,
+  cancellation/stale revision/bypass, all-consumer audio identity routing and
+  the Korean/English quality/resource matrix. This P0 registration authorizes
+  no runtime, dependency, model, UI, localization or project-schema source
+  change.
+
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 
 - `Packages/TaptionSpeechServerCore/` owns only UI-free request/result DTOs,
@@ -868,6 +929,31 @@ requires the same owner. Each extraction remains its own reviewed change.
   card padding. Exact timeline, subtitle-frame, video-canvas and gesture hit
   geometry remains with its existing feature owner and cannot be changed by a
   visual-token update.
+- The 36-entry built-in catalog remains append-only: `TaptionThemeKit` owns
+  stable raw IDs, family/polarity metadata, complete role tables and palette
+  signatures, while `EditorThemePaletteCatalog.swift` only adapts those
+  definitions for app rendering. `EditorInterfaceUserThemeCatalog.swift`
+  owns the bounded personal collection's UUID, normalized name, palette,
+  timestamps, deterministic order, duplicate-name policy and validation.
+- `EditorInterfaceUserSettingsStore.swift` owns the atomic personal-catalog
+  file and one-time migration from the legacy single `custom_theme.json`.
+  `EditorInterfaceSettings` embeds the complete resolved custom palette for
+  portability and may carry the optional personal-theme UUID; a missing or
+  corrupt personal entry must not erase that embedded snapshot or unrelated
+  settings. Names never participate in palette/render-cache identity.
+- `EditorSettingsPopupView+Release.swift` owns gallery selection, the draft
+  custom-palette session, named-theme prompts and the explicit active-theme
+  delete/replacement decision. Apply publishes one settings change only after
+  catalog readback; Cancel restores the entry snapshot and never persists a
+  preview draft. The personal collection is always rendered after bundled
+  families and its final cell is the new-theme action.
+- `EditorThemePreviewScene.swift` is a read-only preview environment. Draft
+  colors may update its visible palette synchronously, but preview state must
+  not reach global settings, the project, Undo or persistence. The scene's
+  component/token reuse and bounded zoom/pan are presentation contracts; it
+  must not become a second color or geometry system. Project-level resolved
+  palette embedding remains with `TaptionProjectUserSettingsAsset` only after
+  that owner receives an explicit portability allowlist.
 
 ## Consent-gated external problem-report boundary
 

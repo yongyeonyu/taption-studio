@@ -1072,6 +1072,20 @@
       "zho": "N/A"
     },
     {
+      "variable": "settingsAccentThemePreviewZoomValueTemplate",
+      "source": "{percent}%",
+      "eng": "{percent}%",
+      "kor": "{percent}%",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
       "variable": "settingsAccentThemePreviewAccessibilityLabel",
       "source": "Full app theme preview",
       "eng": "Full app theme preview",

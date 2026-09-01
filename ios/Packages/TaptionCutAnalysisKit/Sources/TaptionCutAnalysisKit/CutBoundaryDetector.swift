@@ -2812,7 +2812,8 @@ enum CutBoundaryDetector {
         let count = frames[first].spatialLuma.count
         guard count > 0 else { return [] }
         return (0 ..< count).map { featureIndex in
-            let values = range.map { frames[$0].spatialLuma[featureIndex] }.sorted()
+            var values = range.map { frames[$0].spatialLuma[featureIndex] }
+            values.sort()
             return values[values.count / 2]
         }
     }
@@ -2950,7 +2951,8 @@ enum CutBoundaryDetector {
         let count = frames[first].faceLuma.count
         guard count > 0, range.allSatisfy({ frames[$0].faceLuma.count == count }) else { return [] }
         return (0 ..< count).map { featureIndex in
-            let values = range.map { frames[$0].faceLuma[featureIndex] }.sorted()
+            var values = range.map { frames[$0].faceLuma[featureIndex] }
+            values.sort()
             return values[values.count / 2]
         }
     }
@@ -2963,7 +2965,8 @@ enum CutBoundaryDetector {
         let count = frames[first].detailLuma.count
         guard count > 0 else { return [] }
         return (0 ..< count).map { featureIndex in
-            let values = range.map { frames[$0].detailLuma[featureIndex] }.sorted()
+            var values = range.map { frames[$0].detailLuma[featureIndex] }
+            values.sort()
             return values[values.count / 2]
         }
     }

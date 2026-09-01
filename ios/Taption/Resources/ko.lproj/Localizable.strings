@@ -1247,6 +1247,8 @@
 "Zoom in" = "확대";
 "settingsAccentThemePreviewZoomOutTitle" = "축소";
 "Zoom out" = "축소";
+"settingsAccentThemePreviewZoomValueTemplate" = "{percent}%";
+"{percent}%" = "{percent}%";
 "settingsAccentThemePreviewAccessibilityLabel" = "전체 앱 테마 미리보기";
 "Full app theme preview" = "전체 앱 테마 미리보기";
 "settingsAccentThemePreviewSubtitle" = "대표 자막";
