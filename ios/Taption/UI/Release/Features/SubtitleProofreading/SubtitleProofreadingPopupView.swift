@@ -68,15 +68,15 @@ struct SubtitleProofreadingPopupView: View {
             ScrollView(.vertical) {
                 VStack(
                     alignment: .leading,
-                    spacing: TaptionDesignMetrics.compactSpacing
+                    spacing: TaptionPopupMetrics.rowSpacing
                 ) {
-                    HStack {
+                    HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                         Text(appUILocalization.text(
                             AppUIStrings.subtitleProofreadingTitle
                         ))
-                            .font(.headline)
-                            .foregroundStyle(
-                                editorInterfaceSettings.palette.primaryText
+                            .taptionPopupTextStyle(
+                                .title,
+                                palette: editorInterfaceSettings.palette
                             )
                         Spacer(minLength: 12)
                         Button(action: onDismiss) {
@@ -198,11 +198,12 @@ struct SubtitleProofreadingPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(candidate)
-                .font(.body)
+                .font(TaptionPopupTextRole.body.font)
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
+                .padding(.vertical, TaptionPopupMetrics.rowSpacing)
+                .frame(minHeight: TaptionPopupMetrics.rowHeight, alignment: .leading)
                 .background(editorInterfaceSettings.palette.badgeBackground)
                 .clipShape(
                     RoundedRectangle(
@@ -217,7 +218,7 @@ struct SubtitleProofreadingPopupView: View {
 
     private func unavailableText(_ source: String) -> some View {
         Text(appUILocalization.text(source))
-            .font(.subheadline)
+            .font(TaptionPopupTextRole.body.font)
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
     }

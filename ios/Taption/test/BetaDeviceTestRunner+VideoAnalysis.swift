@@ -48,6 +48,50 @@ extension ContentViewModel {
         )
         try? await Task.sleep(nanoseconds: 1_200_000_000)
 
+        if let rawPrecision = ProcessInfo.processInfo.environment["AISS_CUT_ANALYSIS_BENCHMARK_PRECISION"] {
+            let requestedPrecision = Int(rawPrecision)
+            let precisionIsValid = requestedPrecision.map { (-10...10).contains($0) } ?? false
+            if let requestedPrecision, precisionIsValid {
+                updateClipAnalysisPrecisionStep(requestedPrecision)
+                let precisionApplied = clipAnalysisPrecisionStep == requestedPrecision
+                startVideoClipAnalysisDetection(intent: .deviceValidation, powerRoute: .externalPower)
+                let analysisCompleted = await waitForVideoAnalysisTasks(
+                    waitsForSpeechRegions: false,
+                    timeout: 300
+                )
+                let exactFrames = timelineCutBoundaryCandidates.exactFrames.sorted()
+                record(
+                    "cut_analysis_single_precision_benchmark",
+                    passed: analysisCompleted && precisionApplied && !exactFrames.isEmpty,
+                    fields: [
+                        "precision_step": .int(requestedPrecision),
+                        "precision_applied": .bool(precisionApplied),
+                        "analysis_completed": .bool(analysisCompleted),
+                        "detected_frame_count": .int(exactFrames.count),
+                        "detected_frames": .string(exactFrames.map(String.init).joined(separator: ","))
+                    ]
+                )
+            } else {
+                record(
+                    "cut_analysis_single_precision_benchmark",
+                    passed: false,
+                    fields: [
+                        "requested_precision": .string(rawPrecision),
+                        "reason": .string("invalid_precision")
+                    ]
+                )
+            }
+
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("cut_analysis_single_precision_benchmark")
+            completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+            completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+            completedFields["status"] = .string(assertionFailureCount == 0 ? "ok" : "failed")
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
+
         let initialVideoClipCount = betaDeviceTestVideoClipCount
         // Menu merge: the analysis tabs live in the 자동 자막 menu now, so the
         // menu contract names that menu. The tab identifiers are unchanged.

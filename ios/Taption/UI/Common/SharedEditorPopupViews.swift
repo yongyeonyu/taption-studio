@@ -16,7 +16,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: TaptionDesignMetrics.microSpacing) {
             ForEach(items, id: \.self) { item in
                 let isSelected = selectedItem == item
                 Button {
@@ -24,7 +24,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                 } label: {
                     Text(title(item))
                         .font(.system(
-                            size: TaptionTypographyMetrics.buttonFontSize,
+                            size: TaptionPopupMetrics.actionFontSize,
                             weight: isSelected ? .semibold : .regular
                         ))
                         .foregroundStyle(
@@ -35,7 +35,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .frame(minHeight: TaptionPopupMetrics.rowHeight)
                         .background(
                             isSelected
                                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
@@ -113,13 +113,13 @@ struct PrimaryEditorFooterActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 if let systemImage {
                     Image(systemName: systemImage)
                 }
                 Text(title)
             }
-            .font(TaptionButtonFamily.listRowAction.metrics.font())
+            .font(TaptionPopupTextRole.action.font)
             .lineLimit(1)
             .minimumScaleFactor(0.82)
             .foregroundStyle(
@@ -160,8 +160,8 @@ struct SubtitleImportRepairPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(
                         size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -170,7 +170,7 @@ struct SubtitleImportRepairPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.subtitleImportRepairTitle))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -187,7 +187,7 @@ struct SubtitleImportRepairPopupView: View {
                 }
             }
 
-            HStack {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Spacer(minLength: 0)
                 Button(uiText(AppUIStrings.subtitleImportRepairOKTitle), action: onConfirm)
                     .buttonStyle(.plain)
@@ -203,8 +203,8 @@ struct SubtitleImportRepairPopupView: View {
                     .accessibilityIdentifier("button.subtitle_import_repair.ok")
             }
         }
-        .padding(18)
-        .frame(maxWidth: 430)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleImportRepairTitle))
@@ -241,8 +241,8 @@ struct SubtitleDamageRepairPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(
                         size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -251,7 +251,7 @@ struct SubtitleDamageRepairPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.subtitleDamageRepairTitle))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -268,7 +268,7 @@ struct SubtitleDamageRepairPopupView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Spacer(minLength: 0)
 
                 Button(uiText(AppUIStrings.subtitleDamageRepairLaterTitle), action: onLater)
@@ -294,8 +294,8 @@ struct SubtitleDamageRepairPopupView: View {
                     .accessibilityIdentifier("button.subtitle_damage_repair.repair")
             }
         }
-        .padding(18)
-        .frame(maxWidth: 450)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleDamageRepairTitle))
@@ -334,8 +334,8 @@ struct SubtitleSpeakerSavePopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "person.3.sequence.fill")
                     .font(.system(
                         size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -344,7 +344,7 @@ struct SubtitleSpeakerSavePopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(uiText(AppUIStrings.subtitleSpeakerSavePromptTitle))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -361,7 +361,7 @@ struct SubtitleSpeakerSavePopupView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Text(uiText(AppUIStrings.subtitleSaveCurrentFileTitle))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
@@ -379,7 +379,7 @@ struct SubtitleSpeakerSavePopupView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .padding(12)
+            .padding(TaptionPopupMetrics.contentPadding)
             .background(editorInterfaceSettings.palette.chromeWash(0.045))
             .clipShape(
                 RoundedRectangle(
@@ -388,7 +388,7 @@ struct SubtitleSpeakerSavePopupView: View {
                 )
             )
 
-            HStack(spacing: 10) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Button(uiText(AppUIStrings.subtitleSpeakerSavePromptCancelTitle), action: onCancel)
                     .buttonStyle(.plain)
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
@@ -430,8 +430,8 @@ struct SubtitleSpeakerSavePopupView: View {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.54))
         }
-        .padding(18)
-        .frame(maxWidth: 450)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleSpeakerSavePromptTitle))
@@ -513,8 +513,8 @@ struct AV1TranscodingPromptPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "video.badge.plus")
                     .font(.system(
                         size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -523,7 +523,7 @@ struct AV1TranscodingPromptPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                     .frame(width: 32, height: 32)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(appUILocalization.text("\(codecName) Video Detected"))
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -540,7 +540,7 @@ struct AV1TranscodingPromptPopupView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Spacer(minLength: 0)
 
                 Button(appUILocalization.text("Cancel"), action: onCancel)
@@ -566,8 +566,8 @@ struct AV1TranscodingPromptPopupView: View {
                     .accessibilityIdentifier("button.av1_transcode.confirm")
             }
         }
-        .padding(18)
-        .frame(maxWidth: 450)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(appUILocalization.text("AV1 Video Transcode Prompt"))

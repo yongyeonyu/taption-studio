@@ -371,21 +371,20 @@ struct ProjectMenuPopupView: View {
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
-                HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                     Image(systemName: "folder.fill")
                         .font(.system(
-                            size: TaptionTypographyMetrics.standardIconSize,
+                            size: TaptionPopupMetrics.iconSlotWidth,
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
 
                     Text(appUILocalization.text(AppUIStrings.projectMenuTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.screenTitleFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .taptionPopupTextStyle(
+                            .title,
+                            palette: editorInterfaceSettings.palette
+                        )
                         .lineLimit(1)
 
                     Spacer(minLength: 4)
@@ -410,28 +409,30 @@ struct ProjectMenuPopupView: View {
                 Divider()
                     .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.projectMenuExport,
-                    systemImage: "square.and.arrow.up",
-                    action: onPresentProjectExport
-                )
-                .accessibilityIdentifier("button.project_menu.export")
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuExport),
+                        systemImage: "square.and.arrow.up",
+                        action: onPresentProjectExport
+                    )
+                    .accessibilityIdentifier("button.project_menu.export")
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.projectMenuImport,
-                    systemImage: "square.and.arrow.down",
-                    action: onImportProjectFile
-                )
-                .accessibilityIdentifier("button.project_menu.import")
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuImport),
+                        systemImage: "square.and.arrow.down",
+                        action: onImportProjectFile
+                    )
+                    .accessibilityIdentifier("button.project_menu.import")
 
-                STTPopupCommandButton(
-                    title: AppUIStrings.projectMenuOpen,
-                    systemImage: "folder",
-                    action: onOpenProjectFile
-                )
-                .accessibilityIdentifier("button.project_menu.open")
+                    TaptionPopupCommandRow(
+                        title: appUILocalization.text(AppUIStrings.projectMenuOpen),
+                        systemImage: "folder",
+                        action: onOpenProjectFile
+                    )
+                    .accessibilityIdentifier("button.project_menu.open")
+                }
             }
-            .padding(TaptionDesignMetrics.standardPadding)
+            .padding(TaptionPopupMetrics.contentPadding)
             .frame(width: ProjectMenuPopupPlacement.cardWidth, alignment: .topLeading)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.leading, ProjectMenuPopupPlacement.leadingInset)
@@ -455,11 +456,11 @@ struct ProjectMenuPopupView: View {
 /// rather than align it left. 16pt is the same margin the card already uses
 /// inside itself, so the popup reads as flush with the menu band's left region.
 nonisolated enum ProjectMenuPopupPlacement {
-    static let cardWidth: CGFloat = 300
-    static let leadingInset: CGFloat = TaptionDesignMetrics.standardPadding
+    static let cardWidth: CGFloat = TaptionPopupMetrics.menuWidth
+    static let leadingInset: CGFloat = TaptionPopupMetrics.contentPadding
     static let bottomInset: CGFloat =
         TaptionControlMetrics.minimumTouchTargetHeight
-            + TaptionDesignMetrics.standardPadding
+            + TaptionPopupMetrics.contentPadding
     static let alignment: Alignment = .bottomLeading
 }
 
@@ -496,28 +497,28 @@ struct PhoneMoreMenuPopupView: View {
                 .onTapGesture(perform: onDismiss)
 
             GeometryReader { proxy in
-                VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                     header
 
                     Divider()
                         .overlay(editorInterfaceSettings.palette.decorativeDivider)
 
                     ScrollView(.vertical, showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
                             ForEach(PhoneTabBarCatalog.moreMenuActionIDs, id: \.rawValue) { actionID in
                                 row(for: actionID)
                             }
                         }
                     }
                 }
-                .padding(TaptionDesignMetrics.standardPadding)
-                .frame(width: 300, alignment: .topLeading)
+                .padding(TaptionPopupMetrics.contentPadding)
+                .frame(width: TaptionPopupMetrics.menuWidth, alignment: .topLeading)
                 .frame(
                     maxHeight: max(
                         TaptionControlMetrics.minimumTouchTargetHeight * 3,
                         proxy.size.height
                             - TaptionControlMetrics.minimumTouchTargetHeight
-                            - TaptionDesignMetrics.standardPadding * 2
+                            - TaptionPopupMetrics.contentPadding * 2
                     )
                 )
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
@@ -527,7 +528,7 @@ struct PhoneMoreMenuPopupView: View {
                     alignment: .bottom
                 )
                 .padding(.bottom, TaptionControlMetrics.minimumTouchTargetHeight
-                    + TaptionDesignMetrics.standardPadding)
+                    + TaptionPopupMetrics.contentPadding)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -537,20 +538,19 @@ struct PhoneMoreMenuPopupView: View {
     }
 
     private var header: some View {
-        HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+        HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
             Image(systemName: "ellipsis.circle.fill")
                 .font(.system(
-                    size: TaptionTypographyMetrics.standardIconSize,
+                    size: TaptionPopupMetrics.iconSlotWidth,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
 
             Text(appUILocalization.text(key: "menu.more", source: AppUIStrings.moreMenuTitle))
-                .font(.system(
-                    size: TaptionTypographyMetrics.screenTitleFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .taptionPopupTextStyle(
+                    .title,
+                    palette: editorInterfaceSettings.palette
+                )
                 .lineLimit(1)
 
             Spacer(minLength: 4)
@@ -689,8 +689,8 @@ struct PhoneMoreMenuPopupView: View {
         systemImage: String,
         action: @escaping () -> Void
     ) -> some View {
-        STTPopupCommandButton(
-            title: title,
+        TaptionPopupCommandRow(
+            title: appUILocalization.text(title),
             systemImage: systemImage,
             action: action
         )
@@ -699,11 +699,10 @@ struct PhoneMoreMenuPopupView: View {
 
     private func sectionLabel(_ title: String) -> some View {
         Text(appUILocalization.text(title))
-            .font(.system(
-                size: TaptionTypographyMetrics.metadataFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .taptionPopupTextStyle(
+                .metadata,
+                palette: editorInterfaceSettings.palette
+            )
             .textCase(.uppercase)
             .padding(.top, 2)
     }
@@ -1598,62 +1597,17 @@ struct STTPopupCommandButton: View {
     var isDestructive = false
     let action: () -> Void
 
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        Button(action: action) {
-            Group {
-                if let systemImage {
-                    Label(appUILocalization.text(title), systemImage: systemImage)
-                } else {
-                    Text(appUILocalization.text(title))
-                }
-            }
-                .font(TaptionButtonFamily.listRowAction.metrics.font())
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .foregroundStyle(foregroundColor)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight)
-                .background(editorInterfaceSettings.palette.chromeWash(isEnabled ? 0.06 : 0.025))
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(borderColor, lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .accessibilityLabel(appUILocalization.text(title))
-    }
-
-    private var foregroundColor: Color {
-        guard isEnabled && !showsDisabledAppearance else {
-            return editorInterfaceSettings.palette.mutedText.opacity(0.58)
-        }
-        if isDestructive {
-            return editorInterfaceSettings.palette.destructiveAccent
-        }
-        return editorInterfaceSettings.palette.primaryText
-    }
-
-    private var borderColor: Color {
-        guard isEnabled && !showsDisabledAppearance else {
-            return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
-        }
-        if isDestructive {
-            return editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
-        }
-        return editorInterfaceSettings.palette.popupBorder.opacity(0.65)
+        TaptionPopupCommandRow(
+            title: appUILocalization.text(title),
+            systemImage: systemImage,
+            isEnabled: isEnabled,
+            showsDisabledAppearance: showsDisabledAppearance,
+            isDestructive: isDestructive,
+            action: action
+        )
     }
 }
 

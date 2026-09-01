@@ -1,5 +1,17 @@
 # temp.md 전체 리뷰 — 그룹 정렬 큐
 
+## `IPD91REL03` — clean main push and iPad delivery
+
+원인: 현재 `main`의 테마·설정·Cut Analysis 소스는 설치된 00.01.80(182)
+후보 이후 변경됐으므로 같은 version/build로 재설치하면 설치 identity와 소스
+provenance가 어긋납니다.
+
+해결방안: 00.01.81(183)의 네 버전 소유자와 활성 release note를 함께 갱신하고,
+집중 검증 후 clean `main`에 commit/push합니다. 동일 SHA의 signed Release 앱을
+연결된 iPad Pro에 설치하고 bundle/version/build·build provenance·launch를
+각각 readback합니다. TestFlight와 실제 owner-finger 터치/렌더링은 별도 게이트로
+유지합니다.
+
 ## `TMP01RUN01` — 병렬 실행 총괄
 
 원인: 승인된 장기 큐가 서로 다른 기능 소유자에 걸쳐 순차 대기하면서 완료
@@ -91,12 +103,15 @@ benchmark/evidence만 우선 검토합니다. UI·localization·project schema·
 
 현재 구현·증거: `CutBoundaryDetector.swift`의 spatial/face/detail median 계산이
 동일 오름차순·동일 중앙값 인덱스를 유지하면서 `sorted()`의 두 번째 배열 생성을
-피하도록 in-place `sort()`를 사용합니다. `FeatureCacheFrameTruthTests` 7/7,
-exact-output telemetry 1/1, 전체 `TaptionCutAnalysisKit` package 124/124와
-`git diff --check`가 통과했습니다. 변경 전 4K -10 3회는 exact frame
-`[90, 180, 270]`을 유지했지만 외부 Xcode/StorageManagement CPU 부하 때문에
-39.74/44.75/44.69초로 오염되어 성능 증거로 사용하지 않습니다. 조용한 호스트의
-paired benchmark와 개선율 판정은 미완료이므로 이 항목을 큐에 유지합니다.
+피하도록 in-place `sort()`를 사용합니다. 1.3.1 소스 버전 계약과 builder 계약은
+각각 1/1, 15/15 PASS했고 전체 `TaptionCutAnalysisKit` package는 124/124 PASS입니다.
+4K 고정 fixture의 21단계 exact frame ladder는 693/693 transitions를 보존했고,
+fresh cold-seven 147회도 각 단계의 expected frame을 exact하게 보존했습니다.
+다만 외부 Xcode 및 StorageManagement 부하가 겹친 timing progression은
+R² 0.695722로 canonical seal을 통과하지 못해 1.3.1 XCFramework 생성·앱 채택을
+중단했습니다. iPad 1.3.0 기준선은 -10 276.052초, 0 186.403초, +10 180.021초이며,
+동일 조건의 1.3.1 candidate A/B와 개선율 판정은 미완료이므로 이 항목을 큐에
+유지합니다. 앱은 검증된 sealed runtime 1.3.0을 계속 사용합니다.
 
 ## 실행 그룹 순서
 

@@ -33,6 +33,67 @@ struct TaptionStudioSoftVisualSystemTests {
         )
     }
 
+    @Test func appOwnedPopupMenusUseOneGeometryAndTypeContract() throws {
+        #expect(TaptionPopupMetrics.menuWidth == 300)
+        #expect(TaptionPopupMetrics.standardCardWidth == 440)
+        #expect(TaptionPopupMetrics.compactCardWidth == 360)
+        #expect(
+            TaptionPopupMetrics.contentPadding
+                == TaptionDesignMetrics.standardPadding
+        )
+        #expect(
+            TaptionPopupMetrics.sectionSpacing
+                == TaptionDesignMetrics.standardSpacing
+        )
+        #expect(TaptionPopupMetrics.rowSpacing == TaptionDesignMetrics.compactSpacing)
+        #expect(TaptionPopupMetrics.actionSpacing == TaptionPopupMetrics.rowSpacing)
+        #expect(
+            TaptionPopupMetrics.rowHeight
+                == TaptionButtonFamily.listRowAction.metrics.visibleHeight
+        )
+        #expect(TaptionPopupMetrics.titleFontSize == TaptionTypographyMetrics.screenTitleFontSize)
+        #expect(TaptionPopupMetrics.bodyFontSize == TaptionTypographyMetrics.bodyFontSize)
+        #expect(TaptionPopupMetrics.actionFontSize == TaptionTypographyMetrics.buttonFontSize)
+
+        let metricsSource = try source("Taption/UI/Common/TaptionControlMetrics.swift")
+        #expect(metricsSource.contains("struct TaptionPopupCommandRow: View"))
+        #expect(metricsSource.contains("enum TaptionPopupTextRole"))
+        #expect(metricsSource.contains("TaptionPopupMetrics.rowHeight"))
+
+        let routedOwners: [(path: String, needles: [String])] = [
+            (
+                "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+                ["TaptionPopupCommandRow(", "TaptionPopupMetrics.menuWidth"]
+            ),
+            (
+                "Taption/UI/Common/SharedEditorPopupViews.swift",
+                ["TaptionPopupMetrics.contentPadding", "TaptionPopupMetrics.actionSpacing"]
+            ),
+            (
+                "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
+                ["TaptionPopupMetrics.actionFontSize", "TaptionPopupMetrics.rowHeight"]
+            ),
+            (
+                "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
+                ["taptionPopupTextStyle(.title", "TaptionPopupMetrics.rowHeight"]
+            ),
+            (
+                "Taption/UI/Release/Features/SubtitleProofreading/SubtitleProofreadingPopupView.swift",
+                ["taptionPopupTextStyle(", "TaptionPopupMetrics.rowSpacing"]
+            )
+        ]
+
+        for owner in routedOwners {
+            let ownerSource = try source(owner.path)
+            for needle in owner.needles {
+                #expect(
+                    ownerSource.contains(needle),
+                    "Popup owner does not route through the shared contract: (owner.path) / (needle)"
+                )
+            }
+        }
+    }
+
     @Test func everyShippingBooleanControlUsesTheSettingsToggleStandard() throws {
         #expect(TaptionToggleMetrics.trackWidth == 44)
         #expect(TaptionToggleMetrics.trackHeight == 24)

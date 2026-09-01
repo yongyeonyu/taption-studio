@@ -13,17 +13,16 @@ struct ProjectExportPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            HStack(spacing: TaptionPopupMetrics.sectionSpacing) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 Text(text(AppUIStrings.projectExportPopupTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.screenTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .taptionPopupTextStyle(
+                        .title,
+                        palette: editorInterfaceSettings.palette
+                    )
             }
 
             exportRow(
@@ -38,7 +37,7 @@ struct ProjectExportPopupView: View {
                 action: onExportLuma
             )
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 exportRow(
                     title: AppUIStrings.projectExportFinalCutTitle,
                     accessibilityIdentifier: "button.project_export.final_cut",
@@ -57,11 +56,11 @@ struct ProjectExportPopupView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("picker.project_export.target")
             }
-            .padding(14)
+            .padding(TaptionPopupMetrics.contentPadding)
             .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
         }
-        .padding(24)
-        .frame(maxWidth: 440)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.standardCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityIdentifier("popup.project_export")
     }
@@ -71,23 +70,21 @@ struct ProjectExportPopupView: View {
         accessibilityIdentifier: String,
         action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: TaptionPopupMetrics.actionSpacing) {
             Text(text(title))
-                .font(.system(
-                    size: TaptionTypographyMetrics.bodyFontSize,
-                    weight: .medium
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Spacer(minLength: 12)
+                .taptionPopupTextStyle(
+                    .body,
+                    palette: editorInterfaceSettings.palette
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: TaptionPopupMetrics.actionSpacing)
             Button(text(AppUIStrings.projectExportOutputButton), action: action)
                 .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .padding(.horizontal, 18)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .taptionPopupTextStyle(
+                    .primaryAction,
+                    palette: editorInterfaceSettings.palette
+                )
+                .taptionButtonFamilyBox(.popupPrimary)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .clipShape(
                     RoundedRectangle(
@@ -95,9 +92,10 @@ struct ProjectExportPopupView: View {
                         style: .continuous
                     )
                 )
+                .taptionButtonFamilyHitTarget(.popupPrimary)
                 .accessibilityIdentifier(accessibilityIdentifier)
         }
-        .padding(14)
+        .padding(TaptionPopupMetrics.contentPadding)
         .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
     }
 

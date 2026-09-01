@@ -81,16 +81,15 @@ struct VideoInfoDetailPopupView: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                     Text(uiText(AppUIStrings.videoInfoTitle))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.screenTitleFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .taptionPopupTextStyle(
+                            .title,
+                            palette: editorInterfaceSettings.palette
+                        )
 
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                             ForEach(videoInfoSections) { section in
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(uiText(section.title))
@@ -99,7 +98,7 @@ struct VideoInfoDetailPopupView: View {
                                             weight: .semibold
                                         ))
                                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                                        .padding(.bottom, 4)
+                                        .padding(.bottom, TaptionDesignMetrics.microSpacing)
                                     VStack(spacing: 0) {
                                         ForEach(Array(stride(from: 0, to: section.rows.count, by: 2)), id: \.self) { rowIndex in
                                             HStack(alignment: .top, spacing: 18) {
@@ -111,7 +110,7 @@ struct VideoInfoDetailPopupView: View {
                                                         .frame(maxWidth: .infinity)
                                                 }
                                             }
-                                            .padding(.vertical, 4)
+                                            .padding(.vertical, TaptionDesignMetrics.microSpacing)
                                             .overlay(alignment: .bottom) {
                                                 Rectangle()
                                                     .fill(editorInterfaceSettings.palette.divider.opacity(rowIndex + 2 >= section.rows.count ? 0 : 1))
@@ -129,12 +128,12 @@ struct VideoInfoDetailPopupView: View {
                         editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
                     )
                 }
-                .padding(12)
+                .padding(TaptionPopupMetrics.contentPadding)
                 .frame(maxWidth: 620, alignment: .leading)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("popup.video.info")
-                .padding(.horizontal, 16)
+                .padding(.horizontal, TaptionPopupMetrics.contentPadding)
                 .background(
                     GeometryReader { cardGeom in
                         Color.clear
@@ -196,8 +195,8 @@ struct VideoInfoDetailPopupView: View {
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
         // Owner (build 38): the 비디오 코덱 row carried a leading filled-video SF
         // Symbol no other row had. Text only now — every cell is title + value.
-        HStack(alignment: .top, spacing: 6) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: TaptionDesignMetrics.microSpacing) {
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                 Text(uiText(row.title))
                     .font(.system(
                         size: VideoInfoDetailPopupLayoutPolicy.innerMetadataFontSize,
@@ -291,19 +290,18 @@ struct VideoFrameJumpPopupView: View {
                 .gesture(trackpadFrameDragGesture)
                 .onTapGesture(count: 1) { cancelFromTrackpadRoute() }
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 Text(appUILocalization.text(AppUIStrings.frameJumpTitle))
-                    .font(.system(
-                        size: TaptionTypographyMetrics.screenTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                    .taptionPopupTextStyle(
+                        .title,
+                        palette: editorInterfaceSettings.palette
+                    )
 
                 Text(AppUIStrings.frameJumpRangeTitle(draft.frameRangeText))
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
 
-                HStack(spacing: 10) {
+                HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                     RepeatingFrameStepButton(title: "<", delta: -1) { delta in
                         mutateDraft { draft in
                             draft.step(delta)
@@ -339,7 +337,7 @@ struct VideoFrameJumpPopupView: View {
                     }
                 )
 
-                HStack(spacing: 10) {
+                HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                     Spacer()
                     Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {
                         if let frame = draft.committedFrame {
@@ -351,8 +349,8 @@ struct VideoFrameJumpPopupView: View {
                     .accessibilityIdentifier("button.video.frame_jump.ok")
                 }
             }
-            .padding(18)
-            .frame(width: 360)
+            .padding(TaptionPopupMetrics.contentPadding)
+            .frame(width: TaptionPopupMetrics.compactCardWidth)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
@@ -513,9 +511,9 @@ struct FrameJumpNumericPadView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: TaptionPopupMetrics.rowSpacing) {
             ForEach(rows, id: \.self) { row in
-                HStack(spacing: 8) {
+                HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                     ForEach(row, id: \.self) { digit in
                         FrameJumpNumericPadButton(
                             title: "\(digit)",
@@ -528,7 +526,7 @@ struct FrameJumpNumericPadView: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 FrameJumpNumericPadButton(
                     title: AppUIStrings.frameJumpClearTitle,
                     accessibilityID: "button.video.frame_jump.clear",
@@ -602,7 +600,7 @@ struct RepeatingFrameStepButton: View {
     var body: some View {
         Text(title)
             .font(.system(
-                size: TaptionTypographyMetrics.standardIconSize,
+                size: TaptionPopupMetrics.iconSlotWidth,
                 weight: .semibold,
                 design: .monospaced
             ))

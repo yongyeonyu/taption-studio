@@ -61,12 +61,12 @@ struct SettingsPopupSliderValueControl: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 sliderControls
                 valueBadge
             }
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: TaptionDesignMetrics.microSpacing) {
                 sliderControls
                 valueBadge
             }
@@ -74,7 +74,7 @@ struct SettingsPopupSliderValueControl: View {
     }
 
     private var sliderControls: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
             boundButton(
                 title: minLabel,
                 accessibilityLabel: decreaseAccessibilityLabel,
@@ -177,7 +177,7 @@ struct SettingsPopupCard<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EditorSettingsPopupView.Metrics.panelPadding)
+            .padding(TaptionPopupMetrics.rowSpacing)
             .background(editorInterfaceSettings.palette.chromeWash(0.035))
             .clipShape(
                 RoundedRectangle(
@@ -217,10 +217,13 @@ struct SettingsPopupSegmentedControl<Value: Hashable>: View {
                     selection.wrappedValue = option.value
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .font(.system(
+                            size: TaptionPopupMetrics.actionFontSize,
+                            weight: isSelected ? .semibold : .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: 32)
+                        .frame(minHeight: TaptionPopupMetrics.rowHeight)
                         .background(
                             optionShape.fill(
                                 isSelected
@@ -299,8 +302,8 @@ extension EditorSettingsPopupView {
                 .ignoresSafeArea()
                 .onTapGesture { activeInfoPopup = nil }
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+                HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                     Text(info.title)
                         .font(.system(
                             size: TaptionTypographyMetrics.screenTitleFontSize,
@@ -317,7 +320,7 @@ extension EditorSettingsPopupView {
                                 weight: .semibold
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
                             .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                             .background(editorInterfaceSettings.palette.subtleControlFill)
                             .clipShape(

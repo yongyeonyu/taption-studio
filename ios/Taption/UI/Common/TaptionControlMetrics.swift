@@ -28,6 +28,190 @@ enum TaptionControlMetrics {
     )
 }
 
+enum TaptionPopupTextRole {
+    case title
+    case body
+    case metadata
+    case action
+    case primaryAction
+    case destructive
+    case disabled
+
+    var font: Font {
+        switch self {
+        case .title:
+            return .system(
+                size: TaptionTypographyMetrics.screenTitleFontSize,
+                weight: .semibold
+            )
+        case .body:
+            return .system(
+                size: TaptionTypographyMetrics.bodyFontSize,
+                weight: .regular
+            )
+        case .metadata:
+            return .system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .regular
+            )
+        case .action, .primaryAction, .destructive, .disabled:
+            return TaptionButtonFamily.listRowAction.metrics.font()
+        }
+    }
+
+    func color(palette: EditorChromePalette) -> Color {
+        switch self {
+        case .title, .body, .action:
+            return palette.primaryText
+        case .metadata:
+            return palette.secondaryText
+        case .primaryAction:
+            return palette.accentOnPrimary
+        case .destructive:
+            return palette.destructiveAccent
+        case .disabled:
+            return palette.mutedText.opacity(0.58)
+        }
+    }
+}
+
+/// One layout contract for app-owned popup menus and their command rows.
+/// Content-specific popups may retain their documented viewport policy, but
+/// their menu chrome, type hierarchy and ordinary command rows use this table.
+nonisolated enum TaptionPopupMetrics {
+    static let menuWidth: CGFloat = 300
+    static let standardCardWidth: CGFloat = 440
+    static let compactCardWidth: CGFloat = 360
+    static let contentPadding = TaptionDesignMetrics.standardPadding
+    static let sectionSpacing = TaptionDesignMetrics.standardSpacing
+    static let rowSpacing = TaptionDesignMetrics.compactSpacing
+    static let actionSpacing = TaptionDesignMetrics.compactSpacing
+    static let rowHeight = TaptionButtonFamily.listRowAction.metrics.visibleHeight
+    static let iconSlotWidth = TaptionTypographyMetrics.standardIconSize
+    static let titleFontSize = TaptionTypographyMetrics.screenTitleFontSize
+    static let bodyFontSize = TaptionTypographyMetrics.bodyFontSize
+    static let metadataFontSize = TaptionTypographyMetrics.metadataFontSize
+    static let actionFontSize = TaptionTypographyMetrics.buttonFontSize
+
+    static func resolvedCardWidth(
+        availableWidth: CGFloat,
+        compact: Bool
+    ) -> CGFloat {
+        let preferred = compact ? compactCardWidth : standardCardWidth
+        return min(
+            preferred,
+            max(
+                280,
+                availableWidth - contentPadding * 2
+            )
+        )
+    }
+}
+
+extension View {
+    func taptionPopupTextStyle(
+        _ role: TaptionPopupTextRole,
+        palette: EditorChromePalette
+    ) -> some View {
+        font(role.font)
+            .foregroundStyle(role.color(palette: palette))
+    }
+}
+
+struct TaptionPopupCommandRow: View {
+    let title: String
+    var systemImage: String?
+    var isEnabled = true
+    var showsDisabledAppearance = false
+    var isDestructive = false
+    var iconTint: Color?
+    let action: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    init(
+        title: String,
+        systemImage: String? = nil,
+        isEnabled: Bool = true,
+        showsDisabledAppearance: Bool = false,
+        isDestructive: Bool = false,
+        iconTint: Color? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.isEnabled = isEnabled
+        self.showsDisabledAppearance = showsDisabledAppearance
+        self.isDestructive = isDestructive
+        self.iconTint = iconTint
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(
+                            size: TaptionPopupMetrics.iconSlotWidth,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(iconTint ?? foregroundColor)
+                        .frame(width: TaptionPopupMetrics.iconSlotWidth)
+                }
+
+                Text(title)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Spacer(minLength: 0)
+            }
+            .font(TaptionPopupTextRole.action.font)
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: TaptionPopupMetrics.rowHeight,
+                alignment: .leading
+            )
+            .background(
+                editorInterfaceSettings.palette.chromeWash(
+                    isEnabled ? 0.06 : 0.025
+                )
+            )
+            .taptionSoftControlChrome(border: borderColor)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(title)
+    }
+
+    private var foregroundColor: Color {
+        guard isEnabled && !showsDisabledAppearance else {
+            return TaptionPopupTextRole.disabled.color(
+                palette: editorInterfaceSettings.palette
+            )
+        }
+        return isDestructive
+            ? TaptionPopupTextRole.destructive.color(
+                palette: editorInterfaceSettings.palette
+            )
+            : TaptionPopupTextRole.action.color(
+                palette: editorInterfaceSettings.palette
+            )
+    }
+
+    private var borderColor: Color {
+        guard isEnabled && !showsDisabledAppearance else {
+            return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
+        }
+        return isDestructive
+            ? editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
+            : editorInterfaceSettings.palette.popupBorder.opacity(0.65)
+    }
+}
+
 /// One visual contract for every boolean switch in the app.
 ///
 /// `TGL8S4M2Q7`: the settings switch is the product standard. Keep these
@@ -199,6 +383,7 @@ nonisolated enum TaptionDesignMetrics {
     static let popupSectionCornerRadius = CGFloat(popup.sectionCornerRadius)
     static let sheetCornerRadius = CGFloat(semantic.radius.sheet)
 
+    static let microSpacing = CGFloat(semantic.spacing.micro)
     static let compactSpacing = CGFloat(semantic.spacing.compact)
     static let standardSpacing = CGFloat(semantic.spacing.standard)
     static let standardPadding = CGFloat(semantic.spacing.contentPadding)

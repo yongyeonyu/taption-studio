@@ -14,7 +14,7 @@ struct SettingsSegmentedOption<Value: Hashable>: Identifiable {
 
 extension EditorSettingsPopupView {
     func settingHeader(title: String, detail: String) -> some View {
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
             Text(title)
                 .font(.system(size: Metrics.titleFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
@@ -58,10 +58,10 @@ extension EditorSettingsPopupView {
         action: @escaping () -> Void
     ) -> some View {
         return settingCard {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 settingLabelCell(title: title, detail: detail)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
                 SettingsPopupToggleControl(
                     title: title,
@@ -88,10 +88,10 @@ extension EditorSettingsPopupView {
         onIncrease: @escaping () -> Void
     ) -> some View {
         settingCard {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 settingLabelCell(title: title, detail: detail)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
                 sizeStepButton(
                     title: "-",
@@ -152,10 +152,10 @@ extension EditorSettingsPopupView {
             + appUILocalization.text(AppUIStrings.settingsSliderIncreaseAccessibilityTitle)
 
         return settingCard {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 settingLabelCell(title: title, detail: detail)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
                 SettingsPopupSliderValueControl(
                     value: value,
@@ -250,9 +250,9 @@ extension EditorSettingsPopupView {
         maxControlWidth: CGFloat = 240
     ) -> some View {
         settingCard {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 settingLabelCell(title: title, detail: detail)
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                 settingsSegmentedControl(
                     selection: selection,
                     options: options,
@@ -269,9 +269,9 @@ extension EditorSettingsPopupView {
         @ViewBuilder label: () -> Label
     ) -> some View {
         settingCard {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 settingLabelCell(title: title, detail: detail)
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                 label()
             }
         }

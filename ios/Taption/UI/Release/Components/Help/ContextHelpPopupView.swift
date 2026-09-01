@@ -71,7 +71,7 @@ struct ContextHelpPopupView: View {
                             source: "This guide is being written."
                         )
                     )
-                    .font(.system(size: 14, weight: .medium))
+                    .font(TaptionPopupTextRole.body.font)
                     .foregroundStyle(palette.mutedText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
@@ -86,16 +86,12 @@ struct ContextHelpPopupView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: TaptionPopupMetrics.rowSpacing) {
             Text(topic?.title ?? appUILocalization.text(
                 key: surface.accessibilityLabelKey,
                 source: surface.accessibilityLabelFallback
             ))
-            .font(.system(
-                size: TaptionTypographyMetrics.screenTitleFontSize,
-                weight: .semibold
-            ))
-            .foregroundStyle(palette.primaryText)
+            .taptionPopupTextStyle(.title, palette: palette)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(action: onDismiss) {
@@ -105,18 +101,21 @@ struct ContextHelpPopupView: View {
                         source: AppUIStrings.helpCloseTitle
                     )
                 )
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(palette.accentPrimaryStroke)
-                .padding(.horizontal, 12)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                .padding(
+                    .horizontal,
+                    TaptionButtonFamily.listRowAction.metrics.horizontalPadding
+                )
+                .frame(height: TaptionPopupMetrics.rowHeight)
                 .background(palette.subtleControlFill)
                 .taptionSoftControlChrome(border: palette.border)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.context_help.done")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+        .padding(.vertical, TaptionPopupMetrics.rowSpacing)
     }
 }
 

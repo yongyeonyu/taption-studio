@@ -319,14 +319,10 @@ struct SubtitleSplitPopupView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
             HStack {
                 Text(appUILocalization.text(AppUIStrings.splitSubtitleTitle))
-                    .font(.system(
-                        size: TaptionControlMetrics.popupTitleFontSize,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                    .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
                     .accessibilityIdentifier("popup.subtitle_split")
                 Spacer()
             }
@@ -338,15 +334,12 @@ struct SubtitleSplitPopupView: View {
             )
                 .disabled(draft.originalText.count <= 1)
 
-            HStack {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 Button("<") {
                     moveCursor(by: -1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveLeft ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
@@ -370,10 +363,7 @@ struct SubtitleSplitPopupView: View {
                     moveCursor(by: 1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveRight ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
@@ -396,9 +386,9 @@ struct SubtitleSplitPopupView: View {
                 Spacer()
                 Button(appUILocalization.text("Cancel"), action: onCancel)
                     .buttonStyle(.plain)
-                    .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                    .font(TaptionPopupTextRole.action.font)
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
-                    .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
+                    .padding(.horizontal, TaptionPopupMetrics.contentPadding)
                     .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                     .background(editorInterfaceSettings.palette.subtleControlFill)
                     .clipShape(
@@ -425,9 +415,9 @@ struct SubtitleSplitPopupView: View {
                     onSplit(currentParts.left, currentParts.right)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                .font(TaptionPopupTextRole.primaryAction.font)
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
+                .padding(.horizontal, TaptionPopupMetrics.contentPadding)
                 .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                 .clipShape(
@@ -442,7 +432,7 @@ struct SubtitleSplitPopupView: View {
                 .accessibilityIdentifier("button.subtitle_split.confirm")
             }
         }
-        .padding(16)
+        .padding(TaptionPopupMetrics.contentPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
@@ -581,7 +571,7 @@ private struct SubtitleSelectionRangeStepButton: View {
         Button(action: performAction) {
             Image(systemName: systemName)
                 .font(.system(
-                    size: TaptionTypographyMetrics.standardIconSize,
+                    size: TaptionPopupMetrics.iconSlotWidth,
                     weight: .semibold
                 ))
                 .frame(width: 56)
@@ -652,7 +642,7 @@ struct SubtitleMergeProposalPopupView: View {
     var body: some View {
         let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
         if proposal.presentation == .overwriteSweep {
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionOverwriteTitle,
                     background: editorInterfaceSettings.palette.accentWarning.opacity(0.92),
@@ -672,15 +662,15 @@ struct SubtitleMergeProposalPopupView: View {
                     action: onCancel
                 )
             }
-            .padding(16)
-            .frame(maxWidth: 360)
+            .padding(TaptionPopupMetrics.contentPadding)
+            .frame(maxWidth: TaptionPopupMetrics.compactCardWidth)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .contentShape(Rectangle())
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.subtitle_overwrite_sweep")
         } else {
-            VStack(spacing: 8) {
-            HStack(spacing: 8) {
+            VStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
@@ -700,7 +690,7 @@ struct SubtitleMergeProposalPopupView: View {
                     action: onOverwrite
                 )
             }
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge2Title,
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
@@ -721,8 +711,8 @@ struct SubtitleMergeProposalPopupView: View {
                 )
             }
         }
-            .padding(16)
-            .frame(maxWidth: 360)
+            .padding(TaptionPopupMetrics.contentPadding)
+            .frame(maxWidth: TaptionPopupMetrics.compactCardWidth)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .contentShape(Rectangle())
             .accessibilityElement(children: .contain)
@@ -815,13 +805,13 @@ struct SubtitleSelectionActionPopupView: View {
 
     var body: some View {
         let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
-        VStack(spacing: 8) {
+        VStack(spacing: TaptionPopupMetrics.rowSpacing) {
             // 올가미 range control + live selection count. The lasso special
             // button seeds a two-row range and the popup is modal, so this row
             // is the only place the range can be grown / shrunk after entering
             // the interaction; it doubles as the "N selected" readout for both
             // the button path and the long-press drag path.
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleSelectionRangeStepButton(
                     systemName: "chevron.left",
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill.opacity(0.72),
@@ -839,7 +829,7 @@ struct SubtitleSelectionActionPopupView: View {
                     )
                 )
                 .font(.system(
-                    size: TaptionTypographyMetrics.bodyFontSize,
+                    size: TaptionPopupMetrics.bodyFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
@@ -859,7 +849,7 @@ struct SubtitleSelectionActionPopupView: View {
                     action: { onStepRange(1) }
                 )
             }
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
@@ -875,7 +865,7 @@ struct SubtitleSelectionActionPopupView: View {
                     action: onOverwrite
                 )
             }
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge2Title,
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
@@ -892,8 +882,8 @@ struct SubtitleSelectionActionPopupView: View {
                 )
             }
         }
-        .padding(16)
-        .frame(maxWidth: 360)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.compactCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -923,7 +913,7 @@ struct PlayheadSliceActionPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: TaptionPopupMetrics.rowSpacing) {
             SubtitleActionGridButton(
                 title: AppUIStrings.playheadSliceActionDeleteSubtitleTitle,
                 background: editorInterfaceSettings.palette.destructiveAccent.opacity(0.92),
@@ -939,8 +929,8 @@ struct PlayheadSliceActionPopupView: View {
                 action: onSplitClip
             )
         }
-        .padding(16)
-        .frame(maxWidth: 320)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.compactCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -957,8 +947,8 @@ struct NLEClipMergeProposalPopupView: View {
 
     var body: some View {
         let menuState = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            HStack(spacing: TaptionPopupMetrics.actionSpacing) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
                     background: editorInterfaceSettings.palette.accentPrimaryStrongFill,
@@ -975,8 +965,8 @@ struct NLEClipMergeProposalPopupView: View {
                 )
             }
         }
-        .padding(16)
-        .frame(maxWidth: 360)
+        .padding(TaptionPopupMetrics.contentPadding)
+        .frame(maxWidth: TaptionPopupMetrics.compactCardWidth)
         .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
@@ -1090,24 +1080,16 @@ struct SubtitleTimeEditPopupView: View {
                 compact: horizontalSizeClass == .compact,
                 viewport: proxy.size
             )
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 ScrollView(.vertical, showsIndicators: layout.contentScrolls) {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                         Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.screenTitleFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                            .taptionPopupTextStyle(.title, palette: editorInterfaceSettings.palette)
                             .padding(.bottom, 2)
 
                         if let segmentIndex = draft.segmentIndex {
                             Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
-                                .font(.system(
-                                    size: TaptionTypographyMetrics.metadataFontSize,
-                                    weight: .regular
-                                ))
-                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.76))
+                                .taptionPopupTextStyle(.metadata, palette: editorInterfaceSettings.palette)
                         }
 
                         HStack(spacing: 0) {
@@ -1125,11 +1107,17 @@ struct SubtitleTimeEditPopupView: View {
                         SettingsPopupCard {
                             Group {
                                 if layout.usesVerticalEditorRows {
-                                    VStack(alignment: .leading, spacing: 12) {
+                                    VStack(
+                                        alignment: .leading,
+                                        spacing: TaptionPopupMetrics.sectionSpacing
+                                    ) {
                                         timeEditorRows
                                     }
                                 } else {
-                                    HStack(alignment: .top, spacing: 16) {
+                                    HStack(
+                                        alignment: .top,
+                                        spacing: TaptionPopupMetrics.contentPadding
+                                    ) {
                                         timeEditorRows
                                     }
                                 }
@@ -1141,7 +1129,10 @@ struct SubtitleTimeEditPopupView: View {
                         }
 
                         SettingsPopupCard {
-                            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                            VStack(
+                                alignment: .leading,
+                                spacing: TaptionPopupMetrics.rowSpacing
+                            ) {
                                 movementCheckbox(
                                     title: appUILocalization.text(
                                         AppUIStrings.subtitleTimeEditMovePreviousTitle
@@ -1168,11 +1159,7 @@ struct SubtitleTimeEditPopupView: View {
                     apply()
                 }
                 .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+                .taptionPopupTextStyle(.primaryAction, palette: editorInterfaceSettings.palette)
                 .frame(maxWidth: .infinity)
                 .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
@@ -1281,10 +1268,7 @@ struct SubtitleTimeEditPopupView: View {
             switchDisplayFormat(to: format)
         } label: {
             Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(
                     displayFormat == format
                         ? editorInterfaceSettings.palette.accentOnPrimary
@@ -1381,9 +1365,12 @@ struct SubtitleTimeEditPopupView: View {
         onIncrease: @escaping () -> Void,
         onDecrease: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(
+                    size: TaptionPopupMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             timeStepperField(
@@ -1466,14 +1453,14 @@ struct SubtitleTimeEditPopupView: View {
         isOn: Binding<Bool>,
         accessibilityID: String
     ) -> some View {
-        HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+        HStack(spacing: TaptionPopupMetrics.actionSpacing) {
             Text(title)
                 .font(.system(
-                    size: TaptionTypographyMetrics.bodyFontSize,
+                    size: TaptionPopupMetrics.bodyFontSize,
                     weight: .medium
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Spacer(minLength: TaptionDesignMetrics.compactSpacing)
+            Spacer(minLength: TaptionPopupMetrics.actionSpacing)
             SettingsPopupToggleControl(
                 title: title,
                 detail: nil,
@@ -1728,7 +1715,7 @@ private struct RepeatingStepperButton: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(
-                size: TaptionTypographyMetrics.standardIconSize,
+                size: TaptionPopupMetrics.iconSlotWidth,
                 weight: .semibold
             ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))

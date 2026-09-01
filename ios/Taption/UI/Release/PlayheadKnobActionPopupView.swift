@@ -37,21 +37,20 @@ struct PlayheadKnobActionPopupView: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                     Image(systemName: TimelineMarker.iconSystemName)
                         .font(.system(
-                            size: TaptionTypographyMetrics.standardIconSize,
+                            size: TaptionPopupMetrics.iconSlotWidth,
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobActionTitle))
-                            .font(.system(
-                                size: TaptionTypographyMetrics.panelTitleFontSize,
-                                weight: .semibold
-                            ))
-                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                            .taptionPopupTextStyle(
+                                .title,
+                                palette: editorInterfaceSettings.palette
+                            )
                         Text(projectTimecode(frame: frame))
                             .font(.system(
                                 size: TaptionTypographyMetrics.timecodeFontSize,
@@ -62,7 +61,7 @@ struct PlayheadKnobActionPopupView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.bottom, 6)
+                .padding(.bottom, TaptionDesignMetrics.microSpacing)
 
                 actionButton(
                     title: hasMarkerAtPlayhead
@@ -86,15 +85,15 @@ struct PlayheadKnobActionPopupView: View {
 
                     if destinationOccupied {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerCollisionMessage))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(TaptionPopupTextRole.metadata.font)
                             .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                            .padding(.leading, 32)
+                            .padding(.leading, TaptionPopupMetrics.iconSlotWidth + TaptionPopupMetrics.rowSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                 if showsMoveMarkerList {
-                    HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .top, spacing: TaptionPopupMetrics.rowSpacing) {
+                            VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                                 Text(appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerHint))
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
@@ -114,7 +113,7 @@ struct PlayheadKnobActionPopupView: View {
                             }
                             .frame(width: 156, height: min(156, CGFloat(max(1, movableMarkers.count)) * 48))
                         }
-                        .padding(8)
+                        .padding(TaptionPopupMetrics.rowSpacing)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(
@@ -128,7 +127,7 @@ struct PlayheadKnobActionPopupView: View {
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.chromeInk(0.14))
                     .frame(height: 1)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, TaptionDesignMetrics.microSpacing)
 
                 disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeSubtitlesTitle))
                 disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeClipBoundariesTitle))
@@ -155,23 +154,34 @@ struct PlayheadKnobActionPopupView: View {
         isEnabled: Bool = true
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
                 Image(systemName: systemImage)
                     .font(TaptionButtonFamily.listRowAction.metrics.font())
                     .foregroundStyle(tint)
-                    .frame(width: 22)
+                    .frame(width: TaptionPopupMetrics.iconSlotWidth)
                 Text(title)
-                    .font(TaptionButtonFamily.listRowAction.metrics.font())
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 4)
-            // Owner (build 38) button audit: this command row measured ~33pt
-            // while the project/Auto Caption rows it reads as a sibling of are
-            // 44pt. One list-row-action family, one height.
+            .taptionPopupTextStyle(
+                isEnabled ? .action : .disabled,
+                palette: editorInterfaceSettings.palette
+            )
+            .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
             .frame(
-                minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight
+                maxWidth: .infinity,
+                minHeight: TaptionButtonFamily.listRowAction.metrics.visibleHeight,
+                alignment: .leading
+            )
+            .background(
+                editorInterfaceSettings.palette.chromeWash(
+                    isEnabled ? 0.06 : 0.025
+                )
+            )
+            .taptionSoftControlChrome(
+                border: isEnabled
+                    ? editorInterfaceSettings.palette.popupBorder.opacity(0.65)
+                    : editorInterfaceSettings.palette.popupBorder.opacity(0.28)
             )
             .contentShape(Rectangle())
         }
@@ -257,24 +267,31 @@ struct PlayheadKnobActionPopupView: View {
     }
 
     private func disabledActionRow(_ title: String) -> some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .center, spacing: TaptionPopupMetrics.rowSpacing) {
             Image(systemName: "waveform.badge.magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.3))
-                .frame(width: 22)
+                .font(.system(size: TaptionPopupMetrics.iconSlotWidth, weight: .semibold))
+                .frame(width: TaptionPopupMetrics.iconSlotWidth)
             Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.32))
-            Spacer(minLength: 0)
+                .taptionPopupTextStyle(.disabled, palette: editorInterfaceSettings.palette)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeUnavailableHint))
-                .font(.system(
-                    size: TaptionTypographyMetrics.metadataFontSize,
-                    weight: .regular
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.28))
+                .taptionPopupTextStyle(.metadata, palette: editorInterfaceSettings.palette)
+                .foregroundStyle(
+                    TaptionPopupTextRole.disabled.color(
+                        palette: editorInterfaceSettings.palette
+                    )
+                )
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, TaptionPopupMetrics.rowSpacing)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: TaptionPopupMetrics.rowHeight,
+            alignment: .leading
+        )
+        .background(editorInterfaceSettings.palette.chromeWash(0.025))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.popupBorder.opacity(0.28)
+        )
         .accessibilityHidden(true)
     }
 }
