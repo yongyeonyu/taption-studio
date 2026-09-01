@@ -16,7 +16,7 @@ SCRIPT = IOS_ROOT / "Scripts" / "build_taption_cut_analysis_runtime_xcframework.
 RUNTIME_MANIFEST = IOS_ROOT / "Scripts" / "fixtures" / "TaptionCutAnalysisRuntime.Package.swift"
 
 
-class CutAnalysisV12XCFrameworkSealScriptTests(unittest.TestCase):
+class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.source = SCRIPT.read_text(encoding="utf-8")
@@ -162,24 +162,24 @@ class CutAnalysisV12XCFrameworkSealScriptTests(unittest.TestCase):
                 text=True,
             )
             self.assertIn("--verify-existing", completed.stdout)
-            self.assertIn("v1.1-linked client", completed.stdout)
+            self.assertIn("v1.2-linked client", completed.stdout)
             self.assertFalse(output.exists())
 
-    def test_v12_uses_a_distinct_annotated_source_tag(self) -> None:
-        self.assertIn('CONTRACT_VERSION="1.2.0"', self.source)
+    def test_v13_uses_a_distinct_annotated_source_tag(self) -> None:
+        self.assertIn('CONTRACT_VERSION="1.3.0"', self.source)
         self.assertIn('CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"', self.source)
         self.assertIn('cat-file -t "refs/tags/$CONTRACT_TAG"', self.source)
         self.assertIn('[[ "$tag_type" == "tag" ]]', self.source)
 
-    def test_v11_runtime_is_only_the_historical_compatibility_baseline(self) -> None:
+    def test_v12_runtime_is_only_the_historical_compatibility_baseline(self) -> None:
         self.assertIn('COMPATIBILITY_VERSION="1.0.0"', self.source)
-        self.assertIn('BASELINE_RUNTIME_ROOT_RELATIVE="ios/Packages/TaptionCutAnalysisRuntimeV1_1"', self.source)
-        self.assertIn('BASELINE_CONTRACT_TAG="cut-analysis-v1.1.0"', self.source)
-        self.assertIn('BASELINE_TAG_OBJECT="ee43f56a29e3bf17c9e159f0d9b657f3a923c030"', self.source)
-        self.assertIn('BASELINE_SOURCE_REVISION="bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398"', self.source)
-        self.assertIn("v1.1 manifest hash mismatch", self.source)
-        self.assertIn("v1.1 metadata hash mismatch", self.source)
-        self.assertIn("v1.1 binary lock hash mismatch", self.source)
+        self.assertIn('BASELINE_RUNTIME_ROOT_RELATIVE="ios/Packages/TaptionCutAnalysisRuntime"', self.source)
+        self.assertIn('BASELINE_CONTRACT_TAG="cut-analysis-v1.2.0"', self.source)
+        self.assertIn('BASELINE_TAG_OBJECT="d237a47edffe5b6220778c5bfaa0daef5a4c16c3"', self.source)
+        self.assertIn('BASELINE_SOURCE_REVISION="dabadc0b646f43ce22330ae1e43be84125176260"', self.source)
+        self.assertIn("v1.2 manifest hash mismatch", self.source)
+        self.assertIn("v1.2 metadata hash mismatch", self.source)
+        self.assertIn("v1.2 binary lock hash mismatch", self.source)
         self.assertIn('shasum -a 256 -c "$(basename "$BASELINE_BINARY_LOCK_RELATIVE")"', self.source)
         self.assertIn('OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime"', self.source)
         self.assertIn("git -C \"$REPOSITORY_ROOT\" archive", self.source)

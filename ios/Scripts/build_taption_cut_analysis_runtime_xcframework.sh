@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds the canonical v1.2 cut-analysis binary. The v1.0 and v1.1 artifacts
-# remain immutable in Git history while the shipping package keeps one stable
+# Builds the canonical v1.3 cut-analysis binary. Earlier artifacts remain
+# immutable in Git history while the shipping package keeps one stable
 # TaptionCutAnalysisRuntime identity.
 
 IOS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,25 +16,25 @@ RUNTIME_MANIFEST_TEMPLATE_RELATIVE="ios/Scripts/fixtures/TaptionCutAnalysisRunti
 API_CONTRACT_RELATIVE="ios/Packages/TaptionCutAnalysisKit/API_CONTRACT.md"
 BUILD_SCRIPT_RELATIVE="ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh"
 BINARY_CONSUMER_RELATIVE="ios/Packages/TaptionCutAnalysisKit/Tests/TaptionCutAnalysisKitBinaryConsumer/TaptionCutAnalysisKitBinaryConsumer.swift"
-BASELINE_ARTIFACT_REVISION="ea2d79753a0274959bca85ebae07c4f60107f204"
-BASELINE_RUNTIME_ROOT_RELATIVE="ios/Packages/TaptionCutAnalysisRuntimeV1_1"
+BASELINE_ARTIFACT_REVISION="0508a1b0d75798be3a5c9d9c138417511758976e"
+BASELINE_RUNTIME_ROOT_RELATIVE="ios/Packages/TaptionCutAnalysisRuntime"
 BASELINE_ARTIFACT_RELATIVE="$BASELINE_RUNTIME_ROOT_RELATIVE/TaptionCutAnalysisKit.xcframework"
 BASELINE_MANIFEST_RELATIVE="$BASELINE_RUNTIME_ROOT_RELATIVE/Package.swift"
 BASELINE_METADATA_RELATIVE="$BASELINE_RUNTIME_ROOT_RELATIVE/TaptionCutAnalysisKit.lock.plist"
 BASELINE_BINARY_LOCK_RELATIVE="$BASELINE_RUNTIME_ROOT_RELATIVE/TaptionCutAnalysisKit.binary.sha256"
-BASELINE_CONTRACT_VERSION="1.1.0"
-BASELINE_CONTRACT_TAG="cut-analysis-v1.1.0"
-BASELINE_TAG_OBJECT="ee43f56a29e3bf17c9e159f0d9b657f3a923c030"
-BASELINE_SOURCE_REVISION="bc0edb18ba9aeb3d764b5bb49bc4d3687dd14398"
-BASELINE_MANIFEST_SHA256="a3f42a755e95f482d1848617b9979ff2b1076c3ba16d4c6f1e4c55d5c015706a"
-BASELINE_METADATA_SHA256="26deae0ad4d908d72918c59ab0f2008feb1d48f25c2ddca5737a2c3afa3f20fe"
-BASELINE_BINARY_LOCK_SHA256="2d751400bea0d5b7551861cb311cf248318e4fce944d655bb565cbce0869fc5f"
+BASELINE_CONTRACT_VERSION="1.2.0"
+BASELINE_CONTRACT_TAG="cut-analysis-v1.2.0"
+BASELINE_TAG_OBJECT="d237a47edffe5b6220778c5bfaa0daef5a4c16c3"
+BASELINE_SOURCE_REVISION="dabadc0b646f43ce22330ae1e43be84125176260"
+BASELINE_MANIFEST_SHA256="ba0539bb726cb437f066cba14bd863908afee31ba15d3cd0ca2b57b5949528e4"
+BASELINE_METADATA_SHA256="c7c720c04d6de47c63673dd184873d6d47200683f419e29bd78a5888a4b3bea8"
+BASELINE_BINARY_LOCK_SHA256="e8c9a7cc98d9fb374231aa4ccb2a3b27ca804273887fa8213b702093a6381208"
 
 MODULE_NAME="TaptionCutAnalysisKit"
-CONTRACT_VERSION="1.2.0"
+CONTRACT_VERSION="1.3.0"
 COMPATIBILITY_VERSION="1.0.0"
 CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"
-ACCURACY_VIDEO_SHA256="ed2d5661c03828669572c6fa9c80eda042a251ce94896e4095d7cb45b52faf32"
+ACCURACY_VIDEO_SHA256="9c50e983c36a0d43f22e422966a167abdcf1b3b8ff2e9f015922b7553dbc164b"
 TIMING_VIDEO_SHA256="$ACCURACY_VIDEO_SHA256"
 EVIDENCE_PROFILE_SHA256="f4df344a06f0c76c0f9601957290656f56325bddc67b7958d30bac4fa6a37d8c"
 OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime"
@@ -66,10 +66,10 @@ usage() {
 Usage: build_taption_cut_analysis_runtime_xcframework.sh --accuracy-evidence JSON --timing-evidence JSON [--output DIRECTORY]
        build_taption_cut_analysis_runtime_xcframework.sh [--output DIRECTORY] --verify-existing
 
-Builds the annotated cut-analysis-v1.2.0 source as an arm64 iOS device,
-arm64 iOS simulator and arm64 macOS XCFramework. It verifies the v1.1 public
+Builds the annotated cut-analysis-v1.3.0 source as an arm64 iOS device,
+arm64 iOS simulator and arm64 macOS XCFramework. It verifies the v1.2 public
 interface, typechecks a public consumer against every slice and runs a macOS
-v1.1-linked client with the replacement v1.2 binary.
+v1.2-linked client with the replacement v1.3 binary.
 USAGE
 }
 
@@ -368,49 +368,49 @@ prepare_baseline_artifact() {
   local observed
   [[ -z "$BASELINE_DIRECTORY" ]] || return 0
   [[ "$(git -C "$REPOSITORY_ROOT" cat-file -t "refs/tags/$BASELINE_CONTRACT_TAG" 2>/dev/null || true)" == "tag" ]] || {
-    echo "Missing annotated v1.1 baseline tag." >&2
+    echo "Missing annotated v1.2 baseline tag." >&2
     exit 1
   }
   [[ "$(git -C "$REPOSITORY_ROOT" rev-parse "refs/tags/$BASELINE_CONTRACT_TAG")" == "$BASELINE_TAG_OBJECT" ]] || {
-    echo "v1.1 baseline tag object mismatch." >&2
+    echo "v1.2 baseline tag object mismatch." >&2
     exit 1
   }
   [[ "$(git -C "$REPOSITORY_ROOT" rev-parse "refs/tags/$BASELINE_CONTRACT_TAG^{commit}")" == "$BASELINE_SOURCE_REVISION" ]] || {
-    echo "v1.1 baseline source revision mismatch." >&2
+    echo "v1.2 baseline source revision mismatch." >&2
     exit 1
   }
-  BASELINE_DIRECTORY="$(mktemp -d "${TMPDIR:-/tmp}/TaptionCutAnalysisV11.XXXXXX")"
+  BASELINE_DIRECTORY="$(mktemp -d "${TMPDIR:-/tmp}/TaptionCutAnalysisV12.XXXXXX")"
   git -C "$REPOSITORY_ROOT" archive \
     "$BASELINE_ARTIFACT_REVISION" "$BASELINE_RUNTIME_ROOT_RELATIVE" \
     | tar -xf - -C "$BASELINE_DIRECTORY"
   BASELINE_ARTIFACT="$BASELINE_DIRECTORY/$BASELINE_ARTIFACT_RELATIVE"
   [[ -d "$BASELINE_ARTIFACT" ]] || {
-    echo "Missing immutable v1.1 baseline XCFramework." >&2
+    echo "Missing immutable v1.2 baseline XCFramework." >&2
     exit 1
   }
   observed="$(shasum -a 256 "$BASELINE_DIRECTORY/$BASELINE_MANIFEST_RELATIVE" | awk '{print $1}')"
-  [[ "$observed" == "$BASELINE_MANIFEST_SHA256" ]] || { echo "v1.1 manifest hash mismatch." >&2; exit 1; }
+  [[ "$observed" == "$BASELINE_MANIFEST_SHA256" ]] || { echo "v1.2 manifest hash mismatch." >&2; exit 1; }
   observed="$(shasum -a 256 "$BASELINE_DIRECTORY/$BASELINE_METADATA_RELATIVE" | awk '{print $1}')"
-  [[ "$observed" == "$BASELINE_METADATA_SHA256" ]] || { echo "v1.1 metadata hash mismatch." >&2; exit 1; }
+  [[ "$observed" == "$BASELINE_METADATA_SHA256" ]] || { echo "v1.2 metadata hash mismatch." >&2; exit 1; }
   observed="$(shasum -a 256 "$BASELINE_DIRECTORY/$BASELINE_BINARY_LOCK_RELATIVE" | awk '{print $1}')"
-  [[ "$observed" == "$BASELINE_BINARY_LOCK_SHA256" ]] || { echo "v1.1 binary lock hash mismatch." >&2; exit 1; }
+  [[ "$observed" == "$BASELINE_BINARY_LOCK_SHA256" ]] || { echo "v1.2 binary lock hash mismatch." >&2; exit 1; }
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :ContractVersion' "$BASELINE_DIRECTORY/$BASELINE_METADATA_RELATIVE")" == "$BASELINE_CONTRACT_VERSION" ]] || {
-    echo "v1.1 metadata version mismatch." >&2
+    echo "v1.2 metadata version mismatch." >&2
     exit 1
   }
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :ContractTag' "$BASELINE_DIRECTORY/$BASELINE_METADATA_RELATIVE")" == "$BASELINE_CONTRACT_TAG" ]] || {
-    echo "v1.1 metadata tag mismatch." >&2
+    echo "v1.2 metadata tag mismatch." >&2
     exit 1
   }
   [[ "$(/usr/libexec/PlistBuddy -c 'Print :SourceRevision' "$BASELINE_DIRECTORY/$BASELINE_METADATA_RELATIVE")" == "$BASELINE_SOURCE_REVISION" ]] || {
-    echo "v1.1 metadata source revision mismatch." >&2
+    echo "v1.2 metadata source revision mismatch." >&2
     exit 1
   }
   (cd "$BASELINE_DIRECTORY/$BASELINE_RUNTIME_ROOT_RELATIVE" && shasum -a 256 -c "$(basename "$BASELINE_BINARY_LOCK_RELATIVE")")
 }
 
 cleanup_baseline() {
-  if [[ -n "$BASELINE_DIRECTORY" && -d "$BASELINE_DIRECTORY" && "$BASELINE_DIRECTORY" == "${TMPDIR:-/tmp}/TaptionCutAnalysisV11."* ]]; then
+  if [[ -n "$BASELINE_DIRECTORY" && -d "$BASELINE_DIRECTORY" && "$BASELINE_DIRECTORY" == "${TMPDIR:-/tmp}/TaptionCutAnalysisV12."* ]]; then
     rm -rf "$BASELINE_DIRECTORY"
   fi
   BASELINE_DIRECTORY=""
@@ -463,13 +463,13 @@ verify_public_interface_compatibility() {
       -dump-sdk -swift-only -avoid-location -avoid-tool-args \
       -module "$MODULE_NAME" -target "$target" -sdk "$sdk_path" \
       -F "$BASELINE_ARTIFACT/$slice_name" \
-      -o "$API_TEMPORARY_DIRECTORY/$slice_name-v1.1.json"
+      -o "$API_TEMPORARY_DIRECTORY/$slice_name-v1.2.json"
     xcrun swift-api-digester \
       -dump-sdk -swift-only -avoid-location -avoid-tool-args \
       -module "$MODULE_NAME" -target "$target" -sdk "$sdk_path" \
       -F "$ARTIFACT_PATH/$slice_name" \
-      -o "$API_TEMPORARY_DIRECTORY/$slice_name-v1.2.json"
-    python3 - "$API_TEMPORARY_DIRECTORY/$slice_name-v1.1.json" "$API_TEMPORARY_DIRECTORY/$slice_name-v1.2.json" <<'PY'
+      -o "$API_TEMPORARY_DIRECTORY/$slice_name-v1.3.json"
+    python3 - "$API_TEMPORARY_DIRECTORY/$slice_name-v1.2.json" "$API_TEMPORARY_DIRECTORY/$slice_name-v1.3.json" <<'PY'
 import json
 import pathlib
 import sys
@@ -614,14 +614,14 @@ verify_existing() {
   require_source_tag
   verify_frozen_source
   compute_hashes
-  [[ -d "$ARTIFACT_PATH" ]] || { echo "Missing v1.2 XCFramework." >&2; exit 1; }
-  [[ -f "$RUNTIME_MANIFEST" ]] || { echo "Missing v1.2 runtime manifest." >&2; exit 1; }
+  [[ -d "$ARTIFACT_PATH" ]] || { echo "Missing v1.3 XCFramework." >&2; exit 1; }
+  [[ -f "$RUNTIME_MANIFEST" ]] || { echo "Missing v1.3 runtime manifest." >&2; exit 1; }
   cmp -s "$REPOSITORY_ROOT/$RUNTIME_MANIFEST_TEMPLATE_RELATIVE" "$RUNTIME_MANIFEST" || {
     echo "Runtime manifest differs from the sealed template." >&2
     exit 1
   }
   for lock in "$SOURCE_LOCK" "$PROFILE_LOCK" "$POLICY_LOCK" "$BINARY_LOCK" "$METADATA_PATH"; do
-    [[ -f "$lock" ]] || { echo "Missing v1.2 lock: $lock" >&2; exit 1; }
+    [[ -f "$lock" ]] || { echo "Missing v1.3 lock: $lock" >&2; exit 1; }
   done
   locked_revision="$(read_metadata SourceRevision)"
   [[ "$locked_revision" == "$SOURCE_REVISION" ]] || { echo "Source revision metadata mismatch." >&2; exit 1; }
@@ -686,7 +686,7 @@ cleanup() {
   then
     rm -rf "$OUTPUT_DIRECTORY"
   fi
-  if [[ -n "$SCRATCH_DIRECTORY" && -d "$SCRATCH_DIRECTORY" && "$SCRATCH_DIRECTORY" == "$OUTPUT_PARENT/.${MODULE_NAME}.v1_2."* ]]; then
+  if [[ -n "$SCRATCH_DIRECTORY" && -d "$SCRATCH_DIRECTORY" && "$SCRATCH_DIRECTORY" == "$OUTPUT_PARENT/.${MODULE_NAME}.v1_3."* ]]; then
     rm -rf "$SCRATCH_DIRECTORY"
   fi
   cleanup_verification_directories
@@ -712,7 +712,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 prepare_baseline_artifact
 [[ ! -e "$OUTPUT_DIRECTORY" ]] || { echo "Refusing to overwrite runtime package: $OUTPUT_DIRECTORY" >&2; exit 1; }
-SCRATCH_DIRECTORY="$(mktemp -d "$OUTPUT_PARENT/.${MODULE_NAME}.v1_2.XXXXXX")"
+SCRATCH_DIRECTORY="$(mktemp -d "$OUTPUT_PARENT/.${MODULE_NAME}.v1_3.XXXXXX")"
 SCRATCH_BUILD_DIRECTORY="$SCRATCH_DIRECTORY/build"
 STAGED_PACKAGE="$SCRATCH_DIRECTORY/package"
 SCRATCH_ARTIFACT="$STAGED_PACKAGE/$MODULE_NAME.xcframework"

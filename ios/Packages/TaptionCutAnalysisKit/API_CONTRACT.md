@@ -182,3 +182,29 @@ The v1.0 and v1.1 tags and their committed artifacts remain immutable history;
 they are not duplicated as active packages or Help rows after v1.2 adoption.
 Source seal, binary generation, app adoption, device install/readback and
 physical behavior remain separate evidence gates.
+
+## v1.3 recovery-path adoption
+
+The v1.3 source is identified only by the annotated tag
+`cut-analysis-v1.3.0`. It keeps public source compatibility and Mach-O
+compatibility version `1.0.0`. The tuning SPI may omit gradual-transition
+scanning only when the caller prepared an all-level cache; every diagnostic
+field consumed by app recovery must remain exact against full diagnostics.
+Level-qualified caches continue to fail closed for this route.
+
+Before the tag or binary is created, the admitted corpus must be sealed and the
+controlled 4K fixture must pass one exploratory accuracy run plus seven
+balanced cold repetitions from the exact v1.3 package source hash. The source
+candidate must also match the sealed v1.2 runtime for final boundaries,
+progressive callbacks, progress completion and common transition diagnostics.
+Full versus gradual-disabled recovery diagnostics are compared separately on
+the controlled 4K fixture and the protected moving-video sample.
+
+The canonical builder recovers the immutable v1.2 artifact from pinned Git
+revision `0508a1b0d75798be3a5c9d9c138417511758976e`, verifies its annotated tag,
+locks and metadata, then checks public API compatibility and macOS ABI
+substitution before publishing v1.3 under the existing
+`TaptionCutAnalysisRuntime` package identity. The app may switch to the
+gradual-disabled SPI only after that artifact exists and its focused runtime
+boundary tests compile and pass. Until then, the active app runtime and route
+remain v1.2.
