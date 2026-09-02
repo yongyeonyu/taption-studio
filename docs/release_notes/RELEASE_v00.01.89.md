@@ -1,8 +1,8 @@
-# Taption 00.01.88 (190)
+# Taption 00.01.89 (191)
 
-- Release app version: `00.01.88`
-- Document version: `00.01.88-ios`
-- App build number: `190`
+- Release app version: `00.01.89`
+- Document version: `00.01.89-ios`
+- App build number: `191`
 - Engine source contract: `TaptionCoreEngine 01.24.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Speech-server source contract: `TaptionSpeechServerCore 01.00.00`
@@ -29,6 +29,9 @@
 - Extends the UI-free WebRTC APM audio-enhancement slice to admitted interleaved
   1...8-channel PCM, preserves channel order and frame duration, and validates
   stereo ALAC derivative readback without activating project audio routing.
+- Allows STT2 validation and progressive proof to use the selected catalog model,
+  including system-managed models, while retaining the existing Turbo default
+  and recording the selected model in proof fields.
 
 ## Evidence status
 
@@ -36,14 +39,14 @@
   failures and zero skips. It covers mono/stereo channel and frame preservation,
   ALAC readback, original immutability, atomic replacement, cancellation and
   stale generation.
-- The prior AV1 focused Simulator result passes `58 / 58` with zero failures and
-  zero skips for the unchanged AV1 source slice.
-- Multidirectional read-only review and documentation validation are pending the
-  final candidate commit and archive evidence.
+- The focused STT2 model-validation Simulator result passes `97 / 97` with zero
+  failures and zero skips. Static model-catalog, proof-analysis and changed-path
+  audits also pass.
+- Documentation and version validation pass before the candidate archive.
 - Candidate-specific source revision, Release executable SHA-256, signing
   identity, iPad install/readback and launch evidence are recorded after the
-  candidate build. TestFlight upload, processing and Internal-group visibility
-  are not requested and remain unproved.
+  clean candidate build. TestFlight upload, processing and Internal-group
+  visibility are not requested and remain unproved.
 - Physical owner-finger audio quality, channel-layout metadata, project reopen,
   player/waveform/VAD/STT/export routing, UI, A/B listening, quality benchmarks,
   thermal/resource behavior and iPhone availability remain separate gates.
