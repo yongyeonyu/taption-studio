@@ -28,6 +28,12 @@ struct TaptionArchitectureBoundaryTests {
         "Core/Release/Speech/SpeakerDiarization.swift",
         "Core/Release/Export/NLEClipTransitionFCPXMLCodec.swift",
         "Core/Release/Media/NLEMultisourceTransitionRenderPlan.swift",
+        // These are documented app conversion/materialization seams for the
+        // immutable NLE render and project-cache products.
+        "Core/Release/Media/NLETransitionVideoCompositor.swift",
+        "UI/Release/ContentViewModel+CloseRestore.swift",
+        "UI/Release/ContentViewModel+ExportThirdParty.swift",
+        "UI/Release/ContentViewModel+NLEClipEditProjectCache.swift",
         "UI/Common/SharedEditorBottomMenuViews.swift",
         "UI/Release/Features/ClipTransition/NLEClipTransitionCoordinator.swift",
         "UI/Release/ContentViewModel+SpeakerDiarization.swift",

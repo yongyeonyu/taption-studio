@@ -1973,21 +1973,33 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-09-02).** AppVersion, Xcode settings,
+  **Current truth (2026-09-03).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
-  `00.01.87 (189)`. The final AV1 cache/routing/cancellation source passes the
+  `00.01.89 (191)`. The final AV1 cache/routing/cancellation source passes the
   focused Simulator result `58 / 58` and multidirectional review with no
-  remaining confirmed P0/P1/P2 issue. Candidate source
-  `7af765111aa2f74e9ea83f240a7aa73424f56d95` is pushed to `upstream/main`;
-  its signed Release embeds the same provenance, passes strict code-sign
-  verification, and is installed/read back/launched on the connected iPad as
-  `00.01.87 (189)`. The executable SHA-256 is
-  `595889c9e1b7000354c4bd647009c1e9c0dec499709bcef876af5166d0fd591a`.
+  remaining confirmed P0/P1/P2 issue. Candidate app source
+  `b0567261d1ccd6afc4d41a2009fdf12dcf5577b3` is pushed as part of final
+  `main`; the later `28ea824fb44173f800371bdcb13faaa2757405da` commit is
+  documentation-only. Its signed Release embeds the candidate source
+  provenance, passes strict code-sign verification, and is installed,
+  independently read back and launched on both the connected iPad and iPhone
+  as `00.01.89 (191)`. The executable SHA-256 is
+  `b1c4db19dcef53d8320d268ca0c0ff41a2d8b07e5b4f7e53baee41ec7a7ed507`.
+  Device handoff evidence is under
+  `handoff/00.01.89-191-20260902T144804Z-NCP32REL02/` and
+  `handoff/00.01.89-191-20260902T235700Z-NCP32REL02-IPHONE/`.
 
-  **Remaining gates.** The compact-iPhone lane remains open and is not inferred
-  from the iPad result. Keep actual background continuation, current-session
+  The focused architecture boundary result
+  `ios/Reports/NCP32REL02/architecture-r4.xcresult` is `5 / 5 PASS`.
+  Its source audit explicitly records the four existing NLE conversion,
+  materialization and project-cache seams; no new direct engine consumer was
+  admitted. The preceding candidate run remains `229 / 230 PASS` only because
+  that allowlist omission was the sole failure; the app-source archive and
+  Release executable are unchanged by this test-only correction.
+
+  **Remaining gates.** Keep actual background continuation, current-session
   app and console logs, owner-finger touch, keyboard, VoiceOver, output-pixel,
-  sustained performance and thermal checks open until directly observed.
-  Installed-app metadata does not expose the embedded source SHA or executable
-  hash independently, so the successful artifact-to-install chain is not a
-  device-side SHA readback. TestFlight is out of scope.
+  sustained performance and thermal checks open until directly observed on
+  each device. Installed-app metadata does not expose the embedded source SHA
+  or executable hash independently, so the successful artifact-to-install
+  chain is not a device-side SHA readback. TestFlight is out of scope.
