@@ -97,6 +97,7 @@ nonisolated enum AudioEnhancementError: Error, Equatable {
     case cancelled
     case staleGeneration
     case destinationIsOriginal
+    case destinationAlreadyExists
     case sourceMediaMissing
     case sourceReadFailed
     case sourceChangedDuringRun

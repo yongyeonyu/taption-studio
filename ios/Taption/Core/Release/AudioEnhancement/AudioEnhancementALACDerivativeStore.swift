@@ -1,5 +1,6 @@
 import AVFoundation
 import CryptoKit
+import Darwin
 import Foundation
 
 nonisolated struct AudioEnhancementDerivativeMetadata: Codable, Equatable, Sendable {
@@ -36,6 +37,7 @@ nonisolated struct AudioEnhancementDerivative: Sendable {
 
 nonisolated struct AudioEnhancementALACDerivativeStore {
     private static let maxWriteFrameCount = 4_096
+    private static let stalePartialLifetime: TimeInterval = 24 * 60 * 60
     private static let destinationPublicationLock = NSLock()
 
     func render(
@@ -60,6 +62,21 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             throw AudioEnhancementError.invalidChannelLayout
         }
         try run.check()
+        do {
+            try fileManager.createDirectory(
+                at: destinationURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        } catch {
+            throw AudioEnhancementError.outputDirectoryUnavailable
+        }
+        Self.removeStalePartials(
+            for: destinationURL,
+            fileManager: fileManager
+        )
+        guard !fileManager.fileExists(atPath: destinationURL.path) else {
+            throw AudioEnhancementError.destinationAlreadyExists
+        }
 
         let originalChecksum = try Self.sha256(
             fileAt: source.mediaURL,
@@ -76,17 +93,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         )
         try run.check()
 
-        do {
-            try fileManager.createDirectory(
-                at: destinationURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-        } catch {
-            throw AudioEnhancementError.outputDirectoryUnavailable
-        }
-        let temporaryURL = destinationURL.deletingPathExtension()
-            .appendingPathExtension("\(UUID().uuidString).partial")
-            .appendingPathExtension(destinationURL.pathExtension)
+        let temporaryURL = Self.temporaryURL(for: destinationURL)
         defer {
             if fileManager.fileExists(atPath: temporaryURL.path) {
                 try? fileManager.removeItem(at: temporaryURL)
@@ -157,14 +164,12 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         defer { Self.destinationPublicationLock.unlock() }
         try run.publish {
             do {
-                if fileManager.fileExists(atPath: destinationURL.path) {
-                    _ = try fileManager.replaceItemAt(
-                        destinationURL,
-                        withItemAt: temporaryURL
-                    )
-                } else {
-                    try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+                guard !fileManager.fileExists(atPath: destinationURL.path) else {
+                    throw AudioEnhancementError.destinationAlreadyExists
                 }
+                try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+            } catch let error as AudioEnhancementError {
+                throw error
             } catch {
                 throw AudioEnhancementError.outputWriteFailed
             }
@@ -174,6 +179,102 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             sourceMediaURL: source.mediaURL,
             metadata: metadata
         )
+    }
+
+    private static func temporaryURL(for destinationURL: URL) -> URL {
+        let filename = destinationURL.deletingPathExtension().lastPathComponent
+        let processID = ProcessInfo.processInfo.processIdentifier
+        let createdAt = UInt64(Date().timeIntervalSince1970)
+        let temporaryFilename = "\(filename).\(processID).\(createdAt).\(UUID().uuidString).partial.\(destinationURL.pathExtension)"
+        return destinationURL.deletingLastPathComponent()
+            .appendingPathComponent(temporaryFilename)
+    }
+
+    private static func removeStalePartials(
+        for destinationURL: URL,
+        fileManager: FileManager,
+        now: Date = Date()
+    ) {
+        let directory = destinationURL.deletingLastPathComponent()
+        let filename = destinationURL.deletingPathExtension().lastPathComponent
+        let prefix = "\(filename)."
+        let suffix = ".partial.\(destinationURL.pathExtension)"
+        guard let candidates = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+        ) else {
+            return
+        }
+        for candidate in candidates {
+            let candidateName = candidate.lastPathComponent
+            guard candidateName.hasPrefix(prefix), candidateName.hasSuffix(suffix) else {
+                continue
+            }
+            guard isStalePartial(candidateName, now: now),
+                  let values = try? candidate.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey]
+                  ),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true else {
+                continue
+            }
+            try? fileManager.removeItem(at: candidate)
+        }
+    }
+
+    /// Project-open maintenance for crash leftovers whose exact destination is
+    /// never rendered again. Callers must pass only the owned enhancement root.
+    static func reapStalePartials(
+        in rootDirectoryURL: URL,
+        fileManager: FileManager = .default,
+        now: Date = Date()
+    ) {
+        guard let enumerator = fileManager.enumerator(
+            at: rootDirectoryURL,
+            includingPropertiesForKeys: [
+                .isDirectoryKey,
+                .isRegularFileKey,
+                .isSymbolicLinkKey
+            ],
+            options: [.skipsPackageDescendants]
+        ) else {
+            return
+        }
+        while let candidate = enumerator.nextObject() as? URL {
+            guard let values = try? candidate.resourceValues(forKeys: [
+                .isDirectoryKey,
+                .isRegularFileKey,
+                .isSymbolicLinkKey
+            ]) else {
+                continue
+            }
+            if values.isSymbolicLink == true {
+                if values.isDirectory == true { enumerator.skipDescendants() }
+                continue
+            }
+            guard values.isRegularFile == true,
+                  isStalePartial(candidate.lastPathComponent, now: now) else {
+                continue
+            }
+            try? fileManager.removeItem(at: candidate)
+        }
+    }
+
+    private static func isStalePartial(_ filename: String, now: Date) -> Bool {
+        let parts = filename.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 6,
+              parts[parts.count - 2] == "partial",
+              let processID = pid_t(parts[parts.count - 5]),
+              let createdAt = TimeInterval(parts[parts.count - 4]),
+              UUID(uuidString: String(parts[parts.count - 3])) != nil,
+              now.timeIntervalSince1970 - createdAt >= stalePartialLifetime else {
+            return false
+        }
+        return !isProcessAlive(processID)
+    }
+
+    private static func isProcessAlive(_ processID: pid_t) -> Bool {
+        kill(processID, 0) == 0 || errno == EPERM
     }
 
     private static func writeALAC(

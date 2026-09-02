@@ -116,7 +116,7 @@
     {
       "id": "taptioncoreengine",
       "name": "TaptionCoreEngine",
-      "version": "01.24.00",
+      "version": "01.24.01",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/TaptionCoreEngineVersion.swift",
       "scope": "shipping"

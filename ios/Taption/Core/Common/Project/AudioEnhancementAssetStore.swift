@@ -67,11 +67,48 @@ nonisolated enum AudioEnhancementAssetStore {
     }
 
     struct RestoredAsset: Equatable, Sendable {
-        let url: URL
+        private let payloadURL: URL
+        private let sourceMediaURL: URL
+        private let manifestURL: URL
         let manifest: Manifest
 
-        var selectedEnhancedURL: URL? {
-            manifest.selection == .enhanced ? url : nil
+        fileprivate init(
+            payloadURL: URL,
+            sourceMediaURL: URL,
+            manifestURL: URL,
+            manifest: Manifest
+        ) {
+            self.payloadURL = payloadURL
+            self.sourceMediaURL = sourceMediaURL
+            self.manifestURL = manifestURL
+            self.manifest = manifest
+        }
+
+        /// Runs payload setup only while the project source owner is serialized
+        /// and both the source and derivative still match the manifest. The URL
+        /// must not escape this closure; later playback setup must resolve again.
+        @discardableResult
+        func consumeSelectedEnhancedURL(_ body: (URL) throws -> Void) rethrows -> Bool {
+            guard manifest.selection == .enhanced else { return false }
+            return try consumeValidatedPayloadURL(body)
+        }
+
+        /// Management-only access used for bypassed payload retention/removal.
+        @discardableResult
+        func consumeValidatedPayloadURL(_ body: (URL) throws -> Void) rethrows -> Bool {
+            accessLock.lock()
+            defer { accessLock.unlock() }
+            guard isLive(
+                payloadURL: payloadURL,
+                sourceMediaURL: sourceMediaURL,
+                manifestURL: manifestURL,
+                manifest: manifest,
+                fileManager: .default
+            ) else {
+                return false
+            }
+            try body(payloadURL)
+            return true
         }
     }
 
@@ -115,6 +152,16 @@ nonisolated enum AudioEnhancementAssetStore {
     ) -> URL {
         sourceDirectoryURL(projectURL: projectURL, source: source)
             .appendingPathComponent(filename)
+    }
+
+    /// Every app-owned source replacement must use this boundary so restore,
+    /// selection and payload setup cannot race that mutation.
+    static func withSourceMediaMutation<Result>(
+        _ operation: () throws -> Result
+    ) rethrows -> Result {
+        accessLock.lock()
+        defer { accessLock.unlock() }
+        return try operation()
     }
 
     @discardableResult
@@ -185,6 +232,10 @@ nonisolated enum AudioEnhancementAssetStore {
                 projectURL: projectURL,
                 fileManager: fileManager
             )
+            AudioEnhancementALACDerivativeStore.reapStalePartials(
+                in: rootDirectoryURL(projectURL: projectURL),
+                fileManager: fileManager
+            )
             try fileManager.copyItem(at: derivative.url, to: stagedPayloadURL)
             guard try byteSize(of: stagedPayloadURL, fileManager: fileManager) == derivativeByteSize,
                   try sha256(fileAt: stagedPayloadURL) == derivativeSHA else {
@@ -250,7 +301,12 @@ nonisolated enum AudioEnhancementAssetStore {
                 in: directory,
                 fileManager: fileManager
             )
-            return RestoredAsset(url: finalPayloadURL, manifest: manifest)
+            return RestoredAsset(
+                payloadURL: finalPayloadURL,
+                sourceMediaURL: derivative.sourceMediaURL,
+                manifestURL: manifestURL,
+                manifest: manifest
+            )
         } catch let error as StoreError {
             throw error
         } catch let error as AudioEnhancementError {
@@ -263,6 +319,7 @@ nonisolated enum AudioEnhancementAssetStore {
     static func restore(
         projectURL: URL,
         expectedSource: SourceIdentity,
+        sourceMediaURL: URL,
         fileManager: FileManager = .default
     ) -> RestoreOutcome {
         accessLock.lock()
@@ -288,6 +345,10 @@ nonisolated enum AudioEnhancementAssetStore {
             sourceDirectory: directory,
             fileManager: fileManager
         )
+        AudioEnhancementALACDerivativeStore.reapStalePartials(
+            in: rootDirectoryURL(projectURL: projectURL),
+            fileManager: fileManager
+        )
         let manifestURL = manifestURL(projectURL: projectURL, source: expectedSource)
         guard let manifestData = try? Data(contentsOf: manifestURL) else {
             return .miss(reason: "manifest_missing")
@@ -300,6 +361,13 @@ nonisolated enum AudioEnhancementAssetStore {
         }
         guard manifest.source == expectedSource else {
             return .miss(reason: "source_mismatch")
+        }
+        guard fileManager.fileExists(atPath: sourceMediaURL.path),
+              let liveSourceSHA = try? sha256(fileAt: sourceMediaURL) else {
+            return .miss(reason: "source_unreadable")
+        }
+        guard liveSourceSHA == expectedSource.originalMediaSHA256 else {
+            return .miss(reason: "source_hash_mismatch")
         }
         guard manifest.saveGeneration > 0,
               manifest.stateRevision > 0,
@@ -349,7 +417,16 @@ nonisolated enum AudioEnhancementAssetStore {
         } catch {
             return .miss(reason: "payload_unreadable")
         }
-        return .restored(RestoredAsset(url: payloadURL, manifest: manifest))
+        guard let finalSourceSHA = try? sha256(fileAt: sourceMediaURL),
+              finalSourceSHA == expectedSource.originalMediaSHA256 else {
+            return .miss(reason: "source_hash_mismatch")
+        }
+        return .restored(RestoredAsset(
+            payloadURL: payloadURL,
+            sourceMediaURL: sourceMediaURL,
+            manifestURL: manifestURL,
+            manifest: manifest
+        ))
     }
 
     @discardableResult
@@ -357,6 +434,7 @@ nonisolated enum AudioEnhancementAssetStore {
         _ selection: Selection,
         projectURL: URL,
         expectedSource: SourceIdentity,
+        sourceMediaURL: URL,
         fileManager: FileManager = .default
     ) -> Bool {
         accessLock.lock()
@@ -365,12 +443,15 @@ nonisolated enum AudioEnhancementAssetStore {
         guard case .restored(let restored) = restore(
             projectURL: projectURL,
             expectedSource: expectedSource,
+            sourceMediaURL: sourceMediaURL,
             fileManager: fileManager
         ) else {
             return false
         }
         guard restored.manifest.selection != selection else { return true }
         let old = restored.manifest
+        let manifestURL = manifestURL(projectURL: projectURL, source: expectedSource)
+        let oldManifestData = try? Data(contentsOf: manifestURL)
         guard old.stateRevision < UInt64.max else { return false }
         let updated = Manifest(
             schema: old.schema,
@@ -390,9 +471,18 @@ nonisolated enum AudioEnhancementAssetStore {
             try publishManifest(
                 updated,
                 data: try sortedJSONEncoder.encode(updated),
-                at: manifestURL(projectURL: projectURL, source: expectedSource),
+                at: manifestURL,
                 fileManager: fileManager
             )
+            guard let finalSourceSHA = try? sha256(fileAt: sourceMediaURL),
+                  finalSourceSHA == expectedSource.originalMediaSHA256 else {
+                try restoreManifest(
+                    oldManifestData,
+                    at: manifestURL,
+                    fileManager: fileManager
+                )
+                return false
+            }
             return true
         } catch {
             return false
@@ -449,6 +539,32 @@ nonisolated enum AudioEnhancementAssetStore {
               isSHA256(source.originalMediaSHA256) else {
             throw StoreError.invalidSourceIdentity
         }
+    }
+
+    private static func isLive(
+        payloadURL: URL,
+        sourceMediaURL: URL,
+        manifestURL: URL,
+        manifest: Manifest,
+        fileManager: FileManager
+    ) -> Bool {
+        guard fileManager.fileExists(atPath: sourceMediaURL.path),
+              fileManager.fileExists(atPath: payloadURL.path),
+              let liveManifestData = try? Data(contentsOf: manifestURL),
+              let liveManifest = try? JSONDecoder().decode(
+                Manifest.self,
+                from: liveManifestData
+              ),
+              liveManifest == manifest,
+              let sourceSHA = try? sha256(fileAt: sourceMediaURL),
+              sourceSHA == manifest.source.originalMediaSHA256,
+              let payloadSize = try? byteSize(of: payloadURL, fileManager: fileManager),
+              payloadSize == manifest.payloadByteSize,
+              let payloadSHA = try? sha256(fileAt: payloadURL),
+              payloadSHA == manifest.payloadSHA256 else {
+            return false
+        }
+        return true
     }
 
     private static func validate(

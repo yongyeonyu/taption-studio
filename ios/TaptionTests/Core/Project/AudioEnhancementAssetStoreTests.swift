@@ -65,32 +65,39 @@ struct AudioEnhancementAssetStoreTests {
             return
         }
         #expect(restored == installed)
-        #expect(restored.selectedEnhancedURL == installed.url)
+        var selectedURL: URL?
+        #expect(restored.consumeSelectedEnhancedURL { selectedURL = $0 })
+        #expect(selectedURL == payloadURL(for: installed, fixture: fixture))
     }
 
     @Test func bypassKeepsDerivativeAndCanBeReactivated() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
-        _ = try install(fixture.derivative, fixture: fixture)
+        let activeBeforeBypass = try install(fixture.derivative, fixture: fixture)
 
         #expect(Store.setSelection(
             .original,
             projectURL: fixture.projectURL,
-            expectedSource: fixture.sourceIdentity
+            expectedSource: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
         ))
+        #expect(!activeBeforeBypass.consumeSelectedEnhancedURL { _ in })
         guard case .restored(let bypassed) = restore(fixture) else {
             Issue.record("Expected bypassed derivative to remain restorable")
             return
         }
         #expect(bypassed.manifest.selection == .original)
         #expect(bypassed.manifest.stateRevision == 2)
-        #expect(bypassed.selectedEnhancedURL == nil)
-        #expect(FileManager.default.fileExists(atPath: bypassed.url.path))
+        #expect(!bypassed.consumeSelectedEnhancedURL { _ in })
+        #expect(FileManager.default.fileExists(
+            atPath: payloadURL(for: bypassed, fixture: fixture).path
+        ))
 
         #expect(Store.setSelection(
             .enhanced,
             projectURL: fixture.projectURL,
-            expectedSource: fixture.sourceIdentity
+            expectedSource: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
         ))
         guard case .restored(let reactivated) = restore(fixture) else {
             Issue.record("Expected reactivated derivative")
@@ -98,13 +105,16 @@ struct AudioEnhancementAssetStoreTests {
         }
         #expect(reactivated.manifest.selection == .enhanced)
         #expect(reactivated.manifest.stateRevision == 3)
-        #expect(reactivated.selectedEnhancedURL == reactivated.url)
+        var selectedURL: URL?
+        #expect(reactivated.consumeSelectedEnhancedURL { selectedURL = $0 })
+        #expect(selectedURL == payloadURL(for: reactivated, fixture: fixture))
     }
 
     @Test func replacementPublishesOneNewGeneration() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
         let first = try install(fixture.derivative, fixture: fixture)
+        let firstURL = payloadURL(for: first, fixture: fixture)
         let replacementSettings = AudioEnhancementSettings(suppressionLevel: 0)
         let replacement = try renderDerivative(
             fixture: fixture,
@@ -120,7 +130,7 @@ struct AudioEnhancementAssetStoreTests {
         #expect(first.manifest.saveGeneration == 1)
         #expect(second.manifest.saveGeneration == 2)
         #expect(second.manifest.derivativeMetadata.settings == replacementSettings)
-        #expect(!FileManager.default.fileExists(atPath: first.url.path))
+        #expect(!FileManager.default.fileExists(atPath: firstURL.path))
         let payloads = try FileManager.default.contentsOfDirectory(
             atPath: Store.sourceDirectoryURL(
                 projectURL: fixture.projectURL,
@@ -219,6 +229,23 @@ struct AudioEnhancementAssetStoreTests {
         #expect(restore(fixture) == .miss(reason: "manifest_missing"))
     }
 
+    @Test func restoreAndSelectionRejectSourceMutationAfterInstall() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try install(fixture.derivative, fixture: fixture)
+        #expect(installed.consumeSelectedEnhancedURL { _ in })
+        try Data("source replaced after install".utf8).write(to: fixture.sourceURL)
+
+        #expect(!installed.consumeSelectedEnhancedURL { _ in })
+        #expect(restore(fixture) == .miss(reason: "source_hash_mismatch"))
+        #expect(!Store.setSelection(
+            .original,
+            projectURL: fixture.projectURL,
+            expectedSource: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
+        ))
+    }
+
     @Test func sourceMutationDuringManifestPublicationRollsBack() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
@@ -253,6 +280,7 @@ struct AudioEnhancementAssetStoreTests {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
         let installed = try install(fixture.derivative, fixture: fixture)
+        let installedURL = payloadURL(for: installed, fixture: fixture)
         let manifestURL = Store.manifestURL(
             projectURL: fixture.projectURL,
             source: fixture.sourceIdentity
@@ -260,14 +288,14 @@ struct AudioEnhancementAssetStoreTests {
         try Data("{".utf8).write(to: manifestURL)
 
         #expect(restore(fixture) == .miss(reason: "manifest_corrupt"))
-        #expect(FileManager.default.fileExists(atPath: installed.url.path))
+        #expect(FileManager.default.fileExists(atPath: installedURL.path))
         try FileManager.default.removeItem(at: manifestURL)
         #expect(restore(fixture) == .miss(reason: "manifest_missing"))
-        #expect(FileManager.default.fileExists(atPath: installed.url.path))
+        #expect(FileManager.default.fileExists(atPath: installedURL.path))
 
         let recovered = try install(fixture.derivative, fixture: fixture)
         #expect(recovered.manifest.saveGeneration == 2)
-        #expect(!FileManager.default.fileExists(atPath: installed.url.path))
+        #expect(!FileManager.default.fileExists(atPath: installedURL.path))
         guard case .restored(let restored) = restore(fixture) else {
             Issue.record("Expected reinstall to recover the missing manifest")
             return
@@ -305,9 +333,10 @@ struct AudioEnhancementAssetStoreTests {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
         let installed = try install(fixture.derivative, fixture: fixture)
-        try FileManager.default.removeItem(at: installed.url)
+        let installedURL = payloadURL(for: installed, fixture: fixture)
+        try FileManager.default.removeItem(at: installedURL)
         try FileManager.default.createSymbolicLink(
-            at: installed.url,
+            at: installedURL,
             withDestinationURL: fixture.derivative.url
         )
 
@@ -318,6 +347,7 @@ struct AudioEnhancementAssetStoreTests {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
         let installed = try install(fixture.derivative, fixture: fixture)
+        let installedURL = payloadURL(for: installed, fixture: fixture)
         let staleSource = Store.SourceIdentity(
             mediaIdentity: fixture.sourceIdentity.mediaIdentity,
             audioTrackIdentity: fixture.sourceIdentity.audioTrackIdentity,
@@ -326,12 +356,13 @@ struct AudioEnhancementAssetStoreTests {
         )
         #expect(Store.restore(
             projectURL: fixture.projectURL,
-            expectedSource: staleSource
+            expectedSource: staleSource,
+            sourceMediaURL: fixture.sourceURL
         ) == .miss(reason: "manifest_missing"))
 
-        var payload = try Data(contentsOf: installed.url)
+        var payload = try Data(contentsOf: installedURL)
         payload.append(0xFF)
-        try payload.write(to: installed.url)
+        try payload.write(to: installedURL)
         #expect(restore(fixture) == .miss(reason: "payload_hash_mismatch"))
     }
 
@@ -412,7 +443,8 @@ struct AudioEnhancementAssetStoreTests {
         #expect(restore(fixture) == .miss(reason: "manifest_missing"))
         guard case .restored = Store.restore(
             projectURL: fixture.projectURL,
-            expectedSource: otherSource
+            expectedSource: otherSource,
+            sourceMediaURL: fixture.sourceURL
         ) else {
             Issue.record("Removing one source deleted another source's derivative")
             return
@@ -566,7 +598,19 @@ struct AudioEnhancementAssetStoreTests {
     private func restore(_ fixture: Fixture) -> Store.RestoreOutcome {
         Store.restore(
             projectURL: fixture.projectURL,
-            expectedSource: fixture.sourceIdentity
+            expectedSource: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
+        )
+    }
+
+    private func payloadURL(
+        for asset: Store.RestoredAsset,
+        fixture: Fixture
+    ) -> URL {
+        Store.payloadURL(
+            projectURL: fixture.projectURL,
+            source: fixture.sourceIdentity,
+            filename: asset.manifest.payloadFilename
         )
     }
 }

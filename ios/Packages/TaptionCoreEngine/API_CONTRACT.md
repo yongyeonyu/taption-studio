@@ -16,7 +16,7 @@ canonical Git tag is `engine-v<version>`, for example `engine-v01.00.00`.
 Create or move that tag only after the corresponding library API and focused
 tests have landed on the integration branch.
 
-The current source contract is `01.24.00`. Its tag and frozen XCFramework are
+The current source contract is `01.24.01`. Its tag and frozen XCFramework are
 published only by the separate engine release gate; until then, source-package
 consumers use the checked-out implementation and the previous frozen artifact
 remains `01.18.00`.
@@ -79,8 +79,10 @@ performance improvements do not require a version bump.
   `TaptionEditingChangeReceipt` and their clip-change, rejection, plan and
   acceptance values: a transport-free, bounded clean-room adapter over the
   existing NLE command owner. Dry runs are immutable and revision stamped;
-  acceptance requires the exact previewed snapshot. App publication, Undo,
-  save, rendering, persistence and external transports remain outside.
+  acceptance reconstructs the exact receipt, requires the exact previewed
+  snapshot and rejects any direct or indirect change to a locked clip. App
+  publication, Undo, save, rendering, persistence and external transports
+  remain outside.
 - `NLEClipReorderModeSnapshot`, `NLEClipReorderModePolicy` and failure values:
   stable-ID reorder sessions with an immutable convenience API plus a uniquely
   owned in-place permutation path for high-frequency input. Document preview,

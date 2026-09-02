@@ -99,6 +99,32 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         XCTAssertTrue(Self.partialFiles(in: directory).isEmpty)
     }
 
+    func testCompletedDestinationCannotBeOverwritten() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        let existing = Data("existing-derivative".utf8)
+        try existing.write(to: destinationURL, options: .atomic)
+        let staleURL = directory.appendingPathComponent(
+            "filtered.\(Int32.max).0.\(UUID().uuidString).partial.m4a"
+        )
+        try Data("stale".utf8).write(to: staleURL)
+
+        XCTAssertThrowsError(
+            try AudioEnhancementALACDerivativeStore().render(
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 9),
+                destinationURL: destinationURL,
+                run: AudioEnhancementRunCoordinator().begin()
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .destinationAlreadyExists)
+        }
+        XCTAssertEqual(try Data(contentsOf: destinationURL), existing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleURL.path))
+    }
+
     func testStaleGenerationCannotPublishAReplacement() throws {
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -238,7 +264,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destinationURL.path))
     }
 
-    func testConcurrentRendersToOneDestinationKeepTaskOwnedPartialsIsolated() throws {
+    func testConcurrentRendersToOneDestinationPublishOneImmutableResult() throws {
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let sourceURL = directory.appendingPathComponent("original.media")
@@ -257,12 +283,12 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
             DispatchQueue.global(qos: .userInitiated).async {
                 defer { group.leave() }
                 do {
-                    _ = try AudioEnhancementALACDerivativeStore().render(
+                    let derivative = try AudioEnhancementALACDerivativeStore().render(
                         source: source,
                         destinationURL: destinationURL,
                         run: AudioEnhancementRunCoordinator().begin()
                     )
-                    results.recordSuccess()
+                    results.recordSuccess(derivative)
                 } catch {
                     results.recordFailure(error)
                 }
@@ -270,10 +296,75 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         }
 
         XCTAssertEqual(group.wait(timeout: .now() + 20), .success)
-        XCTAssertEqual(results.snapshot().successCount, 2)
-        XCTAssertTrue(results.snapshot().failures.isEmpty, results.snapshot().failures.joined())
+        let snapshot = results.snapshot()
+        XCTAssertEqual(snapshot.derivatives.count, 1)
+        XCTAssertEqual(snapshot.failures, [String(describing: AudioEnhancementError.destinationAlreadyExists)])
         XCTAssertTrue(Self.partialFiles(in: directory).isEmpty)
         XCTAssertNoThrow(try AVAudioFile(forReading: destinationURL))
+        XCTAssertEqual(
+            try Self.sha256(fileAt: destinationURL),
+            snapshot.derivatives.first?.metadata.derivativeSHA256
+        )
+    }
+
+    func testRenderReapsOnlyOldPartialsFromDeadOwners() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        let deadOwner = Int32.max
+        let uuid = UUID().uuidString
+        let staleURL = directory.appendingPathComponent(
+            "filtered.\(deadOwner).0.\(uuid).partial.m4a"
+        )
+        let recentDeadOwnerURL = directory.appendingPathComponent(
+            "filtered.\(deadOwner).\(UInt64(Date().timeIntervalSince1970)).\(UUID().uuidString).partial.m4a"
+        )
+        let liveOwnerURL = directory.appendingPathComponent(
+            "filtered.\(ProcessInfo.processInfo.processIdentifier).0.\(UUID().uuidString).partial.m4a"
+        )
+        let unrelatedURL = directory.appendingPathComponent(
+            "other.\(deadOwner).0.\(uuid).partial.m4a"
+        )
+        try Data("stale".utf8).write(to: staleURL)
+        try Data("recent".utf8).write(to: recentDeadOwnerURL)
+        try Data("live".utf8).write(to: liveOwnerURL)
+        try Data("unrelated".utf8).write(to: unrelatedURL)
+
+        _ = try AudioEnhancementALACDerivativeStore().render(
+            source: try Self.snapshot(mediaURL: sourceURL, revision: 10),
+            destinationURL: destinationURL,
+            run: AudioEnhancementRunCoordinator().begin()
+        )
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recentDeadOwnerURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: liveOwnerURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelatedURL.path))
+    }
+
+    func testProjectOpenReaperFindsNestedCrashPartialWithoutRerender() throws {
+        let root = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let nested = root.appendingPathComponent("source-digest", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: nested,
+            withIntermediateDirectories: true
+        )
+        let staleURL = nested.appendingPathComponent(
+            "abandoned.\(Int32.max).0.\(UUID().uuidString).partial.m4a"
+        )
+        let recentURL = nested.appendingPathComponent(
+            "recent.\(Int32.max).\(UInt64(Date().timeIntervalSince1970)).\(UUID().uuidString).partial.m4a"
+        )
+        try Data("stale".utf8).write(to: staleURL)
+        try Data("recent".utf8).write(to: recentURL)
+
+        AudioEnhancementALACDerivativeStore.reapStalePartials(in: root)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recentURL.path))
     }
 
     private static func snapshot(
@@ -329,14 +420,20 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         ))?.filter { $0.lastPathComponent.contains(".partial.") } ?? []
     }
 
+    private static func sha256(fileAt url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
     private final class ConcurrentRenderResults: @unchecked Sendable {
         private let lock = NSLock()
-        private var successCount = 0
+        private var derivatives: [AudioEnhancementDerivative] = []
         private var failures: [String] = []
 
-        func recordSuccess() {
+        func recordSuccess(_ derivative: AudioEnhancementDerivative) {
             lock.lock()
-            successCount += 1
+            derivatives.append(derivative)
             lock.unlock()
         }
 
@@ -346,10 +443,10 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
             lock.unlock()
         }
 
-        func snapshot() -> (successCount: Int, failures: [String]) {
+        func snapshot() -> (derivatives: [AudioEnhancementDerivative], failures: [String]) {
             lock.lock()
             defer { lock.unlock() }
-            return (successCount, failures)
+            return (derivatives, failures.sorted())
         }
     }
 }
