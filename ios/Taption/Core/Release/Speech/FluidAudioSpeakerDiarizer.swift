@@ -1,4 +1,5 @@
 import Foundation
+import CoreML
 import FluidAudio
 import TaptionCoreEngine
 
@@ -107,6 +108,12 @@ nonisolated enum FluidAudioSpeakerDiarizer {
         )
     }
 
+    static func modelConfiguration() -> MLModelConfiguration {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndNeuralEngine
+        return configuration
+    }
+
     static func analyze(
         audio: SpeakerDiarizationAudio,
         subtitles: [SubtitleSegment],
@@ -148,7 +155,10 @@ nonisolated enum FluidAudioSpeakerDiarizer {
         )
         // Load ONLY from the verified directory. No `prepareModels()`, so no
         // unpinned download can happen behind the owner's back.
-        let models = try await OfflineDiarizerModels.load(from: modelDirectory)
+        let models = try await OfflineDiarizerModels.load(
+            from: modelDirectory,
+            configuration: modelConfiguration()
+        )
         manager.initialize(models: models)
         onProgress?(0.1)
 

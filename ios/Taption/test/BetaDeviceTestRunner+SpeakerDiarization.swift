@@ -146,6 +146,12 @@ extension ContentViewModel {
         )
 
         let didStart = startSpeakerDiarization()
+        if didStart,
+           ProcessInfo.processInfo.environment[
+               "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+           ] == "speaker" {
+            betaDeviceTestAccessibilityStatus = "speaker_background_started"
+        }
         var observedProgress = speakerDiarizationProgress != nil
         let deadline = ProcessInfo.processInfo.systemUptime + 360
         while speakerDiarizationTask != nil,
@@ -163,6 +169,13 @@ extension ContentViewModel {
             && speakerDiarizationTask == nil
             && speakerDiarizationProgress == nil
             && speakerDiarizationLastRunSucceeded == true
+        if ProcessInfo.processInfo.environment[
+            "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+        ] == "speaker" {
+            betaDeviceTestAccessibilityStatus = completed
+                ? "speaker_background_completed"
+                : "speaker_background_failed"
+        }
         let outputSubtitles = subtitles.filter {
             !$0.isGap
                 && $0.end > $0.start

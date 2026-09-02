@@ -14,6 +14,11 @@ import unittest
 IOS_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = IOS_ROOT / "Scripts" / "build_taption_cut_analysis_runtime_xcframework.sh"
 RUNTIME_MANIFEST = IOS_ROOT / "Scripts" / "fixtures" / "TaptionCutAnalysisRuntime.Package.swift"
+BINARY_CONSUMER = (
+    IOS_ROOT
+    / "Packages/TaptionCutAnalysisKit/Tests/TaptionCutAnalysisKitBinaryConsumer/"
+    "TaptionCutAnalysisKitBinaryConsumer.swift"
+)
 
 
 class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
@@ -166,7 +171,7 @@ class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
     def test_v13_uses_a_distinct_annotated_source_tag(self) -> None:
-        self.assertIn('CONTRACT_VERSION="1.3.1"', self.source)
+        self.assertIn('CONTRACT_VERSION="1.3.2"', self.source)
         self.assertIn('CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"', self.source)
         self.assertIn('cat-file -t "refs/tags/$CONTRACT_TAG"', self.source)
         self.assertIn('[[ "$tag_type" == "tag" ]]', self.source)
@@ -267,6 +272,16 @@ class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
         self.assertIn("arm64-apple-ios18.0-simulator", self.source)
         self.assertIn("arm64-apple-macos15.0", self.source)
         self.assertGreaterEqual(self.source.count("verify_binary_consumer"), 4)
+
+    def test_binary_builds_are_checkout_path_independent(self) -> None:
+        self.assertIn('-debug-prefix-map "$REPOSITORY_ROOT=."', self.source)
+        self.assertIn('-file-prefix-map "$REPOSITORY_ROOT=."', self.source)
+        self.assertIn('payload.replace(source_prefix, "taption-source-root/")', self.source)
+
+    def test_binary_consumer_compiles_the_shipping_tuning_spi(self) -> None:
+        consumer = BINARY_CONSUMER.read_text(encoding="utf-8")
+        self.assertIn("@_spi(Tuning) import TaptionCutAnalysisKit", consumer)
+        self.assertIn("transitionDiagnostics(", consumer)
 
     def test_public_interface_and_runtime_substitution_are_required(self) -> None:
         self.assertIn("verify_public_interface_compatibility", self.source)

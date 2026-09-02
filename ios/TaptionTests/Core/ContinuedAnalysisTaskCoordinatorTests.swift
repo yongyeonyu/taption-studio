@@ -7,6 +7,12 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         #expect(ContinuedAnalysisComponent.vad.displayTitle == "VAD")
         #expect(ContinuedAnalysisComponent.videoCutAnalysis.displayTitle == "Clip Analysis")
         #expect(ContinuedAnalysisComponent.autoCaption.displayTitle == "Auto Caption")
+        #expect(ContinuedAnalysisComponent.translation.displayTitle == "Auto Translation")
+        #expect(
+            ContinuedAnalysisComponent.translation.displayTitle(
+                using: AppUILocalization(language: .korean)
+            ) == "자동 번역"
+        )
     }
 
     @Test func activeComponentTitlesJoinInStablePlusOrder() {
@@ -17,7 +23,11 @@ struct ContinuedAnalysisTaskCoordinatorTests {
             ([.vad, .videoCutAnalysis], "VAD + Clip Analysis"),
             ([.vad, .autoCaption], "VAD + Auto Caption"),
             ([.videoCutAnalysis, .autoCaption], "Clip Analysis + Auto Caption"),
-            ([.vad, .videoCutAnalysis, .autoCaption], "VAD + Clip Analysis + Auto Caption")
+            ([.vad, .videoCutAnalysis, .autoCaption], "VAD + Clip Analysis + Auto Caption"),
+            (
+                [.autoCaption, .translation],
+                "Auto Caption + Auto Translation"
+            )
         ]
 
         for (components, expected) in cases {
@@ -101,6 +111,25 @@ struct ContinuedAnalysisTaskCoordinatorTests {
 
         coordinator.update(.vad, progress: 1, lease: currentLease)
         coordinator.finish(.vad, success: true, lease: currentLease)
+        #expect(!coordinator.isActive)
+    }
+
+    @Test @MainActor func retryClearsAnInactiveComponentsPreviousFailure() throws {
+        let coordinator = ContinuedAnalysisTaskCoordinator()
+        let vad = coordinator.begin(components: [.vad])
+        let failedTranslation = coordinator.begin(components: [.translation])
+        coordinator.finish(.translation, success: false, lease: failedTranslation)
+
+        let retry = coordinator.begin(components: [.translation])
+        let failures = try #require(
+            Mirror(reflecting: coordinator).children.first {
+                $0.label == "componentFailures"
+            }?.value as? Set<ContinuedAnalysisComponent>
+        )
+        #expect(failures.isEmpty)
+
+        coordinator.finish(.translation, success: true, lease: retry)
+        coordinator.finish(.vad, success: true, lease: vad)
         #expect(!coordinator.isActive)
     }
 

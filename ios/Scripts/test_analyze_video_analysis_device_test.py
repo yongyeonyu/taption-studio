@@ -280,6 +280,106 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
         self.assertEqual(section["over"], 0)
         self.assertEqual(section["fec"], 0)
 
+    def test_exact_frame_gate_rejects_a_tolerated_one_frame_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            latest = root / "latest.jsonl"
+            latest.write_text(
+                "\n".join(json.dumps(row) for row in proof_records() + boundary_records([901, 2700, 4500])) + "\n",
+                encoding="utf-8",
+            )
+            package = root / "TaptionLogs.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+            ground_truth_path = root / "cut_boundary_ground_truth.json"
+            ground_truth_path.write_text(json.dumps(GROUND_TRUTH), encoding="utf-8")
+
+            payload = MODULE.analyze(
+                latest,
+                None,
+                package,
+                boundary_ground_truth=ground_truth_path,
+                boundary_require_exact_frames=True,
+            )
+
+        self.assertEqual(payload["boundary_ground_truth"]["fec"], 1)
+        self.assertIn("boundary_ground_truth_frame_errors_1", payload["failures"])
+
+    def test_exact_frame_gate_fails_when_video_is_not_in_ground_truth(self) -> None:
+        ground_truth = {
+            "schema": "taption_cut_boundary_ground_truth_v1",
+            "videos": {"other_video.mp4": {"source_fps": 30.0, "expected_cut_frames": [1]}},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "cut_boundary_ground_truth.json"
+            path.write_text(json.dumps(ground_truth), encoding="utf-8")
+            section, failures = MODULE.evaluate_boundary_ground_truth(
+                boundary_records([900]),
+                path,
+                tolerance_ms=40.0,
+                over_detection_threshold=0,
+                require_exact_frames=True,
+            )
+
+        self.assertEqual(section["status"], "skipped")
+        self.assertIn("boundary_ground_truth_video_id_missing_for_exact_gate", failures)
+
+    def test_ground_truth_rejects_mismatched_media_provenance(self) -> None:
+        ground_truth = {
+            "schema": "taption_cut_boundary_ground_truth_v1",
+            "videos": {
+                "taption_kpd069_video_analysis_60.mp4": {
+                    "source_fps": 30.0,
+                    "source_duration_seconds": 180.0,
+                    "source_frame_count": 5400,
+                    "source_sha256": "a" * 64,
+                    "expected_cut_frames": [900],
+                }
+            },
+        }
+        records = clip_analysis_boundary_records([900]) + [{
+            "event": "beta_device_test_media_provenance",
+            "source_sha256": "b" * 64,
+            "source_duration_seconds": 180.0,
+            "source_frame_count": 5400,
+            "status": "ok",
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "cut_boundary_ground_truth.json"
+            path.write_text(json.dumps(ground_truth), encoding="utf-8")
+            section, failures = MODULE.evaluate_boundary_ground_truth(
+                records,
+                path,
+                tolerance_ms=40,
+                over_detection_threshold=0,
+            )
+        self.assertEqual(section["source_provenance"]["status"], "failed")
+        self.assertIn("boundary_ground_truth_source_sha256_mismatch", failures)
+
+    def test_exact_frame_gate_fails_when_expected_frames_are_empty(self) -> None:
+        ground_truth = {
+            "schema": "taption_cut_boundary_ground_truth_v1",
+            "videos": {
+                "taption_kpd069_video_analysis_60.mp4": {
+                    "source_fps": 30.0,
+                    "expected_cut_frames": [],
+                }
+            },
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "cut_boundary_ground_truth.json"
+            path.write_text(json.dumps(ground_truth), encoding="utf-8")
+            section, failures = MODULE.evaluate_boundary_ground_truth(
+                clip_analysis_boundary_records([]),
+                path,
+                tolerance_ms=40.0,
+                over_detection_threshold=0,
+                require_exact_frames=True,
+            )
+
+        self.assertEqual(section["status"], "failed")
+        self.assertIn("boundary_ground_truth_expected_frames_empty_for_exact_gate", failures)
+
     def test_latest_plus_ten_clip_analysis_run_drives_ground_truth_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -467,6 +567,16 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
             payload = MODULE.analyze(latest, None, package)
         self.assertIsNone(payload["boundary_ground_truth"])
         self.assertEqual(payload["status"], "passed")
+
+    def test_device_runner_derives_runtime_identity_from_active_lock(self) -> None:
+        runner = (SCRIPT.parent / "run_video_analysis_device_test.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("TaptionCutAnalysisKit.lock.plist", runner)
+        self.assertIn("plutil -extract ContractVersion", runner)
+        self.assertIn("plutil -extract ContractTag", runner)
+        self.assertIn("plutil -extract SourceRevision", runner)
+        self.assertNotIn("EXPECTED_CUT_RUNTIME_VERSION:-1.2.0", runner)
 
 
 if __name__ == "__main__":

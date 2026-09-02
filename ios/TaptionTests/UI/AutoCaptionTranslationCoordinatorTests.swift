@@ -122,4 +122,42 @@ struct AutoCaptionTranslationCoordinatorTests {
         #expect(coordinator.presentation.phase == .failed(.staleSource))
         #expect(coordinator.translationConfiguration == nil)
     }
+
+    @Test func replacedRunCannotFinishTheCurrentBackgroundLease() async throws {
+        let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator()
+        let coordinator = AutoCaptionTranslationCoordinator(
+            continuedAnalysisCoordinator: continuedAnalysisCoordinator
+        )
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "안녕")
+        let request = SubtitleTranslationRunRequest(
+            sourceSegments: [source],
+            sourceRevision: 7,
+            sourceLanguage: .init(
+                languageTag: "ko",
+                origin: .recognitionMetadata
+            ),
+            targetLanguageTags: ["en"],
+            outputStyle: .translatedOnly,
+            providerID: .apple
+        )
+
+        let firstRun = Task { await coordinator.run(request) }
+        for _ in 0..<100 where coordinator.translationConfiguration == nil {
+            await Task.yield()
+        }
+        let firstGenerationID = try #require(coordinator.presentation.generationID)
+
+        let secondRun = Task { await coordinator.run(request) }
+        for _ in 0..<100 where
+            coordinator.presentation.generationID == firstGenerationID
+                || coordinator.translationConfiguration == nil {
+            await Task.yield()
+        }
+        _ = await firstRun.value
+        #expect(continuedAnalysisCoordinator.isActive)
+
+        coordinator.cancel()
+        _ = await secondRun.value
+        #expect(!continuedAnalysisCoordinator.isActive)
+    }
 }

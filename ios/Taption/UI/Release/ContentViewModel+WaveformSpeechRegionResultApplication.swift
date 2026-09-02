@@ -64,6 +64,7 @@ extension ContentViewModel {
                 logAutomation(
                     "waveform_speech_region_load_cancelled",
                     fields: [
+                        "request_id": .string(result.requestID.uuidString),
                         "filename": .string(filename),
                         "elapsed_ms": .int(result.elapsedMilliseconds),
                         "status": .string("cancelled")
@@ -84,6 +85,7 @@ extension ContentViewModel {
                 logAutomation(
                     "waveform_speech_region_load_failed",
                     fields: [
+                        "request_id": .string(result.requestID.uuidString),
                         "filename": .string(filename),
                         "elapsed_ms": .int(result.elapsedMilliseconds),
                         "detector_source": .string(result.extraction.detectorSource),
@@ -124,6 +126,7 @@ extension ContentViewModel {
                 speechRanges: waveformSpeechRanges
             )
             var fields: [String: AutomationLogValue] = [
+                    "request_id": .string(result.requestID.uuidString),
                     "filename": .string(filename),
                     "range_count": .int(waveformSpeechRanges.count),
                     "duration": .double(result.extraction.duration),

@@ -5,6 +5,10 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-video-analysis-device}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 ANALYSIS_PATH="$REPORT_DIR/video-analysis-device-analysis.json"
+RUNTIME_LOCK="$ROOT_DIR/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist"
+runtime_version="$(plutil -extract ContractVersion raw -o - "$RUNTIME_LOCK")"
+runtime_contract_tag="$(plutil -extract ContractTag raw -o - "$RUNTIME_LOCK")"
+runtime_source_revision="$(plutil -extract SourceRevision raw -o - "$RUNTIME_LOCK")"
 
 export RUN_ID
 export REPORT_DIR
@@ -37,6 +41,9 @@ analyzer_args=(
   --latest "$latest_log"
   --log-package "$log_package"
   --output "$ANALYSIS_PATH"
+  --expected-runtime-version "${EXPECTED_CUT_RUNTIME_VERSION:-$runtime_version}"
+  --expected-runtime-contract-tag "${EXPECTED_CUT_RUNTIME_CONTRACT_TAG:-$runtime_contract_tag}"
+  --expected-runtime-source-revision "${EXPECTED_CUT_RUNTIME_SOURCE_REVISION:-$runtime_source_revision}"
 )
 if [[ -s "$input_log" ]]; then
   analyzer_args+=(--input "$input_log")
@@ -51,6 +58,9 @@ if [[ -s "$BOUNDARY_GROUND_TRUTH" ]]; then
     --boundary-tolerance-ms "${BOUNDARY_TOLERANCE_MS:-40}"
     --boundary-over-detection-threshold "${BOUNDARY_OVER_DETECTION_THRESHOLD:-0}"
   )
+  if [[ "${BOUNDARY_REQUIRE_EXACT_FRAMES:-0}" == "1" ]]; then
+    analyzer_args+=(--require-exact-boundary-frames)
+  fi
 fi
 if [[ -s "$latest_log" && -n "$log_package" && -s "$log_package" ]]; then
   python3 "$ROOT_DIR/Scripts/analyze_video_analysis_device_test.py" "${analyzer_args[@]}" \

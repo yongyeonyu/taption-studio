@@ -113,12 +113,25 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         let languageTag: String
     }
 
+    private struct ContinuedAnalysisRun {
+        let generationID: UUID
+        let lease: ContinuedAnalysisTaskLease
+    }
+
     private var pendingTarget: PendingTarget?
     private var targetResultContinuation:
         AsyncStream<Result<[AppleSubtitleTranslationBatchItem], AutoCaptionTranslationError>>
             .Continuation?
     private var interruptedGenerationID: UUID?
     private var interruptionReason: AutoCaptionTranslationError?
+    private let continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator
+    private var continuedAnalysisRun: ContinuedAnalysisRun?
+
+    init(
+        continuedAnalysisCoordinator: ContinuedAnalysisTaskCoordinator = .shared
+    ) {
+        self.continuedAnalysisCoordinator = continuedAnalysisCoordinator
+    }
 
     var filteredLanguageCandidates: [SubtitleTranslationLanguageCandidate] {
         let query = languageSearchText.trimmingCharacters(
@@ -164,6 +177,14 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                 startedAt: ProcessInfo.processInfo.systemUptime,
                 terminalAt: ProcessInfo.processInfo.systemUptime
             )
+            AutomationLogger.shared.log(
+                "subtitle_translation_failed",
+                fields: [
+                    "generation_id": .string(generationID.uuidString),
+                    "failure_code": .string(Self.failureCode(error)),
+                    "status": .string("failed_validation")
+                ]
+            )
             return SubtitleTranslationRunResult(
                 generationID: generationID,
                 sourceRevision: request.sourceRevision,
@@ -188,6 +209,21 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             },
             startedAt: startedAt,
             terminalAt: nil
+        )
+        continuedAnalysisRun = ContinuedAnalysisRun(
+            generationID: generationID,
+            lease: continuedAnalysisCoordinator.begin(components: [.translation])
+        )
+        AutomationLogger.shared.log(
+            "subtitle_translation_started",
+            fields: [
+                "generation_id": .string(generationID.uuidString),
+                "source_revision": .int(request.sourceRevision),
+                "source_caption_count": .int(source.count),
+                "target_count": .int(request.targetLanguageTags.count),
+                "provider": .string(request.providerID.rawValue),
+                "status": .string("started")
+            ]
         )
 
         var tracks: [SubtitleTranslationTrack] = []
@@ -253,6 +289,34 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
                 presentation.phase = .completed
             }
         }
+        finishContinuedAnalysis(
+            generationID: generationID,
+            success: !Task.isCancelled
+                && failures.isEmpty
+                && tracks.count == request.targetLanguageTags.count
+        )
+        let terminalEvent: String
+        let terminalStatus: String
+        if Task.isCancelled || failures.values.contains(.cancelled) {
+            terminalEvent = "subtitle_translation_cancelled"
+            terminalStatus = "cancelled"
+        } else if failures.isEmpty,
+                  tracks.count == request.targetLanguageTags.count {
+            terminalEvent = "subtitle_translation_completed"
+            terminalStatus = "ok"
+        } else {
+            terminalEvent = "subtitle_translation_failed"
+            terminalStatus = "failed"
+        }
+        AutomationLogger.shared.log(
+            terminalEvent,
+            fields: [
+                "generation_id": .string(generationID.uuidString),
+                "completed_target_count": .int(tracks.count),
+                "failed_target_count": .int(failures.count),
+                "status": .string(terminalStatus)
+            ]
+        )
         return SubtitleTranslationRunResult(
             generationID: generationID,
             sourceRevision: request.sourceRevision,
@@ -293,6 +357,7 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
 
     func cancel(reason: AutoCaptionTranslationError = .cancelled) {
         let wasRunning = presentation.isRunning
+        let generationID = presentation.generationID
         if wasRunning, let generationID = presentation.generationID {
             interruptedGenerationID = generationID
             interruptionReason = reason
@@ -306,11 +371,22 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         }
         targetResultContinuation = nil
         pendingTarget = nil
+        finishContinuedAnalysis(generationID: generationID, success: false)
         if wasRunning {
             presentation.phase = reason == .cancelled
                 ? .cancelled
                 : .failed(reason)
             presentation.terminalAt = ProcessInfo.processInfo.systemUptime
+            if let generationID {
+                AutomationLogger.shared.log(
+                    "subtitle_translation_cancellation_requested",
+                    fields: [
+                        "generation_id": .string(generationID.uuidString),
+                        "failure_code": .string(Self.failureCode(reason)),
+                        "status": .string("requested")
+                    ]
+                )
+            }
         }
     }
 
@@ -375,6 +451,7 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
             max(0, completed),
             max(0, total)
         )
+        updateContinuedAnalysisProgress(generationID: generationID)
     }
 
     private func finishProgress(
@@ -391,6 +468,47 @@ final class AutoCaptionTranslationCoordinator: ObservableObject {
         if failure == nil {
             presentation.targetProgress[index].completedCaptionCount =
                 presentation.targetProgress[index].totalCaptionCount
+        }
+        updateContinuedAnalysisProgress(generationID: generationID)
+    }
+
+    private func updateContinuedAnalysisProgress(generationID: UUID) {
+        guard let continuedAnalysisRun,
+              continuedAnalysisRun.generationID == generationID else { return }
+        continuedAnalysisCoordinator.update(
+            .translation,
+            progress: presentation.overallProgress,
+            lease: continuedAnalysisRun.lease
+        )
+    }
+
+    private func finishContinuedAnalysis(
+        generationID: UUID?,
+        success: Bool
+    ) {
+        guard let generationID,
+              let continuedAnalysisRun,
+              continuedAnalysisRun.generationID == generationID else { return }
+        continuedAnalysisCoordinator.finish(
+            .translation,
+            success: success,
+            lease: continuedAnalysisRun.lease
+        )
+        self.continuedAnalysisRun = nil
+    }
+
+    private static func failureCode(
+        _ error: AutoCaptionTranslationError
+    ) -> String {
+        switch error {
+        case .noSourceSubtitles: "no_source_subtitles"
+        case .invalidTargets: "invalid_targets"
+        case .sourceTargetMatch: "source_target_match"
+        case .providerUnavailable: "provider_unavailable"
+        case .cancelled: "cancelled"
+        case .incompleteResponses: "incomplete_responses"
+        case .staleSource: "stale_source"
+        case .providerFailure: "provider_failure"
         }
     }
 }

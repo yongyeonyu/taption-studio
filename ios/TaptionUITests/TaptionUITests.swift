@@ -392,6 +392,24 @@ final class TaptionUITests: XCTestCase {
         return defaultValue
     }
 
+    @MainActor
+    private func waitForBetaDeviceStatus(
+        _ app: XCUIApplication,
+        expected: String,
+        timeout: TimeInterval
+    ) -> XCUIElement? {
+        let status = app.descendants(matching: .any)["status.beta_device_test"]
+            .firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if status.exists, status.value as? String == expected {
+                return status
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return nil
+    }
+
     /// Single source of truth for the STAGED fixture's declared duration.
     ///
     /// `BetaDeviceTestRunner.prepareBetaDeviceTestMedia` sets
@@ -9606,6 +9624,179 @@ final class TaptionUITests: XCTestCase {
         summary.name = "webrtc-apm-vad-summary"
         summary.lifetime = .keepAlways
         add(summary)
+    }
+
+    @MainActor
+    func testPhysicalDeviceCutAnalysisContinuesAfterBackgrounding() throws {
+        let precision = ProcessInfo.processInfo.environment[
+            "TAPTION_XCUI_CUT_ANALYSIS_BACKGROUND_PRECISION"
+        ] ?? "10"
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_CUT_ANALYSIS_BENCHMARK_PRECISION": precision,
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_CUT_ANALYSIS_GROUND_TRUTH_VIDEO_ID":
+                    "taption-controlled-4k-flow-ladder-v3.mp4",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "video_analysis",
+                "TAPTION_BETA_DEVICE_TEST_DIRECTORY":
+                    "Library/Caches/TaptionBetaDeviceTest/background-cut-v132",
+                "TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":
+                    "taption-controlled-4k-flow-ladder-v3.mp4",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-cut-analysis-background.jsonl"
+            ]
+        )
+
+        let progress = app.descendants(matching: .any)["progress.stt_recognition"].firstMatch
+        XCTAssertTrue(
+            progress.waitForExistence(timeout: 30),
+            "Cut analysis did not start before backgrounding"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(420))
+        app.activate()
+
+        XCTAssertFalse(
+            progress.exists,
+            "Cut analysis was still running when the app returned to foreground"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15),
+            "Editor did not return after backgrounding"
+        )
+        XCTAssertGreaterThan(
+            visibleNLEClipCount(app),
+            1,
+            "Cut analysis failed instead of publishing cuts after backgrounding"
+        )
+    }
+
+    @MainActor
+    func testPhysicalDeviceSTTContinuesAfterBackgrounding() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT": "stt",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "stt_whisper_recognition",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-stt-background.jsonl"
+            ]
+        )
+        XCTAssertNotNil(
+            waitForBetaDeviceStatus(app, expected: "stt_background_started", timeout: 180),
+            "STT did not enter its running state"
+        )
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(420))
+        app.activate()
+        let status = app.descendants(matching: .any)["status.beta_device_test"].firstMatch
+        XCTAssertEqual(
+            status.value as? String,
+            "stt_background_completed",
+            "STT had not completed before foreground return"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15)
+        )
+    }
+
+    @MainActor
+    func testPhysicalDeviceVADContinuesAfterBackgrounding() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT": "vad",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "video_analysis",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-vad-background.jsonl"
+            ]
+        )
+        XCTAssertNotNil(
+            waitForBetaDeviceStatus(app, expected: "vad_background_started", timeout: 60),
+            "VAD did not enter its running state"
+        )
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(240))
+        app.activate()
+        let status = app.descendants(matching: .any)["status.beta_device_test"].firstMatch
+        XCTAssertEqual(
+            status.value as? String,
+            "vad_background_completed",
+            "VAD had not completed before foreground return"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15)
+        )
+    }
+
+    @MainActor
+    func testPhysicalDeviceSpeakerRecognitionContinuesAfterBackgrounding() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT": "speaker",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "speaker_diarization",
+                "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE":
+                    "on_device_acoustic_window_cluster_v2",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-speaker-background.jsonl"
+            ]
+        )
+        XCTAssertNotNil(
+            waitForBetaDeviceStatus(app, expected: "speaker_background_started", timeout: 60),
+            "Speaker recognition did not enter its running state"
+        )
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(420))
+        app.activate()
+        let status = app.descendants(matching: .any)["status.beta_device_test"].firstMatch
+        XCTAssertEqual(
+            status.value as? String,
+            "speaker_background_completed",
+            "Speaker recognition had not completed before foreground return"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15)
+        )
+    }
+
+    @MainActor
+    func testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BACKGROUND_ANALYSIS_PROOF": "1",
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT": "translation",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "translation_background",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":
+                    "beta-device-test-translation-background.jsonl"
+            ]
+        )
+        XCTAssertNotNil(
+            waitForBetaDeviceStatus(
+                app,
+                expected: "translation_background_started",
+                timeout: 60
+            ),
+            "Auto Translation did not enter its running state"
+        )
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(240))
+        app.activate()
+        let status = app.descendants(matching: .any)["status.beta_device_test"].firstMatch
+        XCTAssertEqual(
+            status.value as? String,
+            "translation_background_completed",
+            "Auto Translation had not completed before foreground return"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15)
+        )
     }
 
     @MainActor

@@ -815,7 +815,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         // Decode priority follows the adaptive budget: full-speed while the
         // editor is idle, backing off under interaction/thermal/memory stress.
         let decodePriority = taskPriority ?? AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
-        return await Task.detached(priority: decodePriority) { () -> [VideoCutBoundaryDetectionSample]? in
+        let decodeTask = Task.detached(
+            priority: decodePriority
+        ) { () -> [VideoCutBoundaryDetectionSample]? in
             guard let reader = try? AVAssetReader(asset: sendableAsset) else { return nil }
             let output = AVAssetReaderTrackOutput(
                 track: sendableTrack,
@@ -907,7 +909,12 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 lastFrame = sample.frame
             }
             return deduplicated
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await decodeTask.value
+        } onCancel: {
+            decodeTask.cancel()
+        }
     }
 
     /// Same features as `features(from:)` computed directly from a decode-scaled

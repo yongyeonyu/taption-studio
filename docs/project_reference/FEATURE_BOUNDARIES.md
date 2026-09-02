@@ -51,26 +51,59 @@ boundary, not permission to create duplicate policy or storage.
 ## Component registry and dependency graph boundary (`PL8R4M2Q7V`, Phase 0)
 
 - `ios/Scripts/build_dependency_graph_report.py` is the read-only Phase 0
-  owner. It reconciles Xcode-linked Swift package products, local
-  `Package.swift` manifests, `Package.resolved` pins, declared binary targets
-  and native/runtime provenance into one deterministic component graph. It
-  classifies customer-shipping and build/test-only components separately and
-  reports missing, duplicate or stale inventory plus directed cycles.
-- The generated `dependency-graph.json` and `dependency-graph.md` belong under
-  the request's `ios/Reports/PL8R4M2Q7V-*` evidence directory. They are evidence
-  of the current graph, not a source of runtime version truth and not a license
-  approval. The report must never resolve packages, build targets, move source
-  or change the Xcode project.
-- `ios/Scripts/test_build_dependency_graph_report.py` owns the focused proof:
-  deterministic output, zero cycles, bidirectional local-manifest/Xcode
-  reconciliation, shipping versus build/test scope, binary/native runtime
-  coverage and zero source mutation. A future Detailed Version inventory may
-  consume this registry only through an explicit app adapter; it must not make
-  `HelpContent` or `ContentViewModel` the graph owner.
+  owner. Its component graph reconciles Xcode-linked products and targets,
+  all local `Package.swift` manifests, `Package.resolved` pins, declared
+  binary targets and native/runtime provenance. The dated evidence also keeps
+  the app-owned direct-import and bridging-header observations separate, since
+  Xcode product linkage alone does not identify adapter ownership.
+- The registry direction is always `consumer -> dependency`. Every node has a
+  stable ID, kind, scope (`shipping` or `build_test`) and source owner; every
+  edge has a relation, scope and a resolvable provenance owner. The
+  `swiftpm_manifest_dependency`,
+  `xcode_package_product`, `declared_binary_target`, `xcode_framework` and
+  `native_source_provenance` are the only Phase 0 relations. A direct Swift or
+  C bridge import is an adapter observation and never licenses a reverse
+  package edge.
+- `ios/Reports/PL8R4M2Q7V/dependency-graph.json` and
+  `ios/Reports/PL8R4M2Q7V/dependency-graph.md` are the date-fixed snapshot for
+  this request. They are evidence of the inspected worktree, not source of
+  runtime version truth, package resolution, build output or license approval.
+  The report must never resolve packages, build targets, move source or change
+  the Xcode project.
+- The focused route remains
+  `ios/Scripts/test_build_dependency_graph_report.py`: deterministic output,
+  bidirectional manifest/Xcode reconciliation, shipping versus build/test
+  scope, binary/native runtime coverage, adapter inventory and directed-cycle
+  readback. A clean inventory and zero detected cycles do not admit a module
+  extraction or a runtime change.
 - Phase 0 closes only the read-only graph and component-registry contract.
-  Package target restructuring, new packages, VAD runtime extraction and
-  Detailed Version UI/catalog changes are separate phases with their own
-  allowlists, focused tests and build evidence.
+  Phase 1 may route a future Detailed Version inventory through one explicit
+  app adapter, but that adapter must not make `HelpContent` or
+  `ContentViewModel` the graph owner. Package target restructuring, new
+  packages, VAD runtime extraction and Detailed Version UI/catalog changes
+  each require a separate allowlist, owner registration, focused proof and
+  build/runtime evidence.
+
+### Phase 0 module boundary candidates
+
+No new module is admitted by Phase 0. If Phase 1 proposes one, the following
+forbidden edges apply before implementation:
+
+- `DetailedVersionInventory`: may consume frozen registry DTOs through an
+  explicit app adapter; it must not own graph discovery, package resolution,
+  `HelpContent`, `ContentViewModel`, UI rendering, network access or runtime
+  execution.
+- `VADRuntimeExtraction`: may expose a narrow audio-buffer/result contract and
+  an explicitly admitted native facade; it must not import SwiftUI, UIKit,
+  AppKit, project/store models, `ContentViewModel`, WhisperKit, FluidAudio,
+  Translation or export/render packages.
+- `NewUIFreePolicyPackage`: may depend only on its lower-level value/policy
+  packages and permitted system value frameworks; it must not import the app,
+  UI frameworks, project persistence, media/player objects, external
+  transports or a higher-level package. In particular, no reverse edge may be
+  added from `TaptionSubtitlePolicy` to `TaptionVideoOutputKit`, from
+  `TaptionCoreEngine` to `TaptionSpeechServerCore`, or from any package to an
+  app-owned adapter.
 
 ## Factory and project-settings boundary
 

@@ -223,6 +223,7 @@ struct HelpVersionGroup: Identifiable, Equatable, Sendable {
         case appInformation = "app_information"
         case packages
         case libraries
+        case buildTest = "build_test"
     }
 
     let kind: Kind
@@ -242,6 +243,7 @@ enum HelpVersionCatalog {
         let dependencies = dependencyGroups
         let packageEntries = dependencies.first(where: { $0.kind == .packages })?.entries ?? []
         let libraryEntries = dependencies.first(where: { $0.kind == .libraries })?.entries ?? []
+        let buildTestEntries = dependencies.first(where: { $0.kind == .buildTest })?.entries ?? []
 
         return [
             HelpVersionGroup(
@@ -270,7 +272,8 @@ enum HelpVersionCatalog {
                         policyValue(profileID: koreanPolicy?.dlPolicyID, policyVersion: policyVersion)
                     )
                 ]
-            )
+            ),
+            HelpVersionGroup(kind: .buildTest, entries: buildTestEntries)
         ]
     }
 
@@ -290,11 +293,19 @@ enum HelpVersionCatalog {
         return [
             HelpVersionGroup(
                 kind: .packages,
-                entries: entries.filter { $0.kind == .package }.map(\.entry)
+                entries: entries.filter {
+                    $0.kind == .package && $0.entry.scope == .shipping
+                }.map(\.entry)
             ),
             HelpVersionGroup(
                 kind: .libraries,
-                entries: entries.filter { $0.kind == .library }.map(\.entry)
+                entries: entries.filter {
+                    $0.kind == .library && $0.entry.scope == .shipping
+                }.map(\.entry)
+            ),
+            HelpVersionGroup(
+                kind: .buildTest,
+                entries: entries.filter { $0.entry.scope == .buildTest }.map(\.entry)
             )
         ]
     }
@@ -328,7 +339,7 @@ enum HelpVersionCatalog {
     }
 
     private static var unavailableDependencyGroups: [HelpVersionGroup] {
-        [.packages, .libraries].map { kind in
+        [.packages, .libraries, .buildTest].map { kind in
             HelpVersionGroup(
                 kind: kind,
                 entries: [

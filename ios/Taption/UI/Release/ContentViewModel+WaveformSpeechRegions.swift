@@ -17,6 +17,7 @@ extension ContentViewModel {
             logAutomation(
                 "waveform_speech_region_load_started",
                 fields: [
+                    "request_id": .string(requestID.uuidString),
                     "filename": .string(AutomationLogger.pathTail(url)),
                     "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                     "status": .string("loading"),
@@ -49,6 +50,7 @@ extension ContentViewModel {
             logAutomation(
                 "waveform_speech_region_load_started",
                 fields: [
+                    "request_id": .string(requestID.uuidString),
                     "filename": .string(sourceID),
                     "source": .string("photo_library"),
                     "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),

@@ -530,6 +530,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .translationBackground:
+            await performTranslationBackgroundBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .codecInspection:
             await performCodecInspectionBetaDeviceTest(
                 configuration: configuration,

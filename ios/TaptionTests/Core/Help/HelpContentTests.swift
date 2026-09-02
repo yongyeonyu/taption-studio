@@ -329,8 +329,10 @@ struct HelpContentTests {
             "dependency-taptionavatarpolicy": "01.00.00",
             "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
-            "dependency-taptioncutanalysisruntime": "1.3.0",
+            "dependency-taptioncutanalysisruntime": "1.3.2",
+            "dependency-taptioncutanalysiskit": "1.3.2",
             "dependency-taptiondav1d": "1.0.0",
+            "dependency-taptionspeechservercore": "01.00.00",
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
             "dependency-taptionthemekit": "01.00.00",
@@ -350,15 +352,15 @@ struct HelpContentTests {
             "dependency-library-opus": "1.5.2",
             "dependency-library-webrtc-apm": "v2.1",
             "dependency-library-libfvad": "v1.0-14-g532ab66",
-            "dependency-library-taptioncutanalysiskit": "1.3.0",
+            "dependency-library-taptioncutanalysiskit": "1.3.2",
             "dependency-library-taptiondav1d": "1.0.0",
             "dependency-library-taptionwebmcodecs": "1.1.0"
         ]
 
-        #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries])
+        #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries, .buildTest])
         #expect(groups[0].entries.map(\.id) == ["app", "build", "commit", "date"])
-        #expect(dependencyGroups.map(\.kind) == [.packages, .libraries])
-        #expect(dependencyEntries.count == 27)
+        #expect(dependencyGroups.map(\.kind) == [.packages, .libraries, .buildTest])
+        #expect(dependencyEntries.count == 29)
         #expect(Set(dependencyEntries.map(\.id)).count == dependencyEntries.count)
         #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
@@ -374,7 +376,8 @@ struct HelpContentTests {
         #expect(dependencyEntries.allSatisfy { $0.titleKey == nil })
         let packageEntries = dependencyGroups[0].entries
         let libraryEntries = dependencyGroups[1].entries
-        #expect(packageEntries.count == 17)
+        let buildTestEntries = dependencyGroups[2].entries
+        #expect(packageEntries.count == 12)
         #expect(libraryEntries.count == 10)
         #expect(
             packageEntries.filter {
@@ -386,26 +389,27 @@ struct HelpContentTests {
                 $0.id == "dependency-taptioncutanalysiskit"
             } == false
         )
+        #expect(packageEntries.allSatisfy { $0.scope == .shipping })
         #expect(
-            packageEntries.filter { $0.scope == .shipping }.count == 12
-        )
-        #expect(
-            packageEntries.filter { $0.scope == .buildTest }.map(\.fallbackTitle)
+            buildTestEntries.map(\.fallbackTitle)
                 == [
                     "swift-argument-parser",
                     "swift-custom-dump",
                     "swift-snapshot-testing",
                     "swift-syntax",
+                    "TaptionCutAnalysisKit",
+                    "TaptionSpeechServerCore",
                     "xctest-dynamic-overlay"
                 ]
         )
+        #expect(buildTestEntries.allSatisfy { $0.scope == .buildTest })
         #expect(
             libraryEntries.allSatisfy { $0.scope == .shipping }
         )
         for entries in [
             packageEntries.filter { $0.scope == .shipping },
-            packageEntries.filter { $0.scope == .buildTest },
-            libraryEntries
+            libraryEntries,
+            buildTestEntries
         ] {
             let names = entries.map(\.fallbackTitle)
             #expect(
@@ -419,16 +423,18 @@ struct HelpContentTests {
         #expect(displayedLibraryEntries.suffix(2).map(\.id) == ["lora", "dl"])
         #expect(displayedLibraryEntries.first(where: { $0.id == "lora" })?.value?.contains("01.02.00") == true)
         #expect(displayedLibraryEntries.first(where: { $0.id == "dl" })?.value?.contains("01.02.00") == true)
+        #expect(groups[3].entries == buildTestEntries)
     }
 
     @Test func dependencyVersionCatalogFailsVisiblyForMissingOrInvalidData() {
         let missing = HelpVersionCatalog.dependencyGroups(from: nil)
-        #expect(missing.map(\.kind) == [.packages, .libraries])
+        #expect(missing.map(\.kind) == [.packages, .libraries, .buildTest])
         #expect(missing.allSatisfy { $0.entries.count == 1 })
         #expect(
             missing.flatMap(\.entries).map(\.id) == [
                 "dependency-catalog-unavailable-packages",
-                "dependency-catalog-unavailable-libraries"
+                "dependency-catalog-unavailable-libraries",
+                "dependency-catalog-unavailable-build_test"
             ]
         )
         #expect(missing.flatMap(\.entries).allSatisfy { $0.value == nil })
@@ -476,6 +482,10 @@ struct HelpContentTests {
             key: AppUIStrings.helpVersionLibrariesTitleKey,
             source: AppUIStrings.helpVersionLibrariesTitle
         ) == "라이브러리")
+        #expect(korean.text(
+            key: AppUIStrings.helpVersionBuildTestTitleKey,
+            source: AppUIStrings.helpVersionBuildTestTitle
+        ) == "빌드/테스트 전용(비출시)")
         #expect(korean.text(
             key: AppUIStrings.helpVersionDateKey,
             source: AppUIStrings.helpVersionDateTitle

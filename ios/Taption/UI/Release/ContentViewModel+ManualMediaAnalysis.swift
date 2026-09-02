@@ -698,6 +698,11 @@ extension ContentViewModel {
                 fields: [
                     "source": .string(detectionSource),
                     "source_name": .string(sourceName),
+                    "ground_truth_video_id": .string(
+                        ProcessInfo.processInfo.environment[
+                            "TAPTION_CUT_ANALYSIS_GROUND_TRUTH_VIDEO_ID"
+                        ] ?? ""
+                    ),
                     "run_id": .string(analysisRunID.uuidString),
                     "requested_route": .string(requestedRoute),
                     "effective_route": .string(effectiveRoute),
@@ -735,7 +740,6 @@ extension ContentViewModel {
             let owner = WeakCutAnalysisOwner(self)
             if !intent.usesSealedRuntime {
                 cutBoundaryDetectionTask = Task(priority: analysisPriority) {
-                    guard !Task.isCancelled else { return }
                     let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
                         in: asset,
                         fps: fps,
@@ -918,13 +922,13 @@ extension ContentViewModel {
                 }
                 return true
             }
+            let cancellationToken = CutAnalysisCancellationToken()
+            cutAnalysisCancellationToken = cancellationToken
             cutBoundaryDetectionTask = Task(
                 priority: analysisPriority
             ) {
-                guard !Task.isCancelled else { return }
                 do {
                     let level = try CutAnalysisLevel(validating: precisionStep)
-                    let cancellationToken = CutAnalysisCancellationToken()
                     let source = CutAnalysisAssetSource(
                         asset: asset,
                         metadata: CutAnalysisSourceMetadata(
@@ -1355,6 +1359,9 @@ extension ContentViewModel {
                             self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                             self.cutBoundaryDetectionRequestID = nil
                             self.cutBoundaryDetectionTask = nil
+                            if self.cutAnalysisCancellationToken === cancellationToken {
+                                self.cutAnalysisCancellationToken = nil
+                            }
                             self.finishVideoCutContinuedAnalysis(success: false)
                             return
                         }
@@ -1386,6 +1393,9 @@ extension ContentViewModel {
                                 self.cutBoundaryDetectionLastStatus = "clip_analysis_failed"
                                 self.cutBoundaryDetectionRequestID = nil
                                 self.cutBoundaryDetectionTask = nil
+                                if self.cutAnalysisCancellationToken === cancellationToken {
+                                    self.cutAnalysisCancellationToken = nil
+                                }
                                 self.finishVideoCutContinuedAnalysis(success: false)
                                 return
                             }
@@ -1618,6 +1628,9 @@ extension ContentViewModel {
                         )
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
+                        if self.cutAnalysisCancellationToken === cancellationToken {
+                            self.cutAnalysisCancellationToken = nil
+                        }
                         self.finishVideoCutContinuedAnalysis(success: true)
                     }
                 } catch {
@@ -1668,12 +1681,28 @@ extension ContentViewModel {
                         EditorStatusEventCenter.post(failureMessage)
                         self.cutBoundaryDetectionRequestID = nil
                         self.cutBoundaryDetectionTask = nil
+                        if self.cutAnalysisCancellationToken === cancellationToken {
+                            self.cutAnalysisCancellationToken = nil
+                        }
                         self.finishVideoCutContinuedAnalysis(success: false)
                     }
                 }
             }
             return true
     }
+
+        func setVideoClipAnalysisBackgroundSafeComputePreferred(_ preferred: Bool) {
+            guard let cutAnalysisCancellationToken else { return }
+            cutAnalysisCancellationToken.setPrefersBackgroundSafeCompute(preferred)
+            logAutomation(
+                "clip_analysis_compute_route_changed",
+                fields: [
+                    "background_safe_compute_preferred": .bool(preferred),
+                    "route": .string(preferred ? "vision_cpu_only" : "default"),
+                    "status": .string("updated")
+                ]
+            )
+        }
 }
 
 private nonisolated enum VideoClipAnalysisIntegrationError: Error, Sendable {

@@ -356,6 +356,20 @@ screenshot alone.
 
 ## Auto Caption physical matrix
 
+- [ ] `BGA0902A01` On the exact installed `00.01.83 (185)` iPad candidate,
+  run STT, VAD, Cut Analysis, speaker recognition and automatic translation as
+  five separately attributable background sessions. Start each operation in
+  foreground, move the app to background before completion, wait for an exact
+  terminal state, return to foreground and read back the published result plus
+  save/reopen persistence where applicable. Bind the app JSONL, current console
+  log, installed bundle/version/build and source-candidate provenance to every
+  run. Require the fail-closed evaluators to distinguish user cancellation,
+  background expiration and component failure; require Cut Analysis and speaker
+  diarization to use their CPU-safe background routes; reject stale generation,
+  duplicate completion, partial publication and foreground return before the
+  claimed background completion. Source tests, Simulator XCTest and app launch
+  do not close these five physical continuation lanes.
+
 - [ ] `BG29L6Q8R4` On an exact installed candidate, select Large Multilingual
   as STT1 and Large V3 Turbo as STT2, start Auto Caption on representative
   long-form media, then background the app immediately after recognition

@@ -860,11 +860,17 @@ struct ContentView: View {
                     applyAppUILanguage(currentAppLanguage)
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
+                    model.setVideoClipAnalysisBackgroundSafeComputePreferred(
+                        nextPhase != .active
+                    )
                     if nextPhase != .active {
                         cancelNLEClipReorderModeIfNeeded()
                     }
                     let continuedAnalysisCoordinator = ContinuedAnalysisTaskCoordinator.shared
-                    if continuedAnalysisCoordinator.isActive
+                    if ProcessInfo.processInfo.environment[
+                        "TAPTION_BACKGROUND_ANALYSIS_PROOF"
+                    ] == "1"
+                        || continuedAnalysisCoordinator.isActive
                         || continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
                         model.logAutomation(
                             "continued_analysis_scene_phase_changed",
@@ -881,6 +887,7 @@ struct ContentView: View {
                     }
                     guard nextPhase == .background else { return }
                     if continuedAnalysisCoordinator.hasExpiredBackgroundContinuation {
+                        subtitleTranslationCoordinator.cancel(reason: .cancelled)
                         model.handleContinuedAnalysisExpiration()
                     }
                     InteractionDiagnosticsLogger.shared.flush()
@@ -888,9 +895,69 @@ struct ContentView: View {
                 }
                 .onReceive(
                     NotificationCenter.default.publisher(
+                        for: .betaDeviceTestBackgroundTranslationRequested
+                    )
+                ) { _ in
+                    guard ProcessInfo.processInfo.environment[
+                        "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+                    ] == "translation" else { return }
+                    let sourceLanguage = SubtitleSourceLanguageProvenance(
+                        languageTag: "ko",
+                        origin: .recognitionMetadata
+                    )
+                    let targetTag = "en"
+                    model.setSubtitleTranslationEnabled(true)
+                    _ = model.addSubtitleTranslationTarget(targetTag)
+                    let state = model.subtitleTranslationState
+                    let request = SubtitleTranslationRunRequest(
+                        sourceSegments: model.subtitles,
+                        sourceRevision: model.subtitleSourceRevision,
+                        sourceLanguage: sourceLanguage,
+                        targetLanguageTags: [targetTag],
+                        outputStyle: state.outputStyle,
+                        providerID: state.providerID
+                    )
+                    guard request.validationError() == nil else {
+                        model.betaDeviceTestAccessibilityStatus =
+                            "translation_background_failed_request"
+                        return
+                    }
+                    Task { @MainActor in
+                        let result = await subtitleTranslationCoordinator.run(request)
+                        guard subtitleTranslationCoordinator.presentation.generationID
+                            == result.generationID,
+                            subtitleTranslationCoordinator.presentation.phase != .cancelled,
+                            model.installSubtitleTranslationRunResult(result) else {
+                            model.betaDeviceTestAccessibilityStatus =
+                                "translation_background_failed_result"
+                            return
+                        }
+                        model.betaDeviceTestAccessibilityStatus =
+                            "translation_background_completed"
+                    }
+                }
+                .onChange(of: subtitleTranslationCoordinator.presentation.phase) {
+                    _, phase in
+                    guard ProcessInfo.processInfo.environment[
+                        "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+                    ] == "translation" else { return }
+                    switch phase {
+                    case .translating:
+                        model.betaDeviceTestAccessibilityStatus =
+                            "translation_background_started"
+                    case .cancelled, .failed(_):
+                        model.betaDeviceTestAccessibilityStatus =
+                            "translation_background_failed_terminal"
+                    case .idle, .loadingLanguages, .completed:
+                        break
+                    }
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(
                         for: .taptionContinuedAnalysisExpired
                     )
                 ) { _ in
+                    subtitleTranslationCoordinator.cancel(reason: .cancelled)
                     model.handleContinuedAnalysisExpiration()
                 }
                 // Owner (07-26): the subtitle editor row's speaker badge picker
@@ -1005,10 +1072,12 @@ struct ContentView: View {
         let cached = appUIAutomaticTranslations[language]
             ?? AppLanguageTranslationCache.load(language: language)
         appUIAutomaticTranslations[language] = cached
-        appUILocalization = AppUILocalization(
+        let localization = AppUILocalization(
             language: language,
             automaticTranslations: cached
         )
+        appUILocalization = localization
+        ContinuedAnalysisTaskCoordinator.shared.updateLocalization(localization)
 
         let requests = AppLanguageCatalog.automaticTranslationRequests(
             for: language,

@@ -139,6 +139,10 @@ final public class CutAnalysisCancellationToken : @unchecked Swift.Sendable {
   final public var isCancelled: Swift.Bool {
     get
   }
+  final public var prefersBackgroundSafeCompute: Swift.Bool {
+    get
+  }
+  final public func setPrefersBackgroundSafeCompute(_ preferred: Swift.Bool)
   final public func cancel()
   @objc deinit
 }

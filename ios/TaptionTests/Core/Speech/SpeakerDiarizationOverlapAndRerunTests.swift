@@ -1,4 +1,5 @@
 import Foundation
+import CoreML
 import TaptionCoreEngine
 import Testing
 @testable import Taption
@@ -165,6 +166,13 @@ struct SpeakerDiarizationOverlapAndRerunTests {
         #expect(
             FluidAudioSpeakerDiarizer.pipelineContract(maximumSpeakers: 99).maximumSpeakers
                 == OnDeviceSpeakerDiarizer.maximumSpeakerCount
+        )
+    }
+
+    @Test func backgroundDiarizationDoesNotRequestTheGPU() {
+        #expect(
+            FluidAudioSpeakerDiarizer.modelConfiguration().computeUnits
+                == MLComputeUnits.cpuAndNeuralEngine
         )
     }
 

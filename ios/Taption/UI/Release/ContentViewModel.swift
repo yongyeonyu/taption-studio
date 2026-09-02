@@ -4,6 +4,7 @@ import Combine
 import Foundation
 import SwiftUI
 import TaptionCoreEngine
+import TaptionCutAnalysisKit
 import UniformTypeIdentifiers
 
 struct WaveformPresentationState: Equatable, Sendable {
@@ -1574,6 +1575,7 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var cutAnalysisCancellationToken: CutAnalysisCancellationToken?
     var cutBoundaryDetectionRequestID: UUID?
     var cutBoundaryDetectionLastTerminalRequestID: UUID?
     var videoCutAnalysisContinuedAnalysisLease: ContinuedAnalysisTaskLease?

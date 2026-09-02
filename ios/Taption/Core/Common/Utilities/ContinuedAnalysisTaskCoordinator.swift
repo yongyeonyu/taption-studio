@@ -9,8 +9,13 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
     case vad = "vad"
     case videoCutAnalysis = "video_cut_analysis"
     case speakerDiarization = "speaker_diarization"
+    case translation = "translation"
 
     var displayTitle: String {
+        displayTitle(using: .english)
+    }
+
+    func displayTitle(using localization: AppUILocalization) -> String {
         switch self {
         case .vad:
             return "VAD"
@@ -20,6 +25,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return "Auto Caption"
         case .speakerDiarization:
             return "Speaker Recognition"
+        case .translation:
+            return localization.text(AppUIStrings.autoTranslationTitle)
         }
     }
 
@@ -33,13 +40,18 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
             return 2
         case .speakerDiarization:
             return 3
+        case .translation:
+            return 4
         }
     }
 
-    static func joinedDisplayTitle(for components: Set<Self>) -> String {
+    static func joinedDisplayTitle(
+        for components: Set<Self>,
+        localization: AppUILocalization = .english
+    ) -> String {
         components
             .sorted { $0.displayOrder < $1.displayOrder }
-            .map(\.displayTitle)
+            .map { $0.displayTitle(using: localization) }
             .joined(separator: " + ")
     }
 }
@@ -69,6 +81,7 @@ final class ContinuedAnalysisTaskCoordinator {
     private var progressByOwnerByComponent:
         [ContinuedAnalysisComponent: [UUID: Double]] = [:]
     private var componentFailures: Set<ContinuedAnalysisComponent> = []
+    private var localization = AppUILocalization.english
     private(set) var hasExpiredBackgroundContinuation = false
 
     #if os(iOS)
@@ -89,6 +102,7 @@ final class ContinuedAnalysisTaskCoordinator {
         let normalized = components.isEmpty ? Set([ContinuedAnalysisComponent.autoCaption]) : components
         let lease = ContinuedAnalysisTaskLease(ownerID: UUID(), components: normalized)
         if isActive {
+            componentFailures.subtract(normalized.filter { !pendingComponents.contains($0) })
             pendingComponents.formUnion(normalized)
             for component in normalized {
                 progressByOwnerByComponent[component, default: [:]][lease.ownerID] = 0
@@ -106,7 +120,10 @@ final class ContinuedAnalysisTaskCoordinator {
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
         sessionIdentifier = identifier
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
-        let displayTitle = ContinuedAnalysisComponent.joinedDisplayTitle(for: normalized)
+        let displayTitle = ContinuedAnalysisComponent.joinedDisplayTitle(
+            for: normalized,
+            localization: localization
+        )
 
         #if os(iOS)
         if #available(iOS 26.0, *) {
@@ -165,6 +182,13 @@ final class ContinuedAnalysisTaskCoordinator {
         beginFallbackBackgroundTask(identifier: identifier)
         #endif
         return lease
+    }
+
+    func updateLocalization(_ localization: AppUILocalization) {
+        self.localization = localization
+        if isActive {
+            publishProgress()
+        }
     }
 
     func update(
@@ -397,7 +421,10 @@ final class ContinuedAnalysisTaskCoordinator {
     }
 
     private var activeDisplayTitle: String {
-        let title = ContinuedAnalysisComponent.joinedDisplayTitle(for: pendingComponents)
+        let title = ContinuedAnalysisComponent.joinedDisplayTitle(
+            for: pendingComponents,
+            localization: localization
+        )
         return title.isEmpty ? "Analysis" : title
     }
 }

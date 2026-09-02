@@ -249,9 +249,10 @@ def match_ground_truth_entry(
         if record.get("event") in {CLIP_ANALYSIS_STARTED_EVENT, BOUNDARY_CANDIDATE_EVENT}
     ]
     for record in source_records:
-        name = record.get("source_name")
-        if isinstance(name, str) and name and name not in source_names:
-            source_names.append(name)
+        for field in ("source_name", "ground_truth_video_id"):
+            name = record.get(field)
+            if isinstance(name, str) and name and name not in source_names:
+                source_names.append(name)
     for record in records:
         name = record.get("media_filename")
         if isinstance(name, str) and name and name not in source_names:
@@ -272,6 +273,7 @@ def evaluate_boundary_ground_truth(
     ground_truth_path: Path,
     tolerance_ms: float,
     over_detection_threshold: int,
+    require_exact_frames: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
     """FEC/MSC/OVER boundary-accuracy gate against a ground-truth fixture.
 
@@ -284,11 +286,14 @@ def evaluate_boundary_ground_truth(
         "ground_truth_path": str(ground_truth_path),
         "tolerance_ms": tolerance_ms,
         "over_detection_threshold": over_detection_threshold,
+        "require_exact_frames": require_exact_frames,
         "nds": None,
         "nds_note": "not derivable: automation events carry no NMS/suppression fields",
     }
     if not ground_truth_path.exists():
         section.update({"status": "skipped", "reason": "ground_truth_file_missing"})
+        if require_exact_frames:
+            failures.append("boundary_ground_truth_file_missing_for_exact_gate")
         return section, failures
     ground_truth = load_boundary_ground_truth(ground_truth_path)
     if ground_truth is None:
@@ -298,14 +303,62 @@ def evaluate_boundary_ground_truth(
     matched_entry = match_ground_truth_entry(ground_truth, records)
     if matched_entry is None:
         section.update({"status": "skipped", "reason": "video_id_not_in_ground_truth"})
+        if require_exact_frames:
+            failures.append("boundary_ground_truth_video_id_missing_for_exact_gate")
         return section, failures
 
     video_id, entry = matched_entry
+    provenance_records = event_records(records, "beta_device_test_media_provenance")
+    provenance = provenance_records[-1] if provenance_records else {}
+    expected_sha256 = entry.get("source_sha256")
+    expected_frame_count = int_field(entry, "source_frame_count")
+    expected_duration = entry.get("source_duration_seconds")
+    expected_fps = entry.get("source_fps")
+    provenance_failures: list[str] = []
+    if isinstance(expected_sha256, str) and expected_sha256:
+        if provenance.get("status") != "ok" or provenance.get("source_sha256") != expected_sha256:
+            provenance_failures.append("boundary_ground_truth_source_sha256_mismatch")
+    if expected_frame_count is not None:
+        if int_field(provenance, "source_frame_count") != expected_frame_count:
+            provenance_failures.append("boundary_ground_truth_source_frame_count_mismatch")
+    if isinstance(expected_duration, (int, float)) and not isinstance(expected_duration, bool):
+        actual_duration = provenance.get("source_duration_seconds")
+        tolerance_seconds = (
+            1.0 / float(expected_fps)
+            if isinstance(expected_fps, (int, float))
+            and not isinstance(expected_fps, bool)
+            and expected_fps > 0
+            else 0.001
+        )
+        if (
+            not isinstance(actual_duration, (int, float))
+            or isinstance(actual_duration, bool)
+            or abs(float(actual_duration) - float(expected_duration)) > tolerance_seconds
+        ):
+            provenance_failures.append("boundary_ground_truth_source_duration_mismatch")
+    failures.extend(provenance_failures)
+    section["source_provenance"] = {
+        "expected_sha256": expected_sha256,
+        "actual_sha256": provenance.get("source_sha256"),
+        "expected_frame_count": expected_frame_count,
+        "actual_frame_count": int_field(provenance, "source_frame_count"),
+        "expected_duration_seconds": expected_duration,
+        "actual_duration_seconds": provenance.get("source_duration_seconds"),
+        "status": "passed" if not provenance_failures else "failed",
+    }
     expected_frames = sorted(
         int(frame)
         for frame in entry.get("expected_cut_frames", [])
         if isinstance(frame, (int, float)) and not isinstance(frame, bool)
     )
+    if require_exact_frames and not expected_frames:
+        section.update({
+            "status": "failed",
+            "reason": "expected_cut_frames_empty_for_exact_gate",
+            "video_id": video_id,
+        })
+        failures.append("boundary_ground_truth_expected_frames_empty_for_exact_gate")
+        return section, failures
     detections = detected_boundaries(records)
     fps = None
     for record in detections:
@@ -366,6 +419,8 @@ def evaluate_boundary_ground_truth(
         failures.append(
             f"boundary_ground_truth_over_detections_{over_count}_exceeds_{over_detection_threshold}"
         )
+    if require_exact_frames and frame_error_count > 0:
+        failures.append(f"boundary_ground_truth_frame_errors_{frame_error_count}")
     if errors_ms and mean_abs_error_ms > effective_tolerance_ms:
         failures.append("boundary_ground_truth_mean_error_exceeds_tolerance")
     if errors_ms and max_abs_error_ms > effective_tolerance_ms:
@@ -398,6 +453,10 @@ def analyze(
     boundary_ground_truth: Path | None = None,
     boundary_tolerance_ms: float = 40.0,
     boundary_over_detection_threshold: int = 0,
+    boundary_require_exact_frames: bool = False,
+    expected_runtime_version: str = "1.2.0",
+    expected_runtime_contract_tag: str = "cut-analysis-v1.2.0",
+    expected_runtime_source_revision: str = "dabadc0b646f43ce22330ae1e43be84125176260",
 ) -> dict[str, Any]:
     records = read_jsonl(latest)
     input_records = read_jsonl(input_log) if input_log and input_log.exists() else []
@@ -472,13 +531,13 @@ def analyze(
     if precision_assertion.get("higher_level_preserved_lower_frames") is not True:
         failures.append("higher_precision_did_not_preserve_lower_exact_frames")
     for run in runs:
-        if run["runtime_version"] != "1.2.0":
-            failures.append("cut_analysis_runtime_version_not_v1_2")
+        if run["runtime_version"] != expected_runtime_version:
+            failures.append("cut_analysis_runtime_version_mismatch")
             break
-        if run["runtime_contract_tag"] != "cut-analysis-v1.2.0":
-            failures.append("cut_analysis_runtime_tag_not_v1_2")
+        if run["runtime_contract_tag"] != expected_runtime_contract_tag:
+            failures.append("cut_analysis_runtime_tag_mismatch")
             break
-        if run["runtime_source_revision"] != "dabadc0b646f43ce22330ae1e43be84125176260":
+        if run["runtime_source_revision"] != expected_runtime_source_revision:
             failures.append("cut_analysis_runtime_source_revision_mismatch")
             break
         if any(
@@ -528,6 +587,7 @@ def analyze(
             boundary_ground_truth,
             boundary_tolerance_ms,
             boundary_over_detection_threshold,
+            boundary_require_exact_frames,
         )
         failures.extend(boundary_failures)
 
@@ -541,6 +601,11 @@ def analyze(
         "input_log": str(input_log) if input_log else None,
         "log_package": str(log_package),
         "clip_analysis_runs": runs,
+        "expected_runtime": {
+            "version": expected_runtime_version,
+            "contract_tag": expected_runtime_contract_tag,
+            "source_revision": expected_runtime_source_revision,
+        },
         "vad_auto_split_completion_count": 0,
         "two_finger_slice_replay_record_count": len(replay_input),
         "assertions": {
@@ -589,6 +654,14 @@ def main() -> int:
         default=0,
         help="max allowed over-detections (false-positive cuts) before the gate fails",
     )
+    parser.add_argument(
+        "--require-exact-boundary-frames",
+        action="store_true",
+        help="fail when any matched boundary differs from its expected source frame",
+    )
+    parser.add_argument("--expected-runtime-version", required=True)
+    parser.add_argument("--expected-runtime-contract-tag", required=True)
+    parser.add_argument("--expected-runtime-source-revision", required=True)
     args = parser.parse_args()
 
     payload = analyze(
@@ -598,6 +671,10 @@ def main() -> int:
         boundary_ground_truth=args.boundary_ground_truth,
         boundary_tolerance_ms=args.boundary_tolerance_ms,
         boundary_over_detection_threshold=args.boundary_over_detection_threshold,
+        boundary_require_exact_frames=args.require_exact_boundary_frames,
+        expected_runtime_version=args.expected_runtime_version,
+        expected_runtime_contract_tag=args.expected_runtime_contract_tag,
+        expected_runtime_source_revision=args.expected_runtime_source_revision,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")

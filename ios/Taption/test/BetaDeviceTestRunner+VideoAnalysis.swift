@@ -47,6 +47,19 @@ extension ContentViewModel {
             sourceFPS: mediaMetadata.sourceFPS
         )
         try? await Task.sleep(nanoseconds: 1_200_000_000)
+        let mediaSHA256 = await Task.detached(priority: .utility) {
+            BetaDeviceTestFileDigest.sha256Hex(of: configuration.mediaURL)
+        }.value
+        var provenanceFields = betaDeviceTestFields(configuration: configuration)
+        provenanceFields["workflow"] = .string("video_analysis")
+        provenanceFields["source_name"] = .string(configuration.mediaURL.lastPathComponent)
+        provenanceFields["source_sha256"] = .string(mediaSHA256 ?? "")
+        provenanceFields["source_fps"] = .double(mediaMetadata.sourceFPS)
+        provenanceFields["source_duration_seconds"] = .double(mediaMetadata.duration)
+        provenanceFields["source_frame_count"] = .int(videoState.totalFrames)
+        provenanceFields["status"] = .string(mediaSHA256 == nil ? "failed" : "ok")
+        logAutomation("beta_device_test_media_provenance", fields: provenanceFields)
+        proofLogger.log("beta_device_test_media_provenance", fields: provenanceFields)
 
         if let rawPrecision = ProcessInfo.processInfo.environment["AISS_CUT_ANALYSIS_BENCHMARK_PRECISION"] {
             let requestedPrecision = Int(rawPrecision)
@@ -158,6 +171,12 @@ extension ContentViewModel {
                 "reason": .string("settings_change")
             ]
         )
+        let isBackgroundVADProof = ProcessInfo.processInfo.environment[
+            "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+        ] == "vad"
+        if isBackgroundVADProof {
+            betaDeviceTestAccessibilityStatus = "vad_background_started"
+        }
         startManualWaveformSpeechRegionDetection(reason: .settingsChange)
         let vadOffCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: true,
@@ -181,6 +200,24 @@ extension ContentViewModel {
                 "cut_scan_status": .string(cutBoundaryDetectionLastStatus)
             ]
         )
+        if isBackgroundVADProof {
+            betaDeviceTestAccessibilityStatus = vadOffCompleted
+                && vadOffSpeechRegionCount > 0
+                ? "vad_background_completed"
+                : "vad_background_failed"
+            var completedFields = betaDeviceTestFields(configuration: configuration)
+            completedFields["workflow"] = .string("vad_background")
+            completedFields["elapsed_sec"] = .double(
+                ProcessInfo.processInfo.systemUptime - startedUptime
+            )
+            completedFields["speech_region_count"] = .int(vadOffSpeechRegionCount)
+            completedFields["status"] = .string(
+                vadOffCompleted && vadOffSpeechRegionCount > 0 ? "ok" : "failed"
+            )
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+            return
+        }
 
         _ = resetNLETimelineToSingleClipForFreshVAD()
         autoCutBoundaryDuringVADEnabled = true

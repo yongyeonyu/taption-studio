@@ -41,6 +41,7 @@ extension ContentViewModel {
                 "cache_key_length": .int(cacheKey?.count ?? 0),
                 "waveform_request_id": .string(waveformRequestID.uuidString),
                 "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                "request_id": .string(speechRegionRequestID.uuidString),
                 "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                 "status": .string("loading"),
                 "async": .bool(true)

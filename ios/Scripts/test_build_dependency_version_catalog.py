@@ -7,6 +7,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -38,8 +39,20 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             linked_local_manifests.append(package_manifest)
 
         self.assertEqual(manifest["schemaVersion"], 3)
-        self.assertEqual(len(entries), 27)
+        self.assertEqual(len(entries), 29)
         package_rows = [item for item in entries if item["kind"] == "package"]
+        library_rows = [item for item in entries if item["kind"] == "library"]
+        self.assertEqual(len(package_rows), 19)
+        self.assertEqual(len(library_rows), 10)
+        self.assertEqual(len(manifests), 12)
+        self.assertEqual(
+            {
+                item["name"]
+                for item in package_rows
+                if item["sourceOwner"].startswith("ios/Packages/")
+            },
+            set(manifests),
+        )
         shipping_package_names = {
             item["name"]
             for item in package_rows
@@ -100,9 +113,12 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 "swift-custom-dump",
                 "swift-snapshot-testing",
                 "swift-syntax",
+                "TaptionCutAnalysisKit",
+                "TaptionSpeechServerCore",
                 "xctest-dynamic-overlay",
             },
         )
+        self.assertTrue(all(item["kind"] == "package" for item in entries if item["scope"] == catalog.BUILD_TEST_SCOPE))
         self.assertTrue(
             {
                 item["name"]
@@ -129,6 +145,32 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 item["name"]
                 for item in entries
                 if item["kind"] == "package" and item["scope"] == "shipping"
+            },
+        )
+        self.assertEqual(
+            {
+                item.name
+                for item in manifests.values()
+                if item.name not in {
+                    item.name for item in linked_local_manifests
+                }
+            },
+            {"TaptionCutAnalysisKit", "TaptionSpeechServerCore"},
+        )
+        self.assertEqual(
+            {
+                item["name"]
+                for item in entries
+                if item["scope"] == catalog.BUILD_TEST_SCOPE
+            },
+            {
+                "swift-argument-parser",
+                "swift-custom-dump",
+                "swift-snapshot-testing",
+                "swift-syntax",
+                "TaptionCutAnalysisKit",
+                "TaptionSpeechServerCore",
+                "xctest-dynamic-overlay",
             },
         )
         self.assertEqual(
@@ -160,6 +202,91 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             ValueError,
             lambda: catalog.resolved_package_entry(pin, set()),
         )
+
+    def test_missing_or_non_string_pin_metadata_is_rejected(self) -> None:
+        for pin in (
+            {"location": "https://example.invalid/example.git", "state": {"version": "1.0.0"}},
+            {
+                "identity": "example",
+                "location": "https://example.invalid/example.git",
+                "state": {"version": 1},
+            },
+            {
+                "identity": "example",
+                "location": None,
+                "state": {"version": "1.0.0"},
+            },
+        ):
+            with self.assertRaises(ValueError):
+                catalog.resolved_package_entry(pin, set())
+
+    def test_native_provenance_parser_rejects_unversioned_documents(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "ios/ThirdParty/example/SOURCE.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Example runtime\n\n- Upstream: example\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no version pin"):
+                catalog.native_provenance_entries(root, source)
+
+    def test_unversioned_local_manifest_is_rejected(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = catalog.PackageManifest(
+                name="Example",
+                relative_path="ios/Packages/Example/Package.swift",
+                binary_targets=(),
+                products=frozenset({"Example"}),
+            )
+            with self.assertRaisesRegex(ValueError, "has no version owner"):
+                catalog.package_version_info(root, manifest)
+
+    def test_build_test_only_local_packages_cannot_be_linked_by_app(self) -> None:
+        graph = catalog.xcode_package_graph(ROOT)
+        for index, package_name in enumerate(sorted(catalog.NONSHIPPING_SOURCE_PACKAGES)):
+            reference_id = f"TESTREFERENCE{index}"
+            dependency_id = f"TESTDEPENDENCY{index}"
+            linked_graph = catalog.XcodePackageGraph(
+                local_references={
+                    **graph.local_references,
+                    reference_id: f"Packages/{package_name}",
+                },
+                remote_references=graph.remote_references,
+                product_dependencies={
+                    **graph.product_dependencies,
+                    dependency_id: (reference_id, package_name),
+                },
+                linked_dependency_ids=graph.linked_dependency_ids + (dependency_id,),
+            )
+            with mock.patch.object(
+                catalog,
+                "xcode_package_graph",
+                return_value=linked_graph,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "build/test-only package cannot be linked",
+                ):
+                    catalog.build_catalog(ROOT)
+
+    def test_duplicate_local_manifest_names_are_rejected(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for package_name in ("First", "Second"):
+                package_root = root / "ios/Packages" / package_name
+                package_root.mkdir(parents=True)
+                (package_root / "Package.swift").write_text(
+                    'let package = Package(name: "Duplicate")\n',
+                    encoding="utf-8",
+                )
+            with self.assertRaisesRegex(ValueError, "duplicate local package name"):
+                catalog.package_manifests(root)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,8 @@ extension AppUIStrings {
     static let helpVersionLibrariesTitle = "Libraries"
     static let helpVersionPackagesTitleKey = "help.version.packages"
     static let helpVersionPackagesTitle = "Packages"
+    static let helpVersionBuildTestTitleKey = "help.version.buildTestOnly"
+    static let helpVersionBuildTestTitle = "Build/Test Only (Nonshipping)"
     static let helpVersionUnavailableKey = "help.version.unavailable"
     static let helpVersionUnavailableTitle = "Unavailable"
     static let helpVersionAppKey = "help.version.app"

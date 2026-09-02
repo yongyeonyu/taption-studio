@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "48deef8dc8efa39e94d4b4ec",
+  "signature": "25046c0c48c421f31a0b6f69",
   "languageFields": [
     "eng",
     "kor",
@@ -4518,6 +4518,35 @@
       "source": "help.version.details.title",
       "eng": "help.version.details.title",
       "kor": "세부 버전",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "help"
+    },
+    {
+      "variable": "helpVersionBuildTestTitle",
+      "source": "Build/Test Only (Nonshipping)",
+      "eng": "Build/Test Only (Nonshipping)",
+      "kor": "빌드/테스트 전용(비출시)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.version.buildTestOnly",
+      "screen": "help"
+    },
+    {
+      "variable": "helpVersionBuildTestTitleKey",
+      "source": "help.version.buildTestOnly",
+      "eng": "help.version.buildTestOnly",
+      "kor": "빌드/테스트 전용(비출시)",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

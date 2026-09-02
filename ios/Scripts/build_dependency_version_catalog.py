@@ -15,12 +15,9 @@ from pathlib import Path
 SCHEMA_VERSION = 3
 SHIPPING_SCOPE = "shipping"
 BUILD_TEST_SCOPE = "build_test"
-
-# This source package is the clean-room detector/evaluation implementation.
-# The app links the separately sealed TaptionCutAnalysisRuntime wrapper, so the
-# source package must never appear as a customer-runtime package row.
-NONSHIPPING_SOURCE_PACKAGES = {"TaptionCutAnalysisKit"}
-
+NONSHIPPING_SOURCE_PACKAGES = frozenset(
+    {"TaptionCutAnalysisKit", "TaptionSpeechServerCore"}
+)
 
 @dataclass(frozen=True)
 class PackageManifest:
@@ -68,20 +65,18 @@ def framework_version(
     lock_relative: str | None = None,
 ) -> str:
     framework_root = root / relative
-    info_paths = sorted(
-        {
-            *framework_root.glob("*/**/Info.plist"),
-            framework_root / "Info.plist",
-        }
-    )
+    # The XCFramework container plist has no bundle version; each embedded
+    # framework slice must carry the version that is checked below.
+    info_paths = sorted(framework_root.glob("*/**/Info.plist"))
     if not info_paths:
         raise ValueError(f"{relative}: no framework Info.plist found")
     info_plists = [plistlib.loads(path.read_bytes()) for path in info_paths]
-    versions = {
-        str(info.get("CFBundleShortVersionString", ""))
-        for info in info_plists
-    }
-    versions.discard("")
+    versions: set[str] = set()
+    for info in info_plists:
+        raw_version = info.get("CFBundleShortVersionString")
+        if not isinstance(raw_version, str) or not raw_version.strip():
+            raise ValueError(f"{relative}: framework slice has no version")
+        versions.add(raw_version.strip())
     if len(versions) != 1:
         raise ValueError(f"{relative}: framework slices disagree: {sorted(versions)}")
     version = versions.pop()
@@ -109,7 +104,7 @@ def framework_version(
 
 def package_manifests(root: Path) -> dict[str, PackageManifest]:
     manifests: dict[str, PackageManifest] = {}
-    for manifest in sorted((root / "ios/Packages").glob("*/Package.swift")):
+    for manifest in sorted((root / "ios/Packages").rglob("Package.swift")):
         relative = str(manifest.relative_to(root))
         text = manifest.read_text(encoding="utf-8")
         name = require_match(
@@ -127,13 +122,18 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
             re.DOTALL,
         ):
             binary_targets.append((match.group(1), match.group(2)))
-        products = frozenset(
+        if len({name for name, _ in binary_targets}) != len(binary_targets):
+            raise ValueError(f"{relative}: duplicate binary target")
+        product_names = [
             match.group(1)
             for match in re.finditer(
                 r"\.(?:library|executable)\(\s*name:\s*\"([^\"]+)\"",
                 text,
             )
-        )
+        ]
+        if len(set(product_names)) != len(product_names):
+            raise ValueError(f"{relative}: duplicate package product")
+        products = frozenset(product_names)
         manifests[name] = PackageManifest(
             name=name,
             relative_path=relative,
@@ -141,6 +141,16 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
             products=products,
         )
     return manifests
+
+
+def local_manifest_relative_path(relative_reference: str) -> str:
+    """Normalize an Xcode local-package path to its Package.swift path."""
+    relative = Path(relative_reference)
+    if relative.parts and relative.parts[0] == "ios":
+        path = relative / "Package.swift"
+    else:
+        path = Path("ios") / relative / "Package.swift"
+    return path.as_posix()
 
 
 def package_manifest_names(root: Path) -> set[str]:
@@ -153,6 +163,7 @@ def xcode_package_graph(root: Path) -> XcodePackageGraph:
     project_relative = "ios/taption.xcodeproj/project.pbxproj"
     text = read_text(root, project_relative)
     local_references: dict[str, str] = {}
+    local_reference_paths: set[str] = set()
     for match in re.finditer(
         r"(?m)^\s*([A-Za-z0-9]+) /\* XCLocalSwiftPackageReference \"([^\"]+)\" \*/ = \{"
         r"(?P<body>.*?)^\s*\};",
@@ -164,7 +175,19 @@ def xcode_package_graph(root: Path) -> XcodePackageGraph:
             r"relativePath\s*=\s*([^;]+);",
             f"{project_relative}:local-package-reference",
         ).strip().strip('"')
-        local_references[match.group(1)] = relative
+        reference_id = match.group(1)
+        normalized_relative = local_manifest_relative_path(relative)
+        if (
+            not relative
+            or reference_id in local_references
+            or normalized_relative in local_reference_paths
+        ):
+            raise ValueError(
+                f"{project_relative}: duplicate or missing local package reference: "
+                f"{relative!r}"
+            )
+        local_reference_paths.add(normalized_relative)
+        local_references[reference_id] = relative
 
     remote_references: dict[str, str] = {}
     for match in re.finditer(
@@ -173,12 +196,18 @@ def xcode_package_graph(root: Path) -> XcodePackageGraph:
         text,
         re.DOTALL,
     ):
+        reference_id = match.group(1)
         location = require_match(
             match.group("body"),
             r"repositoryURL\s*=\s*\"([^\"]+)\";",
             f"{project_relative}:remote-package-reference",
-        )
-        remote_references[match.group(1)] = location
+        ).strip()
+        if not location or reference_id in remote_references:
+            raise ValueError(
+                f"{project_relative}: duplicate or missing remote package reference: "
+                f"{location!r}"
+            )
+        remote_references[reference_id] = location
 
     product_dependencies: dict[str, tuple[str, str]] = {}
     for match in re.finditer(
@@ -194,7 +223,13 @@ def xcode_package_graph(root: Path) -> XcodePackageGraph:
         product = re.search(r"productName\s*=\s*([^;]+);", body)
         if package is None or product is None:
             raise ValueError(f"{project_relative}: malformed package product dependency")
-        product_dependencies[match.group(1)] = (
+        dependency_id = match.group(1)
+        if dependency_id in product_dependencies:
+            raise ValueError(
+                f"{project_relative}: duplicate package product dependency: "
+                f"{dependency_id}"
+            )
+        product_dependencies[dependency_id] = (
             package.group(1),
             product.group(1).strip().strip('"'),
         )
@@ -215,9 +250,12 @@ def xcode_package_graph(root: Path) -> XcodePackageGraph:
     )
     if linked_block is None:
         raise ValueError(f"{project_relative}: Taption package products not found")
-    linked_dependency_ids = tuple(
-        dict.fromkeys(re.findall(r"([A-Za-z0-9]+)\s*/\*", linked_block.group("ids")))
+    linked_dependency_ids_raw = re.findall(
+        r"([A-Za-z0-9]+)\s*/\*", linked_block.group("ids")
     )
+    if len(linked_dependency_ids_raw) != len(set(linked_dependency_ids_raw)):
+        raise ValueError(f"{project_relative}: duplicate linked package product")
+    linked_dependency_ids = tuple(linked_dependency_ids_raw)
     for dependency_id in linked_dependency_ids:
         if dependency_id not in product_dependencies:
             raise ValueError(
@@ -247,14 +285,13 @@ def entry(
     source_owner: str,
     scope: str = SHIPPING_SCOPE,
 ) -> dict[str, str]:
-    if (
-        not identifier
-        or not name
-        or not version
-        or kind not in {"library", "package"}
-        or not source_owner
-        or scope not in {SHIPPING_SCOPE, BUILD_TEST_SCOPE}
-    ):
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (identifier, name, version, source_owner)
+    ) or kind not in {"library", "package"} or scope not in {
+        SHIPPING_SCOPE,
+        BUILD_TEST_SCOPE,
+    }:
         raise ValueError(
             "dependency entries require id, name, version, kind, source owner and scope"
         )
@@ -355,18 +392,21 @@ def resolved_package_entry(
     pin: dict[str, object],
     linked_remote: set[str],
 ) -> tuple[str, dict[str, str]]:
-    identity = str(pin.get("identity", "")).strip().lower()
+    raw_identity = pin.get("identity")
+    identity = raw_identity.strip().lower() if isinstance(raw_identity, str) else ""
     if not identity:
         raise ValueError("Package.resolved contains duplicate or missing identity: ''")
     state = pin.get("state")
     state = state if isinstance(state, dict) else {}
-    version = str(state.get("version") or "").strip()
+    raw_version = state.get("version")
+    version = raw_version.strip() if isinstance(raw_version, str) else ""
     if not version:
         raise ValueError(
             f"Package.resolved pin {identity or '<missing>'} has no release version; "
             "revision-only pins are not valid catalog entries"
         )
-    location = str(pin.get("location") or "").strip()
+    raw_location = pin.get("location")
+    location = raw_location.strip() if isinstance(raw_location, str) else ""
     if not location:
         raise ValueError(
             f"Package.resolved pin {identity or '<missing>'} has no source owner"
@@ -384,116 +424,150 @@ def resolved_package_entry(
 
 def linked_third_party_frameworks(root: Path) -> set[str]:
     text = read_text(root, "ios/taption.xcodeproj/project.pbxproj")
-    return set(
-        re.findall(
-            r"path\s*=\s*(ThirdParty/[^;\s]+\.xcframework);",
-            text,
-        )
+    paths = re.findall(
+        r"path\s*=\s*(ThirdParty/[^;\s]+\.xcframework);",
+        text,
     )
+    if len(set(paths)) != len(paths):
+        raise ValueError("Xcode links duplicate third-party frameworks")
+    return set(paths)
+
+
+def native_provenance_paths(root: Path) -> tuple[Path, ...]:
+    """Find repository-owned provenance documents for vendored runtimes."""
+    candidates = {
+        path
+        for base in (root / "ios/ThirdParty", root / "ios/Taption")
+        if base.exists()
+        for path in base.rglob("*.md")
+        if "ThirdParty" in path.parts
+        and path.name in {"README.md", "SOURCE.md"}
+    }
+    return tuple(sorted(candidates))
+
+
+def native_provenance_entries(root: Path, source: Path) -> list[dict[str, str]]:
+    """Extract every pinned runtime from one standard provenance document."""
+    relative = source.relative_to(root).as_posix()
+    text = source.read_text(encoding="utf-8")
+    pins: list[tuple[str, str]] = []
+
+    # Multi-runtime provenance uses one bullet per component, for example
+    # ``- libvpx `1.15.2` ``.  The name is deliberately constrained to the
+    # portion before the version marker so unrelated URLs are not inventory.
+    for match in re.finditer(r"(?m)^-\s+([^`:\n]+?)\s+`([^`]+)`", text):
+        name = match.group(1).strip()
+        version = match.group(2).strip()
+        if (
+            name
+            and re.search(r"\d", version)
+            and name.lower() not in {"upstream", "commit", "release archive"}
+        ):
+            pins.append((name, version))
+
+    # Single-runtime README titles carry the component and version in the
+    # heading, e.g. ``# dav1d 1.5.2 source ...``.
+    heading = re.search(r"(?m)^#\s+(.+?)\s+([^\s]+)\s+source\b", text)
+    if heading is not None and re.search(r"\d", heading.group(2)):
+        pins.append((heading.group(1).strip(), heading.group(2).strip()))
+
+    # The WebRTC provenance title is descriptive rather than a product name;
+    # its repository-owned directory is the stable identity anchor.
+    if not pins and re.search(r"(?m)^-\s+Pinned tag:\s+`([^`]+)`", text):
+        pinned = require_match(text, r"^-\s+Pinned tag:\s+`([^`]+)`", relative)
+        display_name = "WebRTC APM" if source.parent.name == "WebRTCAPM" else source.parent.name
+        pins.append((display_name, pinned))
+
+    # libfvad's describe string is its version owner and its directory is the
+    # stable component name.
+    if not pins and re.search(r"(?m)^-\s+Upstream describe:\s+`([^`]+)`", text):
+        pins.append(
+            (
+                source.parent.name,
+                require_match(text, r"^-\s+Upstream describe:\s+`([^`]+)`", relative),
+            )
+        )
+
+    if not pins:
+        raise ValueError(f"{relative}: native runtime has no version pin")
+
+    return [
+        entry(
+            f"library-{slug(name)}",
+            name,
+            version,
+            "library",
+            relative,
+        )
+        for name, version in pins
+    ]
 
 
 def add_native_source_entries(root: Path) -> list[dict[str, str]]:
-    """Read the independently pinned source/C runtimes shipped by the app."""
-    dav1d_source = "ios/ThirdParty/dav1d/README.md"
-    webm_source = "ios/ThirdParty/webm-codecs/README.md"
-    webrtc_source = "ios/ThirdParty/WebRTCAPM/SOURCE.md"
-    libfvad_source = "ios/Taption/Core/Release/Speech/ThirdParty/libfvad/SOURCE.md"
-    dav1d_text = read_text(root, dav1d_source)
-    webm_text = read_text(root, webm_source)
-    webrtc_text = read_text(root, webrtc_source)
-    libfvad_text = read_text(root, libfvad_source)
-    return [
-        entry(
-            "library-dav1d",
-            "dav1d",
-            require_match(dav1d_text, r"^# dav1d ([^ ]+) source", dav1d_source),
-            "library",
-            dav1d_source,
-        ),
-        entry(
-            "library-libwebm",
-            "libwebm",
-            require_match(webm_text, r"^- libwebm `([^`]+)`", webm_source),
-            "library",
-            webm_source,
-        ),
-        entry(
-            "library-libvpx",
-            "libvpx",
-            require_match(webm_text, r"^- libvpx `([^`]+)`", webm_source),
-            "library",
-            webm_source,
-        ),
-        entry(
-            "library-opus",
-            "Opus",
-            require_match(webm_text, r"^- Opus `([^`]+)`", webm_source),
-            "library",
-            webm_source,
-        ),
-        entry(
-            "library-webrtc-apm",
-            "WebRTC APM",
-            require_match(webrtc_text, r"^- Pinned tag: `([^`]+)`", webrtc_source),
-            "library",
-            webrtc_source,
-        ),
-        entry(
-            "library-libfvad",
-            "libfvad",
-            require_match(
-                libfvad_text,
-                r"^- Upstream describe: `([^`]+)`",
-                libfvad_source,
-            ),
-            "library",
-            libfvad_source,
-        ),
-    ]
+    """Read all independently pinned source/C runtimes shipped by the app."""
+    entries: list[dict[str, str]] = []
+    for source in native_provenance_paths(root):
+        entries.extend(native_provenance_entries(root, source))
+    return entries
 
 
 def build_catalog(root: Path) -> dict[str, object]:
     manifests = package_manifests(root)
     graph = xcode_package_graph(root)
-    linked_local: dict[str, tuple[PackageManifest, str]] = {}
+    manifests_by_path = {
+        manifest.relative_path: manifest for manifest in manifests.values()
+    }
+    linked_local: dict[str, PackageManifest] = {}
     linked_remote: set[str] = set()
+    linked_remote_locations: dict[str, str] = {}
     for dependency_id in graph.linked_dependency_ids:
         package_ref, product_name = graph.product_dependencies[dependency_id]
         if package_ref in graph.local_references:
             relative = graph.local_references[package_ref]
-            manifest_path = (
-                f"{relative}/Package.swift"
-                if relative.startswith("ios/")
-                else f"ios/{relative}/Package.swift"
-            )
-            manifest = manifests.get(
-                require_match(
-                    read_text(root, manifest_path),
-                    r'let\s+package\s*=\s*Package\(\s*name:\s*"([^"]+)"',
-                    manifest_path,
-                )
-            )
+            manifest_path = local_manifest_relative_path(relative)
+            manifest = manifests_by_path.get(manifest_path)
             if manifest is None:
                 raise ValueError(f"{manifest_path}: local package manifest is not indexed")
             if manifest.name in NONSHIPPING_SOURCE_PACKAGES:
                 raise ValueError(
-                    f"{manifest.relative_path}: source-only package cannot be linked "
+                    f"{manifest.relative_path}: build/test-only package cannot be linked "
                     "by the shipping app"
                 )
             if product_name not in manifest.products:
                 raise ValueError(
                     f"{manifest.relative_path}: Xcode links missing product {product_name}"
                 )
-            linked_local[manifest.name] = (manifest, product_name)
+            linked_local[manifest.name] = manifest
         elif package_ref in graph.remote_references:
-            linked_remote.add(
-                Path(graph.remote_references[package_ref].rstrip("/")).stem.lower()
-            )
+            location = graph.remote_references[package_ref]
+            identity = Path(location.rstrip("/")).stem.lower()
+            linked_remote.add(identity)
+            previous = linked_remote_locations.get(identity)
+            if previous is not None and previous != location:
+                raise ValueError(
+                    "Xcode links duplicate remote package identities with different "
+                    f"locations: {identity}"
+                )
+            linked_remote_locations[identity] = location
         else:
             raise ValueError(f"Xcode product references unknown package {package_ref}")
 
+    referenced_local_paths = {
+        local_manifest_relative_path(relative)
+        for relative in graph.local_references.values()
+    }
+    missing_local_manifests = sorted(
+        referenced_local_paths - set(manifests_by_path)
+    )
+    if missing_local_manifests:
+        raise ValueError(
+            "Xcode local package references are missing manifests: "
+            f"{missing_local_manifests}"
+        )
+    unlinked_local = set(manifests) - set(linked_local)
+
     entries: list[dict[str, str]] = []
-    for package_name, (manifest, _) in sorted(linked_local.items()):
+    for package_name, manifest in sorted(linked_local.items()):
         package_version_value, package_source_owner = package_version_info(root, manifest)
         entries.append(
             entry(
@@ -523,6 +597,42 @@ def build_catalog(root: Path) -> dict[str, object]:
                 )
             )
 
+    # Local manifests that are not linked by the app are tools/test fixtures,
+    # not customer runtime dependencies.  They remain visible in the dedicated
+    # nonshipping group so the inventory is complete.
+    for package_name in sorted(unlinked_local):
+        manifest = manifests[package_name]
+        package_version_value, package_source_owner = package_version_info(root, manifest)
+        entries.append(
+            entry(
+                package_name.lower(),
+                package_name,
+                package_version_value,
+                "package",
+                package_source_owner,
+                BUILD_TEST_SCOPE,
+            )
+        )
+        for target_name, target_path in manifest.binary_targets:
+            target_version, target_source_owner = binary_target_version_info(
+                root, manifest, target_name, target_path
+            )
+            target_id = (
+                "taption-waveform-runtime"
+                if target_name == "TaptionWaveformRuntime"
+                else f"library-{slug(target_name)}"
+            )
+            entries.append(
+                entry(
+                    target_id,
+                    target_name,
+                    target_version,
+                    "library",
+                    target_source_owner,
+                    BUILD_TEST_SCOPE,
+                )
+            )
+
     resolved_path = (
         root
         / "ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/"
@@ -535,7 +645,15 @@ def build_catalog(root: Path) -> dict[str, object]:
     if not isinstance(pins, list) or not all(isinstance(pin, dict) for pin in pins):
         raise ValueError(f"{resolved_path}: pins must be an array of objects")
     resolved_identities: set[str] = set()
-    for pin in sorted(pins, key=lambda item: item.get("identity", "")):
+    resolved_locations: dict[str, str] = {}
+    for pin in sorted(
+        pins,
+        key=lambda item: (
+            item.get("identity")
+            if isinstance(item.get("identity"), str)
+            else ""
+        ),
+    ):
         identity, dependency = resolved_package_entry(pin, linked_remote)
         if not identity or identity in resolved_identities:
             raise ValueError(
@@ -543,11 +661,43 @@ def build_catalog(root: Path) -> dict[str, object]:
                 f"{identity!r}"
             )
         resolved_identities.add(identity)
+        resolved_locations[identity] = str(pin["location"]).strip()
         entries.append(dependency)
 
-    # This check ensures every app-linked remote package has a resolved pin and
-    # no remote package accidentally becomes a shipping row by display-name
-    # coincidence.
+    # Reconcile every project remote reference, not just the app's shipping
+    # products.  Transitive Package.resolved pins are retained as build/test
+    # rows, while a direct reference with a missing or different location is a
+    # stale dependency graph and must fail closed.
+    project_remote_identities: dict[str, str] = {}
+    for location in graph.remote_references.values():
+        identity = Path(location.rstrip("/")).stem.lower()
+        previous = project_remote_identities.get(identity)
+        if previous is not None and previous != location:
+            raise ValueError(
+                "Xcode remote package references contain duplicate identities: "
+                f"{identity}"
+            )
+        project_remote_identities[identity] = location
+    if len(project_remote_identities) != len(graph.remote_references):
+        raise ValueError("Xcode remote package references contain duplicate identities")
+    missing_project_pins = sorted(
+        set(project_remote_identities) - resolved_identities
+    )
+    if missing_project_pins:
+        raise ValueError(
+            "Xcode remote package references are missing Package.resolved pins: "
+            f"{missing_project_pins}"
+        )
+    stale_project_pins = sorted(
+        identity
+        for identity, location in project_remote_identities.items()
+        if resolved_locations.get(identity) != location
+    )
+    if stale_project_pins:
+        raise ValueError(
+            "Xcode remote package locations disagree with Package.resolved: "
+            f"{stale_project_pins}"
+        )
     if not linked_remote.issubset(resolved_identities):
         missing = sorted(linked_remote - resolved_identities)
         raise ValueError(f"Xcode-linked remote packages are not pinned: {missing}")
@@ -556,13 +706,11 @@ def build_catalog(root: Path) -> dict[str, object]:
     linked_frameworks = linked_third_party_frameworks(root)
     known_frameworks = {
         "ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework": (
-            "library-webrtc-apm",
-            "WebRTC APM",
             "ios/ThirdParty/WebRTCAPM/SOURCE.md",
             r"^- Pinned tag: `([^`]+)`",
         )
     }
-    for relative, (identifier, name, source, pattern) in known_frameworks.items():
+    for relative, (source, pattern) in known_frameworks.items():
         if relative not in linked_frameworks:
             raise ValueError(f"bundled native framework is not linked by Xcode: {relative}")
         # The source entry already represents this independently-versioned

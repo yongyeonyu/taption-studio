@@ -561,6 +561,10 @@
 "help.version.details.title" = "Version Details";
 "Version Details" = "Version Details";
 "helpVersionDetailsTitleKey" = "help.version.details.title";
+"helpVersionBuildTestTitle" = "Build/Test Only (Nonshipping)";
+"help.version.buildTestOnly" = "Build/Test Only (Nonshipping)";
+"Build/Test Only (Nonshipping)" = "Build/Test Only (Nonshipping)";
+"helpVersionBuildTestTitleKey" = "help.version.buildTestOnly";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

@@ -531,6 +531,10 @@
 "help.version.details.title" = "세부 버전";
 "Version Details" = "세부 버전";
 "helpVersionDetailsTitleKey" = "세부 버전";
+"helpVersionBuildTestTitle" = "빌드/테스트 전용(비출시)";
+"help.version.buildTestOnly" = "빌드/테스트 전용(비출시)";
+"Build/Test Only (Nonshipping)" = "빌드/테스트 전용(비출시)";
+"helpVersionBuildTestTitleKey" = "빌드/테스트 전용(비출시)";
 "helpVersionLibrariesTitle" = "라이브러리";
 "help.version.libraries" = "라이브러리";
 "Libraries" = "라이브러리";

@@ -44,7 +44,7 @@
     {
       "id": "library-taptioncutanalysiskit",
       "name": "TaptionCutAnalysisKit",
-      "version": "1.3.0",
+      "version": "1.3.2",
       "kind": "library",
       "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
       "scope": "shipping"
@@ -124,7 +124,7 @@
     {
       "id": "taptioncutanalysisruntime",
       "name": "TaptionCutAnalysisRuntime",
-      "version": "1.3.0",
+      "version": "1.3.2",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.xcframework",
       "scope": "shipping"
@@ -207,6 +207,22 @@
       "version": "603.0.2",
       "kind": "package",
       "sourceOwner": "https://github.com/swiftlang/swift-syntax",
+      "scope": "build_test"
+    },
+    {
+      "id": "taptioncutanalysiskit",
+      "name": "TaptionCutAnalysisKit",
+      "version": "1.3.2",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/TaptionCutAnalysisKitVersion.swift",
+      "scope": "build_test"
+    },
+    {
+      "id": "taptionspeechservercore",
+      "name": "TaptionSpeechServerCore",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionSpeechServerCore/Sources/TaptionSpeechServerCore/TaptionSpeechServerCoreVersion.swift",
       "scope": "build_test"
     },
     {

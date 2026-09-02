@@ -3,6 +3,40 @@ import XCTest
 @testable import TaptionCutAnalysisKit
 
 final class DenseEdgeFlowAnalyzerTests: XCTestCase {
+    func testBackgroundSafePreferenceConfiguresVisionForCPUExecution() throws {
+        let cancellationToken = CutAnalysisCancellationToken()
+        XCTAssertFalse(cancellationToken.prefersBackgroundSafeCompute)
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        XCTAssertTrue(cancellationToken.prefersBackgroundSafeCompute)
+
+        let request = DenseEdgeFlowAnalyzer.makeRequest(
+            targetedCVPixelBuffer: try frame(seed: 5, analysisShiftX: 0),
+            backgroundSafe: cancellationToken.prefersBackgroundSafeCompute
+        )
+        XCTAssertTrue(request.usesCPUOnly)
+        XCTAssertTrue(request.preferBackgroundProcessing)
+    }
+
+    func testBackgroundTransitionRetriesTheWholeFlowOperationOnce() throws {
+        enum ReadFailure: Error { case missingResult }
+        let cancellationToken = CutAnalysisCancellationToken()
+        var routes: [Bool] = []
+
+        let result: Int = try DenseEdgeFlowAnalyzer.performWithBackgroundSafeRetry(
+            cancellationToken: cancellationToken
+        ) { backgroundSafe in
+            routes.append(backgroundSafe)
+            if !backgroundSafe {
+                cancellationToken.setPrefersBackgroundSafeCompute(true)
+                throw ReadFailure.missingResult
+            }
+            return 42
+        }
+
+        XCTAssertEqual(result, 42)
+        XCTAssertEqual(routes, [false, true])
+    }
+
     func testCancellationStopsBeforeAnotherVisionRequest() throws {
         let cancellationToken = CutAnalysisCancellationToken()
         let analyzer = try DenseEdgeFlowAnalyzer(

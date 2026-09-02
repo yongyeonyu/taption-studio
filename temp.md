@@ -11,86 +11,24 @@ Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·t
 staging·main commit·push를 승인했으며, TestFlight upload는 승인 범위가 아닙니다.
 
 검토일: 2026-09-02
-현재 source batch 시작 기준 `main`/`upstream/main`은
-`76da5082fab4540e903faeb0ab571530be5e5a11`로 일치했고 앱은
-`00.01.81 (183)`이었습니다. 변경된 앱 소스 때문에 네 버전 소유자를
-`00.01.82 (184)`로 맞췄습니다. 설치 후보 앱 소스 커밋은
-`fdfcb134fd3ef947fed240082bc49bb08bc0aaa5`이며, clean `main` 소스에서 만든
-signed Release의 내장 provenance와 정확히 일치합니다. 동일 Release 앱은
-iPad Pro 12.9 6세대와 iPhone 14 Pro에 직접 install/readback/launch PASS했고,
-실행 파일 SHA-256은
-`965d0a13d04b57cba98343de48c4d57bb0addb9878baa5ad8ad7a39fc4ccff4c`입니다.
-이후 closeout은 release note와 이 tracker만 바꾸는 문서-only 변경이므로 앱
-소스·버전·빌드·설치 후보는 바뀌지 않습니다. Cut Analysis runtime은 sealed
-`1.3.0`을 유지합니다.
-`cut-analysis-v1.3.0` annotated tag는 로컬에만 있고 `upstream`에는 없으며,
-이번 범위에서 tag push는 금지합니다. TestFlight upload/processing/Internal
-그룹 연결은 승인되지 않았습니다. 실제 터치·렌더링·성능·VoiceOver·thermal과
-현재 세션 로그는 `test.md`의 미완료 게이트로 유지합니다.
+현재 source batch 시작 기준 `main`은
+`0fec43df833d1dd795e6c4ae94860328f18da17e`였고 앱은
+`00.01.82 (184)`였습니다. 변경된 앱 소스 때문에 네 버전 소유자를
+`00.01.83 (185)`로 맞췄습니다. Cut Analysis runtime은 canonical cold-seven
+`147 / 147`과 exact ladder `693 / 693`을 통과한 sealed `1.3.2`이며, 활성
+XCFramework의 lock은 source revision
+`68488c3f9a2836bf13338aca6a9432d579be50a6`을 가리키고
+`--verify-existing` 및 checkout-path 누출 검사를 통과합니다.
+`cut-analysis-v1.3.2` annotated tag는 로컬에만 있고 `upstream`에는 없으며,
+이번 범위에서 tag push는 금지합니다. 앱 집중 경계는 기존 수정 suite
+`80 / 81`에서 stale `1.3.0` 테스트 literal 1건만 실패했고 이를 `1.3.2`로
+수정한 뒤 runtime boundary `10 / 10`, release checkpoint `1 / 1`이
+PASS했습니다. signed Release, clean-main source commit/push와 iPad
+install/readback/launch는 아래 delivery 항목에서 확정합니다. TestFlight
+upload/processing/Internal 그룹 연결은 승인되지 않았습니다. 실제
+background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재 세션
+로그는 `test.md`의 미완료 게이트로 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
-
-## `CUTA0901C3` — Cut Analysis 공통 속도 최적화 방향
-
-상태: 대표님이 `정밀도는 유지하고 공통 최적화만 기본 적용`하는 3번을
-선택했습니다. 정밀도 UI, `-10...+10` 의미, 저장 필드, Auto Caption 연동,
-검출 결과 계약은 변경하지 않습니다. 별도 속도 메뉴나 정밀도-속도 매핑도
-이번 범위에서 추가하지 않습니다.
-
-원인: 현재 수동 경로는 선택 레벨보다 넓은 feature 준비 비용을 먼저 지불하고,
-실측 병목은 후보 선별보다 프레임별 decode/feature 추출입니다. 따라서
-`낮은 정밀도 = 항상 빠름`을 UI로 약속하면 실제 실행 비용과 어긋날 수 있습니다.
-
-해결방안: AI Subtitle Studio에서 확인한 품질 보존형 배치/벡터화/typed buffer/
-재사용 workspace/경계 결과 캐시 후보를 사용자 선택 없이 공통 경로에 적용합니다.
-각 단계는 v1.3 결과·프레임·진단 필드·취소·메모리 계약을 보존하는 exact-parity
-모드로 먼저 검증하며, 의도적으로 검증량을 줄이는 fast mode는 이 항목에 포함하지
-않습니다.
-
-병렬 경계: `studio 메인` task에는 방향과 충돌 금지 범위를 전달했습니다.
-메인 개발은 현재 app integration/release 게이트를 유지하고, 성능 트랙은
-`TaptionCutAnalysisKit`의 feature/decode owner와 disjoint한 focused tests 및
-benchmark/evidence만 우선 검토합니다. UI·localization·project schema·timeline
-소유자 파일은 수정하지 않으며, persistent cache가 app persistence owner를
-넘으면 별도 승인 항목으로 분리합니다.
-
-현재 구현·증거: `CutBoundaryDetector.swift`의 spatial/face/detail median 계산이
-동일 오름차순·동일 중앙값 인덱스를 유지하면서 `sorted()`의 두 번째 배열 생성을
-피하도록 in-place `sort()`를 사용합니다. 1.3.1 소스 버전 계약과 builder 계약은
-각각 1/1, 15/15 PASS했고 전체 `TaptionCutAnalysisKit` package는 124/124 PASS입니다.
-4K 고정 fixture의 21단계 exact frame ladder는 693/693 transitions를 보존했고,
-fresh cold-seven 147회도 각 단계의 expected frame을 exact하게 보존했습니다.
-다만 외부 Xcode 및 StorageManagement 부하가 겹친 timing progression은
-R² 0.695722로 canonical seal을 통과하지 못해 1.3.1 XCFramework 생성·앱 채택을
-중단했습니다. iPad 1.3.0 기준선은 -10 276.052초, 0 186.403초, +10 180.021초이며,
-동일 조건의 1.3.1 candidate A/B와 개선율 판정은 미완료이므로 이 항목을 큐에
-유지합니다. 앱은 검증된 sealed runtime 1.3.0을 계속 사용합니다.
-
-## `BGA0902A01` — 분석 기능 백그라운드 실행 안정성
-
-상태: 대표님이 자막 인식, VAD, Cut Analysis, 화자 인식, 자동 번역의
-백그라운드 실행을 실기기에서 확인하도록 승인했습니다. 특히 Cut Analysis는
-앱을 백그라운드로 보낼 때 100% 실패하는 현상을 우선 재현하고 수정합니다.
-
-원인 가설: 기능별 비동기 작업 자체의 취소와 iOS 앱 생명주기 전환에 따른
-실행시간 만료가 구분되지 않았거나, Cut Analysis의 프레임 decode/runtime이
-background 진입 시 중단되며 상위 coordinator가 이를 일반 실패로 확정할 수
-있습니다. 공유 취소 토큰, expiration handler, scene phase 처리, 부분 결과 폐기,
-foreground 복귀 재개 정책이 다섯 기능 사이에서 불일치할 가능성도 경쟁
-가설로 둡니다. 현재 세션 로그로 구분하기 전에는 원인을 확정하지 않습니다.
-
-해결방안: 각 기능을 동일한 iPad에서 전경 시작한 뒤 Home 전환, 제한시간 내
-완료 또는 명시적 중단, foreground 복귀, 결과 publication/persistence까지
-기능별로 측정합니다. 먼저 생명주기·취소·expiration·runtime 오류를 구조화된
-로그로 분리하고, 확인된 소유자 안에서 최소 수정합니다. 성공처럼 보이는 부분
-결과나 stale generation은 게시하지 않으며 자막 텍스트·프레임·VAD·화자·번역
-계약과 UI는 변경하지 않습니다. 소스/집중 테스트/빌드/설치-readback/실기기
-background 관찰은 각각 별도 증거로 판정합니다.
-
-병렬 경계: Studio 메인에는 현상, 가설, 충돌 금지 범위와 로그 요청을 전달합니다.
-현재 트랙은 Cut Analysis 및 공통 앱 생명주기 경로를 단일 처리하고, 메인은
-STT/VAD/화자/번역의 기존 취소·복귀 계약을 읽기 전용 감사합니다. 동일 파일의
-동시 수정은 금지하며 실제 수정 allowlist는 재현 로그와 CODEMAP 소유자로
-확정합니다.
 
 ## 실행 그룹 순서
 
@@ -2685,19 +2623,17 @@ become the new canonical 1.3.0 runtime.
   Xcode project, build, branch, commit or push until the owner approves phased
   execution with `ㄱㄱ` or `전체 진행`.
 
-  **Current state and cause analysis.** Detailed Version already renders the
-  fixed hierarchy `App Information -> Packages -> Libraries` from
-  `HelpVersionCatalog`. The generated catalog currently contains 17 package
-  rows (10 shipping local package wrappers and 7 resolved remote packages), 7
-  native/runtime library rows, and the view appends LoRA/DL policy metadata to
-  Libraries. Local Swift package completeness is checked against every
-  `ios/Packages/*/Package.swift`, with the nonshipping source-only
-  `TaptionCutAnalysisKit` explicitly excluded. Native libraries are still a
-  manually enumerated list, so adding a binary target or vendored runtime can
-  compile successfully while Detailed Version silently omits it unless the
-  generator is also edited. `Package.resolved` also contains build/test-only
-  transitive packages, so “all packages” needs an explicit shipped-versus-tool
-  display rule rather than treating every workspace pin as app runtime code.
+  **Current state and cause analysis.** Detailed Version now renders the fixed
+  hierarchy `App Information -> Packages -> Libraries -> Build/Test Only` from
+  `HelpVersionCatalog`. The mechanically reconciled catalog contains `29`
+  entries: `12` shipping packages, `10` libraries and `7` nonshipping
+  build/test packages. Linked Xcode products, local manifests and binary/native
+  runtime declarations are checked bidirectionally; missing, duplicate and
+  stale rows fail the generator, and a source-only package such as
+  `TaptionCutAnalysisKit` or `TaptionSpeechServerCore` is rejected if linked to
+  the shipping app. This completes Detailed Version Phase 1. The larger
+  feature-owned modularization and libfvad boundary remain unimplemented, so
+  this architecture item stays open.
 
   The app already has useful package boundaries, but substantial pure logic is
   still spread across broad app folders. The largest safe opportunity is not
@@ -2842,6 +2778,12 @@ become the new canonical 1.3.0 runtime.
   C source target; consider a sealed XCFramework only after a later
   reproducible-build and ABI review.
 
+  **Current Phase 1 evidence (2026-09-02).** Generator tests pass `8 / 8`,
+  catalog readback reports exactly `29` entries, Help/localization checks pass,
+  and the focused Help suite passed all `23` tests in the final changed-source
+  admission. The rendered iPad hierarchy, every future package extraction and
+  physical accessibility/readability remain separate gates.
+
 # Full-surface button and feature QE matrix
 
 > Group ID: `GR28OPS006` · queue order: 08
@@ -2925,7 +2867,7 @@ become the new canonical 1.3.0 runtime.
 
 > Group ID: `GR28OPS006` · queue order: 08
 
-- [ ] `ALL92RUN01` Finish the current `00.01.82 (184)` candidate's clean-main
+- [ ] `ALL92RUN01` Finish the current `00.01.83 (185)` candidate's clean-main
   delivery and remaining physical-device Release gates.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
@@ -2933,15 +2875,18 @@ become the new canonical 1.3.0 runtime.
 
   **Current truth (2026-09-02, pre-release).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
-  `00.01.82 (184)`. The version, localization and documentation validators pass;
-  the edit planner and QE generator each pass `12 / 12`, and the current
-  candidate-focused Simulator XCTest passes `216 / 216` with its
-  zero-execution gate. The latest committed `main` and `upstream/main` are still
-  `76da5082fab4540e903faeb0ab571530be5e5a11`; source commit/push, signed Release
-  and connected-device evidence remain open.
+  `00.01.83 (185)`. Version, localization, documentation, dependency catalog
+  (`29` entries) and whitespace validators pass. Cut Analysis package tests are
+  `126 / 126`; SpeechServerCore is `6 / 6`; changed evaluator/builder/catalog
+  Python suites are `5 / 5`, `5 / 5`, `23 / 23`, `17 / 17` and `8 / 8`.
+  The initial changed-source focused XCTest was `80 / 81` with only one stale
+  `1.3.0` expectation; after correction, the complete runtime-boundary suite is
+  `10 / 10` and the `00.01.83 (185)` checkpoint is `1 / 1`. Source commit/push,
+  signed Release and connected-iPad evidence remain open.
 
   **Remaining gates.** Commit and push the exact source, build one signed
-  Release from that clean SHA, then
-  install/read back/launch the same app on connected iPad and iPhone. Keep
-  owner-finger touch, keyboard, VoiceOver, output-pixel, sustained performance
-  and thermal checks open until directly observed. TestFlight is out of scope.
+  Release from that clean SHA, then install/read back/launch the same app on the
+  connected iPad. The compact-iPhone lane remains open and is not inferred from
+  the iPad result. Keep owner-finger touch, keyboard, VoiceOver, output-pixel,
+  sustained performance and thermal checks open until directly observed.
+  TestFlight is out of scope.

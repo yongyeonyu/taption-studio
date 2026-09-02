@@ -1956,6 +1956,33 @@
       "zho": "N/A"
     },
     {
+      "variable": "helpVersionBuildTestTitle",
+      "source": "Build/Test Only (Nonshipping)",
+      "eng": "Build/Test Only (Nonshipping)",
+      "kor": "빌드/테스트 전용(비출시)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.version.buildTestOnly"
+    },
+    {
+      "variable": "helpVersionBuildTestTitleKey",
+      "source": "help.version.buildTestOnly",
+      "eng": "help.version.buildTestOnly",
+      "kor": "빌드/테스트 전용(비출시)",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "helpVersionLibrariesTitle",
       "source": "Libraries",
       "eng": "Libraries",

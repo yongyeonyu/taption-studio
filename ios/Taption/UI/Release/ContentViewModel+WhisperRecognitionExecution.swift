@@ -338,6 +338,7 @@ extension ContentViewModel {
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
         )
         statusMessage = AppUIStrings.autoCaptionStartingMessage
+        let requestID = beginWhisperRecognitionRequest()
         var fields: [String: AutomationLogValue] = [
             "model_id": .string(modelID.rawValue),
             "runtime_variant": .string(
@@ -444,6 +445,7 @@ extension ContentViewModel {
             Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
             uniquingKeysWith: { _, new in new }
         )
+        fields["analysis_run_id"] = .string(requestID.uuidString)
         logAutomation("whisper_menu_recognition_started", fields: fields)
         pendingWhisperProgressiveSnapshot = nil
         latestWhisperProgressiveSnapshot = nil
@@ -461,7 +463,6 @@ extension ContentViewModel {
             startedUptime: recognitionStartedUptime
         )
 
-        let requestID = beginWhisperRecognitionRequest()
         whisperUserRecognitionTask = Task(priority: .userInitiated) { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
                 recognitionSource: recognitionSource,
@@ -1114,6 +1115,7 @@ extension ContentViewModel {
                 checksum: checksumRefresh.checksum
             )
             var fields: [String: AutomationLogValue] = [
+                "analysis_run_id": .string(requestID.uuidString),
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
@@ -1247,6 +1249,7 @@ extension ContentViewModel {
             cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
             var fields: [String: AutomationLogValue] = [
+                "analysis_run_id": .string(requestID.uuidString),
                 "model_id": .string(modelID.rawValue),
                 "checksum": .string(cancelInstallChecksum.checksum),
                 "model_install_checksum_source": .string(cancelInstallChecksum.source),
@@ -1378,6 +1381,7 @@ extension ContentViewModel {
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
             var fields: [String: AutomationLogValue] = [
+                "analysis_run_id": .string(requestID.uuidString),
                 "model_id": .string(modelID.rawValue),
                 "checksum": .string(failureInstallChecksum.checksum),
                 "model_install_checksum_source": .string(failureInstallChecksum.source),

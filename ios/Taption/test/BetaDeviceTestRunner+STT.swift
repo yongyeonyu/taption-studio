@@ -2344,6 +2344,12 @@ extension ContentViewModel {
             let recognitionStarted = startProof.started
                 && recognitionModelMatches
                 && whisperUserRecognitionTask != nil
+            if recognitionStarted,
+               ProcessInfo.processInfo.environment[
+                   "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+               ] == "stt" {
+                betaDeviceTestAccessibilityStatus = "stt_background_started"
+            }
             recordAssertion(
                 "stt_whisper_recognition_started",
                 passed: recognitionStarted,
@@ -2397,6 +2403,13 @@ extension ContentViewModel {
                 modelID: modelID,
                 timeout: completionTimeout
             )
+            if ProcessInfo.processInfo.environment[
+                "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
+            ] == "stt" {
+                betaDeviceTestAccessibilityStatus = completion.passed
+                    ? "stt_background_completed"
+                    : "stt_background_failed"
+            }
             var completionFields = completion.fields
             completionFields["recognition_engine"] = .string("whisper")
             completionFields["recognition_scope"] = .string("whole_media")

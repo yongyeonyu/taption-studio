@@ -167,8 +167,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         let metadata = try Self.sourceText(
             "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist"
         )
-        #expect(metadata.contains("1.3.0"))
-        #expect(metadata.contains("cut-analysis-v1.3.0"))
+        #expect(metadata.contains("1.3.2"))
+        #expect(metadata.contains("cut-analysis-v1.3.2"))
     }
 
     @Test func sealedRuntimeProgressMapsStageLocalFractionsMonotonically() {

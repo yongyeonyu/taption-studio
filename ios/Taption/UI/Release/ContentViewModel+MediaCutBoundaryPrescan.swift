@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionCutAnalysisKit
 
 extension ContentViewModel {
         func waitForWaveformReadinessForCutScan(
@@ -216,6 +217,8 @@ extension ContentViewModel {
             let wasClipAnalysis = cutBoundaryDetectionLastStatus == "clip_analysis_started"
                 || clipAnalysisProgress != nil
             cutBoundaryDetectionRequestID = nil
+            cutAnalysisCancellationToken?.cancel()
+            cutAnalysisCancellationToken = nil
             cutBoundaryDetectionTask?.cancel()
             resumePendingCutBoundaryWaveformReadinessWaiter()
             cutBoundaryDetectionTask = nil

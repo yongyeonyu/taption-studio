@@ -524,6 +524,11 @@ private struct HelpVersionDetailsView: View {
                 AppUIStrings.helpVersionLibrariesTitleKey,
                 AppUIStrings.helpVersionLibrariesTitle
             )
+        case .buildTest:
+            return localized(
+                AppUIStrings.helpVersionBuildTestTitleKey,
+                AppUIStrings.helpVersionBuildTestTitle
+            )
         }
     }
 

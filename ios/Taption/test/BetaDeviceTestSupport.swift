@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 #if DEBUG
@@ -25,6 +26,7 @@ nonisolated enum BetaDeviceTestPlan: String {
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
     case speakerDiarization = "speaker_diarization"
+    case translationBackground = "translation_background"
     case codecInspection = "codec_inspection"
     case codecTranscode = "codec_transcode"
     case codecTranscodeCancel = "codec_transcode_cancel"
@@ -38,6 +40,22 @@ nonisolated enum BetaDeviceTestPlan: String {
     case interactionSubtitlePerformance = "interaction_subtitle_performance"
     case interactionClipPerformance = "interaction_clip_performance"
     case shiftArrowTextSelection = "shift_arrow_text_selection"
+}
+
+nonisolated enum BetaDeviceTestFileDigest {
+    static func sha256Hex(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        do {
+            while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
+                hasher.update(data: data)
+            }
+        } catch {
+            return nil
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 nonisolated enum BetaDeviceTestRequiredInterfaceOrientation: String {
