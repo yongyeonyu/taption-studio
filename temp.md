@@ -1971,16 +1971,14 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 
   **Current truth (2026-09-02).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
-  `00.01.85 (187)`. Version, documentation, dependency catalog with 31 entries
-  and whitespace validators pass. Cut Analysis runtime `1.3.3` is sealed to
-  source commit `6c44ae7c3ca558d43921b701efa49b51231a14fd`; package `133 / 133`,
-  canonical cold-seven `147 / 147`, exact ladder `693 / 693`, builder
-  `17 / 17`, background analyzer `5 / 5`, `--verify-existing` and focused app
-  Simulator `34 / 34` all PASS. That app-adoption source was committed and
-  pushed as candidate `00.01.85 (187)`, then installed/read back/launched on the
-  iPad. The currently dirty AV1 follow-up changes are newer app source and have
-  not yet received a version/build bump, signed Release, push or device install;
-  the prior `187` install therefore does not prove the next source candidate.
+  `00.01.87 (189)`. The final AV1 cache/routing/cancellation source passes the
+  focused Simulator result `58 / 58` and multidirectional review with no
+  remaining confirmed P0/P1/P2 issue. Candidate source
+  `7af765111aa2f74e9ea83f240a7aa73424f56d95` is pushed to `upstream/main`;
+  its signed Release embeds the same provenance, passes strict code-sign
+  verification, and is installed/read back/launched on the connected iPad as
+  `00.01.87 (189)`. The executable SHA-256 is
+  `595889c9e1b7000354c4bd647009c1e9c0dec499709bcef876af5166d0fd591a`.
 
   **Remaining gates.** The compact-iPhone lane remains open and is not inferred
   from the iPad result. Keep actual background continuation, current-session

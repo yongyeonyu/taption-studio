@@ -36,9 +36,18 @@
   P0/P1/P2 issue after cancellation, cache, routing and device-harness repairs.
 - Documentation validation passes for all 58 repository Markdown files, 18
   local links, 9 repository skills and 3 agent wrappers.
-- The candidate source commit, signed Release executable hash, embedded
-  provenance, physical install/readback and launch will be recorded after the
-  candidate commit is created and built.
+- Candidate app source commit `7af765111aa2f74e9ea83f240a7aa73424f56d95`
+  is pushed to `upstream/main`. The signed Release embeds that exact SHA and
+  `main@7af765111aa2` provenance; strict deep code-sign verification passes.
+- The Release executable SHA-256 is
+  `595889c9e1b7000354c4bd647009c1e9c0dec499709bcef876af5166d0fd591a`.
+  It is signed by Apple Development team `4FWG8XXYM7`, CDHash
+  `7a5290c8f653e754f42cd3087771c23108ada184`.
+- The same Release installs on the connected 12.9-inch iPad Pro, reads back as
+  `com.taption.studio` `00.01.87 (189)`, `builtByDeveloper=true`, and launches
+  separately with PID `12145`.
+- `devicectl` installed-app metadata does not independently expose the embedded
+  source SHA or executable hash; no device-side SHA readback is claimed.
 - Actual AV1 owner-finger import, conversion, playback, save/reopen, frame and
   audio parity, thermal behavior and sustained performance remain separate
   physical-device gates.
