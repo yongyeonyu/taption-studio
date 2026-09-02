@@ -42,7 +42,11 @@ Sendable, chronological callback. The analyzer awaits every resolved callback
 before resolving the next boundary or returning the final result. This lets an
 app apply each MainActor split progressively without a reconciliation race.
 Task cancellation and `CutAnalysisCancellationToken.cancel()` both terminate
-work with `CutAnalysisError.cancelled`.
+work with `CutAnalysisError.cancelled`. A caller may set
+`setPrefersBackgroundSafeCompute(true)` when its app leaves the foreground.
+New Vision optical-flow requests then use CPU/background processing, and an
+in-flight default request that fails after that transition retries the same
+adjacent frame pair once on the background-safe route.
 
 ## Resource and evidence boundaries
 
@@ -186,7 +190,7 @@ physical behavior remain separate evidence gates.
 ## v1.3 recovery-path adoption
 
 The active v1.3 patch source is identified only by the annotated tag
-`cut-analysis-v1.3.1`. It keeps public source compatibility and Mach-O
+`cut-analysis-v1.3.2`. It keeps public source compatibility and Mach-O
 compatibility version `1.0.0`. The tuning SPI may omit gradual-transition
 scanning only when the caller prepared an all-level cache; every diagnostic
 field consumed by app recovery must remain exact against full diagnostics.
@@ -196,6 +200,12 @@ Version 1.3.1 changes only median aggregation storage: spatial, face and detail
 windows sort their newly collected values in place instead of creating a second
 sorted array. Ordering, median indexes, level profiles, frame truth, callbacks,
 diagnostics and public API remain identical to v1.3.0.
+
+Version 1.3.2 retains that allocation reduction and adds the explicit
+background-safe compute preference on the existing cancellation token. The
+default foreground route remains unchanged. Background CPU retry preserves the
+same frame pair, detector profile, output fields and cancellation checks; it
+does not weaken detection or publish a partial result.
 
 Before the tag or binary is created, the admitted corpus must be sealed and the
 controlled 4K fixture must pass one exploratory accuracy run plus seven

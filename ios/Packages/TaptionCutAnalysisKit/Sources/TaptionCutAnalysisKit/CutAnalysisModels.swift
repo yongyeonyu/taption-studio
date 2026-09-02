@@ -581,6 +581,7 @@ public struct CutAnalysisResourcePolicy: Codable, Equatable, Sendable {
 public final class CutAnalysisCancellationToken: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
+    private var backgroundSafeComputePreferred = false
 
     public init() {}
 
@@ -588,6 +589,18 @@ public final class CutAnalysisCancellationToken: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return cancelled
+    }
+
+    public var prefersBackgroundSafeCompute: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return backgroundSafeComputePreferred
+    }
+
+    public func setPrefersBackgroundSafeCompute(_ preferred: Bool) {
+        lock.lock()
+        backgroundSafeComputePreferred = preferred
+        lock.unlock()
     }
 
     public func cancel() {

@@ -1473,13 +1473,6 @@ final class DenseEdgeFlowAnalyzer {
         kind: VisionRequestKind
     ) throws -> FlowField {
         try cancellationToken?.throwIfCancelled()
-        let request = Self.makeRequest(targetedCVPixelBuffer: target)
-        let handler = VNImageRequestHandler(
-            cvPixelBuffer: source,
-            orientation: .up,
-            options: [:]
-        )
-        opticalFlowRequestCount += 1
         let requestStarted = tuningTelemetry == nil
             ? 0
             : ProcessInfo.processInfo.systemUptime
@@ -1489,14 +1482,16 @@ final class DenseEdgeFlowAnalyzer {
                 seconds: ProcessInfo.processInfo.systemUptime - requestStarted
             )
         }
-        try handler.perform([request])
-        try cancellationToken?.throwIfCancelled()
-        guard let observation = request.results?.first else {
-            throw CutAnalysisError.decodeFailed(
-                "dense optical flow returned no observation for an adjacent frame pair"
+        let flow = try Self.performWithBackgroundSafeRetry(
+            cancellationToken: cancellationToken
+        ) { backgroundSafe in
+            try performAndReadFlow(
+                from: source,
+                to: target,
+                backgroundSafe: backgroundSafe
             )
         }
-        let flow = try readFlow(from: observation.pixelBuffer)
+        try cancellationToken?.throwIfCancelled()
         let liveFlowBytes = UInt64(
             flow.vectors.count * MemoryLayout<SIMD2<Float>>.stride
                 + flow.valid.count * MemoryLayout<Bool>.stride
@@ -1507,8 +1502,55 @@ final class DenseEdgeFlowAnalyzer {
         return flow
     }
 
-    private static func makeRequest(
-        targetedCVPixelBuffer: CVPixelBuffer
+    private func performAndReadFlow(
+        from source: CVPixelBuffer,
+        to target: CVPixelBuffer,
+        backgroundSafe: Bool
+    ) throws -> FlowField {
+        let request = Self.makeRequest(
+            targetedCVPixelBuffer: target,
+            backgroundSafe: backgroundSafe
+        )
+        let handler = VNImageRequestHandler(
+            cvPixelBuffer: source,
+            orientation: .up,
+            options: [:]
+        )
+        opticalFlowRequestCount += 1
+        try handler.perform([request])
+        guard let observation = request.results?.first else {
+            throw CutAnalysisError.decodeFailed(
+                "dense optical flow returned no observation for an adjacent frame pair"
+            )
+        }
+        return try readFlow(from: observation.pixelBuffer)
+    }
+
+    static func performWithBackgroundSafeRetry<Result>(
+        cancellationToken: CutAnalysisCancellationToken?,
+        operation: (Bool) throws -> Result
+    ) throws -> Result {
+        let initiallyPrefersBackgroundSafeCompute =
+            cancellationToken?.prefersBackgroundSafeCompute == true
+        do {
+            return try operation(initiallyPrefersBackgroundSafeCompute)
+        } catch {
+            guard !initiallyPrefersBackgroundSafeCompute,
+                  cancellationToken?.prefersBackgroundSafeCompute == true else {
+                throw normalizedVisionFailure(error)
+            }
+            try cancellationToken?.throwIfCancelled()
+            do {
+                return try operation(true)
+            } catch {
+                throw normalizedVisionFailure(error)
+            }
+        }
+    }
+
+    static func makeRequest(
+        targetedCVPixelBuffer: CVPixelBuffer,
+        backgroundSafe: Bool = false
     ) -> VNGenerateOpticalFlowRequest {
         let request = VNGenerateOpticalFlowRequest(
             targetedCVPixelBuffer: targetedCVPixelBuffer
@@ -1516,7 +1558,21 @@ final class DenseEdgeFlowAnalyzer {
         request.revision = VNGenerateOpticalFlowRequestRevision1
         request.computationAccuracy = .low
         request.outputPixelFormat = kCVPixelFormatType_TwoComponent32Float
+        request.usesCPUOnly = backgroundSafe
+        request.preferBackgroundProcessing = backgroundSafe
         return request
+    }
+
+    private static func visionFailureDescription(_ error: Error) -> String {
+        let error = error as NSError
+        return "dense optical flow request failed (\(error.domain) \(error.code)): \(error.localizedDescription)"
+    }
+
+    private static func normalizedVisionFailure(_ error: Error) -> CutAnalysisError {
+        if let error = error as? CutAnalysisError {
+            return error
+        }
+        return .decodeFailed(visionFailureDescription(error))
     }
 
     private static func makePixelBufferPool() throws -> CVPixelBufferPool {
