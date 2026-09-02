@@ -1983,21 +1983,18 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-09-03).** AppVersion, Xcode settings,
-  checkpoint literals and the sole active release note agree on
-  `00.01.89 (191)`. The final AV1 cache/routing/cancellation source passes the
-  focused Simulator result `58 / 58` and multidirectional review with no
-  remaining confirmed P0/P1/P2 issue. Candidate app source
-  `b0567261d1ccd6afc4d41a2009fdf12dcf5577b3` is pushed as part of final
-  `main`; the later `28ea824fb44173f800371bdcb13faaa2757405da` commit is
-  documentation-only. Its signed Release embeds the candidate source
-  provenance, passes strict code-sign verification, and is installed,
-  independently read back and launched on both the connected iPad and iPhone
-  as `00.01.89 (191)`. The executable SHA-256 is
-  `b1c4db19dcef53d8320d268ca0c0ff41a2d8b07e5b4f7e53baee41ec7a7ed507`.
-  Device handoff evidence is under
-  `handoff/00.01.89-191-20260902T144804Z-NCP32REL02/` and
-  `handoff/00.01.89-191-20260902T235700Z-NCP32REL02-IPHONE/`.
+  **Current truth (2026-09-03).** AppVersion, Xcode settings, checkpoint
+  literals and the sole active release note agree on `00.01.90 (192)`.
+  Candidate app source `81963a4e3fe98de001a966d1b0ca70c34565751c`
+  is pushed to `upstream/main`. Its signed Release embeds that exact source
+  provenance and passes strict code-sign verification. The executable SHA-256
+  is `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
+  iPad install, independent `00.01.90 (192)` readback and launch pass; evidence
+  is under
+  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/`. Focused audio
+  coverage is `54 PASS / 1 SKIP / 0 FAIL`; the edit-planner suites are
+  `16 / 16` focused and `235 / 235` complete. The latest candidate is not yet
+  installed on iPhone; its prior installed candidate remains `00.01.89 (191)`.
 
   The focused architecture boundary result
   `ios/Reports/NCP32REL02/architecture-r4.xcresult` is `5 / 5 PASS`.

@@ -40,9 +40,14 @@
 - Multidirectional review found eleven P1/P2 issues across four preceding
   merge/readback rounds; all eleven have focused regression coverage, including
   stale restored-asset rejection after a later bypass publication.
-- Candidate source commit, signed Release executable, iPad install/readback and
-  launch are pending this release cut. TestFlight upload, processing and
-  Internal-group visibility are not requested.
+- Candidate source commit `81963a4e3fe98de001a966d1b0ca70c34565751c`
+  is pushed to `upstream/main`. Its signed Release archive embeds that exact
+  provenance, passes strict code-sign verification, and has executable SHA-256
+  `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
+- iPad install, independent version/build readback and launch pass for
+  `00.01.90 (192)`; raw evidence is under
+  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/`. TestFlight upload,
+  processing and Internal-group visibility were not requested.
 - Physical owner-finger audio quality, project reopen and complete app routing,
   A/B listening, quality benchmarks, sustained performance, thermal behavior,
   VoiceOver, output-pixel checks and iPhone availability remain separate gates.
