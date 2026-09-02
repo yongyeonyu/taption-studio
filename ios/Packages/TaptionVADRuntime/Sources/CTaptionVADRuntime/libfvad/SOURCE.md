@@ -20,7 +20,7 @@ does not depend on the checkout's absolute path.
 Reproduce from the repository root:
 
 ```sh
-vendored=ios/Taption/Core/Release/Speech/ThirdParty/libfvad
+vendored=ios/Packages/TaptionVADRuntime/Sources/CTaptionVADRuntime/libfvad
 find "$vendored" -type f ! -name SOURCE.md ! -name .DS_Store | LC_ALL=C sort |
 while IFS= read -r file; do
   rel=${file#"$vendored"/}

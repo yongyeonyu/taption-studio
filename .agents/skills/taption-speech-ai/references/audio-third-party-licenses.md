@@ -6,9 +6,10 @@
 
 ## 현재 링크된 경계 (코드 대조)
 
-- **standalone VAD:** `ios/Taption/Core/Release/Speech/ThirdParty/libfvad/`로 vendored 된
-  WebRTC-family BSD VAD subset. 래퍼는 `VoiceInputWebRTCVADBridge.h/.c` +
-  `VoiceInputWebRTCVAD.swift`. full WebRTC stack은 가져오지 않는다.
+- **standalone VAD:** `ios/Packages/TaptionVADRuntime/`으로 vendored 된
+  WebRTC-family BSD VAD subset. 패키지의 narrow C bridge/Swift detector facade와
+  앱의 `VoiceInputWebRTCVAD.swift` adapter가 연결하며 full WebRTC stack은 가져오지
+  않는다.
   - upstream `dpirch/libfvad` commit
     `532ab666c20d3cfda38bca63abbb0f152706c369` (`v1.0-14-g532ab66`)와 vendored
     payload SHA-256은 `libfvad/SOURCE.md`에 pin한다.
@@ -64,9 +65,11 @@
 - UI는 raw VAD frame loop를 소유하지 않고, `ContentViewModel`은 최종 boundary 결과와
   transcription 결과만 받는다.
 
-## 미해결
+## 패키지 경계
 
-- vendored source를 계속 Xcode target source로 둘지, Swift package로 정리할지 미결정.
+- vendored source, native handle과 frame decision은 `TaptionVADRuntime`이
+  소유합니다. AVAudio 변환, frame buffering, hangover/smoothing, segment 조립,
+  project/STT/UI 연결은 앱 adapter가 계속 소유합니다.
 
 ## 참고 소스
 

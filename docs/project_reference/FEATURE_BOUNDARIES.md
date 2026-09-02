@@ -105,6 +105,46 @@ forbidden edges apply before implementation:
   `TaptionCoreEngine` to `TaptionSpeechServerCore`, or from any package to an
   app-owned adapter.
 
+## Project format package boundary (`PL8R4M2Q7V`, Phase 3.1)
+
+- `ios/Packages/TaptionProjectFormatKit/` owns only Foundation-based persisted
+  project/interchange DTOs, stable coding keys, schema identity and deterministic
+  validation. Its first extraction owns the FCPXML-assets manifest and project
+  browser metadata records without changing their encoded JSON contract.
+- `Core/Common/Project/TaptionProjectFormatAliases.swift` is the compatibility
+  seam that preserves existing app and test type names. The canonical writer,
+  reader and managed-project store consume the package DTOs but retain file I/O,
+  hashing, atomic publication, rollback, migration transactions and path safety.
+- The package must not import SwiftUI, UIKit, AppKit, AVFoundation, CryptoKit,
+  app models, project stores or security-scoped URL owners. It does not create a
+  second project model or change `.fcpxml`, `.assets` or future `.taptionproj`
+  authority.
+- Focused proof is `TaptionProjectFormatKitTests` plus the existing
+  `TaptionFCPXMLProjectWriterTests` and `LocalAISSProjectStoreRenameDuplicateTests`.
+  Xcode linkage, dependency-catalog reconciliation and an app compile prove the
+  adapter boundary separately from package round-trip behavior.
+
+## Standalone VAD runtime boundary (`PL8R4M2Q7V`, Phase 4)
+
+- `ios/Packages/TaptionVADRuntime/` owns the pinned libfvad C payload, its
+  source/license provenance, the narrow C bridge and a Swift detector facade
+  that manages one native handle and returns only speech/non-speech frame
+  decisions. The package keeps `libfvad` and its wrapper identity separately
+  versioned in Detailed Version.
+- `Core/Release/Speech/VoiceInputWebRTCVAD.swift` remains the app adapter. It
+  owns AVAudioConverter use, supported-rate selection, 20 ms framing, padding,
+  hangover, minimum duration and final segment assembly. Media extraction,
+  waveform/VAD settings, project persistence, STT publication and UI remain in
+  their existing app owners.
+- The package must not import AVFoundation, SwiftUI, UIKit, app models,
+  ContentViewModel, project storage or WebRTC APM. It must compile only the
+  pinned standalone libfvad payload and preserve its existing BSD-3-Clause,
+  PATENTS and AUTHORS files plus bundled app notices.
+- Focused proof is the package C/Swift detector suite, existing live/input and
+  media VAD suites, source-pin/hash and release-notice audits, dependency graph
+  reconciliation and a shipping-app compile. Frame decisions and segment
+  boundaries must remain exact across the package seam.
+
 ## Factory and project-settings boundary
 
 - `Resources/FactoryDefaults.json` is the single immutable factory-value

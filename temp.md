@@ -51,7 +51,7 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
 - 배포 항목의 과거 후보 증거는 release note와 Reports의 역사 사실로만 유지하고,
-  현재 `00.01.82 (184)`의 source/build/device 상태는 아래 active gate에서
+  현재 `00.01.83 (185)`의 source/build/device 상태는 아래 active gate에서
   서로 분리해 추적합니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
@@ -2627,8 +2627,9 @@ become the new canonical 1.3.0 runtime.
 
   **Current state and cause analysis.** Detailed Version now renders the fixed
   hierarchy `App Information -> Packages -> Libraries -> Build/Test Only` from
-  `HelpVersionCatalog`. The mechanically reconciled catalog contains `29`
-  entries: `12` shipping packages, `10` libraries and `7` nonshipping
+  `HelpVersionCatalog`. After the Phase 3.1 extraction, the mechanically
+  reconciled catalog contains `30` entries: `13` shipping packages, `10`
+  libraries and `7` nonshipping
   build/test packages. Linked Xcode products, local manifests and binary/native
   runtime declarations are checked bidirectionally; missing, duplicate and
   stale rows fail the generator, and a source-only package such as
@@ -2780,11 +2781,28 @@ become the new canonical 1.3.0 runtime.
   C source target; consider a sealed XCFramework only after a later
   reproducible-build and ABI review.
 
-  **Current Phase 1 evidence (2026-09-02).** Generator tests pass `8 / 8`,
-  catalog readback reports exactly `29` entries, Help/localization checks pass,
-  and the focused Help suite passed all `23` tests in the final changed-source
-  admission. The rendered iPad hierarchy, every future package extraction and
-  physical accessibility/readability remain separate gates.
+  **Current Phase 1, Phase 3.1 and Phase 4 evidence (2026-09-02).** Generator tests pass
+  `8 / 8`, catalog readback reports exactly `31` entries, Help/localization
+  checks pass, and the focused Help suite passed all `23` tests in the prior
+  changed-source admission. `TaptionProjectFormatKit 01.00.00` now owns the
+  Foundation-only asset-manifest and project-browser metadata DTOs while app
+  aliases preserve the existing names and file-I/O transaction owners. Its
+  package suite passes `6 / 6`, including direct decode of the legacy persisted
+  JSON contract; dependency catalog/graph suites pass `13 / 13`; and the app
+  writer, rename/duplicate and package-boundary XCTest selection passes
+  `18 / 18`. `TaptionVADRuntime 01.00.00` now owns the unchanged pinned
+  libfvad payload and its narrow native detector facade; the app retains audio
+  conversion, framing, segment assembly, project and UI ownership. The package
+  suite passes `5 / 5`, the real libfvad trainer-compile suite passes `6 / 6`,
+  dependency catalog/graph suites pass `13 / 13`, and the selected app VAD and
+  speaker suites pass `55 / 55` (`xcresult`: 76 passed, 1 skipped, 0 failed).
+  The final combined release-checkpoint, project-format, VAD/speaker and
+  continued-analysis proof selection passes `82 / 82` (`xcresult`: 103 passed,
+  1 environment skip, 0 failed).
+  The generated graph contains `36` nodes and `55` edges with zero cycles or
+  inventory issues. The rendered iPad hierarchy, future package extractions
+  and physical accessibility/readability remain separate gates, so the parent
+  architecture item stays open.
 
 # Full-surface button and feature QE matrix
 
@@ -2869,8 +2887,8 @@ become the new canonical 1.3.0 runtime.
 
 > Group ID: `GR28OPS006` · queue order: 08
 
-- [ ] `ALL92RUN01` Finish the current `00.01.83 (185)` candidate's clean-main
-  delivery and remaining physical-device Release gates.
+- [ ] `ALL92RUN01` Finish clean-main delivery and the remaining physical-device
+  Release gates after the active source queue reaches one admitted candidate.
   Keep source/build, archive/upload, App Store Connect processing/internal-group
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
@@ -2878,7 +2896,9 @@ become the new canonical 1.3.0 runtime.
   **Current truth (2026-09-02).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
   `00.01.83 (185)`. Version, localization, documentation, dependency catalog
-  (`29` entries) and whitespace validators pass. Cut Analysis package tests are
+  (`31` entries after the unadmitted ProjectFormatKit Phase 3.1 and
+  TaptionVADRuntime Phase 4 source changes)
+  and whitespace validators pass. Cut Analysis package tests are
   `126 / 126`; SpeechServerCore is `6 / 6`; changed evaluator/builder/catalog
   Python suites are `5 / 5`, `5 / 5`, `23 / 23`, `17 / 17` and `8 / 8`.
   The initial changed-source focused XCTest was `80 / 81` with only one stale
@@ -2891,6 +2911,12 @@ become the new canonical 1.3.0 runtime.
   and strict deep code-sign verification passes. The connected iPad installed
   the same app, read back `00.01.83 (185)` with `builtByDeveloper=true`, and
   passed a separate launch at PID `11798`.
+
+  The active ProjectFormatKit Phase 3.1 and TaptionVADRuntime Phase 4 changes
+  are newer than that installed candidate and have not been version-bumped,
+  committed, pushed, rebuilt or installed. Treat the `00.01.83 (185)` device
+  result as prior-candidate evidence only until the source queue closes and one
+  new final candidate is admitted.
 
   **Remaining gates.** The compact-iPhone lane remains open and is not inferred
   from the iPad result. Keep actual background continuation, current-session

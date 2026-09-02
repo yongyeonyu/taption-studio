@@ -3,6 +3,7 @@
 import importlib.util
 import math
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,16 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SubtitleBoundaryTrainingTests(unittest.TestCase):
+    def test_vad_training_library_compiles_from_runtime_package(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output = MODULE.compile_vad_library(
+                SCRIPT.parents[2],
+                Path(temporary_directory),
+            )
+
+            self.assertTrue(output.is_file())
+            self.assertGreater(output.stat().st_size, 0)
+
     def test_feature_vector_is_fixed_order_and_frame_native(self):
         values = MODULE.boundary_feature_vector(
             gap_duration_frames=12,

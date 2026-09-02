@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionVADRuntime
 
 nonisolated enum VoiceInputWebRTCVADBackend {
     nonisolated static let defaultDetectorLabel = "WebRTC VAD (BSD)"
@@ -20,7 +21,6 @@ nonisolated enum VoiceInputWebRTCVADBackend {
 
 nonisolated enum VoiceInputWebRTCVADStreamError: Error {
     case detectorCreateFailed
-    case detectorReleased
     case invalidFrame
     case converterCreateFailed
     case converterFailed
@@ -229,7 +229,7 @@ nonisolated final class VoiceInputWebRTCVADStream {
     let detectorLabel: String
     let detectorSource: String
 
-    private var handle: UnsafeMutableRawPointer?
+    private let detector: TaptionVADDetector
     private var pendingSamples: [Int16] = []
     private var processedSamples = 0
     private var segmenter: VoiceInputSpeechDecisionSegmenter
@@ -254,7 +254,7 @@ nonisolated final class VoiceInputWebRTCVADStream {
             throw VoiceInputWebRTCVADStreamError.detectorCreateFailed
         }
 
-        guard let handle = AISSVoiceInputWebRTCVADCreate(Int32(sampleRate), Int32(mode)) else {
+        guard let detector = try? TaptionVADDetector(sampleRate: sampleRate, mode: mode) else {
             throw VoiceInputWebRTCVADStreamError.detectorCreateFailed
         }
 
@@ -262,19 +262,13 @@ nonisolated final class VoiceInputWebRTCVADStream {
         self.frameSampleCount = frameSampleCount
         self.detectorLabel = detectorLabel
         self.detectorSource = detectorSource
-        self.handle = handle
+        self.detector = detector
         self.segmenter = VoiceInputSpeechDecisionSegmenter(
             minimumSpeechDuration: minimumSpeechDuration,
             silenceHoldDuration: silenceHoldDuration,
             leadingPadding: leadingPadding,
             trailingPadding: trailingPadding
         )
-    }
-
-    deinit {
-        if let handle {
-            AISSVoiceInputWebRTCVADDestroy(handle)
-        }
     }
 
     func consume(samples: [Int16]) throws -> [VoiceInputVADSegment] {
@@ -342,19 +336,15 @@ nonisolated final class VoiceInputWebRTCVADStream {
         bufferStartTime: TimeInterval,
         bufferEndTime: TimeInterval
     ) throws -> VoiceInputVADSegment? {
-        guard let handle else {
-            throw VoiceInputWebRTCVADStreamError.detectorReleased
-        }
-
-        let result = frame.withUnsafeBufferPointer { bufferPointer in
-            AISSVoiceInputWebRTCVADProcess(handle, bufferPointer.baseAddress, bufferPointer.count)
-        }
-        guard result >= 0 else {
+        let isSpeechDetected: Bool
+        do {
+            isSpeechDetected = try detector.process(frame)
+        } catch {
             throw VoiceInputWebRTCVADStreamError.invalidFrame
         }
 
         return segmenter.consume(
-            isSpeechDetected: result > 0,
+            isSpeechDetected: isSpeechDetected,
             bufferStartTime: bufferStartTime,
             bufferEndTime: bufferEndTime,
             detectorSource: detectorSource

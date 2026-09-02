@@ -437,10 +437,10 @@ def native_provenance_paths(root: Path) -> tuple[Path, ...]:
     """Find repository-owned provenance documents for vendored runtimes."""
     candidates = {
         path
-        for base in (root / "ios/ThirdParty", root / "ios/Taption")
+        for base in (root / "ios/ThirdParty", root / "ios/Taption", root / "ios/Packages")
         if base.exists()
         for path in base.rglob("*.md")
-        if "ThirdParty" in path.parts
+        if ("ThirdParty" in path.parts or "TaptionVADRuntime" in path.parts)
         and path.name in {"README.md", "SOURCE.md"}
     }
     return tuple(sorted(candidates))

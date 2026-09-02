@@ -32,8 +32,8 @@ screenshot alone.
   package, Simulator and generic-build work remains owned by `temp.md` until it
   reaches admission; moving a gate here does not assert that its source is
   complete.
-- Audit refreshed on 2026-08-31 found no fully closed physical-verification row
-  to delete: all 54 rows remain unchecked and each still has an open device, rendered,
+- Audit refreshed on 2026-09-02 found no fully closed physical-verification row
+  to delete: all 55 rows remain unchecked and each still has an open device, rendered,
   output, log, owner-finger or runtime condition. Source/focused-test PASS
   paragraphs are retained as prerequisite evidence and do not close a mixed
   physical gate; rows will be removed only after every condition in that row is
@@ -378,6 +378,18 @@ screenshot alone.
   claimed background completion. Source tests, Simulator XCTest and app launch
   do not close these five physical continuation lanes.
 
+  On prior candidate `00.01.83 (185)`, the VAD product proof completed twice
+  (`2.2705 s`, 6 speech regions; `4.6525 s`, 151 speech regions), but XCUITest
+  never observed the transient `vad_background_started` value and therefore
+  could not press Home. The final-candidate retest must exercise the corrected
+  schedule -> started-state -> observation-window order; these foreground
+  completions do not count as background continuation PASS. The prior Cut
+  Analysis run progressed after Home but was suspended before completion, so
+  its background lane also remains open.
+  The prior STT proof did not start because the selected Small Multilingual
+  Whisper model was not installed (`needs_installed_whisper_model`); the
+  overlapping XCUITest run is excluded from final background evidence.
+
 - [ ] `BG29L6Q8R4` On an exact installed candidate, select Large Multilingual
   as STT1 and Large V3 Turbo as STT2, start Auto Caption on representative
   long-form media, then background the app immediately after recognition
@@ -548,6 +560,9 @@ screenshot alone.
   inventory prerequisite is complete, also prove every shipping component
   appears exactly once, nonshipping build/test tools remain in their labelled
   subsections, and installed-candidate values remain selectable and readable.
+  The current source prerequisite contains `31` reconciled catalog entries,
+  `TaptionProjectFormatKit 01.00.00` and `TaptionVADRuntime 01.00.00`; this is
+  not installed-candidate render or accessibility evidence.
 
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` After corpus admission and source/runtime
   parity pass, run the physical-iPad Cut Analysis lane with representative

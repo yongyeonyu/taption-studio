@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import TaptionCoreEngine
+import TaptionProjectFormatKit
 import TaptionSubtitlePolicy
 
 /// Immutable input captured on the main actor before project disk I/O begins.
@@ -921,54 +922,6 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     }
 }
 
-nonisolated struct TaptionFCPXMLProjectManifest: Codable, Equatable, Sendable {
-    static let schema = "taption.fcpxml_project_assets.v1"
-
-    struct Entry: Codable, Equatable, Sendable {
-        let relativePath: String
-        let role: String
-        let sha256: String
-        let byteSize: Int
-
-        enum CodingKeys: String, CodingKey {
-            case relativePath = "relative_path"
-            case role
-            case sha256
-            case byteSize = "byte_size"
-        }
-    }
-
-    let schemaVersion: String
-    let projectFilename: String
-    let canonicalAuthority: String
-    let policyVersion: String
-    let policySHA256: String
-    let entries: [Entry]
-
-    init(
-        projectFilename: String,
-        policyVersion: String,
-        policySHA256: String,
-        entries: [Entry]
-    ) {
-        self.schemaVersion = Self.schema
-        self.projectFilename = projectFilename
-        self.canonicalAuthority = "fcpxml"
-        self.policyVersion = policyVersion
-        self.policySHA256 = policySHA256
-        self.entries = entries
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case schemaVersion = "schema_version"
-        case projectFilename = "project_filename"
-        case canonicalAuthority = "canonical_authority"
-        case policyVersion = "lora_policy_version"
-        case policySHA256 = "lora_policy_sha256"
-        case entries
-    }
-}
-
 enum TaptionFCPXMLProjectAssetsError: LocalizedError {
     case invalidManifest
     case invalidAssetPath(String)
@@ -1012,9 +965,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             TaptionFCPXMLProjectManifest.self,
             from: Data(contentsOf: manifestURL)
         )
-        guard manifest.schemaVersion == TaptionFCPXMLProjectManifest.schema,
-              manifest.canonicalAuthority == "fcpxml",
-              manifest.projectFilename == fcpxmlURL.lastPathComponent else {
+        guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
             throw TaptionFCPXMLProjectAssetsError.invalidManifest
         }
 
@@ -1093,9 +1044,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             TaptionFCPXMLProjectManifest.self,
             from: Data(contentsOf: manifestURL)
         )
-        guard manifest.schemaVersion == TaptionFCPXMLProjectManifest.schema,
-              manifest.canonicalAuthority == "fcpxml",
-              manifest.projectFilename == fcpxmlURL.lastPathComponent else {
+        guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
             throw TaptionFCPXMLProjectAssetsError.invalidManifest
         }
 
@@ -1131,9 +1080,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             TaptionFCPXMLProjectManifest.self,
             from: Data(contentsOf: manifestURL)
         )
-        guard manifest.schemaVersion == TaptionFCPXMLProjectManifest.schema,
-              manifest.canonicalAuthority == "fcpxml",
-              manifest.projectFilename == fcpxmlURL.lastPathComponent else {
+        guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
             throw TaptionFCPXMLProjectAssetsError.invalidManifest
         }
         let analysisURL = TaptionFCPXMLProjectWriter.speechTimelineAnalysisURL(

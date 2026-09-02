@@ -395,8 +395,8 @@ def native_runtime_specs() -> tuple[tuple[str, str, str, str], ...]:
         (
             "libfvad",
             "libfvad",
-            "ios/Taption/Core/Release/Speech/ThirdParty/libfvad/SOURCE.md",
-            "app:Taption",
+            "ios/Packages/TaptionVADRuntime/Sources/CTaptionVADRuntime/libfvad/SOURCE.md",
+            "package:TaptionVADRuntime",
         ),
     )
 

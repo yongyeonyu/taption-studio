@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionProjectFormatKit
 
 struct LocalAISSProjectSaveRequest {
     let projectName: String
@@ -68,23 +69,6 @@ struct LocalAISSProjectSaveResult: Equatable {
 struct LocalAISSProjectFile: Equatable, Sendable {
     let url: URL
     let modifiedAt: Date
-}
-
-nonisolated struct TaptionProjectBrowserMetadata: Codable, Equatable, Sendable {
-    static let schema = "taption.project_browser_metadata.v1"
-
-    let schemaVersion: String
-    let memo: String
-
-    init(memo: String) {
-        schemaVersion = Self.schema
-        self.memo = String(memo.prefix(500))
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case schemaVersion = "schema_version"
-        case memo
-    }
 }
 
 nonisolated struct TaptionProjectExportSnapshot: Equatable, Sendable {
@@ -1023,23 +1007,10 @@ nonisolated struct LocalAISSProjectStore {
               let manifest = try? JSONDecoder().decode(TaptionFCPXMLProjectManifest.self, from: data) else {
             return
         }
-        func renamedRelativePath(_ path: String) -> String {
-            if path == "../\(oldStem).fcpxml" { return "../\(newStem).fcpxml" }
-            if path.hasPrefix("\(oldStem).") { return newStem + path.dropFirst(oldStem.count) }
-            return path
-        }
-        let renamed = TaptionFCPXMLProjectManifest(
-            projectFilename: projectURL.lastPathComponent,
-            policyVersion: manifest.policyVersion,
-            policySHA256: manifest.policySHA256,
-            entries: manifest.entries.map {
-                TaptionFCPXMLProjectManifest.Entry(
-                    relativePath: renamedRelativePath($0.relativePath),
-                    role: $0.role,
-                    sha256: $0.sha256,
-                    byteSize: $0.byteSize
-                )
-            }
+        let renamed = manifest.renamingProject(
+            from: oldStem,
+            to: newStem,
+            projectFilename: projectURL.lastPathComponent
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionVADRuntime
 
 nonisolated struct SpeakerDiarizationAudio: Sendable {
     let samples: [Int16]
@@ -1013,25 +1014,23 @@ nonisolated enum OnDeviceSpeakerDiarizer {
         // decision. Live microphone VAD remains independent.
         acousticVADLock.lock()
         defer { acousticVADLock.unlock() }
-        guard let handle = AISSVoiceInputWebRTCVADCreate(
-            Int32(sampleRate),
-            Int32(VoiceInputWebRTCVADBackend.defaultMode)
+        guard let detector = try? TaptionVADDetector(
+            sampleRate: sampleRate,
+            mode: VoiceInputWebRTCVADBackend.defaultMode
         ) else {
             return nil
         }
-        defer { AISSVoiceInputWebRTCVADDestroy(handle) }
 
         var prefix = Array(repeating: 0, count: frameCount + 1)
         let completed = samples.withUnsafeBufferPointer { buffer -> Bool in
             guard let baseAddress = buffer.baseAddress else { return false }
             for frameIndex in 0..<frameCount {
-                let result = AISSVoiceInputWebRTCVADProcess(
-                    handle,
-                    baseAddress.advanced(by: frameIndex * frameSampleCount),
-                    frameSampleCount
+                let frame = UnsafeBufferPointer(
+                    start: baseAddress.advanced(by: frameIndex * frameSampleCount),
+                    count: frameSampleCount
                 )
-                guard result >= 0 else { return false }
-                prefix[frameIndex + 1] = prefix[frameIndex] + (result > 0 ? 1 : 0)
+                guard let isSpeech = try? detector.process(frame) else { return false }
+                prefix[frameIndex + 1] = prefix[frameIndex] + (isSpeech ? 1 : 0)
             }
             return true
         }

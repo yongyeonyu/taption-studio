@@ -39,12 +39,12 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             linked_local_manifests.append(package_manifest)
 
         self.assertEqual(manifest["schemaVersion"], 3)
-        self.assertEqual(len(entries), 29)
+        self.assertEqual(len(entries), 31)
         package_rows = [item for item in entries if item["kind"] == "package"]
         library_rows = [item for item in entries if item["kind"] == "library"]
-        self.assertEqual(len(package_rows), 19)
+        self.assertEqual(len(package_rows), 21)
         self.assertEqual(len(library_rows), 10)
-        self.assertEqual(len(manifests), 12)
+        self.assertEqual(len(manifests), 14)
         self.assertEqual(
             {
                 item["name"]
@@ -80,9 +80,11 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 "TaptionCoreEngine",
                 "TaptionCutAnalysisRuntime",
                 "TaptionDav1d",
+                "TaptionProjectFormatKit",
                 "TaptionSpeechPolicy",
                 "TaptionSubtitlePolicy",
                 "TaptionThemeKit",
+                "TaptionVADRuntime",
                 "TaptionVideoOutputKit",
                 "TaptionWebMCodecs",
                 "FluidAudio",

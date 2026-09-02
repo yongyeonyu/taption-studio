@@ -1,5 +1,5 @@
-#ifndef VoiceInputWebRTCVADBridge_h
-#define VoiceInputWebRTCVADBridge_h
+#ifndef TaptionVADRuntimeBridge_h
+#define TaptionVADRuntimeBridge_h
 
 #include <stddef.h>
 #include <stdint.h>
@@ -9,7 +9,6 @@ extern "C" {
 #endif
 
 void *AISSVoiceInputWebRTCVADCreate(int sampleRate, int mode);
-void AISSVoiceInputWebRTCVADReset(void *handle);
 void AISSVoiceInputWebRTCVADDestroy(void *handle);
 int AISSVoiceInputWebRTCVADProcess(void *handle, const int16_t *samples, size_t sampleCount);
 

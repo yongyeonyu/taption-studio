@@ -58,9 +58,11 @@ class DependencyGraphReportTests(unittest.TestCase):
                 "TaptionCoreEngine",
                 "TaptionCutAnalysisRuntime",
                 "TaptionDav1d",
+                "TaptionProjectFormatKit",
                 "TaptionSpeechPolicy",
                 "TaptionSubtitlePolicy",
                 "TaptionThemeKit",
+                "TaptionVADRuntime",
                 "TaptionVideoOutputKit",
                 "TaptionWebMCodecs",
                 "argmax-oss-swift",
@@ -111,9 +113,11 @@ class DependencyGraphReportTests(unittest.TestCase):
                 "package:TaptionCoreEngine",
                 "package:TaptionCutAnalysisRuntime",
                 "package:TaptionDav1d",
+                "package:TaptionProjectFormatKit",
                 "package:TaptionSpeechPolicy",
                 "package:TaptionSubtitlePolicy",
                 "package:TaptionThemeKit",
+                "package:TaptionVADRuntime",
                 "package:TaptionVideoOutputKit",
                 "package:TaptionWebMCodecs",
                 "package:argmax-oss-swift",
@@ -140,15 +144,25 @@ class DependencyGraphReportTests(unittest.TestCase):
             },
             edges,
         )
+        self.assertIn(
+            {
+                "from": "package:TaptionVADRuntime",
+                "to": "runtime:native:libfvad",
+                "relation": "native_source_provenance",
+                "sourceOwner": "ios/Packages/TaptionVADRuntime/Sources/CTaptionVADRuntime/libfvad/SOURCE.md",
+                "scope": "shipping",
+            },
+            edges,
+        )
 
     def test_parser_reconciles_local_manifests_and_xcode_targets(self) -> None:
         manifests = package_manifests(ROOT)
         graph = xcode_graph(ROOT)
 
-        self.assertEqual(len(manifests), 12)
-        self.assertEqual(len(graph.local_references), 10)
+        self.assertEqual(len(manifests), 14)
+        self.assertEqual(len(graph.local_references), 12)
         self.assertEqual(len(graph.remote_references), 3)
-        self.assertEqual(len(graph.product_dependencies), 13)
+        self.assertEqual(len(graph.product_dependencies), 15)
         self.assertEqual(
             manifests["TaptionCoreEngine"].target_binary_dependencies,
             ("TaptionWaveformRuntime",),

@@ -174,10 +174,11 @@ extension ContentViewModel {
         let isBackgroundVADProof = ProcessInfo.processInfo.environment[
             "TAPTION_BACKGROUND_ANALYSIS_COMPONENT"
         ] == "vad"
+        startManualWaveformSpeechRegionDetection(reason: .settingsChange)
         if isBackgroundVADProof {
             betaDeviceTestAccessibilityStatus = "vad_background_started"
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
-        startManualWaveformSpeechRegionDetection(reason: .settingsChange)
         let vadOffCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: true,
             timeout: 180

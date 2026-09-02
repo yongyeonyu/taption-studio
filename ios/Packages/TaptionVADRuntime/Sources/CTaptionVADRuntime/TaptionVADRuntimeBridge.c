@@ -1,6 +1,6 @@
-#include "VoiceInputWebRTCVADBridge.h"
+#include "TaptionVADRuntimeBridge.h"
 
-#include "ThirdParty/libfvad/include/fvad.h"
+#include "libfvad/include/fvad.h"
 
 void *AISSVoiceInputWebRTCVADCreate(int sampleRate, int mode) {
     Fvad *handle = fvad_new();
@@ -12,13 +12,6 @@ void *AISSVoiceInputWebRTCVADCreate(int sampleRate, int mode) {
         return NULL;
     }
     return handle;
-}
-
-void AISSVoiceInputWebRTCVADReset(void *handle) {
-    if (handle == NULL) {
-        return;
-    }
-    fvad_reset((Fvad *)handle);
 }
 
 void AISSVoiceInputWebRTCVADDestroy(void *handle) {

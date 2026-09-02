@@ -60,6 +60,32 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         #expect(!requestConfiguration.contains("request.strategy = .queue"))
     }
 
+    @Test func physicalVADProofPublishesStartedAfterSchedulingWithAnObservationWindow() throws {
+        let source = try String(contentsOf: Self.videoAnalysisRunnerURL, encoding: .utf8)
+        let proofStart = try #require(
+            source.range(of: "let isBackgroundVADProof =")?.lowerBound
+        )
+        let proofSource = source[proofStart...]
+        let schedule = try #require(
+            proofSource.range(
+                of: "startManualWaveformSpeechRegionDetection(reason: .settingsChange)"
+            )?.lowerBound
+        )
+        let started = try #require(
+            proofSource.range(of: "betaDeviceTestAccessibilityStatus = \"vad_background_started\"")?.lowerBound
+        )
+        let observationWindow = try #require(
+            proofSource.range(of: "Task.sleep(nanoseconds: 1_000_000_000)")?.lowerBound
+        )
+        let completionWait = try #require(
+            proofSource.range(of: "let vadOffCompleted = await waitForVideoAnalysisTasks(")?.lowerBound
+        )
+
+        #expect(schedule < started)
+        #expect(started < observationWindow)
+        #expect(observationWindow < completionWait)
+    }
+
     @Test func finalOwnerCompletesWithoutPublishingAnEmptyRunningState() throws {
         let source = try coordinatorSource()
         let finishStart = try #require(
@@ -142,5 +168,13 @@ struct ContinuedAnalysisTaskCoordinatorTests {
                 "Taption/Core/Common/Utilities/ContinuedAnalysisTaskCoordinator.swift"
             )
         return try String(contentsOf: sourceURL, encoding: .utf8)
+    }
+
+    private static var videoAnalysisRunnerURL: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Taption/test/BetaDeviceTestRunner+VideoAnalysis.swift")
     }
 }

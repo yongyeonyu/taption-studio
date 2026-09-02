@@ -252,7 +252,10 @@ int taption_fvad_process_frames(
 
 
 def compile_vad_library(repo_root: Path, output_directory: Path) -> Path:
-    source_root = repo_root / "ios/Taption/Core/Release/Speech/ThirdParty/libfvad"
+    source_root = (
+        repo_root
+        / "ios/Packages/TaptionVADRuntime/Sources/CTaptionVADRuntime/libfvad"
+    )
     wrapper = output_directory / "taption_vad_batch.c"
     wrapper.write_text(_VAD_WRAPPER_SOURCE, encoding="utf-8")
     output = output_directory / "libtaption_training_vad.dylib"

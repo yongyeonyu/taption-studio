@@ -14,7 +14,7 @@
       "name": "libfvad",
       "version": "v1.0-14-g532ab66",
       "kind": "library",
-      "sourceOwner": "ios/Taption/Core/Release/Speech/ThirdParty/libfvad/SOURCE.md",
+      "sourceOwner": "ios/Packages/TaptionVADRuntime/Sources/CTaptionVADRuntime/libfvad/SOURCE.md",
       "scope": "shipping"
     },
     {
@@ -138,6 +138,14 @@
       "scope": "shipping"
     },
     {
+      "id": "taptionprojectformatkit",
+      "name": "TaptionProjectFormatKit",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionProjectFormatKit/Sources/TaptionProjectFormatKit/TaptionProjectFormatKitVersion.swift",
+      "scope": "shipping"
+    },
+    {
       "id": "taptionspeechpolicy",
       "name": "TaptionSpeechPolicy",
       "version": "01.02.00",
@@ -159,6 +167,14 @@
       "version": "01.00.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionThemeKit/Sources/TaptionThemeKit/TaptionThemeKitVersion.swift",
+      "scope": "shipping"
+    },
+    {
+      "id": "taptionvadruntime",
+      "name": "TaptionVADRuntime",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionVADRuntime/Sources/TaptionVADRuntime/TaptionVADRuntimeVersion.swift",
       "scope": "shipping"
     },
     {
