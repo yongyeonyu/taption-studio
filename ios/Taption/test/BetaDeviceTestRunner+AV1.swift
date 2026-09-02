@@ -397,7 +397,9 @@ extension ContentViewModel {
                 "prompt_present": .bool(av1TranscodingPrompt != nil),
                 "is_transcoding": .bool(isAV1TranscodingInProgress),
                 "active_task_present": .bool(activeAV1TranscodeTask != nil),
-                "active_service_present": .bool(activeAV1TranscodeService != nil),
+                "active_service_present": .bool(
+                    activeAV1TranscodeService != nil || activeWebMTranscodeService != nil
+                ),
                 "progress": .double(av1TranscodingProgress)
             ],
             proofLogger: proofLogger
@@ -519,6 +521,7 @@ extension ContentViewModel {
         while ProcessInfo.processInfo.systemUptime < deadline {
             memoryRecorder?.record()
             let outputURL = activeAV1TranscodeService?.activeOutputURL
+                ?? activeWebMTranscodeService?.activeOutputURL
             if isAV1TranscodingInProgress,
                av1TranscodingPrompt == nil,
                outputURL != nil {
@@ -528,7 +531,8 @@ extension ContentViewModel {
         }
         return (
             isAV1TranscodingInProgress,
-            activeAV1TranscodeService?.activeOutputURL,
+            activeAV1TranscodeService?.activeOutputURL
+                ?? activeWebMTranscodeService?.activeOutputURL,
             av1TranscodingProgress
         )
     }
@@ -552,6 +556,7 @@ extension ContentViewModel {
                 && av1TranscodingPrompt == nil
                 && activeAV1TranscodeTask == nil
                 && activeAV1TranscodeService == nil
+                && activeWebMTranscodeService == nil
                 && av1TranscodingProgress == 0
             let clean = stateCleared && !latestOutputExists && latestNewTempFiles.isEmpty
             let now = ProcessInfo.processInfo.systemUptime

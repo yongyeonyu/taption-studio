@@ -124,6 +124,8 @@ extension ContentViewModel {
                         AV1EncodedMediaCache.lookup(
                             sourceURL: url,
                             sourceDuration: sourceDuration,
+                            sourceCodec: sourceCodec,
+                            sourceContainer: probe.container,
                             outputCodec: .hevc,
                             outputContainer: .mp4,
                             conversionPolicyID: AV1EncodedMediaCachePolicy
@@ -165,7 +167,8 @@ extension ContentViewModel {
                         displayName: displayName,
                         sourceDuration: sourceDuration,
                         source: "file_direct",
-                        sourceCodec: sourceCodec
+                        sourceCodec: sourceCodec,
+                        sourceContainer: probe.container
                     )
                 } else {
                     let maximumResolution = VideoPreviewPerformancePolicy.proxyMaximumResolution
@@ -308,7 +311,8 @@ extension ContentViewModel {
                         displayName: video.displayName,
                         sourceDuration: sourceDuration,
                         source: "photo_library",
-                        sourceCodec: sourceCodec == .unknown ? .av1 : sourceCodec
+                        sourceCodec: sourceCodec == .unknown ? .av1 : sourceCodec,
+                        sourceContainer: probe.container
                     )
                 case .directEdit:
                     openDirectVideo()
@@ -339,14 +343,16 @@ extension ContentViewModel {
             displayName: String,
             sourceDuration: TimeInterval,
             source: String,
-            sourceCodec: MediaCodecVideoCodec
+            sourceCodec: MediaCodecVideoCodec,
+            sourceContainer: String
         ) {
             av1TranscodingPrompt = AV1TranscodingAlertPromptState(
                 sourceURL: sourceURL,
                 photoAsset: photoAsset,
                 displayName: displayName,
                 sourceDuration: sourceDuration,
-                sourceCodec: sourceCodec
+                sourceCodec: sourceCodec,
+                sourceContainer: sourceContainer
             )
             statusMessage = AppUIStrings.transcodeRequired(codec: sourceCodec.displayName)
             logAutomation(

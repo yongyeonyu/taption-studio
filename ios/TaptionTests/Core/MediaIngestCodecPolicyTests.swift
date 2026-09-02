@@ -115,6 +115,32 @@ struct MediaIngestCodecPolicyTests {
         }
     }
 
+    @Test func vp8AndVP9NativeContainersUseOnlyMeasuredNativePlayability() {
+        for codec in [MediaCodecVideoCodec.vp8, .vp9] {
+            #expect(
+                MediaIngestCodecPolicy.path(
+                    for: probe(
+                        container: "mp4",
+                        codec: codec,
+                        isPlayable: true,
+                        hardwareDecodeSupported: false
+                    )
+                ) == .directEdit
+            )
+            #expect(
+                MediaIngestCodecPolicy.path(
+                    for: probe(
+                        container: "mp4",
+                        codec: codec,
+                        isPlayable: false,
+                        hasVideoTrack: false,
+                        hardwareDecodeSupported: false
+                    )
+                ) == .rejected
+            )
+        }
+    }
+
     @Test func h264AndHEVCAlwaysEditDirectly() {
         #expect(
             MediaIngestCodecPolicy.path(

@@ -70,14 +70,28 @@ nonisolated private func taptionWebMAV1PictureCallback(
         .consume(picture: picture.pointee)
 }
 
-nonisolated final class WebMHEVCTranscodingService {
+nonisolated final class WebMHEVCTranscodingService: @unchecked Sendable {
+    private let stateLock = NSLock()
+    private var isCancelled = false
+    private var activeOutputURLStorage: URL?
+
+    var activeOutputURL: URL? {
+        stateLock.withLock { activeOutputURLStorage }
+    }
+
+    func cancel() {
+        stateLock.withLock { isCancelled = true }
+    }
+
     func transcode(
         sourceURL: URL,
         outputDirectory: URL,
         progressHandler: @escaping @Sendable (Double) async -> Void = { _ in }
     ) async throws -> WebMHEVCTranscodeResult {
+        try throwIfCancelled()
         let started = ProcessInfo.processInfo.systemUptime
         let source = try await MediaCompatibilityInspector.inspect(url: sourceURL)
+        try throwIfCancelled()
         guard source.codec == .av1 || source.codec == .vp8 || source.codec == .vp9 else {
             throw Self.error(code: -1, message: "The source is not AV1, VP8 or VP9 WebM media.")
         }
@@ -97,9 +111,11 @@ nonisolated final class WebMHEVCTranscodingService {
         let videoOnlyURL = outputDirectory.appendingPathComponent("webm-video-\(token).mp4")
         let decodedAudioURL = outputDirectory.appendingPathComponent("webm-audio-\(token).caf")
         let outputURL = outputDirectory.appendingPathComponent("webm-hevc-\(token).mp4")
+        stateLock.withLock { activeOutputURLStorage = outputURL }
         defer {
             try? FileManager.default.removeItem(at: videoOnlyURL)
             try? FileManager.default.removeItem(at: decodedAudioURL)
+            stateLock.withLock { activeOutputURLStorage = nil }
         }
 
         do {
@@ -135,6 +151,7 @@ nonisolated final class WebMHEVCTranscodingService {
                     audioOutputURL: source.hasAudio ? decodedAudioURL : nil,
                     audioChannels: source.audioChannels,
                     audioSampleRate: source.audioSampleRate,
+                    isCancelled: { self.cancellationRequested },
                     progressHandler: progressHandler
                 )
             }
@@ -142,7 +159,9 @@ nonisolated final class WebMHEVCTranscodingService {
                 try await decodeTask.value
             } onCancel: {
                 decodeTask.cancel()
+                self.cancel()
             }
+            try throwIfCancelled()
             await progressHandler(0.8)
 
             if source.hasAudio {
@@ -150,15 +169,18 @@ nonisolated final class WebMHEVCTranscodingService {
                     videoURL: videoOnlyURL,
                     audioURL: decodedAudioURL,
                     outputURL: outputURL,
-                    targetDuration: duration
+                    targetDuration: duration,
+                    isCancelled: { self.cancellationRequested }
                 )
             } else {
                 try? FileManager.default.removeItem(at: outputURL)
                 try FileManager.default.moveItem(at: videoOnlyURL, to: outputURL)
             }
+            try throwIfCancelled()
             await progressHandler(0.95)
 
             let output = try await MediaCompatibilityInspector.inspect(url: outputURL)
+            try throwIfCancelled()
             guard output.codec == .hevc,
                   output.hasAudio == source.hasAudio,
                   output.width == Int(targetSize.width),
@@ -180,12 +202,23 @@ nonisolated final class WebMHEVCTranscodingService {
         }
     }
 
+    private func throwIfCancelled() throws {
+        if Task.isCancelled || cancellationRequested {
+            throw CancellationError()
+        }
+    }
+
+    private var cancellationRequested: Bool {
+        stateLock.withLock { isCancelled }
+    }
+
     private static func decode(
         sourceURL: URL,
         configuration: AV1HEVCFrameConfiguration,
         audioOutputURL: URL?,
         audioChannels: Int?,
         audioSampleRate: Int?,
+        isCancelled: @escaping @Sendable () -> Bool,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> Int {
         var mediaInfo = TaptionWebMMediaInfo()
@@ -202,6 +235,7 @@ nonisolated final class WebMHEVCTranscodingService {
                 audioOutputURL: audioOutputURL,
                 audioChannels: audioChannels,
                 audioSampleRate: audioSampleRate,
+                isCancelled: isCancelled,
                 progressHandler: progressHandler
             )
             let opaque = Unmanaged.passRetained(context).toOpaque()
@@ -231,6 +265,7 @@ nonisolated final class WebMHEVCTranscodingService {
             audioOutputURL: audioOutputURL,
             audioChannels: audioChannels,
             audioSampleRate: audioSampleRate,
+            isCancelled: isCancelled,
             progressHandler: progressHandler
         )
         let opaque = Unmanaged.passRetained(context).toOpaque()
@@ -267,8 +302,10 @@ nonisolated final class WebMHEVCTranscodingService {
         videoURL: URL,
         audioURL: URL,
         outputURL: URL,
-        targetDuration: CMTime
+        targetDuration: CMTime,
+        isCancelled: @escaping @Sendable () -> Bool
     ) async throws {
+        guard !Task.isCancelled, !isCancelled() else { throw CancellationError() }
         let videoAsset = AVURLAsset(url: videoURL)
         let audioAsset = AVURLAsset(url: audioURL)
         guard let sourceVideoTrack = try await videoAsset.loadTracks(withMediaType: .video).first,
@@ -365,8 +402,16 @@ nonisolated final class WebMHEVCTranscodingService {
         }
         writer.startSession(atSourceTime: .zero)
         do {
-            async let videoSampleCount = copySamplesAndFinish(from: videoOutput, to: videoInput)
-            async let audioSampleCount = copySamplesAndFinish(from: audioOutput, to: audioInput)
+            async let videoSampleCount = copySamplesAndFinish(
+                from: videoOutput,
+                to: videoInput,
+                isCancelled: isCancelled
+            )
+            async let audioSampleCount = copySamplesAndFinish(
+                from: audioOutput,
+                to: audioInput,
+                isCancelled: isCancelled
+            )
             _ = try await (videoSampleCount, audioSampleCount)
         } catch {
             reader.cancelReading()
@@ -376,6 +421,11 @@ nonisolated final class WebMHEVCTranscodingService {
         guard reader.status != .failed else {
             writer.cancelWriting()
             throw reader.error ?? error(code: -9, message: "The H.265/AAC compatibility reader failed.")
+        }
+        guard !Task.isCancelled, !isCancelled() else {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw CancellationError()
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
@@ -388,12 +438,14 @@ nonisolated final class WebMHEVCTranscodingService {
 
     private static func copySamplesAndFinish(
         from output: AVAssetReaderTrackOutput,
-        to input: AVAssetWriterInput
+        to input: AVAssetWriterInput,
+        isCancelled: @escaping @Sendable () -> Bool
     ) async throws -> Int {
         var sampleCount = 0
         var lastProgressUptime = ProcessInfo.processInfo.systemUptime
         while true {
             try AV1ReaderWriterHEVCTranscoder.throwIfCancelled()
+            guard !isCancelled() else { throw CancellationError() }
             guard input.isReadyForMoreMediaData else {
                 if ProcessInfo.processInfo.systemUptime - lastProgressUptime > 15 {
                     throw error(code: -13, message: "Timed out waiting for a compatibility writer input.")
@@ -429,6 +481,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     private let audioFormat: AVAudioFormat?
     private var audioFile: AVAudioFile?
     private let progressHandler: @Sendable (Double) async -> Void
+    private let isCancelled: @Sendable () -> Bool
     private let stateLock = NSLock()
     private var pendingError: Error?
     private var decodedAudioSampleCountStorage = 0
@@ -439,9 +492,11 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
         audioOutputURL: URL?,
         audioChannels: Int?,
         audioSampleRate: Int?,
+        isCancelled: @escaping @Sendable () -> Bool,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) throws {
         videoWriter = try SoftwareYUVHEVCFrameWriter(configuration: configuration)
+        self.isCancelled = isCancelled
         self.progressHandler = progressHandler
         if let audioOutputURL, let audioChannels, let audioSampleRate {
             guard let format = AVAudioFormat(
@@ -502,6 +557,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     }
 
     private func consume(_ picture: SoftwareYUVPictureView) -> Int32 {
+        guard !isCancelled() else { return webMDecodeCallbackFailure }
         let result = videoWriter.consume(picture)
         if result == 0 {
             let progress = min(videoWriter.progress * 0.75, 0.75)
@@ -518,6 +574,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
 
     func consume(audio: TaptionWebMAudioView) -> Int32 {
         do {
+            guard !isCancelled() else { throw CancellationError() }
             guard let audioFormat, let audioFile,
                   let samples = audio.interleavedSamples,
                   audio.frameCount > 0 else {
@@ -560,6 +617,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
         stateLock.lock()
         let error = pendingError
         stateLock.unlock()
+        if isCancelled() { throw CancellationError() }
         if let error { throw error }
         try videoWriter.throwPendingError(orCodecResult: 0, codecName: codecName)
         if codecResult < 0 {
@@ -573,6 +631,7 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     }
 
     func finish() async throws -> Int {
+        guard !isCancelled() else { throw CancellationError() }
         try await videoWriter.finish()
         audioFile = nil
         let count = stateLock.withLock { decodedAudioSampleCountStorage }
@@ -582,6 +641,10 @@ private nonisolated final class WebMDecodeContext: @unchecked Sendable {
     func cancel() {
         videoWriter.cancel()
         audioFile = nil
+    }
+
+    var cancellationRequested: Bool {
+        isCancelled()
     }
 }
 
@@ -594,6 +657,7 @@ private nonisolated final class WebMAV1DecodeContext: @unchecked Sendable {
         audioOutputURL: URL?,
         audioChannels: Int?,
         audioSampleRate: Int?,
+        isCancelled: @escaping @Sendable () -> Bool,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) throws {
         guard let decoder = taption_dav1d_decoder_create(2, 1) else {
@@ -609,6 +673,7 @@ private nonisolated final class WebMAV1DecodeContext: @unchecked Sendable {
                 audioOutputURL: audioOutputURL,
                 audioChannels: audioChannels,
                 audioSampleRate: audioSampleRate,
+                isCancelled: isCancelled,
                 progressHandler: progressHandler
             )
         } catch {
@@ -622,7 +687,9 @@ private nonisolated final class WebMAV1DecodeContext: @unchecked Sendable {
     }
 
     func consume(packet: TaptionWebMAV1PacketView) -> Int32 {
-        guard let bytes = packet.bytes, packet.byteCount > 0 else {
+        guard !base.cancellationRequested,
+              let bytes = packet.bytes,
+              packet.byteCount > 0 else {
             return webMDecodeCallbackFailure
         }
         let result = taption_dav1d_decoder_decode(
@@ -654,6 +721,7 @@ private nonisolated final class WebMAV1DecodeContext: @unchecked Sendable {
     }
 
     func finish() async throws -> Int {
+        guard !base.cancellationRequested else { throw CancellationError() }
         let drainResult = taption_dav1d_decoder_drain(
             decoder,
             taptionWebMAV1PictureCallback,

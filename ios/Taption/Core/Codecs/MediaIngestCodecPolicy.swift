@@ -219,8 +219,9 @@ nonisolated enum MediaIngestCodecPolicy {
     /// judged by the measured `isPlayable` / decode-support facts.
     static let unsupportedContainers: Set<String> = ["webm", "mkv", "mka", "mks"]
 
-    /// Codecs with a permissive in-app software decode route to H.265.
-    static let softwareConvertibleCodecs: Set<MediaCodecVideoCodec> = [.av1, .vp8, .vp9]
+    /// Codecs with a permissive in-app software decode route in containers
+    /// handled by AVFoundation. VP8/VP9 software decode is Matroska-only.
+    static let nativeContainerConvertibleCodecs: Set<MediaCodecVideoCodec> = [.av1]
 
     static func isUnsupportedContainer(_ container: String) -> Bool {
         unsupportedContainers.contains(
@@ -239,7 +240,7 @@ nonisolated enum MediaIngestCodecPolicy {
         }
 
         guard probe.hasVideoTrack, probe.isPlayable else {
-            return softwareConvertibleCodecs.contains(probe.videoCodec)
+            return nativeContainerConvertibleCodecs.contains(probe.videoCodec)
                 ? .conversionPrompt
                 : .rejected
         }
@@ -250,7 +251,7 @@ nonisolated enum MediaIngestCodecPolicy {
             // whole capability question.
             return probe.hardwareDecodeSupported ? .directEdit : .conversionPrompt
         case .vp8, .vp9:
-            return .conversionPrompt
+            return .directEdit
         case .hevc, .h264, .unknown:
             return .directEdit
         }

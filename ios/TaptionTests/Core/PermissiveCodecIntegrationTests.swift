@@ -135,6 +135,65 @@ final class PermissiveCodecIntegrationTests: XCTestCase {
         XCTAssertEqual(result.outputInspection.durationSeconds, 2.008, accuracy: 0.08)
     }
 
+    @MainActor
+    func testCancelledWebMTranscodeDoesNotCreateOutput() async throws {
+        let sourceURL = try fixture(named: "taption_test_sample_av1_opus", extension: "webm")
+        let outputDirectory = temporaryDirectory(named: "cancelled-av1-webm")
+        let service = WebMHEVCTranscodingService()
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+
+        service.cancel()
+        do {
+            _ = try await service.transcode(
+                sourceURL: sourceURL,
+                outputDirectory: outputDirectory
+            )
+            XCTFail("A cancelled WebM transcode must not complete.")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("Expected CancellationError, received \(error).")
+        }
+
+        XCTAssertNil(service.activeOutputURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outputDirectory.path))
+    }
+
+    @MainActor
+    func testActiveWebMTranscodeCancellationRemovesPartialOutput() async throws {
+        let sourceURL = try fixture(named: "taption_test_sample_vp9", extension: "webm")
+        let outputDirectory = temporaryDirectory(named: "active-cancelled-webm")
+        let service = WebMHEVCTranscodingService()
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+
+        let transcodeTask = Task {
+            try await service.transcode(
+                sourceURL: sourceURL,
+                outputDirectory: outputDirectory
+            )
+        }
+        let deadline = Date().addingTimeInterval(2)
+        while service.activeOutputURL == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        XCTAssertNotNil(service.activeOutputURL)
+
+        service.cancel()
+        do {
+            _ = try await transcodeTask.value
+            XCTFail("An active cancelled WebM transcode must not complete.")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("Expected CancellationError, received \(error).")
+        }
+
+        XCTAssertNil(service.activeOutputURL)
+        let files = try FileManager.default.contentsOfDirectory(
+            at: outputDirectory,
+            includingPropertiesForKeys: nil
+        )
+        XCTAssertTrue(files.isEmpty)
+    }
+
     private func fixture(named name: String, extension pathExtension: String) throws -> URL {
         let testBundle = Bundle(for: Self.self)
         return try XCTUnwrap(

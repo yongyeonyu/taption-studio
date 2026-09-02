@@ -10,11 +10,13 @@ extension ContentViewModel {
     ) async {
         do {
             let source = try await MediaCompatibilityInspector.inspect(url: configuration.mediaURL)
-            guard source.codec == .vp8 || source.codec == .vp9 else {
+            let sourceContainer = MediaContainerSniffer.container(at: configuration.mediaURL)
+            guard ["webm", "mkv"].contains(sourceContainer),
+                  source.codec == .av1 || source.codec == .vp8 || source.codec == .vp9 else {
                 throw NSError(
                     domain: "TaptionWebMTranscoder",
                     code: -30,
-                    userInfo: [NSLocalizedDescriptionKey: "Cancellation proof requires VP8 or VP9 WebM media."]
+                    userInfo: [NSLocalizedDescriptionKey: "Cancellation proof requires AV1, VP8 or VP9 WebM media."]
                 )
             }
             let transcodeTask = Task {
@@ -47,6 +49,7 @@ extension ContentViewModel {
             let fields: [String: AutomationLogValue] = [
                 "workflow": .string("codec_transcode_cancel"),
                 "source_codec": .string(source.codec.rawValue),
+                "source_container": .string(sourceContainer),
                 "cancellation_observed": .bool(cancellationObserved),
                 "temporary_leftover_count": .int(leftovers.count),
                 "status": .string(passed ? "ok" : "failed")
@@ -91,12 +94,16 @@ extension ContentViewModel {
             let sourceInspection = try await MediaCompatibilityInspector.inspect(
                 url: configuration.mediaURL
             )
-            guard sourceInspection.codec == .vp8 || sourceInspection.codec == .vp9 else {
+            let sourceContainer = MediaContainerSniffer.container(at: configuration.mediaURL)
+            guard ["webm", "mkv"].contains(sourceContainer),
+                  sourceInspection.codec == .av1
+                || sourceInspection.codec == .vp8
+                || sourceInspection.codec == .vp9 else {
                 var fields = betaDeviceTestFields(configuration: configuration)
                 fields["workflow"] = .string("codec_transcode")
                 fields["detected_codec"] = .string(sourceInspection.codec.rawValue)
                 fields["status"] = .string("skipped")
-                fields["reason"] = .string("needs_staged_vp8_or_vp9_webm")
+                fields["reason"] = .string("needs_staged_av1_vp8_or_vp9_matroska")
                 logAutomation("beta_device_test_completed", fields: fields)
                 proofLogger.log("beta_device_test_completed", fields: fields)
                 return
@@ -135,6 +142,8 @@ extension ContentViewModel {
                 transcodedURL: result.outputURL,
                 sourceURL: configuration.mediaURL,
                 sourceDuration: sourceInspection.durationSeconds,
+                sourceCodec: sourceInspection.codec,
+                sourceContainer: sourceContainer,
                 outputCodec: .hevc,
                 outputContainer: .mp4,
                 conversionPolicyID: AV1EncodedMediaCachePolicy
@@ -145,15 +154,20 @@ extension ContentViewModel {
             let outputHasAudio = cachedInspection.hasAudio
                 && (cachedInspection.audioChannels ?? 0) > 0
                 && (cachedInspection.audioSampleRate ?? 0) > 0
+            let audioContract = sourceInspection.hasAudio
+                ? outputHasAudio
+                : !cachedInspection.hasAudio && result.decodedAudioSampleCount == 0
             let outputContract = cachedInspection.codec == .hevc
                 && cachedInspection.width == sourceInspection.width
                 && cachedInspection.height == sourceInspection.height
                 && abs(cachedInspection.durationSeconds - sourceInspection.durationSeconds) <= 0.15
-                && outputHasAudio
+                && audioContract
             let cacheReuse: Bool
             switch AV1EncodedMediaCache.lookup(
                 sourceURL: configuration.mediaURL,
                 sourceDuration: sourceInspection.durationSeconds,
+                sourceCodec: sourceInspection.codec,
+                sourceContainer: sourceContainer,
                 outputCodec: .hevc,
                 outputContainer: .mp4,
                 conversionPolicyID: AV1EncodedMediaCachePolicy
@@ -182,12 +196,14 @@ extension ContentViewModel {
 
             let commonFields: [String: AutomationLogValue] = [
                 "source_codec": .string(sourceInspection.codec.rawValue),
+                "source_container": .string(sourceContainer),
                 "output_codec": .string(cachedInspection.codec.rawValue),
                 "source_duration_sec": .double(sourceInspection.durationSeconds),
                 "output_duration_sec": .double(cachedInspection.durationSeconds),
                 "width": .int(cachedInspection.width),
                 "height": .int(cachedInspection.height),
                 "output_has_audio": .bool(outputHasAudio),
+                "source_has_audio": .bool(sourceInspection.hasAudio),
                 "audio_channels": .int(cachedInspection.audioChannels ?? 0),
                 "audio_sample_rate": .int(cachedInspection.audioSampleRate ?? 0),
                 "decoded_audio_sample_count": .int(result.decodedAudioSampleCount),

@@ -1192,6 +1192,7 @@ final class ContentViewModel: ObservableObject {
     var hasRunSubtitleLearningDeviceProbe = false
     var suppressCorrectionSuggestionRecording = false
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
+    var activeWebMTranscodeService: WebMHEVCTranscodingService? = nil
     var previewProxyGenerationTask: Task<Void, Never>? = nil
     var activePreviewProxyURL: URL? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
@@ -2062,13 +2063,19 @@ final class ContentViewModel: ObservableObject {
         whisperProgressiveProofTask?.cancel()
         whisperDeviceProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
+        let webMTranscodeService = activeWebMTranscodeService
         activeAV1TranscodeTask?.cancel()
         previewProxyGenerationTask?.cancel()
         activeAV1TranscodeTask = nil
         activeAV1TranscodeService = nil
-        Task { @MainActor [transcodeService] in
+        activeWebMTranscodeService = nil
+        Task { @MainActor [transcodeService, webMTranscodeService] in
             transcodeService?.cancel()
+            webMTranscodeService?.cancel()
             if let outputURL = transcodeService?.activeOutputURL {
+                try? FileManager.default.removeItem(at: outputURL)
+            }
+            if let outputURL = webMTranscodeService?.activeOutputURL {
                 try? FileManager.default.removeItem(at: outputURL)
             }
         }
@@ -2854,6 +2861,9 @@ final class ContentViewModel: ObservableObject {
         var result: [UTType] = [.movie, .plainText]
         if let webMType = UTType(filenameExtension: "webm") {
             result.append(webMType)
+        }
+        if let matroskaType = UTType(filenameExtension: "mkv") {
+            result.append(matroskaType)
         }
         if let srtType = UTType(filenameExtension: "srt") {
             result.append(srtType)

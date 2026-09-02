@@ -8,7 +8,7 @@ import Foundation
 /// match. It is derived data: Clear Cache may remove it at any time and a miss
 /// simply retranscodes.
 nonisolated enum AV1EncodedMediaCache {
-    static let schemaVersion = 3
+    static let schemaVersion = 4
     private static let metadataFilename = "metadata.json.gz"
     private static let legacyMetadataFilename = "metadata.json"
     private static let maximumMetadataByteCount: Int64 = 1 * 1_024 * 1_024
@@ -38,6 +38,8 @@ nonisolated enum AV1EncodedMediaCache {
 
     struct DerivativeIdentity: Codable, Equatable, Sendable {
         let sourceContentHash: String
+        let sourceCodec: String
+        let sourceContainer: String
         let outputCodec: String
         let outputContainer: String
         let conversionPolicyID: String
@@ -87,6 +89,8 @@ nonisolated enum AV1EncodedMediaCache {
     static func lookup(
         sourceURL: URL,
         sourceDuration: TimeInterval,
+        sourceCodec: MediaCodecVideoCodec,
+        sourceContainer: String,
         outputCodec: MediaCodecVideoCodec,
         outputContainer: MediaCodecContainer,
         conversionPolicyID: String,
@@ -98,6 +102,8 @@ nonisolated enum AV1EncodedMediaCache {
               sourceDuration > 0,
               let identity = derivativeIdentity(
                 sourceURL: sourceURL,
+                sourceCodec: sourceCodec,
+                sourceContainer: sourceContainer,
                 outputCodec: outputCodec,
                 outputContainer: outputContainer,
                 conversionPolicyID: conversionPolicyID,
@@ -160,6 +166,8 @@ nonisolated enum AV1EncodedMediaCache {
         transcodedURL: URL,
         sourceURL: URL,
         sourceDuration: TimeInterval,
+        sourceCodec: MediaCodecVideoCodec,
+        sourceContainer: String,
         outputCodec: MediaCodecVideoCodec,
         outputContainer: MediaCodecContainer,
         conversionPolicyID: String,
@@ -170,6 +178,7 @@ nonisolated enum AV1EncodedMediaCache {
         cachesDirectoryURL: URL? = nil,
         stagingCopy: ((URL, URL) throws -> Void)? = nil
     ) throws -> URL {
+        try Task.checkCancellation()
         let root = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
@@ -180,6 +189,8 @@ nonisolated enum AV1EncodedMediaCache {
               sourceDuration > 0,
               let identity = derivativeIdentity(
                 sourceURL: sourceURL,
+                sourceCodec: sourceCodec,
+                sourceContainer: sourceContainer,
                 outputCodec: outputCodec,
                 outputContainer: outputContainer,
                 conversionPolicyID: conversionPolicyID,
@@ -255,8 +266,11 @@ nonisolated enum AV1EncodedMediaCache {
                 to: stagingEntry.appendingPathComponent(metadataFilename),
                 maximumInputByteCount: maximumMetadataByteCount
             )
+            try Task.checkCancellation()
             guard derivativeIdentity(
                 sourceURL: sourceURL,
+                sourceCodec: sourceCodec,
+                sourceContainer: sourceContainer,
                 outputCodec: outputCodec,
                 outputContainer: outputContainer,
                 conversionPolicyID: conversionPolicyID,
@@ -269,6 +283,9 @@ nonisolated enum AV1EncodedMediaCache {
                     root: root,
                     generation: generation
                 ) {
+                // Cancellation linearizes immediately before this atomic publish.
+                // Once moved under the root lock, the complete derivative is committed.
+                try Task.checkCancellation()
                 try fileManager.createDirectory(
                     at: root,
                     withIntermediateDirectories: true
@@ -370,6 +387,8 @@ nonisolated enum AV1EncodedMediaCache {
 
     static func derivativeIdentity(
         sourceURL: URL,
+        sourceCodec: MediaCodecVideoCodec,
+        sourceContainer: String,
         outputCodec: MediaCodecVideoCodec,
         outputContainer: MediaCodecContainer,
         conversionPolicyID: String,
@@ -378,7 +397,12 @@ nonisolated enum AV1EncodedMediaCache {
         let policyID = conversionPolicyID.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        guard outputCodec != .unknown,
+        let container = sourceContainer.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        guard sourceCodec != .unknown,
+              !container.isEmpty,
+              outputCodec != .unknown,
               !policyID.isEmpty,
               let contentHash = sourceContentHash(
                 sourceURL: sourceURL,
@@ -388,6 +412,8 @@ nonisolated enum AV1EncodedMediaCache {
         }
         return DerivativeIdentity(
             sourceContentHash: contentHash,
+            sourceCodec: sourceCodec.rawValue,
+            sourceContainer: container,
             outputCodec: outputCodec.rawValue,
             outputContainer: outputContainer.rawValue,
             conversionPolicyID: policyID
@@ -614,8 +640,8 @@ nonisolated enum AV1EncodedMediaCache {
 }
 
 nonisolated enum AV1EncodedMediaCachePolicy {
-    static let av1ToHEVCMP4 = "av1-to-hevc-mp4-v3"
-    static let matroskaToHEVCAACMP4 = "matroska-to-hevc-aac-mp4-v3"
+    static let av1ToHEVCMP4 = "av1-to-hevc-mp4-v4"
+    static let matroskaToHEVCAACMP4 = "matroska-to-hevc-aac-mp4-v4"
 
     static func compatibilityPolicyID(
         sourceCodec: MediaCodecVideoCodec,

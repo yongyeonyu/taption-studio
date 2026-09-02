@@ -18,6 +18,24 @@ extension ContentViewModelTests {
         #expect(model.av1TranscodingProgress == 0)
         #expect(model.activeAV1TranscodeTask == nil)
         #expect(model.activeAV1TranscodeService == nil)
+        #expect(model.activeWebMTranscodeService == nil)
+    }
+
+    @Test func activeCancelRetainsServiceOwnershipUntilTaskCleanup() {
+        let model = ContentViewModel(previewMode: true)
+        let service = WebMHEVCTranscodingService()
+        let task = Task<Void, Never> { await Task.yield() }
+        model.activeAV1TranscodeTask = task
+        model.activeWebMTranscodeService = service
+        model.isAV1TranscodingInProgress = true
+
+        model.cancelAV1TranscodingActive()
+
+        #expect(model.activeAV1TranscodeTask != nil)
+        #expect(model.activeWebMTranscodeService === service)
+        #expect(model.isAV1TranscodingInProgress == false)
+        model.activeAV1TranscodeTask = nil
+        model.activeWebMTranscodeService = nil
     }
 
     @Test func cancelledAV1TranscodeCannotPublishLateCompletion() {

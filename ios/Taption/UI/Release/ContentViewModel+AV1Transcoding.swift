@@ -8,7 +8,7 @@ extension ContentViewModel {
 
     func confirmAV1Transcoding() {
         guard let prompt = av1TranscodingPrompt else { return }
-        guard !isAV1TranscodingInProgress else { return }
+        guard !isAV1TranscodingInProgress, activeAV1TranscodeTask == nil else { return }
 
         isAV1TranscodingInProgress = true
         av1TranscodingProgress = 0.01
@@ -25,7 +25,13 @@ extension ContentViewModel {
         )
 
         let transcodeService = AV1HEVCTranscodingService()
-        activeAV1TranscodeService = transcodeService
+        let webMTranscodeService = WebMHEVCTranscodingService()
+        let usesMatroskaTranscoder = Self.shouldUseMatroskaCompatibilityTranscoder(
+            sourceCodec: prompt.sourceCodec,
+            sourceContainer: prompt.sourceContainer
+        )
+        activeAV1TranscodeService = usesMatroskaTranscoder ? nil : transcodeService
+        activeWebMTranscodeService = usesMatroskaTranscoder ? webMTranscodeService : nil
 
         let transcodeTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -36,14 +42,16 @@ extension ContentViewModel {
                 }
                 self.activeAV1TranscodeTask = nil
                 self.activeAV1TranscodeService = nil
+                self.activeWebMTranscodeService = nil
             }
             await Task.yield()
             let localDirectory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
             do {
-                if prompt.sourceCodec == .vp8 || prompt.sourceCodec == .vp9 {
+                if usesMatroskaTranscoder {
                     try await self.performWebMCompatibilityTranscode(
                         prompt: prompt,
-                        outputDirectory: localDirectory
+                        outputDirectory: localDirectory,
+                        service: webMTranscodeService
                     )
                     return
                 }
@@ -87,19 +95,26 @@ extension ContentViewModel {
                     : nil
                 let managedCacheOutputURL: URL?
                 if let sourceURL = prompt.sourceURL {
-                    managedCacheOutputURL = await Task.detached(
+                    let storeTask = Task.detached(
                         priority: .utility
                     ) {
                         try? AV1EncodedMediaCache.store(
                             transcodedURL: outputURL,
                             sourceURL: sourceURL,
                             sourceDuration: prompt.sourceDuration,
+                            sourceCodec: prompt.sourceCodec,
+                            sourceContainer: prompt.sourceContainer,
                             outputCodec: .hevc,
                             outputContainer: .mp4,
                             conversionPolicyID: AV1EncodedMediaCachePolicy
                                 .av1ToHEVCMP4
                         )
-                    }.value
+                    }
+                    managedCacheOutputURL = await withTaskCancellationHandler {
+                        await storeTask.value
+                    } onCancel: {
+                        storeTask.cancel()
+                    }
                 } else {
                     managedCacheOutputURL = nil
                 }
@@ -176,6 +191,17 @@ extension ContentViewModel {
         !taskIsCancelled && isTranscodingInProgress
     }
 
+    nonisolated static func shouldUseMatroskaCompatibilityTranscoder(
+        sourceCodec: MediaCodecVideoCodec,
+        sourceContainer: String
+    ) -> Bool {
+        let container = sourceContainer.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        return ["webm", "mkv"].contains(container)
+            && [.av1, .vp8, .vp9].contains(sourceCodec)
+    }
+
     nonisolated static func removeStaleAV1TranscodeOutput(
         _ outputURL: URL,
         fileManager: FileManager = .default
@@ -186,7 +212,8 @@ extension ContentViewModel {
     @MainActor
     private func performWebMCompatibilityTranscode(
         prompt: AV1TranscodingAlertPromptState,
-        outputDirectory: URL
+        outputDirectory: URL,
+        service: WebMHEVCTranscodingService
     ) async throws {
         guard let sourceURL = prompt.sourceURL else {
             throw NSError(
@@ -196,7 +223,7 @@ extension ContentViewModel {
             )
         }
         let owner = self
-        let result = try await WebMHEVCTranscodingService().transcode(
+        let result = try await service.transcode(
             sourceURL: sourceURL,
             outputDirectory: outputDirectory
         ) { progress in
@@ -205,19 +232,40 @@ extension ContentViewModel {
                 owner.av1TranscodingProgress = min(max(progress, 0), 0.99)
             }
         }
-        let managedCacheOutputURL = await Task.detached(
+        guard Self.shouldPublishAV1TranscodeCompletion(
+            taskIsCancelled: Task.isCancelled,
+            isTranscodingInProgress: isAV1TranscodingInProgress
+        ) else {
+            Self.removeStaleAV1TranscodeOutput(result.outputURL)
+            throw CancellationError()
+        }
+        let storeTask = Task.detached(
             priority: .utility
         ) {
             try? AV1EncodedMediaCache.store(
                 transcodedURL: result.outputURL,
                 sourceURL: sourceURL,
                 sourceDuration: prompt.sourceDuration,
+                sourceCodec: prompt.sourceCodec,
+                sourceContainer: prompt.sourceContainer,
                 outputCodec: .hevc,
                 outputContainer: .mp4,
                 conversionPolicyID: AV1EncodedMediaCachePolicy
                     .matroskaToHEVCAACMP4
             )
-        }.value
+        }
+        let managedCacheOutputURL = await withTaskCancellationHandler {
+            await storeTask.value
+        } onCancel: {
+            storeTask.cancel()
+        }
+        guard Self.shouldPublishAV1TranscodeCompletion(
+            taskIsCancelled: Task.isCancelled,
+            isTranscodingInProgress: isAV1TranscodingInProgress
+        ) else {
+            Self.removeStaleAV1TranscodeOutput(result.outputURL)
+            throw CancellationError()
+        }
         let playbackURL = managedCacheOutputURL ?? result.outputURL
         isAV1TranscodingInProgress = false
         av1TranscodingProgress = 1
@@ -262,6 +310,7 @@ extension ContentViewModel {
     func cancelAV1TranscodingActive() {
         let progressAtCancel = av1TranscodingProgress
         let outputURL = activeAV1TranscodeService?.activeOutputURL
+            ?? activeWebMTranscodeService?.activeOutputURL
         let outputExistedBeforeRemoval = outputURL.map {
             FileManager.default.fileExists(atPath: $0.path)
         } ?? false
@@ -269,8 +318,8 @@ extension ContentViewModel {
         var outputRemovalError = ""
 
         activeAV1TranscodeTask?.cancel()
-        activeAV1TranscodeTask = nil
         activeAV1TranscodeService?.cancel()
+        activeWebMTranscodeService?.cancel()
         isAV1TranscodingInProgress = false
         av1TranscodingProgress = 0.0
         if let outputURL {
@@ -283,7 +332,6 @@ extension ContentViewModel {
                 outputRemovalError = error.localizedDescription
             }
         }
-        activeAV1TranscodeService = nil
         statusMessage = AppUIStrings.h265ConversionCancelledMessage
         logAutomation(
             "av1_transcode_completed",

@@ -230,6 +230,54 @@ struct AV1EncodedMediaCacheTests {
         #expect(stagingEntries(caches: caches).isEmpty)
     }
 
+    @Test func cancelledStoreDoesNotPublishAfterStagingCopy() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let source = root.appendingPathComponent("cancel-source.webm")
+        let output = root.appendingPathComponent("cancel-output.mp4")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64).write(to: source)
+        try Data(repeating: 2, count: 128).write(to: output)
+        let copyStarted = DispatchSemaphore(value: 0)
+        let allowCopy = DispatchSemaphore(value: 0)
+        let storeTask = Task.detached {
+            try storeTestDerivative(
+                transcodedURL: output,
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches,
+                stagingCopy: { input, staged in
+                    copyStarted.signal()
+                    allowCopy.wait()
+                    try FileManager.default.copyItem(at: input, to: staged)
+                }
+            )
+        }
+        #expect(copyStarted.wait(timeout: .now() + 2) == .success)
+
+        storeTask.cancel()
+        allowCopy.signal()
+        do {
+            _ = try await storeTask.value
+            Issue.record("A cancelled cache store must not publish.")
+        } catch is CancellationError {
+        } catch {
+            Issue.record("Expected CancellationError, received \(error).")
+        }
+
+        #expect(
+            lookupTestDerivative(
+                sourceURL: source,
+                sourceDuration: 20,
+                cachesDirectoryURL: caches
+            ) == .miss(.missingEntry)
+        )
+        #expect(managedEntryCount(caches: caches) == 0)
+        #expect(stagingEntries(caches: caches).isEmpty)
+    }
+
     @Test func sameKeyLookupNeverObservesPartialReplacement() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -528,15 +576,26 @@ struct AV1EncodedMediaCacheTests {
             cachesDirectoryURL: caches
         )
 
-        for (codec, container, policyID) in [
-            (MediaCodecVideoCodec.h264, MediaCodecContainer.mp4, testDerivativePolicyID),
-            (.hevc, .mov, testDerivativePolicyID),
-            (.hevc, .mp4, "different-policy")
-        ] {
+        let mismatches: [(
+            MediaCodecVideoCodec,
+            String,
+            MediaCodecVideoCodec,
+            MediaCodecContainer,
+            String
+        )] = [
+            (MediaCodecVideoCodec.vp9, "webm", .hevc, .mp4, testDerivativePolicyID),
+            (.av1, "mkv", .hevc, .mp4, testDerivativePolicyID),
+            (.av1, "webm", .h264, .mp4, testDerivativePolicyID),
+            (.av1, "webm", .hevc, .mov, testDerivativePolicyID),
+            (.av1, "webm", .hevc, .mp4, "different-policy")
+        ]
+        for (sourceCodec, sourceContainer, codec, container, policyID) in mismatches {
             #expect(
                 AV1EncodedMediaCache.lookup(
                     sourceURL: source,
                     sourceDuration: 20,
+                    sourceCodec: sourceCodec,
+                    sourceContainer: sourceContainer,
                     outputCodec: codec,
                     outputContainer: container,
                     conversionPolicyID: policyID,
@@ -569,7 +628,7 @@ struct AV1EncodedMediaCacheTests {
         #expect(FileManager.default.fileExists(atPath: fixture.cachedURL.path))
     }
 
-    @Test func legacyV2EntryIsReplacedAtomicallyByV3Store() throws {
+    @Test func legacyV2EntryIsReplacedAtomicallyByV4Store() throws {
         let fixture = try makeLegacyV2Entry()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let replacement = fixture.root.appendingPathComponent("replacement.mp4")
@@ -840,11 +899,13 @@ struct AV1EncodedMediaCacheTests {
     }
 }
 
-private let testDerivativePolicyID = "test-hevc-mp4-v3"
+private let testDerivativePolicyID = "test-hevc-mp4-v4"
 
 private func lookupTestDerivative(
     sourceURL: URL,
     sourceDuration: TimeInterval,
+    sourceCodec: MediaCodecVideoCodec = .av1,
+    sourceContainer: String = "webm",
     now: Date = Date(),
     fileManager: FileManager = .default,
     cachesDirectoryURL: URL? = nil
@@ -852,6 +913,8 @@ private func lookupTestDerivative(
     AV1EncodedMediaCache.lookup(
         sourceURL: sourceURL,
         sourceDuration: sourceDuration,
+        sourceCodec: sourceCodec,
+        sourceContainer: sourceContainer,
         outputCodec: .hevc,
         outputContainer: .mp4,
         conversionPolicyID: testDerivativePolicyID,
@@ -865,6 +928,8 @@ private func storeTestDerivative(
     transcodedURL: URL,
     sourceURL: URL,
     sourceDuration: TimeInterval,
+    sourceCodec: MediaCodecVideoCodec = .av1,
+    sourceContainer: String = "webm",
     now: Date = Date(),
     maximumEntryCount: Int = AV1EncodedMediaCache.defaultMaximumEntryCount,
     maximumByteCount: Int64 = AV1EncodedMediaCache.defaultMaximumByteCount,
@@ -876,6 +941,8 @@ private func storeTestDerivative(
         transcodedURL: transcodedURL,
         sourceURL: sourceURL,
         sourceDuration: sourceDuration,
+        sourceCodec: sourceCodec,
+        sourceContainer: sourceContainer,
         outputCodec: .hevc,
         outputContainer: .mp4,
         conversionPolicyID: testDerivativePolicyID,

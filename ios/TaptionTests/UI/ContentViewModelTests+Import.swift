@@ -758,7 +758,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func openFileTypesIncludeMovieWebMSrtTextAndFCPXMLProject() {
+    @Test func openFileTypesIncludeMovieMatroskaSrtTextAndFCPXMLProject() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.openFileTypes.contains(.movie))
@@ -766,12 +766,54 @@ extension ContentViewModelTests {
         if let webMType = UTType(filenameExtension: "webm") {
             #expect(model.openFileTypes.contains(webMType))
         }
+        if let matroskaType = UTType(filenameExtension: "mkv") {
+            #expect(model.openFileTypes.contains(matroskaType))
+        }
         if let srtType = UTType(filenameExtension: "srt") {
             #expect(model.openFileTypes.contains(srtType))
         }
         if let projectType = UTType(filenameExtension: "fcpxml") {
             #expect(model.openFileTypes.contains(projectType))
         }
+    }
+
+    @Test func matroskaAV1UsesTheLibwebmDav1dCompatibilityRoute() {
+        #expect(
+            ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .av1,
+                sourceContainer: "webm"
+            )
+        )
+        #expect(
+            ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .av1,
+                sourceContainer: " MKV "
+            )
+        )
+        #expect(
+            !ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .av1,
+                sourceContainer: "mp4"
+            )
+        )
+        #expect(
+            ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .vp9,
+                sourceContainer: "webm"
+            )
+        )
+        #expect(
+            !ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .vp9,
+                sourceContainer: "mp4"
+            )
+        )
+        #expect(
+            !ContentViewModel.shouldUseMatroskaCompatibilityTranscoder(
+                sourceCodec: .av1,
+                sourceContainer: "mka"
+            )
+        )
     }
 
     @Test func projectPickerUsesFolderOrCompressedArchiveSingleSelectionMode() {
