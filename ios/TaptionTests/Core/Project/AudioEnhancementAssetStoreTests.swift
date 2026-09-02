@@ -26,6 +26,24 @@ private final class AudioEnhancementManifestPublicationFailingFileManager: FileM
     }
 }
 
+private final class AudioEnhancementSourceMutatingFileManager: FileManager {
+    private let manifestURL: URL
+    private let sourceURL: URL
+
+    init(manifestURL: URL, sourceURL: URL) {
+        self.manifestURL = manifestURL.standardizedFileURL
+        self.sourceURL = sourceURL
+        super.init()
+    }
+
+    override func moveItem(at sourceURL: URL, to destinationURL: URL) throws {
+        try super.moveItem(at: sourceURL, to: destinationURL)
+        if destinationURL.standardizedFileURL == manifestURL {
+            try Data("source replaced during publication".utf8).write(to: self.sourceURL)
+        }
+    }
+}
+
 struct AudioEnhancementAssetStoreTests {
     private typealias Store = AudioEnhancementAssetStore
 
@@ -199,6 +217,62 @@ struct AudioEnhancementAssetStoreTests {
             try install(fixture.derivative, fixture: fixture)
         }
         #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+    }
+
+    @Test func sourceMutationDuringManifestPublicationRollsBack() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let manifestURL = Store.manifestURL(
+            projectURL: fixture.projectURL,
+            source: fixture.sourceIdentity
+        )
+        let mutatingFileManager = AudioEnhancementSourceMutatingFileManager(
+            manifestURL: manifestURL,
+            sourceURL: fixture.sourceURL
+        )
+
+        #expect(throws: Store.StoreError.sourceMediaChanged) {
+            try install(
+                fixture.derivative,
+                fixture: fixture,
+                fileManager: mutatingFileManager
+            )
+        }
+        #expect(!FileManager.default.fileExists(atPath: manifestURL.path))
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+        let payloads = try FileManager.default.contentsOfDirectory(
+            atPath: Store.sourceDirectoryURL(
+                projectURL: fixture.projectURL,
+                source: fixture.sourceIdentity
+            ).path
+        ).filter { $0.hasPrefix(Store.payloadFilenamePrefix) }
+        #expect(payloads.isEmpty)
+    }
+
+    @Test func corruptOrMissingManifestPreservesPayloadUntilRecovery() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try install(fixture.derivative, fixture: fixture)
+        let manifestURL = Store.manifestURL(
+            projectURL: fixture.projectURL,
+            source: fixture.sourceIdentity
+        )
+        try Data("{".utf8).write(to: manifestURL)
+
+        #expect(restore(fixture) == .miss(reason: "manifest_corrupt"))
+        #expect(FileManager.default.fileExists(atPath: installed.url.path))
+        try FileManager.default.removeItem(at: manifestURL)
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+        #expect(FileManager.default.fileExists(atPath: installed.url.path))
+
+        let recovered = try install(fixture.derivative, fixture: fixture)
+        #expect(recovered.manifest.saveGeneration == 2)
+        #expect(!FileManager.default.fileExists(atPath: installed.url.path))
+        guard case .restored(let restored) = restore(fixture) else {
+            Issue.record("Expected reinstall to recover the missing manifest")
+            return
+        }
+        #expect(restored == recovered)
     }
 
     @Test func symbolicLinkProjectRootIsRejected() throws {

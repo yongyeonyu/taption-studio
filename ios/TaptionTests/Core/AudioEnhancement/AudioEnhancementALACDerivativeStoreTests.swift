@@ -204,10 +204,83 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: sourceURL), Data("original".utf8))
     }
 
+    func testChannelLayoutMustMatchTheRenderedPCM() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        let stereo = try Self.snapshot(mediaURL: sourceURL, revision: 7, channelCount: 2)
+        let mismatched = AudioEnhancementSourceSnapshot(
+            mediaURL: stereo.mediaURL,
+            mediaIdentity: stereo.mediaIdentity,
+            audioTrackIdentity: stereo.audioTrackIdentity,
+            projectRevision: stereo.projectRevision,
+            originalMediaSHA256: stereo.originalMediaSHA256,
+            channelLayout: AudioEnhancementChannelLayout(
+                channelCount: 1,
+                layoutTag: 0x0064_0001,
+                channelBitmap: 0,
+                orderedChannelLabels: [3]
+            ),
+            pcm: stereo.pcm
+        )
+
+        XCTAssertThrowsError(
+            try AudioEnhancementALACDerivativeStore().render(
+                source: mismatched,
+                destinationURL: destinationURL,
+                run: AudioEnhancementRunCoordinator().begin()
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .invalidChannelLayout)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destinationURL.path))
+    }
+
+    func testConcurrentRendersToOneDestinationKeepTaskOwnedPartialsIsolated() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        let source = try Self.snapshot(
+            mediaURL: sourceURL,
+            revision: 8,
+            frameCount: 64_000
+        )
+        let group = DispatchGroup()
+        let results = ConcurrentRenderResults()
+
+        for _ in 0..<2 {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { group.leave() }
+                do {
+                    _ = try AudioEnhancementALACDerivativeStore().render(
+                        source: source,
+                        destinationURL: destinationURL,
+                        run: AudioEnhancementRunCoordinator().begin()
+                    )
+                    results.recordSuccess()
+                } catch {
+                    results.recordFailure(error)
+                }
+            }
+        }
+
+        XCTAssertEqual(group.wait(timeout: .now() + 20), .success)
+        XCTAssertEqual(results.snapshot().successCount, 2)
+        XCTAssertTrue(results.snapshot().failures.isEmpty, results.snapshot().failures.joined())
+        XCTAssertTrue(Self.partialFiles(in: directory).isEmpty)
+        XCTAssertNoThrow(try AVAudioFile(forReading: destinationURL))
+    }
+
     private static func snapshot(
         mediaURL: URL,
         revision: UInt64,
-        channelCount: Int = 1
+        channelCount: Int = 1,
+        frameCount: Int = 1_607
     ) throws -> AudioEnhancementSourceSnapshot {
         let sourceData = try Data(contentsOf: mediaURL)
         let originalMediaSHA256 = SHA256.hash(data: sourceData)
@@ -228,7 +301,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
             pcm: AudioEnhancementPCM(
                 sampleRate: 16_000,
                 channelCount: channelCount,
-                interleavedSamples: (0..<1_607).flatMap { index in
+                interleavedSamples: (0..<frameCount).flatMap { index in
                     (0..<channelCount).map { channel in
                         Int16(channel == 0
                             ? (index.isMultiple(of: 3) ? 8_500 : -6_000)
@@ -254,5 +327,29 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
             at: directory,
             includingPropertiesForKeys: nil
         ))?.filter { $0.lastPathComponent.contains(".partial.") } ?? []
+    }
+
+    private final class ConcurrentRenderResults: @unchecked Sendable {
+        private let lock = NSLock()
+        private var successCount = 0
+        private var failures: [String] = []
+
+        func recordSuccess() {
+            lock.lock()
+            successCount += 1
+            lock.unlock()
+        }
+
+        func recordFailure(_ error: Error) {
+            lock.lock()
+            failures.append(String(describing: error))
+            lock.unlock()
+        }
+
+        func snapshot() -> (successCount: Int, failures: [String]) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (successCount, failures)
+        }
     }
 }

@@ -92,6 +92,7 @@ nonisolated enum AudioEnhancementError: Error, Equatable {
     case unsupportedChannelCount(Int)
     case emptyInput
     case invalidSampleCount
+    case invalidChannelLayout
     case invalidSuppressionLevel(Int32)
     case cancelled
     case staleGeneration

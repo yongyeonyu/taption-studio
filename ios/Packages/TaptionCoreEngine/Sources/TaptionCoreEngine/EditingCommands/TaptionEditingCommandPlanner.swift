@@ -309,6 +309,17 @@ public enum TaptionEditingCommandPlanner {
               proposal.receipt == expectedReceipt else {
             return .rejected(.invalidSnapshot)
         }
+        let sourceByID = Dictionary(
+            uniqueKeysWithValues: proposal.sourceClips.map { ($0.id, $0) }
+        )
+        let proposedByID = Dictionary(
+            uniqueKeysWithValues: proposal.proposedClips.map { ($0.id, $0) }
+        )
+        if let changedLockedID = proposal.sourceLockedClipIDs.sorted().first(where: {
+            sourceByID[$0] != proposedByID[$0]
+        }) {
+            return .rejected(.lockedClip(clipID: changedLockedID))
+        }
         return .accepted(
             snapshot: TaptionEditingSnapshot(
                 identity: proposal.receipt.resultIdentity,

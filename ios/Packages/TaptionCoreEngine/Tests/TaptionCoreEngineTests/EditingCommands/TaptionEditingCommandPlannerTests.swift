@@ -342,6 +342,34 @@ struct TaptionEditingCommandPlannerTests {
         )
     }
 
+    @Test func acceptRejectsSelfConsistentProposalThatChangesALockedClip() throws {
+        let clips = [clip("a", 0, 30, order: 0), clip("b", 30, 60, order: 1)]
+        let unlocked = makeSnapshot(clips: clips)
+        let locked = makeSnapshot(clips: clips, lockedClipIDs: ["a"])
+        let proposal = try proposal(from: TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "batch-forged-locked",
+                expectedIdentity: identity,
+                commands: [.move(clipID: "a", direction: .next)]
+            ),
+            against: unlocked
+        ))
+        let forged = TaptionEditingProposal(
+            batchID: proposal.batchID,
+            sourceIdentity: proposal.sourceIdentity,
+            sourceClips: proposal.sourceClips,
+            sourceTimelineFPS: proposal.sourceTimelineFPS,
+            sourceLockedClipIDs: ["a"],
+            proposedClips: proposal.proposedClips,
+            receipt: proposal.receipt
+        )
+
+        #expect(
+            TaptionEditingCommandPlanner.accept(forged, against: locked)
+                == .rejected(.lockedClip(clipID: "a"))
+        )
+    }
+
     @Test func deletingTheFinalClipAllowsARevisionStableEmptyFollowUp() throws {
         let snapshot = makeSnapshot(clips: [clip("a", 0, 30, order: 0)])
         let deletion = try proposal(from: TaptionEditingCommandPlanner.plan(

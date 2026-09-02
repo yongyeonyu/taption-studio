@@ -163,7 +163,8 @@ nonisolated enum AudioEnhancementAssetStore {
             sourceDirectory: directory,
             fileManager: fileManager
         )
-        let oldManifest = (try? Data(contentsOf: manifestURL))
+        let oldManifestData = try? Data(contentsOf: manifestURL)
+        let oldManifest = oldManifestData
             .flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
         let generation = nextAvailableGeneration(
             after: oldManifest?.saveGeneration,
@@ -207,18 +208,32 @@ nonisolated enum AudioEnhancementAssetStore {
             let manifestData = try sortedJSONEncoder.encode(manifest)
             try fileManager.moveItem(at: stagedPayloadURL, to: finalPayloadURL)
             do {
-                guard let currentSourceSHA = try? sha256(
-                    fileAt: derivative.sourceMediaURL
-                ), currentSourceSHA == source.originalMediaSHA256 else {
-                    throw StoreError.sourceMediaChanged
-                }
                 try run.publish {
+                    guard let currentSourceSHA = try? sha256(
+                        fileAt: derivative.sourceMediaURL
+                    ), currentSourceSHA == source.originalMediaSHA256 else {
+                        throw StoreError.sourceMediaChanged
+                    }
                     try publishManifest(
                         manifest,
                         data: manifestData,
                         at: manifestURL,
                         fileManager: fileManager
                     )
+                    guard let publishedSourceSHA = try? sha256(
+                        fileAt: derivative.sourceMediaURL
+                    ), publishedSourceSHA == source.originalMediaSHA256 else {
+                        do {
+                            try restoreManifest(
+                                oldManifestData,
+                                at: manifestURL,
+                                fileManager: fileManager
+                            )
+                        } catch {
+                            throw StoreError.publicationFailed
+                        }
+                        throw StoreError.sourceMediaChanged
+                    }
                 }
             } catch let error as AudioEnhancementError {
                 try? fileManager.removeItem(at: finalPayloadURL)
@@ -526,6 +541,31 @@ nonisolated enum AudioEnhancementAssetStore {
         }
     }
 
+    private static func restoreManifest(
+        _ data: Data?,
+        at destinationURL: URL,
+        fileManager: FileManager
+    ) throws {
+        guard let data else {
+            if fileManager.fileExists(atPath: destinationURL.path) {
+                try fileManager.removeItem(at: destinationURL)
+            }
+            return
+        }
+        let stagedURL = destinationURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(manifestFilename).rollback-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: stagedURL) }
+        try data.write(to: stagedURL)
+        guard try Data(contentsOf: stagedURL) == data else {
+            throw StoreError.publicationFailed
+        }
+        if fileManager.fileExists(atPath: destinationURL.path) {
+            _ = try fileManager.replaceItemAt(destinationURL, withItemAt: stagedURL)
+        } else {
+            try fileManager.moveItem(at: stagedURL, to: destinationURL)
+        }
+    }
+
     private static func removeOldPayloads(
         keeping filename: String,
         in directory: URL,
@@ -629,7 +669,9 @@ nonisolated enum AudioEnhancementAssetStore {
             let name = entry.lastPathComponent
             let isTemporary = name.hasPrefix(".\(manifestFilename).tmp-")
                 || (name.hasPrefix(".\(payloadFilenamePrefix)") && name.contains(".tmp-"))
-            let isOrphanedPayload = isManagedPayloadFilename(name) && name != activePayload
+            let isOrphanedPayload = activePayload.map {
+                isManagedPayloadFilename(name) && name != $0
+            } ?? false
             guard isTemporary || isOrphanedPayload else { continue }
             guard (try? validateManagedPath(
                 entry,

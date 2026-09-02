@@ -36,6 +36,7 @@ nonisolated struct AudioEnhancementDerivative: Sendable {
 
 nonisolated struct AudioEnhancementALACDerivativeStore {
     private static let maxWriteFrameCount = 4_096
+    private static let destinationPublicationLock = NSLock()
 
     func render(
         source: AudioEnhancementSourceSnapshot,
@@ -50,6 +51,13 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         }
         guard !Self.sameFile(source.mediaURL, destinationURL) else {
             throw AudioEnhancementError.destinationIsOriginal
+        }
+        guard source.channelLayout.channelCount == source.pcm.channelCount,
+              source.channelLayout.channelCount > 0,
+              source.channelLayout.orderedChannelLabels.isEmpty
+                || source.channelLayout.orderedChannelLabels.count
+                    == source.channelLayout.channelCount else {
+            throw AudioEnhancementError.invalidChannelLayout
         }
         try run.check()
 
@@ -76,11 +84,6 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         } catch {
             throw AudioEnhancementError.outputDirectoryUnavailable
         }
-        Self.removeOrphanedPartialOutputs(
-            beside: destinationURL,
-            fileManager: fileManager
-        )
-
         let temporaryURL = destinationURL.deletingPathExtension()
             .appendingPathExtension("\(UUID().uuidString).partial")
             .appendingPathExtension(destinationURL.pathExtension)
@@ -150,6 +153,8 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             derivativeSHA256: derivativeChecksum
         )
 
+        Self.destinationPublicationLock.lock()
+        defer { Self.destinationPublicationLock.unlock() }
         try run.publish {
             do {
                 if fileManager.fileExists(atPath: destinationURL.path) {
@@ -365,27 +370,4 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         return lhsSystem == rhsSystem && lhsFile == rhsFile
     }
 
-    private static func removeOrphanedPartialOutputs(
-        beside destinationURL: URL,
-        fileManager: FileManager
-    ) {
-        let directory = destinationURL.deletingLastPathComponent()
-        let stem = destinationURL.deletingPathExtension().lastPathComponent
-        let pathExtension = destinationURL.pathExtension
-        guard let candidates = try? fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        ) else {
-            return
-        }
-        let prefix = "\(stem)."
-        let suffix = ".partial.\(pathExtension)"
-        for candidate in candidates {
-            let name = candidate.lastPathComponent
-            guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { continue }
-            let token = name.dropFirst(prefix.count).dropLast(suffix.count)
-            guard UUID(uuidString: String(token)) != nil else { continue }
-            try? fileManager.removeItem(at: candidate)
-        }
-    }
 }
