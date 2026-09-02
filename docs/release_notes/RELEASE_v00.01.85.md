@@ -38,8 +38,19 @@
   independent `--verify-existing` both pass. The annotated
   `cut-analysis-v1.3.3` tag remains local and is not pushed.
 - RuntimeBoundary, Help and release-checkpoint focused Simulator tests pass
-  `34 / 34`. Signed Release build and device install/readback/launch remain
-  pending and are not inferred from Simulator evidence.
+  `34 / 34`.
+- A signed Release from app-source commit
+  `663ed83a9b3e9d619a2f157fb6f3c7fe284b10eb` passes strict deep code-sign
+  verification. Its final delivery executable SHA-256 is
+  `f700b389c42f634d1f90245bcda0fda488ffdac7fdcedbe2b24f14fa81ea05de`,
+  and its embedded provenance records the same source commit.
+- The same Release app installed on the connected 12.9-inch iPad Pro, read
+  back independently as `com.taption.studio` `00.01.85 (187)`, and launched.
+  `devicectl` installed-app metadata does not independently expose the embedded
+  source SHA or executable hash.
+- Two physical Cut Analysis background XCUITest attempts stopped before product
+  test execution because host Automation Mode could not be enabled within the
+  runner timeout. They are harness failures, not product PASS or FAIL evidence.
 - Actual owner-finger touch, rendered output, VoiceOver, sustained performance,
   thermal behavior and remaining background-analysis lanes stay separate
   physical-device gates.

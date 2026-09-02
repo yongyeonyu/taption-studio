@@ -370,8 +370,18 @@ screenshot alone.
 
 ## Auto Caption physical matrix
 
-- [ ] `BGA0902A01` On the next exact installed iPad candidate containing the
-  admitted `1.3.3` runtime, expected to become `00.01.85 (187)`, run STT, VAD,
+- [ ] `BGA0902A01` Candidate `00.01.85 (187)`, app-source commit
+  `663ed83a9b3e9d619a2f157fb6f3c7fe284b10eb`, containing the admitted `1.3.3`
+  runtime was built as a signed Release, installed on the connected 12.9-inch
+  iPad Pro, independently read back as `com.taption.studio` `00.01.85 (187)`,
+  and launched. The final delivered executable SHA-256 is
+  `f700b389c42f634d1f90245bcda0fda488ffdac7fdcedbe2b24f14fa81ea05de`;
+  this is build-side evidence because installed-app metadata does not expose an
+  independent device-side executable hash. Two Cut Analysis XCUITest attempts
+  stopped before product test execution at `Timed out while enabling automation
+  mode`; the host helper requires interactive administrator authorization to
+  force the prerequisite. Keep the item open and, after restoring the physical
+  XCUITest prerequisite, run STT, VAD,
   Cut Analysis, speaker recognition and automatic translation as five
   separately attributable background sessions. Start each operation in
   foreground, move the app to background before completion, wait for an exact

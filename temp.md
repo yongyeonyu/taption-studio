@@ -36,7 +36,13 @@ app-source commit `df35efb2ffd6772d6e052383489e7c026e4c7d36`은
 채택했고, 앱 버전 소유자는 다음 후보 `00.01.85 (187)`로 일치합니다.
 runtime `--verify-existing`, 앱 집중 Simulator `34 / 34`, builder `17 / 17`,
 background evaluator `5 / 5`, dependency catalog `8 / 8`이 PASS했습니다.
-이 후보의 signed Release와 기기 install/readback/launch는 아직 미실행입니다.
+앱 소스 commit `663ed83a9b3e9d619a2f157fb6f3c7fe284b10eb`의 signed
+Release가 PASS했고, 최종 전달 실행 파일 SHA-256은
+`f700b389c42f634d1f90245bcda0fda488ffdac7fdcedbe2b24f14fa81ea05de`입니다.
+동일 후보를 연결된 12.9-inch iPad Pro에 설치해 `00.01.85 (187)`로
+readback하고 별도 launch까지 PASS했습니다. 물리 Cut Analysis background
+XCUITest 두 시도는 제품 테스트 실행 전에 host Automation Mode enable
+timeout으로 중단되어 제품 PASS/FAIL 근거로 사용하지 않습니다.
 TestFlight
 upload/processing/Internal 그룹 연결은 승인되지 않았습니다. 실제
 background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재 세션
