@@ -43,12 +43,14 @@
 - Candidate source commit `81963a4e3fe98de001a966d1b0ca70c34565751c`
   is pushed to `upstream/main`. Its signed Release archive embeds that exact
   provenance, passes strict code-sign verification, and has executable SHA-256
-  `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
+  `9ebe27fa1768757aa68246cf2a151b0a23488b1b82ab699d208ebe9345c580af`.
 - iPad and iPhone install, independent version/build readback and launch pass
   for `00.01.90 (192)`; raw evidence is under
   `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
-  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. TestFlight
-  upload, processing and Internal-group visibility were not requested.
+  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. The
+  `DF26FTIP01` cycle separately records the same direct-device gates under
+  `handoff/00.01.90-192-20260902T230818Z-DF26FTIP01-IPAD/` and
+  `handoff/00.01.90-192-20260902T230818Z-DF26FTIP01-IPHONE/`.
 - Current-session app JSONL was captured separately from both devices; it does
   not substitute for feature-run console, touch, render or performance proof.
 - Physical owner-finger audio quality, project reopen and complete app routing,
@@ -60,5 +62,13 @@
 - Owner-authorized request `DF26FTIP01` admits the unchanged candidate source
   `81963a4e3fe98de001a966d1b0ca70c34565751c` for TestFlight distribution.
   Archive/export, upload acceptance, processing validity, `Internal` group
-  attachment and tester/build visibility remain separate evidence and are
-  recorded only after their exact readbacks complete.
+  attachment and tester/build visibility completed separately. Apple readback
+  reports Delivery UUID `a251f33b-ad31-4a3b-b6b1-e629a51adfa0`, Apple ID
+  `6797375445`, `00.01.90 (192)`, `VALID`, `INTERNAL_ONLY` and
+  `IS-ON-APP-STORE-CONNECT=true`. API readback shows the build attached to the
+  `Internal` group (`hasAccessToAllBuilds=true`) with one tester. The iPhone
+  TestFlight client displayed the build, but its install action returned to
+  `설치` because the same bundle was already developer-installed; no
+  TestFlight-client installation PASS is claimed. The iPad TestFlight client
+  was not UI-automated. Direct-device installation/readback/launch remains
+  `PASS` on both devices and is separate from TestFlight-client download.

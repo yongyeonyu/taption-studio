@@ -8,7 +8,8 @@ Luna xhigh 에이전트에 병렬 배정하고, Cut Analysis와 공용 문서·t
 총괄 트랙에서 단일 처리합니다. 각 항목은 소스·집중 테스트·필요한 빌드 증거가
 모두 통과한 뒤에만 이 파일에서 삭제하며, owner 승인·물리 장치·외부 계정이
 필요한 게이트는 미완료로 유지합니다. 대표님이 이번 source batch의
-staging·main commit·push를 승인했으며, TestFlight upload는 승인 범위가 아닙니다.
+staging·main commit·push를 승인했으며, 별도 요청 `DF26FTIP01`에서 동일 후보의
+TestFlight upload와 Internal 그룹 연결/readback을 1회 승인했습니다.
 
 검토일: 2026-09-02
 현재 source batch 시작 기준 `main`은
@@ -1988,7 +1989,7 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   Candidate app source `81963a4e3fe98de001a966d1b0ca70c34565751c`
   is pushed to `upstream/main`. Its signed Release embeds that exact source
   provenance and passes strict code-sign verification. The executable SHA-256
-  is `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
+  is `9ebe27fa1768757aa68246cf2a151b0a23488b1b82ab699d208ebe9345c580af`.
   iPad and iPhone install, independent `00.01.90 (192)` readback and launch
   pass; evidence is under
   `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
@@ -2011,13 +2012,23 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   TestFlight cycle for the unchanged `00.01.90 (192)` candidate from source
   `81963a4e3fe98de001a966d1b0ca70c34565751c`. Archive/export, upload acceptance,
   processing, `Internal` group attachment, tester/build visibility and direct
-  iPhone/iPad install/readback/launch remain separate gates and must be recorded
-  only from their exact evidence.
+  iPhone/iPad install/readback/launch remain separate gates and are recorded
+  under `ios/Reports/DF26FTIP01/` and the matching `handoff/` summaries. Apple
+  returned `VALID`, `INTERNAL_ONLY` and `IS-ON-APP-STORE-CONNECT=true` for
+  Delivery UUID `a251f33b-ad31-4a3b-b6b1-e629a51adfa0`, Apple ID `6797375445`,
+  `00.01.90 (192)`. The build is present in the `Internal` group, which has one
+  tester and `hasAccessToAllBuilds=true`. Direct archive-app installation,
+  version/build readback and launch passed on both devices. The iPhone
+  TestFlight client displayed the build but remained at `설치` after the
+  confirmation because the developer-signed app was already installed; the
+  iPad client was not UI-automated, so TestFlight-client installation remains
+  unverified.
 
   **Remaining gates.** Keep actual background continuation, current-session
   app and console logs, owner-finger touch, keyboard, VoiceOver, output-pixel,
   sustained performance and thermal checks open until directly observed on
   each device. Installed-app metadata does not expose the embedded source SHA
   or executable hash independently, so the successful artifact-to-install
-  chain is not a device-side SHA readback. TestFlight remains open until the
-  `DF26FTIP01` distribution and Internal-group readbacks are complete.
+  chain is not a device-side SHA readback. TestFlight-client download remains
+  separate and unverified; do not treat the direct-device PASS as a
+  TestFlight-client install.

@@ -69,10 +69,21 @@ screenshot alone.
   app-log evidence only and does not close feature-run console, touch, render
   or performance rows.
 - `DF26FTIP01` is the owner-authorized distribution cycle for the unchanged
-  `00.01.90 (192)` candidate. Its archive/export, App Store Connect upload and
-  processing, `Internal` group attachment, tester/build visibility, and the
-  resulting iPhone/iPad install/readback/launch evidence must be recorded
-  separately; none is claimed until the corresponding readback exists.
+  `00.01.90 (192)` candidate from source
+  `81963a4e3fe98de001a966d1b0ca70c34565751c`. Archive/export and strict
+  code-sign verification passed; the archive executable SHA-256 is
+  `9ebe27fa1768757aa68246cf2a151b0a23488b1b82ab699d208ebe9345c580af`.
+  Apple readback is `VALID`, `INTERNAL_ONLY`, `IS-ON-APP-STORE-CONNECT=true`
+  for Apple ID `6797375445`, build `00.01.90 (192)`, Delivery UUID
+  `a251f33b-ad31-4a3b-b6b1-e629a51adfa0`. API readback shows the build in the
+  `Internal` group and one group tester. Direct archive-app installation,
+  independent version/build readback and launch pass on both the iPad Pro
+  12.9-inch (6th generation) and iPhone 14 Pro; raw evidence is under
+  `ios/Reports/DF26FTIP01/` and the matching `handoff/` summaries. The iPhone
+  TestFlight client displayed the build but returned to `설치` after its
+  confirmation because the developer-signed app was already present; the iPad
+  TestFlight client was not UI-automated. TestFlight-client installation is
+  therefore unverified and is not merged with the direct-device PASS.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
