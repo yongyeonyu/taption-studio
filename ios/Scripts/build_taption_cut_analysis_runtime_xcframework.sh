@@ -753,6 +753,7 @@ compile_slice() {
   create_info_plist "$framework/Info.plist" "$platform" "$minimum_os"
   xcrun --sdk "$sdk_name" swiftc \
     -parse-as-library -target "$target" -sdk "$sdk_path" -language-mode 6 -O \
+    -debug-prefix-map "$REPOSITORY_ROOT=." -file-prefix-map "$REPOSITORY_ROOT=." \
     -enable-library-evolution -emit-library -emit-module -module-name "$MODULE_NAME" \
     -emit-module-path "$module_directory/$module_triple.swiftmodule" \
     -emit-module-interface-path "$module_directory/$module_triple.swiftinterface" \

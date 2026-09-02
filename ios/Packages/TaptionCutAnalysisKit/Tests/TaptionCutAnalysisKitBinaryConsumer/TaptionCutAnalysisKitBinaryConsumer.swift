@@ -1,10 +1,11 @@
 import AVFoundation
 import Foundation
-import TaptionCutAnalysisKit
+@_spi(Tuning) import TaptionCutAnalysisKit
 
 /// Compile-only external-client fixture for the frozen XCFramework contract.
 /// The seal script typechecks this file against each binary slice, never the
-/// local package module, a tuning SPI or a test-only import.
+/// local package module or a test-only import. The app-owned tuning SPI is
+/// compiled here because the shipping adapter consumes its diagnostics.
 func verifyTaptionCutAnalysisKitBinaryConsumer(videoURL: URL) async throws {
     let level = try CutAnalysisLevel(validating: 0)
     let profile = try CutAnalysisProfile.bundled()
@@ -42,6 +43,11 @@ func verifyTaptionCutAnalysisKitBinaryConsumer(videoURL: URL) async throws {
         },
         cancellationToken: cancellationToken
     )
+    let diagnostics = try analyzer.transitionDiagnostics(
+        prepared: prepared,
+        includesGradualTransitions: false,
+        cancellationToken: cancellationToken
+    )
 
     _ = CutAnalysisLevel.allowedRange
     _ = CutAnalysisLevel.allCases
@@ -60,4 +66,5 @@ func verifyTaptionCutAnalysisKitBinaryConsumer(videoURL: URL) async throws {
     _ = result.verificationSeconds
     _ = result.analysisSeconds
     _ = result.totalSeconds
+    _ = diagnostics.count
 }
