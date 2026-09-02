@@ -29,6 +29,17 @@ screenshot alone.
 - The owner has re-approved XCUITest for automatable physical-device gates.
   Keep owner-finger, visual, VoiceOver, output-pixel, thermal and sustained-motion
   observations separate; an XCUITest result does not close those gates.
+- `MG260903A1` admitted the current direct-device candidate for installation
+  evidence: source `81963a4e3fe98de001a966d1b0ca70c34565751c`, version
+  `00.01.90`, build `192`, signed Release executable SHA-256
+  `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
+  Independent install, bundle/version/build readback and launch pass on the
+  12.9-inch iPad Pro and iPhone 14 Pro. Raw evidence is under
+  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
+  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. This closes only
+  the candidate installation/readback/launch evidence class; no physical gate
+  row is deleted because owner-finger, rendered, output, current-session log,
+  sustained, thermal and feature-specific behavior remain open.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation

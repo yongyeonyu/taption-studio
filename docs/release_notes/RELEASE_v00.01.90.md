@@ -44,10 +44,11 @@
   is pushed to `upstream/main`. Its signed Release archive embeds that exact
   provenance, passes strict code-sign verification, and has executable SHA-256
   `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
-- iPad install, independent version/build readback and launch pass for
-  `00.01.90 (192)`; raw evidence is under
-  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/`. TestFlight upload,
-  processing and Internal-group visibility were not requested.
+- iPad and iPhone install, independent version/build readback and launch pass
+  for `00.01.90 (192)`; raw evidence is under
+  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
+  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. TestFlight
+  upload, processing and Internal-group visibility were not requested.
 - Physical owner-finger audio quality, project reopen and complete app routing,
   A/B listening, quality benchmarks, sustained performance, thermal behavior,
   VoiceOver, output-pixel checks and iPhone availability remain separate gates.

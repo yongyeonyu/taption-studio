@@ -1989,12 +1989,14 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   is pushed to `upstream/main`. Its signed Release embeds that exact source
   provenance and passes strict code-sign verification. The executable SHA-256
   is `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
-  iPad install, independent `00.01.90 (192)` readback and launch pass; evidence
-  is under
-  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/`. Focused audio
+  iPad and iPhone install, independent `00.01.90 (192)` readback and launch
+  pass; evidence is under
+  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
+  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. Focused audio
   coverage is `54 PASS / 1 SKIP / 0 FAIL`; the edit-planner suites are
-  `16 / 16` focused and `235 / 235` complete. The latest candidate is not yet
-  installed on iPhone; its prior installed candidate remains `00.01.89 (191)`.
+  `16 / 16` focused and `235 / 235` complete. Actual owner-finger,
+  rendered/output, current-session log, sustained/thermal and cross-device
+  behavior gates remain open.
 
   The focused architecture boundary result
   `ios/Reports/NCP32REL02/architecture-r4.xcresult` is `5 / 5 PASS`.
