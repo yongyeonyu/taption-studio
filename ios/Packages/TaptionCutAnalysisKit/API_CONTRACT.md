@@ -189,12 +189,12 @@ physical behavior remain separate evidence gates.
 
 ## v1.3 recovery-path adoption
 
-The active v1.3 patch source is identified only by the annotated tag
-`cut-analysis-v1.3.2`. It keeps public source compatibility and Mach-O
-compatibility version `1.0.0`. The tuning SPI may omit gradual-transition
-scanning only when the caller prepared an all-level cache; every diagnostic
-field consumed by app recovery must remain exact against full diagnostics.
-Level-qualified caches continue to fail closed for this route.
+The v1.3.3 patch source candidate becomes sealed only when identified by the
+annotated tag `cut-analysis-v1.3.3`. It keeps public source compatibility and
+Mach-O compatibility version `1.0.0`. The tuning SPI may omit
+gradual-transition scanning only when the caller prepared an all-level cache;
+every diagnostic field consumed by app recovery must remain exact against full
+diagnostics. Level-qualified caches continue to fail closed for this route.
 
 Version 1.3.1 changes only median aggregation storage: spatial, face and detail
 windows sort their newly collected values in place instead of creating a second
@@ -206,6 +206,23 @@ background-safe compute preference on the existing cancellation token. The
 default foreground route remains unchanged. Background CPU retry preserves the
 same frame pair, detector profile, output fields and cancellation checks; it
 does not weaken detection or publish a partial result.
+
+Version 1.3.3 retains the same foreground route. Each background-safe Vision
+operation is measured with process CPU time and wall time, so parallel work
+charged to the process during that interval contributes to a 60% target. This
+paces the Vision-heavy failure path below iPadOS's observed 80% background CPU
+enforcement threshold without changing detector inputs, profiles, frame
+placement or results. The delay observes foreground restoration and
+cancellation between 50 ms sleep slices, so it stops within one slice.
+Canonical foreground timing evidence incurs no process-CPU sampling or throttle
+delay, and Vision telemetry excludes intentional idle. If process CPU sampling
+is unavailable, pacing fails safe by treating the Vision interval as one full
+CPU core. One Vision operation may idle for at most ten seconds so unrelated
+sustained process load cannot stall analysis indefinitely; if that limit cannot
+restore the target, analysis fails closed with
+`CutAnalysisError.backgroundCPUOvercommitted` instead of resuming above budget
+or misreporting a user cancellation. Device evidence remains required for the
+complete process workload.
 
 Before the tag or binary is created, the admitted corpus must be sealed and the
 controlled 4K fixture must pass one exploratory accuracy run plus seven
@@ -221,5 +238,5 @@ locks and metadata, then checks public API compatibility and macOS ABI
 substitution before publishing v1.3 under the existing
 `TaptionCutAnalysisRuntime` package identity. The app may switch to the
 gradual-disabled SPI only after that artifact exists and its focused runtime
-boundary tests compile and pass. Until then, the active app runtime and route
-remain v1.2.
+boundary tests compile and pass. Until then, the active app runtime remains
+the sealed v1.3.2 artifact.

@@ -370,9 +370,10 @@ screenshot alone.
 
 ## Auto Caption physical matrix
 
-- [ ] `BGA0902A01` On the exact installed `00.01.84 (186)` iPad candidate,
-  run STT, VAD, Cut Analysis, speaker recognition and automatic translation as
-  five separately attributable background sessions. Start each operation in
+- [ ] `BGA0902A01` On the next exact installed iPad candidate containing the
+  admitted `1.3.3` runtime, expected to become `00.01.85 (187)`, run STT, VAD,
+  Cut Analysis, speaker recognition and automatic translation as five
+  separately attributable background sessions. Start each operation in
   foreground, move the app to background before completion, wait for an exact
   terminal state, return to foreground and read back the published result plus
   save/reopen persistence where applicable. Bind the app JSONL, current console
@@ -389,9 +390,16 @@ screenshot alone.
   never observed the transient `vad_background_started` value and therefore
   could not press Home. The final-candidate retest must exercise the corrected
   schedule -> started-state -> observation-window order; these foreground
-  completions do not count as background continuation PASS. The prior Cut
-  Analysis run progressed after Home but was suspended before completion, so
-  its background lane also remains open.
+  completions do not count as background continuation PASS. The prior
+  TestFlight `00.01.83 (185)` Cut Analysis run progressed after Home and then
+  iPadOS killed the process: the preserved `cpu_resource_fatal` report records
+  48 CPU seconds over 54 seconds, an 89% average exceeding the 80% background
+  limit. Its heaviest sampled stack is Vision, while thermal pressure and free
+  disk remained normal. This classifies the old run as a product background-CPU
+  failure, not successful suspension; the next admitted-runtime candidate lane
+  remains open until its actual version/build is read back and it completes the
+  same case. Evidence is
+  `ios/Reports/BGA0902A01/system-crash-logs/Taption.cpu_resource_fatal-2026-09-02-132249.ips`.
   The prior STT proof did not start because the selected Small Multilingual
   Whisper model was not installed (`needs_installed_whisper_model`); the
   overlapping XCUITest run is excluded from final background evidence.

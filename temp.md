@@ -2888,6 +2888,48 @@ become the new canonical 1.3.0 runtime.
   `PASS`; overall/group reconciliation remain `OPEN`, rendered iPad hierarchy
   is `UNVERIFIED`, and physical execution is `NOT_RUN`. No case group is
   deleted from this queue.
+
+# Cut Analysis background CPU reliability
+
+> Request ID: `BGA0902A01`
+
+- [ ] Implement and admit the next Cut Analysis runtime patch that keeps the
+  foreground detector unchanged while preventing iPadOS background CPU
+  enforcement. The five-feature physical continuation matrix remains solely in
+  `test.md`; this source item closes only after the package patch is sealed,
+  adopted and its focused source/runtime tests pass.
+
+  **Confirmed Cut Analysis cause.** On `00.01.83 (185)`, the iPadOS 26.6.1
+  `cpu_resource_fatal` report records 48 CPU seconds over 54 seconds, an 89%
+  process average exceeding the 80% background limit, followed by `Process
+  killed`. The continued-processing task was registered and running, the app
+  switched to the background-safe Vision route, memory stayed normal and
+  thermal pressure stayed nominal. The failure is therefore background CPU
+  enforcement, not a BGTask registration, memory or thermal failure.
+
+  **Approved repair.** Preserve the foreground detector, level, frame truth,
+  progress and speed behavior. Pace only Vision work performed while
+  `prefersBackgroundSafeCompute` is true, targeting a 60% duty cycle so app
+  overhead remains below the 80% system limit. Add a deterministic throttle
+  policy test, rebuild the next sealed runtime patch candidate, and rerun the
+  same iPad background case before checking the other four features. Do not
+  change UI or precision controls.
+
+  **Current source evidence.** The `1.3.3` source candidate measures process CPU
+  time against wall time for every background-safe Vision operation, including
+  parallel work charged to the process during that interval. It adds only the
+  required idle budget in interruptible 50 ms slices, excludes that idle from
+  Vision telemetry, stops within one slice of foreground restoration, and
+  throws the existing cancellation error on cancellation. The foreground route
+  does not sample process CPU, and unavailable process CPU measurement falls
+  back to a conservative one-full-core estimate. Per-operation idle is capped
+  at ten seconds so unrelated sustained process load cannot stall the analyzer
+  indefinitely; failure to restore the target within that bound reports the
+  distinct `background_cpu_overcommitted` component failure instead of resuming
+  above budget or masquerading as user cancellation. Package, builder and
+  evaluator tests plus exact-source accuracy/cold evidence must be rerun after
+  this review repair. Runtime build, app adoption and physical whole-process
+  background evidence remain open.
 # Clean main and device delivery
 
 > Group ID: `GR28OPS006` · queue order: 08

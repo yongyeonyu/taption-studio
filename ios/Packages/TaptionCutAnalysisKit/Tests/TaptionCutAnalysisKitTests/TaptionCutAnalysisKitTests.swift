@@ -4,7 +4,7 @@ import XCTest
 
 final class TaptionCutAnalysisKitTests: XCTestCase {
     func testPackageContractVersionIsStable() {
-        XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.3.2")
+        XCTAssertEqual(TaptionCutAnalysisKitVersion.current, "1.3.3")
     }
 
     func testLevelQualifiedPreparationUsesTheExistingDecoderFailureContract() async throws {

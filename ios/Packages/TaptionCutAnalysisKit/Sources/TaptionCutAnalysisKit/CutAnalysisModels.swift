@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#endif
+
 public struct CutAnalysisLevel: RawRepresentable, Codable, Hashable, Comparable, Sendable {
     public static let allowedRange = -10 ... 10
     public static let allCases: [Self] = allowedRange.map { Self(rawValue: $0)! }
@@ -579,6 +583,10 @@ public struct CutAnalysisResourcePolicy: Codable, Equatable, Sendable {
 }
 
 public final class CutAnalysisCancellationToken: @unchecked Sendable {
+    private static let backgroundCPUUtilizationTarget: TimeInterval = 0.60
+    private static let backgroundCPUSleepSliceSeconds: TimeInterval = 0.05
+    private static let backgroundCPUMaximumIdleSecondsPerOperation: TimeInterval = 10
+
     private let lock = NSLock()
     private var cancelled = false
     private var backgroundSafeComputePreferred = false
@@ -614,6 +622,83 @@ public final class CutAnalysisCancellationToken: @unchecked Sendable {
             throw CutAnalysisError.cancelled
         }
     }
+
+    struct BackgroundCPUUsageSnapshot {
+        let wallSeconds: TimeInterval
+        let processCPUSeconds: TimeInterval
+    }
+
+    func backgroundCPUUsageSnapshot(
+        wallClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        processCPUClock: () -> TimeInterval = CutAnalysisCancellationToken.processCPUSeconds
+    ) -> BackgroundCPUUsageSnapshot {
+        BackgroundCPUUsageSnapshot(
+            wallSeconds: wallClock(),
+            processCPUSeconds: processCPUClock()
+        )
+    }
+
+    func paceBackgroundCPU(
+        after started: BackgroundCPUUsageSnapshot?,
+        wallClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        processCPUClock: () -> TimeInterval = CutAnalysisCancellationToken.processCPUSeconds,
+        sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
+    ) throws {
+        guard let started, prefersBackgroundSafeCompute else { return }
+        var fixedFallbackIdleSeconds: TimeInterval?
+        var sleptSeconds = 0.0
+        while true {
+            try throwIfCancelled()
+            guard prefersBackgroundSafeCompute else { return }
+            let elapsed = max(0, wallClock() - started.wallSeconds)
+            guard elapsed.isFinite else { return }
+            let measuredProcessCPUSeconds = processCPUClock()
+                - started.processCPUSeconds
+            let idleSeconds: TimeInterval
+            if let fixedFallbackIdleSeconds {
+                idleSeconds = fixedFallbackIdleSeconds
+            } else if measuredProcessCPUSeconds.isFinite {
+                idleSeconds = max(
+                    0,
+                    max(0, measuredProcessCPUSeconds)
+                        / Self.backgroundCPUUtilizationTarget - elapsed
+                )
+            } else {
+                fixedFallbackIdleSeconds = elapsed
+                    * (1 / Self.backgroundCPUUtilizationTarget - 1)
+                continue
+            }
+            guard idleSeconds > 0 else { return }
+            let remainingIdleLimit = Self.backgroundCPUMaximumIdleSecondsPerOperation
+                - sleptSeconds
+            guard remainingIdleLimit > 0 else {
+                throw CutAnalysisError.backgroundCPUOvercommitted
+            }
+            let slice = min(
+                idleSeconds,
+                Self.backgroundCPUSleepSliceSeconds,
+                remainingIdleLimit
+            )
+            sleep(slice)
+            sleptSeconds += slice
+            if fixedFallbackIdleSeconds != nil {
+                fixedFallbackIdleSeconds = idleSeconds - slice
+            }
+        }
+    }
+
+    private static func processCPUSeconds() -> TimeInterval {
+        #if canImport(Darwin)
+        var usage = rusage()
+        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return .nan }
+        return TimeInterval(usage.ru_utime.tv_sec)
+            + TimeInterval(usage.ru_utime.tv_usec) / 1_000_000
+            + TimeInterval(usage.ru_stime.tv_sec)
+            + TimeInterval(usage.ru_stime.tv_usec) / 1_000_000
+        #else
+        return .nan
+        #endif
+    }
 }
 
 public enum CutAnalysisError: Error, Equatable, Sendable {
@@ -626,6 +711,7 @@ public enum CutAnalysisError: Error, Equatable, Sendable {
     case decodeFailed(String)
     case resourceLimitExceeded(requiredFrames: Int, maximumFrames: Int)
     case insufficientFeatureCache(preparedLevel: Int, requestedLevel: Int)
+    case backgroundCPUOvercommitted
     case cancelled
 }
 
@@ -650,6 +736,8 @@ extension CutAnalysisError: LocalizedError {
             "The reusable feature cache requires \(requiredFrames) frames; the configured limit is \(maximumFrames)."
         case let .insufficientFeatureCache(preparedLevel, requestedLevel):
             "The feature cache was prepared for level \(preparedLevel), not the requested level \(requestedLevel)."
+        case .backgroundCPUOvercommitted:
+            "Background CPU load stayed above the safe analysis budget."
         case .cancelled:
             "Cut analysis was cancelled."
         }

@@ -31,7 +31,7 @@ BASELINE_METADATA_SHA256="c7c720c04d6de47c63673dd184873d6d47200683f419e29bd78a58
 BASELINE_BINARY_LOCK_SHA256="e8c9a7cc98d9fb374231aa4ccb2a3b27ca804273887fa8213b702093a6381208"
 
 MODULE_NAME="TaptionCutAnalysisKit"
-CONTRACT_VERSION="1.3.2"
+CONTRACT_VERSION="1.3.3"
 COMPATIBILITY_VERSION="1.0.0"
 CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"
 ACCURACY_VIDEO_SHA256="9c50e983c36a0d43f22e422966a167abdcf1b3b8ff2e9f015922b7553dbc164b"
@@ -66,7 +66,7 @@ usage() {
 Usage: build_taption_cut_analysis_runtime_xcframework.sh --accuracy-evidence JSON --timing-evidence JSON [--output DIRECTORY]
        build_taption_cut_analysis_runtime_xcframework.sh [--output DIRECTORY] --verify-existing
 
-Builds the annotated cut-analysis-v1.3.2 source as an arm64 iOS device,
+Builds the annotated cut-analysis-v1.3.3 source as an arm64 iOS device,
 arm64 iOS simulator and arm64 macOS XCFramework. It verifies the v1.2 public
 interface, typechecks a public consumer against every slice and runs a macOS
 v1.2-linked client with the replacement v1.3 binary.

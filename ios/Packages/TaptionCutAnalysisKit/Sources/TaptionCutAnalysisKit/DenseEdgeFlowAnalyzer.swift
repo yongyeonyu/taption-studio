@@ -1476,22 +1476,33 @@ final class DenseEdgeFlowAnalyzer {
         let requestStarted = tuningTelemetry == nil
             ? 0
             : ProcessInfo.processInfo.systemUptime
-        defer {
-            tuningTelemetry?.recordVisionRequest(
-                kind: kind.tuningKind,
-                seconds: ProcessInfo.processInfo.systemUptime - requestStarted
-            )
+        var backgroundCPUStarted: CutAnalysisCancellationToken.BackgroundCPUUsageSnapshot?
+        let flowResult: Result<FlowField, Error>
+        do {
+            defer {
+                tuningTelemetry?.recordVisionRequest(
+                    kind: kind.tuningKind,
+                    seconds: ProcessInfo.processInfo.systemUptime - requestStarted
+                )
+            }
+            flowResult = Result {
+                try Self.performWithBackgroundSafeRetry(
+                    cancellationToken: cancellationToken
+                ) { backgroundSafe in
+                    if backgroundSafe {
+                        backgroundCPUStarted = cancellationToken?.backgroundCPUUsageSnapshot()
+                    }
+                    return try performAndReadFlow(
+                        from: source,
+                        to: target,
+                        backgroundSafe: backgroundSafe
+                    )
+                }
+            }
         }
-        let flow = try Self.performWithBackgroundSafeRetry(
-            cancellationToken: cancellationToken
-        ) { backgroundSafe in
-            try performAndReadFlow(
-                from: source,
-                to: target,
-                backgroundSafe: backgroundSafe
-            )
-        }
+        try cancellationToken?.paceBackgroundCPU(after: backgroundCPUStarted)
         try cancellationToken?.throwIfCancelled()
+        let flow = try flowResult.get()
         let liveFlowBytes = UInt64(
             flow.vectors.count * MemoryLayout<SIMD2<Float>>.stride
                 + flow.valid.count * MemoryLayout<Bool>.stride

@@ -37,6 +37,199 @@ final class DenseEdgeFlowAnalyzerTests: XCTestCase {
         XCTAssertEqual(routes, [false, true])
     }
 
+    func testBackgroundCPUThrottleTargetsSixtyPercentDutyCycleOnlyWhenPreferred() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleeps: [TimeInterval] = []
+        let cancellationToken = CutAnalysisCancellationToken()
+        try cancellationToken.paceBackgroundCPU(
+            after: nil,
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds },
+            sleep: {
+                sleeps.append($0)
+                wallSeconds += $0
+            }
+        )
+        XCTAssertTrue(sleeps.isEmpty)
+
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.6
+        processCPUSeconds = 0.6
+        try cancellationToken.paceBackgroundCPU(
+            after: started,
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds },
+            sleep: {
+                sleeps.append($0)
+                wallSeconds += $0
+            }
+        )
+        XCTAssertEqual(sleeps.reduce(0, +), 0.4, accuracy: 0.000_001)
+        XCTAssertTrue(sleeps.allSatisfy { $0 <= 0.05 })
+    }
+
+    func testBackgroundCPUThrottleIncludesParallelProcessWorkDuringVision() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleptSeconds = 0.0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.5
+        processCPUSeconds = 0.9
+        try cancellationToken.paceBackgroundCPU(
+            after: started,
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds },
+            sleep: {
+                sleptSeconds += $0
+                wallSeconds += $0
+            }
+        )
+
+        XCTAssertEqual(sleptSeconds, 1.0, accuracy: 0.000_001)
+    }
+
+    func testBackgroundCPUThrottleRechecksParallelWorkWhileSleeping() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleptSeconds = 0.0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.5
+        processCPUSeconds = 0.9
+        try cancellationToken.paceBackgroundCPU(
+            after: started,
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds },
+            sleep: {
+                sleptSeconds += $0
+                wallSeconds += $0
+                processCPUSeconds += $0 * 0.5
+            }
+        )
+
+        XCTAssertEqual(sleptSeconds, 6.0, accuracy: 0.000_001)
+    }
+
+    func testBackgroundCPUThrottleBoundsSustainedParallelLoad() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleptSeconds = 0.0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.5
+        processCPUSeconds = 0.9
+        XCTAssertThrowsError(
+            try cancellationToken.paceBackgroundCPU(
+                after: started,
+                wallClock: { wallSeconds },
+                processCPUClock: { processCPUSeconds },
+                sleep: {
+                    sleptSeconds += $0
+                    wallSeconds += $0
+                    processCPUSeconds += $0 * 0.8
+                }
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .backgroundCPUOvercommitted)
+        }
+
+        XCTAssertEqual(sleptSeconds, 10.0, accuracy: 0.000_001)
+    }
+
+    func testBackgroundCPUThrottleFailsSafeWhenProcessCPUIsUnavailable() throws {
+        var wallSeconds = 0.0
+        var sleptSeconds = 0.0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { .nan }
+        )
+        wallSeconds = 0.6
+        try cancellationToken.paceBackgroundCPU(
+            after: started,
+            wallClock: { wallSeconds },
+            processCPUClock: { .nan },
+            sleep: {
+                sleptSeconds += $0
+                wallSeconds += $0
+            }
+        )
+
+        XCTAssertEqual(sleptSeconds, 0.4, accuracy: 0.000_001)
+    }
+
+    func testBackgroundCPUThrottleStopsWhenAppReturnsToForeground() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleepCount = 0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.6
+        processCPUSeconds = 0.6
+        try cancellationToken.paceBackgroundCPU(
+            after: started,
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds },
+            sleep: { _ in
+                sleepCount += 1
+                cancellationToken.setPrefersBackgroundSafeCompute(false)
+            }
+        )
+
+        XCTAssertEqual(sleepCount, 1)
+    }
+
+    func testBackgroundCPUThrottleStopsWhenCancelled() throws {
+        var wallSeconds = 0.0
+        var processCPUSeconds = 0.0
+        var sleepCount = 0
+        let cancellationToken = CutAnalysisCancellationToken()
+        cancellationToken.setPrefersBackgroundSafeCompute(true)
+        let started = cancellationToken.backgroundCPUUsageSnapshot(
+            wallClock: { wallSeconds },
+            processCPUClock: { processCPUSeconds }
+        )
+        wallSeconds = 0.6
+        processCPUSeconds = 0.6
+        XCTAssertThrowsError(
+            try cancellationToken.paceBackgroundCPU(
+                after: started,
+                wallClock: { wallSeconds },
+                processCPUClock: { processCPUSeconds },
+                sleep: { _ in
+                    sleepCount += 1
+                    cancellationToken.cancel()
+                }
+            )
+        ) { error in
+            XCTAssertEqual(error as? CutAnalysisError, .cancelled)
+        }
+        XCTAssertEqual(sleepCount, 1)
+    }
+
     func testCancellationStopsBeforeAnotherVisionRequest() throws {
         let cancellationToken = CutAnalysisCancellationToken()
         let analyzer = try DenseEdgeFlowAnalyzer(
