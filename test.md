@@ -40,6 +40,14 @@ screenshot alone.
   the candidate installation/readback/launch evidence class; no physical gate
   row is deleted because owner-finger, rendered, output, current-session log,
   sustained, thermal and feature-specific behavior remain open.
+- `MG260903A1-console` attempted the in-app console lane at 2026-09-03 17:46
+  KST against that exact installed Release candidate with
+  `TAPTION_TEST_CONSOLE_AUTORUN=all`. The source guard makes this autorun
+  DEBUG-only, so the app launched but the run-store remained at `2 -> 2`
+  after 280 seconds; the lane was stopped and classified as an unmet
+  Release/DEBUG harness precondition, not a product result. No physical row is
+  closed by this attempt. Raw launcher/poll output is in
+  `/private/tmp/MG260903A1-console/`.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
