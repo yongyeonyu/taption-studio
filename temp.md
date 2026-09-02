@@ -13,8 +13,9 @@ staging·main commit·push를 승인했으며, TestFlight upload는 승인 범�
 검토일: 2026-09-02
 현재 source batch 시작 기준 `main`은
 `0fec43df833d1dd795e6c4ae94860328f18da17e`였고 앱은
-`00.01.82 (184)`였습니다. 변경된 앱 소스 때문에 네 버전 소유자를
-`00.01.83 (185)`로 맞췄습니다. Cut Analysis runtime은 canonical cold-seven
+`00.01.82 (184)`였습니다. 중간 후보 `00.01.83 (185)` 이후
+ProjectFormatKit과 VAD runtime package 경계를 적용한 최종 앱 소스는
+`00.01.84 (186)`입니다. Cut Analysis runtime은 canonical cold-seven
 `147 / 147`과 exact ladder `693 / 693`을 통과한 sealed `1.3.2`이며, 활성
 XCFramework의 lock은 source revision
 `68488c3f9a2836bf13338aca6a9432d579be50a6`을 가리키고
@@ -23,10 +24,14 @@ XCFramework의 lock은 source revision
 이번 범위에서 tag push는 금지합니다. 앱 집중 경계는 기존 수정 suite
 `80 / 81`에서 stale `1.3.0` 테스트 literal 1건만 실패했고 이를 `1.3.2`로
 수정한 뒤 runtime boundary `10 / 10`, release checkpoint `1 / 1`이
-PASS했습니다. clean app-source commit
-`0ba6a46fbbef3181971f73169aec92692f992cb0`은 `upstream/main`에 푸시됐고,
-동일 provenance의 signed Release를 iPad에 설치한 뒤 `00.01.83 (185)`
-readback과 별도 launch를 통과했습니다. TestFlight
+PASS했습니다. 최종 결합 Simulator selection은 `82 / 82` PASS이며
+xcresult summary는 103 passed, 1 environment skip, 0 failed입니다. clean
+app-source commit `df35efb2ffd6772d6e052383489e7c026e4c7d36`은
+`upstream/main`에 푸시됐고, 동일 provenance의 signed Release를 iPad에
+설치한 뒤 `00.01.84 (186)` readback과 별도 launch를 통과했습니다.
+실행 파일 SHA-256은
+`d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`입니다.
+TestFlight
 upload/processing/Internal 그룹 연결은 승인되지 않았습니다. 실제
 background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재 세션
 로그는 `test.md`의 미완료 게이트로 유지합니다.
@@ -51,7 +56,7 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
 - 배포 항목의 과거 후보 증거는 release note와 Reports의 역사 사실로만 유지하고,
-  현재 `00.01.83 (185)`의 source/build/device 상태는 아래 active gate에서
+  현재 `00.01.84 (186)`의 source/build/device 상태는 아래 active gate에서
   서로 분리해 추적합니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
@@ -2895,28 +2900,23 @@ become the new canonical 1.3.0 runtime.
 
   **Current truth (2026-09-02).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
-  `00.01.83 (185)`. Version, localization, documentation, dependency catalog
-  (`31` entries after the unadmitted ProjectFormatKit Phase 3.1 and
-  TaptionVADRuntime Phase 4 source changes)
-  and whitespace validators pass. Cut Analysis package tests are
-  `126 / 126`; SpeechServerCore is `6 / 6`; changed evaluator/builder/catalog
-  Python suites are `5 / 5`, `5 / 5`, `23 / 23`, `17 / 17` and `8 / 8`.
-  The initial changed-source focused XCTest was `80 / 81` with only one stale
-  `1.3.0` expectation; after correction, the complete runtime-boundary suite is
-  `10 / 10` and the `00.01.83 (185)` checkpoint is `1 / 1`. Clean app-source
-  commit `0ba6a46fbbef3181971f73169aec92692f992cb0` is pushed to
-  `upstream/main`. A signed Release from that SHA embeds the exact provenance;
+  `00.01.84 (186)`. Version, localization, documentation, dependency catalog
+  with 31 entries, graph reconciliation and whitespace validators pass.
+  `TaptionProjectFormatKit` package tests are `6 / 6`; its app boundary tests
+  are `18 / 18`. `TaptionVADRuntime` package tests are `5 / 5`, the real
+  libfvad trainer-compile suite is `6 / 6`, and dependency catalog/graph tests
+  are `13 / 13` with 36 nodes, 55 edges, zero cycles and zero inventory issues.
+  The final combined Simulator selection is `82 / 82`; xcresult summary is
+  103 passed, 1 environment skip and 0 failed. Clean app-source commit
+  `df35efb2ffd6772d6e052383489e7c026e4c7d36` is pushed to `upstream/main`.
+  A signed Release from that SHA embeds the exact provenance;
   executable SHA-256 is
-  `7b4c66ab6604d45502570dd47a080dc84e0b61b0b3cd06e4cdbf870b71deace2`,
+  `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`,
   and strict deep code-sign verification passes. The connected iPad installed
-  the same app, read back `00.01.83 (185)` with `builtByDeveloper=true`, and
-  passed a separate launch at PID `11798`.
-
-  The active ProjectFormatKit Phase 3.1 and TaptionVADRuntime Phase 4 changes
-  are newer than that installed candidate and have not been version-bumped,
-  committed, pushed, rebuilt or installed. Treat the `00.01.83 (185)` device
-  result as prior-candidate evidence only until the source queue closes and one
-  new final candidate is admitted.
+  the same app, read back `00.01.84 (186)` with `builtByDeveloper=true`, and
+  passed a separate launch at PID `11880`. Build evidence is
+  `ios/Reports/GOAL0902C1/release-build-r1.xcresult`; install, readback and
+  launch evidence is under `ios/Reports/GOAL0902C1/ipad-device/`.
 
   **Remaining gates.** The compact-iPhone lane remains open and is not inferred
   from the iPad result. Keep actual background continuation, current-session

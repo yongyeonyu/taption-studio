@@ -43,8 +43,18 @@
   36 nodes and 55 edges with zero cycles or inventory issues. The vendored
   libfvad payload remains byte-identical at SHA-256
   `00e01b74b025fbbd6f63023df415cae663d0f9f6fdf478e2954fd6c739dbcf24`.
-- Source commit, signed Release build, executable hash, iPad install/readback
-  and launch evidence are pending the final candidate cut.
+- Clean app-source commit
+  `df35efb2ffd6772d6e052383489e7c026e4c7d36` is pushed to `upstream/main`.
+  The signed Release embeds that exact provenance, passes strict deep code-sign
+  verification and has executable SHA-256
+  `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`.
+- The same Release app installed on the connected 12.9-inch iPad Pro, read back
+  as `com.taption.studio` `00.01.84 (186)` with `builtByDeveloper=true`, and
+  launched separately at PID `11880`. Build evidence is
+  `ios/Reports/GOAL0902C1/release-build-r1.xcresult`; install, readback and
+  launch evidence is under `ios/Reports/GOAL0902C1/ipad-device/`. Installed-app
+  metadata does not independently expose the embedded source SHA or executable
+  hash.
 - Actual owner-finger touch, rendered output, VoiceOver, sustained performance,
   thermal behavior and remaining background-analysis lanes stay separate
   physical-device gates.

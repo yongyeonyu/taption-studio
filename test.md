@@ -9,11 +9,17 @@ screenshot alone.
 
 - Admit one exact app version, build and embedded source SHA for each cycle.
 - `FIN0902A01` built a signed Release app from clean app-source commit
-  `0ba6a46fbbef3181971f73169aec92692f992cb0`; the app embeds that exact SHA and
-  `00.01.83 (185)`, and strict deep code-sign verification passes. The same app
-  installed on the connected 12.9-inch iPad Pro, independently read back as
-  `com.taption.studio` `00.01.83 (185)` with `builtByDeveloper=true`, and
-  relaunched at PID `11798`. This closes only iPad install/readback/launch;
+  `df35efb2ffd6772d6e052383489e7c026e4c7d36`; the app embeds that exact SHA and
+  `00.01.84 (186)`, executable SHA-256 is
+  `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`, and
+  strict deep code-sign verification passes. The same app installed on the
+  connected 12.9-inch iPad Pro, independently read back as
+  `com.taption.studio` `00.01.84 (186)` with `builtByDeveloper=true`, and
+  relaunched at PID `11880`. Build evidence is
+  `ios/Reports/GOAL0902C1/release-build-r1.xcresult`; install, readback and
+  launch evidence is under `ios/Reports/GOAL0902C1/ipad-device/`. Installed-app
+  metadata does not independently expose the embedded SHA or executable hash.
+  This closes only iPad install/readback/launch;
   actual background behavior, current-session logs, owner-finger, rendered,
   output, performance, thermal, VoiceOver and compact-iPhone gates remain open.
 - Record these evidence classes separately: TestFlight-client visibility;
@@ -364,7 +370,7 @@ screenshot alone.
 
 ## Auto Caption physical matrix
 
-- [ ] `BGA0902A01` On the exact installed `00.01.83 (185)` iPad candidate,
+- [ ] `BGA0902A01` On the exact installed `00.01.84 (186)` iPad candidate,
   run STT, VAD, Cut Analysis, speaker recognition and automatic translation as
   five separately attributable background sessions. Start each operation in
   foreground, move the app to background before completion, wait for an exact
