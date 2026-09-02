@@ -59,6 +59,15 @@ screenshot alone.
   buildable SwiftPM target, so they produced no test result; this is not a
   product PASS or FAIL. These source prerequisites do not close any physical
   row.
+- `MG260903A1-device-r2` read back and launched `com.taption.studio` `00.01.90
+  (192)` on both devices again at 2026-09-03 03:00 KST. The launch-bound
+  sessions are iPhone `87485EE3-75D7-4265-923B-1143041122C3` and iPad
+  `0D1FE8E2-2A94-4C03-B325-72D3109B9B1D`; each log contains `app_launched`
+  and `screen_viewed`=`editor`. Stable copies are under
+  `ios/Reports/MG260903A1/device-logs/iphone/` and
+  `ios/Reports/MG260903A1/device-logs/ipad/`. This is current generic
+  app-log evidence only and does not close feature-run console, touch, render
+  or performance rows.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
