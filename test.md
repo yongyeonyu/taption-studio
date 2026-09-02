@@ -48,6 +48,17 @@ screenshot alone.
   Release/DEBUG harness precondition, not a product result. No physical row is
   closed by this attempt. Raw launcher/poll output is in
   `/private/tmp/MG260903A1-console/`.
+- `MG260903A1-package-r2` revalidated the source-only suites on 2026-09-03:
+  `TaptionCoreEngine 235/235`, `TaptionCutAnalysisKit 133/133`,
+  `TaptionThemeKit 25/25`, `TaptionSubtitlePolicy 37/37`,
+  `TaptionSpeechPolicy 10/10`, `TaptionProjectFormatKit 6/6`,
+  `TaptionVideoOutputKit 16/16`, `TaptionVADRuntime 5/5`,
+  `TaptionBottomMenuKit 9/9`, `TaptionAvatarPolicy 9/9` and
+  `TaptionSpeechServerCore 6/6`. `TaptionDav1d`, `TaptionWebMCodecs` and
+  `TaptionCutAnalysisRuntime` are binary-only package manifests without a
+  buildable SwiftPM target, so they produced no test result; this is not a
+  product PASS or FAIL. These source prerequisites do not close any physical
+  row.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
