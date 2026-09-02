@@ -2007,9 +2007,17 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   that allowlist omission was the sole failure; the app-source archive and
   Release executable are unchanged by this test-only correction.
 
+  **`DF26FTIP01` distribution request (2026-09-03).** The owner authorized one
+  TestFlight cycle for the unchanged `00.01.90 (192)` candidate from source
+  `81963a4e3fe98de001a966d1b0ca70c34565751c`. Archive/export, upload acceptance,
+  processing, `Internal` group attachment, tester/build visibility and direct
+  iPhone/iPad install/readback/launch remain separate gates and must be recorded
+  only from their exact evidence.
+
   **Remaining gates.** Keep actual background continuation, current-session
   app and console logs, owner-finger touch, keyboard, VoiceOver, output-pixel,
   sustained performance and thermal checks open until directly observed on
   each device. Installed-app metadata does not expose the embedded source SHA
   or executable hash independently, so the successful artifact-to-install
-  chain is not a device-side SHA readback. TestFlight is out of scope.
+  chain is not a device-side SHA readback. TestFlight remains open until the
+  `DF26FTIP01` distribution and Internal-group readbacks are complete.

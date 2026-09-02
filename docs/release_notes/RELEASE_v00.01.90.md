@@ -54,3 +54,11 @@
 - Physical owner-finger audio quality, project reopen and complete app routing,
   A/B listening, quality benchmarks, sustained performance, thermal behavior,
   VoiceOver, output-pixel checks and iPhone availability remain separate gates.
+
+## Distribution gate
+
+- Owner-authorized request `DF26FTIP01` admits the unchanged candidate source
+  `81963a4e3fe98de001a966d1b0ca70c34565751c` for TestFlight distribution.
+  Archive/export, upload acceptance, processing validity, `Internal` group
+  attachment and tester/build visibility remain separate evidence and are
+  recorded only after their exact readbacks complete.

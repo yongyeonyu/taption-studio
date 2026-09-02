@@ -68,6 +68,11 @@ screenshot alone.
   `ios/Reports/MG260903A1/device-logs/ipad/`. This is current generic
   app-log evidence only and does not close feature-run console, touch, render
   or performance rows.
+- `DF26FTIP01` is the owner-authorized distribution cycle for the unchanged
+  `00.01.90 (192)` candidate. Its archive/export, App Store Connect upload and
+  processing, `Internal` group attachment, tester/build visibility, and the
+  resulting iPhone/iPad install/readback/launch evidence must be recorded
+  separately; none is claimed until the corresponding readback exists.
 - After a device failure, do not edit source, bump the version, rebuild or upload
   until the failure is reproduced and classified on the same candidate.
 - A missing fixture, locked or disconnected device, unavailable translation
