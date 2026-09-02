@@ -43,10 +43,19 @@
   failures and zero skips. Static model-catalog, proof-analysis and changed-path
   audits also pass.
 - Documentation and version validation pass before the candidate archive.
-- Candidate-specific source revision, Release executable SHA-256, signing
-  identity, iPad install/readback and launch evidence are recorded after the
-  clean candidate build. TestFlight upload, processing and Internal-group
-  visibility are not requested and remain unproved.
+- Candidate source commit `b0567261d1ccd6afc4d41a2009fdf12dcf5577b3` is pushed
+  to `upstream/main`, and the clean Release archive embeds that exact revision
+  without a dirty suffix. The Release executable SHA-256 is
+  `b1c4db19dcef53d8320d268ca0c0ff41a2d8b07e5b4f7e53baee41ec7a7ed507`.
+  Strict deep code-sign verification passes with Team ID `4FWG8XXYM7` and
+  CDHash `274fa4ef94de1eb755fd3abe8d89872257f9da68`.
+- That archive installs on the connected 12.9-inch iPad Pro, reads back as
+  `com.taption.studio` `00.01.89 (191)` with `builtByDeveloper=true`, and
+  launches with PID `12197`. `devicectl` installed-app metadata does not
+  independently expose the embedded source SHA or executable hash; no
+  device-side SHA readback is claimed.
+- TestFlight upload, processing and Internal-group visibility are not requested
+  and remain unproved.
 - Physical owner-finger audio quality, channel-layout metadata, project reopen,
   player/waveform/VAD/STT/export routing, UI, A/B listening, quality benchmarks,
   thermal/resource behavior and iPhone availability remain separate gates.
