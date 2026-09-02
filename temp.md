@@ -49,29 +49,6 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 로그는 `test.md`의 미완료 게이트로 유지합니다.
 정리 원칙: 현재 소스·release note·로그를 기준으로 적용이 끝난 구현 요청은 큐에서 제거하고, 미완료 구현/검증 게이트만 유지합니다. 소스·빌드·설치/readback·실제 터치·TestFlight 상태는 서로 합치지 않습니다.
 
-## `ST2M9X4Q1A` — STT2 검증 모델 선택 개방
-
-원인: STT2 실제 실행은 두 번째 선택 모델을 사용하지만, Beta device preflight와
-Whisper progressive device proof가 `large_v3_turbo_stt2`를 고정해 다른 카탈로그
-모델을 검증할 수 없습니다.
-
-해결: Beta device test와 progressive device proof에 STT2 모델 ID 입력 경로를
-추가하고, 선택된 모델 ID를 설치 확인·실행·증거 필드까지 전달합니다. 기본값은
-기존 Turbo로 유지하며, Apple system-managed 모델은 다운로드 모델과 구분해
-가용성만 검증합니다.
-
-허용 경로: `ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift`,
-`ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift`,
-`ios/Taption/test/BetaDeviceTestSupport.swift`,
-`ios/Taption/test/BetaDeviceTestRunner.swift`,
-`ios/Taption/test/BetaDeviceTestRunner+STT.swift`,
-`ios/Scripts/run_beta_device_test.sh`,
-`ios/Scripts/run_whisper_progressive_device_proof.sh`,
-`ios/TaptionTests/Core/BetaDeviceTestPlanRequestChannelTests.swift`,
-`ios/TaptionTests/Core/Speech/WhisperRecognitionSkeletonTests+CatalogsAndEnsemble.swift`
-
-상태: 구현·집중 검증·main 반영 전
-
 ## 실행 그룹 순서
 
 | 순서 | 그룹 ID | 범위 |
