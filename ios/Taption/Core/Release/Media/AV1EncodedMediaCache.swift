@@ -644,15 +644,13 @@ nonisolated enum AV1EncodedMediaCachePolicy {
     static let matroskaToHEVCAACMP4 = "matroska-to-hevc-aac-mp4-v4"
 
     static func compatibilityPolicyID(
-        sourceCodec: MediaCodecVideoCodec,
+        sourceCodec _: MediaCodecVideoCodec,
         sourceContainer: String
     ) -> String {
         let container = sourceContainer.trimmingCharacters(
             in: .whitespacesAndNewlines
         ).lowercased()
-        if ["webm", "mkv"].contains(container)
-            || sourceCodec == .vp8
-            || sourceCodec == .vp9 {
+        if ["webm", "mkv"].contains(container) {
             return matroskaToHEVCAACMP4
         }
         return av1ToHEVCMP4

@@ -588,7 +588,12 @@ extension ContentViewModel {
         return Set(
             files
                 .map(\.lastPathComponent)
-                .filter { $0.hasPrefix("transcoded_") }
+                .filter {
+                    $0.hasPrefix("transcoded_")
+                        || $0.hasPrefix("webm-video-")
+                        || $0.hasPrefix("webm-audio-")
+                        || $0.hasPrefix("webm-hevc-")
+                }
         )
     }
 

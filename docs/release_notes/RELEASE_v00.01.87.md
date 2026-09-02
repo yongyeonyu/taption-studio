@@ -1,8 +1,8 @@
-# Taption 00.01.86 (188)
+# Taption 00.01.87 (189)
 
-- Release app version: `00.01.86`
-- Document version: `00.01.86-ios`
-- App build number: `188`
+- Release app version: `00.01.87`
+- Document version: `00.01.87-ios`
+- App build number: `189`
 - Engine source contract: `TaptionCoreEngine 01.24.00`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Speech-server source contract: `TaptionSpeechServerCore 01.00.00`
@@ -32,6 +32,8 @@
 - The final focused Simulator result passes `58 / 58` with zero failures and
   zero skips. It covers cache identity/atomicity, active cancellation,
   capability routing, file-picker admission and real AV1/VP8/VP9 codec paths.
+- Multidirectional read-only review passes with no remaining confirmed
+  P0/P1/P2 issue after cancellation, cache, routing and device-harness repairs.
 - Documentation validation passes for all 58 repository Markdown files, 18
   local links, 9 repository skills and 3 agent wrappers.
 - The candidate source commit, signed Release executable hash, embedded

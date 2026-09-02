@@ -78,8 +78,6 @@ extension ContentViewModel {
                 }
                 let outputURL = transcodeResult.outputURL
 
-                self.isAV1TranscodingInProgress = false
-                self.av1TranscodingProgress = 1.0
                 // KPD-220: the permanent `<name>_HEVC.mp4` copy next to the
                 // source is OFF by default (owner: it silently accumulated a
                 // full-size video per AV1 transcode and the app never used it —
@@ -118,6 +116,18 @@ extension ContentViewModel {
                 } else {
                     managedCacheOutputURL = nil
                 }
+                guard Self.shouldPublishAV1TranscodeCompletion(
+                    taskIsCancelled: Task.isCancelled,
+                    isTranscodingInProgress: self.isAV1TranscodingInProgress
+                ) else {
+                    Self.removeStaleAV1TranscodeOutput(outputURL)
+                    if let siblingOutputURL {
+                        Self.removeStaleAV1TranscodeOutput(siblingOutputURL)
+                    }
+                    throw CancellationError()
+                }
+                self.isAV1TranscodingInProgress = false
+                self.av1TranscodingProgress = 1.0
                 let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
                 self.logAutomation(
                     "av1_transcode_completed",
