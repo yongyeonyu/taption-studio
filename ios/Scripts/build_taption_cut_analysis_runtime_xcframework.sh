@@ -763,6 +763,18 @@ compile_slice() {
     -Xlinker -current_version -Xlinker "$CONTRACT_VERSION" \
     -Xlinker -compatibility_version -Xlinker "$COMPATIBILITY_VERSION" \
     "${SOURCE_FILES[@]}"
+  python3 - "$module_directory/$module_triple.api.json" "$REPOSITORY_ROOT/" <<'PY'
+import pathlib
+import sys
+
+descriptor = pathlib.Path(sys.argv[1])
+source_prefix = sys.argv[2]
+payload = descriptor.read_text(encoding="utf-8")
+descriptor.write_text(
+    payload.replace(source_prefix, "taption-source-root/"),
+    encoding="utf-8",
+)
+PY
 }
 
 compile_slice iphoneos arm64-apple-ios18.0 arm64-apple-ios iPhoneOS ios-device 18.0
