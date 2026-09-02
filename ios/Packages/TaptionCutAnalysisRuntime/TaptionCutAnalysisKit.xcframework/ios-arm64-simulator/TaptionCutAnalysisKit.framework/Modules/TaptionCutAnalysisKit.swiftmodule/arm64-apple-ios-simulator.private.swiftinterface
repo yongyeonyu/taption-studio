@@ -6,6 +6,7 @@
 import Accelerate
 import CoreGraphics
 import CoreVideo
+import Darwin
 import Foundation
 import Swift
 @preconcurrency import Vision
@@ -262,6 +263,7 @@ public enum CutAnalysisError : Swift.Error, Swift.Equatable, Swift.Sendable {
   case decodeFailed(Swift.String)
   case resourceLimitExceeded(requiredFrames: Swift.Int, maximumFrames: Swift.Int)
   case insufficientFeatureCache(preparedLevel: Swift.Int, requestedLevel: Swift.Int)
+  case backgroundCPUOvercommitted
   case cancelled
   public static func == (a: TaptionCutAnalysisKit.CutAnalysisError, b: TaptionCutAnalysisKit.CutAnalysisError) -> Swift.Bool
 }

@@ -35,6 +35,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         #expect(manual.contains("if !intent.usesSealedRuntime"))
         #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
         #expect(manual.contains("intent: .automaticConcurrent") == false)
+        #expect(manual.contains("case .backgroundCPUOvercommitted:"))
+        #expect(manual.contains("errorCode: \"background_cpu_overcommitted\""))
 
         let prescan = try Self.sourceText(
             "Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift"
@@ -167,8 +169,8 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         let metadata = try Self.sourceText(
             "Packages/TaptionCutAnalysisRuntime/TaptionCutAnalysisKit.lock.plist"
         )
-        #expect(metadata.contains("1.3.2"))
-        #expect(metadata.contains("cut-analysis-v1.3.2"))
+        #expect(metadata.contains("1.3.3"))
+        #expect(metadata.contains("cut-analysis-v1.3.3"))
     }
 
     @Test func sealedRuntimeProgressMapsStageLocalFractionsMonotonically() {

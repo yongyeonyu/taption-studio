@@ -1783,6 +1783,12 @@ private nonisolated struct VideoClipAnalysisFailure: Sendable {
         switch cutError {
         case .cancelled:
             self.init(isCancelled: true, status: "cancelled", errorCode: "cancelled")
+        case .backgroundCPUOvercommitted:
+            self.init(
+                isCancelled: false,
+                status: "failed",
+                errorCode: "background_cpu_overcommitted"
+            )
         case let .resourceLimitExceeded(requiredFrames, maximumFrames):
             self.init(
                 isCancelled: false,

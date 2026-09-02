@@ -329,14 +329,16 @@ struct HelpContentTests {
             "dependency-taptionavatarpolicy": "01.00.00",
             "dependency-taptionbottommenukit": "01.01.00",
             "dependency-taptioncoreengine": TaptionCoreEngineVersion.current,
-            "dependency-taptioncutanalysisruntime": "1.3.2",
-            "dependency-taptioncutanalysiskit": "1.3.2",
+            "dependency-taptioncutanalysisruntime": "1.3.3",
+            "dependency-taptioncutanalysiskit": "1.3.3",
             "dependency-taptiondav1d": "1.0.0",
+            "dependency-taptionprojectformatkit": "01.00.00",
             "dependency-taptionspeechservercore": "01.00.00",
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",
             "dependency-taptionthemekit": "01.00.00",
             "dependency-taptionvideooutputkit": "01.00.00",
+            "dependency-taptionvadruntime": "01.00.00",
             "dependency-taptionwebmcodecs": "1.1.0",
             "dependency-taption-waveform-runtime": "01.09.00",
             "dependency-swift-package-argmax-oss-swift": "1.0.0",
@@ -352,7 +354,7 @@ struct HelpContentTests {
             "dependency-library-opus": "1.5.2",
             "dependency-library-webrtc-apm": "v2.1",
             "dependency-library-libfvad": "v1.0-14-g532ab66",
-            "dependency-library-taptioncutanalysiskit": "1.3.2",
+            "dependency-library-taptioncutanalysiskit": "1.3.3",
             "dependency-library-taptiondav1d": "1.0.0",
             "dependency-library-taptionwebmcodecs": "1.1.0"
         ]
@@ -360,7 +362,7 @@ struct HelpContentTests {
         #expect(groups.map(\.kind) == [.appInformation, .packages, .libraries, .buildTest])
         #expect(groups[0].entries.map(\.id) == ["app", "build", "commit", "date"])
         #expect(dependencyGroups.map(\.kind) == [.packages, .libraries, .buildTest])
-        #expect(dependencyEntries.count == 29)
+        #expect(dependencyEntries.count == 31)
         #expect(Set(dependencyEntries.map(\.id)).count == dependencyEntries.count)
         #expect(dependencyVersions == expectedDependencyVersions)
         #expect(
@@ -377,7 +379,7 @@ struct HelpContentTests {
         let packageEntries = dependencyGroups[0].entries
         let libraryEntries = dependencyGroups[1].entries
         let buildTestEntries = dependencyGroups[2].entries
-        #expect(packageEntries.count == 12)
+        #expect(packageEntries.count == 14)
         #expect(libraryEntries.count == 10)
         #expect(
             packageEntries.filter {

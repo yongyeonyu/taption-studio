@@ -31,6 +31,12 @@ app-source commit `df35efb2ffd6772d6e052383489e7c026e4c7d36`은
 설치한 뒤 `00.01.84 (186)` readback과 별도 launch를 통과했습니다.
 실행 파일 SHA-256은
 `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`입니다.
+이후 Cut Analysis background CPU 보강 소스 commit
+`6c44ae7c3ca558d43921b701efa49b51231a14fd`를 봉인해 runtime `1.3.3`으로
+채택했고, 앱 버전 소유자는 다음 후보 `00.01.85 (187)`로 일치합니다.
+runtime `--verify-existing`, 앱 집중 Simulator `34 / 34`, builder `17 / 17`,
+background evaluator `5 / 5`, dependency catalog `8 / 8`이 PASS했습니다.
+이 후보의 signed Release와 기기 install/readback/launch는 아직 미실행입니다.
 TestFlight
 upload/processing/Internal 그룹 연결은 승인되지 않았습니다. 실제
 background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재 세션
@@ -56,7 +62,7 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 
 - 현재 main에 적용된 Clip Edit와 trim-arrow 구현 항목은 active queue에서 제거했습니다. 관련 물리·렌더링·성능·owner-finger 게이트는 `test.md`에 남아 있습니다.
 - 배포 항목의 과거 후보 증거는 release note와 Reports의 역사 사실로만 유지하고,
-  현재 `00.01.84 (186)`의 source/build/device 상태는 아래 active gate에서
+  현재 `00.01.85 (187)`의 source/build/device 상태는 아래 active gate에서
   서로 분리해 추적합니다.
 - 나머지는 현재 소스에서 적용 또는 증거가 닫히지 않아 삭제하지 않았습니다. 단위 테스트 PASS, Simulator PASS, 과거 설치 기록만으로 완료 처리하지 않았습니다.
 
@@ -2889,47 +2895,6 @@ become the new canonical 1.3.0 runtime.
   is `UNVERIFIED`, and physical execution is `NOT_RUN`. No case group is
   deleted from this queue.
 
-# Cut Analysis background CPU reliability
-
-> Request ID: `BGA0902A01`
-
-- [ ] Implement and admit the next Cut Analysis runtime patch that keeps the
-  foreground detector unchanged while preventing iPadOS background CPU
-  enforcement. The five-feature physical continuation matrix remains solely in
-  `test.md`; this source item closes only after the package patch is sealed,
-  adopted and its focused source/runtime tests pass.
-
-  **Confirmed Cut Analysis cause.** On `00.01.83 (185)`, the iPadOS 26.6.1
-  `cpu_resource_fatal` report records 48 CPU seconds over 54 seconds, an 89%
-  process average exceeding the 80% background limit, followed by `Process
-  killed`. The continued-processing task was registered and running, the app
-  switched to the background-safe Vision route, memory stayed normal and
-  thermal pressure stayed nominal. The failure is therefore background CPU
-  enforcement, not a BGTask registration, memory or thermal failure.
-
-  **Approved repair.** Preserve the foreground detector, level, frame truth,
-  progress and speed behavior. Pace only Vision work performed while
-  `prefersBackgroundSafeCompute` is true, targeting a 60% duty cycle so app
-  overhead remains below the 80% system limit. Add a deterministic throttle
-  policy test, rebuild the next sealed runtime patch candidate, and rerun the
-  same iPad background case before checking the other four features. Do not
-  change UI or precision controls.
-
-  **Current source evidence.** The `1.3.3` source candidate measures process CPU
-  time against wall time for every background-safe Vision operation, including
-  parallel work charged to the process during that interval. It adds only the
-  required idle budget in interruptible 50 ms slices, excludes that idle from
-  Vision telemetry, stops within one slice of foreground restoration, and
-  throws the existing cancellation error on cancellation. The foreground route
-  does not sample process CPU, and unavailable process CPU measurement falls
-  back to a conservative one-full-core estimate. Per-operation idle is capped
-  at ten seconds so unrelated sustained process load cannot stall the analyzer
-  indefinitely; failure to restore the target within that bound reports the
-  distinct `background_cpu_overcommitted` component failure instead of resuming
-  above budget or masquerading as user cancellation. Package, builder and
-  evaluator tests plus exact-source accuracy/cold evidence must be rerun after
-  this review repair. Runtime build, app adoption and physical whole-process
-  background evidence remain open.
 # Clean main and device delivery
 
 > Group ID: `GR28OPS006` · queue order: 08
@@ -2942,23 +2907,15 @@ become the new canonical 1.3.0 runtime.
 
   **Current truth (2026-09-02).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
-  `00.01.84 (186)`. Version, localization, documentation, dependency catalog
-  with 31 entries, graph reconciliation and whitespace validators pass.
-  `TaptionProjectFormatKit` package tests are `6 / 6`; its app boundary tests
-  are `18 / 18`. `TaptionVADRuntime` package tests are `5 / 5`, the real
-  libfvad trainer-compile suite is `6 / 6`, and dependency catalog/graph tests
-  are `13 / 13` with 36 nodes, 55 edges, zero cycles and zero inventory issues.
-  The final combined Simulator selection is `82 / 82`; xcresult summary is
-  103 passed, 1 environment skip and 0 failed. Clean app-source commit
-  `df35efb2ffd6772d6e052383489e7c026e4c7d36` is pushed to `upstream/main`.
-  A signed Release from that SHA embeds the exact provenance;
-  executable SHA-256 is
-  `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`,
-  and strict deep code-sign verification passes. The connected iPad installed
-  the same app, read back `00.01.84 (186)` with `builtByDeveloper=true`, and
-  passed a separate launch at PID `11880`. Build evidence is
-  `ios/Reports/GOAL0902C1/release-build-r1.xcresult`; install, readback and
-  launch evidence is under `ios/Reports/GOAL0902C1/ipad-device/`.
+  `00.01.85 (187)`. Version, documentation, dependency catalog with 31 entries
+  and whitespace validators pass. Cut Analysis runtime `1.3.3` is sealed to
+  source commit `6c44ae7c3ca558d43921b701efa49b51231a14fd`; package `133 / 133`,
+  canonical cold-seven `147 / 147`, exact ladder `693 / 693`, builder
+  `17 / 17`, background analyzer `5 / 5`, `--verify-existing` and focused app
+  Simulator `34 / 34` all PASS. The current app-adoption commit, signed Release,
+  main push and iPad/iPhone install/readback/launch remain pending. The earlier
+  `00.01.84 (186)` signed build and iPad install remain prior-candidate evidence
+  only and do not prove the new runtime candidate.
 
   **Remaining gates.** The compact-iPhone lane remains open and is not inferred
   from the iPad result. Keep actual background continuation, current-session
