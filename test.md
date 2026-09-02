@@ -8,6 +8,14 @@ screenshot alone.
 ## Admission and evidence rules
 
 - Admit one exact app version, build and embedded source SHA for each cycle.
+- `FIN0902A01` built a signed Release app from clean app-source commit
+  `0ba6a46fbbef3181971f73169aec92692f992cb0`; the app embeds that exact SHA and
+  `00.01.83 (185)`, and strict deep code-sign verification passes. The same app
+  installed on the connected 12.9-inch iPad Pro, independently read back as
+  `com.taption.studio` `00.01.83 (185)` with `builtByDeveloper=true`, and
+  relaunched at PID `11798`. This closes only iPad install/readback/launch;
+  actual background behavior, current-session logs, owner-finger, rendered,
+  output, performance, thermal, VoiceOver and compact-iPhone gates remain open.
 - Record these evidence classes separately: TestFlight-client visibility;
   installation plus version/build/embedded-SHA readback; launch; current-session
   app log; console log; direct visible touch/render behavior; export/performance;

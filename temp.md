@@ -23,8 +23,10 @@ XCFramework의 lock은 source revision
 이번 범위에서 tag push는 금지합니다. 앱 집중 경계는 기존 수정 suite
 `80 / 81`에서 stale `1.3.0` 테스트 literal 1건만 실패했고 이를 `1.3.2`로
 수정한 뒤 runtime boundary `10 / 10`, release checkpoint `1 / 1`이
-PASS했습니다. signed Release, clean-main source commit/push와 iPad
-install/readback/launch는 아래 delivery 항목에서 확정합니다. TestFlight
+PASS했습니다. clean app-source commit
+`0ba6a46fbbef3181971f73169aec92692f992cb0`은 `upstream/main`에 푸시됐고,
+동일 provenance의 signed Release를 iPad에 설치한 뒤 `00.01.83 (185)`
+readback과 별도 launch를 통과했습니다. TestFlight
 upload/processing/Internal 그룹 연결은 승인되지 않았습니다. 실제
 background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재 세션
 로그는 `test.md`의 미완료 게이트로 유지합니다.
@@ -2873,7 +2875,7 @@ become the new canonical 1.3.0 runtime.
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-09-02, pre-release).** AppVersion, Xcode settings,
+  **Current truth (2026-09-02).** AppVersion, Xcode settings,
   checkpoint literals and the sole active release note agree on
   `00.01.83 (185)`. Version, localization, documentation, dependency catalog
   (`29` entries) and whitespace validators pass. Cut Analysis package tests are
@@ -2881,12 +2883,19 @@ become the new canonical 1.3.0 runtime.
   Python suites are `5 / 5`, `5 / 5`, `23 / 23`, `17 / 17` and `8 / 8`.
   The initial changed-source focused XCTest was `80 / 81` with only one stale
   `1.3.0` expectation; after correction, the complete runtime-boundary suite is
-  `10 / 10` and the `00.01.83 (185)` checkpoint is `1 / 1`. Source commit/push,
-  signed Release and connected-iPad evidence remain open.
+  `10 / 10` and the `00.01.83 (185)` checkpoint is `1 / 1`. Clean app-source
+  commit `0ba6a46fbbef3181971f73169aec92692f992cb0` is pushed to
+  `upstream/main`. A signed Release from that SHA embeds the exact provenance;
+  executable SHA-256 is
+  `7b4c66ab6604d45502570dd47a080dc84e0b61b0b3cd06e4cdbf870b71deace2`,
+  and strict deep code-sign verification passes. The connected iPad installed
+  the same app, read back `00.01.83 (185)` with `builtByDeveloper=true`, and
+  passed a separate launch at PID `11798`.
 
-  **Remaining gates.** Commit and push the exact source, build one signed
-  Release from that clean SHA, then install/read back/launch the same app on the
-  connected iPad. The compact-iPhone lane remains open and is not inferred from
-  the iPad result. Keep owner-finger touch, keyboard, VoiceOver, output-pixel,
+  **Remaining gates.** The compact-iPhone lane remains open and is not inferred
+  from the iPad result. Keep actual background continuation, current-session
+  app and console logs, owner-finger touch, keyboard, VoiceOver, output-pixel,
   sustained performance and thermal checks open until directly observed.
-  TestFlight is out of scope.
+  Installed-app metadata does not expose the embedded source SHA or executable
+  hash independently, so the successful artifact-to-install chain is not a
+  device-side SHA readback. TestFlight is out of scope.

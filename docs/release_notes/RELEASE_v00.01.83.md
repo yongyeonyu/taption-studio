@@ -47,8 +47,18 @@
 - The initial changed-source focused Simulator run passes `80 / 81`; its only
   failure is a stale `1.3.0` lock expectation. After correcting that test, the
   complete runtime-boundary suite passes `10 / 10` and the `00.01.83 (185)`
-  release checkpoint passes `1 / 1`. Signed Release build and iPad
-  install/readback/launch evidence remain pending at this pre-delivery point.
+  release checkpoint passes `1 / 1`.
+- A signed Release app built from clean source
+  `0ba6a46fbbef3181971f73169aec92692f992cb0` embeds the same provenance and
+  `00.01.83 (185)`. Its executable SHA-256 is
+  `7b4c66ab6604d45502570dd47a080dc84e0b61b0b3cd06e4cdbf870b71deace2`,
+  and strict deep code-sign verification passes.
+- The identical Release app installs on the connected 12.9-inch iPad Pro,
+  where independent `devicectl` readback reports `com.taption.studio`,
+  `00.01.83`, build `185` and `builtByDeveloper=true`; a separate foreground
+  relaunch passes at PID `11798`. Installed-app metadata does not independently
+  expose the embedded source SHA or executable hash, so no device-side SHA
+  readback is claimed.
 - Actual background continuation, owner-finger touch, rendered output,
   keyboard, VoiceOver, sustained performance and thermal behavior remain
   separate physical-device gates and are not inferred from source or XCTest.
