@@ -82,6 +82,7 @@ struct AudioEnhancementALACDerivativeStore {
             try Self.writeALAC(
                 samples: engineResult.samples,
                 sampleRate: source.pcm.sampleRate,
+                channelCount: source.pcm.channelCount,
                 to: temporaryURL,
                 run: run
             )
@@ -95,6 +96,7 @@ struct AudioEnhancementALACDerivativeStore {
             at: temporaryURL,
             expectedSamples: engineResult.samples,
             sampleRate: source.pcm.sampleRate,
+            channelCount: source.pcm.channelCount,
             run: run
         )
         let sourceChecksumAfterWrite = try Self.sha256(
@@ -152,13 +154,14 @@ struct AudioEnhancementALACDerivativeStore {
     private static func writeALAC(
         samples: [Int16],
         sampleRate: Int,
+        channelCount: Int,
         to url: URL,
         run: AudioEnhancementRunToken
     ) throws {
         guard let processingFormat = AVAudioFormat(
             commonFormat: .pcmFormatInt16,
             sampleRate: Double(sampleRate),
-            channels: 1,
+            channels: AVAudioChannelCount(channelCount),
             interleaved: true
         ) else {
             throw AudioEnhancementError.outputWriteFailed
@@ -166,7 +169,7 @@ struct AudioEnhancementALACDerivativeStore {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatAppleLossless,
             AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 1,
+            AVNumberOfChannelsKey: channelCount,
             AVLinearPCMBitDepthKey: 16,
             AVLinearPCMIsFloatKey: false,
             AVLinearPCMIsBigEndianKey: false,
@@ -181,19 +184,21 @@ struct AudioEnhancementALACDerivativeStore {
         var offset = 0
         while offset < samples.count {
             try run.check()
-            let frameCount = min(maxWriteFrameCount, samples.count - offset)
+            let frameCount = min(maxWriteFrameCount, (samples.count - offset) / channelCount)
             guard let buffer = AVAudioPCMBuffer(
                 pcmFormat: processingFormat,
                 frameCapacity: AVAudioFrameCount(frameCount)
-            ), let destination = buffer.int16ChannelData?.pointee else {
+            ), let destination = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).first,
+              let destinationSamples = destination.mData?.assumingMemoryBound(to: Int16.self) else {
                 throw AudioEnhancementError.outputWriteFailed
             }
             buffer.frameLength = AVAudioFrameCount(frameCount)
-            for index in 0..<frameCount {
-                destination[index] = samples[offset + index]
+            let sampleCount = frameCount * channelCount
+            for index in 0..<sampleCount {
+                destinationSamples[index] = samples[offset + index]
             }
             try file.write(from: buffer)
-            offset += frameCount
+            offset += sampleCount
         }
         file.close()
     }
@@ -202,6 +207,7 @@ struct AudioEnhancementALACDerivativeStore {
         at url: URL,
         expectedSamples: [Int16],
         sampleRate: Int,
+        channelCount: Int,
         run: AudioEnhancementRunToken
     ) throws -> (metrics: AudioEnhancementSignalMetrics, sampleCount: Int) {
         guard try isM4AContainer(at: url) else {
@@ -218,15 +224,17 @@ struct AudioEnhancementALACDerivativeStore {
             throw AudioEnhancementError.outputReadbackFailed
         }
         guard file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatAppleLossless,
-              file.fileFormat.channelCount == 1,
+              file.fileFormat.channelCount == AVAudioChannelCount(channelCount),
               abs(file.fileFormat.sampleRate - Double(sampleRate)) < 0.001,
-              file.length == AVAudioFramePosition(expectedSamples.count) else {
+              expectedSamples.count.isMultiple(of: channelCount),
+              file.length == AVAudioFramePosition(expectedSamples.count / channelCount) else {
             throw AudioEnhancementError.outputFormatMismatch
         }
         guard let buffer = AVAudioPCMBuffer(
             pcmFormat: file.processingFormat,
             frameCapacity: AVAudioFrameCount(maxWriteFrameCount)
-        ), let _ = buffer.int16ChannelData?.pointee else {
+        ), file.processingFormat.isInterleaved,
+              let _ = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).first?.mData else {
             throw AudioEnhancementError.outputReadbackFailed
         }
 
@@ -242,12 +250,14 @@ struct AudioEnhancementALACDerivativeStore {
             )
             try file.read(into: buffer, frameCount: frameCount)
             guard buffer.frameLength == frameCount,
-                  let samples = buffer.int16ChannelData?.pointee else {
+                  let samples = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList).first?.mData?
+                    .assumingMemoryBound(to: Int16.self) else {
                 throw AudioEnhancementError.outputReadbackFailed
             }
+            let sampleCount = Int(buffer.frameLength) * Int(channelCount)
             readSamples.append(contentsOf: UnsafeBufferPointer(
                 start: samples,
-                count: Int(buffer.frameLength)
+                count: sampleCount
             ))
         }
         guard readSamples.count == expectedSamples.count else {
@@ -264,7 +274,8 @@ struct AudioEnhancementALACDerivativeStore {
         return (
             AudioEnhancementSignalMetrics.measure(
                 samples: readSamples,
-                sampleRate: sampleRate
+                sampleRate: sampleRate,
+                channelCount: channelCount
             ),
             readSamples.count
         )

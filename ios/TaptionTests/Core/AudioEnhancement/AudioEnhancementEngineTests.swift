@@ -2,8 +2,8 @@ import XCTest
 @testable import Taption
 
 final class AudioEnhancementEngineTests: XCTestCase {
-    func testAdmissionFailsClosedForStereoAndUnsupportedSampleRate() {
-        XCTAssertThrowsError(
+    func testAdmissionAcceptsSupportedChannelsAndRejectsUnsupportedInput() throws {
+        XCTAssertNoThrow(
             try AudioEnhancementInputAdmission.validate(
                 AudioEnhancementPCM(
                     sampleRate: 48_000,
@@ -11,8 +11,18 @@ final class AudioEnhancementEngineTests: XCTestCase {
                     interleavedSamples: Array(repeating: 0, count: 20)
                 )
             )
+        )
+
+        XCTAssertThrowsError(
+            try AudioEnhancementInputAdmission.validate(
+                AudioEnhancementPCM(
+                    sampleRate: 48_000,
+                    channelCount: 9,
+                    interleavedSamples: Array(repeating: 0, count: 18)
+                )
+            )
         ) { error in
-            XCTAssertEqual(error as? AudioEnhancementError, .unsupportedChannelCount(2))
+            XCTAssertEqual(error as? AudioEnhancementError, .unsupportedChannelCount(9))
         }
 
         XCTAssertThrowsError(
@@ -58,6 +68,31 @@ final class AudioEnhancementEngineTests: XCTestCase {
         XCTAssertEqual(progress.last?.fractionComplete, 1)
         XCTAssertLessThanOrEqual(result.outputMetrics.peak, 1)
         XCTAssertGreaterThanOrEqual(result.outputMetrics.rms, 0)
+    }
+
+    func testWebRTCEnginePreservesStereoFramesAndInterleavedSampleCount() throws {
+        let source = AudioEnhancementPCM(
+            sampleRate: 16_000,
+            channelCount: 2,
+            interleavedSamples: (0..<1_607).flatMap { frame in
+                [
+                    Int16(frame.isMultiple(of: 3) ? 8_500 : -6_000),
+                    Int16(frame.isMultiple(of: 5) ? -4_500 : 3_000)
+                ]
+            }
+        )
+        let token = AudioEnhancementRunCoordinator().begin()
+
+        let result = try WebRTCAudioEnhancementEngine().process(source, run: token)
+
+        XCTAssertEqual(source.frameCount, 1_607)
+        XCTAssertEqual(result.inputSamples.count, 3_214)
+        XCTAssertEqual(result.samples.count, 3_214)
+        XCTAssertEqual(result.inputMetrics.sampleCount, 3_214)
+        XCTAssertEqual(result.outputMetrics.sampleCount, 3_214)
+        XCTAssertEqual(result.inputMetrics.durationSeconds, 1_607.0 / 16_000.0, accuracy: 0.000_001)
+        XCTAssertEqual(result.outputMetrics.durationSeconds, 1_607.0 / 16_000.0, accuracy: 0.000_001)
+        XCTAssertEqual(result.processedFrameCount, 11)
     }
 
     func testCancellationStopsTheEngineBeforeReturningAResult() {

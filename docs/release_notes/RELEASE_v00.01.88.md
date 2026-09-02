@@ -1,0 +1,49 @@
+# Taption 00.01.88 (190)
+
+- Release app version: `00.01.88`
+- Document version: `00.01.88-ios`
+- App build number: `190`
+- Engine source contract: `TaptionCoreEngine 01.24.00`
+- Video-output source contract: `TaptionVideoOutputKit 01.00.00`
+- Speech-server source contract: `TaptionSpeechServerCore 01.00.00`
+- Frozen full-engine binary artifact: `01.18.00`
+- WebM codec bridge: `TaptionWebMCodecs 1.1.0`
+- Waveform library: `TaptionWaveformRuntime 01.09.00`
+- Cut-analysis runtime: `TaptionCutAnalysisRuntime 1.3.3`
+- Bottom-menu library: `TaptionBottomMenuKit 01.01.00`
+- Project-format package: `TaptionProjectFormatKit 01.00.00`
+- VAD runtime package: `TaptionVADRuntime 01.00.00`
+
+## Changes
+
+- Routes AV1 video in WebM and MKV through the bundled libwebm and dav1d
+  compatibility path, preserving the original while publishing an H.265 edit
+  derivative. Native-playable AV1 in MP4, MOV and M4V keeps its direct path.
+- Keys compatibility derivatives by source content, codec, container and
+  conversion policy under cache schema v4 so incompatible routes cannot reuse
+  one another.
+- Propagates cancellation through WebM decode, mux, cache publication and app
+  task ownership, with partial-output cleanup and stale-completion suppression.
+- Restricts VP8/VP9 software conversion to WebM/MKV, admits MKV in the file
+  picker, and extends the device codec harness to AV1 and silent media.
+- Extends the UI-free WebRTC APM audio-enhancement slice to admitted interleaved
+  1...8-channel PCM, preserves channel order and frame duration, and validates
+  stereo ALAC derivative readback without activating project audio routing.
+
+## Evidence status
+
+- The focused audio engine/store Simulator result passes `11 / 11` with zero
+  failures and zero skips. It covers mono/stereo channel and frame preservation,
+  ALAC readback, original immutability, atomic replacement, cancellation and
+  stale generation.
+- The prior AV1 focused Simulator result passes `58 / 58` with zero failures and
+  zero skips for the unchanged AV1 source slice.
+- Multidirectional read-only review and documentation validation are pending the
+  final candidate commit and archive evidence.
+- Candidate-specific source revision, Release executable SHA-256, signing
+  identity, iPad install/readback and launch evidence are recorded after the
+  candidate build. TestFlight upload, processing and Internal-group visibility
+  are not requested and remain unproved.
+- Physical owner-finger audio quality, channel-layout metadata, project reopen,
+  player/waveform/VAD/STT/export routing, UI, A/B listening, quality benchmarks,
+  thermal/resource behavior and iPhone availability remain separate gates.

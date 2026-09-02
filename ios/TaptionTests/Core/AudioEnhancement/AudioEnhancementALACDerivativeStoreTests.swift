@@ -45,6 +45,31 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         XCTAssertEqual(Data(header[4..<8]), Data("ftyp".utf8))
     }
 
+    func testRenderPreservesStereoChannelCountAndFrameLength() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original-media-contents".utf8).write(to: sourceURL, options: .atomic)
+        let source = Self.snapshot(mediaURL: sourceURL, revision: 20, channelCount: 2)
+        let token = AudioEnhancementRunCoordinator().begin()
+
+        let derivative = try AudioEnhancementALACDerivativeStore().render(
+            source: source,
+            destinationURL: destinationURL,
+            run: token
+        )
+
+        XCTAssertEqual(derivative.metadata.channelCount, 2)
+        XCTAssertEqual(derivative.metadata.input.sampleCount, 3_214)
+        XCTAssertEqual(derivative.metadata.output.sampleCount, 3_214)
+        XCTAssertEqual(derivative.metadata.output.durationSeconds, 1_607.0 / 16_000.0, accuracy: 0.000_001)
+
+        let file = try AVAudioFile(forReading: destinationURL)
+        XCTAssertEqual(file.fileFormat.channelCount, 2)
+        XCTAssertEqual(file.length, 1_607)
+    }
+
     func testCancellationLeavesExistingDestinationAndRemovesPartialOutput() throws {
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -134,16 +159,24 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         }
     }
 
-    private static func snapshot(mediaURL: URL, revision: UInt64) -> AudioEnhancementSourceSnapshot {
+    private static func snapshot(
+        mediaURL: URL,
+        revision: UInt64,
+        channelCount: Int = 1
+    ) -> AudioEnhancementSourceSnapshot {
         AudioEnhancementSourceSnapshot(
             mediaURL: mediaURL,
             audioTrackIdentity: "track-1",
             projectRevision: revision,
             pcm: AudioEnhancementPCM(
                 sampleRate: 16_000,
-                channelCount: 1,
-                interleavedSamples: (0..<1_607).map { index in
-                    Int16(index.isMultiple(of: 3) ? 8_500 : -6_000)
+                channelCount: channelCount,
+                interleavedSamples: (0..<1_607).flatMap { index in
+                    (0..<channelCount).map { channel in
+                        Int16(channel == 0
+                            ? (index.isMultiple(of: 3) ? 8_500 : -6_000)
+                            : (index.isMultiple(of: 5) ? -4_500 : 3_000))
+                    }
                 }
             )
         )

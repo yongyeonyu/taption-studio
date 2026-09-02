@@ -52,12 +52,13 @@ struct AudioEnhancementSourceSnapshot: Sendable {
 
 enum AudioEnhancementInputAdmission {
     static let supportedSampleRates: Set<Int> = [16_000, 32_000, 48_000]
+    static let supportedChannelCounts = 1...8
 
     static func validate(_ pcm: AudioEnhancementPCM) throws {
         guard supportedSampleRates.contains(pcm.sampleRate) else {
             throw AudioEnhancementError.unsupportedSampleRate(pcm.sampleRate)
         }
-        guard pcm.channelCount == 1 else {
+        guard supportedChannelCounts.contains(pcm.channelCount) else {
             throw AudioEnhancementError.unsupportedChannelCount(pcm.channelCount)
         }
         guard !pcm.interleavedSamples.isEmpty else {
@@ -103,8 +104,12 @@ struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
     let peak: Double
     let clippedSampleCount: Int
 
-    static func measure(samples: [Int16], sampleRate: Int) -> Self {
-        guard !samples.isEmpty, sampleRate > 0 else {
+    static func measure(
+        samples: [Int16],
+        sampleRate: Int,
+        channelCount: Int = 1
+    ) -> Self {
+        guard !samples.isEmpty, sampleRate > 0, channelCount > 0 else {
             return Self(
                 sampleCount: samples.count,
                 durationSeconds: 0,
@@ -127,7 +132,7 @@ struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
         }
         return Self(
             sampleCount: samples.count,
-            durationSeconds: Double(samples.count) / Double(sampleRate),
+            durationSeconds: Double(samples.count / channelCount) / Double(sampleRate),
             rms: sqrt(sumSquares / Double(samples.count)),
             peak: peak,
             clippedSampleCount: clippedSampleCount
@@ -240,39 +245,60 @@ struct WebRTCAudioEnhancementEngine {
 
         try run.check()
         let start = DispatchTime.now().uptimeNanoseconds
-        let inputSamples = source.interleavedSamples
         let totalFrameCount = source.frameCount
         let frameSize = source.sampleRate / 100
         let apmFrameCount = (totalFrameCount + frameSize - 1) / frameSize
-        let suppressor = try WebRTCAPMNoiseSuppressor(
-            sampleRate: source.sampleRate,
-            level: level
-        )
-        var outputSamples: [Int16] = []
-        outputSamples.reserveCapacity(inputSamples.count)
+        let inputSamples = source.interleavedSamples
+        let channelCount = source.channelCount
+        var suppressors = try (0..<channelCount).map { _ in
+            try WebRTCAPMNoiseSuppressor(
+                sampleRate: source.sampleRate,
+                level: level
+            )
+        }
+        var outputByChannel = Array(repeating: [Int16](), count: channelCount)
+        for channel in outputByChannel.indices {
+            outputByChannel[channel].reserveCapacity(totalFrameCount)
+        }
         var consumedFrames = 0
 
-        for frameStart in stride(from: 0, to: inputSamples.count, by: frameSize) {
+        for frameStart in stride(from: 0, to: totalFrameCount, by: frameSize) {
             try run.check()
-            let frameEnd = min(inputSamples.count, frameStart + frameSize)
-            let frame = Array(inputSamples[frameStart..<frameEnd])
-            outputSamples.append(contentsOf: try suppressor.append(frame))
+            let frameEnd = min(totalFrameCount, frameStart + frameSize)
+            let frameCount = frameEnd - frameStart
+            for channel in 0..<channelCount {
+                var channelSamples: [Int16] = []
+                channelSamples.reserveCapacity(frameCount)
+                for frame in frameStart..<frameEnd {
+                    channelSamples.append(inputSamples[frame * channelCount + channel])
+                }
+                outputByChannel[channel].append(contentsOf: try suppressors[channel].append(channelSamples))
+            }
             consumedFrames = frameEnd
             onProgress?(AudioEnhancementProgress(
                 processedFrameCount: min(apmFrameCount, (consumedFrames + frameSize - 1) / frameSize),
                 totalFrameCount: apmFrameCount,
-                fractionComplete: min(1, Double(consumedFrames) / Double(inputSamples.count))
+                fractionComplete: min(1, Double(consumedFrames) / Double(totalFrameCount))
             ))
             try run.check()
         }
 
-        outputSamples.append(contentsOf: try suppressor.finalize())
+        for channel in 0..<channelCount {
+            outputByChannel[channel].append(contentsOf: try suppressors[channel].finalize())
+        }
         try run.check()
-        guard outputSamples.count == inputSamples.count else {
+        guard outputByChannel.allSatisfy({ $0.count == totalFrameCount }) else {
             throw AudioEnhancementError.outputSampleCountMismatch(
                 expected: inputSamples.count,
-                actual: outputSamples.count
+                actual: outputByChannel.reduce(0) { $0 + $1.count }
             )
+        }
+        var outputSamples: [Int16] = []
+        outputSamples.reserveCapacity(inputSamples.count)
+        for frame in 0..<totalFrameCount {
+            for channel in 0..<channelCount {
+                outputSamples.append(outputByChannel[channel][frame])
+            }
         }
         onProgress?(AudioEnhancementProgress(
             processedFrameCount: apmFrameCount,
@@ -283,11 +309,13 @@ struct WebRTCAudioEnhancementEngine {
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
         let inputMetrics = AudioEnhancementSignalMetrics.measure(
             samples: inputSamples,
-            sampleRate: source.sampleRate
+            sampleRate: source.sampleRate,
+            channelCount: channelCount
         )
         let outputMetrics = AudioEnhancementSignalMetrics.measure(
             samples: outputSamples,
-            sampleRate: source.sampleRate
+            sampleRate: source.sampleRate,
+            channelCount: channelCount
         )
         return AudioEnhancementEngineResult(
             engine: Self.engineID,

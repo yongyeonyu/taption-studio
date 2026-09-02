@@ -836,20 +836,23 @@ it never rewrites or deletes the original media audio and remains Off until an
 explicit Run and Apply.
 
 - `Core/Release/AudioEnhancement/AudioEnhancementEngine.swift` owns the current
-  immutable WebRTC APM engine identity/settings, mono 16/32/48 kHz admission,
-  bounded 10 ms PCM processing, progress and generation/cancellation rejection.
-  It preserves the admitted mono sample count and reports input/output metrics;
-  it does not claim the future channel-preserving runtime contract.
+  immutable WebRTC APM engine identity/settings, interleaved 1...8-channel and
+  16/32/48 kHz admission, bounded 10 ms per-channel PCM processing, source-order
+  reinterleaving, progress and generation/cancellation rejection. It preserves
+  the admitted interleaved sample count and frame duration, reports input/output
+  metrics, and does not yet own project audio selection or reopen.
 - `AudioEnhancementALACDerivativeStore.swift` owns original-file checksum
   verification, temporary lossless ALAC `.m4a` encoding, exact sample/format
   readback and generation-checked atomic publication. Its metadata records the
   source track/revision, engine pin, signal metrics and both file checksums.
   It is an engine evidence store, not yet the project reopen, active-selection
   or replacement lifecycle owner.
-- A future channel-preserving runtime must preserve source channel count/layout,
-  sample count, audio timing and declared algorithmic delay. WebRTC APM,
-  DeepFilterNet and Taption Clear Voice remain separately admitted engine
-  identities; no unavailable engine may silently fall back to another one.
+- The current runtime preserves admitted channel count, interleaved source order,
+  sample count and frame duration by running one mono WebRTC APM adapter per
+  channel. A future project route must additionally preserve source channel
+  layout metadata and declared algorithmic delay. WebRTC APM, DeepFilterNet and
+  Taption Clear Voice remain separately admitted engine identities; no
+  unavailable engine may silently fall back to another one.
 - Planned `Core/Common/Project/AudioEnhancementAssetStore.swift` still owns
   project reopen, replacement, cleanup and original/filtered selection once
   admitted. Failure, cancellation, interruption, low storage, memory pressure
@@ -864,11 +867,12 @@ explicit Run and Apply.
   engine adapter and the existing VAD-analysis compatibility adapter. New
   dependencies, model weights, notices and visible strings require their own
   license/artifact/localization review before integration.
-- Focused P1 proof covers mono PCM determinism, sample preservation, ALAC
-  readback, original immutability, atomic replacement, cancellation and stale
-  generation. Channel/layout preservation, project reopen/bypass, all-consumer
-  routing, UI/localization and the Korean/English quality/resource matrix remain
-  pending. P1 adds no dependency, model weight or active playback/export route.
+- Focused P1 proof covers mono/stereo PCM determinism, interleaved channel and
+  frame preservation, ALAC readback, original immutability, atomic replacement,
+  cancellation and stale generation. Project channel-layout metadata,
+  reopen/bypass, all-consumer routing, UI/localization and the Korean/English
+  quality/resource matrix remain pending. P1 adds no dependency, model weight or
+  active playback/export route.
 
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 
