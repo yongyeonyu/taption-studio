@@ -2946,9 +2946,14 @@ extension ContentViewModel {
 
     func betaDeviceTestWhisperSTT2CandidateProofFields(
         enabled: Bool,
-        runtimeStatus: String
+        runtimeStatus: String,
+        modelID: WhisperRecognitionModelID? = nil
     ) -> [String: AutomationLogValue] {
-        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let selectedModelID = modelID
+            ?? whisperRecognitionMenuState.stt2ModelID
+            ?? WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+        let candidate = WhisperRecognitionSTT2Candidate.validation(for: selectedModelID)
+            ?? WhisperRecognitionSTT2Candidate.fixed
         let resourceProfile = DeviceResourceManager.currentProfile()
         let device = UIDevice.current
         let wasBatteryMonitoringEnabled = device.isBatteryMonitoringEnabled

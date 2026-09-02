@@ -99,12 +99,14 @@ struct BetaDeviceTestPlanRequestChannelTests {
         let configuration = BetaDeviceTestConfiguration.make(
             environment: [
                 "TAPTION_BETA_DEVICE_TEST_PLAN": "stt2_refinement",
-                "TAPTION_BETA_DEVICE_TEST_STT2_MODE": "full_comparison"
+                "TAPTION_BETA_DEVICE_TEST_STT2_MODE": "full_comparison",
+                "TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID": "medium_multilingual"
             ]
         )
 
         #expect(configuration.plan == .stt2Refinement)
         #expect(configuration.stt2ExecutionMode == .fullComparison)
+        #expect(configuration.whisperSTT2ModelID == .mediumMultilingual)
         #expect(
             BetaDeviceTestConfiguration.make(
                 environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "selective"]
@@ -114,6 +116,18 @@ struct BetaDeviceTestPlanRequestChannelTests {
             BetaDeviceTestConfiguration.make(
                 environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "unknown"]
             ).stt2ExecutionMode == nil
+        )
+    }
+
+    @Test func stt2ModelFallsBackToLegacyTurboWhenUnsetOrUnknown() {
+        #expect(
+            BetaDeviceTestConfiguration.make(environment: [:]).whisperSTT2ModelID
+                == .largeV3TurboSTT2
+        )
+        #expect(
+            BetaDeviceTestConfiguration.make(
+                environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID": "unknown"]
+            ).whisperSTT2ModelID == .largeV3TurboSTT2
         )
     }
 

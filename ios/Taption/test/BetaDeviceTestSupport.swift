@@ -130,6 +130,7 @@ nonisolated struct BetaDeviceTestConfiguration {
     let requiredInterfaceOrientation: BetaDeviceTestRequiredInterfaceOrientation?
     let useCurrentOpenedVideo: Bool
     let whisperModelID: WhisperRecognitionModelID
+    let whisperSTT2ModelID: WhisperRecognitionModelID
     let sttPlaybackDuringRecognition: Bool
     let stt2ExecutionMode: WhisperRecognitionSTT2ExecutionMode?
     let expectedCodec: MediaCodecVideoCodec?
@@ -247,6 +248,11 @@ nonisolated struct BetaDeviceTestConfiguration {
             in: environment,
             defaultValue: defaultWhisperModelID
         )
+        let whisperSTT2ModelID = Self.whisperModelID(
+            "TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID",
+            in: environment,
+            defaultValue: WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+        )
         let sttPlaybackDuringRecognition = Self.flag(
             "TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION",
             in: environment,
@@ -328,6 +334,7 @@ nonisolated struct BetaDeviceTestConfiguration {
             requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
+            whisperSTT2ModelID: whisperSTT2ModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec,
@@ -358,6 +365,7 @@ nonisolated struct BetaDeviceTestConfiguration {
             requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
+            whisperSTT2ModelID: whisperSTT2ModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
             stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec,

@@ -67,7 +67,8 @@ Whisper progressive device proof가 `large_v3_turbo_stt2`를 고정해 다른 �
 `ios/Taption/test/BetaDeviceTestRunner+STT.swift`,
 `ios/Scripts/run_beta_device_test.sh`,
 `ios/Scripts/run_whisper_progressive_device_proof.sh`,
-`ios/TaptionTests/Core/BetaDeviceTestPlanRequestChannelTests.swift`
+`ios/TaptionTests/Core/BetaDeviceTestPlanRequestChannelTests.swift`,
+`ios/TaptionTests/Core/Speech/WhisperRecognitionSkeletonTests+CatalogsAndEnsemble.swift`
 
 상태: 구현·집중 검증·main 반영 전
 

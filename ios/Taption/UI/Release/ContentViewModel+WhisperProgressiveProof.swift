@@ -292,6 +292,7 @@ extension ContentViewModel {
         )
         let proofModelID = Self.whisperProgressiveProofModelID(environment: environment)
         let proofModelDescriptor = WhisperRecognitionModelCatalog.descriptor(for: proofModelID)
+        let proofSTT2ModelID = Self.whisperProgressiveProofSTT2ModelID(environment: environment)
         let profile = WhisperRecognitionPerformanceProfile.progressiveProof(
             for: DeviceResourceManager.currentProfile(),
             modelID: proofModelID,
@@ -367,7 +368,8 @@ extension ContentViewModel {
         startedFields.merge(
             Self.whisperProgressiveProofSTT2Fields(
                 candidateEnabled: stt2CandidateEnabled,
-                stt1Status: "running"
+                stt1Status: "running",
+                stt2ModelID: proofSTT2ModelID
             ),
             uniquingKeysWith: { _, new in new }
         )
@@ -404,6 +406,7 @@ extension ContentViewModel {
                 vadWindowPolicy: vadWindowPolicy,
                 stt2CandidateEnabled: stt2CandidateEnabled,
                 executeSTT2CandidateBenchmark: executeSTT2CandidateBenchmark,
+                stt2ModelID: proofSTT2ModelID,
                 proofLogURL: proofLogURL,
                 proofLogger: proofLogger
             )
@@ -428,6 +431,7 @@ extension ContentViewModel {
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
         stt2CandidateEnabled: Bool,
         executeSTT2CandidateBenchmark: Bool,
+        stt2ModelID: WhisperRecognitionModelID,
         proofLogURL: URL,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
@@ -459,6 +463,7 @@ extension ContentViewModel {
                 runtime: stt2DedicatedRuntime,
                 modelBaseURL: modelBaseURL,
                 enabled: stt2CandidateEnabled && executeSTT2CandidateBenchmark,
+                modelID: stt2ModelID,
                 proofLogger: proofLogger
             )
             defer { stt2DedicatedPrewarmTask?.cancel() }
@@ -758,7 +763,8 @@ extension ContentViewModel {
                     cancelFields.merge(
                         Self.whisperProgressiveProofSTT2Fields(
                             candidateEnabled: stt2CandidateEnabled,
-                            stt1Status: "cancelled"
+                            stt1Status: "cancelled",
+                            stt2ModelID: stt2ModelID
                         ),
                         uniquingKeysWith: { _, new in new }
                     )
@@ -800,6 +806,7 @@ extension ContentViewModel {
                     vadWindowPolicy: vadWindowPolicy,
                     cachedClipAudioResult: sharedClipAudioCache.audioResult,
                     cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+                    modelID: stt2ModelID,
                     proofLogger: proofLogger
                 )
                 try Task.checkCancellation()
@@ -906,7 +913,8 @@ extension ContentViewModel {
             fields.merge(
                 Self.whisperProgressiveProofSTT2Fields(
                     candidateEnabled: stt2CandidateEnabled,
-                    stt1Status: "complete"
+                    stt1Status: "complete",
+                    stt2ModelID: stt2ModelID
                 ),
                 uniquingKeysWith: { _, new in new }
             )
@@ -988,9 +996,11 @@ extension ContentViewModel {
 
     private static func whisperProgressiveProofSTT2Fields(
         candidateEnabled: Bool,
-        stt1Status: String
+        stt1Status: String,
+        stt2ModelID: WhisperRecognitionModelID
     ) -> [String: AutomationLogValue] {
-        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let candidate = WhisperRecognitionSTT2Candidate.validation(for: stt2ModelID)
+            ?? WhisperRecognitionSTT2Candidate.fixed
         let stt2Off = !candidateEnabled
         return [
             "recognition_runtime_mode": .string("single_whisperkit_progressive"),
@@ -1072,10 +1082,12 @@ extension ContentViewModel {
         runtime: WhisperKitRecognitionRuntime,
         modelBaseURL: URL,
         enabled: Bool,
+        modelID: WhisperRecognitionModelID,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) -> Task<WhisperProgressiveProofSTT2PrewarmResult?, Never>? {
         guard enabled else { return nil }
-        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let candidate = WhisperRecognitionSTT2Candidate.validation(for: modelID)
+            ?? WhisperRecognitionSTT2Candidate.fixed
         let started = ProcessInfo.processInfo.systemUptime
         let startedFields: [String: AutomationLogValue] = [
             "model_id": .string(candidate.runtimeModelID.rawValue),
@@ -1178,6 +1190,7 @@ extension ContentViewModel {
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
         cachedClipAudioResult: WhisperRecognitionAudioExtractionResult?,
         cachedClipAudioElapsed: TimeInterval,
+        modelID: WhisperRecognitionModelID,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async throws -> WhisperProgressiveProofSTT2BenchmarkResult {
         let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
@@ -1185,7 +1198,8 @@ extension ContentViewModel {
             requestedLoRA: true,
             requestedDL: true
         )
-        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let candidate = WhisperRecognitionSTT2Candidate.validation(for: modelID)
+            ?? WhisperRecognitionSTT2Candidate.fixed
         let benchmarkStarted = ProcessInfo.processInfo.systemUptime
         let resourceStart = Self.whisperProgressiveProofResourceSample()
         let stageEvent = "whisper_progressive_proof_stt2_candidate_stage"
@@ -2037,6 +2051,19 @@ extension ContentViewModel {
               !rawValue.isEmpty,
               let modelID = WhisperRecognitionModelID(rawValue: rawValue) else {
             return .smallMultilingual
+        }
+        return modelID
+    }
+
+    private static func whisperProgressiveProofSTT2ModelID(
+        environment: [String: String]
+    ) -> WhisperRecognitionModelID {
+        let rawValue = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_STT2_MODEL_ID"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rawValue,
+              !rawValue.isEmpty,
+              let modelID = WhisperRecognitionModelID(rawValue: rawValue) else {
+            return WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
         }
         return modelID
     }

@@ -1052,37 +1052,50 @@ extension ContentViewModel {
             )
 
             if let requestedSTT2Mode = configuration.stt2ExecutionMode {
-                let turboID = WhisperRecognitionModelID.largeV3TurboSTT2
-                let turboURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
-                    for: turboID,
+                let stt2ModelID = configuration.whisperSTT2ModelID
+                let stt2URL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                    for: stt2ModelID,
                     fileManager: fileManager
                 )
                 hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_stt2_preflight")
                 setWhisperRecognitionSTT1Model(modelID)
-                let turboInstalled = betaDeviceTestWhisperMenuModelIsUsable(
-                    modelID: turboID,
-                    fallbackURL: turboURL,
-                    fileManager: fileManager
-                )
-                setWhisperRecognitionSTT2CandidateEnabled(true)
+                let stt2Installed = SpeechRecognitionEngineLaneCapability.isSystemManagedEngine(stt2ModelID)
+                    ? whisperMenuModelIsReadyForRecognition(stt2ModelID)
+                    : betaDeviceTestWhisperMenuModelIsUsable(
+                        modelID: stt2ModelID,
+                        fallbackURL: stt2URL,
+                        fileManager: fileManager
+                    )
+                let distinctModels = modelID != stt2ModelID
+                if distinctModels {
+                    updateWhisperRecognitionMenuState(
+                        modelSelectionOrder: [modelID, stt2ModelID],
+                        phase: whisperRecognitionMenuState.phase,
+                        progressFraction: whisperRecognitionMenuState.progressFraction,
+                        detailText: whisperRecognitionMenuState.detailText
+                    )
+                    setWhisperRecognitionSTT2CandidateEnabled(true)
+                }
                 if requestedSTT2Mode == .fullComparison {
                     setWhisperRecognitionSTT2FullComparisonEnabled(true)
                 }
                 let requestedModeEnabled = whisperRecognitionMenuState.usesSTT2Candidate
                     && (requestedSTT2Mode != .fullComparison
                         || whisperRecognitionMenuState.usesFullSTT2Comparison)
+                let stt2PreflightPassed = distinctModels && stt2Installed && requestedModeEnabled
                 recordAssertion(
                     "stt2_physical_preflight_\(requestedSTT2Mode.rawValue)",
-                    passed: turboInstalled && requestedModeEnabled,
+                    passed: stt2PreflightPassed,
                     fields: [
                         "workflow": .string(workflow),
                         "model_id": .string(modelID.rawValue),
-                        "stt2_model_id": .string(turboID.rawValue),
+                        "stt2_model_id": .string(stt2ModelID.rawValue),
                         "stt2_mode": .string(requestedSTT2Mode.rawValue),
-                        "stt2_model_installed": .bool(turboInstalled),
+                        "stt2_model_installed": .bool(stt2Installed),
+                        "stt2_models_distinct": .bool(distinctModels),
                         "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
                         "stt2_full_comparison_enabled": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
-                        "status": .string(turboInstalled && requestedModeEnabled ? "ok" : "failed")
+                        "status": .string(stt2PreflightPassed ? "ok" : "failed")
                     ]
                 )
             }

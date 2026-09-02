@@ -351,6 +351,29 @@ nonisolated struct WhisperRecognitionSTT2Candidate: Equatable, Codable, Sendable
         licenseMetadataStatus: "source_license_mit_checked_2026-06-28_release_review_required",
         releaseGate: "internal_selective_only"
     )
+
+    static func validation(for modelID: WhisperRecognitionModelID) -> Self? {
+        if modelID == fixed.runtimeModelID {
+            return fixed
+        }
+        guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) else {
+            return nil
+        }
+        return Self(
+            sourceModelID: "",
+            sourceModelCardURL: "",
+            sourceLicense: "",
+            runtimeModelID: modelID,
+            runtimeVariant: descriptor.runtimeVariant,
+            modelRepository: descriptor.modelRepository,
+            licenseMetadataStatus: descriptor.gate == .systemManaged
+                ? "system_managed"
+                : "catalog_descriptor_only_release_review_required",
+            releaseGate: descriptor.gate == .systemManaged
+                ? "system_managed"
+                : "proof_only_benchmark"
+        )
+    }
 }
 
 nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {

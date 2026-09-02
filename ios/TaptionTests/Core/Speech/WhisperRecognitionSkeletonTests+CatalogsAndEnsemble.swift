@@ -82,6 +82,17 @@ extension WhisperRecognitionSkeletonTests {
         #expect(candidate.releaseGate == "internal_selective_only")
     }
 
+    @Test func stt2ValidationCandidateFollowsEveryCatalogModel() throws {
+        for descriptor in WhisperRecognitionModelCatalog.descriptors {
+            let candidate = try #require(
+                WhisperRecognitionSTT2Candidate.validation(for: descriptor.id)
+            )
+            #expect(candidate.runtimeModelID == descriptor.id)
+            #expect(candidate.runtimeVariant == descriptor.runtimeVariant)
+            #expect(candidate.modelRepository == descriptor.modelRepository)
+        }
+    }
+
     @Test func ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof() {
         let highProfile = DeviceResourceManager.currentProfile(
             processInfo: WhisperStubProcessInfo(
