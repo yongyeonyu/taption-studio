@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import XCTest
 @testable import Taption
 
@@ -10,7 +11,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         let destinationURL = directory.appendingPathComponent("filtered.m4a")
         let originalData = Data("original-media-contents".utf8)
         try originalData.write(to: sourceURL, options: .atomic)
-        let source = Self.snapshot(mediaURL: sourceURL, revision: 19)
+        let source = try Self.snapshot(mediaURL: sourceURL, revision: 19)
         let token = AudioEnhancementRunCoordinator().begin()
 
         let derivative = try AudioEnhancementALACDerivativeStore().render(
@@ -25,9 +26,12 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         XCTAssertEqual(derivative.metadata.schema, AudioEnhancementDerivativeMetadata.currentSchema)
         XCTAssertEqual(derivative.metadata.engineID, .webRTCAudioProcessing)
         XCTAssertEqual(derivative.metadata.engineVersion, AudioEnhancementEngineID.webRTCAudioProcessing.version)
+        XCTAssertEqual(derivative.metadata.settings, .init())
         XCTAssertEqual(derivative.metadata.outputCodec, .alac)
         XCTAssertEqual(derivative.metadata.outputContainer, .m4a)
         XCTAssertEqual(derivative.metadata.channelCount, 1)
+        XCTAssertEqual(derivative.metadata.channelLayout, source.channelLayout)
+        XCTAssertEqual(derivative.metadata.algorithmicDelayFrames, 0)
         XCTAssertEqual(derivative.metadata.input.sampleCount, source.pcm.interleavedSamples.count)
         XCTAssertEqual(derivative.metadata.output.sampleCount, source.pcm.interleavedSamples.count)
         XCTAssertEqual(derivative.metadata.projectRevision, 19)
@@ -51,7 +55,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         let sourceURL = directory.appendingPathComponent("original.media")
         let destinationURL = directory.appendingPathComponent("filtered.m4a")
         try Data("original-media-contents".utf8).write(to: sourceURL, options: .atomic)
-        let source = Self.snapshot(mediaURL: sourceURL, revision: 20, channelCount: 2)
+        let source = try Self.snapshot(mediaURL: sourceURL, revision: 20, channelCount: 2)
         let token = AudioEnhancementRunCoordinator().begin()
 
         let derivative = try AudioEnhancementALACDerivativeStore().render(
@@ -84,7 +88,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
 
         XCTAssertThrowsError(
             try AudioEnhancementALACDerivativeStore().render(
-                source: Self.snapshot(mediaURL: sourceURL, revision: 1),
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 1),
                 destinationURL: destinationURL,
                 run: token
             )
@@ -107,7 +111,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
 
         XCTAssertThrowsError(
             try AudioEnhancementALACDerivativeStore().render(
-                source: Self.snapshot(mediaURL: sourceURL, revision: 2),
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 2),
                 destinationURL: destinationURL,
                 run: staleToken
             )
@@ -128,7 +132,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
 
         XCTAssertThrowsError(
             try AudioEnhancementALACDerivativeStore().render(
-                source: Self.snapshot(mediaURL: sourceURL, revision: 3),
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 3),
                 destinationURL: destinationURL,
                 run: token,
                 onProgress: { _ in
@@ -150,7 +154,7 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
 
         XCTAssertThrowsError(
             try AudioEnhancementALACDerivativeStore().render(
-                source: Self.snapshot(mediaURL: sourceURL, revision: 4),
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 4),
                 destinationURL: sourceURL,
                 run: AudioEnhancementRunCoordinator().begin()
             )
@@ -159,15 +163,68 @@ final class AudioEnhancementALACDerivativeStoreTests: XCTestCase {
         }
     }
 
+    func testSnapshotHashMismatchCannotPublishStalePCM() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        let staleSnapshot = try Self.snapshot(mediaURL: sourceURL, revision: 5)
+        try Data("replacement".utf8).write(to: sourceURL, options: .atomic)
+
+        XCTAssertThrowsError(
+            try AudioEnhancementALACDerivativeStore().render(
+                source: staleSnapshot,
+                destinationURL: destinationURL,
+                run: AudioEnhancementRunCoordinator().begin()
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .sourceChangedDuringRun)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destinationURL.path))
+    }
+
+    func testHardLinkToOriginalCannotBeUsedAsDerivativeDestination() throws {
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("original.media")
+        let destinationURL = directory.appendingPathComponent("filtered.m4a")
+        try Data("original".utf8).write(to: sourceURL, options: .atomic)
+        try FileManager.default.linkItem(at: sourceURL, to: destinationURL)
+
+        XCTAssertThrowsError(
+            try AudioEnhancementALACDerivativeStore().render(
+                source: try Self.snapshot(mediaURL: sourceURL, revision: 6),
+                destinationURL: destinationURL,
+                run: AudioEnhancementRunCoordinator().begin()
+            )
+        ) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .destinationIsOriginal)
+        }
+        XCTAssertEqual(try Data(contentsOf: sourceURL), Data("original".utf8))
+    }
+
     private static func snapshot(
         mediaURL: URL,
         revision: UInt64,
         channelCount: Int = 1
-    ) -> AudioEnhancementSourceSnapshot {
-        AudioEnhancementSourceSnapshot(
+    ) throws -> AudioEnhancementSourceSnapshot {
+        let sourceData = try Data(contentsOf: mediaURL)
+        let originalMediaSHA256 = SHA256.hash(data: sourceData)
+            .map { String(format: "%02x", $0) }
+            .joined()
+        return AudioEnhancementSourceSnapshot(
             mediaURL: mediaURL,
+            mediaIdentity: "file|original.media|fixture",
             audioTrackIdentity: "track-1",
             projectRevision: revision,
+            originalMediaSHA256: originalMediaSHA256,
+            channelLayout: AudioEnhancementChannelLayout(
+                channelCount: channelCount,
+                layoutTag: channelCount == 1 ? 0x0064_0001 : 0x0065_0002,
+                channelBitmap: 0,
+                orderedChannelLabels: channelCount == 1 ? [3] : [1, 2]
+            ),
             pcm: AudioEnhancementPCM(
                 sampleRate: 16_000,
                 channelCount: channelCount,

@@ -1,6 +1,6 @@
 import Foundation
 
-enum WebRTCAPMNoiseSuppressorError: Error, Equatable {
+nonisolated enum WebRTCAPMNoiseSuppressorError: Error, Equatable {
     case unsupportedSampleRate(Int)
     case initializationFailed
     case processingFailed(Int32)
@@ -8,7 +8,7 @@ enum WebRTCAPMNoiseSuppressorError: Error, Equatable {
 
 /// Stateful 10 ms mono PCM adapter for WebRTC APM noise suppression.
 /// Echo cancellation and both automatic gain controllers are disabled in the C++ bridge.
-final class WebRTCAPMNoiseSuppressor {
+nonisolated final class WebRTCAPMNoiseSuppressor {
     enum Level: Int32, Sendable {
         case low = 0
         case moderate = 1

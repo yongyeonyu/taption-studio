@@ -829,7 +829,7 @@ A net-new feature is not ready to merge until:
   precision preference and existing canonical cut boundaries are never mutated
   by this runtime gate.
 
-## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P1 engine-only)
+## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P2 project-store foundation)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
 it never rewrites or deletes the original media audio and remains Off until an
@@ -840,23 +840,30 @@ explicit Run and Apply.
   16/32/48 kHz admission, bounded 10 ms per-channel PCM processing, source-order
   reinterleaving, progress and generation/cancellation rejection. It preserves
   the admitted interleaved sample count and frame duration, reports input/output
-  metrics, and does not yet own project audio selection or reopen.
+  metrics and declared algorithmic delay, and does not own project audio
+  selection or reopen.
 - `AudioEnhancementALACDerivativeStore.swift` owns original-file checksum
   verification, temporary lossless ALAC `.m4a` encoding, exact sample/format
   readback and generation-checked atomic publication. Its metadata records the
-  source track/revision, engine pin, signal metrics and both file checksums.
-  It is an engine evidence store, not yet the project reopen, active-selection
-  or replacement lifecycle owner.
+  media/track/revision identity, exact settings, channel layout, algorithmic
+  delay, engine pin, signal metrics and both file checksums. The snapshot hash
+  is checked before processing and the source is checked again before publish.
+- `Core/Common/Project/AudioEnhancementAssetStore.swift` is the UI-free project
+  derivative owner. It keys storage by the full source identity, validates the
+  rendered payload and source again, publishes a generation-named payload plus
+  manifest atomically under the active run token, restores fail-closed, supports
+  original/enhanced selection, replacement and source-scoped removal, and
+  rejects stale/cancelled runs, tampering, unsafe symlink paths and invalid
+  channel-layout or delay metadata. Store-owned temporary, tombstone and
+  superseded payloads are cleaned only inside its managed namespace.
 - The current runtime preserves admitted channel count, interleaved source order,
-  sample count and frame duration by running one mono WebRTC APM adapter per
-  channel. A future project route must additionally preserve source channel
-  layout metadata and declared algorithmic delay. WebRTC APM, DeepFilterNet and
-  Taption Clear Voice remain separately admitted engine identities; no
-  unavailable engine may silently fall back to another one.
-- Planned `Core/Common/Project/AudioEnhancementAssetStore.swift` still owns
-  project reopen, replacement, cleanup and original/filtered selection once
-  admitted. Failure, cancellation, interruption, low storage, memory pressure
-  or a stale source must leave the current active audio unchanged.
+  sample count, frame duration, channel layout and declared delay by running one
+  mono WebRTC APM adapter per channel. WebRTC APM, DeepFilterNet and Taption
+  Clear Voice remain separately admitted engine identities; no unavailable
+  engine may silently fall back to another one. The earlier engine-only
+  `taption.audio_enhancement_result.v1` metadata was never a persisted project
+  format; project restore admits only the current exact metadata and otherwise
+  fails closed without migration.
 - Planned `UI/Release/Features/AudioEnhancement/` owns only draft and
   presentation state. `WaveformVADRunPopupView.swift` hosts the tab and its
   existing VAD controls remain unchanged. Planned
@@ -867,12 +874,14 @@ explicit Run and Apply.
   engine adapter and the existing VAD-analysis compatibility adapter. New
   dependencies, model weights, notices and visible strings require their own
   license/artifact/localization review before integration.
-- Focused P1 proof covers mono/stereo PCM determinism, interleaved channel and
-  frame preservation, ALAC readback, original immutability, atomic replacement,
-  cancellation and stale generation. Project channel-layout metadata,
-  reopen/bypass, all-consumer routing, UI/localization and the Korean/English
-  quality/resource matrix remain pending. P1 adds no dependency, model weight or
-  active playback/export route.
+- Focused P2 foundation proof covers PCM determinism, interleaved channel/frame
+  preservation, ALAC readback, original immutability, source/hash binding,
+  atomic replacement, project restore/bypass, generation cancellation, stale
+  source rejection, payload tampering and symlink containment. This store is not
+  yet wired to real FCPXML save/open, player, waveform, VAD, STT, speaker or
+  export owners, so full product reopen, UI/localization, background/low-space
+  handling and the Korean/English physical quality/resource matrix remain
+  pending. This slice adds no dependency, model weight or active audio route.
 
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 

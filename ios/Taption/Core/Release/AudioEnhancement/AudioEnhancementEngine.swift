@@ -1,6 +1,6 @@
 import Foundation
 
-enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
+nonisolated enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
     case webRTCAudioProcessing = "webrtc-audio-processing"
 
     var version: String {
@@ -11,15 +11,15 @@ enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
     }
 }
 
-enum AudioEnhancementOutputCodec: String, Codable, Hashable, Sendable {
+nonisolated enum AudioEnhancementOutputCodec: String, Codable, Hashable, Sendable {
     case alac
 }
 
-enum AudioEnhancementOutputContainer: String, Codable, Hashable, Sendable {
+nonisolated enum AudioEnhancementOutputContainer: String, Codable, Hashable, Sendable {
     case m4a
 }
 
-struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
+nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
     let engine: AudioEnhancementEngineID
     let suppressionLevel: Int32
 
@@ -32,7 +32,7 @@ struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-struct AudioEnhancementPCM: Equatable, Sendable {
+nonisolated struct AudioEnhancementPCM: Equatable, Sendable {
     let sampleRate: Int
     let channelCount: Int
     let interleavedSamples: [Int16]
@@ -43,14 +43,31 @@ struct AudioEnhancementPCM: Equatable, Sendable {
     }
 }
 
-struct AudioEnhancementSourceSnapshot: Sendable {
+nonisolated struct AudioEnhancementChannelLayout: Codable, Equatable, Hashable, Sendable {
+    let channelCount: Int
+    let layoutTag: UInt32
+    let channelBitmap: UInt32
+    let orderedChannelLabels: [UInt32]
+
+    enum CodingKeys: String, CodingKey {
+        case channelCount = "channel_count"
+        case layoutTag = "layout_tag"
+        case channelBitmap = "channel_bitmap"
+        case orderedChannelLabels = "ordered_channel_labels"
+    }
+}
+
+nonisolated struct AudioEnhancementSourceSnapshot: Sendable {
     let mediaURL: URL
+    let mediaIdentity: String
     let audioTrackIdentity: String
     let projectRevision: UInt64
+    let originalMediaSHA256: String
+    let channelLayout: AudioEnhancementChannelLayout
     let pcm: AudioEnhancementPCM
 }
 
-enum AudioEnhancementInputAdmission {
+nonisolated enum AudioEnhancementInputAdmission {
     static let supportedSampleRates: Set<Int> = [16_000, 32_000, 48_000]
     static let supportedChannelCounts = 1...8
 
@@ -70,7 +87,7 @@ enum AudioEnhancementInputAdmission {
     }
 }
 
-enum AudioEnhancementError: Error, Equatable {
+nonisolated enum AudioEnhancementError: Error, Equatable {
     case unsupportedSampleRate(Int)
     case unsupportedChannelCount(Int)
     case emptyInput
@@ -91,13 +108,13 @@ enum AudioEnhancementError: Error, Equatable {
     case outputChecksumFailed
 }
 
-struct AudioEnhancementProgress: Equatable, Sendable {
+nonisolated struct AudioEnhancementProgress: Equatable, Sendable {
     let processedFrameCount: Int
     let totalFrameCount: Int
     let fractionComplete: Double
 }
 
-struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
+nonisolated struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
     let sampleCount: Int
     let durationSeconds: Double
     let rms: Double
@@ -140,7 +157,7 @@ struct AudioEnhancementSignalMetrics: Codable, Equatable, Sendable {
     }
 }
 
-final class AudioEnhancementRunCoordinator: @unchecked Sendable {
+nonisolated final class AudioEnhancementRunCoordinator: @unchecked Sendable {
     private let lock = NSLock()
     private var latestGeneration: UInt64 = 0
     private var cancelledGenerations: Set<UInt64> = []
@@ -186,7 +203,7 @@ final class AudioEnhancementRunCoordinator: @unchecked Sendable {
     }
 }
 
-final class AudioEnhancementRunToken: @unchecked Sendable {
+nonisolated final class AudioEnhancementRunToken: @unchecked Sendable {
     let generation: UInt64
     fileprivate let coordinatorIdentity: ObjectIdentifier
     private let coordinator: AudioEnhancementRunCoordinator
@@ -210,13 +227,14 @@ final class AudioEnhancementRunToken: @unchecked Sendable {
     }
 }
 
-struct AudioEnhancementEngineResult: Sendable {
+nonisolated struct AudioEnhancementEngineResult: Sendable {
     let engine: AudioEnhancementEngineID
     let inputSamples: [Int16]
     let samples: [Int16]
     let inputMetrics: AudioEnhancementSignalMetrics
     let outputMetrics: AudioEnhancementSignalMetrics
     let processedFrameCount: Int
+    let algorithmicDelayFrames: Int
     let processingElapsedMilliseconds: Double
 
     var changedSampleCount: Int {
@@ -226,7 +244,7 @@ struct AudioEnhancementEngineResult: Sendable {
     }
 }
 
-struct WebRTCAudioEnhancementEngine {
+nonisolated struct WebRTCAudioEnhancementEngine {
     static let engineID = AudioEnhancementEngineID.webRTCAudioProcessing
 
     func process(
@@ -324,6 +342,7 @@ struct WebRTCAudioEnhancementEngine {
             inputMetrics: inputMetrics,
             outputMetrics: outputMetrics,
             processedFrameCount: apmFrameCount,
+            algorithmicDelayFrames: 0,
             processingElapsedMilliseconds: elapsed
         )
     }

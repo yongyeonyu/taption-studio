@@ -246,6 +246,28 @@ struct TaptionEditingCommandPlannerTests {
         #expect(snapshot.clips.map(\.id) == ["a", "b"])
     }
 
+    @Test func cancellationAfterTheFinalCommandRejectsWithoutAProposal() {
+        let snapshot = makeSnapshot(
+            clips: [clip("a", 0, 30, order: 0), clip("b", 30, 60, order: 1)]
+        )
+        let counter = CancellationCounter()
+        let result = TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "batch-final-cancel",
+                expectedIdentity: identity,
+                commands: [.move(clipID: "a", direction: .next)]
+            ),
+            against: snapshot,
+            isCancelled: {
+                counter.checks += 1
+                return counter.checks == 3
+            }
+        )
+
+        #expect(result == .rejected(.cancelled))
+        #expect(snapshot.clips.map(\.id) == ["a", "b"])
+    }
+
     @Test func acceptRequiresTheExactPreviewedSnapshot() throws {
         let snapshot = makeSnapshot(
             clips: [clip("a", 0, 30, order: 0), clip("b", 30, 60, order: 1)]
@@ -276,6 +298,79 @@ struct TaptionEditingCommandPlannerTests {
             TaptionEditingCommandPlanner.accept(proposal, against: stale)
                 == .rejected(.staleDocument)
         )
+    }
+
+    @Test func acceptRejectsInconsistentProposalAndReceipt() throws {
+        let snapshot = makeSnapshot(
+            clips: [clip("a", 0, 30, order: 0), clip("b", 30, 60, order: 1)]
+        )
+        let proposal = try proposal(from: TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "batch-consistent",
+                expectedIdentity: identity,
+                commands: [.move(clipID: "a", direction: .next)]
+            ),
+            against: snapshot
+        ))
+
+        let wrongBatch = TaptionEditingProposal(
+            batchID: "batch-other",
+            sourceIdentity: proposal.sourceIdentity,
+            sourceClips: proposal.sourceClips,
+            sourceTimelineFPS: proposal.sourceTimelineFPS,
+            sourceLockedClipIDs: proposal.sourceLockedClipIDs,
+            proposedClips: proposal.proposedClips,
+            receipt: proposal.receipt
+        )
+        #expect(
+            TaptionEditingCommandPlanner.accept(wrongBatch, against: snapshot)
+                == .rejected(.invalidBatchIdentity)
+        )
+
+        let wrongResult = TaptionEditingProposal(
+            batchID: proposal.batchID,
+            sourceIdentity: proposal.sourceIdentity,
+            sourceClips: proposal.sourceClips,
+            sourceTimelineFPS: proposal.sourceTimelineFPS,
+            sourceLockedClipIDs: proposal.sourceLockedClipIDs,
+            proposedClips: proposal.sourceClips,
+            receipt: proposal.receipt
+        )
+        #expect(
+            TaptionEditingCommandPlanner.accept(wrongResult, against: snapshot)
+                == .rejected(.invalidSnapshot)
+        )
+    }
+
+    @Test func deletingTheFinalClipAllowsARevisionStableEmptyFollowUp() throws {
+        let snapshot = makeSnapshot(clips: [clip("a", 0, 30, order: 0)])
+        let deletion = try proposal(from: TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "batch-delete-final",
+                expectedIdentity: identity,
+                commands: [.delete(clipID: "a")]
+            ),
+            against: snapshot
+        ))
+        guard case let .accepted(emptySnapshot, receipt) =
+            TaptionEditingCommandPlanner.accept(deletion, against: snapshot) else {
+            Issue.record("Expected final delete acceptance")
+            return
+        }
+        #expect(emptySnapshot.clips.isEmpty)
+        #expect(receipt.removedClipIDs == ["a"])
+
+        let followUp = try proposal(from: TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "batch-empty-follow-up",
+                expectedIdentity: emptySnapshot.identity,
+                commands: []
+            ),
+            against: emptySnapshot
+        ))
+        #expect(followUp.proposedClips.isEmpty)
+        #expect(followUp.receipt.isNoOp)
+        #expect(followUp.receipt.resultIdentity == emptySnapshot.identity)
     }
 
     @Test func invalidSnapshotAndRevisionOverflowFailClosed() throws {

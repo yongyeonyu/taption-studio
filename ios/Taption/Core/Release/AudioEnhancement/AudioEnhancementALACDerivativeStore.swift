@@ -2,17 +2,21 @@ import AVFoundation
 import CryptoKit
 import Foundation
 
-struct AudioEnhancementDerivativeMetadata: Codable, Equatable, Sendable {
+nonisolated struct AudioEnhancementDerivativeMetadata: Codable, Equatable, Sendable {
     let schema: String
     let runGeneration: UInt64
+    let mediaIdentity: String
     let audioTrackIdentity: String
     let projectRevision: UInt64
     let engineID: AudioEnhancementEngineID
     let engineVersion: String
+    let settings: AudioEnhancementSettings
     let outputCodec: AudioEnhancementOutputCodec
     let outputContainer: AudioEnhancementOutputContainer
     let sampleRate: Int
     let channelCount: Int
+    let channelLayout: AudioEnhancementChannelLayout
+    let algorithmicDelayFrames: Int
     let input: AudioEnhancementSignalMetrics
     let output: AudioEnhancementSignalMetrics
     let changedSampleCount: Int
@@ -21,15 +25,16 @@ struct AudioEnhancementDerivativeMetadata: Codable, Equatable, Sendable {
     let originalMediaSHA256: String
     let derivativeSHA256: String
 
-    static let currentSchema = "taption.audio_enhancement_result.v1"
+    static let currentSchema = "taption.audio_enhancement_result.v2"
 }
 
-struct AudioEnhancementDerivative: Sendable {
+nonisolated struct AudioEnhancementDerivative: Sendable {
     let url: URL
+    let sourceMediaURL: URL
     let metadata: AudioEnhancementDerivativeMetadata
 }
 
-struct AudioEnhancementALACDerivativeStore {
+nonisolated struct AudioEnhancementALACDerivativeStore {
     private static let maxWriteFrameCount = 4_096
 
     func render(
@@ -52,6 +57,9 @@ struct AudioEnhancementALACDerivativeStore {
             fileAt: source.mediaURL,
             run: run
         )
+        guard originalChecksum == source.originalMediaSHA256 else {
+            throw AudioEnhancementError.sourceChangedDuringRun
+        }
         let engineResult = try WebRTCAudioEnhancementEngine().process(
             source.pcm,
             settings: settings,
@@ -68,6 +76,10 @@ struct AudioEnhancementALACDerivativeStore {
         } catch {
             throw AudioEnhancementError.outputDirectoryUnavailable
         }
+        Self.removeOrphanedPartialOutputs(
+            beside: destinationURL,
+            fileManager: fileManager
+        )
 
         let temporaryURL = destinationURL.deletingPathExtension()
             .appendingPathExtension("\(UUID().uuidString).partial")
@@ -114,14 +126,18 @@ struct AudioEnhancementALACDerivativeStore {
         let metadata = AudioEnhancementDerivativeMetadata(
             schema: AudioEnhancementDerivativeMetadata.currentSchema,
             runGeneration: run.generation,
+            mediaIdentity: source.mediaIdentity,
             audioTrackIdentity: source.audioTrackIdentity,
             projectRevision: source.projectRevision,
             engineID: engineResult.engine,
             engineVersion: engineResult.engine.version,
+            settings: settings,
             outputCodec: .alac,
             outputContainer: .m4a,
             sampleRate: source.pcm.sampleRate,
             channelCount: source.pcm.channelCount,
+            channelLayout: source.channelLayout,
+            algorithmicDelayFrames: engineResult.algorithmicDelayFrames,
             input: engineResult.inputMetrics,
             output: readback.metrics,
             changedSampleCount: zip(source.pcm.interleavedSamples, engineResult.samples)
@@ -148,7 +164,11 @@ struct AudioEnhancementALACDerivativeStore {
                 throw AudioEnhancementError.outputWriteFailed
             }
         }
-        return AudioEnhancementDerivative(url: destinationURL, metadata: metadata)
+        return AudioEnhancementDerivative(
+            url: destinationURL,
+            sourceMediaURL: source.mediaURL,
+            metadata: metadata
+        )
     }
 
     private static func writeALAC(
@@ -328,7 +348,44 @@ struct AudioEnhancementALACDerivativeStore {
     }
 
     private static func sameFile(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.standardizedFileURL.resolvingSymlinksInPath()
-            == rhs.standardizedFileURL.resolvingSymlinksInPath()
+        let resolvedLHS = lhs.standardizedFileURL.resolvingSymlinksInPath()
+        let resolvedRHS = rhs.standardizedFileURL.resolvingSymlinksInPath()
+        if resolvedLHS == resolvedRHS {
+            return true
+        }
+        let fileManager = FileManager.default
+        guard let lhsAttributes = try? fileManager.attributesOfItem(atPath: lhs.path),
+              let rhsAttributes = try? fileManager.attributesOfItem(atPath: rhs.path),
+              let lhsSystem = lhsAttributes[.systemNumber] as? NSNumber,
+              let rhsSystem = rhsAttributes[.systemNumber] as? NSNumber,
+              let lhsFile = lhsAttributes[.systemFileNumber] as? NSNumber,
+              let rhsFile = rhsAttributes[.systemFileNumber] as? NSNumber else {
+            return false
+        }
+        return lhsSystem == rhsSystem && lhsFile == rhsFile
+    }
+
+    private static func removeOrphanedPartialOutputs(
+        beside destinationURL: URL,
+        fileManager: FileManager
+    ) {
+        let directory = destinationURL.deletingLastPathComponent()
+        let stem = destinationURL.deletingPathExtension().lastPathComponent
+        let pathExtension = destinationURL.pathExtension
+        guard let candidates = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        let prefix = "\(stem)."
+        let suffix = ".partial.\(pathExtension)"
+        for candidate in candidates {
+            let name = candidate.lastPathComponent
+            guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { continue }
+            let token = name.dropFirst(prefix.count).dropLast(suffix.count)
+            guard UUID(uuidString: String(token)) != nil else { continue }
+            try? fileManager.removeItem(at: candidate)
+        }
     }
 }

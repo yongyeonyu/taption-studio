@@ -1,0 +1,498 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import Taption
+
+private final class AudioEnhancementManifestPublicationFailingFileManager: FileManager {
+    private let rejectedURL: URL
+
+    init(rejectedURL: URL) {
+        self.rejectedURL = rejectedURL.standardizedFileURL
+        super.init()
+    }
+
+    override func fileExists(atPath path: String) -> Bool {
+        if URL(fileURLWithPath: path).standardizedFileURL == rejectedURL {
+            return false
+        }
+        return super.fileExists(atPath: path)
+    }
+
+    override func moveItem(at sourceURL: URL, to destinationURL: URL) throws {
+        if destinationURL.standardizedFileURL == rejectedURL {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try super.moveItem(at: sourceURL, to: destinationURL)
+    }
+}
+
+struct AudioEnhancementAssetStoreTests {
+    private typealias Store = AudioEnhancementAssetStore
+
+    @Test func validatedDerivativeRoundTripsWithoutChangingOriginalMedia() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+
+        let installed = try install(fixture.derivative, fixture: fixture)
+        #expect(installed.manifest.schema == Store.schema)
+        #expect(installed.manifest.role == Store.role)
+        #expect(installed.manifest.selection == .enhanced)
+        #expect(installed.manifest.channelLayout == fixture.channelLayout)
+        #expect(installed.manifest.algorithmicDelayFrames == 0)
+        #expect(installed.manifest.derivativeMetadata.settings == fixture.settings)
+        #expect(try Data(contentsOf: fixture.sourceURL) == fixture.sourceData)
+
+        guard case .restored(let restored) = restore(fixture) else {
+            Issue.record("Expected a validated project audio derivative")
+            return
+        }
+        #expect(restored == installed)
+        #expect(restored.selectedEnhancedURL == installed.url)
+    }
+
+    @Test func bypassKeepsDerivativeAndCanBeReactivated() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        _ = try install(fixture.derivative, fixture: fixture)
+
+        #expect(Store.setSelection(
+            .original,
+            projectURL: fixture.projectURL,
+            expectedSource: fixture.sourceIdentity
+        ))
+        guard case .restored(let bypassed) = restore(fixture) else {
+            Issue.record("Expected bypassed derivative to remain restorable")
+            return
+        }
+        #expect(bypassed.manifest.selection == .original)
+        #expect(bypassed.manifest.stateRevision == 2)
+        #expect(bypassed.selectedEnhancedURL == nil)
+        #expect(FileManager.default.fileExists(atPath: bypassed.url.path))
+
+        #expect(Store.setSelection(
+            .enhanced,
+            projectURL: fixture.projectURL,
+            expectedSource: fixture.sourceIdentity
+        ))
+        guard case .restored(let reactivated) = restore(fixture) else {
+            Issue.record("Expected reactivated derivative")
+            return
+        }
+        #expect(reactivated.manifest.selection == .enhanced)
+        #expect(reactivated.manifest.stateRevision == 3)
+        #expect(reactivated.selectedEnhancedURL == reactivated.url)
+    }
+
+    @Test func replacementPublishesOneNewGeneration() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let first = try install(fixture.derivative, fixture: fixture)
+        let replacementSettings = AudioEnhancementSettings(suppressionLevel: 0)
+        let replacement = try renderDerivative(
+            fixture: fixture,
+            settings: replacementSettings,
+            filename: "replacement.m4a"
+        )
+
+        let second = try install(
+            replacement.derivative,
+            run: replacement.run,
+            fixture: fixture
+        )
+        #expect(first.manifest.saveGeneration == 1)
+        #expect(second.manifest.saveGeneration == 2)
+        #expect(second.manifest.derivativeMetadata.settings == replacementSettings)
+        #expect(!FileManager.default.fileExists(atPath: first.url.path))
+        let payloads = try FileManager.default.contentsOfDirectory(
+            atPath: Store.sourceDirectoryURL(
+                projectURL: fixture.projectURL,
+                source: fixture.sourceIdentity
+            ).path
+        ).filter {
+            $0.hasPrefix(Store.payloadFilenamePrefix)
+                && $0.hasSuffix(Store.payloadFilenameSuffix)
+        }
+        #expect(payloads == [second.manifest.payloadFilename])
+    }
+
+    @Test func failedManifestPublicationLeavesPreviousGenerationActive() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let first = try install(fixture.derivative, fixture: fixture)
+        let replacement = try renderDerivative(
+            fixture: fixture,
+            settings: AudioEnhancementSettings(suppressionLevel: 0),
+            filename: "rejected.m4a"
+        )
+        let manifestURL = Store.manifestURL(
+            projectURL: fixture.projectURL,
+            source: fixture.sourceIdentity
+        )
+        let failingFileManager = AudioEnhancementManifestPublicationFailingFileManager(
+            rejectedURL: manifestURL
+        )
+
+        #expect(throws: Store.StoreError.publicationFailed) {
+            try install(
+                replacement.derivative,
+                run: replacement.run,
+                fixture: fixture,
+                fileManager: failingFileManager
+            )
+        }
+        guard case .restored(let restored) = restore(fixture) else {
+            Issue.record("Failed publication damaged the previous generation")
+            return
+        }
+        #expect(restored.manifest.saveGeneration == first.manifest.saveGeneration)
+        #expect(restored.manifest.payloadFilename == first.manifest.payloadFilename)
+        #expect(restored.manifest.selection == .enhanced)
+    }
+
+    @Test func staleRunCannotReplaceTheActiveGeneration() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let first = try install(fixture.derivative, fixture: fixture)
+        let coordinator = AudioEnhancementRunCoordinator()
+        let staleRun = coordinator.begin()
+        let staleDerivative = try AudioEnhancementALACDerivativeStore().render(
+            source: fixture.sourceSnapshot,
+            settings: AudioEnhancementSettings(suppressionLevel: 0),
+            destinationURL: fixture.rootURL.appendingPathComponent("stale.m4a"),
+            run: staleRun
+        )
+        _ = coordinator.begin()
+
+        #expect(throws: AudioEnhancementError.staleGeneration) {
+            try Store.install(
+                derivative: staleDerivative,
+                source: fixture.sourceIdentity,
+                run: staleRun,
+                projectURL: fixture.projectURL
+            )
+        }
+        guard case .restored(let restored) = restore(fixture) else {
+            Issue.record("A stale install damaged the active generation")
+            return
+        }
+        #expect(restored.manifest.saveGeneration == first.manifest.saveGeneration)
+        #expect(restored.manifest.payloadSHA256 == first.manifest.payloadSHA256)
+    }
+
+    @Test func cancelledRunCannotInstallADerivative() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        fixture.run.cancel()
+
+        #expect(throws: AudioEnhancementError.cancelled) {
+            try install(fixture.derivative, fixture: fixture)
+        }
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+    }
+
+    @Test func sourceMutationBeforeInstallPublishesNothing() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        try Data("source replaced after render".utf8).write(to: fixture.sourceURL)
+
+        #expect(throws: Store.StoreError.sourceMediaChanged) {
+            try install(fixture.derivative, fixture: fixture)
+        }
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+    }
+
+    @Test func symbolicLinkProjectRootIsRejected() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let externalDirectory = fixture.rootURL.appendingPathComponent("external")
+        try FileManager.default.createDirectory(
+            at: externalDirectory,
+            withIntermediateDirectories: true
+        )
+        let managedRoot = Store.rootDirectoryURL(projectURL: fixture.projectURL)
+        try FileManager.default.createDirectory(
+            at: managedRoot.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: managedRoot,
+            withDestinationURL: externalDirectory
+        )
+
+        #expect(throws: Store.StoreError.unsafeProjectPath) {
+            try install(fixture.derivative, fixture: fixture)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(
+            atPath: externalDirectory.path
+        ).isEmpty)
+    }
+
+    @Test func symbolicLinkPayloadIsRejectedOnRestore() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try install(fixture.derivative, fixture: fixture)
+        try FileManager.default.removeItem(at: installed.url)
+        try FileManager.default.createSymbolicLink(
+            at: installed.url,
+            withDestinationURL: fixture.derivative.url
+        )
+
+        #expect(restore(fixture) == .miss(reason: "payload_path_invalid"))
+    }
+
+    @Test func staleSourceAndTamperedPayloadFailClosed() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try install(fixture.derivative, fixture: fixture)
+        let staleSource = Store.SourceIdentity(
+            mediaIdentity: fixture.sourceIdentity.mediaIdentity,
+            audioTrackIdentity: fixture.sourceIdentity.audioTrackIdentity,
+            projectRevision: fixture.sourceIdentity.projectRevision + 1,
+            originalMediaSHA256: fixture.sourceIdentity.originalMediaSHA256
+        )
+        #expect(Store.restore(
+            projectURL: fixture.projectURL,
+            expectedSource: staleSource
+        ) == .miss(reason: "manifest_missing"))
+
+        var payload = try Data(contentsOf: installed.url)
+        payload.append(0xFF)
+        try payload.write(to: installed.url)
+        #expect(restore(fixture) == .miss(reason: "payload_hash_mismatch"))
+    }
+
+    @Test func invalidLayoutOrDelayPublishesNothing() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let invalidLayout = Store.ChannelLayout(
+            channelCount: 2,
+            layoutTag: fixture.channelLayout.layoutTag,
+            channelBitmap: 0,
+            orderedChannelLabels: [1]
+        )
+        let invalidLayoutDerivative = replacingMetadata(
+            in: fixture.derivative,
+            channelLayout: invalidLayout
+        )
+        let invalidDelayDerivative = replacingMetadata(
+            in: fixture.derivative,
+            algorithmicDelayFrames: -1
+        )
+
+        #expect(throws: Store.StoreError.invalidChannelLayout) {
+            try Store.install(
+                derivative: invalidLayoutDerivative,
+                source: fixture.sourceIdentity,
+                run: fixture.run,
+                projectURL: fixture.projectURL
+            )
+        }
+        #expect(throws: Store.StoreError.invalidAlgorithmicDelay) {
+            try Store.install(
+                derivative: invalidDelayDerivative,
+                source: fixture.sourceIdentity,
+                run: fixture.run,
+                projectURL: fixture.projectURL
+            )
+        }
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+    }
+
+    @Test func removeIsScopedToOneSourceIdentity() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        _ = try install(fixture.derivative, fixture: fixture)
+        let otherSource = Store.SourceIdentity(
+            mediaIdentity: "file|other-source.mov|same-content",
+            audioTrackIdentity: fixture.sourceIdentity.audioTrackIdentity,
+            projectRevision: fixture.sourceIdentity.projectRevision,
+            originalMediaSHA256: fixture.sourceIdentity.originalMediaSHA256
+        )
+        let otherSnapshot = AudioEnhancementSourceSnapshot(
+            mediaURL: fixture.sourceSnapshot.mediaURL,
+            mediaIdentity: otherSource.mediaIdentity,
+            audioTrackIdentity: fixture.sourceSnapshot.audioTrackIdentity,
+            projectRevision: fixture.sourceSnapshot.projectRevision,
+            originalMediaSHA256: fixture.sourceSnapshot.originalMediaSHA256,
+            channelLayout: fixture.sourceSnapshot.channelLayout,
+            pcm: fixture.sourceSnapshot.pcm
+        )
+        let otherRun = AudioEnhancementRunCoordinator().begin()
+        let otherDerivative = try AudioEnhancementALACDerivativeStore().render(
+            source: otherSnapshot,
+            settings: fixture.settings,
+            destinationURL: fixture.rootURL.appendingPathComponent("other-rendered.m4a"),
+            run: otherRun
+        )
+        _ = try Store.install(
+            derivative: otherDerivative,
+            source: otherSource,
+            run: otherRun,
+            projectURL: fixture.projectURL
+        )
+
+        #expect(Store.remove(
+            projectURL: fixture.projectURL,
+            source: fixture.sourceIdentity
+        ))
+        #expect(restore(fixture) == .miss(reason: "manifest_missing"))
+        guard case .restored = Store.restore(
+            projectURL: fixture.projectURL,
+            expectedSource: otherSource
+        ) else {
+            Issue.record("Removing one source deleted another source's derivative")
+            return
+        }
+    }
+
+    private struct Fixture {
+        let rootURL: URL
+        let projectURL: URL
+        let sourceURL: URL
+        let sourceData: Data
+        let sourceSnapshot: AudioEnhancementSourceSnapshot
+        let sourceIdentity: Store.SourceIdentity
+        let channelLayout: Store.ChannelLayout
+        let settings: AudioEnhancementSettings
+        let run: AudioEnhancementRunToken
+        let derivative: AudioEnhancementDerivative
+    }
+
+    private func makeFixture() throws -> Fixture {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("audio-enhancement-project-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        let projectURL = rootURL.appendingPathComponent("Project.fcpxml")
+        let sourceURL = rootURL.appendingPathComponent("source.mov")
+        let sourceData = Data("immutable source media".utf8)
+        try sourceData.write(to: sourceURL)
+        let sourceSHA256 = SHA256.hash(data: sourceData)
+            .map { String(format: "%02x", $0) }
+            .joined()
+        let samples: [Int16] = (0..<1_280).map { index in
+            Int16((index % 320) - 160)
+        }
+        let channelLayout = Store.ChannelLayout(
+            channelCount: 2,
+            layoutTag: 0x0065_0002,
+            channelBitmap: 0,
+            orderedChannelLabels: [1, 2]
+        )
+        let sourceSnapshot = AudioEnhancementSourceSnapshot(
+            mediaURL: sourceURL,
+            mediaIdentity: "file|source.mov|fixture",
+            audioTrackIdentity: "track-stereo-main",
+            projectRevision: 41,
+            originalMediaSHA256: sourceSHA256,
+            channelLayout: channelLayout,
+            pcm: AudioEnhancementPCM(
+                sampleRate: 16_000,
+                channelCount: 2,
+                interleavedSamples: samples
+            )
+        )
+        let settings = AudioEnhancementSettings(suppressionLevel: 2)
+        let run = AudioEnhancementRunCoordinator().begin()
+        let derivative = try AudioEnhancementALACDerivativeStore().render(
+            source: sourceSnapshot,
+            settings: settings,
+            destinationURL: rootURL.appendingPathComponent("rendered.m4a"),
+            run: run
+        )
+        return Fixture(
+            rootURL: rootURL,
+            projectURL: projectURL,
+            sourceURL: sourceURL,
+            sourceData: sourceData,
+            sourceSnapshot: sourceSnapshot,
+            sourceIdentity: Store.SourceIdentity(
+                mediaIdentity: sourceSnapshot.mediaIdentity,
+                audioTrackIdentity: sourceSnapshot.audioTrackIdentity,
+                projectRevision: sourceSnapshot.projectRevision,
+                originalMediaSHA256: derivative.metadata.originalMediaSHA256
+            ),
+            channelLayout: channelLayout,
+            settings: settings,
+            run: run,
+            derivative: derivative
+        )
+    }
+
+    private struct RenderedDerivative {
+        let derivative: AudioEnhancementDerivative
+        let run: AudioEnhancementRunToken
+    }
+
+    private func renderDerivative(
+        fixture: Fixture,
+        settings: AudioEnhancementSettings,
+        filename: String
+    ) throws -> RenderedDerivative {
+        let run = AudioEnhancementRunCoordinator().begin()
+        let derivative = try AudioEnhancementALACDerivativeStore().render(
+            source: fixture.sourceSnapshot,
+            settings: settings,
+            destinationURL: fixture.rootURL.appendingPathComponent(filename),
+            run: run
+        )
+        return RenderedDerivative(derivative: derivative, run: run)
+    }
+
+    private func replacingMetadata(
+        in derivative: AudioEnhancementDerivative,
+        channelLayout: Store.ChannelLayout? = nil,
+        algorithmicDelayFrames: Int? = nil
+    ) -> AudioEnhancementDerivative {
+        let old = derivative.metadata
+        return AudioEnhancementDerivative(
+            url: derivative.url,
+            sourceMediaURL: derivative.sourceMediaURL,
+            metadata: AudioEnhancementDerivativeMetadata(
+                schema: old.schema,
+                runGeneration: old.runGeneration,
+                mediaIdentity: old.mediaIdentity,
+                audioTrackIdentity: old.audioTrackIdentity,
+                projectRevision: old.projectRevision,
+                engineID: old.engineID,
+                engineVersion: old.engineVersion,
+                settings: old.settings,
+                outputCodec: old.outputCodec,
+                outputContainer: old.outputContainer,
+                sampleRate: old.sampleRate,
+                channelCount: old.channelCount,
+                channelLayout: channelLayout ?? old.channelLayout,
+                algorithmicDelayFrames: algorithmicDelayFrames
+                    ?? old.algorithmicDelayFrames,
+                input: old.input,
+                output: old.output,
+                changedSampleCount: old.changedSampleCount,
+                processedFrameCount: old.processedFrameCount,
+                processingElapsedMilliseconds: old.processingElapsedMilliseconds,
+                originalMediaSHA256: old.originalMediaSHA256,
+                derivativeSHA256: old.derivativeSHA256
+            )
+        )
+    }
+
+    private func install(
+        _ derivative: AudioEnhancementDerivative,
+        run: AudioEnhancementRunToken? = nil,
+        fixture: Fixture,
+        fileManager: FileManager = .default
+    ) throws -> Store.RestoredAsset {
+        try Store.install(
+            derivative: derivative,
+            source: fixture.sourceIdentity,
+            run: run ?? fixture.run,
+            projectURL: fixture.projectURL,
+            fileManager: fileManager
+        )
+    }
+
+    private func restore(_ fixture: Fixture) -> Store.RestoreOutcome {
+        Store.restore(
+            projectURL: fixture.projectURL,
+            expectedSource: fixture.sourceIdentity
+        )
+    }
+}

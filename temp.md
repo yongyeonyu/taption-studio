@@ -552,17 +552,20 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   admission. Do not edit dependencies, training inputs or binary artifacts
   until those gates are closed.
 
-  **Execution status (2026-09-02).** A UI-free first-party engine slice now
-  processes bounded mono/stereo interleaved buffers without changing the source,
-  preserves channel order/count and frame duration, and writes an atomic ALAC
-  `.m4a` derivative whose ISO-BMFF `ftyp` container and channel/frame metadata
-  are read back. Focused engine/store XCTest is `11/11 PASS` in
-  `ios/Reports/NF8R4M2Q7V/channel-preserving-r4.xcresult`. The 12-candidate/
-  49-primary-source research manifest is sealed separately. Engine selection
-  UI, DeepFilterNet/Clear Voice admission, project/player/waveform/VAD/STT/
-  export routing, A/B listening, project channel-layout metadata, quality
-  benchmarks and physical-device evidence remain unimplemented; this item stays
-  open.
+  **Execution status (2026-09-03).** The UI-free WebRTC/ALAC slice now binds
+  immutable media/track/revision/hash, exact settings, channel layout and delay
+  to each validated derivative. A project-store foundation keys the full source
+  identity, publishes one run-generation payload and manifest atomically,
+  restores fail-closed, supports bypass/reactivation, replacement and scoped
+  removal, and rejects stale/cancelled runs, source mutation, payload tampering
+  and symlink escape without changing the original media. Focused XCTest is
+  `25/25 PASS` in
+  `ios/Reports/NF8R4M2Q7V/project-store-r3.xcresult`; the 12-candidate/
+  49-primary-source research manifest remains sealed separately. The store is
+  not yet connected to real project save/open, player, waveform, VAD, STT,
+  speaker or export owners. Engine-selection UI, DeepFilterNet/Clear Voice
+  admission, A/B listening, background/low-space behavior, quality benchmarks
+  and physical-device evidence remain unimplemented, so this item stays open.
 
 # Evaluate AI translation routes available on iPad
 
@@ -1641,13 +1644,16 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
      separate owner approval. Do not begin with a Pireel-style HTTP or browser
      bridge inside the iOS app.
 
-  **Execution status (2026-09-02).** `TaptionCoreEngine 01.24.00` now owns the
+  **Execution status (2026-09-03).** `TaptionCoreEngine 01.24.00` now owns the
   UI-free generation/revision-stamped snapshot, bounded deterministic dry-run,
   proposal and receipt contracts. It rejects stale/cancelled work, operation/
-  repetition/clip budgets, direct or indirect locked-clip changes and partial
-  engine failure; the focused Swift Testing run is `12/12 PASS`. App-side P2
-  atomic Apply, one Undo/save transaction, save/reopen/export parity, local
-  visual proof and every P3/P4 transport remain unimplemented.
+  repetition/clip budgets, direct or indirect locked-clip changes, partial
+  engine failure and tampered proposal/receipt identity. Cancellation is checked
+  again after the final command, and deleting the final clip yields a valid
+  revision-stable empty follow-up. The focused Swift Testing run is `15/15 PASS`
+  and the complete package run is `234/234 PASS`. App-side P2 atomic Apply, one
+  Undo/save transaction, save/reopen/export parity, local visual proof and every
+  P3/P4 transport remain unimplemented.
 
   Bound every proposal by operation count, vectorized batch size, repeated
   inspection of the same frame, elapsed time, memory, thermal state and

@@ -243,6 +243,7 @@ public enum TaptionEditingCommandPlanner {
                 return .rejected(.engine(failure))
             }
         }
+        guard !isCancelled() else { return .rejected(.cancelled) }
 
         let sourceByID = Dictionary(
             uniqueKeysWithValues: snapshot.clips.map { ($0.id, $0) }
@@ -285,6 +286,29 @@ public enum TaptionEditingCommandPlanner {
               proposal.sourceLockedClipIDs == currentSnapshot.lockedClipIDs else {
             return .rejected(.staleDocument)
         }
+        guard validBatchID(proposal.batchID),
+              proposal.receipt.batchID == proposal.batchID else {
+            return .rejected(.invalidBatchIdentity)
+        }
+        guard valid(snapshot: currentSnapshot, limits: unboundedValidationLimits),
+              valid(
+                snapshot: TaptionEditingSnapshot(
+                    identity: proposal.receipt.resultIdentity,
+                    clips: proposal.proposedClips,
+                    timelineFPS: proposal.sourceTimelineFPS,
+                    lockedClipIDs: proposal.sourceLockedClipIDs
+                ),
+                limits: unboundedValidationLimits
+              ),
+              let expectedReceipt = makeReceipt(
+                batchID: proposal.batchID,
+                sourceIdentity: proposal.sourceIdentity,
+                before: proposal.sourceClips,
+                after: proposal.proposedClips
+              ),
+              proposal.receipt == expectedReceipt else {
+            return .rejected(.invalidSnapshot)
+        }
         return .accepted(
             snapshot: TaptionEditingSnapshot(
                 identity: proposal.receipt.resultIdentity,
@@ -295,6 +319,12 @@ public enum TaptionEditingCommandPlanner {
             receipt: proposal.receipt
         )
     }
+
+    private static let unboundedValidationLimits = TaptionEditingCommandLimits(
+        maximumOperationCount: Int.max,
+        maximumOperationsPerTarget: Int.max,
+        maximumClipCount: Int.max
+    )
 
     private static func validBatchID(_ value: String) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -338,8 +368,7 @@ public enum TaptionEditingCommandPlanner {
             videoTrack = clip.trackIdentity
             videoClips.append(clip)
         }
-        guard !videoClips.isEmpty,
-              snapshot.lockedClipIDs.isSubset(of: identifiers) else {
+        guard snapshot.lockedClipIDs.isSubset(of: identifiers) else {
             return false
         }
         videoClips.sort(by: NLETimelineIndex.timelineOrder)
