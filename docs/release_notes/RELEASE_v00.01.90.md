@@ -49,6 +49,8 @@
   `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
   `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. TestFlight
   upload, processing and Internal-group visibility were not requested.
+- Current-session app JSONL was captured separately from both devices; it does
+  not substitute for feature-run console, touch, render or performance proof.
 - Physical owner-finger audio quality, project reopen and complete app routing,
   A/B listening, quality benchmarks, sustained performance, thermal behavior,
   VoiceOver, output-pixel checks and iPhone availability remain separate gates.

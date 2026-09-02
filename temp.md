@@ -1996,7 +1996,8 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   coverage is `54 PASS / 1 SKIP / 0 FAIL`; the edit-planner suites are
   `16 / 16` focused and `235 / 235` complete. Actual owner-finger,
   rendered/output, current-session log, sustained/thermal and cross-device
-  behavior gates remain open.
+  behavior gates remain open; the generic current-session app JSONL capture is
+  recorded separately and does not close feature-run console or physical proof.
 
   The focused architecture boundary result
   `ios/Reports/NCP32REL02/architecture-r4.xcresult` is `5 / 5 PASS`.
