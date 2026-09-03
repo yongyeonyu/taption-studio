@@ -91,15 +91,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
     }
 
     func loadUserThemeCatalog() -> EditorInterfaceUserThemeCatalogDocument {
-        guard let data = try? Data(contentsOf: userThemeCatalogURL),
-              let document = try? JSONDecoder().decode(
-                  EditorInterfaceUserThemeCatalogDocument.self,
-                  from: data
-              ),
-              (try? document.validated()) != nil else {
-            return .empty
-        }
-        return document
+        (try? loadMutableUserThemeCatalog()) ?? .empty
     }
 
     func saveUserThemeCatalog(
@@ -118,7 +110,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         duplicateNamePolicy: EditorInterfaceUserThemeDuplicateNamePolicy = .reject,
         now: Date = Date()
     ) throws -> EditorInterfaceUserTheme {
-        let result = try loadUserThemeCatalog().inserting(
+        let result = try loadMutableUserThemeCatalog().inserting(
             name: name,
             palette: palette,
             now: now,
@@ -134,7 +126,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         palette: EditorThemeCustomPalette? = nil,
         now: Date = Date()
     ) throws -> EditorInterfaceUserTheme {
-        let result = try loadUserThemeCatalog().updating(
+        let result = try loadMutableUserThemeCatalog().updating(
             id: id,
             name: name,
             palette: palette,
@@ -145,7 +137,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
     }
 
     func deleteUserTheme(id: UUID) throws {
-        try saveUserThemeCatalog(loadUserThemeCatalog().deleting(id: id))
+        try saveUserThemeCatalog(loadMutableUserThemeCatalog().deleting(id: id))
     }
 
     func removeSavedSettings() throws {
@@ -218,7 +210,7 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         guard settings.accentTheme == .custom, let customTheme = settings.customTheme else {
             return settings
         }
-        var catalog = loadUserThemeCatalog()
+        var catalog = try loadMutableUserThemeCatalog()
         var resolvedSettings = settings
         if let selectedID = settings.selectedUserThemeID,
            let selected = catalog.theme(id: selectedID) {
@@ -231,6 +223,21 @@ struct EditorInterfaceUserSettingsStore: Sendable {
         }
         try saveUserThemeCatalog(catalog)
         return resolvedSettings.normalized
+    }
+
+    private func loadMutableUserThemeCatalog() throws -> EditorInterfaceUserThemeCatalogDocument {
+        guard FileManager.default.fileExists(atPath: userThemeCatalogURL.path) else {
+            return .empty
+        }
+        guard let data = try? Data(contentsOf: userThemeCatalogURL),
+              let document = try? JSONDecoder().decode(
+                  EditorInterfaceUserThemeCatalogDocument.self,
+                  from: data
+              ),
+              let validated = try? document.validated() else {
+            throw EditorInterfaceUserThemeCatalogError.corruptPersistedCatalog
+        }
+        return validated
     }
 
     private func loadLegacyCustomTheme() -> EditorThemeCustomPalette? {

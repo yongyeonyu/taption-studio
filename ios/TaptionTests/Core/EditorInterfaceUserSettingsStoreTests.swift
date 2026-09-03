@@ -117,6 +117,23 @@ struct EditorInterfaceUserSettingsStoreTests {
         #expect(builtInLoaded.selectedUserThemeID == nil)
     }
 
+    @Test func savingSettingsDoesNotOverwriteACorruptUserThemeCatalog() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.preserveCorrupt.\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let store = EditorInterfaceUserSettingsStore(baseDirectoryURL: directoryURL)
+        let corruptData = Data("not-json".utf8)
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        try corruptData.write(to: store.userThemeCatalogURL, options: .atomic)
+
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        #expect(throws: EditorInterfaceUserThemeCatalogError.corruptPersistedCatalog) {
+            try store.save(EditorInterfaceSettings().updatingCustomTheme(custom))
+        }
+        #expect(try Data(contentsOf: store.userThemeCatalogURL) == corruptData)
+        #expect(!store.hasSavedSettings)
+    }
+
     @Test func removingSavedSettingsAlsoRemovesCustomThemeCatalog() throws {
         let directoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("EditorInterfaceUserSettingsStoreTests.reset.\(UUID().uuidString)", isDirectory: true)

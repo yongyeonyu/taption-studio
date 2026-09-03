@@ -226,6 +226,7 @@ enum EditorInterfaceUserThemeDuplicateNamePolicy: Sendable {
 
 enum EditorInterfaceUserThemeCatalogError: Error, Equatable, Sendable {
     case unsupportedSchema(Int)
+    case corruptPersistedCatalog
     case blankName
     case nameTooLong(Int)
     case nameContainsControlCharacter

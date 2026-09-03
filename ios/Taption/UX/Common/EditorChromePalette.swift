@@ -237,11 +237,7 @@ enum EditorAccentTheme: String, Codable, Sendable {
     private var catalogDefinition: EditorThemePaletteDefinition {
         let snapshot = EditorAccentThemeRuntime.currentSnapshot
         if self == .custom, snapshot.theme == .custom,
-           let custom = snapshot.customPalette,
-           let definition = try? EditorCustomThemeDefinitionCache.shared.resolve(
-               custom,
-               in: .bundled
-           ) {
+           let definition = snapshot.customDefinition {
             return definition
         }
         return EditorThemePaletteCatalog.bundled.theme(
@@ -487,6 +483,17 @@ nonisolated enum EditorAccentThemeRuntime {
     struct Snapshot: Sendable {
         let theme: EditorAccentTheme
         let customPalette: EditorThemeCustomPalette?
+        let customDefinition: EditorThemePaletteDefinition?
+
+        init(
+            theme: EditorAccentTheme,
+            customPalette: EditorThemeCustomPalette?,
+            customDefinition: EditorThemePaletteDefinition? = nil
+        ) {
+            self.theme = theme
+            self.customPalette = customPalette
+            self.customDefinition = customDefinition
+        }
 
         var prefersLightAppearance: Bool {
             guard theme == .custom, let customPalette else {
@@ -508,20 +515,29 @@ nonisolated enum EditorAccentThemeRuntime {
         private let lock = NSLock()
         private var theme: EditorAccentTheme = .blue
         private var customPalette: EditorThemeCustomPalette?
+        private var customDefinition: EditorThemePaletteDefinition?
 
         func snapshot() -> Snapshot {
             lock.lock()
             defer { lock.unlock() }
-            return Snapshot(theme: theme, customPalette: customPalette)
+            return Snapshot(
+                theme: theme,
+                customPalette: customPalette,
+                customDefinition: customDefinition
+            )
         }
 
         func update(
             theme: EditorAccentTheme,
             customPalette: EditorThemeCustomPalette?
         ) {
+            let resolvedDefinition = theme == .custom
+                ? customPalette.flatMap { try? $0.resolvedDefinition() }
+                : nil
             lock.lock()
             self.theme = theme
             self.customPalette = customPalette
+            self.customDefinition = resolvedDefinition
             lock.unlock()
         }
     }

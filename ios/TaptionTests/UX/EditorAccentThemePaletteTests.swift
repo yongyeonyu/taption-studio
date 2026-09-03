@@ -53,6 +53,23 @@ struct EditorAccentThemePaletteTests {
         #expect(cache.resolutionCount == 2)
     }
 
+    @Test func runtimePublishesOneResolvedCustomDefinitionForStaticColorReads() throws {
+        let custom = try EditorThemeCustomPalette.factorySeed()
+        EditorAccentThemeRuntime.update(theme: .custom, customPalette: custom)
+        defer { EditorAccentThemeRuntime.update(theme: .blue, customPalette: nil) }
+
+        let first = EditorAccentThemeRuntime.currentSnapshot
+        let second = EditorAccentThemeRuntime.currentSnapshot
+        #expect(first.customDefinition != nil)
+        #expect(first.customDefinition == second.customDefinition)
+        let palette = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .custom,
+            customTheme: custom
+        )
+        #expect(palette.accentPrimary == palette.accentPrimary)
+    }
+
     @Test func thirtySixEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
