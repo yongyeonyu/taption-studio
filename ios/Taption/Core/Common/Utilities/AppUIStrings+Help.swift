@@ -44,6 +44,8 @@ extension AppUIStrings {
     static let helpVersionFluidAudioPackageTitle = "FluidAudio Package"
     static let helpCloseTitle = "Done"
     static let helpOpenedMessage = "Help opened."
+    static let helpSubtitleLearningTitle = "9. Subtitle Learning and AI Training"
+    static let helpSubtitleLearningSummary = "Choose reviewed subtitle data and understand what stays on device, what trains on Mac, and what the iPad can activate."
     static let subtitleLearningNoCaptionsMessage = "No captions are available to translate."
     static let subtitleLearningPreparingTranslationMessage = "Preparing translation…"
     static let subtitleLearningTranslationUnavailableMessage = "Translation is unavailable for this language pair."

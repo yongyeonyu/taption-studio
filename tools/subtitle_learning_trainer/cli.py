@@ -1,0 +1,84 @@
+"""Command-line entry point for the network-free Mac trainer."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .catalog import DEFAULT_MODEL_ID, MODEL_CATALOG
+from .pipeline import TrainerError, prepare_dataset, train_pipeline, verify_manifest
+
+
+def _path(value: str) -> Path:
+    return Path(value).expanduser().resolve()
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="subtitle-learning-trainer")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    prepare = subparsers.add_parser("prepare", help="validate and source-split a JSONL dataset")
+    prepare.add_argument("--input", required=True, type=_path)
+    prepare.add_argument("--output", required=True, type=_path)
+    prepare.add_argument("--language", required=True)
+    prepare.add_argument("--model", choices=sorted(MODEL_CATALOG), default=DEFAULT_MODEL_ID)
+
+    train = subparsers.add_parser("train", help="fit style/boundary artifacts and a real MLX adapter")
+    train.add_argument("--prepared", required=True, type=_path)
+    train.add_argument("--output", required=True, type=_path)
+    train.add_argument("--model", choices=sorted(MODEL_CATALOG), default=DEFAULT_MODEL_ID)
+    train.add_argument("--model-dir", required=True, type=_path)
+    adapter_group = train.add_mutually_exclusive_group(required=True)
+    adapter_group.add_argument("--adapter-dir", type=_path)
+    adapter_group.add_argument("--run-mlx", action="store_true")
+    train.add_argument("--iterations", type=int, default=100)
+    train.add_argument("--batch-size", type=int, default=1)
+    train.add_argument("--minimum-style-samples", type=int, default=20)
+    train.add_argument("--minimum-boundary-samples", type=int, default=3)
+    train.add_argument("--signing-key", type=_path)
+    train.add_argument("--allow-unsigned", action="store_true", help="development/tests only")
+
+    verify = subparsers.add_parser("verify", help="verify manifest signature and all covered file hashes")
+    verify.add_argument("--manifest", required=True, type=_path)
+    verify.add_argument("--public-key", type=_path)
+    verify.add_argument("--allow-unsigned", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.command == "prepare":
+            result = prepare_dataset(args.input, args.output, args.language, args.model)
+        elif args.command == "train":
+            result = train_pipeline(
+                prepared_dir=args.prepared,
+                output_dir=args.output,
+                model_id=args.model,
+                model_dir=args.model_dir,
+                adapter_dir=args.adapter_dir,
+                run_mlx=args.run_mlx,
+                iterations=args.iterations,
+                batch_size=args.batch_size,
+                minimum_style_samples=args.minimum_style_samples,
+                minimum_boundary_samples=args.minimum_boundary_samples,
+                signing_key=args.signing_key,
+                allow_unsigned=args.allow_unsigned,
+            )
+        else:
+            result = verify_manifest(
+                manifest_path=args.manifest,
+                public_key=args.public_key,
+                allow_unsigned=args.allow_unsigned,
+            )
+    except TrainerError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

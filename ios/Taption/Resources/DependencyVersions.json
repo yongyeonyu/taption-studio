@@ -106,6 +106,22 @@
       "scope": "shipping"
     },
     {
+      "id": "swift-package-mlx-swift-lm",
+      "name": "mlx-swift-lm",
+      "version": "3.31.4",
+      "kind": "package",
+      "sourceOwner": "https://github.com/ml-explore/mlx-swift-lm.git",
+      "scope": "shipping"
+    },
+    {
+      "id": "swift-package-swift-transformers",
+      "name": "swift-transformers",
+      "version": "1.3.0",
+      "kind": "package",
+      "sourceOwner": "https://github.com/huggingface/swift-transformers.git",
+      "scope": "shipping"
+    },
+    {
       "id": "taptionaomcodecs",
       "name": "TaptionAOMCodecs",
       "version": "3.14.1",
@@ -210,6 +226,22 @@
       "scope": "shipping"
     },
     {
+      "id": "swift-package-eventsource",
+      "name": "eventsource",
+      "version": "1.5.1",
+      "kind": "package",
+      "sourceOwner": "https://github.com/mattt/EventSource.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-mlx-swift",
+      "name": "mlx-swift",
+      "version": "0.31.6",
+      "kind": "package",
+      "sourceOwner": "https://github.com/ml-explore/mlx-swift",
+      "scope": "build_test"
+    },
+    {
       "id": "swift-package-swift-argument-parser",
       "name": "swift-argument-parser",
       "version": "1.8.2",
@@ -218,11 +250,59 @@
       "scope": "build_test"
     },
     {
+      "id": "swift-package-swift-asn1",
+      "name": "swift-asn1",
+      "version": "1.7.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/apple/swift-asn1.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-collections",
+      "name": "swift-collections",
+      "version": "1.6.0",
+      "kind": "package",
+      "sourceOwner": "https://github.com/apple/swift-collections.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-crypto",
+      "name": "swift-crypto",
+      "version": "4.5.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/apple/swift-crypto.git",
+      "scope": "build_test"
+    },
+    {
       "id": "swift-package-swift-custom-dump",
       "name": "swift-custom-dump",
       "version": "1.6.1",
       "kind": "package",
       "sourceOwner": "https://github.com/pointfreeco/swift-custom-dump",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-huggingface",
+      "name": "swift-huggingface",
+      "version": "0.10.0",
+      "kind": "package",
+      "sourceOwner": "https://github.com/huggingface/swift-huggingface.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-jinja",
+      "name": "swift-jinja",
+      "version": "2.4.2",
+      "kind": "package",
+      "sourceOwner": "https://github.com/huggingface/swift-jinja.git",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-swift-numerics",
+      "name": "swift-numerics",
+      "version": "1.1.1",
+      "kind": "package",
+      "sourceOwner": "https://github.com/apple/swift-numerics",
       "scope": "build_test"
     },
     {
@@ -263,6 +343,14 @@
       "version": "1.11.0",
       "kind": "package",
       "sourceOwner": "https://github.com/pointfreeco/xctest-dynamic-overlay",
+      "scope": "build_test"
+    },
+    {
+      "id": "swift-package-yyjson",
+      "name": "yyjson",
+      "version": "0.12.0",
+      "kind": "package",
+      "sourceOwner": "https://github.com/ibireme/yyjson.git",
       "scope": "build_test"
     }
   ]

@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import Taption
+
+struct SubtitleLearningDatasetManifestTests {
+    private let datasetID = UUID(uuidString: "A2E6A7CF-7A59-4EB5-8C40-9A0E8470B7D2")!
+
+    private func examples() -> [SubtitleLearningDatasetExample] {
+        [
+            SubtitleLearningDatasetExample(
+                id: UUID(uuidString: "E4E1F0D5-6F79-49B2-8DBA-8D0D4E6A1C00")!,
+                rawText: "hello",
+                targetText: "안녕하세요",
+                startFrame: 0,
+                endFrame: 24
+            ),
+            SubtitleLearningDatasetExample(
+                id: UUID(uuidString: "E4E1F0D5-6F79-49B2-8DBA-8D0D4E6A1C01")!,
+                rawText: "world",
+                targetText: "세계",
+                startFrame: 25,
+                endFrame: 48
+            )
+        ]
+    }
+
+    @Test func manifestDigestIsDeterministicAndRoundTrips() throws {
+        let manifest = SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 7,
+            examples: examples()
+        )
+        try manifest.validate()
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(manifest)
+        let decoded = try JSONDecoder().decode(
+            SubtitleLearningDatasetManifest.self,
+            from: data
+        )
+        #expect(decoded == manifest)
+        #expect(decoded.isValid)
+        #expect(manifest.manifestDigest.count == 64)
+    }
+
+    @Test func changedExampleFailsDigestValidation() {
+        let manifest = SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 7,
+            examples: examples()
+        )
+        var changed = examples()
+        changed[0] = SubtitleLearningDatasetExample(
+            id: changed[0].id,
+            rawText: "changed",
+            targetText: changed[0].targetText,
+            startFrame: changed[0].startFrame,
+            endFrame: changed[0].endFrame
+        )
+        let tampered = SubtitleLearningDatasetManifest(
+            datasetID: manifest.datasetID,
+            language: manifest.language,
+            sourceRevision: manifest.sourceRevision,
+            examples: changed,
+            manifestDigest: manifest.manifestDigest
+        )
+        #expect(throws: SubtitleLearningDatasetValidationError.digestMismatch) {
+            try tampered.validate()
+        }
+    }
+
+    @Test func duplicateIDsAndInvertedFramesAreRejected() {
+        let first = examples()[0]
+        let duplicate = SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 0,
+            examples: [first, first]
+        )
+        #expect(throws: SubtitleLearningDatasetValidationError.duplicateExampleID) {
+            try duplicate.validate()
+        }
+
+        let inverted = SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 0,
+            examples: [
+                SubtitleLearningDatasetExample(
+                    rawText: "raw",
+                    targetText: "target",
+                    startFrame: 10,
+                    endFrame: 9
+                )
+            ]
+        )
+        #expect(throws: SubtitleLearningDatasetValidationError.invalidFrameRange) {
+            try inverted.validate()
+        }
+    }
+}

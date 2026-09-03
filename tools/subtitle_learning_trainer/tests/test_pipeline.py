@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.subtitle_learning_trainer.catalog import model_spec
+from tools.subtitle_learning_trainer.pipeline import (
+    TrainerError,
+    build_manifest,
+    fit_boundary_timing,
+    fit_style_policy,
+    prepare_dataset,
+    train_pipeline,
+    verify_manifest,
+)
+
+
+class SubtitleLearningTrainerTests(unittest.TestCase):
+    def _rows(self) -> list[dict]:
+        rows = []
+        for source_index, source_id in enumerate(("video-a", "video-b", "video-c")):
+            for cue_index in range(4):
+                feature = float(cue_index + 1)
+                rows.append(
+                    {
+                        "source_id": source_id,
+                        "language": "kor",
+                        "text": "가나다라마바사",
+                        "raw_text": "raw text",
+                        "start": cue_index * 2.0,
+                        "end": cue_index * 2.0 + 2.0,
+                        "fps": 30,
+                        "human_reviewed": True,
+                        "boundary_features": {"signal": feature},
+                        "target_ratio": 0.1 + feature * 0.05 + source_index * 0.001,
+                    }
+                )
+        rows.append(
+            {
+                "source_id": "video-a",
+                "language": "kor",
+                "text": "약한 자동 자막",
+                "start": 20,
+                "end": 21,
+                "human_reviewed": False,
+            }
+        )
+        return rows
+
+    def _write_jsonl(self, path: Path, rows: list[dict]) -> None:
+        path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+    def test_prepare_keeps_source_disjoint_and_labels_weak_data(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "input.jsonl"
+            self._write_jsonl(source, self._rows())
+            metadata = prepare_dataset(source, root / "prepared", "kor")
+            self.assertEqual(metadata["rejected_count"], 1)
+            rows = [json.loads(line) for line in (root / "prepared" / "dataset.jsonl").read_text().splitlines()]
+            by_source = {}
+            for row in rows:
+                by_source.setdefault(row["source_id"], set()).add(row["split"])
+            self.assertTrue(all(len(splits) == 1 for splits in by_source.values()))
+            rejected = (root / "prepared" / "rejected.jsonl").read_text()
+            self.assertIn("weak_ground_truth", rejected)
+
+    def test_prepare_rejects_mixed_fps_within_one_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rows = self._rows()[:]
+            rows[1]["fps"] = 29.97
+            source = root / "input.jsonl"
+            self._write_jsonl(source, rows)
+            with self.assertRaises(TrainerError):
+                prepare_dataset(source, root / "prepared", "kor")
+
+    def test_style_and_boundary_fits_are_deterministic(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "input.jsonl"
+            self._write_jsonl(source, self._rows())
+            prepare_dataset(source, root / "prepared", "kor")
+            rows = [json.loads(line) for line in (root / "prepared" / "dataset.jsonl").read_text().splitlines()]
+            style_a = fit_style_policy(rows, minimum_samples=4)
+            style_b = fit_style_policy(rows, minimum_samples=4)
+            boundary_a = fit_boundary_timing(rows, minimum_samples=4)
+            boundary_b = fit_boundary_timing(rows, minimum_samples=4)
+            self.assertEqual(style_a, style_b)
+            self.assertEqual(boundary_a, boundary_b)
+            self.assertTrue(boundary_a["validation"]["promotion_eligible"])
+
+    def test_manifest_hash_covers_three_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {}
+            for role in ("style_policy", "boundary_timing", "llm_adapter"):
+                path = root / f"{role}.json"
+                path.write_text(json.dumps({"role": role}), encoding="utf-8")
+                files[role] = path
+            manifest = build_manifest(
+                output_dir=root,
+                language="kor",
+                model=model_spec("qwen3-1.7b-4bit"),
+                artifact_paths=files,
+                metadata={"test": True},
+                allow_unsigned=True,
+            )
+            self.assertEqual(len(manifest["artifacts"]), 3)
+            result = verify_manifest(root / "manifest.json", allow_unsigned=True)
+            self.assertEqual(result["status"], "verified")
+            files["boundary_timing"].write_text("tampered", encoding="utf-8")
+            with self.assertRaises(TrainerError):
+                verify_manifest(root / "manifest.json", allow_unsigned=True)
+
+    def test_unknown_model_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            model_spec("unknown")
+
+    def test_train_pipeline_requires_and_covers_a_real_local_adapter(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rows = []
+            for source_id in ("video-a", "video-b", "video-c"):
+                for index in range(20):
+                    feature = float(index + 1)
+                    rows.append(
+                        {
+                            "source_id": source_id,
+                            "language": "kor",
+                            "text": "가나다라마바사",
+                            "raw_text": "raw",
+                            "start": index * 2.0,
+                            "end": index * 2.0 + 2.0,
+                            "fps": 30,
+                            "human_reviewed": True,
+                            "boundary_features": {"signal": feature},
+                            "target_ratio": 0.1 + feature * 0.02,
+                        }
+                    )
+            source = root / "input.jsonl"
+            self._write_jsonl(source, rows)
+            prepared = root / "prepared"
+            prepare_dataset(source, prepared, "kor")
+
+            model = root / "model"
+            model.mkdir()
+            (model / "model_provenance.json").write_text(
+                json.dumps(
+                    {
+                        "model_id": "qwen3-1.7b-4bit",
+                        "repository": "mlx-community/Qwen3-1.7B-4bit",
+                        "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+                        "model_license": "Apache-2.0",
+                        "code_license": "MIT",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            adapter = root / "adapter"
+            adapter.mkdir()
+            (adapter / "adapter_config.json").write_text(
+                '{"fine_tune_type":"lora"}', encoding="utf-8"
+            )
+            (adapter / "adapters.safetensors").write_bytes(b"tiny adapter")
+
+            output = root / "artifacts"
+            result = train_pipeline(
+                prepared,
+                output,
+                model_dir=model,
+                adapter_dir=adapter,
+                allow_unsigned=True,
+            )
+            self.assertEqual(result["status"], "trained")
+            manifest = json.loads((output / "manifest.json").read_text())
+            adapter_manifest = next(
+                artifact for artifact in manifest["artifacts"] if artifact["role"] == "llm_adapter"
+            )
+            self.assertEqual(len(adapter_manifest["files"]), 3)
+            self.assertEqual(verify_manifest(output / "manifest.json", allow_unsigned=True)["status"], "verified")
+
+
+if __name__ == "__main__":
+    unittest.main()

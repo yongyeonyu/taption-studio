@@ -664,6 +664,18 @@
 "shortcuts.help.title" = "키보드 단축키";
 "subtitleRowMarkerFlagTitle" = "마커";
 "Marker" = "마커";
+"help-subtitle-learning-slide-1.description" = "자막 학습은 검토한 자막에서 결정론적 스타일 정책을 맞춥니다. 경계 및 타이밍은 별도의 지도 학습 제안 모델이며, 정확한 프레임 고정과 자막 변경은 Taption의 결정론적 편집기가 담당합니다.";
+"Subtitle Learning fits a deterministic style policy from reviewed captions. Boundary and Timing is a separate supervised proposal model; exact frame clamping and subtitle changes remain in Taption's deterministic editor." = "자막 학습은 검토한 자막에서 결정론적 스타일 정책을 맞춥니다. 경계 및 타이밍은 별도의 지도 학습 제안 모델이며, 정확한 프레임 고정과 자막 변경은 Taption의 결정론적 편집기가 담당합니다.";
+"help-subtitle-learning-slide-2.description" = "실제 LLM LoRA 어댑터 학습은 승인된 Apple Silicon Mac 학습기에서 실행됩니다. iPad는 데이터 선택, 서명된 호환 아티팩트 가져오기, 보류 검증 결과 확인 및 활성화만 수행합니다. 모든 아티팩트에는 기반 모델, 리비전, 라이선스와 SHA-256이 표시되며 로컬 학습기는 네트워크 서버를 사용하지 않습니다.";
+"Real LLM LoRA adapter training runs on an approved Apple-silicon Mac trainer. The iPad only selects data, imports a signed compatible artifact, validates held-out results and activates it. Each artifact discloses its base model, revision, license and SHA-256; the local trainer uses no network server." = "실제 LLM LoRA 어댑터 학습은 승인된 Apple Silicon Mac 학습기에서 실행됩니다. iPad는 데이터 선택, 서명된 호환 아티팩트 가져오기, 보류 검증 결과 확인 및 활성화만 수행합니다. 모든 아티팩트에는 기반 모델, 리비전, 라이선스와 SHA-256이 표시되며 로컬 학습기는 네트워크 서버를 사용하지 않습니다.";
+"help-subtitle-learning-slide-3.description" = "현재 프로젝트, 파일 또는 파일에서 일치하는 자막을 선택한 사진 앨범 영상을 고릅니다. 검토하지 않은 자동 생성 자막은 약한 데이터입니다. 학습은 정본 자막을 수정하지 않으며 불필요한 원본 미디어 사본을 보관하지 않습니다.";
+"Choose Current Project, Files, or Photos Album video with its matching subtitle selected from Files. Unreviewed auto-generated captions are weak data. Training does not edit canonical subtitles or retain an unnecessary raw-media copy." = "현재 프로젝트, 파일 또는 파일에서 일치하는 자막을 선택한 사진 앨범 영상을 고릅니다. 검토하지 않은 자동 생성 자막은 약한 데이터입니다. 학습은 정본 자막을 수정하지 않으며 불필요한 원본 미디어 사본을 보관하지 않습니다.";
+"help-subtitle-learning.summary" = "검토한 자막 데이터를 선택하고 기기에 남는 것, Mac에서 학습하는 것, iPad에서 활성화할 수 있는 것을 확인합니다.";
+"Choose reviewed subtitle data and understand what stays on device, what trains on Mac, and what the iPad can activate." = "검토한 자막 데이터를 선택하고 기기에 남는 것, Mac에서 학습하는 것, iPad에서 활성화할 수 있는 것을 확인합니다.";
+"help-subtitle-learning.title" = "9. 자막 학습과 AI 학습";
+"9. Subtitle Learning and AI Training" = "9. 자막 학습과 AI 학습";
+"helpSubtitleLearningSummary" = "검토한 자막 데이터를 선택하고 기기에 남는 것, Mac에서 학습하는 것, iPad에서 활성화할 수 있는 것을 확인합니다.";
+"helpSubtitleLearningTitle" = "9. 자막 학습과 AI 학습";
 
 /* Screen: home */
 "editorHomeMenuTitle" = "홈";
@@ -1755,6 +1767,40 @@
 "Enter the text to correct." = "교정할 텍스트를 입력하세요.";
 "settingsWordCorrectionSaveFailedMessage" = "교정 노트를 저장할 수 없습니다.";
 "Could not save the correction note." = "교정 노트를 저장할 수 없습니다.";
+"settingsSubtitleLearningAddLanguageTitle" = "언어 추가";
+"Add Language" = "언어 추가";
+"settingsSubtitleLearningAddLanguageDetail" = "학습하기 전에 지원되는 BCP-47 언어를 추가하세요.";
+"Add a supported BCP-47 language before training." = "학습하기 전에 지원되는 BCP-47 언어를 추가하세요.";
+"settingsSubtitleLearningDatasetTitle" = "학습 데이터 세트";
+"Training Dataset" = "학습 데이터 세트";
+"settingsSubtitleLearningCurrentProjectTitle" = "현재 프로젝트";
+"Current Project" = "현재 프로젝트";
+"settingsSubtitleLearningFilesTitle" = "파일";
+"Files" = "파일";
+"settingsSubtitleLearningPhotosAlbumTitle" = "사진 앨범";
+"Photos Album" = "사진 앨범";
+"settingsSubtitleLearningStartTrainingTitle" = "학습 시작";
+"Start Training" = "학습 시작";
+"settingsSubtitleLearningStylePolicyTitle" = "자막 스타일 정책";
+"Subtitle Style Policy" = "자막 스타일 정책";
+"settingsSubtitleLearningBoundaryTimingTitle" = "경계 및 타이밍 모델";
+"Boundary and Timing Model" = "경계 및 타이밍 모델";
+"settingsSubtitleLearningLLMAdapterTitle" = "LLM 어댑터";
+"LLM Adapter" = "LLM 어댑터";
+"settingsSubtitleLearningMacTrainerRequiredMessage" = "LLM 어댑터 학습은 승인된 Mac 학습기에서 실행하며, 이 iPad에서는 결과를 가져오고 검증만 합니다.";
+"LLM adapter training runs on an approved Mac trainer; this iPad only imports and validates the result." = "LLM 어댑터 학습은 승인된 Mac 학습기에서 실행하며, 이 iPad에서는 결과를 가져오고 검증만 합니다.";
+"settingsSubtitleLearningGroundTruthRequiredMessage" = "검토한 자막만 정답 데이터로 사용할 수 있습니다. 검토하지 않은 자막은 약한 데이터로 표시됩니다.";
+"Only reviewed subtitles can be used as ground truth. Unreviewed captions are labeled weak data." = "검토한 자막만 정답 데이터로 사용할 수 있습니다. 검토하지 않은 자막은 약한 데이터로 표시됩니다.";
+"settingsSubtitleLearningDatasetPairingDetail" = "사진 앨범 영상은 파일에서 일치하는 자막 또는 Taption 프로젝트를 선택해야 합니다.";
+"Photos videos require a matching subtitle or Taption project selected from Files." = "사진 앨범 영상은 파일에서 일치하는 자막 또는 Taption 프로젝트를 선택해야 합니다.";
+"settingsSubtitleLearningPrivacyStorageDetail" = "학습은 제한된 로컬 특징만 추출하고 원본 미디어를 아티팩트에 넣지 않으며, 동의 전에 저장공간과 개인정보 처리 내용을 표시합니다.";
+"Training extracts bounded local features, keeps raw media out of the artifact, and shows storage and privacy details before consent." = "학습은 제한된 로컬 특징만 추출하고 원본 미디어를 아티팩트에 넣지 않으며, 동의 전에 저장공간과 개인정보 처리 내용을 표시합니다.";
+"settingsSubtitleLearningArtifactProvenanceDetail" = "모든 아티팩트에는 기반 모델, 리비전, 라이선스, SHA-256 및 보류 검증 세트 지표가 기록됩니다.";
+"Every artifact records its base model, revision, license, SHA-256, and held-out validation metrics." = "모든 아티팩트에는 기반 모델, 리비전, 라이선스, SHA-256 및 보류 검증 세트 지표가 기록됩니다.";
+"settingsSubtitleLearningNoCompatibleArtifactMessage" = "이 언어에 활성화된 호환 아티팩트가 없습니다.";
+"No compatible artifact is active for this language." = "이 언어에 활성화된 호환 아티팩트가 없습니다.";
+"settingsSubtitleLearningRemoveResetTitle" = "제거 또는 초기화";
+"Remove or Reset" = "제거 또는 초기화";
 
 /* Screen: subtitle_style */
 "styleMenuTitle" = "자막";
@@ -2048,7 +2094,6 @@
 "speakerAvatarImportFromAlbumTitle" = "앨범";
 "Album" = "앨범";
 "speakerAvatarImportFromFilesTitle" = "파일";
-"Files" = "파일";
 "speakerAvatarImageSheetIssueTemplate" = "{filename}: {problem}";
 "{filename}: {problem}" = "{filename}: {problem}";
 "speakerAvatarImageSheetMissingTalkingReason" = "같은 이름의 말하기 PNG를 추가하세요.";

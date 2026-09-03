@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
 
 /// Shared content host for the AI Settings learning tabs. It owns the learning
 /// model while the Settings popup owns the correction-note draft model and its
@@ -16,6 +18,10 @@ struct SubtitleLearningHostView: View {
     let onPrepareEnglishTranslation: () -> Void
 
     @StateObject private var model: SubtitleLearningViewModel
+    @StateObject private var datasetPicker: SubtitleLearningDatasetPickerCoordinator
+    @State private var isAddLanguagePresented = false
+    @State private var languageDraft = ""
+    @State private var isResetLearningDataPresented = false
 
     init(
         activeTab: AISettingsTab,
@@ -45,6 +51,9 @@ struct SubtitleLearningHostView: View {
                 builtinProvider: SubtitleLearningRuntime.builtinAvailability
             )
         )
+        _datasetPicker = StateObject(
+            wrappedValue: SubtitleLearningDatasetPickerCoordinator()
+        )
     }
 
     var body: some View {
@@ -59,8 +68,10 @@ struct SubtitleLearningHostView: View {
                     SubtitleLearningView(
                         model: model,
                         captionsForTraining: captionsForTraining,
-                        sourceRevision: subtitleSourceRevision
+                        sourceRevision: subtitleSourceRevision,
+                        onAddLanguage: { isAddLanguagePresented = true }
                     )
+                    datasetCard
                     bilingualExportCard(compact: horizontalSizeClass == .compact)
                 }
             case .correctionNotes:
@@ -71,6 +82,76 @@ struct SubtitleLearningHostView: View {
         .onAppear { model.observeSourceRevision(subtitleSourceRevision) }
         .onChange(of: subtitleSourceRevision) { _, revision in
             model.observeSourceRevision(revision)
+        }
+        .onChange(of: datasetPicker.selectedPhotoItems) { _, items in
+            datasetPicker.handlePhotoSelection(items)
+            prepareDatasetIfReady()
+        }
+        .onChange(of: datasetPicker.pairedSubtitleURL) { _, _ in
+            prepareDatasetIfReady()
+        }
+        .fileImporter(
+            isPresented: $datasetPicker.isFileImporterPresented,
+            allowedContentTypes: datasetPicker.sourceContentTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            datasetPicker.handleFileImport(result)
+            prepareDatasetIfReady()
+        }
+        .fileImporter(
+            isPresented: $datasetPicker.isPairedSubtitleImporterPresented,
+            allowedContentTypes: datasetPicker.subtitleContentTypes,
+            allowsMultipleSelection: false
+        ) { result in
+            datasetPicker.handlePairedSubtitleImport(result)
+            prepareDatasetIfReady()
+        }
+        .fileImporter(
+            isPresented: $datasetPicker.isArtifactImporterPresented,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            importArtifact(result)
+        }
+        .fileExporter(
+            isPresented: $datasetPicker.isDatasetExporterPresented,
+            document: datasetPicker.datasetDocument,
+            contentTypes: [.json],
+            defaultFilename: "subtitle-learning-dataset.json"
+        ) { _ in }
+        .photosPicker(
+            isPresented: $datasetPicker.isPhotosPickerPresented,
+            selection: $datasetPicker.selectedPhotoItems,
+            maxSelectionCount: 1,
+            matching: .videos
+        )
+        .alert(
+            appUILocalization.text(AppUIStrings.settingsSubtitleLearningAddLanguageTitle),
+            isPresented: $isAddLanguagePresented
+        ) {
+            TextField(
+                appUILocalization.text(AppUIStrings.settingsVoiceInputLanguageTitle),
+                text: $languageDraft
+            )
+            Button(appUILocalization.text(AppUIStrings.settingsSubtitleLearningAddLanguageTitle)) {
+                _ = model.addLanguage(languageDraft)
+                languageDraft = ""
+            }
+            Button(appUILocalization.text(AppUIStrings.commonCancelTitle), role: .cancel) {
+                languageDraft = ""
+            }
+        } message: {
+            Text(appUILocalization.text(AppUIStrings.settingsSubtitleLearningAddLanguageDetail))
+        }
+        .confirmationDialog(
+            appUILocalization.text(AppUIStrings.settingsSubtitleLearningRemoveResetTitle),
+            isPresented: $isResetLearningDataPresented,
+            titleVisibility: .visible
+        ) {
+            Button(appUILocalization.text(AppUIStrings.settingsSubtitleLearningRemoveResetTitle), role: .destructive) {
+                _ = model.resetLearningData()
+            }
+            Button(appUILocalization.text(AppUIStrings.commonCancelTitle), role: .cancel) {}
         }
     }
 
@@ -90,6 +171,170 @@ struct SubtitleLearningHostView: View {
                 }
             }
         }
+    }
+
+    private var datasetCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                HStack {
+                    SettingsPopupSectionLabel(
+                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle)
+                    )
+                    Spacer(minLength: 8)
+                    Text(appUILocalization.text(model.artifactStatusTitle))
+                        .font(.caption)
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityIdentifier("value.subtitle_learning.artifact_status")
+                }
+
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.settingsSubtitleLearningDatasetPairingDetail
+                    )
+                )
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    sourceButton(
+                        title: AppUIStrings.settingsSubtitleLearningCurrentProjectTitle,
+                        source: .currentProject,
+                        action: {
+                            datasetPicker.chooseCurrentProject()
+                            prepareDatasetIfReady()
+                        }
+                    )
+                    sourceButton(
+                        title: AppUIStrings.settingsSubtitleLearningFilesTitle,
+                        source: .files,
+                        action: datasetPicker.chooseFiles
+                    )
+                    sourceButton(
+                        title: AppUIStrings.settingsSubtitleLearningPhotosAlbumTitle,
+                        source: .photosAlbum,
+                        action: datasetPicker.choosePhotosAlbum
+                    )
+                }
+
+                if datasetPicker.source != .currentProject {
+                    HStack {
+                        Text(
+                            datasetPicker.pairedSubtitleURL?.lastPathComponent
+                                ?? appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle)
+                        )
+                        .font(.caption)
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .lineLimit(1)
+                        Spacer(minLength: 8)
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle),
+                            accessibilityID: "button.subtitle_learning.choose_paired_subtitle",
+                            isProminent: false,
+                            action: datasetPicker.choosePairedSubtitleFile
+                        )
+                    }
+                }
+
+                if let count = model.datasetManifest?.examples.count {
+                    Text(String(count))
+                        .font(.caption)
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityLabel(
+                            appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle)
+                        )
+                        .accessibilityIdentifier("value.subtitle_learning.dataset_count")
+                }
+
+                if let pendingArtifactIdentifier = model.pendingArtifactIdentifier {
+                    Text(pendingArtifactIdentifier)
+                        .font(.caption2)
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("value.subtitle_learning.pending_artifact")
+                }
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle),
+                        accessibilityID: "button.subtitle_learning.export_dataset",
+                        isProminent: true
+                    ) {
+                        guard let data = model.datasetExportData() else { return }
+                        datasetPicker.beginDatasetExport(data)
+                    }
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle),
+                        accessibilityID: "button.subtitle_learning.import_artifact",
+                        isProminent: false,
+                        action: datasetPicker.chooseArtifactImport
+                    )
+                }
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.autoTranslationInstalledTitle),
+                        accessibilityID: "button.subtitle_learning.verify_artifact",
+                        isProminent: false,
+                        action: { _ = model.verifyImportedArtifact() }
+                    )
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningStartTrainingTitle),
+                        accessibilityID: "button.subtitle_learning.activate_artifact",
+                        isProminent: false,
+                        action: { _ = model.activateImportedArtifact() }
+                    )
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.autoTranslationRemoveLanguageTitle),
+                        accessibilityID: "button.subtitle_learning.remove_artifact",
+                        isProminent: false,
+                        action: { _ = model.removeActiveArtifact() }
+                    )
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningRemoveResetTitle),
+                        accessibilityID: "button.subtitle_learning.reset",
+                        isProminent: false,
+                        action: { isResetLearningDataPresented = true }
+                    )
+                }
+            }
+        }
+        .accessibilityIdentifier("card.subtitle_learning.dataset")
+    }
+
+    private func sourceButton(
+        title: String,
+        source: SubtitleLearningDatasetSource,
+        action: @escaping () -> Void
+    ) -> some View {
+        SettingsPopupFooterActionButton(
+            title: appUILocalization.text(title),
+            accessibilityID: "button.subtitle_learning.source.\(source.rawValue)",
+            isProminent: datasetPicker.source == source,
+            action: action
+        )
+    }
+
+    private func prepareDatasetIfReady() {
+        model.prepareDataset(
+            captions: captions,
+            languageTag: currentLanguageTag,
+            sourceRevision: subtitleSourceRevision,
+            selection: datasetPicker.selection
+        )
+    }
+
+    private func importArtifact(_ result: Result<[URL], Error>) {
+        guard case let .success(urls) = result,
+              let url = urls.first else { return }
+        let didStartAccessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccessing { url.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: url) else { return }
+        _ = model.importArtifact(from: data)
     }
 
     @ViewBuilder

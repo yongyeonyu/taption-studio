@@ -277,6 +277,56 @@ downloads, external subtitle transfer or network transport. Credential entry,
 model install/download/delete, connection tests and provider requests remain
 future work behind separately approved runtime and transport boundaries.
 
+## Subtitle Learning and local training boundary (`AL8R4M2Q7V`)
+
+Subtitle Learning is a feature-owned proposal and artifact workflow. It does
+not make the existing deterministic policy fitter an LLM trainer, and it never
+mutates canonical subtitle text, timing, speaker identity, style or project
+data as a side effect of training.
+
+- `UI/Release/Features/SubtitleLearning/` owns only the Settings-session
+  presentation. The feature's state, coordinator, dataset, job and artifact
+  lifetimes remain separate from `ContentViewModel`; that model may provide an
+  immutable current-project snapshot and apply a reviewed proposal only.
+- `Core/Common/SubtitleLearning/SubtitleLearningFeatureState.swift` owns the
+  versioned admitted-language and capability state. The sibling
+  `SubtitleLearningDatasetManifest.swift` owns source identity, language,
+  media/FPS/timebase validation, ground-truth eligibility, weak-data labels and
+  source-disjoint train/validation/test splits. `SubtitleLearningJobState.swift`
+  owns generation, cancellation, interruption and terminal status. None of
+  these values owns UI presentation, raw media copies or provider secrets.
+- `Core/Common/SubtitleLearning/SubtitleLearningArtifactStore.swift` owns
+  descriptor/provenance, atomic publication, SHA-256 and signature checks,
+  held-out metrics, activation and explicit Remove/Reset. It must reject
+  incompatible or unsigned release artifacts and leave the active artifact
+  unchanged after a failed job. Legacy learning files are never decoded into
+  this schema; any first-launch cleanup requires an exact, separately reviewed
+  allowlist and cannot target canonical projects, source media or subtitles.
+- `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
+  `prepare`, `train` and `verify` commands consume bounded JSONL features and
+  emit one signed manifest covering Style Policy, Boundary/Timing and the
+  optional real LLM Adapter. The initial pinned Qwen3 MLX models and adapter
+  format are recorded in the speech-AI research matrix. The trainer is offline
+  by default, has no network server, and must fail closed when model revision,
+  license, artifact hash or held-out validation evidence is absent.
+- Style Policy is a deterministic statistical fit; Boundary and Timing is a
+  separate lightweight supervised proposal model whose outputs are clamped by
+  the existing frame-native subtitle boundary/finalization owners. A real LLM
+  LoRA/PEFT adapter is trained or imported only on the approved Mac pipeline;
+  iPad selects/validates data and activates a compatible signed result. The
+  adapter must not claim to learn video timing from text examples.
+- Current Project, Files and Photos Album are distinct dataset sources.
+  PhotosPicker may select videos, while subtitle/project pairing comes from
+  Files unless a validated Taption project association exists. Security-scoped
+  access, iCloud retrieval, cancellation cleanup, storage checks and explicit
+  external-transfer consent belong to the feature-owned dataset/job lifecycle.
+
+Focused proof starts with trainer prepare/train/verify tests using tiny local
+fixtures, dataset validation and source-disjoint holdout tests, artifact
+signature/hash and rollback tests, and then separate iPad UI/device and
+runtime evidence. No external backend, new model package or iPad LLM training
+claim is admitted by this boundary alone.
+
 ## Subtitle proofreading boundary
 
 - `Core/Engine/Policy/SubtitleProofreadingPolicy.swift` owns Unicode-safe word

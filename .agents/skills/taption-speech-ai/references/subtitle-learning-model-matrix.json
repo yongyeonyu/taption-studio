@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "requestID": "AL8R4M2Q7V",
+  "accessDate": "2026-09-03",
+  "status": "research-and-admission-record",
+  "scope": "Mac-local Subtitle Learning training and iPad artifact validation",
+  "policy": {
+    "network": "disabled-by-default",
+    "networkServer": false,
+    "rawMediaRetention": "bounded-features-only",
+    "releaseAdmission": [
+      "exact base-model and adapter revision",
+      "commercially compatible code and model licenses",
+      "SHA-256 for every payload",
+      "signed manifest",
+      "source-disjoint deterministic holdout",
+      "runtime and device compatibility"
+    ],
+    "licenseRule": "No GPL or AGPL dependency or model is admitted by this matrix. A model card or runtime license never grants rights to another component."
+  },
+  "models": [
+    {
+      "id": "qwen3-1.7b-4bit",
+      "role": "default LLM adapter base",
+      "upstream": "Qwen/Qwen3-1.7B",
+      "upstreamURL": "https://huggingface.co/Qwen/Qwen3-1.7B",
+      "mlxRepository": "mlx-community/Qwen3-1.7B-4bit",
+      "mlxURL": "https://huggingface.co/mlx-community/Qwen3-1.7B-4bit",
+      "revision": "3b1b1768f8f8cf8351c712464f906e86c2b8269e",
+      "weightsLicense": "Apache-2.0",
+      "runtimeLicense": "MIT",
+      "runtime": "MLX / mlx-lm",
+      "memoryClass": "minimum 4 GiB available",
+      "admission": "candidate; verify the exact model-card and converted-artifact notices at download time"
+    },
+    {
+      "id": "qwen3-4b-4bit",
+      "role": "high-memory LLM adapter base",
+      "upstream": "Qwen/Qwen3-4B",
+      "upstreamURL": "https://huggingface.co/Qwen/Qwen3-4B",
+      "mlxRepository": "mlx-community/Qwen3-4B-4bit",
+      "mlxURL": "https://huggingface.co/mlx-community/Qwen3-4B-4bit",
+      "revision": "4dcb3d101c2a062e5c1d4bb173588c54ea6c4d25",
+      "weightsLicense": "Apache-2.0",
+      "runtimeLicense": "MIT",
+      "runtime": "MLX / mlx-lm",
+      "memoryClass": "minimum 8 GiB available",
+      "admission": "candidate; verify the exact model-card and converted-artifact notices at download time"
+    }
+  ],
+  "components": [
+    {
+      "id": "lora",
+      "use": "low-rank adapter training terminology and method",
+      "source": "https://arxiv.org/abs/2106.09685",
+      "license": "research publication terms",
+      "commercialUse": "method reference only; implementation and model rights are separate",
+      "notes": "Base weights remain frozen while injected low-rank matrices are trained."
+    },
+    {
+      "id": "qlora",
+      "use": "4-bit adapter-training memory technique",
+      "source": "https://arxiv.org/abs/2305.14314",
+      "license": "research publication terms",
+      "commercialUse": "method reference only; implementation and model rights are separate",
+      "notes": "Quantization and paged optimizers do not change the requirement to disclose the exact base model and adapter artifact."
+    },
+    {
+      "id": "mlx-lora-example",
+      "use": "Mac-local training reference",
+      "source": "https://github.com/ml-explore/mlx-examples/tree/main/lora",
+      "license": "MIT",
+      "commercialUse": "permissive reference; do not vendor without retaining its notice",
+      "notes": "The example is not an iPad training API. Sequence length, batch size and trained-layer count drive memory."
+    },
+    {
+      "id": "foundation-models-adapter-toolkit",
+      "use": "separate Apple adapter-pipeline candidate",
+      "source": "https://developer.apple.com/apple-intelligence/foundation-models-adapter/",
+      "license": "Apple toolkit terms",
+      "commercialUse": "not admitted; requires a separately reviewed Mac/build entitlement and compatibility check",
+      "notes": "This is a Mac/Linux training path, not an iPad Train button."
+    },
+    {
+      "id": "core-ml-personalization",
+      "use": "small boundary/timing model candidate only",
+      "source": "https://developer.apple.com/documentation/coreml/model-personalization",
+      "license": "Apple platform terms",
+      "commercialUse": "platform capability candidate; requires an explicitly updatable compiled model and device/resource proof",
+      "notes": "Does not provide arbitrary LLM LoRA training on iPad."
+    },
+    {
+      "id": "ml-update-task",
+      "use": "on-device update API candidate for an admitted boundary model",
+      "source": "https://developer.apple.com/documentation/coreml/mlupdatetask",
+      "license": "Apple platform terms",
+      "commercialUse": "platform capability candidate; not an LLM adapter runtime",
+      "notes": "Cancellation, integrity, energy and output parity remain separate gates."
+    },
+    {
+      "id": "photos-picker",
+      "use": "Photos Album video dataset selection",
+      "source": "https://developer.apple.com/documentation/photosui/photospicker",
+      "license": "Apple platform terms",
+      "commercialUse": "platform API candidate",
+      "notes": "Subtitle and project pairing remains a Files importer responsibility; iCloud placeholders may fail offline."
+    }
+  ],
+  "evaluationSources": [
+    "https://aclanthology.org/2020.lrec-1.460/",
+    "https://aclanthology.org/2022.aacl-short.59/",
+    "https://aclanthology.org/2021.eacl-main.248/",
+    "https://aclanthology.org/2023.tacl-1.77/",
+    "https://aclanthology.org/2022.iwslt-1.1/",
+    "https://aclanthology.org/2022.lrec-1.328/"
+  ],
+  "artifactContract": {
+    "families": ["style-policy", "boundary-timing", "llm-adapter"],
+    "requiredProvenance": [
+      "source dataset manifest and source-disjoint split",
+      "language and BCP-47 identifier",
+      "base model repository and immutable revision",
+      "adapter revision and runtime/toolkit version",
+      "code/model license notices",
+      "SHA-256 payload hashes",
+      "signature algorithm and signer identity",
+      "held-out metrics and activation decision"
+    ],
+    "requiredMetrics": [
+      "style-policy parity",
+      "boundary F1",
+      "frame error",
+      "CPS/CPL violation rates",
+      "SubER/Sigma where applicable"
+    ]
+  }
+}

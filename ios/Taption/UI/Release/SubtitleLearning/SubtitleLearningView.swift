@@ -10,22 +10,34 @@ struct SubtitleLearningView: View {
     /// user taps train (injected by the host so this view stays document-free).
     private let captionsForTraining: (String) -> [SubtitleSegment]
     private let sourceRevision: Int
+    private let onAddLanguage: () -> Void
 
     init(
         model: SubtitleLearningViewModel,
         captionsForTraining: @escaping (String) -> [SubtitleSegment],
-        sourceRevision: Int
+        sourceRevision: Int,
+        onAddLanguage: @escaping () -> Void = {}
     ) {
         self.model = model
         self.captionsForTraining = captionsForTraining
         self.sourceRevision = sourceRevision
+        self.onAddLanguage = onAddLanguage
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
-            SettingsPopupSectionLabel(
-                title: appUILocalization.text("Subtitle Learning by Language")
-            )
+            HStack {
+                SettingsPopupSectionLabel(
+                    title: appUILocalization.text("Subtitle Learning by Language")
+                )
+                Spacer(minLength: 8)
+                SettingsPopupFooterActionButton(
+                    title: appUILocalization.text(AppUIStrings.settingsVoiceInputLanguageTitle),
+                    accessibilityID: "button.subtitle_learning.add_language",
+                    isProminent: false,
+                    action: onAddLanguage
+                )
+            }
 
             ForEach(model.statuses) { status in
                 languageRow(status)
