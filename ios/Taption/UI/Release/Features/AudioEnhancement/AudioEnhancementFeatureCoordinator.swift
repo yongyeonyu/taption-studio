@@ -1,8 +1,27 @@
 import Foundation
+import Combine
 
 nonisolated enum AudioEnhancementRequestedEngineID: String, CaseIterable, Codable, Hashable, Sendable {
     case webRTCAudioProcessing = "webrtc-audio-processing"
     case taptionClearVoice = "taption-clear-voice"
+
+    var runtimeID: AudioEnhancementEngineID {
+        switch self {
+        case .webRTCAudioProcessing:
+            return .webRTCAudioProcessing
+        case .taptionClearVoice:
+            return .taptionClearVoice
+        }
+    }
+
+    init(runtimeID: AudioEnhancementEngineID) {
+        switch runtimeID {
+        case .webRTCAudioProcessing:
+            self = .webRTCAudioProcessing
+        case .taptionClearVoice:
+            self = .taptionClearVoice
+        }
+    }
 }
 
 nonisolated struct AudioEnhancementFeatureRun: Equatable, Sendable {
@@ -18,11 +37,23 @@ nonisolated enum AudioEnhancementFeaturePhase: Equatable, Sendable {
     case cancelled(AudioEnhancementFeatureRun)
 }
 
+nonisolated enum AudioEnhancementComparison: String, CaseIterable, Sendable {
+    case original
+    case enhanced
+}
+
+nonisolated enum AudioEnhancementPreset: Int, CaseIterable, Sendable {
+    case weak = 1
+    case balanced = 2
+    case strong = 3
+}
+
 nonisolated struct AudioEnhancementFeatureState: Equatable, Sendable {
     var isEnabled = false
     var requestedEngine: AudioEnhancementRequestedEngineID = .webRTCAudioProcessing
     var phase: AudioEnhancementFeaturePhase = .idle
     var activeDerivativeID: String?
+    var resultMetadata: AudioEnhancementDerivativeMetadata? = nil
 }
 
 nonisolated enum AudioEnhancementFeatureError: Error, Equatable {
@@ -33,13 +64,16 @@ nonisolated enum AudioEnhancementFeatureError: Error, Equatable {
 }
 
 @MainActor
-final class AudioEnhancementFeatureCoordinator {
-    private(set) var state: AudioEnhancementFeatureState
+final class AudioEnhancementFeatureCoordinator: ObservableObject {
+    @Published private(set) var state: AudioEnhancementFeatureState
     private let availableEngines: Set<AudioEnhancementRequestedEngineID>
 
     init(
         state: AudioEnhancementFeatureState = .init(),
-        availableEngines: Set<AudioEnhancementRequestedEngineID> = [.webRTCAudioProcessing]
+        availableEngines: Set<AudioEnhancementRequestedEngineID> = [
+            .webRTCAudioProcessing,
+            .taptionClearVoice
+        ]
     ) {
         self.state = state
         self.availableEngines = availableEngines
@@ -64,7 +98,11 @@ final class AudioEnhancementFeatureCoordinator {
         return run
     }
 
-    func finishRun(_ run: AudioEnhancementFeatureRun, derivativeID: String) throws {
+    func finishRun(
+        _ run: AudioEnhancementFeatureRun,
+        derivativeID: String,
+        metadata: AudioEnhancementDerivativeMetadata? = nil
+    ) throws {
         guard !derivativeID.isEmpty else {
             throw AudioEnhancementFeatureError.invalidDerivativeID
         }
@@ -74,6 +112,7 @@ final class AudioEnhancementFeatureCoordinator {
         guard currentRun == run else {
             throw AudioEnhancementFeatureError.staleGeneration
         }
+        state.resultMetadata = metadata
         state.phase = .ready(run, derivativeID: derivativeID)
     }
 
@@ -101,5 +140,42 @@ final class AudioEnhancementFeatureCoordinator {
 
     func bypass() {
         state.isEnabled = false
+        state.activeDerivativeID = nil
+        state.resultMetadata = nil
+        state.phase = .idle
+    }
+
+    /// Clears the runtime selection when a persisted derivative cannot be
+    /// composed for playback. The project manifest remains untouched; this
+    /// only prevents stale enabled state from leaking into the next route.
+    func clearPlaybackSelection() {
+        state.isEnabled = false
+        state.activeDerivativeID = nil
+        state.resultMetadata = nil
+        state.phase = .idle
+    }
+
+    /// Hydrates the presentation state from a validated project manifest when
+    /// an already-applied derivative is reopened. Reopen never starts a new
+    /// processing run; it only reflects the persisted active selection.
+    func restorePersistedSelection(
+        engine: AudioEnhancementRequestedEngineID,
+        selection: AudioEnhancementAssetStore.Selection,
+        derivativeID: String?,
+        metadata: AudioEnhancementDerivativeMetadata? = nil
+    ) {
+        state.requestedEngine = engine
+        state.activeDerivativeID = selection == .enhanced ? derivativeID : nil
+        state.resultMetadata = selection == .enhanced ? metadata : nil
+        state.isEnabled = selection == .enhanced && derivativeID?.isEmpty == false
+        guard state.isEnabled, let derivativeID else {
+            state.phase = .idle
+            return
+        }
+        let run = AudioEnhancementFeatureRun(
+            generationID: UUID(),
+            requestedEngine: engine
+        )
+        state.phase = .applied(run, derivativeID: derivativeID)
     }
 }

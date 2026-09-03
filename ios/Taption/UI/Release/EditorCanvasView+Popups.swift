@@ -1607,6 +1607,13 @@ extension EditorCanvasView {
                         }
                     ),
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
+                    audioEnhancementCoordinator: audioEnhancementCoordinator,
+                    onRunAudioEnhancement: onRunAudioEnhancement,
+                    onApplyAudioEnhancement: onApplyAudioEnhancement,
+                    onBypassAudioEnhancement: onBypassAudioEnhancement,
+                    onSelectAudioEnhancementComparison: onSelectAudioEnhancementComparison,
+                    onCancelAudioEnhancement: onCancelAudioEnhancement,
+                    audioEnhancementProgress: audioEnhancementProgress,
                     // Save commits only this project's menu settings and keeps
                     // the popup open. A fresh-timeline reset belongs solely to
                     // an explicit Start action.

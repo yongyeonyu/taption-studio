@@ -1701,6 +1701,94 @@
       "eng": "Translation provider failed",
       "kor": "번역 처리에 실패했습니다",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementTabTitle", "source": "Noise Filter", "eng": "Noise Filter", "kor": "노이즈 필터",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementSectionDetail", "source": "Run a separate audio derivative. The original media stays unchanged.", "eng": "Run a separate audio derivative. The original media stays unchanged.", "kor": "별도의 오디오 파생 파일을 처리합니다. 원본 미디어는 변경되지 않습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementEngineTitle", "source": "Engine", "eng": "Engine", "kor": "엔진",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementWebRTCLabel", "source": "WebRTC APM", "eng": "WebRTC APM", "kor": "WebRTC APM",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementClearVoiceLabel", "source": "Taption Clear Voice", "eng": "Taption Clear Voice", "kor": "Taption Clear Voice",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementPresetTitle", "source": "Preset", "eng": "Preset", "kor": "프리셋",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementWeakTitle", "source": "Weak", "eng": "Weak", "kor": "약하게",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementBalancedTitle", "source": "Balanced", "eng": "Balanced", "kor": "균형",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementStrongTitle", "source": "Strong", "eng": "Strong", "kor": "강하게",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementRequestedEngineTitle", "source": "Requested engine", "eng": "Requested engine", "kor": "요청 엔진",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementEffectiveEngineTitle", "source": "Effective engine", "eng": "Effective engine", "kor": "적용 엔진",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementSignalMetricsTitle", "source": "Input/output level", "eng": "Input/output level", "kor": "입력/출력 레벨",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementNoiseReductionTitle", "source": "Noise reduction", "eng": "Noise reduction", "kor": "노이즈 감소",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementSpeechEnhancementTitle", "source": "Speech enhancement", "eng": "Speech enhancement", "kor": "음성 강화",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementProcessingTitle", "source": "Processing", "eng": "Processing", "kor": "처리 중",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementComparisonTitle", "source": "A/B Preview", "eng": "A/B Preview", "kor": "A/B 미리보기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementOriginalTitle", "source": "Original", "eng": "Original", "kor": "원본",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementFilteredTitle", "source": "Filtered", "eng": "Filtered", "kor": "필터 적용",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementRunTitle", "source": "Run", "eng": "Run", "kor": "실행",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementApplyTitle", "source": "Apply", "eng": "Apply", "kor": "적용",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementBypassTitle", "source": "Bypass", "eng": "Bypass", "kor": "끄기",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementCancelTitle", "source": "Cancel", "eng": "Cancel", "kor": "취소",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     }
   ]
 }

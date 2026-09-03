@@ -104,6 +104,8 @@ struct SubtitleVideoExportProgressPopupView: View {
             return uiText(AppUIStrings.settingsVideoExportFormatMP4Title)
         case .mov:
             return uiText(AppUIStrings.settingsVideoExportFormatMOVTitle)
+        case .webmAV1:
+            return uiText(AppUIStrings.settingsVideoExportFormatAV1WebMTitle)
         }
     }
 

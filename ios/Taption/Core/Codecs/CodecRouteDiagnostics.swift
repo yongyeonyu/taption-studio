@@ -22,6 +22,8 @@ nonisolated enum CodecRouteDiagnostics {
             return .mp4
         case .mov:
             return .mov
+        case .webmAV1:
+            return .webm
         }
     }
 

@@ -113,6 +113,7 @@ extension ContentViewModel {
         // the bundle already has (legacy bundles stay legacy forever).
         let createsNewProjectBundle =
             loadedAISSProjectURL?.standardizedFileURL != fcpxmlURL.standardizedFileURL
+        let previousAudioEnhancementProjectURL = loadedAISSProjectURL
         let transcriptSnapshot = transcriptStore.snapshot
         do {
             let stagedSpeakerAvatarAssets = try SpeakerAvatarProjectAssetStore.stage(
@@ -159,6 +160,29 @@ extension ContentViewModel {
             let result = try TaptionFCPXMLProjectWriter().write(snapshot: saveSnapshot)
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
+            reapAudioEnhancementPartials(projectURL: result.projectURL)
+            if createsNewProjectBundle,
+               let previousProjectURL = previousAudioEnhancementProjectURL,
+               let source = audioEnhancementSourceIdentity,
+               let mediaURL = selectedVideoURL {
+                let copied = AudioEnhancementAssetStore.copyToProject(
+                    from: previousProjectURL,
+                    to: result.projectURL,
+                    source: source,
+                    sourceMediaURL: mediaURL
+                )
+                if !copied, audioEnhancementFeatureCoordinator.state.isEnabled {
+                    audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+                }
+                logAutomation(
+                    "audio_enhancement_project_save_copy",
+                    fields: [
+                        "source_project": .string(AutomationLogger.pathTail(previousProjectURL)),
+                        "destination_project": .string(AutomationLogger.pathTail(result.projectURL)),
+                        "status": .string(copied ? "ok" : "unavailable")
+                    ]
+                )
+            }
             // The Release app saves FCPXML, not the legacy DEBUG `.aissproj`
             // snapshot. Export the current combined waveform/VAD cache here so
             // explicit Save and the single edit-mode Exit save both persist it.

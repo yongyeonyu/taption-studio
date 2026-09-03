@@ -50,6 +50,41 @@ nonisolated struct ActiveAudioSourceResolver: Sendable {
         }
     }
 
+    /// Resolves a project-owned derivative when the caller has the canonical
+    /// media file but not the persisted audio-track identity. The manifest is
+    /// matched by the live original SHA and then fully revalidated by the
+    /// asset store before the selected URL is consumed.
+    @discardableResult
+    func consumeResolvedURL<Result>(
+        originalURL: URL,
+        _ consume: (URL) throws -> Result
+    ) rethrows -> (resolution: Resolution, result: Result?) {
+        switch AudioEnhancementAssetStore.restoreMatchingSource(
+            projectURL: projectURL,
+            sourceMediaURL: originalURL
+        ) {
+        case .miss(let reason):
+            guard reason == "manifest_missing" else {
+                return (.unavailable(reason: reason), nil)
+            }
+            return (.original, try consume(originalURL))
+        case .restored(let asset):
+            switch asset.manifest.selection {
+            case .original:
+                return (.original, try consume(originalURL))
+            case .enhanced:
+                var result: Result?
+                let consumed = try asset.consumeSelectedEnhancedURL {
+                    result = try consume($0)
+                }
+                guard consumed else {
+                    return (.unavailable(reason: "enhanced_asset_changed"), nil)
+                }
+                return (.enhanced, result)
+            }
+        }
+    }
+
     func bypass(source: SourceIdentity, originalURL: URL) -> Bool {
         setSelection(.original, source: source, originalURL: originalURL)
     }

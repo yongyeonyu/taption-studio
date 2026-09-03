@@ -508,6 +508,13 @@ final class ContentViewModel: ObservableObject {
     @Published var player: AVPlayer?
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
+    let audioEnhancementFeatureCoordinator = AudioEnhancementFeatureCoordinator()
+    let audioEnhancementRunCoordinator = AudioEnhancementRunCoordinator()
+    var audioEnhancementRunToken: AudioEnhancementRunToken?
+    var audioEnhancementTask: Task<Void, Never>?
+    var audioEnhancementSourceIdentity: AudioEnhancementAssetStore.SourceIdentity?
+    @Published var audioEnhancementProgress: Double?
+    @Published var audioEnhancementComparison: AudioEnhancementComparison = .original
     @Published var selectedSrtURL: URL?
     @Published var timelineFillerState: TaptionTimelineFillerState {
         didSet {
@@ -2978,6 +2985,24 @@ final class ContentViewModel: ObservableObject {
             return nil
         }
         if let selectedVideoURL {
+            if audioEnhancementFeatureCoordinator.state.isEnabled {
+                let originalAsset = AVURLAsset(
+                    url: selectedVideoURL,
+                    options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
+                )
+                let playbackAsset = audioEnhancementPlaybackAsset(
+                    for: selectedVideoURL,
+                    fallbackAsset: originalAsset
+                )
+                return .runtimeAsset(
+                    BurnedSubtitleVideoExportRuntimeAsset(
+                        sourceID: "audio_enhancement:\(selectedVideoURL.standardizedFileURL.path)",
+                        displayName: selectedVideoURL.lastPathComponent,
+                        asset: playbackAsset,
+                        qualitySourceAssets: [originalAsset]
+                    )
+                )
+            }
             return .fileURL(selectedVideoURL)
         }
         if let selectedPhotoLibraryVideoIdentifier {

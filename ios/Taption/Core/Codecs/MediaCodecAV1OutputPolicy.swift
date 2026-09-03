@@ -6,12 +6,63 @@ nonisolated enum MediaCodecAV1OutputPreset: String, CaseIterable, Equatable, Sen
     case highQuality = "high_quality"
 }
 
-nonisolated enum MediaCodecAV1OutputProfile: String, CaseIterable, Equatable, Hashable, Sendable {
+nonisolated enum MediaCodecAV1OutputProfile: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
     case main8Bit420SDR = "main_8bit_420_sdr"
     case main10Bit420SDR = "main_10bit_420_sdr"
     case main10Bit420HLG = "main_10bit_420_hlg"
     case main10Bit420PQ = "main_10bit_420_pq"
     case professional12Bit420 = "professional_12bit_420"
+
+    var bitDepth: Int {
+        switch self {
+        case .main8Bit420SDR:
+            8
+        case .main10Bit420SDR, .main10Bit420HLG, .main10Bit420PQ:
+            10
+        case .professional12Bit420:
+            12
+        }
+    }
+
+    var colorMetadata: MediaCodecAV1ColorMetadata {
+        switch self {
+        case .main8Bit420SDR, .main10Bit420SDR:
+            MediaCodecAV1ColorMetadata(
+                primaries: 1,
+                transferCharacteristics: 1,
+                matrixCoefficients: 1,
+                colorRange: 0
+            )
+        case .main10Bit420HLG:
+            MediaCodecAV1ColorMetadata(
+                primaries: 9,
+                transferCharacteristics: 18,
+                matrixCoefficients: 9,
+                colorRange: 0
+            )
+        case .main10Bit420PQ:
+            MediaCodecAV1ColorMetadata(
+                primaries: 9,
+                transferCharacteristics: 16,
+                matrixCoefficients: 9,
+                colorRange: 0
+            )
+        case .professional12Bit420:
+            MediaCodecAV1ColorMetadata(
+                primaries: 9,
+                transferCharacteristics: 15,
+                matrixCoefficients: 9,
+                colorRange: 0
+            )
+        }
+    }
+}
+
+nonisolated struct MediaCodecAV1ColorMetadata: Equatable, Sendable {
+    let primaries: Int32
+    let transferCharacteristics: Int32
+    let matrixCoefficients: Int32
+    let colorRange: Int32
 }
 
 nonisolated enum MediaCodecAV1RateControl: Equatable, Sendable {

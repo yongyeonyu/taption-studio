@@ -2,15 +2,29 @@ import AVFoundation
 import Foundation
 
 extension ContentViewModel {
-        func loadVideoDirectlyIfAllowed(
-            from url: URL,
-            displayName: String,
-            skipAV1Prompt: Bool
-        ) {
-            let sourceAsset = Self.previewAsset(for: url)
-            let openVideo: (URL, String, URL?) -> Void = { [weak self] playbackURL, playbackSource, proxyURL in
-                guard let self else { return }
-                let playbackAsset = Self.previewAsset(for: playbackURL)
+    func loadVideoDirectlyIfAllowed(
+        from url: URL,
+        displayName: String,
+        skipAV1Prompt: Bool
+    ) {
+        stopAudioEnhancement()
+        let sourceAsset = Self.previewAsset(for: url)
+        let openVideo: (URL, String, URL?) -> Void = { [weak self] playbackURL, playbackSource, proxyURL in
+            guard let self else { return }
+            var playbackAsset: AVAsset = Self.previewAsset(for: playbackURL)
+            var effectivePlaybackSource = playbackSource
+            if proxyURL == nil,
+               playbackURL.standardizedFileURL == url.standardizedFileURL {
+                let resolved = self.resolveAudioEnhancementPlaybackAsset(
+                    originalURL: url,
+                    originalAsset: sourceAsset,
+                    directPlaybackAsset: playbackAsset
+                )
+                playbackAsset = resolved.asset
+                if resolved.resolution == .enhanced {
+                    effectivePlaybackSource = "file_direct_audio_enhanced"
+                }
+            }
                 self.activePreviewProxyURL = proxyURL
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
@@ -19,7 +33,7 @@ extension ContentViewModel {
                         resolved: ResolvedVideoPlaybackAsset(
                             playbackAsset: playbackAsset,
                             metadataAsset: sourceAsset,
-                            playbackSource: playbackSource,
+                            playbackSource: effectivePlaybackSource,
                             runtimeOverrides: nil,
                             waveformSource: .url(url)
                         ),
@@ -224,6 +238,7 @@ extension ContentViewModel {
         ) {
             let openDirectVideo = { [weak self] in
                 guard let self else { return }
+                self.stopAudioEnhancement()
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
                         sourceName: video.displayName,

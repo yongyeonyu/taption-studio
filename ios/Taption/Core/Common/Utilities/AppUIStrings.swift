@@ -317,6 +317,15 @@ enum AppUIStrings {
     static let settingsVideoExportFormatDetail = "Choose the saved video file format for Subtitle Video export and Video with Subtitles export."
     static let settingsVideoExportFormatMP4Title = "MP4"
     static let settingsVideoExportFormatMOVTitle = "MOV"
+    static let settingsVideoExportFormatAV1WebMTitle = "WebM (AV1)"
+    static let settingsAV1ProfileTitle = "AV1 WebM Pixel Profile"
+    static let settingsAV1ProfileDetail =
+        "Choose the AV1 WebM pixel profile. HDR and Professional 12-bit keep their declared bit depth and color metadata."
+    static let settingsAV1ProfileMain8Bit420SDRTitle = "Main 8-bit 4:2:0 SDR"
+    static let settingsAV1ProfileMain10Bit420SDRTitle = "Main 10-bit 4:2:0 SDR"
+    static let settingsAV1ProfileMain10Bit420HLGTitle = "Main 10-bit 4:2:0 HLG"
+    static let settingsAV1ProfileMain10Bit420PQTitle = "Main 10-bit 4:2:0 PQ"
+    static let settingsAV1ProfileProfessional12Bit420Title = "Professional 12-bit 4:2:0"
     static let settingsWaveformFloorTitle = "Waveform Floor"
     static let settingsWaveformFloorDetail = "Snap very quiet waveform peaks down to the baseline before drawing them."
     static let settingsWaveformHeightTitle = "Waveform Height"
@@ -1090,6 +1099,24 @@ enum AppUIStrings {
     static let subtitleVideoExportNoSubtitleMessage = "Add at least one subtitle before exporting subtitle video."
     static let videoWithSubtitlesExportUnavailableMessage = "Video with subtitles export unavailable."
     static let videoWithSubtitlesExportNoVideoMessage = "Load a video before exporting video with subtitles."
+    static let av1WebMExportInvalidVideoDimensionsMessage =
+        "AV1 WebM export dimensions must be positive even numbers."
+    static let av1WebMExportCancelledMessage = "AV1 WebM export was cancelled."
+    static func av1WebMExportEncoderUnavailable(_ reason: String) -> String {
+        "The approved AV1 encoder is unavailable. \(reason)"
+    }
+    static func av1WebMExportEncoderFailure(_ reason: String) -> String {
+        "The approved AV1 encoder failed. \(reason)"
+    }
+    static func av1WebMExportMuxerUnavailable(_ reason: String) -> String {
+        "The approved WebM muxer is unavailable. \(reason)"
+    }
+    static func av1WebMExportMuxerFailure(_ reason: String) -> String {
+        "The AV1 WebM muxer failed. \(reason)"
+    }
+    static func av1WebMExportOutputReadbackFailure(_ reason: String) -> String {
+        "The AV1 WebM output readback failed. \(reason)"
+    }
     static let fcpxmlExportExcludeVideoMenuTitle = "Exclude Video"
     static let fcpxmlExportIPadMenuTitle = "For iPad"
     static let fcpxmlExportMacBookMenuTitle = "For Mac"

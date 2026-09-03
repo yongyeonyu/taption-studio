@@ -1,0 +1,337 @@
+import SwiftUI
+
+/// Noise Filter's presentation owner. Run creates a validated project
+/// derivative; Apply is the only action that switches the project selection.
+/// The comparison picker only changes the active preview route.
+struct AudioEnhancementView: View {
+    @ObservedObject var coordinator: AudioEnhancementFeatureCoordinator
+    let hasLoadedMedia: Bool
+    let onSelectEngine: (AudioEnhancementRequestedEngineID) -> Void
+    let onRun: (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void
+    let onApply: () -> Void
+    let onBypass: () -> Void
+    let onSelectComparison: (AudioEnhancementComparison) -> Void
+    let onCancel: () -> Void
+    let progress: Double?
+
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var noiseReductionLevel: Double = 1
+    @State private var speechEnhancementLevel: Double = 1
+    @State private var preset: AudioEnhancementPreset = .weak
+    @State private var comparison: AudioEnhancementComparison = .original
+
+    private var isRunning: Bool {
+        if case .running = coordinator.state.phase { return true }
+        return false
+    }
+
+    private var isReady: Bool {
+        if case .ready = coordinator.state.phase { return true }
+        return false
+    }
+
+    private var isApplied: Bool {
+        coordinator.state.isEnabled
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            description
+            enginePicker
+            engineDetails
+            presetControl
+            levelControls
+            comparisonControl
+            progressView
+            actionBar
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("group.audio_enhancement")
+        .onAppear {
+            let defaultLevel = Double(
+                max(0, min(3, WebRTCAPMNoiseSuppressor.defaultLevel.rawValue))
+            )
+            noiseReductionLevel = defaultLevel
+            speechEnhancementLevel = defaultLevel
+            preset = AudioEnhancementPreset(rawValue: Int(defaultLevel)) ?? .weak
+        }
+    }
+
+    private var description: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(uiText(key: "audioEnhancementTabTitle", source: "Noise Filter"))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Text(uiText(
+                key: "audioEnhancementSectionDetail",
+                source: "Run a separate audio derivative. The original media stays unchanged."
+            ))
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .regular
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityIdentifier("text.audio_enhancement.description")
+    }
+
+    private var enginePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(uiText(key: "audioEnhancementEngineTitle", source: "Engine"))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Picker(
+                uiText(key: "audioEnhancementEngineTitle", source: "Engine"),
+                selection: Binding(
+                    get: { coordinator.state.requestedEngine },
+                    set: onSelectEngine
+                )
+            ) {
+                Text(uiText(key: "audioEnhancementWebRTCLabel", source: "WebRTC APM"))
+                    .tag(AudioEnhancementRequestedEngineID.webRTCAudioProcessing)
+                Text(uiText(key: "audioEnhancementClearVoiceLabel", source: "Taption Clear Voice"))
+                    .tag(AudioEnhancementRequestedEngineID.taptionClearVoice)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("picker.audio_enhancement.engine")
+        }
+    }
+
+    private var presetControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(uiText(key: "audioEnhancementPresetTitle", source: "Preset"))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Picker(
+                uiText(key: "audioEnhancementPresetTitle", source: "Preset"),
+                selection: Binding(
+                    get: { preset },
+                    set: {
+                        preset = $0
+                        noiseReductionLevel = Double($0.rawValue)
+                        speechEnhancementLevel = Double($0.rawValue)
+                    }
+                )
+            ) {
+                Text(uiText(key: "audioEnhancementWeakTitle", source: "Weak"))
+                    .tag(AudioEnhancementPreset.weak)
+                Text(uiText(key: "audioEnhancementBalancedTitle", source: "Balanced"))
+                    .tag(AudioEnhancementPreset.balanced)
+                Text(uiText(key: "audioEnhancementStrongTitle", source: "Strong"))
+                    .tag(AudioEnhancementPreset.strong)
+            }
+            .pickerStyle(.segmented)
+            .disabled(isRunning)
+            .accessibilityIdentifier("picker.audio_enhancement.preset")
+        }
+    }
+
+    private var engineDetails: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(uiText(
+                key: "audioEnhancementRequestedEngineTitle",
+                source: "Requested engine"
+            ) + ": " + engineLabel(coordinator.state.requestedEngine))
+            if let metadata = coordinator.state.resultMetadata {
+                Text(uiText(
+                    key: "audioEnhancementEffectiveEngineTitle",
+                    source: "Effective engine"
+                ) + ": " + engineLabel(metadata.engineID) + " · " + metadata.engineVersion)
+                Text(uiText(
+                    key: "audioEnhancementSignalMetricsTitle",
+                    source: "Input/output level"
+                ) + ": " + metricLabel(metadata.input) + " → " + metricLabel(metadata.output))
+            }
+        }
+        .font(.system(
+            size: TaptionTypographyMetrics.metadataFontSize,
+            weight: .regular
+        ))
+        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+        .accessibilityIdentifier("text.audio_enhancement.engine_details")
+    }
+
+    private func engineLabel(_ engine: AudioEnhancementRequestedEngineID) -> String {
+        switch engine {
+        case .webRTCAudioProcessing:
+            return uiText(key: "audioEnhancementWebRTCLabel", source: "WebRTC APM")
+        case .taptionClearVoice:
+            return uiText(key: "audioEnhancementClearVoiceLabel", source: "Taption Clear Voice")
+        }
+    }
+
+    private func engineLabel(_ engine: AudioEnhancementEngineID) -> String {
+        engineLabel(AudioEnhancementRequestedEngineID(runtimeID: engine))
+    }
+
+    private func metricLabel(_ metrics: AudioEnhancementSignalMetrics) -> String {
+        "\(Int((metrics.rms * 100).rounded()))% / \(metrics.sampleCount)"
+    }
+
+    private var levelControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            levelSlider(
+                title: uiText(
+                    key: "audioEnhancementNoiseReductionTitle",
+                    source: "Noise reduction"
+                ),
+                value: $noiseReductionLevel,
+                identifier: "noise_reduction"
+            )
+            levelSlider(
+                title: uiText(
+                    key: "audioEnhancementSpeechEnhancementTitle",
+                    source: "Speech enhancement"
+                ),
+                value: $speechEnhancementLevel,
+                identifier: "speech_enhancement"
+            )
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .accessibilityIdentifier("group.audio_enhancement.levels")
+    }
+
+    private func levelSlider(
+        title: String,
+        value: Binding<Double>,
+        identifier: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Spacer(minLength: 8)
+                Text("\(Int(value.wrappedValue.rounded()))")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+            Slider(value: value, in: 0...3, step: 1)
+                .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .disabled(isRunning)
+                .accessibilityIdentifier("slider.audio_enhancement.\(identifier)")
+        }
+    }
+
+    private var progressView: some View {
+        Group {
+            if let progress {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: progress)
+                        .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    HStack {
+                        Text(uiText(
+                            key: "audioEnhancementProcessingTitle",
+                            source: "Processing"
+                        ))
+                        Spacer(minLength: 8)
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .monospacedDigit()
+                    }
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                }
+                .accessibilityIdentifier("progress.audio_enhancement")
+            }
+        }
+    }
+
+    private var comparisonControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(uiText(key: "audioEnhancementComparisonTitle", source: "A/B Preview"))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            Picker(
+                uiText(key: "audioEnhancementComparisonTitle", source: "A/B Preview"),
+                selection: Binding(
+                    get: { comparison },
+                    set: {
+                        comparison = $0
+                        onSelectComparison($0)
+                    }
+                )
+            ) {
+                Text(uiText(key: "audioEnhancementOriginalTitle", source: "Original"))
+                    .tag(AudioEnhancementComparison.original)
+                Text(uiText(key: "audioEnhancementFilteredTitle", source: "Filtered"))
+                    .tag(AudioEnhancementComparison.enhanced)
+            }
+            .pickerStyle(.segmented)
+            .disabled(!hasLoadedMedia || (!isApplied && !isReady))
+            .accessibilityIdentifier("picker.audio_enhancement.comparison")
+        }
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            Button(uiText(key: "audioEnhancementRunTitle", source: "Run")) {
+                onRun(
+                    coordinator.state.requestedEngine,
+                    Int32(noiseReductionLevel.rounded()),
+                    Int32(speechEnhancementLevel.rounded())
+                )
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!hasLoadedMedia || isRunning || isReady || isApplied)
+            .accessibilityIdentifier("button.audio_enhancement.run")
+
+            Button(uiText(key: "audioEnhancementApplyTitle", source: "Apply")) {
+                onApply()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!isReady)
+            .accessibilityIdentifier("button.audio_enhancement.apply")
+
+            Button(uiText(key: "audioEnhancementBypassTitle", source: "Bypass")) {
+                onBypass()
+            }
+            .buttonStyle(.bordered)
+            .disabled(!isApplied)
+            .accessibilityIdentifier("button.audio_enhancement.bypass")
+
+            if isRunning {
+                Button(uiText(key: "audioEnhancementCancelTitle", source: "Cancel")) {
+                    onCancel()
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("button.audio_enhancement.cancel")
+            }
+        }
+        .accessibilityIdentifier("group.audio_enhancement.actions")
+    }
+
+    private func uiText(key: String, source: String) -> String {
+        appUILocalization.text(key: key, source: source)
+    }
+}

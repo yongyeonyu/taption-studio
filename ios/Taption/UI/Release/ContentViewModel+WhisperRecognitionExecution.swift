@@ -664,12 +664,16 @@ extension ContentViewModel {
         }
 
         if let selectedVideoURL {
+            let resolvedAsset = audioEnhancementPlaybackAsset(for: selectedVideoURL)
+            let sourceKey = audioEnhancementRecognitionCacheKey(
+                for: Self.whisperSharedClipAudioSourceKey(for: selectedVideoURL)
+            )
             return WhisperMenuRecognitionMediaSource(
                 mediaURL: selectedVideoURL,
                 displayName: selectedVideoURL.lastPathComponent,
                 recognitionMediaSource: "file_url",
-                sharedAudioCacheSourceKey: Self.whisperSharedClipAudioSourceKey(for: selectedVideoURL),
-                playerAsset: nil
+                sharedAudioCacheSourceKey: sourceKey,
+                playerAsset: resolvedAsset
             )
         }
 

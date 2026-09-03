@@ -237,7 +237,25 @@ extension ContentViewModel {
             pendingNLEMultisourcePlaybackGeneration = nil
             pendingNLEMultisourcePlaybackPreservesSelection = false
         }
-        let runtimeAssets = nleRuntimeAssetByClipID
+        var runtimeAssets = nleRuntimeAssetByClipID
+        if audioEnhancementFeatureCoordinator.state.isEnabled {
+            var resolvedBySource: [URL: AVAsset] = [:]
+            for clip in clips {
+                guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }
+                let fallbackAsset = runtimeAssets[clip.id]
+                let resolvedAsset: AVAsset
+                if let cached = resolvedBySource[sourceURL.standardizedFileURL] {
+                    resolvedAsset = cached
+                } else {
+                    resolvedAsset = audioEnhancementPlaybackAsset(
+                        for: sourceURL,
+                        fallbackAsset: fallbackAsset
+                    )
+                    resolvedBySource[sourceURL.standardizedFileURL] = resolvedAsset
+                }
+                runtimeAssets[clip.id] = resolvedAsset
+            }
+        }
         let runtimeSourceURLs = Dictionary(
             uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
                 guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else { return nil }

@@ -7,6 +7,32 @@ import Foundation
 import QuartzCore
 import TaptionVideoOutputKit
 
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+import TaptionAOMCodecs
+import TaptionWebMCodecs
+#endif
+
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+private extension MediaCodecAV1OutputProfile {
+    nonisolated var renderPixelFormat: OSType {
+        bitDepth > 8 ? kCVPixelFormatType_64RGBAHalf : kCVPixelFormatType_32BGRA
+    }
+
+    nonisolated var renderColorSpace: CGColorSpace? {
+        switch self {
+        case .main8Bit420SDR, .main10Bit420SDR:
+            CGColorSpace(name: CGColorSpace.itur_709)
+        case .main10Bit420HLG:
+            CGColorSpace(name: CGColorSpace.itur_2100_HLG)
+        case .main10Bit420PQ:
+            CGColorSpace(name: CGColorSpace.itur_2100_PQ)
+        case .professional12Bit420:
+            CGColorSpace(name: CGColorSpace.itur_2020)
+        }
+    }
+}
+#endif
+
 nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked Sendable {
     let sourceID: String
     let displayName: String
@@ -282,6 +308,298 @@ enum BurnedSubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 enum BurnedSubtitleVideoExportRenderer {
     nonisolated private static let unavailableReason = "Video with subtitles export unavailable."
 
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+    private nonisolated final class AV1WebMVideoFramePump: @unchecked Sendable {
+        private let reader: AVAssetReader
+        private let output: AVAssetReaderOutput
+        private let timeline: OverlayTimeline
+        private let width: Int
+        private let height: Int
+        private let fps: Double
+        private let duration: TimeInterval
+        private let profile: MediaCodecAV1OutputProfile
+        private let context: CIContext
+        private let reportProgress: @Sendable (Double) async -> Void
+
+        init(
+            reader: AVAssetReader,
+            output: AVAssetReaderOutput,
+            timeline: OverlayTimeline,
+            width: Int,
+            height: Int,
+            fps: Double,
+            duration: TimeInterval,
+            profile: MediaCodecAV1OutputProfile,
+            reportProgress: @escaping @Sendable (Double) async -> Void
+        ) {
+            self.reader = reader
+            self.output = output
+            self.timeline = timeline
+            self.width = width
+            self.height = height
+            self.fps = fps
+            self.duration = duration
+            self.profile = profile
+            self.context = CIContext(options: [CIContextOption.useSoftwareRenderer: false])
+            self.reportProgress = reportProgress
+        }
+
+        func stream() -> AV1WebMVideoFrameStream {
+            let stream = AV1WebMVideoFrameStream(capacity: 2)
+            let pump = self
+            Task {
+                do {
+                    try await pump.run(stream: stream)
+                    await stream.finish()
+                } catch {
+                    await stream.finish(throwing: error)
+                }
+            }
+            return stream
+        }
+
+        private func run(
+            stream: AV1WebMVideoFrameStream
+        ) async throws {
+            var frameIndex = 0
+            let maximumFrames = max(1, Int((duration * max(fps, 1)).rounded(.up)) * 4 + 240)
+            while let sampleBuffer = output.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                frameIndex += 1
+                guard frameIndex <= maximumFrames,
+                      let sourcePixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+                    throw AV1WebMExportError.encoderFailure(
+                        "The AV1 source produced an invalid or excessive video frame sequence."
+                    )
+                }
+                let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let seconds = presentationTime.seconds
+                guard presentationTime.isValid, presentationTime.isNumeric,
+                      seconds.isFinite, seconds >= 0 else {
+                    throw AV1WebMExportError.encoderFailure(
+                        "The AV1 source produced an invalid video timestamp."
+                    )
+                }
+                let frameDuration = CMSampleBufferGetDuration(sampleBuffer)
+                let durationNanoseconds: Int64
+                if frameDuration.isValid, frameDuration.isNumeric,
+                   frameDuration.seconds.isFinite, frameDuration.seconds > 0 {
+                    durationNanoseconds = max(1, Int64((frameDuration.seconds * 1_000_000_000).rounded()))
+                } else {
+                    durationNanoseconds = max(1, Int64((1_000_000_000.0 / max(fps, 1)).rounded()))
+                }
+                let timestampNanoseconds = max(0, Int64((seconds * 1_000_000_000).rounded()))
+
+                let source = BurnedSubtitleVideoExportRenderer.transformedSourceFrame(
+                    CIImage(cvPixelBuffer: sourcePixelBuffer),
+                    renderSize: timeline.renderSize,
+                    settings: timeline.canvasSettings
+                )
+                let composited = (timeline.overlay(at: presentationTime)?.composited(over: source) ?? source)
+                    .cropped(to: timeline.renderRect)
+                guard let destination = makePixelBuffer() else {
+                    throw AV1WebMExportError.encoderFailure(
+                        "The AV1 output pixel buffer could not be allocated."
+                    )
+                }
+                context.render(
+                    composited,
+                    to: destination,
+                    bounds: timeline.renderRect,
+                    colorSpace: profile.renderColorSpace
+                )
+                let frame = try Self.i420Frame(
+                    from: destination,
+                    width: width,
+                    height: height,
+                    pixelFormat: profile.renderPixelFormat,
+                    bitDepth: profile.bitDepth,
+                    timestampNanoseconds: timestampNanoseconds,
+                    durationNanoseconds: durationNanoseconds,
+                    forceKeyFrame: frameIndex == 1
+                )
+                try await stream.send(frame)
+                await reportProgress(
+                    min(max(seconds / max(duration, 0.001), 0.02), 0.98)
+                )
+                await Task.yield()
+            }
+            guard reader.status != .failed else {
+                throw AV1WebMExportError.encoderFailure(
+                    reader.error?.localizedDescription ?? "The AV1 source reader failed."
+                )
+            }
+            guard frameIndex > 0 else {
+                throw AV1WebMExportError.encoderFailure("The AV1 source contains no video frames.")
+            }
+        }
+
+        private func makePixelBuffer() -> CVPixelBuffer? {
+            let pixelFormat = profile.renderPixelFormat
+            var pixelBuffer: CVPixelBuffer?
+            let attributes: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
+                kCVPixelBufferWidthKey as String: width,
+                kCVPixelBufferHeightKey as String: height,
+                kCVPixelBufferBytesPerRowAlignmentKey as String: profile.bitDepth > 8
+                    ? width * 8
+                    : width * 4,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [:]
+            ]
+            guard CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                width,
+                height,
+                pixelFormat,
+                attributes as CFDictionary,
+                &pixelBuffer
+            ) == kCVReturnSuccess else {
+                return nil
+            }
+            return pixelBuffer
+        }
+
+        private static func i420Frame(
+            from pixelBuffer: CVPixelBuffer,
+            width: Int,
+            height: Int,
+            pixelFormat: OSType,
+            bitDepth: Int,
+            timestampNanoseconds: Int64,
+            durationNanoseconds: Int64,
+            forceKeyFrame: Bool
+        ) throws -> AV1WebMVideoFrame {
+            guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess,
+                  let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+                throw AV1WebMExportError.encoderFailure(
+                    "The rendered AV1 pixel buffer could not be read."
+                )
+            }
+            defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+            let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+            let bytesPerSample = bitDepth > 8 ? MemoryLayout<UInt16>.size : MemoryLayout<UInt8>.size
+            var yPlane = Data(repeating: 0, count: width * height * bytesPerSample)
+            var uPlane = Data(repeating: 0, count: width * height / 4 * bytesPerSample)
+            var vPlane = Data(repeating: 0, count: width * height / 4 * bytesPerSample)
+            let source = baseAddress.assumingMemoryBound(to: UInt8.self)
+            let maximumSample = (1 << bitDepth) - 1
+            func component(at row: Int, column: Int, channel: Int) -> Int {
+                if pixelFormat == kCVPixelFormatType_64RGBAHalf {
+                    let halfSource = baseAddress.assumingMemoryBound(to: UInt16.self)
+                    let halfIndex = row * (bytesPerRow / MemoryLayout<UInt16>.size) + column * 4 + channel
+                    let value = max(0, min(1, Float(Float16(bitPattern: halfSource[halfIndex]))))
+                    return Int((value * Float(maximumSample)).rounded())
+                }
+                let pixelIndex = row * bytesPerRow + column * 4
+                let sourceChannel = channel == 0 ? 2 : channel == 1 ? 1 : 0
+                let value = Int(source[pixelIndex + sourceChannel])
+                return Int((Double(value) * Double(maximumSample) / 255).rounded())
+            }
+            func store(_ value: UInt16, in bytes: UnsafeMutableRawBufferPointer, index: Int) {
+                if bytesPerSample == MemoryLayout<UInt16>.size {
+                    bytes.storeBytes(of: value, toByteOffset: index * bytesPerSample, as: UInt16.self)
+                } else {
+                    bytes[index] = UInt8(clamping: value)
+                }
+            }
+            yPlane.withUnsafeMutableBytes { yBytes in
+                uPlane.withUnsafeMutableBytes { uBytes in
+                    vPlane.withUnsafeMutableBytes { vBytes in
+                        for row in 0..<height {
+                            for column in 0..<width {
+                                store(Self.luma(
+                                    red: component(at: row, column: column, channel: 0),
+                                    green: component(at: row, column: column, channel: 1),
+                                    blue: component(at: row, column: column, channel: 2),
+                                    maximumSample: maximumSample
+                                ), in: yBytes, index: row * width + column)
+                            }
+                        }
+                        for row in stride(from: 0, to: height, by: 2) {
+                            for column in stride(from: 0, to: width, by: 2) {
+                                var red = 0
+                                var green = 0
+                                var blue = 0
+                                for subRow in 0..<2 {
+                                    for subColumn in 0..<2 {
+                                        blue += component(
+                                            at: row + subRow,
+                                            column: column + subColumn,
+                                            channel: 2
+                                        )
+                                        green += component(
+                                            at: row + subRow,
+                                            column: column + subColumn,
+                                            channel: 1
+                                        )
+                                        red += component(
+                                            at: row + subRow,
+                                            column: column + subColumn,
+                                            channel: 0
+                                        )
+                                    }
+                                }
+                                let index = (row / 2) * (width / 2) + column / 2
+                                store(Self.chromaU(
+                                    red: red / 4,
+                                    green: green / 4,
+                                    blue: blue / 4,
+                                    maximumSample: maximumSample
+                                ), in: uBytes, index: index)
+                                store(Self.chromaV(
+                                    red: red / 4,
+                                    green: green / 4,
+                                    blue: blue / 4,
+                                    maximumSample: maximumSample
+                                ), in: vBytes, index: index)
+                            }
+                        }
+                    }
+                }
+            }
+            return AV1WebMVideoFrame(
+                yPlane: yPlane,
+                uPlane: uPlane,
+                vPlane: vPlane,
+                yStrideBytes: Int32(width * bytesPerSample),
+                uStrideBytes: Int32(width / 2 * bytesPerSample),
+                vStrideBytes: Int32(width / 2 * bytesPerSample),
+                timestampNanoseconds: timestampNanoseconds,
+                durationNanoseconds: durationNanoseconds,
+                forceKeyFrame: forceKeyFrame,
+                bitDepth: bitDepth
+            )
+        }
+
+        private static func luma(
+            red: Int,
+            green: Int,
+            blue: Int,
+            maximumSample: Int
+        ) -> UInt16 {
+            UInt16(clamping: (54 * red + 183 * green + 19 * blue + 128) >> 8)
+        }
+
+        private static func chromaU(
+            red: Int,
+            green: Int,
+            blue: Int,
+            maximumSample: Int
+        ) -> UInt16 {
+            UInt16(clamping: (-29 * red - 99 * green + 128 * blue + 128 * maximumSample + 128) >> 8)
+        }
+
+    private static func chromaV(
+        red: Int,
+        green: Int,
+        blue: Int,
+        maximumSample: Int
+    ) -> UInt16 {
+            UInt16(clamping: (128 * red - 116 * green - 12 * blue + 128 * maximumSample + 128) >> 8)
+        }
+    }
+#endif
+
     nonisolated static func prepareAndRender(
         source: BurnedSubtitleVideoExportSource?,
         subtitles: [SubtitleSegment],
@@ -345,6 +663,68 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
         return (outputURL, renderedPlan)
     }
+
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+    /// AV1 output shares the exact source transform and subtitle timeline with
+    /// the VideoToolbox writer, then converts each composited BGRA frame to
+    /// I420 for the approved libaom/WebM path. Audio is decoded to interleaved
+    /// 16-bit PCM and encoded through the bundled libopus bridge.
+    nonisolated static func prepareAndRenderAV1(
+        source: BurnedSubtitleVideoExportSource?,
+        subtitles: [SubtitleSegment],
+        settings: SubtitleStyleSettings,
+        fallbackBaseName: String,
+        fps: Double,
+        profile: MediaCodecAV1OutputProfile = .main8Bit420SDR,
+        canvasSettings: VideoCanvasDisplaySettings = .default,
+        presentationReferenceWidth: CGFloat? = nil,
+        reportProgress: @escaping @Sendable (Double) async -> Void = { _ in }
+    ) async throws -> (URL, BurnedSubtitleVideoExportPlan, AV1WebMExportResult) {
+        guard let source else {
+            throw BurnedSubtitleVideoExportValidationError.missingVideoSource
+        }
+        guard containsRenderableSubtitle(in: subtitles) else {
+            throw BurnedSubtitleVideoExportValidationError.noSubtitles
+        }
+        let asset = try await source.loadAsset()
+        let sourceProfiles = await loadSourceProfiles(
+            from: source.qualitySourceAssets(fallback: asset)
+        )
+        let deviceProfile = BurnedSubtitleVideoEncodingPolicy.currentDeviceProfile()
+        let plan = try await makePlan(
+            asset: asset,
+            sourceDisplayName: source.displayName,
+            fallbackBaseName: fallbackBaseName,
+            outputFormat: .webmAV1,
+            fps: fps,
+            sourceProfiles: sourceProfiles,
+            deviceProfile: deviceProfile,
+            canvasSettings: canvasSettings,
+            requiresAudioMix: source.runtimeAudioMix != nil,
+            outputCodecOverride: .h264,
+            presentationReferenceWidth: presentationReferenceWidth
+        )
+        let cues = makeCues(
+            from: subtitles,
+            settings: settings,
+            fps: plan.fps,
+            duration: plan.duration
+        )
+        guard !cues.isEmpty else {
+            throw BurnedSubtitleVideoExportValidationError.noSubtitles
+        }
+        return try await renderAV1(
+            asset: asset,
+            sourceVideoComposition: source.runtimeVideoComposition,
+            sourceAudioMix: source.runtimeAudioMix,
+            plan: plan,
+            cues: cues,
+            settings: settings.normalized,
+            profile: profile,
+            reportProgress: reportProgress
+        )
+    }
+#endif
 
     /// Renders the shared runtime composition without burning subtitle cues.
     /// External project formats that cannot preserve Taption's native A/B
@@ -494,7 +874,7 @@ enum BurnedSubtitleVideoExportRenderer {
             presentationReferenceWidth: presentationReferenceWidth,
             fps: normalizedFPS,
             duration: duration,
-            outputFilename: "\(baseName)_\(outputFilenameSuffix).\(outputFormat.rawValue)",
+            outputFilename: "\(baseName)_\(outputFilenameSuffix).\(outputFormat == .webmAV1 ? "webm" : outputFormat.rawValue)",
             sourceCodec: sourceProfile.codec,
             sourceBitrate: sourceProfile.bitrate,
             sourceColorPrimaries: sourceProfile.colorPrimaries,
@@ -1029,6 +1409,213 @@ enum BurnedSubtitleVideoExportRenderer {
             )
         )
     }
+
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+    private nonisolated static func renderAV1(
+        asset: AVAsset,
+        sourceVideoComposition: AVVideoComposition?,
+        sourceAudioMix: AVAudioMix?,
+        plan: BurnedSubtitleVideoExportPlan,
+        cues: [Cue],
+        settings: SubtitleStyleSettings,
+        profile: MediaCodecAV1OutputProfile,
+        reportProgress: @escaping @Sendable (Double) async -> Void
+    ) async throws -> (URL, BurnedSubtitleVideoExportPlan, AV1WebMExportResult) {
+        let tracks = try? await asset.load(.tracks)
+        let videoTracks = tracks?.filter { $0.mediaType == .video } ?? []
+        guard let videoTrack = videoTracks.first else {
+            throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
+        }
+        let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
+        let reader = try AVAssetReader(asset: asset)
+        let videoSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: profile.renderPixelFormat
+        ]
+        let videoOutput: AVAssetReaderOutput
+        if let sourceVideoComposition {
+            let compositedOutput = AVAssetReaderVideoCompositionOutput(
+                videoTracks: videoTracks,
+                videoSettings: videoSettings
+            )
+            compositedOutput.videoComposition = sourceVideoComposition
+            compositedOutput.alwaysCopiesSampleData = false
+            videoOutput = compositedOutput
+        } else {
+            var exceptionMessage: NSString?
+            guard let trackOutput = AISSAssetReaderOutputFactory.trackOutput(
+                for: videoTrack,
+                outputSettings: videoSettings,
+                exceptionMessage: &exceptionMessage
+            ) else {
+                throw AV1WebMExportError.encoderFailure(
+                    exceptionMessage as String? ?? "The AV1 source reader could not be created."
+                )
+            }
+            trackOutput.alwaysCopiesSampleData = false
+            videoOutput = trackOutput
+        }
+        guard reader.canAdd(videoOutput) else {
+            throw AV1WebMExportError.encoderFailure("The AV1 video reader output is unavailable.")
+        }
+        reader.add(videoOutput)
+
+        let audioTrack = audioTracks.first
+        let audioChannels = await av1AudioChannelCount(for: audioTrack)
+        var audioOutput: AVAssetReaderOutput?
+        if !audioTracks.isEmpty {
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: 48_000,
+                AVNumberOfChannelsKey: audioChannels,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ]
+            let candidate = AVAssetReaderAudioMixOutput(
+                audioTracks: audioTracks,
+                audioSettings: settings
+            )
+            let mix: AVAudioMix
+            if let sourceAudioMix {
+                mix = sourceAudioMix
+            } else {
+                let mutableMix = AVMutableAudioMix()
+                mutableMix.inputParameters = audioTracks.map { track in
+                    let parameters = AVMutableAudioMixInputParameters(track: track)
+                    parameters.setVolume(1, at: .zero)
+                    return parameters
+                }
+                mix = mutableMix
+            }
+            candidate.audioMix = mix
+            candidate.alwaysCopiesSampleData = false
+            guard reader.canAdd(candidate) else {
+                throw AV1WebMExportError.encoderFailure("The AV1 audio reader output is unavailable.")
+            }
+            reader.add(candidate)
+            audioOutput = candidate
+        }
+
+        guard reader.startReading() else {
+            throw AV1WebMExportError.encoderFailure(
+                reader.error?.localizedDescription ?? "The AV1 source reader could not start."
+            )
+        }
+
+        var opusEncoder: AV1WebMOpusEncoder?
+        if audioOutput != nil {
+            opusEncoder = try AV1WebMOpusEncoder(
+                configuration: .audio(channels: Int32(audioChannels))
+            )
+        }
+        var opusPackets: [AV1WebMOpusPacket] = []
+        if let audioOutput, let opusEncoder {
+            var fallbackAudioTimestamp: Int64 = 0
+            while let sampleBuffer = audioOutput.copyNextSampleBuffer() {
+                try Task.checkCancellation()
+                guard let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
+                    throw AV1WebMExportError.encoderFailure("The AV1 audio sample has no PCM buffer.")
+                }
+                let byteCount = CMBlockBufferGetDataLength(dataBuffer)
+                let bytesPerFrame = audioChannels * MemoryLayout<Int16>.size
+                guard byteCount > 0, byteCount % bytesPerFrame == 0 else {
+                    throw AV1WebMExportError.encoderFailure("The AV1 audio sample is not interleaved S16 PCM.")
+                }
+                var data = Data(repeating: 0, count: byteCount)
+                let copyResult = data.withUnsafeMutableBytes { destination in
+                    CMBlockBufferCopyDataBytes(
+                        dataBuffer,
+                        atOffset: 0,
+                        dataLength: byteCount,
+                        destination: destination.baseAddress!
+                    )
+                }
+                guard copyResult == kCMBlockBufferNoErr else {
+                    throw AV1WebMExportError.encoderFailure("The AV1 audio sample could not be copied.")
+                }
+                let samplePTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                let timestamp = samplePTS.isFinite && samplePTS >= 0
+                    ? Int64((samplePTS * 1_000_000_000).rounded())
+                    : fallbackAudioTimestamp
+                let frameCount = byteCount / bytesPerFrame
+                opusPackets.append(contentsOf: try opusEncoder.append(
+                    pcmS16LE: data,
+                    frameCount: frameCount,
+                    timestampNanoseconds: timestamp
+                ))
+                fallbackAudioTimestamp = timestamp +
+                    Int64((Double(frameCount) * 1_000_000_000.0 / 48_000.0).rounded())
+            }
+            opusPackets.append(contentsOf: try opusEncoder.finish())
+        }
+
+        let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
+        let pump = AV1WebMVideoFramePump(
+            reader: reader,
+            output: videoOutput,
+            timeline: timeline,
+            width: plan.renderWidth,
+            height: plan.renderHeight,
+            fps: plan.fps,
+            duration: plan.duration,
+            profile: profile,
+            reportProgress: reportProgress
+        )
+        let outputDirectory = try TaptionTemporaryWorkspace.makeScopedDirectory(
+            in: TaptionTemporaryWorkspace.exportDirectory(),
+            prefix: "av1-webm-export"
+        )
+        let outputURL = outputDirectory.appendingPathComponent(plan.outputFilename)
+        let request = AV1WebMExportRequest(
+            outputURL: outputURL,
+            width: Int32(plan.renderWidth),
+            height: Int32(plan.renderHeight),
+            defaultVideoDurationNanoseconds: max(
+                1,
+                Int64((1_000_000_000.0 / max(plan.fps, 1)).rounded())
+            ),
+            av1Request: MediaCodecAV1OutputRequest(
+                preset: .fast,
+                profile: profile,
+                rateControl: .bitrate(bitsPerSecond: max(64_000, plan.outputAverageBitRate)),
+                requestsAlpha: false
+            ),
+            opusCodecPrivate: opusEncoder?.codecPrivate,
+            audioChannels: opusEncoder == nil ? 0 : Int32(audioChannels),
+            audioSampleRate: opusEncoder == nil ? 0 : 48_000
+        )
+        do {
+            let result = try await AV1WebMExportCoordinator().export(
+                request: request,
+                videoFrames: pump.stream(),
+                audioPackets: opusPackets
+            )
+            await reportProgress(1)
+            return (result.outputURL, plan, result)
+        } catch {
+            reader.cancelReading()
+            throw error
+        }
+    }
+
+    private nonisolated static func av1AudioChannelCount(for track: AVAssetTrack?) async -> Int {
+        guard let track,
+              let descriptions = try? await track.load(.formatDescriptions) else {
+            return 2
+        }
+        for description in descriptions {
+            guard let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee else {
+                continue
+            }
+            let channels = Int(streamDescription.mChannelsPerFrame)
+            if channels > 0 {
+                return min(2, channels)
+            }
+        }
+        return 2
+    }
+#endif
 
     private nonisolated static func pumpAudio(
         input: AVAssetWriterInput?,
@@ -1850,6 +2437,10 @@ enum BurnedSubtitleVideoExportRenderer {
         case .mp4:
             return .mp4
         case .mov:
+            return .mov
+        case .webmAV1:
+            // AV1 WebM bypasses AVAssetWriter in prepareAndRenderAV1. Keep
+            // this legacy writer fallback exhaustive and opaque.
             return .mov
         }
     }

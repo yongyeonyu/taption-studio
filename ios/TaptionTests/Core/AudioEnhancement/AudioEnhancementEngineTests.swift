@@ -132,6 +132,68 @@ final class AudioEnhancementEngineTests: XCTestCase {
         }
     }
 
+    func testClearVoicePreservesInterleavedFramesAndReportsItsEngine() throws {
+        let source = AudioEnhancementPCM(
+            sampleRate: 16_000,
+            channelCount: 2,
+            interleavedSamples: (0..<1_607).flatMap { frame in
+                [
+                    Int16(frame.isMultiple(of: 11) ? 900 : 5_000),
+                    Int16(frame.isMultiple(of: 7) ? -700 : -3_000)
+                ]
+            }
+        )
+        let token = AudioEnhancementRunCoordinator().begin()
+
+        let result = try TaptionClearVoiceAudioEnhancementEngine().process(
+            source,
+            settings: AudioEnhancementSettings(
+                engine: .taptionClearVoice,
+                suppressionLevel: 2
+            ),
+            run: token
+        )
+
+        XCTAssertEqual(result.engine, .taptionClearVoice)
+        XCTAssertEqual(result.engine.version, "v1")
+        XCTAssertEqual(result.samples.count, source.interleavedSamples.count)
+        XCTAssertEqual(result.inputMetrics.durationSeconds, result.outputMetrics.durationSeconds, accuracy: 0.000_001)
+        XCTAssertEqual(result.processedFrameCount, 11)
+        XCTAssertGreaterThan(result.changedSampleCount, 0)
+    }
+
+    func testProcessingEngineDispatchesToClearVoiceWithoutFallingBackToWebRTC() throws {
+        let source = AudioEnhancementPCM(
+            sampleRate: 16_000,
+            channelCount: 1,
+            interleavedSamples: Self.fixtureSamples(count: 320)
+        )
+        let result = try AudioEnhancementProcessingEngine.process(
+            source,
+            settings: AudioEnhancementSettings(engine: .taptionClearVoice),
+            run: AudioEnhancementRunCoordinator().begin()
+        )
+
+        XCTAssertEqual(result.engine, .taptionClearVoice)
+    }
+
+    func testIndependentLevelsRoundTripAndLegacySuppressionDecodes() throws {
+        let settings = AudioEnhancementSettings(
+            engine: .taptionClearVoice,
+            noiseReductionLevel: 1,
+            speechEnhancementLevel: 3
+        )
+        let encoded = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(AudioEnhancementSettings.self, from: encoded)
+        XCTAssertEqual(decoded, settings)
+        XCTAssertEqual(decoded.suppressionLevel, 1)
+
+        let legacy = Data(#"{"engine":"webrtc-audio-processing","suppressionLevel":2}"#.utf8)
+        let legacyDecoded = try JSONDecoder().decode(AudioEnhancementSettings.self, from: legacy)
+        XCTAssertEqual(legacyDecoded.noiseReductionLevel, 2)
+        XCTAssertEqual(legacyDecoded.speechEnhancementLevel, 2)
+    }
+
     private static func fixtureSamples(count: Int) -> [Int16] {
         (0..<count).map { index in
             let carrier = index.isMultiple(of: 3) ? 8_500 : -6_000

@@ -2,19 +2,27 @@ import CoreMedia
 import Foundation
 import VideoToolbox
 
-/// Capability facts for the not-yet-admitted AV1 output route.
+#if canImport(TaptionAOMCodecs)
+import TaptionAOMCodecs
+#endif
+#if canImport(TaptionWebMCodecs)
+import TaptionWebMCodecs
+#endif
+
+/// Capability facts for the AV1 WebM output route.
 ///
-/// A public VideoToolbox encoder session is only one half of a user-visible
-/// file route. The current WebM bridge is decode-only and no permissive AV1
-/// muxer is registered, so this probe must remain unavailable even when a
-/// device happens to create an AV1 compression session.
+/// Encoder and muxer availability are independent facts. A public
+/// VideoToolbox session is preferred; the separately admitted libaom package
+/// is the software fallback when its package product is linked into the app.
 nonisolated struct MediaCodecAV1OutputCapability: Equatable, Sendable {
     let supportsPublicHardwareEncoder: Bool
     let supportsPermissiveWebMMuxer: Bool
     let reason: String
+    let supportsApprovedLibaomEncoder: Bool
 
     var isUsable: Bool {
-        supportsPublicHardwareEncoder && supportsPermissiveWebMMuxer
+        (supportsPublicHardwareEncoder || supportsApprovedLibaomEncoder)
+            && supportsPermissiveWebMMuxer
     }
 }
 
@@ -90,23 +98,96 @@ nonisolated enum MediaCodecCapabilityProbe {
         return status == noErr
     }
 
-    /// Probe the public encoder-session API for AV1 without assuming that a
-    /// codec constant also implies encoder or container support. A successful
-    /// session is reported as encoder capability only; muxing remains
-    /// fail-closed until the separately reviewed AV1 WebM writer is admitted.
+    /// Probe each separately admitted AV1 WebM route component. A successful
+    /// public session does not imply software fallback availability, and
+    /// package presence does not imply a public hardware encoder.
     static func currentAV1OutputCapability(
         av1HardwareEncodeProbe: @Sendable () -> Bool = {
             supportsPublicHardwareAV1Encoder()
+        },
+        approvedLibaomEncoderProbe: @Sendable () -> Bool = {
+            supportsApprovedLibaomEncoder()
+        },
+        permissiveWebMMuxerProbe: @Sendable () -> Bool = {
+            supportsPermissiveWebMMuxer()
         }
     ) -> MediaCodecAV1OutputCapability {
         let supportsEncoder = av1HardwareEncodeProbe()
+        let supportsLibaom = approvedLibaomEncoderProbe()
+        let supportsMuxer = permissiveWebMMuxerProbe()
         return MediaCodecAV1OutputCapability(
             supportsPublicHardwareEncoder: supportsEncoder,
-            supportsPermissiveWebMMuxer: false,
-            reason: supportsEncoder
-                ? "Public AV1 encoder session is available, but no approved AV1 WebM muxer is registered."
-                : "Public AV1 encoder session is unavailable; AV1 output remains fail-closed."
+            supportsPermissiveWebMMuxer: supportsMuxer,
+            reason: Self.av1OutputReason(
+                supportsPublicEncoder: supportsEncoder,
+                supportsLibaomEncoder: supportsLibaom,
+                supportsMuxer: supportsMuxer
+            ),
+            supportsApprovedLibaomEncoder: supportsLibaom
         )
+    }
+
+    static func currentAV1OutputAvailability(
+        av1HardwareEncodeProbe: @Sendable () -> Bool = {
+            supportsPublicHardwareAV1Encoder()
+        },
+        approvedLibaomEncoderProbe: @Sendable () -> Bool = {
+            supportsApprovedLibaomEncoder()
+        },
+        permissiveWebMMuxerProbe: @Sendable () -> Bool = {
+            supportsPermissiveWebMMuxer()
+        }
+    ) -> MediaCodecAV1OutputAvailability {
+        let capability = currentAV1OutputCapability(
+            av1HardwareEncodeProbe: av1HardwareEncodeProbe,
+            approvedLibaomEncoderProbe: approvedLibaomEncoderProbe,
+            permissiveWebMMuxerProbe: permissiveWebMMuxerProbe
+        )
+        let libaomProfiles: Set<MediaCodecAV1OutputProfile> =
+            capability.supportsApprovedLibaomEncoder
+            ? Set(MediaCodecAV1OutputProfile.allCases)
+            : []
+        // The public probe above only establishes session creation. Until
+        // profile properties and encoded sample readback are probed, leave
+        // the public profile set empty and let the approved fallback decide.
+        return MediaCodecAV1OutputAvailability(
+            publicVideoToolboxProfiles: [],
+            approvedLibaomProfiles: libaomProfiles,
+            supportsApprovedWebMMuxer: capability.supportsPermissiveWebMMuxer
+        )
+    }
+
+    private static func av1OutputReason(
+        supportsPublicEncoder: Bool,
+        supportsLibaomEncoder: Bool,
+        supportsMuxer: Bool
+    ) -> String {
+        guard supportsMuxer else {
+            return "No approved AV1 WebM muxer is linked; AV1 output remains fail-closed."
+        }
+        guard supportsPublicEncoder || supportsLibaomEncoder else {
+            return "No approved AV1 encoder is available; AV1 output remains fail-closed."
+        }
+        if supportsPublicEncoder {
+            return "Public AV1 encoder and approved AV1 WebM muxer are available."
+        }
+        return "Approved libaom AV1 encoder and AV1 WebM muxer are available."
+    }
+
+    private static func supportsApprovedLibaomEncoder() -> Bool {
+        #if canImport(TaptionAOMCodecs)
+        return !String(cString: taption_aom_version()).isEmpty
+        #else
+        return false
+        #endif
+    }
+
+    private static func supportsPermissiveWebMMuxer() -> Bool {
+        #if canImport(TaptionWebMCodecs)
+        return true
+        #else
+        return false
+        #endif
     }
 
     /// Runtime-only public API probe. This does not enumerate private symbols,

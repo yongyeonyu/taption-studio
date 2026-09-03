@@ -62,8 +62,14 @@ extension ContentViewModel {
         // Ask AVFoundation to load the long-file properties asynchronously before
         // creating AVPlayerItem on the main actor. This preserves actor safety and
         // prevents project restore from synchronously probing the source file.
-        let sourceAsset = nleRuntimeAssetByClipID[firstVideoClip.id]
+        let originalSourceAsset = nleRuntimeAssetByClipID[firstVideoClip.id]
             ?? Self.previewAsset(for: resolvedURL)
+        let sourceAsset = loadedAISSProjectURL == nil
+            ? originalSourceAsset
+            : audioEnhancementPlaybackAsset(
+                for: resolvedURL,
+                fallbackAsset: originalSourceAsset
+            )
         let generation = nleMultisourceCompositionGeneration
         let targetFrame = FrameClockSync.clampedFrame(
             videoState.currentFrame,
@@ -103,10 +109,14 @@ extension ContentViewModel {
             )
         }
 
-        // Load the waveform peaks from the direct source (identical samples to the
-        // composition, same decode cost, but no composition build). Restored speech
-        // ranges (VAD) are left untouched — only the peaks surface is reset.
-        reloadDirectSingleLoadedSourceWaveformPeaks(from: resolvedURL)
+        // Load waveform peaks from the same source selected for playback. A
+        // validated persisted enhancement uses its composed asset; otherwise the
+        // original file path is used. Restored speech ranges (VAD) are left
+        // untouched — only the peaks surface is reset.
+        reloadDirectSingleLoadedSourceWaveformPeaks(
+            from: resolvedURL,
+            asset: sourceAsset
+        )
 
         logAutomation(
             "nle_project_open_media_route",
@@ -131,8 +141,11 @@ extension ContentViewModel {
     /// Peaks-only waveform (re)load for the pure single-source direct-open route.
     /// Mirrors the composition reload's peaks reset but keeps the restored
     /// `waveformSpeechRanges` (VAD) untouched — only the peaks surface is reset — and
-    /// decodes from the direct file, never a composition.
-    private func reloadDirectSingleLoadedSourceWaveformPeaks(from url: URL) {
+    /// decodes from the direct file unless a validated enhanced selection is active.
+    private func reloadDirectSingleLoadedSourceWaveformPeaks(
+        from url: URL,
+        asset: AVAsset
+    ) {
         cancelWaveformLoad(resetState: false)
         let waveformRequestID = UUID()
         self.waveformRequestID = waveformRequestID
@@ -143,6 +156,17 @@ extension ContentViewModel {
             cache: .empty,
             loadState: .loading(requestID: waveformRequestID)
         )
-        scheduleWaveformLoad(from: url, requestID: waveformRequestID)
+        if audioEnhancementFeatureCoordinator.state.isEnabled {
+            scheduleWaveformLoad(
+                from: asset,
+                sourceID: url.lastPathComponent,
+                cacheKey: audioEnhancementRecognitionCacheKey(
+                    for: "waveform|\(url.standardizedFileURL.path)"
+                ),
+                requestID: waveformRequestID
+            )
+        } else {
+            scheduleWaveformLoad(from: url, requestID: waveformRequestID)
+        }
     }
 }

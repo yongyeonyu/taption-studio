@@ -22,6 +22,7 @@ extension ContentViewModel {
             let result = try preloadedResult ?? projectEditableTrackLoader(url)
             let mapped = result.mappedFields
             beginSpeechAnalysisProjectTransition(reason: "aiss_project_open")
+            loadedAISSProjectURL = url
             let finalSubtitles = normalizedImportedSubtitles(
                 result.subtitles,
                 fps: currentImportedSubtitleNormalizationFPS
@@ -55,6 +56,10 @@ extension ContentViewModel {
                FileManager.default.fileExists(atPath: mediaURL.path) {
                 if usesProjectNLETimeline {
                     replaceSelectedVideoURL(with: mediaURL)
+                    restoreAudioEnhancementOnProjectOpen(
+                        projectURL: url,
+                        sourceMediaURL: mediaURL
+                    )
                     applyProjectTimelineMetadata(mapped)
                     projectOpenNoRuntimeMediaReason = "nle_timeline_selection_only"
                 } else {
@@ -127,7 +132,10 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "project_load")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "project_load")
             projectReferenceTracks = result.referenceTracks
-            loadedAISSProjectURL = url
+            restoreAudioEnhancementOnProjectOpen(
+                projectURL: url,
+                sourceMediaURL: mediaURL
+            )
             // Source-subtitle structure: a legacy `.aissproj` bundle predates
             // the structure marker by definition — close the gate so the
             // classic pipeline runs untouched.

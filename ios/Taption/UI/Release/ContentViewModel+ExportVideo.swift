@@ -3,6 +3,10 @@ import Combine
 import AVFoundation
 import TaptionVideoOutputKit
 import UIKit
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+import TaptionAOMCodecs
+import TaptionWebMCodecs
+#endif
 
 // MARK: - Export Video Helper Types
 actor SubtitleVideoExportProgressRelay {
@@ -536,6 +540,103 @@ extension ContentViewModel {
             MemorySnapshot.eventName,
             fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_start")
         )
+
+#if canImport(TaptionAOMCodecs) && canImport(TaptionWebMCodecs)
+        if outputFormat == .webmAV1 {
+            let av1Profile = editorInterfaceSettings.videoExportAV1Profile
+            subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
+                do {
+                    let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
+                        guard let self, self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                        self.subtitleVideoExportProgress = progress
+                    }
+                    let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRenderAV1(
+                        source: exportSource,
+                        subtitles: exportSubtitles,
+                        settings: normalizedSettings,
+                        fallbackBaseName: fallbackBaseName,
+                        fps: normalizedFPS,
+                        profile: av1Profile,
+                        canvasSettings: canvasSettings,
+                        presentationReferenceWidth: presentationReferenceWidth,
+                        reportProgress: { progress in
+                            await progressRelay.report(progress)
+                        }
+                    )
+                    await MainActor.run {
+                        guard let self,
+                              self.ownsSubtitleVideoExportSession(sessionID) else {
+                            try? FileManager.default.removeItem(at: exportResult.0)
+                            return
+                        }
+                        self.subtitleVideoExportTask = nil
+                        self.subtitleVideoExportProgress = 1
+                        self.copyForcedPreparedExportIfNeeded(
+                            sourceURL: exportResult.0,
+                            operation: .videoWithSubtitles
+                        )
+                        let outputBytes = ((try? FileManager.default.attributesOfItem(
+                            atPath: exportResult.0.path
+                        ))?[.size] as? NSNumber)?.int64Value ?? 0
+                        self.logAutomation(
+                            "video_with_subtitles_export_rendered",
+                            fields: Self.appendingCodecRouteAutomationFields(
+                                to: [
+                                    "status": .string("ok"),
+                                    "output_format": .string(outputFormat.rawValue),
+                                    "output_filename": .string(exportResult.1.outputFilename),
+                                    "render_width": .int(exportResult.1.renderWidth),
+                                    "render_height": .int(exportResult.1.renderHeight),
+                                    "output_codec": .string("av1"),
+                                    "audio_codec": .string(exportResult.2.hasOpusTrack ? "opus" : "none"),
+                                    "encoded_packet_count": .int(exportResult.2.encodedPacketCount),
+                                    "readback_packet_count": .int(exportResult.2.readbackPacketCount),
+                                    "output_bytes": .int(Int(outputBytes)),
+                                    "encoding_backend": .string("libaom"),
+                                    "compositor_backend": .string("CoreImage.BGRA-to-I420")
+                                ],
+                                sourceCodecLabel: exportResult.1.sourceCodec,
+                                outputContainer: .webm
+                            )
+                        )
+                        self.logAutomation(
+                            MemorySnapshot.eventName,
+                            fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_end")
+                        )
+                        self.finalizeRenderedVideoExport(
+                            outputURL: exportResult.0,
+                            operation: .videoWithSubtitles,
+                            completedFilename: exportResult.1.outputFilename,
+                            sessionID: sessionID
+                        )
+                    }
+                } catch {
+                    await MainActor.run {
+                        guard let self,
+                              self.ownsSubtitleVideoExportSession(sessionID) else { return }
+                        self.subtitleVideoExportTask = nil
+                        self.invalidateSubtitleVideoExportSession()
+                        self.isSubtitleVideoExportInProgress = false
+                        self.subtitleVideoExportProgress = 0
+                        self.clearPreparedSubtitleVideoExport(removeFile: true)
+                        let cancelled = (error as? AV1WebMExportError) == .cancelled
+                        self.statusMessage = cancelled
+                            ? AppUIStrings.subtitleVideoExportCancelledMessage
+                            : AppUIStrings.videoWithSubtitlesExportFailed(error.localizedDescription)
+                        self.logAutomation(
+                            "video_with_subtitles_export_failed",
+                            fields: [
+                                "status": .string(cancelled ? "cancelled" : "error"),
+                                "reason": .string(error.localizedDescription),
+                                "output_format": .string(outputFormat.rawValue)
+                            ]
+                        )
+                    }
+                }
+            }
+            return
+        }
+#endif
 
         subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
             do {

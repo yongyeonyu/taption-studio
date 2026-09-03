@@ -141,6 +141,13 @@ struct EditorCanvasView: View {
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    @ObservedObject var audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator
+    var onRunAudioEnhancement: (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void = { _, _, _ in }
+    var onApplyAudioEnhancement: () -> Void = {}
+    var onBypassAudioEnhancement: () -> Void = {}
+    var onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void = { _ in }
+    var onCancelAudioEnhancement: () -> Void = {}
+    var audioEnhancementProgress: Double?
     let autoCaptionMenuRunState: AutoCaptionMenuRunState
     var subtitleTranslationState: SubtitleTranslationProjectState = .initial
     var subtitleTranslationPresentation: AutoCaptionTranslationPresentation = .idle

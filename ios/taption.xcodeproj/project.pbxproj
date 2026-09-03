@@ -46,6 +46,9 @@
 		D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4B1D0010000000000000002 /* TaptionWebMCodecs */; };
 		D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4B1D0010000000000000002 /* TaptionWebMCodecs */; };
 		D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4B1D0010000000000000002 /* TaptionWebMCodecs */; };
+		D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
+		D4C1D0010000000000000004 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
+		D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */ = {isa = PBXBuildFile; productRef = D4C1D0010000000000000002 /* TaptionAOMCodecs */; };
 		F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
@@ -150,6 +153,7 @@
 				F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000004 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */,
+				D4C1D0010000000000000004 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */,
 				FA01D0010000000000000004 /* FluidAudio in Frameworks */,
@@ -172,6 +176,7 @@
 				F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000003 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */,
+				D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
 				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
 				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
@@ -194,6 +199,7 @@
 				F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */,
 				D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
+				D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */,
 				C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -280,6 +286,7 @@
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
+				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
 			);
@@ -317,6 +324,7 @@
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
+				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				C4A8E103A7B5498D842F0002 /* SnapshotTesting */,
 			);
 			productName = TaptionTests;
@@ -374,6 +382,7 @@
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
+				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
 			);
@@ -442,6 +451,7 @@
 				F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */,
 				D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */,
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
+				D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */,
 				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
@@ -693,7 +703,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -703,7 +713,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -725,7 +735,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -735,7 +745,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -754,11 +764,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -776,11 +786,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -797,10 +807,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -817,10 +827,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studioUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -842,7 +852,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -852,7 +862,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -877,7 +887,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 193;
+				CURRENT_PROJECT_VERSION = 194;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -887,7 +897,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 00.01.91;
+				MARKETING_VERSION = 00.01.92;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -1003,6 +1013,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionWebMCodecs;
 		};
+		D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionAOMCodecs;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1102,6 +1116,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */;
 			productName = TaptionWebMCodecs;
+		};
+		D4C1D0010000000000000002 /* TaptionAOMCodecs */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */;
+			productName = TaptionAOMCodecs;
 		};
 		FA01D0010000000000000002 /* FluidAudio */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -3,7 +3,12 @@ import SwiftUI
 extension EditorSettingsPopupView {
     @ViewBuilder
     var videoExportSettingsSection: some View {
-        videoExportFormatRow
+        VStack(alignment: .leading, spacing: 12) {
+            videoExportFormatRow
+            if settings.videoExportFormat == .webmAV1 {
+                av1VideoProfileRow
+            }
+        }
     }
 
     var videoExportFormatRow: some View {
@@ -22,10 +27,49 @@ extension EditorSettingsPopupView {
                 SettingsSegmentedOption(
                     value: .mov,
                     title: uiText(AppUIStrings.settingsVideoExportFormatMOVTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .webmAV1,
+                    title: uiText(AppUIStrings.settingsVideoExportFormatAV1WebMTitle)
                 )
             ],
             accessibilityID: "picker.settings.video_export_format",
             maxControlWidth: 210
+        )
+    }
+
+    var av1VideoProfileRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsAV1ProfileTitle),
+            detail: uiText(AppUIStrings.settingsAV1ProfileDetail),
+            selection: Binding(
+                get: { settings.videoExportAV1Profile },
+                set: { onChange(settings.updatingVideoExportAV1Profile($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .main8Bit420SDR,
+                    title: uiText(AppUIStrings.settingsAV1ProfileMain8Bit420SDRTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .main10Bit420SDR,
+                    title: uiText(AppUIStrings.settingsAV1ProfileMain10Bit420SDRTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .main10Bit420HLG,
+                    title: uiText(AppUIStrings.settingsAV1ProfileMain10Bit420HLGTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .main10Bit420PQ,
+                    title: uiText(AppUIStrings.settingsAV1ProfileMain10Bit420PQTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .professional12Bit420,
+                    title: uiText(AppUIStrings.settingsAV1ProfileProfessional12Bit420Title)
+                )
+            ],
+            accessibilityID: "picker.settings.av1_video_profile",
+            maxControlWidth: 390
         )
     }
 }

@@ -25,6 +25,7 @@ struct WaveformVADRunPopupView: View {
     enum Tab: String, CaseIterable {
         case autoCaption = "auto_caption"
         case vad
+        case noiseFilter = "noise_filter"
         case cut
         case speaker
         case translation
@@ -53,6 +54,13 @@ struct WaveformVADRunPopupView: View {
     /// re-thread the whole recognition surface through its own parameter list.
     let autoCaptionTab: STTRecognitionPopupView
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    @ObservedObject var audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator
+    let onRunAudioEnhancement: (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void
+    let onApplyAudioEnhancement: () -> Void
+    let onBypassAudioEnhancement: () -> Void
+    let onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void
+    let onCancelAudioEnhancement: () -> Void
+    let audioEnhancementProgress: Double?
     /// Save project settings without starting, resetting clips or dismissing.
     let onApply: (EditorInterfaceSettings) -> Void
     /// Legacy host callback retained for source compatibility. App-level user
@@ -129,6 +137,13 @@ struct WaveformVADRunPopupView: View {
         subtitleTranslationSourceLanguageTag: String = Locale.current.identifier,
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
+        audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator,
+        onRunAudioEnhancement: @escaping (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void = { _, _, _ in },
+        onApplyAudioEnhancement: @escaping () -> Void = {},
+        onBypassAudioEnhancement: @escaping () -> Void = {},
+        onSelectAudioEnhancementComparison: @escaping (AudioEnhancementComparison) -> Void = { _ in },
+        onCancelAudioEnhancement: @escaping () -> Void = {},
+        audioEnhancementProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings) -> Void = { _ in },
         onSaveUserDefault: @escaping (EditorInterfaceSettings, Int, Bool) -> Void = { _, _, _ in },
         onStart: @escaping (EditorInterfaceSettings) -> Void,
@@ -181,6 +196,13 @@ struct WaveformVADRunPopupView: View {
         self.subtitleTranslationSourceLanguageTag = subtitleTranslationSourceLanguageTag
         self.autoCaptionTab = autoCaptionTab
         self.whisperRecognitionMenuState = whisperRecognitionMenuState
+        self.audioEnhancementCoordinator = audioEnhancementCoordinator
+        self.onRunAudioEnhancement = onRunAudioEnhancement
+        self.onApplyAudioEnhancement = onApplyAudioEnhancement
+        self.onBypassAudioEnhancement = onBypassAudioEnhancement
+        self.onSelectAudioEnhancementComparison = onSelectAudioEnhancementComparison
+        self.onCancelAudioEnhancement = onCancelAudioEnhancement
+        self.audioEnhancementProgress = audioEnhancementProgress
         self.onApply = onApply
         self.onSaveUserDefault = onSaveUserDefault
         self.onStart = onStart
@@ -227,12 +249,23 @@ struct WaveformVADRunPopupView: View {
     /// Anything the merged menu can start is currently running, so 정지 is live
     /// on every tab.
     private var isAnyRunActive: Bool {
+        isAnyNonAudioRunActive || isAudioEnhancementRunning
+    }
+
+    private var isAnyNonAudioRunActive: Bool {
         autoCaptionMenuRunState.isRunning
             || isLoading
             || isAnalyzing
             || speakerDiarizationProgress != nil
             || whisperRecognitionMenuState.isRecognitionRunning
             || subtitleTranslationPresentation.isRunning
+    }
+
+    private var isAudioEnhancementRunning: Bool {
+        if case .running = audioEnhancementCoordinator.state.phase {
+            return true
+        }
+        return false
     }
 
     private var canStartCombinedRun: Bool {
@@ -304,6 +337,8 @@ struct WaveformVADRunPopupView: View {
                                 autoCaptionTab
                             case .vad:
                                 vadTab
+                            case .noiseFilter:
+                                audioEnhancementTab
                             case .cut:
                                 cutTab
                             case .speaker:
@@ -366,10 +401,12 @@ struct WaveformVADRunPopupView: View {
             items: Tab.allCases,
             selectedItem: selectedTab,
             title: { tab in
-                switch tab {
+            switch tab {
                 case .autoCaption:
                     return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
                 case .vad: return "VAD"
+                case .noiseFilter:
+                    return uiText(key: "audioEnhancementTabTitle", source: "Noise Filter")
                 case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
                 case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
                 case .translation: return uiText(AppUIStrings.autoTranslationTitle)
@@ -401,6 +438,8 @@ struct WaveformVADRunPopupView: View {
             } else {
                 liveProgress = nil
             }
+        case .noiseFilter:
+            return nil
         case .cut:
             stage = .cutAnalysis
             liveProgress = clipAnalysisProgress
@@ -476,7 +515,12 @@ struct WaveformVADRunPopupView: View {
                     isEnabled: isAnyRunActive
                 ) {
                     guard isAnyRunActive else { return }
-                    onStopRun()
+                    if isAudioEnhancementRunning {
+                        onCancelAudioEnhancement()
+                    }
+                    if isAnyNonAudioRunActive {
+                        onStopRun()
+                    }
                 }
                 Spacer(minLength: 0)
                 footerButton(
@@ -836,6 +880,20 @@ struct WaveformVADRunPopupView: View {
             .disabled(!settings.waveformVADEnabled)
             .opacity(settings.waveformVADEnabled ? 1 : 0.4)
         }
+    }
+
+    private var audioEnhancementTab: some View {
+        AudioEnhancementView(
+            coordinator: audioEnhancementCoordinator,
+            hasLoadedMedia: hasLoadedMedia,
+            onSelectEngine: audioEnhancementCoordinator.selectEngine,
+            onRun: onRunAudioEnhancement,
+            onApply: onApplyAudioEnhancement,
+            onBypass: onBypassAudioEnhancement,
+            onSelectComparison: onSelectAudioEnhancementComparison,
+            onCancel: onCancelAudioEnhancement,
+            progress: audioEnhancementProgress
+        )
     }
 
     private var noiseSuppressionRow: some View {

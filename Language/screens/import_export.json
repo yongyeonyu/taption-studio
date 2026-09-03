@@ -1056,6 +1056,34 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "av1WebMExportInvalidVideoDimensionsMessage", "source": "AV1 WebM export dimensions must be positive even numbers.", "eng": "AV1 WebM export dimensions must be positive even numbers.", "kor": "AV1 WebM 출력 크기는 양수인 짝수여야 합니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "av1WebMExportEncoderUnavailableTemplate", "source": "The approved AV1 encoder is unavailable. {value1}", "eng": "The approved AV1 encoder is unavailable. {value1}", "kor": "승인된 AV1 인코더를 사용할 수 없습니다. {value1}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A", "template": true
+    },
+    {
+      "variable": "av1WebMExportEncoderFailureTemplate", "source": "The approved AV1 encoder failed. {value1}", "eng": "The approved AV1 encoder failed. {value1}", "kor": "승인된 AV1 인코더 처리에 실패했습니다. {value1}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A", "template": true
+    },
+    {
+      "variable": "av1WebMExportMuxerUnavailableTemplate", "source": "The approved WebM muxer is unavailable. {value1}", "eng": "The approved WebM muxer is unavailable. {value1}", "kor": "승인된 WebM 멀티플렉서를 사용할 수 없습니다. {value1}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A", "template": true
+    },
+    {
+      "variable": "av1WebMExportMuxerFailureTemplate", "source": "The AV1 WebM muxer failed. {value1}", "eng": "The AV1 WebM muxer failed. {value1}", "kor": "AV1 WebM 멀티플렉서 처리에 실패했습니다. {value1}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A", "template": true
+    },
+    {
+      "variable": "av1WebMExportOutputReadbackFailureTemplate", "source": "The AV1 WebM output readback failed. {value1}", "eng": "The AV1 WebM output readback failed. {value1}", "kor": "AV1 WebM 출력 결과를 다시 확인하지 못했습니다. {value1}",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A", "template": true
+    },
+    {
+      "variable": "av1WebMExportCancelledMessage", "source": "AV1 WebM export was cancelled.", "eng": "AV1 WebM export was cancelled.", "kor": "AV1 WebM 출력을 취소했습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     }
   ]
 }

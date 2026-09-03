@@ -20,6 +20,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     enum VideoExportFormat: String, CaseIterable, Codable, Sendable {
         case mp4
         case mov
+        case webmAV1 = "webm_av1"
     }
 
     /// Still the vocabulary the device tier and the adaptive governor speak
@@ -108,6 +109,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case recordingFormat
         case voiceInputMicrophoneGainDecibels
         case videoExportFormat
+        case videoExportAV1Profile
         case waveformFloor
         case waveformHeightScale
         case silenceRemovalThreshold
@@ -226,6 +228,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var recordingFormat: RecordingFormat = .wav
     var voiceInputMicrophoneGainDecibels = defaultVoiceInputMicrophoneGainDecibels
     var videoExportFormat: VideoExportFormat = .mp4
+    var videoExportAV1Profile: MediaCodecAV1OutputProfile = .main8Bit420SDR
     var waveformFloor: Double = defaultWaveformFloor
     var waveformHeightScale: Double = defaultWaveformHeightScale
     var silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold
@@ -279,6 +282,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawRecordingFormat: RecordingFormat,
         rawVoiceInputMicrophoneGainDecibels: Double,
         rawVideoExportFormat: VideoExportFormat,
+        rawVideoExportAV1Profile: MediaCodecAV1OutputProfile,
         rawWaveformFloor: Double,
         rawWaveformHeightScale: Double,
         rawSilenceRemovalThreshold: Double,
@@ -311,6 +315,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         recordingFormat = rawRecordingFormat
         voiceInputMicrophoneGainDecibels = Self.clampedVoiceInputMicrophoneGainDecibels(rawVoiceInputMicrophoneGainDecibels)
         videoExportFormat = rawVideoExportFormat
+        videoExportAV1Profile = rawVideoExportAV1Profile
         waveformFloor = Self.clampedWaveformFloor(rawWaveformFloor)
         waveformHeightScale = Self.clampedWaveformHeightScale(rawWaveformHeightScale)
         silenceRemovalThreshold = rawSilenceRemovalThreshold
@@ -350,6 +355,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         recordingFormat: RecordingFormat = .wav,
         voiceInputMicrophoneGainDecibels: Double = defaultVoiceInputMicrophoneGainDecibels,
         videoExportFormat: VideoExportFormat = .mp4,
+        videoExportAV1Profile: MediaCodecAV1OutputProfile = .main8Bit420SDR,
         waveformFloor: Double = defaultWaveformFloor,
         waveformHeightScale: Double = defaultWaveformHeightScale,
         silenceRemovalThreshold: Double = defaultSilenceRemovalThreshold,
@@ -386,6 +392,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingFormat: recordingFormat,
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
+            rawVideoExportAV1Profile: videoExportAV1Profile,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -434,6 +441,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingFormat: recordingFormat,
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
+            rawVideoExportAV1Profile: videoExportAV1Profile,
             rawWaveformFloor: Self.clampedWaveformFloor(waveformFloor),
             rawWaveformHeightScale: Self.clampedWaveformHeightScale(waveformHeightScale),
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -608,6 +616,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingVideoExportFormat(_ format: VideoExportFormat) -> EditorInterfaceSettings {
         var copy = self
         copy.videoExportFormat = format
+        return copy.normalized
+    }
+
+    func updatingVideoExportAV1Profile(
+        _ profile: MediaCodecAV1OutputProfile
+    ) -> EditorInterfaceSettings {
+        var copy = self
+        copy.videoExportAV1Profile = profile
         return copy.normalized
     }
 
@@ -902,6 +918,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let recordingFormat = try container.decodeIfPresent(RecordingFormat.self, forKey: .recordingFormat) ?? .wav
         let voiceInputMicrophoneGainDecibels = try container.decodeIfPresent(Double.self, forKey: .voiceInputMicrophoneGainDecibels) ?? Self.defaultVoiceInputMicrophoneGainDecibels
         let videoExportFormat = try container.decodeIfPresent(VideoExportFormat.self, forKey: .videoExportFormat) ?? .mp4
+        let videoExportAV1Profile = try container.decodeIfPresent(
+            MediaCodecAV1OutputProfile.self,
+            forKey: .videoExportAV1Profile
+        ) ?? .main8Bit420SDR
         let waveformFloor = try container.decodeIfPresent(Double.self, forKey: .waveformFloor) ?? Self.defaultWaveformFloor
         let waveformHeightScale = try container.decodeIfPresent(Double.self, forKey: .waveformHeightScale) ?? Self.defaultWaveformHeightScale
         // Settings written by shipped builds carry a `waveformResolution` key. It is
@@ -1002,6 +1022,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawRecordingFormat: recordingFormat,
             rawVoiceInputMicrophoneGainDecibels: voiceInputMicrophoneGainDecibels,
             rawVideoExportFormat: videoExportFormat,
+            rawVideoExportAV1Profile: videoExportAV1Profile,
             rawWaveformFloor: waveformFloor,
             rawWaveformHeightScale: waveformHeightScale,
             rawSilenceRemovalThreshold: Self.clampedSilenceRemovalThreshold(silenceRemovalThreshold),
@@ -1060,6 +1081,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.recordingFormat, forKey: .recordingFormat)
         try container.encode(normalized.voiceInputMicrophoneGainDecibels, forKey: .voiceInputMicrophoneGainDecibels)
         try container.encode(normalized.videoExportFormat, forKey: .videoExportFormat)
+        try container.encode(normalized.videoExportAV1Profile, forKey: .videoExportAV1Profile)
         try container.encode(normalized.waveformFloor, forKey: .waveformFloor)
         try container.encode(normalized.waveformHeightScale, forKey: .waveformHeightScale)
         try container.encode(normalized.silenceRemovalThreshold, forKey: .silenceRemovalThreshold)

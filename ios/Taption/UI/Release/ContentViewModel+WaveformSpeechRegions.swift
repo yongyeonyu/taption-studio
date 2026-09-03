@@ -5,10 +5,15 @@ extension ContentViewModel {
 
         func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
             waveformSpeechRegionSession.clearDeferredStartTaskReference()
-            let request = WaveformSpeechRegionLoadRequest(
+            let resolvedAsset = audioEnhancementPlaybackAsset(for: url)
+            let cacheKey = audioEnhancementRecognitionCacheKey(
+                for: "waveform|\(url.standardizedFileURL.path)"
+            )
+            let request = WaveformSpeechRegionAssetLoadRequest(
                 requestID: requestID,
-                url: url,
+                asset: resolvedAsset,
                 sourceID: url.lastPathComponent,
+                cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
@@ -19,13 +24,14 @@ extension ContentViewModel {
                 fields: [
                     "request_id": .string(requestID.uuidString),
                     "filename": .string(AutomationLogger.pathTail(url)),
+                    "source": .string("file_url"),
                     "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                     "status": .string("loading"),
                     "async": .bool(true)
                 ]
             )
             handleWaveformSpeechRegionLoadTask(
-                speechRegionLoader(request),
+                speechRegionAssetLoader(request),
                 filename: AutomationLogger.pathTail(url)
             )
         }

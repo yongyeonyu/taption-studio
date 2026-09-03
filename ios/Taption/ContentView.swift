@@ -1509,6 +1509,27 @@ struct ContentView: View {
             voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
             voiceScriptState: model.voiceScriptState,
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
+            audioEnhancementCoordinator: model.audioEnhancementFeatureCoordinator,
+            onRunAudioEnhancement: { engine, noiseReductionLevel, speechEnhancementLevel in
+                model.runAudioEnhancement(
+                    engine: engine,
+                    noiseReductionLevel: noiseReductionLevel,
+                    speechEnhancementLevel: speechEnhancementLevel
+                )
+            },
+            onApplyAudioEnhancement: {
+                model.applyAudioEnhancement()
+            },
+            onBypassAudioEnhancement: {
+                model.bypassAudioEnhancement()
+            },
+            onSelectAudioEnhancementComparison: { comparison in
+                model.setAudioEnhancementComparison(comparison)
+            },
+            onCancelAudioEnhancement: {
+                model.stopAudioEnhancement()
+            },
+            audioEnhancementProgress: model.audioEnhancementProgress,
             autoCaptionMenuRunState: model.autoCaptionMenuRunState,
             subtitleTranslationState: model.subtitleTranslationState,
             subtitleTranslationPresentation:

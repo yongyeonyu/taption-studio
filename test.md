@@ -936,7 +936,7 @@ screenshot alone.
 
 - [ ] `NF8R4M2Q7V`, `NR8R4M2Q7V` After the engine/artifact prerequisite is
   admitted, run Noise Filter and Taption Clear Voice on physical iPad and compact
-  iPhone. Compare Off, WebRTC APM, DeepFilterNet and Taption Clear Voice using
+  iPhone. Compare Off, WebRTC APM and Taption Clear Voice using
   headphones and speakers; verify background completion, A/B switching,
   waveform/VAD/Auto Caption/speaker/player/export routing, exact duration and
   channel layout, ALAC derivative readback, save/reopen, cancellation/low-space

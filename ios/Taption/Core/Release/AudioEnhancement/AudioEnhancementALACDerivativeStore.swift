@@ -85,7 +85,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
         guard originalChecksum == source.originalMediaSHA256 else {
             throw AudioEnhancementError.sourceChangedDuringRun
         }
-        let engineResult = try WebRTCAudioEnhancementEngine().process(
+        let engineResult = try AudioEnhancementProcessingEngine.process(
             source.pcm,
             settings: settings,
             run: run,

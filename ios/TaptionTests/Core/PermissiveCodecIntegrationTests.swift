@@ -6,6 +6,33 @@ import TaptionWebMCodecs
 import XCTest
 @testable import Taption
 
+private final class AV1PacketCollector: @unchecked Sendable {
+    var bytes = Data()
+    var timestampNanoseconds: Int64 = 0
+    var keyFrame = false
+}
+
+private func collectFirstAV1Packet(
+    _ context: UnsafeMutableRawPointer?,
+    _ packet: UnsafePointer<TaptionWebMAV1PacketView>?
+) -> Int32 {
+    guard let context, let packet, packet.pointee.bytes != nil else {
+        return -1
+    }
+    let collector = Unmanaged<AV1PacketCollector>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+    if collector.bytes.isEmpty {
+        collector.bytes = Data(
+            bytes: packet.pointee.bytes!,
+            count: packet.pointee.byteCount
+        )
+        collector.timestampNanoseconds = packet.pointee.timestampNanoseconds
+        collector.keyFrame = packet.pointee.keyFrame != 0
+    }
+    return 0
+}
+
 final class PermissiveCodecIntegrationTests: XCTestCase {
     func testPinnedPermissiveDecoderVersions() throws {
         XCTAssertEqual(String(cString: taption_dav1d_version()), "1.5.2")
@@ -47,6 +74,189 @@ final class PermissiveCodecIntegrationTests: XCTestCase {
         XCTAssertEqual(inspection.audioSampleRate, 48_000)
         XCTAssertEqual(inspection.framesPerSecond, 30, accuracy: 0.01)
         XCTAssertEqual(inspection.durationSeconds, 2.008, accuracy: 0.02)
+    }
+
+    func testAV1WebMMuxerPublishesAParseableAV1Output() throws {
+        let sourceURL = try fixture(named: "taption_test_sample_av1_opus", extension: "webm")
+        var sourceInfo = TaptionWebMMediaInfo()
+        let openedSourceDecoder = sourceURL.path.withCString {
+            taption_webm_decoder_open($0, &sourceInfo)
+        }
+        let sourceDecoder = try XCTUnwrap(openedSourceDecoder)
+        defer { taption_webm_decoder_close(sourceDecoder) }
+
+        let collector = AV1PacketCollector()
+        let callbackContext = Unmanaged.passUnretained(collector).toOpaque()
+        XCTAssertEqual(
+            taption_webm_decoder_decode_av1(
+                sourceDecoder,
+                collectFirstAV1Packet,
+                nil,
+                callbackContext
+            ),
+            0,
+            String(cString: taption_webm_decoder_last_error(sourceDecoder))
+        )
+        XCTAssertFalse(collector.bytes.isEmpty)
+
+        let outputDirectory = temporaryDirectory(named: "av1-webm-muxer")
+        try FileManager.default.createDirectory(
+            at: outputDirectory,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let outputURL = outputDirectory.appendingPathComponent("output.webm")
+        let av1CodecPrivate: [UInt8] = [0x81]
+        let openedMuxer = outputURL.path.withCString { path in
+            av1CodecPrivate.withUnsafeBufferPointer { codecPrivate in
+                var configuration = TaptionWebMMuxerConfiguration(
+                    width: sourceInfo.width,
+                    height: sourceInfo.height,
+                    defaultVideoDurationNanoseconds: 33_333_333,
+                    videoBitDepth: 8,
+                    videoColorPrimaries: 1,
+                    videoTransferCharacteristics: 1,
+                    videoMatrixCoefficients: 1,
+                    videoColorRange: 1,
+                    av1CodecPrivate: codecPrivate.baseAddress,
+                    av1CodecPrivateByteCount: codecPrivate.count,
+                    audioChannels: 0,
+                    audioSampleRate: 0,
+                    opusCodecPrivate: nil,
+                    opusCodecPrivateByteCount: 0
+                )
+                return taption_webm_muxer_open(path, &configuration)
+            }
+        }
+        let muxer = try XCTUnwrap(
+            openedMuxer,
+            String(cString: taption_webm_muxer_last_open_error())
+        )
+        defer { taption_webm_muxer_close(muxer) }
+
+        let appendResult = collector.bytes.withUnsafeBytes { packetBytes in
+            taption_webm_muxer_add_av1_frame(
+                muxer,
+                packetBytes.bindMemory(to: UInt8.self).baseAddress,
+                packetBytes.count,
+                collector.timestampNanoseconds,
+                collector.keyFrame ? 1 : 0
+            )
+        }
+        XCTAssertEqual(
+            appendResult,
+            0,
+            String(cString: taption_webm_muxer_last_error(muxer))
+        )
+        XCTAssertEqual(
+            taption_webm_muxer_finalize(muxer),
+            0,
+            String(cString: taption_webm_muxer_last_error(muxer))
+        )
+
+        var outputInfo = TaptionWebMMediaInfo()
+        let openedOutputDecoder = outputURL.path.withCString {
+            taption_webm_decoder_open($0, &outputInfo)
+        }
+        let outputDecoder = try XCTUnwrap(
+            openedOutputDecoder,
+            String(cString: taption_webm_last_open_error())
+        )
+        defer { taption_webm_decoder_close(outputDecoder) }
+        XCTAssertEqual(outputInfo.videoCodec, 1)
+        XCTAssertEqual(outputInfo.width, sourceInfo.width)
+        XCTAssertEqual(outputInfo.height, sourceInfo.height)
+        XCTAssertEqual(outputInfo.audioCodec, 0)
+    }
+
+    func testAV1WebMMuxerAllowsChronologicalAudioVideoInterleaving() throws {
+        let outputDirectory = temporaryDirectory(named: "av1-webm-muxer-interleaving")
+        try FileManager.default.createDirectory(
+            at: outputDirectory,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let outputURL = outputDirectory.appendingPathComponent("output.webm")
+        let av1CodecPrivate: [UInt8] = [0x81]
+        let opusCodecPrivate: [UInt8] = [
+            0x4F, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64,
+            0x01, 0x01, 0x00, 0x00, 0x80, 0xBB, 0x00, 0x00,
+            0x00, 0x00, 0x00
+        ]
+        let openedMuxer = outputURL.path.withCString { path in
+            av1CodecPrivate.withUnsafeBufferPointer { av1Private in
+                opusCodecPrivate.withUnsafeBufferPointer { opusPrivate in
+                    var configuration = TaptionWebMMuxerConfiguration(
+                        width: 320,
+                        height: 180,
+                        defaultVideoDurationNanoseconds: 33_333_333,
+                        videoBitDepth: 8,
+                        videoColorPrimaries: 1,
+                        videoTransferCharacteristics: 1,
+                        videoMatrixCoefficients: 1,
+                        videoColorRange: 1,
+                        av1CodecPrivate: av1Private.baseAddress,
+                        av1CodecPrivateByteCount: av1Private.count,
+                        audioChannels: 1,
+                        audioSampleRate: 48_000,
+                        opusCodecPrivate: opusPrivate.baseAddress,
+                        opusCodecPrivateByteCount: opusPrivate.count
+                    )
+                    return taption_webm_muxer_open(path, &configuration)
+                }
+            }
+        }
+        let muxer = try XCTUnwrap(
+            openedMuxer,
+            String(cString: taption_webm_muxer_last_open_error())
+        )
+        defer { taption_webm_muxer_close(muxer) }
+
+        let videoPacket = Data([0x12])
+        let audioPacket = Data([0x00])
+        XCTAssertEqual(
+            videoPacket.withUnsafeBytes { packetBytes in
+                taption_webm_muxer_add_av1_frame(
+                    muxer,
+                    packetBytes.bindMemory(to: UInt8.self).baseAddress,
+                    packetBytes.count,
+                    0,
+                    1
+                )
+            },
+            0,
+            String(cString: taption_webm_muxer_last_error(muxer))
+        )
+        XCTAssertEqual(
+            audioPacket.withUnsafeBytes { packetBytes in
+                taption_webm_muxer_add_opus_frame(
+                    muxer,
+                    packetBytes.bindMemory(to: UInt8.self).baseAddress,
+                    packetBytes.count,
+                    20_000_000,
+                    0
+                )
+            },
+            0,
+            String(cString: taption_webm_muxer_last_error(muxer))
+        )
+        XCTAssertEqual(
+            taption_webm_muxer_finalize(muxer),
+            0,
+            String(cString: taption_webm_muxer_last_error(muxer))
+        )
+
+        var outputInfo = TaptionWebMMediaInfo()
+        let openedOutputDecoder = outputURL.path.withCString {
+            taption_webm_decoder_open($0, &outputInfo)
+        }
+        let outputDecoder = try XCTUnwrap(
+            openedOutputDecoder,
+            String(cString: taption_webm_last_open_error())
+        )
+        defer { taption_webm_decoder_close(outputDecoder) }
+        XCTAssertEqual(outputInfo.videoCodec, 1)
+        XCTAssertEqual(outputInfo.audioCodec, 1)
     }
 
     @MainActor

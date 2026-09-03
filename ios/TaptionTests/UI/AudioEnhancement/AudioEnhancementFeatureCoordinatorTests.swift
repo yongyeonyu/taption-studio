@@ -84,6 +84,22 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.state.isEnabled)
     }
 
+    func testStoppingAudioEnhancementCancelsActiveEngineGeneration() throws {
+        let model = ContentViewModel(previewMode: false)
+        let token = model.audioEnhancementRunCoordinator.begin()
+        model.audioEnhancementRunToken = token
+
+        model.stopAudioEnhancement()
+
+        XCTAssertThrowsError(try token.check()) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .cancelled)
+        }
+        XCTAssertNil(model.audioEnhancementRunToken)
+        XCTAssertNil(model.audioEnhancementTask)
+        XCTAssertNil(model.audioEnhancementProgress)
+        XCTAssertFalse(model.audioEnhancementFeatureCoordinator.state.isEnabled)
+    }
+
     func testAdmittedClearVoiceKeepsItsRequestedIdentity() throws {
         let coordinator = AudioEnhancementFeatureCoordinator(
             availableEngines: [.taptionClearVoice]

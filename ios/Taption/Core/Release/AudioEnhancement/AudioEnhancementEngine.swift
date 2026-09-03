@@ -2,11 +2,14 @@ import Foundation
 
 nonisolated enum AudioEnhancementEngineID: String, Codable, Hashable, Sendable {
     case webRTCAudioProcessing = "webrtc-audio-processing"
+    case taptionClearVoice = "taption-clear-voice"
 
     var version: String {
         switch self {
         case .webRTCAudioProcessing:
             return "v2.1@846fe90a289f58b7c9303a635142aa2c7caa93e5"
+        case .taptionClearVoice:
+            return "v1"
         }
     }
 }
@@ -21,14 +24,52 @@ nonisolated enum AudioEnhancementOutputContainer: String, Codable, Hashable, Sen
 
 nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
     let engine: AudioEnhancementEngineID
-    let suppressionLevel: Int32
+    let noiseReductionLevel: Int32
+    let speechEnhancementLevel: Int32
+
+    /// Kept as the v1 compatibility spelling for callers and persisted
+    /// manifests. New runs use the two independent controls above.
+    var suppressionLevel: Int32 { noiseReductionLevel }
+
+    private enum CodingKeys: String, CodingKey {
+        case engine
+        case suppressionLevel
+        case noiseReductionLevel
+        case speechEnhancementLevel
+    }
 
     init(
         engine: AudioEnhancementEngineID = .webRTCAudioProcessing,
-        suppressionLevel: Int32 = WebRTCAPMNoiseSuppressor.defaultLevel.rawValue
+        suppressionLevel: Int32 = WebRTCAPMNoiseSuppressor.defaultLevel.rawValue,
+        noiseReductionLevel: Int32? = nil,
+        speechEnhancementLevel: Int32? = nil
     ) {
         self.engine = engine
-        self.suppressionLevel = suppressionLevel
+        self.noiseReductionLevel = noiseReductionLevel ?? suppressionLevel
+        self.speechEnhancementLevel = speechEnhancementLevel ?? suppressionLevel
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        engine = try container.decode(AudioEnhancementEngineID.self, forKey: .engine)
+        let legacyLevel = try container.decodeIfPresent(Int32.self, forKey: .suppressionLevel)
+            ?? WebRTCAPMNoiseSuppressor.defaultLevel.rawValue
+        noiseReductionLevel = try container.decodeIfPresent(
+            Int32.self,
+            forKey: .noiseReductionLevel
+        ) ?? legacyLevel
+        speechEnhancementLevel = try container.decodeIfPresent(
+            Int32.self,
+            forKey: .speechEnhancementLevel
+        ) ?? legacyLevel
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(engine, forKey: .engine)
+        try container.encode(noiseReductionLevel, forKey: .suppressionLevel)
+        try container.encode(noiseReductionLevel, forKey: .noiseReductionLevel)
+        try container.encode(speechEnhancementLevel, forKey: .speechEnhancementLevel)
     }
 }
 
@@ -246,6 +287,139 @@ nonisolated struct AudioEnhancementEngineResult: Sendable {
     }
 }
 
+/// A first-party, model-free voice cleanup pass. It operates in bounded 10 ms
+/// frames, tracks a slowly changing noise floor, removes DC drift and applies
+/// a soft limiter. It is deliberately deterministic and does not downmix,
+/// resample, pad or otherwise change the source frame/channel truth.
+nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
+    static let engineID = AudioEnhancementEngineID.taptionClearVoice
+
+    func process(
+        _ source: AudioEnhancementPCM,
+        settings: AudioEnhancementSettings = .init(engine: .taptionClearVoice),
+        run: AudioEnhancementRunToken,
+        onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
+    ) throws -> AudioEnhancementEngineResult {
+        try AudioEnhancementInputAdmission.validate(source)
+        guard settings.engine == Self.engineID else {
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
+        }
+        guard (0...3).contains(Int(settings.noiseReductionLevel)),
+              (0...3).contains(Int(settings.speechEnhancementLevel)) else {
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
+        }
+
+        try run.check()
+        let start = DispatchTime.now().uptimeNanoseconds
+        let inputSamples = source.interleavedSamples
+        let channelCount = source.channelCount
+        let frameCount = source.frameCount
+        let frameSize = source.sampleRate / 100
+        let totalFrameCount = (frameCount + frameSize - 1) / frameSize
+        var outputSamples = inputSamples
+        var previousInput = Array(repeating: 0.0, count: channelCount)
+        var previousOutput = Array(repeating: 0.0, count: channelCount)
+        var noiseFloor = Array(repeating: 0.008, count: channelCount)
+        let attenuation = [0.62, 0.44, 0.28, 0.16][Int(settings.noiseReductionLevel)]
+        let speechGain = [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
+
+        for frameStart in stride(from: 0, to: frameCount, by: frameSize) {
+            try run.check()
+            let frameEnd = min(frameCount, frameStart + frameSize)
+            for channel in 0..<channelCount {
+                var energy = 0.0
+                for frame in frameStart..<frameEnd {
+                    let sample = Double(inputSamples[frame * channelCount + channel]) / 32_768.0
+                    energy += sample * sample
+                }
+                let frameLength = max(1, frameEnd - frameStart)
+                let rms = sqrt(energy / Double(frameLength))
+                if rms < noiseFloor[channel] * 2.5 {
+                    noiseFloor[channel] = min(
+                        0.25,
+                        noiseFloor[channel] * 0.98 + rms * 0.02
+                    )
+                } else {
+                    noiseFloor[channel] = max(
+                        0.0005,
+                        noiseFloor[channel] * 0.999
+                    )
+                }
+                let gate = noiseFloor[channel] * (1.3 + Double(settings.noiseReductionLevel) * 0.15)
+                for frame in frameStart..<frameEnd {
+                    let index = frame * channelCount + channel
+                    let input = Double(inputSamples[index]) / 32_768.0
+                    let highPassed = input - previousInput[channel] + 0.995 * previousOutput[channel]
+                    previousInput[channel] = input
+                    let distanceFromFloor = abs(highPassed)
+                    let gain = distanceFromFloor < gate ? attenuation : 1.0
+                    let limited = max(-0.98, min(0.98, highPassed * gain * speechGain))
+                    previousOutput[channel] = limited
+                    outputSamples[index] = Int16((limited * 32_767.0).rounded())
+                }
+            }
+            let completed = min(totalFrameCount, (frameEnd + frameSize - 1) / frameSize)
+            onProgress?(AudioEnhancementProgress(
+                processedFrameCount: completed,
+                totalFrameCount: totalFrameCount,
+                fractionComplete: min(1, Double(frameEnd) / Double(frameCount))
+            ))
+            try run.check()
+        }
+
+        onProgress?(AudioEnhancementProgress(
+            processedFrameCount: totalFrameCount,
+            totalFrameCount: totalFrameCount,
+            fractionComplete: 1
+        ))
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000.0
+        return AudioEnhancementEngineResult(
+            engine: Self.engineID,
+            inputSamples: inputSamples,
+            samples: outputSamples,
+            inputMetrics: AudioEnhancementSignalMetrics.measure(
+                samples: inputSamples,
+                sampleRate: source.sampleRate,
+                channelCount: channelCount
+            ),
+            outputMetrics: AudioEnhancementSignalMetrics.measure(
+                samples: outputSamples,
+                sampleRate: source.sampleRate,
+                channelCount: channelCount
+            ),
+            processedFrameCount: totalFrameCount,
+            algorithmicDelayFrames: 0,
+            processingElapsedMilliseconds: elapsed
+        )
+    }
+}
+
+nonisolated enum AudioEnhancementProcessingEngine {
+    static func process(
+        _ source: AudioEnhancementPCM,
+        settings: AudioEnhancementSettings,
+        run: AudioEnhancementRunToken,
+        onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
+    ) throws -> AudioEnhancementEngineResult {
+        switch settings.engine {
+        case .webRTCAudioProcessing:
+            return try WebRTCAudioEnhancementEngine().process(
+                source,
+                settings: settings,
+                run: run,
+                onProgress: onProgress
+            )
+        case .taptionClearVoice:
+            return try TaptionClearVoiceAudioEnhancementEngine().process(
+                source,
+                settings: settings,
+                run: run,
+                onProgress: onProgress
+            )
+        }
+    }
+}
+
 nonisolated struct WebRTCAudioEnhancementEngine {
     static let engineID = AudioEnhancementEngineID.webRTCAudioProcessing
 
@@ -257,10 +431,11 @@ nonisolated struct WebRTCAudioEnhancementEngine {
     ) throws -> AudioEnhancementEngineResult {
         try AudioEnhancementInputAdmission.validate(source)
         guard settings.engine == Self.engineID else {
-            throw AudioEnhancementError.invalidSuppressionLevel(settings.suppressionLevel)
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
-        guard let level = WebRTCAPMNoiseSuppressor.Level(rawValue: settings.suppressionLevel) else {
-            throw AudioEnhancementError.invalidSuppressionLevel(settings.suppressionLevel)
+        guard let level = WebRTCAPMNoiseSuppressor.Level(rawValue: settings.noiseReductionLevel),
+              (0...3).contains(Int(settings.speechEnhancementLevel)) else {
+            throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
 
         try run.check()
@@ -313,11 +488,16 @@ nonisolated struct WebRTCAudioEnhancementEngine {
                 actual: outputByChannel.reduce(0) { $0 + $1.count }
             )
         }
+        let speechGain = [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
         var outputSamples: [Int16] = []
         outputSamples.reserveCapacity(inputSamples.count)
         for frame in 0..<totalFrameCount {
             for channel in 0..<channelCount {
-                outputSamples.append(outputByChannel[channel][frame])
+                let sample = Double(outputByChannel[channel][frame]) * speechGain
+                outputSamples.append(Int16(max(
+                    Double(Int16.min),
+                    min(Double(Int16.max), sample)
+                ).rounded()))
             }
         }
         onProgress?(AudioEnhancementProgress(

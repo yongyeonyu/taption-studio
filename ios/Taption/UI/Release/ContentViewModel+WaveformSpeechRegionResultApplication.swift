@@ -9,6 +9,9 @@ extension ContentViewModel {
             reason: String,
             clearsProgressiveDocumentState: Bool = true
         ) {
+            // Project/media transitions invalidate audio enhancement work before
+            // any previous task can publish a derivative into the new session.
+            stopAudioEnhancement()
             // Invalidate the merged-run generation before replacing any
             // project-owned speech state. Existing stage callbacks may ignore
             // cancellation, but they must never advance a new project run.

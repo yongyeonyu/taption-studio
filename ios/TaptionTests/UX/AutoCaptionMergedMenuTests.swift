@@ -5,7 +5,7 @@ import Testing
 
 /// Owner menu merge: 자동 자막 and 영상 분석 became ONE menu named 자동 자막.
 ///
-/// 1. Tabs are `자동 자막 | VAD | 컷 분석 | 화자 인식 | 자동 번역`, Auto Caption in front.
+/// 1. Tabs are `자동 자막 | VAD | Noise Filter | 컷 분석 | 화자 인식 | 자동 번역`, Auto Caption in front.
 /// 2. 시작 / 정지 are pinned at the bottom and live on every tab.
 /// 3. 시작 runs every enabled function as one combined run.
 /// 4. Each tab still starts only its own function.
@@ -26,12 +26,13 @@ struct AutoCaptionMergedMenuTests {
     @Test func autoCaptionIsTheFirstTabAheadOfTheAdoptedVideoAnalysisTabs() {
         #expect(
             WaveformVADRunPopupView.Tab.allCases
-                == [.autoCaption, .vad, .cut, .speaker, .translation]
+                == [.autoCaption, .vad, .noiseFilter, .cut, .speaker, .translation]
         )
         // The adopted tabs keep their identifiers, so existing automation and
         // the beta-device tab request still resolve.
         #expect(WaveformVADRunPopupView.Tab.autoCaption.rawValue == "auto_caption")
         #expect(WaveformVADRunPopupView.Tab.vad.rawValue == "vad")
+        #expect(WaveformVADRunPopupView.Tab.noiseFilter.rawValue == "noise_filter")
         #expect(WaveformVADRunPopupView.Tab.cut.rawValue == "cut")
         #expect(WaveformVADRunPopupView.Tab.speaker.rawValue == "speaker")
         #expect(WaveformVADRunPopupView.Tab.translation.rawValue == "translation")

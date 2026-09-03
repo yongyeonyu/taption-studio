@@ -90,6 +90,17 @@ extension ContentViewModel {
             ]
         )
 
+        // Hydrate the saved audio selection before `replaceNLETimeline` chooses
+        // its direct-source or composition route. A valid derivative is reused;
+        // a missing/tampered derivative leaves the canonical source selected.
+        loadedAISSProjectURL = plan.persistsSourceProject ? url : nil
+        if plan.persistsSourceProject, mediaExists, let primaryURL {
+            restoreAudioEnhancementOnProjectOpen(
+                projectURL: url,
+                sourceMediaURL: primaryURL
+            )
+        }
+
         // `replaceNLETimeline` reconciles per-clip runtime assets and rebuilds
         // the multisource player, but does not set `videoState` — set it first
         // (mirrors `applyProjectTimelineMetadata`).
@@ -330,8 +341,11 @@ extension ContentViewModel {
             ]
         )
 
-        loadedAISSProjectURL = plan.persistsSourceProject ? url : nil
         if plan.persistsSourceProject {
+            restoreAudioEnhancementOnProjectOpen(
+                projectURL: url,
+                sourceMediaURL: primaryURL
+            )
             // Source-subtitle structure: reset the previous session's captions
             // synchronously, then adopt the structure ONLY when this bundle
             // carries the explicit marker (in which case the persisted raw

@@ -442,7 +442,7 @@ extension ContentViewModel {
         }
         if let selectedVideoURL {
             return (
-                AVURLAsset(url: selectedVideoURL),
+                audioEnhancementPlaybackAsset(for: selectedVideoURL),
                 AutomationLogger.pathTail(selectedVideoURL)
             )
         }

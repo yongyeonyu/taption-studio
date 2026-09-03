@@ -429,6 +429,67 @@ nonisolated enum AudioEnhancementAssetStore {
         ))
     }
 
+    /// Restores the one manifest whose full source identity matches the live
+    /// file. The composition bridge does not have a project parser-level
+    /// audio-track identity, so it discovers that identity from the persisted
+    /// manifest and still delegates the final validation to `restore`.
+    static func restoreMatchingSource(
+        projectURL: URL,
+        sourceMediaURL: URL,
+        fileManager: FileManager = .default
+    ) -> RestoreOutcome {
+        accessLock.lock()
+        defer { accessLock.unlock() }
+
+        guard fileManager.fileExists(atPath: sourceMediaURL.path),
+              let sourceSHA = try? sha256(fileAt: sourceMediaURL) else {
+            return .miss(reason: "source_unreadable")
+        }
+
+        let root = rootDirectoryURL(projectURL: projectURL)
+        guard (try? validateManagedPath(
+            root,
+            projectURL: projectURL,
+            fileManager: fileManager
+        )) != nil,
+              let entries = try? fileManager.contentsOfDirectory(
+                  at: root,
+                  includingPropertiesForKeys: [.isDirectoryKey]
+              ) else {
+            return .miss(reason: "manifest_missing")
+        }
+
+        var matchingSources: [SourceIdentity] = []
+        for entry in entries {
+            guard let values = try? entry.resourceValues(forKeys: [.isDirectoryKey]),
+                  values.isDirectory == true,
+                  !entry.lastPathComponent.hasPrefix(".") else {
+                continue
+            }
+            let manifestURL = entry.appendingPathComponent(manifestFilename)
+            guard let data = try? Data(contentsOf: manifestURL),
+                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+                  manifest.source.originalMediaSHA256 == sourceSHA else {
+                continue
+            }
+            matchingSources.append(manifest.source)
+        }
+
+        guard matchingSources.count == 1, let source = matchingSources.first else {
+            return .miss(
+                reason: matchingSources.isEmpty
+                    ? "manifest_missing"
+                    : "source_ambiguous"
+            )
+        }
+        return restore(
+            projectURL: projectURL,
+            expectedSource: source,
+            sourceMediaURL: sourceMediaURL,
+            fileManager: fileManager
+        )
+    }
+
     @discardableResult
     static func setSelection(
         _ selection: Selection,
@@ -483,6 +544,109 @@ nonisolated enum AudioEnhancementAssetStore {
                 )
                 return false
             }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Copies one validated derivative into a newly saved project bundle while
+    /// keeping the source project and its selection untouched. Save-as/open
+    /// therefore carries the audio derivative forward without copying an
+    /// unvalidated payload or changing the canonical media file.
+    @discardableResult
+    static func copyToProject(
+        from sourceProjectURL: URL,
+        to destinationProjectURL: URL,
+        source: SourceIdentity,
+        sourceMediaURL: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        guard sourceProjectURL.standardizedFileURL != destinationProjectURL.standardizedFileURL,
+              case .restored(let restored) = restore(
+                  projectURL: sourceProjectURL,
+                  expectedSource: source,
+                  sourceMediaURL: sourceMediaURL,
+                  fileManager: fileManager
+              ) else {
+            return false
+        }
+
+        accessLock.lock()
+        defer { accessLock.unlock() }
+        let destinationDirectory = sourceDirectoryURL(
+            projectURL: destinationProjectURL,
+            source: source
+        )
+        do {
+            try validateManagedPath(
+                destinationDirectory,
+                projectURL: destinationProjectURL,
+                fileManager: fileManager
+            )
+            try fileManager.createDirectory(
+                at: destinationDirectory,
+                withIntermediateDirectories: true
+            )
+            let existingManifestURL = destinationDirectory
+                .appendingPathComponent(manifestFilename)
+            let existingManifest = (try? Data(contentsOf: existingManifestURL))
+                .flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
+            let generation = nextAvailableGeneration(
+                after: existingManifest?.saveGeneration,
+                directory: destinationDirectory,
+                fileManager: fileManager
+            )
+            let payloadFilename = payloadFilename(generation: generation)
+            let finalPayloadURL = destinationDirectory
+                .appendingPathComponent(payloadFilename)
+            let stagedPayloadURL = destinationDirectory
+                .appendingPathComponent(".\(payloadFilename).tmp-\(UUID().uuidString)")
+            defer { try? fileManager.removeItem(at: stagedPayloadURL) }
+
+            var didCopyPayload = false
+            let consumed = try restored.consumeValidatedPayloadURL { payloadURL in
+                try fileManager.copyItem(at: payloadURL, to: stagedPayloadURL)
+                didCopyPayload = true
+            }
+            guard consumed, didCopyPayload else { return false }
+            let payloadSHA = try sha256(fileAt: stagedPayloadURL)
+            let payloadSize = try byteSize(of: stagedPayloadURL, fileManager: fileManager)
+            guard payloadSHA == restored.manifest.payloadSHA256,
+                  payloadSize == restored.manifest.payloadByteSize else {
+                return false
+            }
+            let manifest = Manifest(
+                schema: schema,
+                role: role,
+                saveGeneration: generation,
+                stateRevision: 1,
+                source: restored.manifest.source,
+                channelLayout: restored.manifest.channelLayout,
+                algorithmicDelayFrames: restored.manifest.algorithmicDelayFrames,
+                selection: restored.manifest.selection,
+                payloadFilename: payloadFilename,
+                payloadSHA256: payloadSHA,
+                payloadByteSize: payloadSize,
+                derivativeMetadata: restored.manifest.derivativeMetadata
+            )
+            try fileManager.moveItem(at: stagedPayloadURL, to: finalPayloadURL)
+            do {
+                try publishManifest(
+                    manifest,
+                    data: try sortedJSONEncoder.encode(manifest),
+                    at: existingManifestURL,
+                    fileManager: fileManager
+                )
+            } catch {
+                try? fileManager.removeItem(at: finalPayloadURL)
+                return false
+            }
+            removeOldPayloads(
+                keeping: payloadFilename,
+                in: destinationDirectory,
+                fileManager: fileManager
+            )
             return true
         } catch {
             return false

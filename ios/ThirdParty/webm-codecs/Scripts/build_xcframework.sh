@@ -66,10 +66,26 @@ build_slice() {
         -fPIC -fvisibility=hidden -O2 \
         -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
         -c "$ROOT_DIR/Bridge/TaptionWebMCodecs.cc" -o "$object_dir/TaptionWebMCodecs.o"
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
+        -c "$WEBM/mkvmuxer/mkvmuxer.cc" -o "$object_dir/mkvmuxer.o"
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
+        -c "$WEBM/mkvmuxer/mkvmuxerutil.cc" -o "$object_dir/mkvmuxerutil.o"
+    xcrun --sdk "$sdk" clang++ \
+        -std=c++17 -target "$target" -isysroot "$sdk_path" \
+        -fPIC -fvisibility=hidden -O2 \
+        -I"$WEBM" -I"$VPX" -I"$OPUS/include" -I"$ROOT_DIR/Bridge" \
+        -c "$WEBM/mkvmuxer/mkvwriter.cc" -o "$object_dir/mkvwriter.o"
     xcrun --sdk "$sdk" libtool -static -o "$framework/TaptionWebMCodecs" \
         "$vpx_build/libvpx.a" "$opus_build/libopus.a" \
         "$object_dir/mkvparser.o" "$object_dir/mkvreader.o" \
-        "$object_dir/TaptionWebMCodecs.o"
+        "$object_dir/mkvmuxer.o" "$object_dir/mkvmuxerutil.o" \
+        "$object_dir/mkvwriter.o" "$object_dir/TaptionWebMCodecs.o"
 
     cp "$ROOT_DIR/Bridge/TaptionWebMCodecs.h" "$framework/Headers/TaptionWebMCodecs.h"
     printf '%s\n' \

@@ -451,6 +451,32 @@ struct AudioEnhancementAssetStoreTests {
         }
     }
 
+    @Test func copyToProjectCarriesOnlyValidatedDerivative() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try install(fixture.derivative, fixture: fixture)
+        let destinationProjectURL = fixture.rootURL.appendingPathComponent("Saved.fcpxml")
+
+        #expect(Store.copyToProject(
+            from: fixture.projectURL,
+            to: destinationProjectURL,
+            source: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
+        ))
+        guard case .restored(let copied) = Store.restore(
+            projectURL: destinationProjectURL,
+            expectedSource: fixture.sourceIdentity,
+            sourceMediaURL: fixture.sourceURL
+        ) else {
+            Issue.record("The validated derivative was not restored in the saved project")
+            return
+        }
+        #expect(copied.manifest.selection == installed.manifest.selection)
+        #expect(copied.manifest.payloadSHA256 == installed.manifest.payloadSHA256)
+        #expect(copied.manifest.payloadByteSize == installed.manifest.payloadByteSize)
+        #expect(try Data(contentsOf: fixture.sourceURL) == fixture.sourceData)
+    }
+
     private struct Fixture {
         let rootURL: URL
         let projectURL: URL

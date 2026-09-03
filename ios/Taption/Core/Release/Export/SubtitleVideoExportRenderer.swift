@@ -538,6 +538,10 @@ enum SubtitleVideoExportRenderer {
         case .mp4:
             // H.264 (MP4) has no alpha channel; fall through to the MOV path.
             return .mov
+        case .webmAV1:
+            // WebM/AV1 is opaque; subtitle-only export always retains its
+            // transparent HEVC-alpha MOV contract.
+            return .mov
         }
     }
 
@@ -2782,6 +2786,10 @@ enum SubtitleVideoExportRenderer {
         case .mp4:
             return .mp4
         case .mov:
+            return .mov
+        case .webmAV1:
+            // AV1 WebM is handled by AV1WebMExportCoordinator before this
+            // VideoToolbox writer path. Keep this fallback exhaustive.
             return .mov
         }
     }
