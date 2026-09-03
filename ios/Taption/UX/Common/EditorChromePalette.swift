@@ -238,7 +238,10 @@ enum EditorAccentTheme: String, Codable, Sendable {
         let snapshot = EditorAccentThemeRuntime.currentSnapshot
         if self == .custom, snapshot.theme == .custom,
            let custom = snapshot.customPalette,
-           let definition = try? custom.resolvedDefinition() {
+           let definition = try? EditorCustomThemeDefinitionCache.shared.resolve(
+               custom,
+               in: .bundled
+           ) {
             return definition
         }
         return EditorThemePaletteCatalog.bundled.theme(
@@ -545,28 +548,74 @@ nonisolated enum EditorAccentThemeRuntime {
     }
 }
 
+nonisolated final class EditorCustomThemeDefinitionCache: @unchecked Sendable {
+    static let shared = EditorCustomThemeDefinitionCache()
+
+    private let lock = NSLock()
+    private var cachedPalette: EditorThemeCustomPalette?
+    private var cachedBaseDefinition: EditorThemePaletteDefinition?
+    private var cachedDefinition: EditorThemePaletteDefinition?
+    private var storedResolutionCount = 0
+
+    var resolutionCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedResolutionCount
+    }
+
+    func resolve(
+        _ palette: EditorThemeCustomPalette,
+        in catalog: EditorThemePaletteCatalog
+    ) throws -> EditorThemePaletteDefinition {
+        guard let baseDefinition = catalog.themes.first(where: {
+            $0.id == palette.baseThemeID
+        }) else {
+            return try catalog.resolvedPaletteDefinition(for: palette)
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        if cachedPalette == palette,
+           cachedBaseDefinition == baseDefinition,
+           let cachedDefinition {
+            return cachedDefinition
+        }
+        let definition = try catalog.resolvedPaletteDefinition(for: palette)
+        cachedPalette = palette
+        cachedBaseDefinition = baseDefinition
+        cachedDefinition = definition
+        storedResolutionCount += 1
+        return definition
+    }
+}
+
 struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
     private let themeCatalog: EditorThemePaletteCatalog
-    private let resolvedThemeID: String
+    private let themeDefinition: EditorThemePaletteDefinition
 
     init(
         isWhiteModeEnabled: Bool,
         accentTheme: EditorAccentTheme = .blue,
         customTheme: EditorThemeCustomPalette? = nil,
-        themeCatalog: EditorThemePaletteCatalog = .bundled
+        themeCatalog: EditorThemePaletteCatalog = .bundled,
+        customThemeDefinitionCache: EditorCustomThemeDefinitionCache = .shared
     ) {
         self.isWhiteModeEnabled = isWhiteModeEnabled
         self.accentTheme = accentTheme
         if accentTheme == .custom,
            let customTheme,
-           let customCatalog = try? themeCatalog.addingCustomPalette(customTheme) {
-            self.themeCatalog = customCatalog
-            self.resolvedThemeID = EditorThemeCustomPalette.defaultResolvedThemeID
+           let customDefinition = try? customThemeDefinitionCache.resolve(
+               customTheme,
+               in: themeCatalog
+           ) {
+            self.themeCatalog = themeCatalog
+            self.themeDefinition = customDefinition
         } else {
             self.themeCatalog = themeCatalog
-            self.resolvedThemeID = accentTheme == .custom ? EditorAccentTheme.blue.rawValue : accentTheme.rawValue
+            self.themeDefinition = themeCatalog.theme(
+                id: accentTheme == .custom ? EditorAccentTheme.blue.rawValue : accentTheme.rawValue
+            )
         }
     }
 
@@ -588,17 +637,12 @@ struct EditorChromePalette {
         EditorThemeSurfaceDesign(theme: themeDefinition)
     }
 
-    private var themeDefinition: EditorThemePaletteDefinition {
-        themeCatalog.theme(id: resolvedThemeID)
-    }
-
     private func itemColor(
         _ colorID: String,
         onLightSurface: Bool
     ) -> Color {
-        themeCatalog.itemColor(
-            themeID: resolvedThemeID,
-            colorID: colorID,
+        themeDefinition.pairedColor(
+            colorID,
             onLightSurface: onLightSurface
         )
     }
@@ -607,9 +651,11 @@ struct EditorChromePalette {
         _ roleID: String,
         onLightSurface: Bool
     ) -> Color {
-        themeCatalog.roleColor(
-            themeID: resolvedThemeID,
-            roleID: roleID,
+        guard let colorID = themeCatalog.roleBindings[roleID] else {
+            preconditionFailure("Theme catalog is missing role \(roleID)")
+        }
+        return themeDefinition.pairedColor(
+            colorID,
             onLightSurface: onLightSurface
         )
     }
@@ -618,10 +664,8 @@ struct EditorChromePalette {
         _ colorID: String,
         onLightSurface: Bool
     ) -> Color {
-        themeCatalog.stateColor(
-            themeID: resolvedThemeID,
-            id: colorID,
-            onLightSurface: onLightSurface
+        themeDefinition.color(
+            "\(colorID).\(onLightSurface ? "onLight" : "onDark")"
         )
     }
 
@@ -648,9 +692,7 @@ struct EditorChromePalette {
     /// slightly brighter dark gray, while light-lower canvases are a slightly
     /// darker light gray. Solid themes retain their recessed surface.
     var globalCanvasBackground: Color {
-        themeCatalog.globalCanvasColor(
-            themeID: resolvedThemeID
-        )
+        themeDefinition.color(EditorThemeColorID.globalCanvasBackground)
     }
 
     /// Floating control strips (transport pill, zoom toolbar, keyboard edit
@@ -733,33 +775,29 @@ struct EditorChromePalette {
     }
 
     var globalCanvasSubtitleAccent: Color {
-        themeCatalog.itemColor(
-            themeID: resolvedThemeID,
-            colorID: EditorThemeColorID.globalCanvasSubtitleSegment,
+        themeDefinition.pairedColor(
+            EditorThemeColorID.globalCanvasSubtitleSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
     }
 
     var globalCanvasClipAccent: Color {
-        themeCatalog.itemColor(
-            themeID: resolvedThemeID,
-            colorID: EditorThemeColorID.globalCanvasClipSegment,
+        themeDefinition.pairedColor(
+            EditorThemeColorID.globalCanvasClipSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
     }
 
     var globalCanvasSilenceAccent: Color {
-        themeCatalog.itemColor(
-            themeID: resolvedThemeID,
-            colorID: EditorThemeColorID.globalCanvasSilenceSegment,
+        themeDefinition.pairedColor(
+            EditorThemeColorID.globalCanvasSilenceSegment,
             onLightSurface: globalCanvasUsesLightAppearance
         )
     }
 
     var globalCanvasUsesLightAppearance: Bool {
-        themeCatalog.globalCanvasUsesLightSurface(
-            themeID: resolvedThemeID
-        )
+        themeDefinition.rgb(EditorThemeColorID.globalCanvasBackground)
+            .relativeLuminance >= 0.5
     }
 
     /// The overview viewport and playhead must remain visible independently of
@@ -937,18 +975,41 @@ struct EditorChromePalette {
 
     func playbackSearchModeAccent(_ mode: PlaybackSearchMode) -> Color {
         let themeMode: EditorThemeTransportMode
+        let roleID: String
         switch mode {
         case .normal:
             themeMode = .normal
+            roleID = EditorThemeRoleID.transportModeNormal
         case .precise:
             themeMode = .precise
+            roleID = EditorThemeRoleID.transportModePrecise
         case .fast:
             themeMode = .fast
+            roleID = EditorThemeRoleID.transportModeFast
         }
-        return themeCatalog.transportModeColor(
-            themeID: resolvedThemeID,
-            mode: themeMode,
+        guard let colorID = themeCatalog.roleBindings[roleID] else {
+            preconditionFailure("Theme catalog is missing role \(roleID)")
+        }
+        let reference = themeDefinition.pairedRGB(
+            colorID,
             onLightSurface: usesLightControlAppearance
+        )
+        let background = themeDefinition.rgb(EditorThemeColorID.surfaceTouchWidget)
+        return EditorThemeTransportModeColorPolicy.color(
+            for: themeMode,
+            reference: .init(
+                red: Int(reference.red),
+                green: Int(reference.green),
+                blue: Int(reference.blue),
+                alpha: 1_000
+            ),
+            onLightSurface: usesLightControlAppearance,
+            background: .init(
+                red: Int(background.red),
+                green: Int(background.green),
+                blue: Int(background.blue),
+                alpha: 1_000
+            )
         ).swiftUIColor
     }
 

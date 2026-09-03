@@ -1,8 +1,8 @@
-# Taption 00.01.90 (192)
+# Taption 00.01.91 (193)
 
-- Release app version: `00.01.90`
-- Document version: `00.01.90-ios`
-- App build number: `192`
+- Release app version: `00.01.91`
+- Document version: `00.01.91-ios`
+- App build number: `193`
 - Engine source contract: `TaptionCoreEngine 01.24.01`
 - Video-output source contract: `TaptionVideoOutputKit 01.00.00`
 - Speech-server source contract: `TaptionSpeechServerCore 01.00.00`
@@ -15,6 +15,12 @@
 - VAD runtime package: `TaptionVADRuntime 01.00.00`
 
 ## Changes
+
+- Removes repeated 37-theme catalog reconstruction and validation when the
+  custom display theme is selected by caching one fully resolved custom
+  definition per complete palette signature without changing palette output.
+- Reconciles the software-codec release audit with the admitted WebM 1.1.0
+  device and Simulator binaries and the current 21-file notice manifest.
 
 - Adds a UI-free project-store foundation for validated WebRTC APM/ALAC audio
   derivatives, including source identity, generation, atomic manifest, bypass,
@@ -30,6 +36,15 @@
 
 ## Evidence status
 
+- Custom-theme cache, palette parity and release-checkpoint tests pass `4 / 4`
+  in `ios/Reports/ALLCHAT193-focused-r2.xcresult`. Physical theme-switch
+  performance, memory and thermal observation remains pending for this
+  candidate.
+- Software-codec release-audit tests pass `18 / 18`; source archives, framework
+  hashes, notice manifest/index, package graph and forbidden-dependency checks
+  pass. Legal, binary-size, App Review and real AV1 device-route approvals
+  remain separate open gates.
+
 - Audio engine, ALAC store, project store and speech-region Simulator coverage
   passes `54` tests with `1` fixture-dependent skip and `0` failures in
   `ios/Reports/MG260903A1/audio-review-fixes-r12.xcresult`.
@@ -40,10 +55,8 @@
 - Multidirectional review found eleven P1/P2 issues across four preceding
   merge/readback rounds; all eleven have focused regression coverage, including
   stale restored-asset rejection after a later bypass publication.
-- Candidate source commit `81963a4e3fe98de001a966d1b0ca70c34565751c`
-  is pushed to `upstream/main`. Its signed Release archive embeds that exact
-  provenance, passes strict code-sign verification, and has executable SHA-256
-  `9ebe27fa1768757aa68246cf2a151b0a23488b1b82ab699d208ebe9345c580af`.
+- Candidate source commit, signed Release executable hash, iPad installation,
+  version/build readback and launch are pending for `00.01.91 (193)`.
 - iPad and iPhone install, independent version/build readback and launch pass
   for `00.01.90 (192)`; raw evidence is under
   `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
@@ -59,16 +72,6 @@
 
 ## Distribution gate
 
-- Owner-authorized request `DF26FTIP01` admits the unchanged candidate source
-  `81963a4e3fe98de001a966d1b0ca70c34565751c` for TestFlight distribution.
-  Archive/export, upload acceptance, processing validity, `Internal` group
-  attachment and tester/build visibility completed separately. Apple readback
-  reports Delivery UUID `a251f33b-ad31-4a3b-b6b1-e629a51adfa0`, Apple ID
-  `6797375445`, `00.01.90 (192)`, `VALID`, `INTERNAL_ONLY` and
-  `IS-ON-APP-STORE-CONNECT=true`. API readback shows the build attached to the
-  `Internal` group (`hasAccessToAllBuilds=true`) with one tester. The iPhone
-  TestFlight client displayed the build, but its install action returned to
-  `설치` because the same bundle was already developer-installed; no
-  TestFlight-client installation PASS is claimed. The iPad TestFlight client
-  was not UI-automated. Direct-device installation/readback/launch remains
-  `PASS` on both devices and is separate from TestFlight-client download.
+- `00.01.91 (193)` has not been archived, exported, uploaded or attached to a
+  TestFlight group. The prior `DF26FTIP01` upload and Internal-group evidence
+  applies only to `00.01.90 (192)` and is not inherited by this candidate.

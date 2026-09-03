@@ -8,6 +8,51 @@ import TaptionThemeKit
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
+    @Test func customThemeDefinitionCacheResolvesEachPaletteOnce() throws {
+        let cache = EditorCustomThemeDefinitionCache()
+        let first = try EditorThemeCustomPalette.factorySeed()
+
+        let firstPalette = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .custom,
+            customTheme: first,
+            customThemeDefinitionCache: cache
+        )
+        _ = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .custom,
+            customTheme: first,
+            customThemeDefinitionCache: cache
+        )
+        #expect(cache.resolutionCount == 1)
+        let selectionColorID = try #require(
+            EditorThemePaletteCatalog.bundled.roleBindings[EditorThemeRoleID.selection]
+        )
+        #expect(
+            firstPalette.accentPrimary
+                == (try first.resolvedDefinition()).pairedColor(
+                    selectionColorID,
+                    onLightSurface: false
+                )
+        )
+
+        var changedColors = first.colors
+        changedColors[EditorThemeColorID.accentSignature + ".onDark"] = "#123456"
+        let changed = try EditorThemeCustomPalette(
+            baseThemeID: first.baseThemeID,
+            appearanceFamily: first.appearanceFamily,
+            splitArrangement: first.splitArrangement,
+            colors: changedColors
+        )
+        _ = EditorChromePalette(
+            isWhiteModeEnabled: false,
+            accentTheme: .custom,
+            customTheme: changed,
+            customThemeDefinitionCache: cache
+        )
+        #expect(cache.resolutionCount == 2)
+    }
+
     @Test func thirtySixEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [

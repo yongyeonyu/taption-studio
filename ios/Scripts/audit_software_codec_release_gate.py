@@ -58,12 +58,12 @@ FRAMEWORK_BINARIES = {
     "webm_device": (
         "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/"
         "TaptionWebMCodecs.framework/TaptionWebMCodecs",
-        "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
+        "7d4080714bf0a5d868695ad2d3747e65aa75bd1b1b6f9859ed240abab5faffa0",
     ),
     "webm_simulator": (
         "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/"
         "ios-arm64-simulator/TaptionWebMCodecs.framework/TaptionWebMCodecs",
-        "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
+        "17a520ed535b682042b4915ca091f71afba5d47c2e38f45fc2d64a5c913a5050",
     ),
 }
 

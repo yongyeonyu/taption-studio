@@ -53,7 +53,7 @@ class SoftwareCodecReleaseObservationsTests(unittest.TestCase):
         self.assertTrue(payload["notice_manifest_covers_source_directory"])
         self.assertTrue(payload["notice_index_complete"])
         self.assertTrue(payload["artifact_notice_files_present"])
-        self.assertEqual(len(payload["artifact_notice_files"]), 17)
+        self.assertEqual(len(payload["artifact_notice_files"]), 21)
         self.assertGreater(payload["artifact_size_bytes"], 0)
         self.assertTrue(all(item["matches"] for item in payload["source_archives"].values()))
         self.assertTrue(all(item["matches"] for item in payload["framework_binaries"].values()))

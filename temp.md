@@ -1347,6 +1347,47 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   replacement work is now applied; this item remains open for full component
   preview reuse and physical interaction/rendering/VoiceOver evidence.
 
+- [ ] `TH0309S001` Fix the severe slowdown after selecting Display > Custom
+  Theme without changing the established theme UI or palette output.
+
+  **Current source diagnosis.** The custom-only path reconstructs and fully
+  validates a copied 37-theme catalog whenever `EditorInterfaceSettings.palette`
+  creates `EditorChromePalette`: `addingCustomPalette` resolves the complete
+  custom definition, appends it to all 36 bundled definitions, initializes a
+  new catalog and runs whole-catalog validation. `palette` is a computed value
+  consumed repeatedly across the SwiftUI editor tree, so ordinary body updates
+  and palette property reads can repeat this custom-only O(catalog) work; built-in
+  themes bypass it. This is the leading source-backed cause, while an Instruments
+  comparison is still required before a final runtime verdict.
+
+  **Proposed fix.** Resolve and validate the immutable custom definition once
+  per custom-palette signature, then let `EditorChromePalette` read that stable
+  resolved definition directly instead of rebuilding the bundled catalog on
+  each palette construction. Keep the cache bounded to the active signature,
+  thread-safe and invalidated synchronously when the selected/draft custom
+  palette changes. Do not cache SwiftUI `Color`, change the 36-theme catalog,
+  alter role resolution, persistence, preview behavior or any UI geometry.
+
+  **Proof gates.** Add a focused construction-count/performance regression test
+  showing repeated reads of one custom signature resolve once and a changed
+  signature resolves again; retain ThemeKit validation, palette parity and
+  settings round-trip suites. Compare built-in versus custom theme switching
+  and idle editor updates with Instruments/signposts on the same revision, then
+  verify physical iPad/iPhone touch, render p95, memory and thermal behavior.
+
+  **Execution status (2026-09-03).** The app adapter now keeps one locked
+  custom-definition cache, replaces it synchronously when the complete palette
+  or its base definition changes, and stores the resolved definition directly
+  in each `EditorChromePalette`. This removes both repeated 37-theme catalog
+  reconstruction/validation while preserving
+  the existing transport-mode color policy. A focused deterministic test covers
+  same-palette reuse, changed-palette replacement and resolved accent parity.
+  ThemeKit custom-palette tests pass `8 / 8`, the focused app tests pass `3 / 3`
+  on the dedicated iOS 26.5 simulator, both changed Swift files parse and
+  `git diff --check` passes. The passing result bundle is
+  `ios/Reports/TH0309S001-custom-theme-r3.xcresult`; same-revision Instruments
+  and physical-device performance evidence remain open.
+
   **Live state and cause analysis.** The bundled ThemeKit catalog now owns 36
   complete 108-role palettes: 12 Dark, 12 White and 12 Split. The nine added
   palettes use stable raw IDs and the approved English/Korean product names;
@@ -1984,8 +2025,9 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   visibility, device install/readback, launch/log and actual touch proof as
   separate gates.
 
-  **Current truth (2026-09-03).** AppVersion, Xcode settings, checkpoint
-  literals and the sole active release note agree on `00.01.90 (192)`.
+  **Prior delivered-candidate truth (2026-09-03).** Before the current
+  `00.01.91 (193)` candidate was cut, AppVersion, Xcode settings, checkpoint
+  literals and the then-active release note agreed on `00.01.90 (192)`.
   Candidate app source `81963a4e3fe98de001a966d1b0ca70c34565751c`
   is pushed to `upstream/main`. Its signed Release embeds that exact source
   provenance and passes strict code-sign verification. The executable SHA-256
