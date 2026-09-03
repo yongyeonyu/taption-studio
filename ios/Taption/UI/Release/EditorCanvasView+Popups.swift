@@ -1565,6 +1565,8 @@ extension EditorCanvasView {
                     subtitleTranslationSearchText: subtitleTranslationSearchText,
                     subtitleTranslationSourceLanguageTag:
                         subtitleTranslationSourceLanguageTag,
+                    subtitleTranslationProviderPresentation:
+                        subtitleTranslationProviderPresentation,
                     autoCaptionTab: STTRecognitionPopupView(
                         state: whisperRecognitionMenuState,
                         showsSTT2CandidateControls: showsSTT2CandidateControls,
@@ -1695,6 +1697,16 @@ extension EditorCanvasView {
                     onStartTranslation: onStartSubtitleTranslation,
                     onCancelTranslation: onCancelSubtitleTranslation,
                     onExportTranslationSRT: onExportSubtitleTranslationSRT,
+                    onSelectTranslationProvider: onSelectTranslationProvider,
+                    onSelectTranslationLocalModel: onSelectTranslationLocalModel,
+                    onInstallTranslationLocalModel: onInstallTranslationLocalModel,
+                    onCancelTranslationLocalModelDownload: onCancelTranslationLocalModelDownload,
+                    onDeleteTranslationLocalModel: onDeleteTranslationLocalModel,
+                    onPrepareExternalAIRequest: onPrepareExternalAIRequest,
+                    onCopyExternalAIRequest: onCopyExternalAIRequest,
+                    onImportExternalAIResult: onImportExternalAIResult,
+                    onApplyExternalAIProposal: onApplyExternalAIProposal,
+                    onClearExternalAIExchange: onClearExternalAIExchange,
                     onDismiss: dismissAutoCaptionMenu
                 )
             }

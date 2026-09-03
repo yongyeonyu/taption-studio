@@ -22,6 +22,11 @@ private struct AISettingsCategoryView: View {
     let onApplyWordCorrections: (String?) -> Void
     let onPrepareEnglishTranslation: () -> Void
     let onDraftChanged: (Bool) -> Void
+    let localModelPresentation: AISettingsLocalModelPresentation
+    let onSelectLocalModel: (String) -> Void
+    let onInstallLocalModel: () -> Void
+    let onCancelLocalModelDownload: () -> Void
+    let onDeleteLocalModel: () -> Void
     @StateObject private var coordinator = AISettingsCoordinator()
     @State private var selectedTab: AISettingsTab = .providers
     @Environment(\.appUILocalization) private var appUILocalization
@@ -34,7 +39,12 @@ private struct AISettingsCategoryView: View {
         correctionNoteModel: WordCorrectionNoteEditorViewModel,
         onApplyWordCorrections: @escaping (String?) -> Void,
         onPrepareEnglishTranslation: @escaping () -> Void,
-        onDraftChanged: @escaping (Bool) -> Void
+        onDraftChanged: @escaping (Bool) -> Void,
+        localModelPresentation: AISettingsLocalModelPresentation = .unavailable,
+        onSelectLocalModel: @escaping (String) -> Void = { _ in },
+        onInstallLocalModel: @escaping () -> Void = {},
+        onCancelLocalModelDownload: @escaping () -> Void = {},
+        onDeleteLocalModel: @escaping () -> Void = {}
     ) {
         self.captions = captions
         self.sourceRevision = sourceRevision
@@ -43,6 +53,11 @@ private struct AISettingsCategoryView: View {
         self.onApplyWordCorrections = onApplyWordCorrections
         self.onPrepareEnglishTranslation = onPrepareEnglishTranslation
         self.onDraftChanged = onDraftChanged
+        self.localModelPresentation = localModelPresentation
+        self.onSelectLocalModel = onSelectLocalModel
+        self.onInstallLocalModel = onInstallLocalModel
+        self.onCancelLocalModelDownload = onCancelLocalModelDownload
+        self.onDeleteLocalModel = onDeleteLocalModel
     }
 
     var body: some View {
@@ -90,34 +105,41 @@ private struct AISettingsCategoryView: View {
 
     private var providerContent: some View {
         VStack(alignment: .leading, spacing: EditorSettingsPopupView.Metrics.rowSpacing) {
-            VStack(alignment: .leading, spacing: 5) {
-                SettingsPopupSectionLabel(
-                    title: appUILocalization.text(
-                        AppUIStrings.settingsAIAvailabilitySectionTitle
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+                    SettingsPopupSectionLabel(
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsAIAvailabilitySectionTitle
+                        )
                     )
-                )
-                Text(
-                    appUILocalization.text(
-                        AppUIStrings.settingsAIAvailabilitySectionDetail
+                    Text(
+                        appUILocalization.text(
+                            AppUIStrings.settingsAIAvailabilitySectionDetail
+                        )
                     )
-                )
-                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.horizontal, EditorSettingsPopupView.Metrics.panelPadding)
 
             SettingsPopupSectionLabel(
                 title: appUILocalization.text(
                     AppUIStrings.settingsAIProvidersSectionTitle
                 )
             )
-            .padding(.horizontal, EditorSettingsPopupView.Metrics.panelPadding)
 
             ForEach(coordinator.state.providerRows) { row in
                 AISettingsProviderRowView(
                     row: row,
-                    localization: appUILocalization
+                    localization: appUILocalization,
+                    localModelPresentation: row.id == .downloadedLocalLLM
+                        ? localModelPresentation
+                        : nil,
+                    onSelectLocalModel: onSelectLocalModel,
+                    onInstallLocalModel: onInstallLocalModel,
+                    onCancelLocalModelDownload: onCancelLocalModelDownload,
+                    onDeleteLocalModel: onDeleteLocalModel
                 )
             }
         }
@@ -138,12 +160,17 @@ private struct AISettingsCategoryView: View {
 private struct AISettingsProviderRowView: View {
     let row: AISettingsProviderRow
     let localization: AppUILocalization
+    let localModelPresentation: AISettingsLocalModelPresentation?
+    let onSelectLocalModel: (String) -> Void
+    let onInstallLocalModel: () -> Void
+    let onCancelLocalModelDownload: () -> Void
+    let onDeleteLocalModel: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         SettingsPopupCard {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(localization.text(providerTitleSource))
                         .font(.system(
@@ -183,6 +210,17 @@ private struct AISettingsProviderRowView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier(
                         "row.settings.ai.provider.\(row.id.rawValue).capability.\(capability.rawValue)"
+                    )
+                }
+
+                if let localModelPresentation {
+                    AISettingsProviderModelActionsView(
+                        presentation: localModelPresentation,
+                        localization: localization,
+                        onSelectModel: onSelectLocalModel,
+                        onInstall: onInstallLocalModel,
+                        onCancel: onCancelLocalModelDownload,
+                        onDelete: onDeleteLocalModel
                     )
                 }
             }

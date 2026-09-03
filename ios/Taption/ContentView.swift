@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @StateObject private var model: ContentViewModel
     @StateObject private var subtitleTranslationCoordinator: AutoCaptionTranslationCoordinator
+    @StateObject private var aiTranslationProviderCoordinator: AITranslationProviderCoordinator
     @State private var clipReorderModeCoordinator: ClipReorderModeCoordinator
     @State private var isClipReorderModeActive = false
     @State private var isLaunchSplashComplete = false
@@ -34,6 +35,9 @@ struct ContentView: View {
         _model = StateObject(wrappedValue: ContentViewModel(previewMode: previewMode))
         _subtitleTranslationCoordinator = StateObject(
             wrappedValue: AutoCaptionTranslationCoordinator()
+        )
+        _aiTranslationProviderCoordinator = StateObject(
+            wrappedValue: AITranslationProviderCoordinator()
         )
         _clipReorderModeCoordinator = State(initialValue: ClipReorderModeCoordinator())
     }
@@ -1540,6 +1544,8 @@ struct ContentView: View {
                 subtitleTranslationCoordinator.languageSearchText,
             subtitleTranslationSourceLanguageTag:
                 model.effectiveSubtitleTranslationSourceLanguage.languageTag,
+            subtitleTranslationProviderPresentation:
+                aiTranslationProviderCoordinator.presentation,
             onSetSubtitleTranslationEnabled: { enabled in
                 if !enabled {
                     subtitleTranslationCoordinator.cancel()
@@ -1578,12 +1584,9 @@ struct ContentView: View {
                     return
                 }
                 Task { @MainActor in
-                    let result = await subtitleTranslationCoordinator.run(request)
-                    guard subtitleTranslationCoordinator.presentation.generationID
-                        == result.generationID,
-                        subtitleTranslationCoordinator.presentation.phase != .cancelled else {
-                        return
-                    }
+                    let result = request.providerID == .localLLM
+                        ? await aiTranslationProviderCoordinator.runLocal(request)
+                        : await subtitleTranslationCoordinator.run(request)
                     _ = model.installSubtitleTranslationRunResult(result)
                 }
             },
@@ -1592,6 +1595,43 @@ struct ContentView: View {
             },
             onExportSubtitleTranslationSRT: {
                 presentSubtitleTranslationSRTExporter()
+            },
+            onSelectTranslationProvider: { provider in
+                aiTranslationProviderCoordinator.selectProvider(provider)
+                let providerID: SubtitleTranslationProviderID
+                switch provider {
+                case .apple: providerID = .apple
+                case .downloadedLocalLLM: providerID = .localLLM
+                case .chatGPTManual: providerID = .externalManual
+                }
+                model.setSubtitleTranslationProvider(providerID)
+            },
+            onSelectTranslationLocalModel: { aiTranslationProviderCoordinator.selectModel($0) },
+            onInstallTranslationLocalModel: { aiTranslationProviderCoordinator.installSelectedModel() },
+            onCancelTranslationLocalModelDownload: { aiTranslationProviderCoordinator.cancelModelDownload() },
+            onDeleteTranslationLocalModel: { aiTranslationProviderCoordinator.deleteSelectedModel() },
+            onPrepareExternalAIRequest: {
+                guard let request = model.subtitleTranslationRunRequest() else { return }
+                aiTranslationProviderCoordinator.prepareExternalRequest(request)
+            },
+            onCopyExternalAIRequest: {
+                UIPasteboard.general.string = aiTranslationProviderCoordinator.copyableExternalRequest()
+            },
+            onImportExternalAIResult: {
+                guard let text = UIPasteboard.general.string else { return }
+                aiTranslationProviderCoordinator.importExternalResult(
+                    text, currentSegments: model.subtitles, sourceRevision: model.subtitleSourceRevision
+                )
+            },
+            onApplyExternalAIProposal: {
+                guard let result = aiTranslationProviderCoordinator.applyExternalProposal(
+                    currentSegments: model.subtitles, sourceRevision: model.subtitleSourceRevision
+                ) else { return }
+                _ = model.installSubtitleTranslationRunResult(result)
+            },
+            onClearExternalAIExchange: {
+                UIPasteboard.general.items = []
+                aiTranslationProviderCoordinator.clearExternalExchange()
             },
             onSelectWhisperRecognitionModel: { modelID in
                 model.selectWhisperRecognitionModel(modelID)

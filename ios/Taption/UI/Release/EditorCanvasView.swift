@@ -154,6 +154,7 @@ struct EditorCanvasView: View {
     var subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate] = []
     var subtitleTranslationSearchText: String = ""
     var subtitleTranslationSourceLanguageTag: String = Locale.current.identifier
+    var subtitleTranslationProviderPresentation: SubtitleTranslationProviderPresentation = .initial
     var onSetSubtitleTranslationEnabled: (Bool) -> Void = { _ in }
     var onSetSubtitleTranslationOutputStyle: (SubtitleTranslationOutputStyle) -> Void = { _ in }
     var onUpdateSubtitleTranslationSearch: (String) -> Void = { _ in }
@@ -164,6 +165,16 @@ struct EditorCanvasView: View {
     var onStartSubtitleTranslation: () -> Void = {}
     var onCancelSubtitleTranslation: () -> Void = {}
     var onExportSubtitleTranslationSRT: () -> Void = {}
+    var onSelectTranslationProvider: (SubtitleTranslationPresentationProvider) -> Void = { _ in }
+    var onSelectTranslationLocalModel: (String) -> Void = { _ in }
+    var onInstallTranslationLocalModel: () -> Void = {}
+    var onCancelTranslationLocalModelDownload: () -> Void = {}
+    var onDeleteTranslationLocalModel: () -> Void = {}
+    var onPrepareExternalAIRequest: () -> Void = {}
+    var onCopyExternalAIRequest: () -> Void = {}
+    var onImportExternalAIResult: () -> Void = {}
+    var onApplyExternalAIProposal: () -> Void = {}
+    var onClearExternalAIExchange: () -> Void = {}
     let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperRecognitionModel: () -> Void
     let onUpdateWhisperRecognitionModel: () -> Void

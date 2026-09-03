@@ -242,10 +242,10 @@ to the app model.
   permissive dependency/private-symbol audits, cache/cancellation tests and
   physical frame, PTS, color, audio, memory and thermal evidence.
 
-## AI Settings boundary (`AI8S4M2Q7V`, P1 read-only availability)
+## AI Settings boundary (`AI8S4M2Q7V`, local translation actions)
 
-`AI8S4M2Q7V` now exposes a read-only AI Settings category while keeping every
-provider execution path fail-closed:
+`AI8S4M2Q7V` exposes provider truth plus approved local translation model
+install/delete actions while unsupported remote execution stays fail-closed:
 
 - `ios/Taption/Core/Release/AI/AIProviderCapabilityRegistry.swift` is UI-free.
   It declares provider-neutral capabilities and truthful availability for Apple
@@ -254,28 +254,24 @@ provider execution path fail-closed:
   credentials or send network requests.
 - `ios/Taption/UI/Release/Features/AISettings/AISettingsState.swift` and
   `AISettingsCoordinator.swift` own immutable provider rows and ephemeral
-  presentation state. They do not own selection, jobs, persistence or runtime
-  transitions.
+  presentation state. `AISettingsModelPresentation.swift` and
+  `AISettingsProviderModelActionsView.swift` adapt the existing model installer
+  without creating a second model store.
 - `ios/Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+AISettings.swift`
-  is the localized read-only presentation adapter. It exposes stable section,
-  provider and capability accessibility identifiers and contains no action that
-  can connect, download or execute a provider.
+  is the localized presentation adapter. It exposes stable section, provider
+  and capability accessibility identifiers and only the admitted local-model
+  lifecycle actions.
 - `ios/TaptionTests/UI/AISettingsContractTests.swift` owns the focused registry,
   state/coordinator, category-order, read-only source and localization-catalog
   proof.
-- `ios/Taption/Core/Common/AI/AIProviderSecretStore.swift`,
-  `AIModelCatalogStore.swift` and
-  `ios/Taption/UI/Release/ContentViewModel+AISettings.swift` remain uncreated.
-  If admitted later, secret/model persistence must stay separate and the
-  `ContentViewModel` extension must remain a composition-only bridge rather
-  than owning jobs, model lifecycle, caches, transport or AI state transitions.
+- `Core/Release/AI/AIModelCatalogStore.swift` and `AIModelInstaller.swift` own
+  approved artifact metadata, checksum verification and install/delete state.
+  No secret store or AI-owned `ContentViewModel` state machine is introduced.
 
 This boundary composes the existing translation-track and subtitle-proofreading
-owners; it does not replace or duplicate their stores, providers, coordinators
-or document bridges. P1 authorizes no provider runtime, credentials, model
-downloads, external subtitle transfer or network transport. Credential entry,
-model install/download/delete, connection tests and provider requests remain
-future work behind separately approved runtime and transport boundaries.
+owners. Local Qwen inference and explicit user-driven stable-ID JSON exchange
+are admitted; credentials, embedded web sessions, automatic remote requests and
+media transfer remain prohibited.
 
 ## Subtitle Learning and local training boundary (`AL8R4M2Q7V`)
 
@@ -862,9 +858,15 @@ A net-new feature is not ready to merge until:
 - `SubtitleTranslationSRTExporter.swift` owns translated-only and
   translation-first/original-in-parentheses rendering, exact source cue order
   and timecodes, localized filename suffixes, UTF-8 validation, collision
-  rejection and atomic multi-document planning. The OpenAI provider remains an
-  inactive seam; no remote fallback, credential or subtitle upload is allowed
-  without a separately approved feature boundary.
+  rejection and atomic multi-document planning.
+- `LocalQwenSubtitleTranslationAdapter.swift` owns actor-isolated downloaded
+  Qwen inference, progress, cancellation, provenance and proposal validation;
+  `AITranslationProviderCoordinator.swift` owns model lifecycle and transient
+  provider state without becoming a document store.
+- `SubtitleTranslationExternalAIInterchange.swift` owns bounded UTF-8 JSON with
+  exact cue ID/order/source echo and revision validation. Copy, paste, preview
+  and Apply are separate explicit user actions; no credential, browser session,
+  network transport, audio or media is accessed.
 
 ## Auto Caption start-power boundary
 

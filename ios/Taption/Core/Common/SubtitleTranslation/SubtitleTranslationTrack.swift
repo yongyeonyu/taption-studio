@@ -14,9 +14,11 @@ nonisolated enum SubtitleTranslationOutputStyle: String, Codable, CaseIterable, 
 
 nonisolated enum SubtitleTranslationProviderID: String, Codable, CaseIterable, Hashable, Sendable {
     case apple
+    case localLLM = "local_llm"
+    case externalManual = "external_manual"
     case openAI = "openai"
 
-    var isShippingEnabled: Bool { self == .apple }
+    var isShippingEnabled: Bool { self != .openAI }
 }
 
 nonisolated enum SubtitleSourceLanguageOrigin: String, Codable, Hashable, Sendable {

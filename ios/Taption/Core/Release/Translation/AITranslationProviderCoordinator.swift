@@ -1,0 +1,162 @@
+import Combine
+import Foundation
+
+@MainActor
+final class AITranslationProviderCoordinator: ObservableObject {
+    @Published private(set) var presentation: SubtitleTranslationProviderPresentation
+    private var selectedModelID: AIModelID
+    private var installTask: Task<Void, Never>?
+    private var externalRequest: SubtitleTranslationRequest?
+    private var externalRequestText: String?
+    private var externalProposal: SubtitleTranslationProposal?
+
+    init(selectedModelID: AIModelID = .recommended) {
+        self.selectedModelID = selectedModelID
+        presentation = .initial
+        refreshModelPresentation()
+    }
+
+    func selectProvider(_ provider: SubtitleTranslationPresentationProvider) {
+        publish(selectedProvider: provider)
+    }
+
+    func selectModel(_ rawID: String) {
+        guard let id = AIModelID(rawValue: rawID) else { return }
+        selectedModelID = id
+        refreshModelPresentation()
+    }
+
+    func installSelectedModel() {
+        guard installTask == nil else { return }
+        updateModelState(.downloading(progress: 0))
+        let id = selectedModelID
+        installTask = Task { [weak self] in
+            do {
+                _ = try await AIModelInstaller.install(id) { progress in
+                    Task { @MainActor [weak self] in self?.updateModelState(.downloading(progress: progress)) }
+                }
+                guard !Task.isCancelled else { return }
+                self?.installTask = nil
+                self?.refreshModelPresentation()
+            } catch {
+                guard let self else { return }
+                self.installTask = nil
+                self.updateModelState(.failed, errorMessage: String(describing: error))
+            }
+        }
+    }
+
+    func cancelModelDownload() {
+        installTask?.cancel()
+        installTask = nil
+        refreshModelPresentation()
+    }
+
+    func deleteSelectedModel() {
+        _ = AIModelInstaller.delete(selectedModelID)
+        refreshModelPresentation()
+    }
+
+    func runLocal(_ run: SubtitleTranslationRunRequest) async -> SubtitleTranslationRunResult {
+        let generationID = UUID()
+        var tracks: [SubtitleTranslationTrack] = []
+        var failures: [String: AutoCaptionTranslationError] = [:]
+        for target in run.targetLanguageTags {
+            do {
+                let request = makeRequest(from: run, target: target)
+                let adapter = LocalQwenSubtitleTranslationAdapter<LocalLLMTranslationRuntime>(modelID: selectedModelID)
+                let proposal = try await adapter.translate(request: request)
+                guard let track = SubtitleTranslationTrackBuilder.build(request: request, proposal: proposal) else {
+                    failures[target] = .incompleteResponses
+                    continue
+                }
+                tracks.append(track)
+            } catch is CancellationError {
+                failures[target] = .cancelled
+                break
+            } catch {
+                failures[target] = .providerFailure(String(describing: error))
+            }
+        }
+        return SubtitleTranslationRunResult(generationID: generationID, sourceRevision: run.sourceRevision, tracks: tracks, failures: failures)
+    }
+
+    func prepareExternalRequest(_ run: SubtitleTranslationRunRequest) {
+        guard let target = run.targetLanguageTags.first else { return }
+        do {
+            let request = makeRequest(from: run, target: target)
+            externalRequestText = try SubtitleTranslationExternalAIInterchange.exportRequestText(for: request)
+            externalRequest = request
+            externalProposal = nil
+            updateExchange(.requestPrepared, request: request)
+        } catch { updateExchange(.failed, errorMessage: String(describing: error)) }
+    }
+
+    func copyableExternalRequest() -> String? {
+        guard let text = externalRequestText else { return nil }
+        updateExchange(.requestCopied, request: externalRequest)
+        return text
+    }
+
+    func importExternalResult(_ text: String, currentSegments: [SubtitleSegment], sourceRevision: Int) {
+        guard let request = externalRequest else { return }
+        do {
+            guard let data = text.data(using: .utf8) else {
+                throw SubtitleTranslationExternalAIInterchangeError.invalidJSON
+            }
+            externalProposal = try SubtitleTranslationExternalAIInterchange.importProposal(
+                data, for: request, currentSourceSegments: currentSegments, currentSourceRevision: sourceRevision
+            )
+            updateExchange(.proposalReady, request: request, translatedCueCount: externalProposal?.cues.count)
+        } catch {
+            externalProposal = nil
+            updateExchange(.failed, request: request, errorMessage: String(describing: error))
+        }
+    }
+
+    func applyExternalProposal(currentSegments: [SubtitleSegment], sourceRevision: Int) -> SubtitleTranslationRunResult? {
+        guard let request = externalRequest, let proposal = externalProposal,
+              (try? SubtitleTranslationProposalValidator.validate(request: request, proposal: proposal, currentSourceSegments: currentSegments, currentSourceRevision: sourceRevision)) != nil,
+              let track = SubtitleTranslationTrackBuilder.build(request: request, proposal: proposal) else { return nil }
+        return SubtitleTranslationRunResult(generationID: UUID(), sourceRevision: sourceRevision, tracks: [track], failures: [:])
+    }
+
+    func clearExternalExchange() {
+        externalRequest = nil
+        externalRequestText = nil
+        externalProposal = nil
+        updateExchange(.idle)
+    }
+
+    private func makeRequest(from run: SubtitleTranslationRunRequest, target: String) -> SubtitleTranslationRequest {
+        SubtitleTranslationRequest(sourceRevision: run.sourceRevision, sourceLanguage: run.sourceLanguage, targetLanguageTag: target, providerID: run.providerID, outputStyle: run.outputStyle, sourceSegments: run.normalizedSourceSegments)
+    }
+
+    private func refreshModelPresentation() {
+        updateModelState(AIModelInstaller.installState(for: selectedModelID) == .installed ? .installed : .notInstalled)
+    }
+
+    private func updateModelState(_ state: AISettingsModelInstallState, errorMessage: String? = nil) {
+        let models = AIModelCatalogStore.selectableDescriptors.map {
+            AISettingsModelOption(id: $0.id.rawValue, title: $0.displayName, detail: $0.modelLicense, sizeBytes: $0.expectedByteCount)
+        }
+        publish(localModel: AISettingsLocalModelPresentation(installState: state, models: models, selectedModelID: selectedModelID.rawValue, errorMessage: errorMessage, canManage: true))
+    }
+
+    private func updateExchange(_ phase: SubtitleTranslationExternalAIPhase, request: SubtitleTranslationRequest? = nil, translatedCueCount: Int? = nil, errorMessage: String? = nil) {
+        publish(externalExchange: SubtitleTranslationExternalAIExchangePresentation(
+            phase: phase, requestID: request?.requestID, translatedCueCount: translatedCueCount,
+            totalCueCount: request?.sourceSegments.count, errorMessage: errorMessage,
+            canPrepareRequest: true, canCopyRequest: externalRequestText != nil,
+            canImportResult: externalRequest != nil, canApplyProposal: externalProposal != nil
+        ))
+    }
+
+    private func publish(selectedProvider: SubtitleTranslationPresentationProvider? = nil, localModel: AISettingsLocalModelPresentation? = nil, externalExchange: SubtitleTranslationExternalAIExchangePresentation? = nil) {
+        presentation = SubtitleTranslationProviderPresentation(
+            selectedProvider: selectedProvider ?? presentation.selectedProvider,
+            localModel: localModel ?? presentation.localModel,
+            externalExchange: externalExchange ?? presentation.externalExchange
+        )
+    }
+}

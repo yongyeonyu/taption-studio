@@ -885,6 +885,18 @@ screenshot alone.
 
 ## On-device runtime-only gates
 
+- [ ] `TH9P4I2Q8K` On physical iPad, open Display > Custom Theme color editing
+  and verify the preview reads as a 4:3 iPad editor with top bar, tool rail,
+  video/player badge, subtitle overlay and panel, timeline/waveform, bottom
+  controls and popup. Change representative dark/light/accent/status colors and
+  confirm immediate preview refresh, fit/reset/zoom/pan, clipping and VoiceOver;
+  verify the real editor layout and saved theme payload remain unchanged.
+
+- [ ] `UI9N4F2Q8K`, `UI9A4I2Q8K` On iPad and compact iPhone, visually verify
+  that Auto Caption > Noise Filter and Settings > AI use the same card,
+  spacing, value-control and footer-action style as their sibling menus while
+  preserving every existing action, disabled state and VoiceOver target.
+
 - [ ] `EN8V5Q2K7P`, `LG9F4M2Q7P` On physical iPad and compact iPhone, use
   admitted English and supported-language audio fixtures to prove learned-
   artifact-independent fallback, exact word/VAD/midpoint/cut frame timing,
@@ -924,15 +936,13 @@ screenshot alone.
   cancellation, stale-result rejection, memory and thermal behavior. Simulator
   menu/export proof does not close this runtime gate.
 
-- [ ] `AI8R4M2Q7V`, `AI8S4M2Q7V`, `CG8P4M2Q7V` After the provider and transport
-  prerequisites are separately admitted, verify truthful capability states on
-  physical iPad and compact iPhone for Apple Foundation Models, downloaded local
-  LLM and approved remote/companion routes. Prove model download/checksum/delete,
-  memory warning and thermal behavior, explicit consent, zero key/token leakage,
-  protected pairing/revocation, offline/quota/error/cancel/stale handling, exact
-  cue identity/order, one Apply, save/reopen/SRT parity and zero media/audio/voice
-  transfer. Keep external-service, billing/retention, OpenAI terms and App Review
-  evidence separate from the device result.
+- [ ] `AI8R4M2Q7V`, `AI8S4M2Q7V`, `CG8P4M2Q7V` On physical iPad and compact
+  iPhone, verify truthful Apple/local/manual capability states. Prove Qwen model
+  download/checksum/delete and local translation, memory warning, thermal and
+  cancel/stale handling. Separately prove explicit ChatGPT JSON copy/import,
+  exact cue identity/order, preview then one Apply, clipboard clear,
+  save/reopen/SRT parity and zero media/audio/voice or credential transfer.
+  Simulator source/test proof does not close these device gates.
 
 - [ ] `NF8R4M2Q7V`, `NR8R4M2Q7V` After the engine/artifact prerequisite is
   admitted, run Noise Filter and Taption Clear Voice on physical iPad and compact

@@ -509,6 +509,11 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains(".accessibilityElement(children: .ignore)"))
         #expect(source.contains("MagnificationGesture()"))
         #expect(source.contains("DragGesture()"))
+        #expect(source.contains("previewTopBar"))
+        #expect(source.contains("previewToolRail"))
+        #expect(source.contains("previewSubtitlePanel"))
+        #expect(source.contains(".frame(width: 264, height: 198)"))
+        #expect(source.contains("rectangle.split.3x1"))
         #expect(!source.contains("ForEach(0..<22"))
     }
 

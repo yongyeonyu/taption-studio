@@ -17,6 +17,75 @@ struct SubtitleTranslationTabView: View {
     let onStart: () -> Void
     let onCancel: () -> Void
     let onExport: () -> Void
+    let providerPresentation: SubtitleTranslationProviderPresentation
+    let onSelectProvider: (SubtitleTranslationPresentationProvider) -> Void
+    let onSelectLocalModel: (String) -> Void
+    let onInstallLocalModel: () -> Void
+    let onCancelLocalModelDownload: () -> Void
+    let onDeleteLocalModel: () -> Void
+    let onPrepareExternalAIRequest: () -> Void
+    let onCopyExternalAIRequest: () -> Void
+    let onImportExternalAIResult: () -> Void
+    let onApplyExternalAIProposal: () -> Void
+    let onClearExternalAIExchange: () -> Void
+
+    init(
+        state: SubtitleTranslationProjectState,
+        presentation: AutoCaptionTranslationPresentation,
+        languageCandidates: [SubtitleTranslationLanguageCandidate],
+        searchText: String,
+        sourceLanguageTag: String,
+        hasSourceSubtitles: Bool,
+        onSetEnabled: @escaping (Bool) -> Void,
+        onSetOutputStyle: @escaping (SubtitleTranslationOutputStyle) -> Void,
+        onUpdateSearch: @escaping (String) -> Void,
+        onRefreshLanguages: @escaping () -> Void,
+        onAddTarget: @escaping (String) -> Void,
+        onRemoveTarget: @escaping (String) -> Void,
+        onSelectTrack: @escaping (UUID?) -> Void,
+        onStart: @escaping () -> Void,
+        onCancel: @escaping () -> Void,
+        onExport: @escaping () -> Void,
+        providerPresentation: SubtitleTranslationProviderPresentation = .initial,
+        onSelectProvider: @escaping (SubtitleTranslationPresentationProvider) -> Void = { _ in },
+        onSelectLocalModel: @escaping (String) -> Void = { _ in },
+        onInstallLocalModel: @escaping () -> Void = {},
+        onCancelLocalModelDownload: @escaping () -> Void = {},
+        onDeleteLocalModel: @escaping () -> Void = {},
+        onPrepareExternalAIRequest: @escaping () -> Void = {},
+        onCopyExternalAIRequest: @escaping () -> Void = {},
+        onImportExternalAIResult: @escaping () -> Void = {},
+        onApplyExternalAIProposal: @escaping () -> Void = {},
+        onClearExternalAIExchange: @escaping () -> Void = {}
+    ) {
+        self.state = state
+        self.presentation = presentation
+        self.languageCandidates = languageCandidates
+        self.searchText = searchText
+        self.sourceLanguageTag = sourceLanguageTag
+        self.hasSourceSubtitles = hasSourceSubtitles
+        self.onSetEnabled = onSetEnabled
+        self.onSetOutputStyle = onSetOutputStyle
+        self.onUpdateSearch = onUpdateSearch
+        self.onRefreshLanguages = onRefreshLanguages
+        self.onAddTarget = onAddTarget
+        self.onRemoveTarget = onRemoveTarget
+        self.onSelectTrack = onSelectTrack
+        self.onStart = onStart
+        self.onCancel = onCancel
+        self.onExport = onExport
+        self.providerPresentation = providerPresentation
+        self.onSelectProvider = onSelectProvider
+        self.onSelectLocalModel = onSelectLocalModel
+        self.onInstallLocalModel = onInstallLocalModel
+        self.onCancelLocalModelDownload = onCancelLocalModelDownload
+        self.onDeleteLocalModel = onDeleteLocalModel
+        self.onPrepareExternalAIRequest = onPrepareExternalAIRequest
+        self.onCopyExternalAIRequest = onCopyExternalAIRequest
+        self.onImportExternalAIResult = onImportExternalAIResult
+        self.onApplyExternalAIProposal = onApplyExternalAIProposal
+        self.onClearExternalAIExchange = onClearExternalAIExchange
+    }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -26,6 +95,7 @@ struct SubtitleTranslationTabView: View {
             && hasSourceSubtitles
             && !state.targetLanguageTags.isEmpty
             && !presentation.isRunning
+            && providerPresentation.selectedProvider != .chatGPTManual
     }
 
     private var completedCurrentTracks: [SubtitleTranslationTrack] {
@@ -132,22 +202,35 @@ struct SubtitleTranslationTabView: View {
                 providerRow(
                     title: uiText(AppUIStrings.autoTranslationAppleProviderTitle),
                     detail: uiText(AppUIStrings.autoTranslationAppleProviderDetail),
-                    isSelected: true,
+                    provider: .apple,
+                    isSelected: providerPresentation.selectedProvider == .apple,
                     isEnabled: true,
                     identifier: "button.auto_caption_menu.translation.provider.apple"
                 )
                 Divider().overlay(editorInterfaceSettings.palette.cardBorder)
                 providerRow(
-                    title: uiText(
-                        AppUIStrings.autoTranslationChatGPTUnavailableTitle
-                    ),
-                    detail: uiText(
-                        AppUIStrings.autoTranslationChatGPTUnavailableDetail
-                    ),
-                    isSelected: false,
-                    isEnabled: false,
-                    identifier: "button.auto_caption_menu.translation.provider.openai"
+                    title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMTitle),
+                    detail: uiText(AppUIStrings.autoTranslationLocalLLMProviderDetail),
+                    provider: .downloadedLocalLLM,
+                    isSelected: providerPresentation.selectedProvider == .downloadedLocalLLM,
+                    isEnabled: providerPresentation.localModel.installState != .notAdmitted,
+                    identifier: "button.auto_caption_menu.translation.provider.local_llm"
                 )
+                if providerPresentation.selectedProvider == .downloadedLocalLLM {
+                    localModelCard
+                }
+                Divider().overlay(editorInterfaceSettings.palette.cardBorder)
+                providerRow(
+                    title: uiText(AppUIStrings.autoTranslationManualChatGPTTitle),
+                    detail: uiText(AppUIStrings.autoTranslationManualChatGPTProviderDetail),
+                    provider: .chatGPTManual,
+                    isSelected: providerPresentation.selectedProvider == .chatGPTManual,
+                    isEnabled: providerPresentation.externalExchange.isAvailable,
+                    identifier: "button.auto_caption_menu.translation.provider.chatgpt_manual"
+                )
+                if providerPresentation.selectedProvider == .chatGPTManual {
+                    manualExternalExchangeCard
+                }
             }
         }
     }
@@ -155,34 +238,293 @@ struct SubtitleTranslationTabView: View {
     private func providerRow(
         title: String,
         detail: String,
+        provider: SubtitleTranslationPresentationProvider,
         isSelected: Bool,
         isEnabled: Bool,
         identifier: String
     ) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(
-                    isSelected
-                        ? editorInterfaceSettings.palette.accentPrimary
-                        : editorInterfaceSettings.palette.mutedText
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
-                        weight: .semibold
-                    ))
-                Text(detail)
-                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+        Button {
+            guard isEnabled else { return }
+            onSelectProvider(provider)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(
+                        isSelected
+                            ? editorInterfaceSettings.palette.accentPrimary
+                            : editorInterfaceSettings.palette.mutedText
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                    Text(detail)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.5)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
+    }
+
+    private var localModelCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsPopupSectionLabel(title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelSectionTitle))
+
+                if providerPresentation.localModel.models.isEmpty {
+                    Text(uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelNoModelTitle))
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                } else {
+                    Menu {
+                        ForEach(providerPresentation.localModel.models) { model in
+                            Button {
+                                onSelectLocalModel(model.id)
+                            } label: {
+                                HStack {
+                                    Text(model.title)
+                                    if model.id == providerPresentation.localModel.selectedModelID {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(providerPresentation.localModel.selectedModel?.title
+                                    ?? uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelChooseTitle))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .semibold
+                                    ))
+                                if let detail = providerPresentation.localModel.selectedModel?.detail {
+                                    Text(detail)
+                                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.up.chevron.down")
+                        }
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .padding(.horizontal, 9)
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .settingsPopupValueChrome()
+                    }
+                    .accessibilityLabel(uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelChooseTitle))
+                    .accessibilityIdentifier("menu.auto_caption_menu.translation.local_llm_model")
+                }
+
+                localModelInstallStatus
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var localModelInstallStatus: some View {
+        let model = providerPresentation.localModel
+        switch model.installState {
+        case .notAdmitted:
+            Text(uiText(AppUIStrings.settingsAIAvailabilityNotAdmittedTitle))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+        case .notInstalled:
+            HStack(spacing: 8) {
+                Text(uiText(AppUIStrings.settingsAIAvailabilityModelRequiredTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                Spacer(minLength: 0)
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelInstallTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.local_llm.install",
+                    isProminent: true,
+                    action: onInstallLocalModel
+                )
+                .disabled(!model.canInstall)
+                .opacity(model.canInstall ? 1 : 0.42)
+            }
+        case .downloading(let progress):
+            HStack(spacing: 8) {
+                ProgressView(value: progress)
+                Text(uiText(AppUIStrings.settingsAIAvailabilityDownloadInProgressTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                Spacer(minLength: 0)
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelCancelTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.local_llm.cancel",
+                    isProminent: false,
+                    action: onCancelLocalModelDownload
+                )
+                .disabled(!model.canCancel)
+            }
+        case .installed:
+            HStack(spacing: 8) {
+                Text(uiText(AppUIStrings.settingsAIAvailabilityAvailableTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                Spacer(minLength: 0)
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelDeleteTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.local_llm.delete",
+                    isProminent: false,
+                    action: onDeleteLocalModel
+                )
+                .disabled(!model.canDelete)
+            }
+        case .failed:
+            HStack(spacing: 8) {
+                Text(model.errorMessage ?? uiText(AppUIStrings.settingsAIAvailabilityErrorTitle))
+                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                Spacer(minLength: 0)
+                SettingsPopupFooterActionButton(
+                    title: uiText(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelRetryTitle),
+                    accessibilityID: "button.auto_caption_menu.translation.local_llm.retry",
+                    isProminent: false,
+                    action: onInstallLocalModel
+                )
+                .disabled(!model.canInstall)
+            }
+        }
+    }
+
+    private var manualExternalExchangeCard: some View {
+        let exchange = providerPresentation.externalExchange
+        return SettingsPopupCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(uiText(AppUIStrings.autoTranslationManualChatGPTDetail))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let requestID = exchange.requestID {
+                    Text(appUILocalization.text(
+                        AppUIStrings.autoTranslationManualRequestIDTemplate,
+                        replacements: ["{value1}": requestID]
+                    ))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        design: .monospaced
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                }
+
+                exchangeStatus(exchange)
+
+                HStack(spacing: 8) {
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.autoTranslationManualPrepareTitle),
+                        accessibilityID: "button.auto_caption_menu.translation.chatgpt.prepare",
+                        isProminent: true,
+                        action: onPrepareExternalAIRequest
+                    )
+                    .disabled(!exchange.canPrepareRequest)
+                    .opacity(exchange.canPrepareRequest ? 1 : 0.42)
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.autoTranslationManualCopyTitle),
+                        accessibilityID: "button.auto_caption_menu.translation.chatgpt.copy",
+                        isProminent: false,
+                        action: onCopyExternalAIRequest
+                    )
+                    .disabled(!exchange.canCopyRequest)
+                    .opacity(exchange.canCopyRequest ? 1 : 0.42)
+                }
+
+                HStack(spacing: 8) {
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.autoTranslationManualImportTitle),
+                        accessibilityID: "button.auto_caption_menu.translation.chatgpt.import",
+                        isProminent: false,
+                        action: onImportExternalAIResult
+                    )
+                    .disabled(!exchange.canImportResult)
+                    .opacity(exchange.canImportResult ? 1 : 0.42)
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.autoTranslationManualApplyTitle),
+                        accessibilityID: "button.auto_caption_menu.translation.chatgpt.apply",
+                        isProminent: true,
+                        action: onApplyExternalAIProposal
+                    )
+                    .disabled(!exchange.canApplyProposal)
+                    .opacity(exchange.canApplyProposal ? 1 : 0.42)
+                    SettingsPopupFooterActionButton(
+                        title: uiText(AppUIStrings.autoTranslationManualClearTitle),
+                        accessibilityID: "button.auto_caption_menu.translation.chatgpt.clear",
+                        isProminent: false,
+                        action: onClearExternalAIExchange
+                    )
+                }
+            }
+            .accessibilityIdentifier("group.auto_caption_menu.translation.chatgpt_exchange")
+        }
+    }
+
+    @ViewBuilder
+    private func exchangeStatus(
+        _ exchange: SubtitleTranslationExternalAIExchangePresentation
+    ) -> some View {
+        if let errorMessage = exchange.errorMessage {
+            Text(errorMessage)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                .accessibilityIdentifier("status.auto_caption_menu.translation.chatgpt.error")
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(externalPhaseTitle(exchange.phase))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                if let translated = exchange.translatedCueCount,
+                   let total = exchange.totalCueCount {
+                    Text(appUILocalization.text(
+                        AppUIStrings.autoTranslationManualCueCountTemplate,
+                        replacements: [
+                            "{value1}": "\(translated)",
+                            "{value2}": "\(total)"
+                        ]
+                    ))
+                    .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("status.auto_caption_menu.translation.chatgpt_exchange")
+        }
+    }
+
+    private func externalPhaseTitle(
+        _ phase: SubtitleTranslationExternalAIPhase
+    ) -> String {
+        switch phase {
+        case .idle:
+            return uiText(AppUIStrings.autoTranslationManualIdleTitle)
+        case .requestPrepared:
+            return uiText(AppUIStrings.autoTranslationManualRequestPreparedTitle)
+        case .requestCopied:
+            return uiText(AppUIStrings.autoTranslationManualRequestCopiedTitle)
+        case .resultImported:
+            return uiText(AppUIStrings.autoTranslationManualResultImportedTitle)
+        case .proposalReady:
+            return uiText(AppUIStrings.autoTranslationManualProposalReadyTitle)
+        case .failed:
+            return uiText(AppUIStrings.settingsAIAvailabilityErrorTitle)
+        }
     }
 
     private var sourceLanguageCard: some View {

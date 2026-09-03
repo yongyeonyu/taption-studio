@@ -16,11 +16,11 @@ struct EditorThemePreviewScene: View {
 
     private static let previewVideoState = VideoPresentationState.preview
     private static let previewTimelineLayout = TimelineViewportLayout(
-        viewportWidth: 232,
-        contentWidth: 232,
+        viewportWidth: 142,
+        contentWidth: 142,
         contentOffsetX: 0,
-        playheadContentX: 116,
-        playheadScreenX: 116,
+        playheadContentX: 71,
+        playheadScreenX: 71,
         isPlayheadVisible: true
     )
 
@@ -94,29 +94,107 @@ struct EditorThemePreviewScene: View {
 
     private var previewContent: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                Circle().fill(palette.destructiveAccent).frame(width: 7, height: 7)
-                Text("Taption Studio")
-                    .font(.system(size: 9, weight: .semibold))
-                Spacer()
-                Image(systemName: "ellipsis")
-            }
-            .foregroundStyle(palette.primaryText)
-            .padding(8)
-            .background(palette.topMenuBarBackground)
+            previewTopBar
 
-            VStack(alignment: .leading, spacing: 7) {
-                playerPreview
-                subtitlePreview
-                timelinePreview
-                touchControlsPreview
-                popupPreview
+            HStack(spacing: 4) {
+                previewToolRail
+
+                VStack(spacing: 4) {
+                    playerPreview
+                    timelinePreview
+                }
+                .frame(width: 142)
+
+                previewSubtitlePanel
             }
-            .padding(9)
+            .padding(5)
+            .frame(maxHeight: .infinity)
             .background(palette.appBackground)
+
+            touchControlsPreview
+                .padding(.horizontal, 5)
+                .padding(.bottom, 5)
         }
-        .frame(width: 250)
+        .frame(width: 264, height: 198)
+        .background(palette.appBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(palette.border, lineWidth: 3)
+        )
+        .overlay(alignment: .topTrailing) {
+            popupPreview
+                .frame(width: 92)
+                .padding(.top, 27)
+                .padding(.trailing, 7)
+        }
         .environment(\.editorInterfaceSettings, settings)
+    }
+
+    private var previewTopBar: some View {
+        HStack(spacing: 5) {
+            Circle().fill(palette.destructiveAccent).frame(width: 7, height: 7)
+            Text("Taption Studio")
+                .font(.system(size: 9, weight: .semibold))
+            Spacer()
+            Image(systemName: "rectangle.split.3x1")
+            Image(systemName: "ellipsis")
+        }
+        .foregroundStyle(palette.primaryText)
+        .padding(.horizontal, 8)
+        .frame(height: 23)
+        .background(palette.topMenuBarBackground)
+    }
+
+    private var previewToolRail: some View {
+        VStack(spacing: 5) {
+            ForEach(["folder", "captions.bubble", "scissors", "slider.horizontal.3"], id: \.self) {
+                Image(systemName: $0)
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(
+                        $0 == "captions.bubble" ? palette.accentPrimary : palette.secondaryText
+                    )
+                    .frame(width: 22, height: 22)
+                    .background(
+                        $0 == "captions.bubble"
+                            ? palette.selectedControlFill
+                            : palette.subtleControlFill
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: 26)
+        .padding(.vertical, 3)
+        .background(palette.toolbarBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+
+    private var previewSubtitlePanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(previewText(AppUIStrings.settingsAccentThemePreviewSubtitle))
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
+
+            subtitlePreview
+
+            ForEach(0..<3, id: \.self) { index in
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(index == 0 ? palette.selectedControlFill : palette.subtleControlFill)
+                    .frame(height: index == 0 ? 25 : 18)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(index == 0 ? palette.accentPrimary : palette.mutedText)
+                            .frame(width: index == 0 ? 46 : 34, height: 3)
+                            .padding(.leading, 5)
+                    }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.panelBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 
     private var playerPreview: some View {
@@ -135,7 +213,7 @@ struct EditorThemePreviewScene: View {
             .padding(5)
             .allowsHitTesting(false)
         }
-        .frame(height: 66)
+        .frame(height: 76)
         .accessibilityElement(children: .contain)
     }
 
@@ -145,11 +223,11 @@ struct EditorThemePreviewScene: View {
                 text: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
                 settings: SubtitleStyleSettings(),
                 compact: true,
-                presentationContainerWidth: 220,
-                presentationContainerHeight: 32,
-                presentationReferenceWidth: 220
+                presentationContainerWidth: 72,
+                presentationContainerHeight: 24,
+                presentationReferenceWidth: 72
             )
-            .frame(height: 32)
+            .frame(height: 24)
         }
         .allowsHitTesting(false)
     }
@@ -162,7 +240,7 @@ struct EditorThemePreviewScene: View {
                 layout: Self.previewTimelineLayout,
                 retainedWindow: nil
             )
-            .frame(height: 31)
+            .frame(height: 22)
             .allowsHitTesting(false)
 
             WaveformFallbackTimelineView(
@@ -173,7 +251,7 @@ struct EditorThemePreviewScene: View {
                 messagePlacement: .inlineTimelineContent,
                 drawsGrid: true
             )
-            .frame(height: 36)
+            .frame(height: 24)
             .allowsHitTesting(false)
         }
         .background(palette.toolbarBackground)

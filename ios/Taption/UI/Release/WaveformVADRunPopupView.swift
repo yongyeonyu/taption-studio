@@ -50,6 +50,7 @@ struct WaveformVADRunPopupView: View {
     let subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate]
     let subtitleTranslationSearchText: String
     let subtitleTranslationSourceLanguageTag: String
+    let subtitleTranslationProviderPresentation: SubtitleTranslationProviderPresentation
     /// The 자동 자막 tab's content, built by the canvas so this menu does not
     /// re-thread the whole recognition surface through its own parameter list.
     let autoCaptionTab: STTRecognitionPopupView
@@ -96,6 +97,16 @@ struct WaveformVADRunPopupView: View {
     let onStartTranslation: () -> Void
     let onCancelTranslation: () -> Void
     let onExportTranslationSRT: () -> Void
+    let onSelectTranslationProvider: (SubtitleTranslationPresentationProvider) -> Void
+    let onSelectTranslationLocalModel: (String) -> Void
+    let onInstallTranslationLocalModel: () -> Void
+    let onCancelTranslationLocalModelDownload: () -> Void
+    let onDeleteTranslationLocalModel: () -> Void
+    let onPrepareExternalAIRequest: () -> Void
+    let onCopyExternalAIRequest: () -> Void
+    let onImportExternalAIResult: () -> Void
+    let onApplyExternalAIProposal: () -> Void
+    let onClearExternalAIExchange: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -135,6 +146,7 @@ struct WaveformVADRunPopupView: View {
         subtitleTranslationLanguageCandidates: [SubtitleTranslationLanguageCandidate] = [],
         subtitleTranslationSearchText: String = "",
         subtitleTranslationSourceLanguageTag: String = Locale.current.identifier,
+        subtitleTranslationProviderPresentation: SubtitleTranslationProviderPresentation = .initial,
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator,
@@ -174,6 +186,16 @@ struct WaveformVADRunPopupView: View {
         onStartTranslation: @escaping () -> Void = {},
         onCancelTranslation: @escaping () -> Void = {},
         onExportTranslationSRT: @escaping () -> Void = {},
+        onSelectTranslationProvider: @escaping (SubtitleTranslationPresentationProvider) -> Void = { _ in },
+        onSelectTranslationLocalModel: @escaping (String) -> Void = { _ in },
+        onInstallTranslationLocalModel: @escaping () -> Void = {},
+        onCancelTranslationLocalModelDownload: @escaping () -> Void = {},
+        onDeleteTranslationLocalModel: @escaping () -> Void = {},
+        onPrepareExternalAIRequest: @escaping () -> Void = {},
+        onCopyExternalAIRequest: @escaping () -> Void = {},
+        onImportExternalAIResult: @escaping () -> Void = {},
+        onApplyExternalAIProposal: @escaping () -> Void = {},
+        onClearExternalAIExchange: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -194,6 +216,7 @@ struct WaveformVADRunPopupView: View {
         self.subtitleTranslationLanguageCandidates = subtitleTranslationLanguageCandidates
         self.subtitleTranslationSearchText = subtitleTranslationSearchText
         self.subtitleTranslationSourceLanguageTag = subtitleTranslationSourceLanguageTag
+        self.subtitleTranslationProviderPresentation = subtitleTranslationProviderPresentation
         self.autoCaptionTab = autoCaptionTab
         self.whisperRecognitionMenuState = whisperRecognitionMenuState
         self.audioEnhancementCoordinator = audioEnhancementCoordinator
@@ -229,6 +252,16 @@ struct WaveformVADRunPopupView: View {
         self.onStartTranslation = onStartTranslation
         self.onCancelTranslation = onCancelTranslation
         self.onExportTranslationSRT = onExportTranslationSRT
+        self.onSelectTranslationProvider = onSelectTranslationProvider
+        self.onSelectTranslationLocalModel = onSelectTranslationLocalModel
+        self.onInstallTranslationLocalModel = onInstallTranslationLocalModel
+        self.onCancelTranslationLocalModelDownload = onCancelTranslationLocalModelDownload
+        self.onDeleteTranslationLocalModel = onDeleteTranslationLocalModel
+        self.onPrepareExternalAIRequest = onPrepareExternalAIRequest
+        self.onCopyExternalAIRequest = onCopyExternalAIRequest
+        self.onImportExternalAIResult = onImportExternalAIResult
+        self.onApplyExternalAIProposal = onApplyExternalAIProposal
+        self.onClearExternalAIExchange = onClearExternalAIExchange
         self.onDismiss = onDismiss
         _selectedTab = State(initialValue: initialTab)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
@@ -1475,7 +1508,18 @@ struct WaveformVADRunPopupView: View {
             onSelectTrack: onSelectTranslationTrack,
             onStart: onStartTranslation,
             onCancel: onCancelTranslation,
-            onExport: onExportTranslationSRT
+            onExport: onExportTranslationSRT,
+            providerPresentation: subtitleTranslationProviderPresentation,
+            onSelectProvider: onSelectTranslationProvider,
+            onSelectLocalModel: onSelectTranslationLocalModel,
+            onInstallLocalModel: onInstallTranslationLocalModel,
+            onCancelLocalModelDownload: onCancelTranslationLocalModelDownload,
+            onDeleteLocalModel: onDeleteTranslationLocalModel,
+            onPrepareExternalAIRequest: onPrepareExternalAIRequest,
+            onCopyExternalAIRequest: onCopyExternalAIRequest,
+            onImportExternalAIResult: onImportExternalAIResult,
+            onApplyExternalAIProposal: onApplyExternalAIProposal,
+            onClearExternalAIExchange: onClearExternalAIExchange
         )
     }
 

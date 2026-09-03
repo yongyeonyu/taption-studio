@@ -36,14 +36,28 @@ struct AudioEnhancementView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            description
-            enginePicker
-            engineDetails
-            presetControl
-            levelControls
-            comparisonControl
-            progressView
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
+            SettingsPopupCard {
+                description
+            }
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    enginePicker
+                    engineDetails
+                }
+            }
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    presetControl
+                    levelControls
+                }
+            }
+            SettingsPopupCard {
+                VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
+                    comparisonControl
+                    progressView
+                }
+            }
             actionBar
         }
         .accessibilityElement(children: .contain)
@@ -198,14 +212,6 @@ struct AudioEnhancementView: View {
                 identifier: "speech_enhancement"
             )
         }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
         .accessibilityIdentifier("group.audio_enhancement.levels")
     }
 
@@ -295,37 +301,43 @@ struct AudioEnhancementView: View {
 
     private var actionBar: some View {
         HStack(spacing: 8) {
-            Button(uiText(key: "audioEnhancementRunTitle", source: "Run")) {
-                onRun(
-                    coordinator.state.requestedEngine,
-                    Int32(noiseReductionLevel.rounded()),
-                    Int32(speechEnhancementLevel.rounded())
-                )
-            }
-            .buttonStyle(.borderedProminent)
+            SettingsPopupFooterActionButton(
+                title: uiText(key: "audioEnhancementRunTitle", source: "Run"),
+                accessibilityID: "button.audio_enhancement.run",
+                isProminent: true,
+                action: {
+                    onRun(
+                        coordinator.state.requestedEngine,
+                        Int32(noiseReductionLevel.rounded()),
+                        Int32(speechEnhancementLevel.rounded())
+                    )
+                }
+            )
             .disabled(!hasLoadedMedia || isRunning || isReady || isApplied)
-            .accessibilityIdentifier("button.audio_enhancement.run")
 
-            Button(uiText(key: "audioEnhancementApplyTitle", source: "Apply")) {
-                onApply()
-            }
-            .buttonStyle(.borderedProminent)
+            SettingsPopupFooterActionButton(
+                title: uiText(key: "audioEnhancementApplyTitle", source: "Apply"),
+                accessibilityID: "button.audio_enhancement.apply",
+                isProminent: true,
+                action: onApply
+            )
             .disabled(!isReady)
-            .accessibilityIdentifier("button.audio_enhancement.apply")
 
-            Button(uiText(key: "audioEnhancementBypassTitle", source: "Bypass")) {
-                onBypass()
-            }
-            .buttonStyle(.bordered)
+            SettingsPopupFooterActionButton(
+                title: uiText(key: "audioEnhancementBypassTitle", source: "Bypass"),
+                accessibilityID: "button.audio_enhancement.bypass",
+                isProminent: false,
+                action: onBypass
+            )
             .disabled(!isApplied)
-            .accessibilityIdentifier("button.audio_enhancement.bypass")
 
             if isRunning {
-                Button(uiText(key: "audioEnhancementCancelTitle", source: "Cancel")) {
-                    onCancel()
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("button.audio_enhancement.cancel")
+                SettingsPopupFooterActionButton(
+                    title: uiText(key: "audioEnhancementCancelTitle", source: "Cancel"),
+                    accessibilityID: "button.audio_enhancement.cancel",
+                    isProminent: false,
+                    action: onCancel
+                )
             }
         }
         .accessibilityIdentifier("group.audio_enhancement.actions")

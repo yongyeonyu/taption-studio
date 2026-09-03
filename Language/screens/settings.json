@@ -4265,6 +4265,78 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelSectionTitle", "source": "Local model", "eng": "Local model", "kor": "로컬 모델", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelChooseTitle", "source": "Choose local model", "eng": "Choose local model", "kor": "로컬 모델 선택", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelNoModelTitle", "source": "No local model is available yet.", "eng": "No local model is available yet.", "kor": "사용 가능한 로컬 모델이 아직 없습니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelInstallTitle", "source": "Install", "eng": "Install", "kor": "설치", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelCancelTitle", "source": "Cancel", "eng": "Cancel", "kor": "취소", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelDeleteTitle", "source": "Delete", "eng": "Delete", "kor": "삭제", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelRetryTitle", "source": "Retry", "eng": "Retry", "kor": "재시도", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsAIProviderDownloadedLocalLLMModelInstalledTitle", "source": "Installed", "eng": "Installed", "kor": "설치됨", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationLocalLLMProviderDetail", "source": "Translate on iPad with a downloaded model.", "eng": "Translate on iPad with a downloaded model.", "kor": "다운로드한 모델로 iPad에서 번역합니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualChatGPTTitle", "source": "ChatGPT (manual JSON)", "eng": "ChatGPT (manual JSON)", "kor": "ChatGPT(수동 JSON)", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualChatGPTProviderDetail", "source": "Copy a bounded request to ChatGPT and return the validated JSON.", "eng": "Copy a bounded request to ChatGPT and return the validated JSON.", "kor": "범위가 제한된 요청을 ChatGPT로 복사하고 검증된 JSON을 가져옵니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualChatGPTDetail", "source": "Prepare the request, paste it into ChatGPT, then import its JSON response for preview before applying.", "eng": "Prepare the request, paste it into ChatGPT, then import its JSON response for preview before applying.", "kor": "요청을 준비해 ChatGPT에 붙여넣고 JSON 응답을 가져와 미리 본 뒤 적용합니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualPrepareTitle", "source": "Prepare JSON", "eng": "Prepare JSON", "kor": "JSON 준비", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualCopyTitle", "source": "Copy request", "eng": "Copy request", "kor": "요청 복사", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualImportTitle", "source": "Import result", "eng": "Import result", "kor": "결과 가져오기", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualApplyTitle", "source": "Apply proposal", "eng": "Apply proposal", "kor": "제안 적용", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualClearTitle", "source": "Clear", "eng": "Clear", "kor": "지우기", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualIdleTitle", "source": "No request prepared", "eng": "No request prepared", "kor": "준비된 요청 없음", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualRequestPreparedTitle", "source": "Request ready to copy", "eng": "Request ready to copy", "kor": "요청 복사 준비됨", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualRequestCopiedTitle", "source": "Request copied", "eng": "Request copied", "kor": "요청 복사됨", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualResultImportedTitle", "source": "Result imported", "eng": "Result imported", "kor": "결과 가져옴", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualProposalReadyTitle", "source": "Proposal ready to preview", "eng": "Proposal ready to preview", "kor": "제안 미리보기 준비됨", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualRequestIDTemplate", "source": "Request: {value1}", "eng": "Request: {value1}", "kor": "요청: {value1}", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "autoTranslationManualCueCountTemplate", "source": "Validated cues: {value1} of {value2}", "eng": "Validated cues: {value1} of {value2}", "kor": "검증된 큐: {value2}개 중 {value1}개", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     }
   ]
 }
