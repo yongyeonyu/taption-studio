@@ -55,8 +55,12 @@
 - Multidirectional review found eleven P1/P2 issues across four preceding
   merge/readback rounds; all eleven have focused regression coverage, including
   stale restored-asset rejection after a later bypass publication.
-- Candidate source commit, signed Release executable hash, iPad installation,
-  version/build readback and launch are pending for `00.01.91 (193)`.
+- Candidate source commit `1d04c8da745bb90728c5f85ae4346d7455a25baf`
+  produced a strictly verified developer-signed Release app with executable
+  SHA-256 `3bde1e4e0068f64ed6f7d2a081e34be6b8d1386f1877a23c94041bb2746fd7e8`.
+  Direct installation, independent `00.01.91 (193)` bundle readback and launch
+  pass on the iPad Pro 12.9-inch 6th generation; evidence is under
+  `handoff/00.01.91-193-20260903T005037Z-AC193IPD01-IPAD/`.
 - iPad and iPhone install, independent version/build readback and launch pass
   for `00.01.90 (192)`; raw evidence is under
   `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and

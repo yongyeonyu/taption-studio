@@ -2074,3 +2074,11 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   chain is not a device-side SHA readback. TestFlight-client download remains
   separate and unverified; do not treat the direct-device PASS as a
   TestFlight-client install.
+
+  **Current candidate iPad delivery (2026-09-03).** Source commit
+  `1d04c8da745bb90728c5f85ae4346d7455a25baf` produced the developer-signed
+  Release `00.01.91 (193)`. Direct iPad installation, independent bundle
+  readback and launch pass under
+  `handoff/00.01.91-193-20260903T005037Z-AC193IPD01-IPAD/`; physical touch,
+  render, performance, thermal, VoiceOver and TestFlight-client installation
+  remain separate open gates.
