@@ -284,22 +284,16 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
 
   **Confirmed engine release decision.** Offer the already admitted and bundled
   `webrtc-audio-processing` v2.1 source pin
-  `846fe90a289f58b7c9303a635142aa2c7caa93e5` and an independently admitted
-  DeepFilterNet runtime, plus an independently authored **Taption Clear Voice**
-  as a third visible engine. Add other benchmark candidates to the engine menu
+  `846fe90a289f58b7c9303a635142aa2c7caa93e5` plus an independently authored
+  **Taption Clear Voice** as the second visible engine. Add other benchmark candidates to the engine menu
   only after their exact source/model/license and device admission gates pass.
   Use an internal Clear Voice controller/preset layer across the feature without
   hiding the separate Taption Clear Voice engine identity.
   Extend the WebRTC bridge with a bounded offline profile combining its noise
   suppressor, full-band high-pass filter, AGC2 adaptive digital gain and
-  limiter; echo cancellation remains disabled. DeepFilterNet is not admitted
-  merely by this product decision: its reviewed source HEAD
-  `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0, but the
-  exact 48 kHz pretrained weight artifact, redistribution notice, Rust/iOS ABI,
-  binary size and memory must each pass the separate dependency and
-  model-artifact gate before it can ship. If that gate
-  fails, stop and report the first-release conflict instead of silently
-  substituting another model or weakening the approved engine contract.
+  limiter; echo cancellation remains disabled. DeepFilterNet is excluded from
+  product scope because its pretrained-weight rights and official iOS runtime
+  are unresolved; do not bundle, download, expose or silently substitute it.
   Standalone RNNoise remains excluded: its reviewed source is BSD-3-Clause, but the
   separately downloaded model artifact still lacks an independently named
   license in the current Taption audit.
@@ -338,11 +332,9 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   The initial primary-source candidate classification is:
 
   1. **Existing/admission path:** WebRTC APM remains the already pinned BSD plus
-     PATENTS classical path. DeepFilterNet remains the preferred full-band
-     neural path because the official repository is dual MIT/Apache-2.0 and
-     publishes pretrained weights, but the exact selected weight archive and
-     every Rust/iOS binary dependency still require separate checksum, license
-     and device admission.
+     PATENTS classical path. The earlier review preferred DeepFilterNet as a
+     full-band neural candidate, but it is now excluded from product scope
+     because its weight and iOS admission gates did not close.
   2. **Benchmark-only permissive candidates:** Xiph SpeexDSP (BSD-3-Clause,
      model-free preprocessor); `timsainb/noisereduce` (MIT stationary and
      non-stationary spectral gating); DTLN (MIT repository and included
@@ -434,7 +426,7 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   timing or exceeds device memory/thermal bounds is rejected.
 
   **`NR8R4M2Q7V` scope firewall.** The approved menu may expose WebRTC APM,
-  DeepFilterNet, Taption Clear Voice and later benchmark winners, but no
+  Taption Clear Voice and later benchmark winners, but no
   permissively licensed candidate becomes visible merely because it was found.
   Every additional engine needs a disjoint pinned dependency allowlist, full
   notices, model lifecycle and a successful quality ladder before source
@@ -491,15 +483,13 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   **Proposed UI contract.** The tab order becomes Auto Caption, VAD, Noise
   Filter, Cut Analysis, Speaker Recognition and Auto Translation. Noise Filter
   defaults to Off and opening the tab never starts work. The engine selector
-  defaults to DeepFilterNet, but selecting it does not download a model or run
-  processing until the explicit user action. If its admitted model is absent or
-  unsupported, keep DeepFilterNet visibly selected and show the exact install
-  or availability requirement; never silently execute WebRTC APM as a fallback.
+  defaults to WebRTC APM and does not run processing until the explicit user
+  action. DeepFilterNet is not present in the selector.
   The tab owns only a draft until the user explicitly runs processing and then
   applies the fully validated result. Offer Weak, Balanced and Strong presets,
   independent noise-reduction and speech-enhancement sliders, an original-
   versus-filtered A/B listening control, and an extensible admitted-engine
-  selector containing WebRTC APM, DeepFilterNet, Taption Clear Voice and any
+  selector containing WebRTC APM, Taption Clear Voice and any
   later benchmark winner that passes the full admission gate. Show progress,
   cancellation, requested and effective engine/version, measured input/output
   level and remove/bypass actions through existing Settings popup components
@@ -530,8 +520,8 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   checksum and backward-compatible save/reopen; bypass/reactivation; multiclip
   trim/order; waveform/VAD/STT/speaker/player/export routing selected by the
   approved scope; and one save transaction per completed Apply. Compare Off,
-  current VAD-only APM, each production profile and the hidden DeepFilterNet
-  candidate using level/clipping, recognition WER/CER, runtime factor, peak RSS,
+  current VAD-only APM and each production profile using level/clipping,
+  recognition WER/CER, runtime factor, peak RSS,
   energy and thermal data plus blinded P.835 SIG/BAK/OVRL ratings. A quieter
   output with worse speech or frame drift is FAIL. Run focused tests, generic
   build and regular-iPad/compact-iPhone Simulator layout.
@@ -541,11 +531,9 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   Preserve the original channel count/layout, save the derivative as lossless
   ALAC `.m4a`, provide Weak/Balanced/Strong presets plus noise and speech
   sliders and A/B listening, default the feature to Off, and require explicit
-  Run and Apply. Ship WebRTC APM, DeepFilterNet and Taption Clear Voice as
-  user-selectable engines, with DeepFilterNet selected by default while the
-  overall feature remains Off. The exact admitted DeepFilterNet weight is
-  downloaded on demand over Wi-Fi after checksum, license and device-resource
-  validation instead of being bundled in the app. Add benchmark winners to the
+  Run and Apply. Ship WebRTC APM and Taption Clear Voice as user-selectable
+  engines, with WebRTC APM selected by default while the overall feature
+  remains Off. DeepFilterNet is excluded. Add benchmark winners to the
   visible engine menu only after full admission. Keep Clear Voice's shared
   control/preset layer internal while exposing Taption Clear Voice as a third
   independent engine. Taption-owned weight training is allowed only with a
@@ -566,9 +554,27 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   `ios/Reports/MG260903A1/audio-review-fixes-r12.xcresult`; the 12-candidate/
   49-primary-source research manifest remains sealed separately. The store is
   not yet connected to real project save/open, player, waveform, VAD, STT,
-  speaker or export owners. Engine-selection UI, DeepFilterNet/Clear Voice
-  admission, A/B listening, background/low-space behavior, quality benchmarks
+  speaker or export owners. Engine-selection UI, Clear Voice admission, A/B
+  listening, background/low-space behavior, quality benchmarks
   and physical-device evidence remain unimplemented, so this item stays open.
+
+  **Main-direct continuation (2026-09-03).** Added a central fail-closed active
+  audio-source resolver that preserves the canonical original URL and consumes
+  a validated enhanced payload only inside the project store's scoped access.
+  Added an app-owned feature coordinator with Off-by-default state, separate
+  WebRTC/Taption Clear Voice identities, explicit Run then Apply and generation rejection,
+  cancellation and no unavailable-engine fallback. Focused simulator coverage
+  passes `9 / 9` in
+  `ios/Reports/DFNOUT0903-r2.xcresult` after removing DeepFilterNet from the
+  current engine state and making WebRTC APM the requested default.
+
+  The retained upstream audit explains why DeepFilterNet was excluded. Official code
+  at `d375b2d8309e0935d165700c91da9de862a99c31` is dual MIT/Apache-2.0, but the
+  official DeepFilterNet3 archives do not carry a model-specific license or
+  redistribution notice, and upstream issue `#697` has no public resolution.
+  No official iOS ABI or Core ML artifact is published. The current product
+  scope contains no DeepFilterNet dependency, model, download or engine state;
+  this slice does not yet expose the remaining feature or execute filtering.
 
 # Evaluate AI translation routes available on iPad
 
@@ -1346,47 +1352,6 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   source-side catalog, localization, persistence, gallery-token and active-delete
   replacement work is now applied; this item remains open for full component
   preview reuse and physical interaction/rendering/VoiceOver evidence.
-
-- [ ] `TH0309S001` Fix the severe slowdown after selecting Display > Custom
-  Theme without changing the established theme UI or palette output.
-
-  **Current source diagnosis.** The custom-only path reconstructs and fully
-  validates a copied 37-theme catalog whenever `EditorInterfaceSettings.palette`
-  creates `EditorChromePalette`: `addingCustomPalette` resolves the complete
-  custom definition, appends it to all 36 bundled definitions, initializes a
-  new catalog and runs whole-catalog validation. `palette` is a computed value
-  consumed repeatedly across the SwiftUI editor tree, so ordinary body updates
-  and palette property reads can repeat this custom-only O(catalog) work; built-in
-  themes bypass it. This is the leading source-backed cause, while an Instruments
-  comparison is still required before a final runtime verdict.
-
-  **Proposed fix.** Resolve and validate the immutable custom definition once
-  per custom-palette signature, then let `EditorChromePalette` read that stable
-  resolved definition directly instead of rebuilding the bundled catalog on
-  each palette construction. Keep the cache bounded to the active signature,
-  thread-safe and invalidated synchronously when the selected/draft custom
-  palette changes. Do not cache SwiftUI `Color`, change the 36-theme catalog,
-  alter role resolution, persistence, preview behavior or any UI geometry.
-
-  **Proof gates.** Add a focused construction-count/performance regression test
-  showing repeated reads of one custom signature resolve once and a changed
-  signature resolves again; retain ThemeKit validation, palette parity and
-  settings round-trip suites. Compare built-in versus custom theme switching
-  and idle editor updates with Instruments/signposts on the same revision, then
-  verify physical iPad/iPhone touch, render p95, memory and thermal behavior.
-
-  **Execution status (2026-09-03).** The app adapter now keeps one locked
-  custom-definition cache, replaces it synchronously when the complete palette
-  or its base definition changes, and stores the resolved definition directly
-  in each `EditorChromePalette`. This removes both repeated 37-theme catalog
-  reconstruction/validation while preserving
-  the existing transport-mode color policy. A focused deterministic test covers
-  same-palette reuse, changed-palette replacement and resolved accent parity.
-  ThemeKit custom-palette tests pass `8 / 8`, the focused app tests pass `3 / 3`
-  on the dedicated iOS 26.5 simulator, both changed Swift files parse and
-  `git diff --check` passes. The passing result bundle is
-  `ios/Reports/TH0309S001-custom-theme-r3.xcresult`; same-revision Instruments
-  and physical-device performance evidence remain open.
 
   **Live state and cause analysis.** The bundled ThemeKit catalog now owns 36
   complete 108-role palettes: 12 Dark, 12 White and 12 Split. The nine added

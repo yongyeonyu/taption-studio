@@ -829,11 +829,15 @@ A net-new feature is not ready to merge until:
   precision preference and existing canonical cut boundaries are never mutated
   by this runtime gate.
 
-## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, P2 project-store foundation)
+## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, P2 project-store foundation)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
 it never rewrites or deletes the original media audio and remains Off until an
-explicit Run and Apply.
+explicit Run and Apply. Its current engine scope is limited to the already
+admitted WebRTC APM and an independently authored Taption Clear Voice. The
+historically researched DeepFilterNet path is explicitly excluded from the
+current product and release scope: it must not be bundled, fetched, referenced
+or exposed, and no third-party model or substitute is implied by this boundary.
 
 - `Core/Release/AudioEnhancement/AudioEnhancementEngine.swift` owns the current
   immutable WebRTC APM engine identity/settings, interleaved 1...8-channel and
@@ -858,9 +862,10 @@ explicit Run and Apply.
   superseded payloads are cleaned only inside its managed namespace.
 - The current runtime preserves admitted channel count, interleaved source order,
   sample count, frame duration, channel layout and declared delay by running one
-  mono WebRTC APM adapter per channel. WebRTC APM, DeepFilterNet and Taption
-  Clear Voice remain separately admitted engine identities; no unavailable
-  engine may silently fall back to another one. The earlier engine-only
+  mono WebRTC APM adapter per channel. WebRTC APM and independently authored
+  Taption Clear Voice are the only current engine identities; DeepFilterNet is
+  explicitly excluded from product and release scope. No unavailable engine may
+  silently fall back to another one. The earlier engine-only
   `taption.audio_enhancement_result.v1` metadata was never a persisted project
   format; project restore admits only the current exact metadata and otherwise
   fails closed without migration.
@@ -873,7 +878,9 @@ explicit Run and Apply.
 - The existing `WebRTCAPMNoiseSuppressor.swift` remains both the admitted P1
   engine adapter and the existing VAD-analysis compatibility adapter. New
   dependencies, model weights, notices and visible strings require their own
-  license/artifact/localization review before integration.
+  license/artifact/localization review before integration. Taption Clear Voice
+  remains independently authored and requires its own algorithm/artifact,
+  quality and device-resource admission before shipping.
 - Focused P2 foundation proof covers PCM determinism, interleaved channel/frame
   preservation, ALAC readback, original immutability, source/hash binding,
   atomic replacement, project restore/bypass, generation cancellation, stale

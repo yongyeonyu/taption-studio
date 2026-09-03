@@ -699,10 +699,13 @@ screenshot alone.
   offscreen/background pause, Reduce Motion tap-to-play, Dynamic Type,
   VoiceOver, Obsidian Gold contrast, scroll reachability and aspect fit.
 
-- [ ] `TH8R4M2Q7V` On physical iPad and compact iPhone, inspect all 36 built-in
+- [ ] `TH8R4M2Q7V`, `TH0309S001` On the same source revision, compare built-in
+  and custom theme switching plus idle editor updates with Instruments/signposts,
+  then inspect all 36 built-in
   theme tiles plus My Themes, the right-side read-only editor preview and every
   create/rename/edit/duplicate/delete/reset path. Prove immediate draft preview,
   Cancel isolation, persistence/project transfer, zoom and pan hand feel,
+  custom-theme touch/render p95, memory and thermal behavior,
   contrast under True Tone, Increase Contrast and Differentiate Without Color,
   Dynamic Type, VoiceOver order and another-device fallback.
 
