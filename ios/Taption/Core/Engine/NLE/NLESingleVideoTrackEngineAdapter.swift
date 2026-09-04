@@ -128,6 +128,28 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
         splitTemplateID: String,
         timelineFPS: Double
     ) -> [AISSProjectMappedClip]? {
+        rebuild(
+            packagedClips,
+            originals: originals,
+            timelineFPS: timelineFPS,
+            fallbackTemplateID: splitTemplateID
+        )
+    }
+
+    nonisolated static func rebuild(
+        _ packagedClips: [NLETimelineClip],
+        originals: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> [AISSProjectMappedClip]? {
+        rebuild(packagedClips, originals: originals, timelineFPS: timelineFPS, fallbackTemplateID: nil)
+    }
+
+    private nonisolated static func rebuild(
+        _ packagedClips: [NLETimelineClip],
+        originals: [AISSProjectMappedClip],
+        timelineFPS: Double,
+        fallbackTemplateID: String?
+    ) -> [AISSProjectMappedClip]? {
         var originalsByID: [String: AISSProjectMappedClip] = [:]
         originalsByID.reserveCapacity(originals.count)
         for original in originals {
@@ -135,12 +157,22 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
                 return nil
             }
         }
-        guard let splitTemplate = originalsByID[splitTemplateID] else { return nil }
+        let fallbackTemplate = fallbackTemplateID.flatMap { originalsByID[$0] }
         let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
         var rebuilt: [AISSProjectMappedClip] = []
         rebuilt.reserveCapacity(packagedClips.count)
         for clip in packagedClips {
-            let template = originalsByID[clip.id] ?? splitTemplate
+            let sourceTemplates = originals.filter {
+                $0.sourceInstanceID == clip.sourceInstanceID &&
+                $0.timelineTrackID == clip.trackID &&
+                $0.isVideoTimelineClip == clip.isVideo &&
+                $0.sourceStartFrame <= clip.sourceStartFrame &&
+                $0.sourceEndFrame >= clip.sourceEndFrame
+            }
+            guard let template = originalsByID[clip.id]
+                    ?? (sourceTemplates.count == 1 ? sourceTemplates[0] : fallbackTemplate) else {
+                return nil
+            }
             if let original = originalsByID[clip.id], packageClip(original) == clip {
                 rebuilt.append(original)
                 continue

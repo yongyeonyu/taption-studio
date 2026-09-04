@@ -186,7 +186,7 @@ Feature-owned async work must have cancellation, stale-result rejection,
 memory/thermal handling and a single publication owner before it is connected
 to the app model.
 
-## Clean-room edit command boundary (`PIRE827B02`, P0/P1)
+## Clean-room edit command boundary (`PIRE827B02`, P0–P4)
 
 - `Packages/TaptionCoreEngine/EditingCommands/TaptionEditingCommandPlanner.swift`
   owns a UI-free, independently authored adapter over the existing
@@ -200,11 +200,17 @@ to the app model.
   returning a partial result. Applying a proposal only yields an immutable
   accepted snapshot and matching receipt; the app's existing edit bridge still
   owns one document publication, one Undo entry and one save transaction.
-- The contract contains no transport, prompt, agent session, persistence, media
-  I/O, rendering, UIKit or SwiftUI. MCP, App Intents, HTTP, a Mac companion and
-  external providers remain outside this boundary and require separate owner
-  approval. No Pireel source, schema, prompt, test, asset or AGPL dependency may
-  enter the repository or built artifact.
+- The contract contains only a bounded local Codable envelope and a
+  revision-checked frame-capture coordinator. It contains no prompt, agent
+  session, persistence, HTTP, external transfer, media decoder, UIKit or
+  SwiftUI. MCP, App Intents and Mac companion surfaces may decode the same
+  envelope but remain separate adapters. No Pireel source, schema, prompt,
+  test, asset or AGPL dependency may enter the repository or built artifact.
+- `ContentViewModel+NLECommandPlanner.swift` accepts an exact proposal only
+  against the current document identity, rebuilds app clip metadata, publishes
+  clips/subtitles/speech ranges once, registers one Undo/autosave transaction
+  and schedules one player rebuild. Save/reopen/export and visible capture are
+  physical verification gates rather than additional document owners.
 - Focused proof starts with `TaptionEditingCommandPlannerTests` for deterministic
   dry runs, stale and locked rejection, operation/repetition budgets, no-op and
   exact receipt identity. App integration is not admitted until one Undo/save
@@ -299,12 +305,15 @@ data as a side effect of training.
   this schema; any first-launch cleanup requires an exact, separately reviewed
   allowlist and cannot target canonical projects, source media or subtitles.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
-  `prepare`, `train` and `verify` commands consume bounded JSONL features and
-  emit one signed manifest covering Style Policy, Boundary/Timing and the
-  optional real LLM Adapter. The initial pinned Qwen3 MLX models and adapter
-  format are recorded in the speech-AI research matrix. The trainer is offline
-  by default, has no network server, and must fail closed when model revision,
-  license, artifact hash or held-out validation evidence is absent.
+  `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
+  the iPad's exported dataset manifest and emit one signed manifest covering
+  Style Policy, Boundary/Timing and the optional real LLM Adapter. `package`
+  verifies that manifest first, then emits the app import envelope (using a
+  deterministic ZIP for multi-file adapters). The initial pinned Qwen3 MLX
+  models and adapter format are recorded in the speech-AI research matrix.
+  The trainer is offline by default, has no network server, and must fail
+  closed when model revision, license, artifact hash or held-out validation
+  evidence is absent.
 - Style Policy is a deterministic statistical fit; Boundary and Timing is a
   separate lightweight supervised proposal model whose outputs are clamped by
   the existing frame-native subtitle boundary/finalization owners. A real LLM

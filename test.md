@@ -7,6 +7,12 @@ screenshot alone.
 
 ## Current source-complete device gates
 
+- [ ] `PIRE827B02` — On iPad with a representative saved multiclip project,
+  submit one mixed edit-command batch, confirm preview/apply pixel parity at
+  every reported boundary frame, one-step Undo/Redo, autosave reopen and SRT/
+  FCPXML export parity; separately record stale-envelope rejection and current-
+  session logs. Local package/build proof does not close this physical gate.
+
 - [ ] `UI9S5T2Q8K` — On iPad, traverse every Settings category with all built-in
   theme families and one custom palette. Confirm shared text, button, slider,
   popup and dropdown geometry is unchanged while foreground, fill, border,

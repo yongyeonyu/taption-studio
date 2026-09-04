@@ -170,6 +170,14 @@
       "scope": "shipping"
     },
     {
+      "id": "taptiondependencycatalogkit",
+      "name": "TaptionDependencyCatalogKit",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionDependencyCatalogKit/Sources/TaptionDependencyCatalogKit/TaptionDependencyCatalogKitVersion.swift",
+      "scope": "shipping"
+    },
+    {
       "id": "taptionprojectformatkit",
       "name": "TaptionProjectFormatKit",
       "version": "01.00.00",

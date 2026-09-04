@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TaptionCoreEngine
 
@@ -7,6 +8,44 @@ struct TaptionEditingCommandPlannerTests {
         generationID: "generation-a",
         revision: 7
     )
+
+    @Test func localTransportRoundTripsWithoutChangingTypedCommands() throws {
+        let batch = TaptionEditingCommandBatch(
+            batchID: "transport-1",
+            expectedIdentity: identity,
+            commands: [
+                .trim(clipID: "a", edge: .trailing, direction: .shorten, frameDelta: 3, minimumFrameCount: 1),
+                .addCut(clipID: "a", timelineFrame: 12, minimumSideFrames: 1),
+                .move(clipID: "a", direction: .next),
+                .moveToIndex(clipID: "a", sameTrackIndex: 2),
+                .delete(clipID: "b")
+            ]
+        )
+        let encoded = try JSONEncoder().encode(TaptionEditingCommandEnvelope(batch: batch))
+        let decoded = try JSONDecoder().decode(TaptionEditingCommandEnvelope.self, from: encoded)
+        #expect(try decoded.batch() == batch)
+    }
+
+    @Test func visualVerificationFramesRejectStaleIdentityAndCoverChangedEdges() throws {
+        let proposal = try proposal(from: TaptionEditingCommandPlanner.plan(
+            TaptionEditingCommandBatch(
+                batchID: "visual-1",
+                expectedIdentity: identity,
+                commands: [.addCut(clipID: "a", timelineFrame: 15, minimumSideFrames: 1)]
+            ),
+            against: makeSnapshot(clips: [clip("a", 0, 30, order: 0)])
+        ))
+        #expect(TaptionEditingVisualVerificationPlan.frames(for: proposal, currentIdentity: identity) == [0, 14, 15, 29])
+        #expect(try TaptionEditingVisualVerificationPlan.capture(
+            proposal: proposal,
+            currentIdentity: { identity },
+            renderer: { "frame-\($0)" }
+        ) == ["frame-0", "frame-14", "frame-15", "frame-29"])
+        #expect(TaptionEditingVisualVerificationPlan.frames(
+            for: proposal,
+            currentIdentity: .init(generationID: "stale", revision: 7)
+        ) == nil)
+    }
 
     @Test func dryRunIsDeterministicAndLeavesSourceUntouched() throws {
         let source = [clip("a", 0, 30, order: 0), clip("b", 30, 60, order: 1)]

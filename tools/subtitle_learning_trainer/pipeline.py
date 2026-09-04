@@ -24,6 +24,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
+import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
@@ -31,10 +34,12 @@ from .catalog import DEFAULT_MODEL_ID, ModelSpec, model_spec
 
 
 DATASET_SCHEMA = "taption.subtitle_learning_trainer.dataset.v1"
+IOS_DATASET_SCHEMA = "taption.subtitle_learning_dataset.v1"
 STYLE_SCHEMA = "taption.subtitle_learning_style_policy.v1"
 BOUNDARY_SCHEMA = "taption.subtitle_learning_boundary_timing.v1"
 ADAPTER_SCHEMA = "taption.subtitle_learning_llm_adapter.v1"
 MANIFEST_SCHEMA = "taption.subtitle_learning_artifact_manifest.v1"
+IOS_ARTIFACT_SCHEMA = "taption.subtitle_learning_artifact.v1"
 TRAINER_VERSION = "0.1.0"
 DEFAULT_FEATURE_NAMES = (
     "vad_gap_seconds",
@@ -118,6 +123,129 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
             raise TrainerError(f"JSONL row {path}:{line_number} is not an object")
         rows.append(value)
     return rows
+
+
+def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Convert the iPad's exported manifest into trainer JSONL rows.
+
+    The app deliberately exports metadata plus frame ranges rather than media.
+    The Mac trainer can therefore consume the export without importing the
+    user's video or subtitle file.  Timing supervision is retained when the
+    manifest supplies it, but is never invented from a frame midpoint.
+    """
+    manifest = _read_json(path)
+    if manifest.get("schemaVersion") != IOS_DATASET_SCHEMA:
+        raise TrainerError(f"unsupported JSON dataset schema: {path}")
+    manifest_language = str(manifest.get("language") or "").strip().lower()
+    if manifest_language != language:
+        raise TrainerError(
+            f"language mismatch: expected {language}, got {manifest_language or 'missing'}"
+        )
+    dataset_id = str(manifest.get("datasetID") or "").strip()
+    try:
+        uuid.UUID(dataset_id)
+    except (ValueError, AttributeError):
+        raise TrainerError("iPad dataset manifest has an invalid datasetID")
+    source_revision = manifest.get("sourceRevision")
+    if not isinstance(source_revision, int) or source_revision < 0:
+        raise TrainerError("iPad dataset manifest has an invalid sourceRevision")
+    examples = manifest.get("examples")
+    if not isinstance(examples, list) or not examples:
+        raise TrainerError("iPad dataset manifest has no examples")
+    fps_value = manifest.get("mediaFPS")
+    fps = _finite_number(fps_value, "mediaFPS") if fps_value is not None else 1.0
+    if fps <= 0:
+        raise TrainerError("iPad dataset manifest mediaFPS must be positive")
+    manifest_digest = str(manifest.get("manifestDigest") or "").lower()
+    if len(manifest_digest) != 64 or any(
+        character not in "0123456789abcdef" for character in manifest_digest
+    ):
+        raise TrainerError("iPad dataset manifest has an invalid manifestDigest")
+    timebase = manifest.get("timebase") or {"numerator": 1, "denominator": 1}
+    if not isinstance(timebase, dict):
+        raise TrainerError("iPad dataset manifest has invalid timebase metadata")
+    canonical_examples: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for index, example in enumerate(examples, 1):
+        if not isinstance(example, dict):
+            raise TrainerError(f"iPad dataset example {index} is not an object")
+        source_id = str(example.get("sourceID") or "").strip()
+        raw_text = example.get("rawText")
+        target_text = example.get("targetText")
+        if not source_id or not isinstance(raw_text, str) or not isinstance(target_text, str):
+            raise TrainerError(f"iPad dataset example {index} is incomplete")
+        try:
+            start_frame = int(example["startFrame"])
+            end_frame = int(example["endFrame"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise TrainerError(f"iPad dataset example {index} has invalid frame range") from exc
+        if start_frame < 0 or end_frame <= start_frame:
+            raise TrainerError(f"iPad dataset example {index} has invalid frame range")
+        ground_truth = str(example.get("groundTruth") or "reviewed").lower()
+        split = str(example.get("split") or "train").lower()
+        canonical_examples.append(
+            {
+                "id": str(example.get("id") or ""),
+                "sourceID": source_id,
+                "rawText": raw_text,
+                "targetText": target_text,
+                "startFrame": start_frame,
+                "endFrame": end_frame,
+                "groundTruth": ground_truth,
+                "split": split,
+            }
+        )
+        rows.append(
+            {
+                "source_id": source_id,
+                "language": language,
+                "raw_text": raw_text,
+                "text": target_text,
+                "start": start_frame / fps,
+                "end": end_frame / fps,
+                "fps": fps,
+                "human_reviewed": ground_truth == "reviewed" and split != "rejected",
+                "split": split,
+            }
+        )
+    canonical_payload = {
+        "schemaVersion": IOS_DATASET_SCHEMA,
+        "datasetID": dataset_id,
+        "language": language,
+        "sourceRevision": source_revision,
+        "examples": canonical_examples,
+        "sourceKind": str(manifest.get("sourceKind") or "currentProject"),
+        "mediaFPS": fps,
+        "timebase": {
+            "numerator": int(timebase.get("numerator", 1)),
+            "denominator": int(timebase.get("denominator", 1)),
+        },
+        "rejectedExampleCount": max(0, int(manifest.get("rejectedExampleCount") or 0)),
+    }
+    digest_candidates = {_sha256_bytes(_canonical_json(canonical_payload))}
+    # Foundation JSONEncoder may omit a trailing .0 for an integral Double.
+    if isinstance(canonical_payload["mediaFPS"], float) and canonical_payload["mediaFPS"].is_integer():
+        integral_payload = {**canonical_payload, "mediaFPS": int(canonical_payload["mediaFPS"])}
+        digest_candidates.add(_sha256_bytes(_canonical_json(integral_payload)))
+    if manifest_digest not in digest_candidates:
+        raise TrainerError("iPad dataset manifest digest mismatch")
+    return rows, {
+        "dataset_id": dataset_id,
+        "source_revision": source_revision,
+        "source_kind": manifest.get("sourceKind", "currentProject"),
+        "input_schema": IOS_DATASET_SCHEMA,
+    }
+
+
+def _read_dataset_input(path: Path, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if path.suffix.lower() == ".json":
+        return _read_ios_dataset_manifest(path, language)
+    return _read_jsonl(path), {
+        "dataset_id": str(uuid.uuid4()),
+        "source_revision": 0,
+        "source_kind": "external_jsonl",
+        "input_schema": DATASET_SCHEMA,
+    }
 
 
 def _write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:
@@ -295,12 +423,13 @@ def prepare_dataset(
     except ValueError as exc:
         raise TrainerError(str(exc)) from exc
 
+    input_rows, input_metadata = _read_dataset_input(input_path, language)
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     seen: set[tuple[str, float, float, str]] = set()
     last_cue_by_source: dict[str, tuple[float, float]] = {}
     fps_by_source: dict[str, float] = {}
-    for index, row in enumerate(_read_jsonl(input_path), 1):
+    for index, row in enumerate(input_rows, 1):
         try:
             normalized = _normalize_row(row, language)
             if not normalized["human_reviewed"]:
@@ -381,6 +510,10 @@ def prepare_dataset(
         "split_sample_count": counts,
         "split_source_count": source_counts,
         "source_ids": sorted({row["source_id"] for row in accepted}),
+        "dataset_id": input_metadata["dataset_id"],
+        "source_revision": input_metadata["source_revision"],
+        "source_kind": input_metadata["source_kind"],
+        "input_schema": input_metadata["input_schema"],
         "external_transfer": False,
         "network_access": False,
     }
@@ -854,8 +987,19 @@ def verify_manifest(
         if not isinstance(files, list):
             files = [artifact]
         for file_entry in files:
-            path = root / str(file_entry.get("path", ""))
-            if not path.is_file():
+            relative = Path(str(file_entry.get("path", "")))
+            if (
+                not str(relative)
+                or relative.is_absolute()
+                or ".." in relative.parts
+            ):
+                raise TrainerError(f"manifest artifact path escapes its root: {relative}")
+            path = (root / relative).resolve()
+            try:
+                path.relative_to(root.resolve())
+            except ValueError as exc:
+                raise TrainerError(f"manifest artifact path escapes its root: {relative}") from exc
+            if not path.is_file() or path.is_symlink():
                 raise TrainerError(f"manifest artifact is missing: {path}")
             actual_size = path.stat().st_size
             if actual_size != file_entry.get("size"):
@@ -867,6 +1011,104 @@ def verify_manifest(
         "manifest_sha256": manifest["manifest_sha256"],
         "artifact_count": len(manifest.get("artifacts", [])),
         "signature_algorithm": manifest["signature"]["algorithm"],
+    }
+
+
+def _zip_artifact_files(root: Path, paths: Sequence[Path]) -> bytes:
+    """Build a reproducible, storage-only payload for a multi-file adapter."""
+    with tempfile.NamedTemporaryFile(suffix=".zip") as temporary:
+        with zipfile.ZipFile(temporary.name, "w", compression=zipfile.ZIP_STORED) as archive:
+            for path in sorted(paths):
+                relative = path.relative_to(root)
+                info = zipfile.ZipInfo(str(relative))
+                info.date_time = (1980, 1, 1, 0, 0, 0)
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o600 << 16
+                archive.writestr(info, path.read_bytes())
+        temporary.seek(0)
+        return temporary.read()
+
+
+def package_artifact(
+    manifest_path: Path,
+    output_path: Path,
+    role: str = "llm_adapter",
+    public_key: Path | None = None,
+    allow_unsigned: bool = False,
+) -> dict[str, Any]:
+    """Package one verified trainer role into the iPad import envelope.
+
+    Verification happens before packaging, so a failed signature or file hash
+    cannot produce an importable payload.  The app's artifact store accepts one
+    payload, therefore adapter files are placed in a deterministic ZIP while
+    single-file policy roles retain their canonical JSON bytes.
+    """
+    manifest = _read_json(manifest_path)
+    verify_manifest(manifest_path, public_key=public_key, allow_unsigned=allow_unsigned)
+    roles = {"style_policy", "boundary_timing", "llm_adapter"}
+    if role not in roles:
+        raise TrainerError(f"unsupported artifact role: {role}")
+    artifact = next((item for item in manifest.get("artifacts", []) if item.get("role") == role), None)
+    if not isinstance(artifact, dict):
+        raise TrainerError(f"manifest artifact role is missing: {role}")
+    file_entries = artifact.get("files")
+    if not isinstance(file_entries, list) or not file_entries:
+        raise TrainerError(f"manifest artifact role has no files: {role}")
+    root = manifest_path.parent
+    files: list[Path] = []
+    for entry in file_entries:
+        relative = Path(str(entry.get("path", "")))
+        if not str(relative) or relative.is_absolute() or ".." in relative.parts:
+            raise TrainerError(f"manifest artifact path escapes its root: {relative}")
+        path = (root / relative).resolve()
+        try:
+            path.relative_to(root.resolve())
+        except ValueError as exc:
+            raise TrainerError(f"manifest artifact path escapes its root: {relative}") from exc
+        if not path.is_file() or path.is_symlink():
+            raise TrainerError(f"manifest artifact is not a regular file: {path}")
+        files.append(path)
+
+    payload = files[0].read_bytes() if len(files) == 1 else _zip_artifact_files(root.resolve(), files)
+    metadata = manifest.get("metadata")
+    if not isinstance(metadata, dict):
+        raise TrainerError("manifest metadata is missing")
+    dataset_id = str(metadata.get("dataset_id") or "").strip()
+    try:
+        uuid.UUID(dataset_id)
+    except (ValueError, AttributeError) as exc:
+        raise TrainerError("manifest metadata has an invalid dataset_id") from exc
+    source_revision = metadata.get("source_revision", 0)
+    if not isinstance(source_revision, int) or source_revision < 0:
+        raise TrainerError("manifest metadata has an invalid source_revision")
+    kind = {
+        "style_policy": "packaging_policy",
+        "boundary_timing": "boundary_timing_model",
+        "llm_adapter": "llm_adapter",
+    }[role]
+    descriptor = {
+        "schemaVersion": IOS_ARTIFACT_SCHEMA,
+        "artifactID": str(uuid.uuid4()),
+        "datasetID": dataset_id,
+        "language": str(manifest.get("language") or ""),
+        "kind": kind,
+        "sourceRevision": source_revision,
+        "byteCount": len(payload),
+        "sha256": _sha256_bytes(payload),
+        "createdAtMillis": int(time.time() * 1_000),
+    }
+    envelope = {
+        "descriptor": descriptor,
+        "payloadBase64": base64.b64encode(payload).decode("ascii"),
+    }
+    _write_json(output_path, envelope)
+    return {
+        "status": "packaged",
+        "role": role,
+        "output": str(output_path),
+        "artifact_id": descriptor["artifactID"],
+        "byte_count": descriptor["byteCount"],
+        "sha256": descriptor["sha256"],
     }
 
 
@@ -938,6 +1180,8 @@ def train_pipeline(
         },
         metadata={
             "dataset_manifest_sha256": _sha256_file(prepared_dir / "dataset_manifest.json"),
+            "dataset_id": metadata.get("dataset_id"),
+            "source_revision": metadata.get("source_revision", 0),
             "style_promotion_eligible": style["validation"]["promotion_eligible"],
             "boundary_promotion_eligible": boundary["validation"]["promotion_eligible"],
             "llm_adapter_format": adapter_descriptor["adapter_format"],

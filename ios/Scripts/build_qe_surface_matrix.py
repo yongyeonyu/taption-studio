@@ -267,7 +267,17 @@ def test_references(repo_root: Path, known_identifiers: Iterable[str]) -> dict[s
             end = methods[index + 1].start() if index + 1 < len(methods) else len(text)
             body = executable_text[method.start() : end]
             for identifier in known:
-                if identifier not in body:
+                # A source accessibility identifier may contain a runtime
+                # value (for example `button.nle_clip.\(block.id)`).  UI
+                # tests correctly query the stable prefix and then select a
+                # concrete element from the returned collection.  Treat that
+                # prefix as a named mapping only for templated identifiers;
+                # broad prefix matching on literal IDs would overstate QE
+                # coverage for tests that merely open a parent surface.
+                match_value = identifier
+                if "\\(" in identifier:
+                    match_value = identifier.split("\\(", 1)[0]
+                if not match_value or match_value not in body:
                     continue
                 references[identifier].append(
                     {"file": relative, "test": method.group(1)}

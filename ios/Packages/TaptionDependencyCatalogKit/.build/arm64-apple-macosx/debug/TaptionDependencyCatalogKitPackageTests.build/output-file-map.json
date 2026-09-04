@@ -1,0 +1,12 @@
+{
+  "": {
+    "swift-dependencies": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/primary.swiftdeps"
+  },
+  "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.derived/runner.swift": {
+    "dependencies": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/runner.d",
+    "object": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/runner.swift.o",
+    "swiftmodule": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/runner~partial.swiftmodule",
+    "swift-dependencies": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/runner.swiftdeps",
+    "diagnostics": "/Users/u_mo_c/Documents/taption studio/ios/Packages/TaptionDependencyCatalogKit/.build/arm64-apple-macosx/debug/TaptionDependencyCatalogKitPackageTests.build/runner.dia"
+  }
+}

@@ -8,7 +8,13 @@ import sys
 from pathlib import Path
 
 from .catalog import DEFAULT_MODEL_ID, MODEL_CATALOG
-from .pipeline import TrainerError, prepare_dataset, train_pipeline, verify_manifest
+from .pipeline import (
+    TrainerError,
+    package_artifact,
+    prepare_dataset,
+    train_pipeline,
+    verify_manifest,
+)
 
 
 def _path(value: str) -> Path:
@@ -19,7 +25,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="subtitle-learning-trainer")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    prepare = subparsers.add_parser("prepare", help="validate and source-split a JSONL dataset")
+    prepare = subparsers.add_parser(
+        "prepare", help="validate and source-split a JSONL or iPad manifest dataset"
+    )
     prepare.add_argument("--input", required=True, type=_path)
     prepare.add_argument("--output", required=True, type=_path)
     prepare.add_argument("--language", required=True)
@@ -44,6 +52,19 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument("--manifest", required=True, type=_path)
     verify.add_argument("--public-key", type=_path)
     verify.add_argument("--allow-unsigned", action="store_true")
+
+    package = subparsers.add_parser(
+        "package", help="package one verified trainer artifact for iPad import"
+    )
+    package.add_argument("--manifest", required=True, type=_path)
+    package.add_argument("--output", required=True, type=_path)
+    package.add_argument(
+        "--role",
+        choices=("style_policy", "boundary_timing", "llm_adapter"),
+        default="llm_adapter",
+    )
+    package.add_argument("--public-key", type=_path)
+    package.add_argument("--allow-unsigned", action="store_true")
     return parser
 
 
@@ -67,9 +88,17 @@ def main(argv: list[str] | None = None) -> int:
                 signing_key=args.signing_key,
                 allow_unsigned=args.allow_unsigned,
             )
-        else:
+        elif args.command == "verify":
             result = verify_manifest(
                 manifest_path=args.manifest,
+                public_key=args.public_key,
+                allow_unsigned=args.allow_unsigned,
+            )
+        else:
+            result = package_artifact(
+                manifest_path=args.manifest,
+                output_path=args.output,
+                role=args.role,
                 public_key=args.public_key,
                 allow_unsigned=args.allow_unsigned,
             )

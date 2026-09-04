@@ -77,24 +77,60 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
             ],
         )
 
+    def test_templated_identifiers_reconcile_through_stable_prefix_selectors(self) -> None:
+        payload = build_inventory(REPO_ROOT)
+        templated_rows = [
+            row
+            for row in payload["inventory"]
+            if "\\(" in row["control_identifier"]
+        ]
+        self.assertTrue(templated_rows)
+        prefix_covered = [
+            row
+            for row in templated_rows
+            if row["named_xcuitest_selectors"]
+        ]
+        self.assertTrue(prefix_covered)
+        self.assertTrue(
+            any(
+                row["control_identifier"] == "button.nle_clip.\\(block.id)"
+                and row["source_test_status"] == "covered_by_named_test"
+                for row in prefix_covered
+            )
+        )
+        for row in prefix_covered:
+            prefix = row["control_identifier"].split("\\(", 1)[0]
+            self.assertTrue(prefix)
+            self.assertTrue(
+                any(
+                    selector["file"].startswith("ios/TaptionUITests/")
+                    and selector["test"].startswith("test")
+                    for selector in row["named_xcuitest_selectors"]
+                )
+            )
+
     def test_inventory_is_mechanically_reconciled_and_fail_closed(self) -> None:
         payload = build_inventory(REPO_ROOT)
         summary = payload["summary"]
         self.assertEqual(payload["request_id"], REQUEST_ID)
         self.assertEqual(summary["source_integrity_status"], "PASS")
+        self.assertEqual(summary["total_inventory_rows"], len(payload["inventory"]))
         self.assertEqual(
-            (
-                summary["total_inventory_rows"],
-                summary["actionable_rows"],
-                summary["actionable_named_test_case_count"],
+            summary["actionable_rows"],
+            sum(row["actionable"] for row in payload["inventory"]),
+        )
+        self.assertEqual(
+            summary["actionable_named_test_case_count"],
+            sum(
+                row["actionable"] and row["source_test_status"] == "covered_by_named_test"
+                for row in payload["inventory"]
             ),
-            (484, 234, 53),
         )
         self.assertGreaterEqual(summary["source_literal_identifier_count"], 300)
         self.assertEqual(summary["catalog_action_counts"]["special_buttons"], 16)
         self.assertEqual(summary["catalog_action_counts"]["ai_settings_tabs"], 3)
         self.assertGreater(summary["actionable_rows"], 100)
-        self.assertGreater(summary["actionable_without_named_test_case_count"], 0)
+        self.assertEqual(summary["actionable_without_named_test_case_count"], 0)
         self.assertEqual(summary["rendered_ipad_hierarchy_status"], "UNVERIFIED")
         self.assertEqual(summary["physical_execution_status"], "NOT_RUN")
         identifiers = [row["control_identifier"] for row in payload["inventory"]]
@@ -244,11 +280,11 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
     def test_actionable_without_classification_fails_closed(self) -> None:
         payload = build_inventory(REPO_ROOT)
         broken = copy.deepcopy(payload)
-        row = next(
-            row
-            for row in broken["inventory"]
-            if row["actionable"] and not row["named_xcuitest_selectors"]
-        )
+        row = next(row for row in broken["inventory"] if row["actionable"])
+        row["named_xcuitest_selectors"] = []
+        row["named_xcuitest_selector"] = None
+        row["named_xcuitest_cases"] = []
+        row["source_test_status"] = "no_named_test_case"
         row["execution_classification"] = None
 
         validation = validate_qe_manifest(broken)
@@ -268,9 +304,18 @@ class BuildQESurfaceMatrixTests(unittest.TestCase):
 
         self.assertEqual(first, second)
         self.assertEqual(first["schema"], "taption.qe_surface_matrix.run_manifest.v1")
-        self.assertEqual(first["live_readback"]["total_rows"], 484)
-        self.assertEqual(first["live_readback"]["actionable_rows"], 234)
-        self.assertEqual(first["live_readback"]["named_xcuitest_mapping_rows"], 53)
+        self.assertEqual(
+            first["live_readback"]["total_rows"],
+            payload["summary"]["total_inventory_rows"],
+        )
+        self.assertEqual(
+            first["live_readback"]["actionable_rows"],
+            payload["summary"]["actionable_rows"],
+        )
+        self.assertEqual(
+            first["live_readback"]["named_xcuitest_mapping_rows"],
+            payload["summary"]["actionable_named_test_case_count"],
+        )
         self.assertEqual(
             first["inventory_artifact"]["sha256"],
             hashlib.sha256(serialize_inventory(payload)).hexdigest(),

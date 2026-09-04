@@ -1,4 +1,5 @@
 import Foundation
+import TaptionDependencyCatalogKit
 import TaptionSubtitlePolicy
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
@@ -379,7 +380,6 @@ struct HelpVersionGroup: Identifiable, Equatable, Sendable {
 enum HelpVersionCatalog {
     private static let dependencyResourceName = "DependencyVersions"
     private static let dependencyResourceExtension = "json"
-    private static let dependencySchemaVersion = 3
 
     static var groups: [HelpVersionGroup] {
         let koreanPolicy = try? LanguageSubtitlePolicyLibrary.resolve(languageTag: "ko-KR")
@@ -455,28 +455,17 @@ enum HelpVersionCatalog {
     }
 
     private static func decodeDependencyEntries(from data: Data) throws -> [DecodedDependencyEntry] {
-        let manifest = try JSONDecoder().decode(DependencyManifest.self, from: data)
-        guard manifest.schemaVersion == dependencySchemaVersion else {
-            throw DependencyManifestError.unsupportedSchema
-        }
-        var seen = Set<String>()
-        return try manifest.entries.map { dependency in
-            guard let identifier = normalizedValue(dependency.id),
-                  seen.insert(identifier).inserted,
-                  let name = normalizedValue(dependency.name),
-                  let version = normalizedValue(dependency.version),
-                  let sourceOwner = normalizedValue(dependency.sourceOwner) else {
-                throw DependencyManifestError.invalidEntry
-            }
+        try DetailedVersionInventory.decode(data).map { dependency in
+            let scope = HelpVersionScope(rawValue: dependency.scope.rawValue) ?? .shipping
             return DecodedDependencyEntry(
                 kind: dependency.kind,
                 entry: HelpVersionEntry(
-                    id: "dependency-\(identifier)",
+                    id: "dependency-\(dependency.id)",
                     titleKey: nil,
-                    fallbackTitle: name,
-                    value: version,
-                    sourceOwner: sourceOwner,
-                    scope: dependency.scope
+                    fallbackTitle: dependency.name,
+                    value: dependency.version,
+                    sourceOwner: dependency.sourceOwner,
+                    scope: scope
                 )
             )
         }
@@ -525,58 +514,9 @@ enum HelpVersionCatalog {
         return "\(profileID) · \(policyVersion)"
     }
 
-    private struct DependencyManifest: Decodable {
-        let schemaVersion: Int
-        let entries: [Dependency]
-    }
-
-    private struct Dependency: Decodable {
-        enum Kind: String, Decodable {
-            case library
-            case package
-        }
-
-        enum Scope: String, Decodable {
-            case shipping
-            case buildTest = "build_test"
-        }
-
-        let id: String
-        let name: String
-        let version: String
-        let kind: Kind
-        let sourceOwner: String
-        let scope: HelpVersionScope
-
-        enum CodingKeys: String, CodingKey {
-            case id
-            case name
-            case version
-            case kind
-            case sourceOwner
-            case scope
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decode(String.self, forKey: .id)
-            name = try container.decode(String.self, forKey: .name)
-            version = try container.decode(String.self, forKey: .version)
-            kind = try container.decode(Kind.self, forKey: .kind)
-            sourceOwner = try container.decode(String.self, forKey: .sourceOwner)
-            let rawScope = try container.decode(Scope.self, forKey: .scope)
-            scope = HelpVersionScope(rawValue: rawScope.rawValue) ?? .shipping
-        }
-    }
-
     private struct DecodedDependencyEntry {
-        let kind: Dependency.Kind
+        let kind: DetailedVersionInventoryKind
         let entry: HelpVersionEntry
-    }
-
-    private enum DependencyManifestError: Error {
-        case unsupportedSchema
-        case invalidEntry
     }
 }
 

@@ -2,7 +2,8 @@
 
 This is a Mac-local, no-network companion pipeline. It does not download a
 model, run a server, or receive iPad project data. The operator supplies local
-JSONL and an already-verified model directory.
+JSONL or an iPad-exported dataset manifest, plus an already-verified model
+directory.
 
 The pinned model choices are:
 
@@ -16,7 +17,7 @@ license. The local model directory must contain a matching
 `model_provenance.json`; the trainer does not infer provenance from a folder
 name.
 
-## Dataset JSONL
+## Dataset JSONL or iPad export
 
 Each eligible row needs `source_id`, `language`, `text` (or `target_text`),
 `start`, `end`, and `human_reviewed: true`. Optional `fps`, `raw_text`,
@@ -24,6 +25,11 @@ Each eligible row needs `source_id`, `language`, `text` (or `target_text`),
 artifact. Rows marked not reviewed are retained in `rejected.jsonl` as
 `weak_ground_truth` and never train an artifact. The splitter assigns whole
 source IDs to train/validation/test; it never splits cue rows randomly.
+
+The iPad Settings screen's `Export Dataset` JSON is accepted directly by
+`prepare`; it is converted to the same bounded JSONL rows using the exported
+frame rate and never copies or reads the source media. A missing or unknown
+iPad schema fails closed.
 
 ## Commands
 
@@ -41,6 +47,12 @@ python3 -m tools.subtitle_learning_trainer.cli train \
 python3 -m tools.subtitle_learning_trainer.cli verify \
   --manifest artifacts/manifest.json \
   --public-key ~/.config/taption/trainer-signing-public.pem
+
+python3 -m tools.subtitle_learning_trainer.cli package \
+  --manifest artifacts/manifest.json \
+  --role llm_adapter \
+  --output artifacts/llm-adapter-for-ipad.json \
+  --public-key ~/.config/taption/trainer-signing-public.pem
 ```
 
 To train an adapter locally instead of importing one, replace `--adapter-dir`
@@ -49,4 +61,7 @@ with `--run-mlx`. The command invokes `mlx_lm.lora` with
 The final manifest signs one canonical SHA-256 payload covering
 `style_policy`, `boundary_timing`, and the `llm_adapter` descriptor. Use
 `--allow-unsigned` only for local fixtures; an unsigned manifest is rejected
-by default during verification.
+by default during verification. `package` verifies that manifest first and then
+emits the app's `SubtitleLearningArtifactExportEnvelope`; adapter files are
+stored in a deterministic ZIP payload and policy files remain canonical JSON.
+The app still verifies the payload byte count and SHA-256 before activation.

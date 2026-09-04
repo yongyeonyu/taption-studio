@@ -19,6 +19,7 @@
 		F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
+		F5A55A010000000000000003 /* TaptionDependencyCatalogKit in Frameworks */ = {isa = PBXBuildFile; productRef = F5A55A010000000000000002 /* TaptionDependencyCatalogKit */; };
 		B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
 		B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
 		B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
@@ -179,6 +180,7 @@
 				C7A55A010000000000000003 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000003 /* TaptionProjectFormatKit in Frameworks */,
+				F5A55A010000000000000003 /* TaptionDependencyCatalogKit in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
@@ -293,6 +295,7 @@
 				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* TaptionProjectFormatKit */,
+				F5A55A010000000000000002 /* TaptionDependencyCatalogKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -466,6 +469,7 @@
 				C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */,
 				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionProjectFormatKit" */,
+				F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */,
 				F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */,
 				B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
@@ -1007,6 +1011,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionVADRuntime;
 		};
+		F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionDependencyCatalogKit;
+		};
 		B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionBottomMenuKit;
@@ -1108,6 +1116,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */;
 			productName = TaptionVADRuntime;
+		};
+		F5A55A010000000000000002 /* TaptionDependencyCatalogKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */;
+			productName = TaptionDependencyCatalogKit;
 		};
 		B8A55B010000000000000002 /* TaptionBottomMenuKit */ = {
 			isa = XCSwiftPackageProductDependency;

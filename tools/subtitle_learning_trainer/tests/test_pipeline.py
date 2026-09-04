@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import base64
+import hashlib
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 from tools.subtitle_learning_trainer.catalog import model_spec
@@ -11,6 +14,7 @@ from tools.subtitle_learning_trainer.pipeline import (
     build_manifest,
     fit_boundary_timing,
     fit_style_policy,
+    package_artifact,
     prepare_dataset,
     train_pipeline,
     verify_manifest,
@@ -77,6 +81,64 @@ class SubtitleLearningTrainerTests(unittest.TestCase):
             with self.assertRaises(TrainerError):
                 prepare_dataset(source, root / "prepared", "kor")
 
+    def test_prepare_accepts_the_ipad_manifest_export(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest = {
+                "schemaVersion": "taption.subtitle_learning_dataset.v1",
+                "datasetID": str(uuid.uuid4()),
+                "language": "kor",
+                "sourceRevision": 12,
+                "sourceKind": "files",
+                "mediaFPS": 30.0,
+                "timebase": {"numerator": 1, "denominator": 1},
+                "examples": [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "sourceID": f"source-{index}",
+                        "rawText": "raw",
+                        "targetText": "교정 자막",
+                        "startFrame": 0,
+                        "endFrame": 30,
+                        "groundTruth": "reviewed",
+                        "split": "train",
+                    }
+                    for index in range(3)
+                ],
+                "rejectedExampleCount": 0,
+                "manifestDigest": "",
+            }
+            canonical = {key: value for key, value in manifest.items() if key != "manifestDigest"}
+            manifest["manifestDigest"] = hashlib.sha256(
+                json.dumps(
+                    canonical,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            source = root / "dataset.json"
+            source.write_text(json.dumps(manifest), encoding="utf-8")
+            metadata = prepare_dataset(source, root / "prepared", "kor")
+            self.assertEqual(metadata["dataset_id"], manifest["datasetID"])
+            self.assertEqual(metadata["source_revision"], 12)
+            self.assertEqual(metadata["input_schema"], "taption.subtitle_learning_dataset.v1")
+            rows = [
+                json.loads(line)
+                for line in (root / "prepared" / "dataset.jsonl").read_text().splitlines()
+            ]
+            self.assertEqual(rows[0]["start"], 0.0)
+            self.assertEqual(rows[0]["end"], 1.0)
+            self.assertEqual(rows[0]["fps"], 30.0)
+
+    def test_prepare_rejects_unknown_json_dataset_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "dataset.json"
+            source.write_text('{"schemaVersion":"unknown"}', encoding="utf-8")
+            with self.assertRaisesRegex(TrainerError, "unsupported JSON dataset schema"):
+                prepare_dataset(source, root / "prepared", "kor")
+
     def test_style_and_boundary_fits_are_deterministic(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -114,6 +176,39 @@ class SubtitleLearningTrainerTests(unittest.TestCase):
             files["boundary_timing"].write_text("tampered", encoding="utf-8")
             with self.assertRaises(TrainerError):
                 verify_manifest(root / "manifest.json", allow_unsigned=True)
+
+    def test_package_emits_an_ipad_import_envelope(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {}
+            for role in ("style_policy", "boundary_timing", "llm_adapter"):
+                path = root / f"{role}.json"
+                path.write_text(json.dumps({"role": role}), encoding="utf-8")
+                files[role] = path
+            dataset_id = str(uuid.uuid4())
+            build_manifest(
+                output_dir=root,
+                language="kor",
+                model=model_spec("qwen3-1.7b-4bit"),
+                artifact_paths=files,
+                metadata={"dataset_id": dataset_id, "source_revision": 7},
+                allow_unsigned=True,
+            )
+            output = root / "import.json"
+            result = package_artifact(
+                root / "manifest.json",
+                output,
+                role="style_policy",
+                allow_unsigned=True,
+            )
+            self.assertEqual(result["status"], "packaged")
+            envelope = json.loads(output.read_text())
+            descriptor = envelope["descriptor"]
+            payload = base64.b64decode(envelope["payloadBase64"])
+            self.assertEqual(descriptor["schemaVersion"], "taption.subtitle_learning_artifact.v1")
+            self.assertEqual(descriptor["datasetID"], dataset_id)
+            self.assertEqual(descriptor["kind"], "packaging_policy")
+            self.assertEqual(descriptor["byteCount"], len(payload))
 
     def test_unknown_model_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

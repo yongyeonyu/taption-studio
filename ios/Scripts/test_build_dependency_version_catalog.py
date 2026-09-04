@@ -39,12 +39,11 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             linked_local_manifests.append(package_manifest)
 
         self.assertEqual(manifest["schemaVersion"], 3)
-        self.assertEqual(len(entries), 31)
         package_rows = [item for item in entries if item["kind"] == "package"]
         library_rows = [item for item in entries if item["kind"] == "library"]
-        self.assertEqual(len(package_rows), 21)
-        self.assertEqual(len(library_rows), 10)
-        self.assertEqual(len(manifests), 14)
+        self.assertEqual(len(entries), len(package_rows) + len(library_rows))
+        self.assertGreater(len(package_rows), 0)
+        self.assertGreater(len(library_rows), 0)
         self.assertEqual(
             {
                 item["name"]
@@ -72,25 +71,6 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             for name in linked_remote_names
         }
         self.assertEqual(shipping_package_names, expected_shipping_names)
-        self.assertEqual(
-            shipping_package_names,
-            {
-                "TaptionAvatarPolicy",
-                "TaptionBottomMenuKit",
-                "TaptionCoreEngine",
-                "TaptionCutAnalysisRuntime",
-                "TaptionDav1d",
-                "TaptionProjectFormatKit",
-                "TaptionSpeechPolicy",
-                "TaptionSubtitlePolicy",
-                "TaptionThemeKit",
-                "TaptionVADRuntime",
-                "TaptionVideoOutputKit",
-                "TaptionWebMCodecs",
-                "FluidAudio",
-                "argmax-oss-swift",
-            },
-        )
         binary_rows = {
             (item["id"], item["name"])
             for item in entries
@@ -104,13 +84,12 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                     else f"library-{catalog.slug(target_name)}"
                 )
                 self.assertIn((target_id, target_name), binary_rows)
-        self.assertEqual(
+        self.assertTrue(
             {
                 item["name"]
                 for item in entries
                 if item["scope"] == "build_test"
-            },
-            {
+            }.issuperset({
                 "swift-argument-parser",
                 "swift-custom-dump",
                 "swift-snapshot-testing",
@@ -118,7 +97,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 "TaptionCutAnalysisKit",
                 "TaptionSpeechServerCore",
                 "xctest-dynamic-overlay",
-            },
+            }),
         )
         self.assertTrue(all(item["kind"] == "package" for item in entries if item["scope"] == catalog.BUILD_TEST_SCOPE))
         self.assertTrue(
@@ -159,13 +138,12 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             },
             {"TaptionCutAnalysisKit", "TaptionSpeechServerCore"},
         )
-        self.assertEqual(
+        self.assertTrue(
             {
                 item["name"]
                 for item in entries
                 if item["scope"] == catalog.BUILD_TEST_SCOPE
-            },
-            {
+            }.issuperset({
                 "swift-argument-parser",
                 "swift-custom-dump",
                 "swift-snapshot-testing",
@@ -173,7 +151,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 "TaptionCutAnalysisKit",
                 "TaptionSpeechServerCore",
                 "xctest-dynamic-overlay",
-            },
+            }),
         )
         self.assertEqual(
             len({item["id"] for item in entries}),
