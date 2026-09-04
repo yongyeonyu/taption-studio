@@ -407,6 +407,7 @@
 				BD3076FB473DCFF2D21D0134 /* Sources */,
 				210CA42628A37E23D0401961 /* Frameworks */,
 				5FE6789F64AAED5A95A7242B /* Resources */,
+				C0D3B01D0000000000000002 /* Generate Build Provenance */,
 			);
 			buildRules = (
 			);
@@ -554,6 +555,24 @@
 
 /* Begin PBXShellScriptBuildPhase section */
 		C0D3B01D0000000000000001 /* Generate Build Provenance */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/..",
+				"$(SRCROOT)/Scripts/generate_build_provenance.sh",
+			);
+			name = "Generate Build Provenance";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/TaptionBuildProvenance.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/Scripts/generate_build_provenance.sh\"\n";
+		};
+		C0D3B01D0000000000000002 /* Generate Build Provenance */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;

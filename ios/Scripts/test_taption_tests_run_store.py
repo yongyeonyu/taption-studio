@@ -74,6 +74,17 @@ PROOF_COMPLETED_STATUS_FAILED = "\n".join(
                     "status": "failed", "anomaly_count": 16}),
     ]
 ).encode("utf-8")
+PROOF_INTENTIONAL_SKIP = "\n".join(
+    [
+        json.dumps({"event": "beta_device_test_requested", "status": "started"}),
+        json.dumps({"event": "beta_device_test_assertion", "assertion": "a1",
+                    "status": "failed"}),
+        json.dumps({"event": "beta_device_test_basic_features_completed",
+                    "status": "skipped", "reason": "needs_editor_front_surface"}),
+        json.dumps({"event": "beta_device_test_completed",
+                    "status": "skipped", "reason": "needs_editor_front_surface"}),
+    ]
+).encode("utf-8")
 
 
 class IndexParsingTests(unittest.TestCase):
@@ -257,6 +268,18 @@ class VerifyRunTests(unittest.TestCase):
         )
         self.assertIn("workflow_failure_count_2", result.workflow_failures)
         self.assertIn("run_json_outcome_contradicts_proof", result.workflow_failures)
+
+    def test_intentional_skip_is_valid_but_not_reported_as_pass(self) -> None:
+        result = verify_run(self._make_run(proof=PROOF_INTENTIONAL_SKIP))
+        self.assertTrue(result.integrity_passed)
+        self.assertTrue(result.gate_passed)
+        self.assertTrue(result.workflow_status_passed)
+        self.assertTrue(result.intentional_skip)
+        self.assertTrue(result.passed)
+        self.assertEqual(result.verdict_label, "SKIP")
+        self.assertEqual(result.summary_dict()["verdict"], "SKIP")
+        self.assertIn("workflow_status=SKIP", result.concise_lines())
+        self.assertIn("verdict=SKIP", result.concise_lines())
 
     def test_missing_manifest_fails(self) -> None:
         empty = self.root / "empty"

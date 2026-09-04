@@ -150,7 +150,19 @@ extension ContentViewModel {
             )
         }
 
+        // A run-all sweep reuses this model after earlier media plans. Clearing
+        // only the URL leaves the player/video state alive, so the intended
+        // missing-video probe can start recognition and block the next media
+        // preparation. Use the production close path to establish the complete
+        // empty-video precondition.
+        if isVideoLoaded || player != nil || selectedVideoURL != nil
+            || selectedPhotoLibraryVideoIdentifier != nil {
+            closeCurrentVideo(source: "beta_device_stt_menu_missing_video_precondition")
+        } else if whisperUserRecognitionTask != nil {
+            stopWhisperRecognition()
+        }
         selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = nil
         let firstModelID = descriptors.first?.id ?? .smallMultilingual
         setWhisperRecognitionSTT1Model(firstModelID)
         startWhisperRecognition()
@@ -166,6 +178,9 @@ extension ContentViewModel {
                 "detail": .string(whisperRecognitionMenuState.detailText)
             ]
         )
+        if whisperUserRecognitionTask != nil {
+            stopWhisperRecognition()
+        }
 
         let preparedMedia = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
@@ -199,10 +214,20 @@ extension ContentViewModel {
 
         var selectedModelCount = 0
         for descriptor in descriptors {
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                modelSelectionOrder: [],
+                installedModelIDs: originalMenuState.installedModelIDs,
+                modelInstallInfosByID: originalMenuState.modelInstallInfosByID,
+                phase: .idle,
+                progressFraction: 0,
+                detailText: "Whisper ready"
+            )
+            let modelIsSelectable = WhisperRecognitionMenuPresentation.isModelSelectable(
+                descriptor.id
+            )
             selectWhisperRecognitionModel(descriptor.id)
-            // Selection order owns the lane now: a row tap must place the model
-            // in STT1 or STT2, not necessarily in STT1.
-            let selectedPassed = whisperRecognitionMenuState.slot(for: descriptor.id) != nil
+            let assignedSlot = whisperRecognitionMenuState.slot(for: descriptor.id)
+            let selectedPassed = modelIsSelectable ? assignedSlot != nil : assignedSlot == nil
             if selectedPassed {
                 selectedModelCount += 1
             }
@@ -213,7 +238,9 @@ extension ContentViewModel {
                 fields: [
                     "workflow": .string("stt_menu_actions"),
                     "display_name": .string(descriptor.displayName),
-                    "gate": .string(descriptor.gate.rawValue)
+                    "gate": .string(descriptor.gate.rawValue),
+                    "model_selectable": .bool(modelIsSelectable),
+                    "assigned_slot": .string(assignedSlot?.rawValue ?? "none")
                 ],
                 proofLogger: proofLogger
             )
@@ -223,7 +250,8 @@ extension ContentViewModel {
                 fields: [
                     "workflow": .string("stt_menu_actions"),
                     "model_id": .string(descriptor.id.rawValue),
-                    "selected_model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue)
+                    "model_selectable": .bool(modelIsSelectable),
+                    "assigned_slot": .string(assignedSlot?.rawValue ?? "none")
                 ]
             )
         }
@@ -395,6 +423,7 @@ extension ContentViewModel {
                 detailText: "\(descriptor.displayName) downloaded"
             )
 
+            let canDelete = WhisperRecognitionMenuPresentation.canDeleteModel(descriptor.id)
             deleteSelectedWhisperRecognitionModel()
             await waitForBetaDeviceTestMenuPhaseToLeave(.deleting, timeout: 2)
             let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
@@ -402,19 +431,27 @@ extension ContentViewModel {
             let extraRemainingFileCount = extraDeleteURLs.reduce(0) { total, url in
                 total + Self.betaDeviceTestDirectoryStats(url, fileManager: fileManager).fileCount
             }
-            let deletePassed = !fileManager.fileExists(atPath: modelURL.path)
-                && !whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
-                && whisperRecognitionMenuState.phase != .deleting
-                && extraDeletePassed
+            let deletePassed = if canDelete {
+                !fileManager.fileExists(atPath: modelURL.path)
+                    && !whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
+                    && whisperRecognitionMenuState.phase != .deleting
+                    && extraDeletePassed
+            } else {
+                fileManager.fileExists(atPath: modelURL.path)
+                    && afterStats.fileCount == beforeStats.fileCount
+                    && whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
+                    && whisperRecognitionMenuState.phase == .failed
+            }
             if deletePassed {
                 deleteCount += 1
             }
             logBetaDeviceTestWhisperModelAction(
-                actionType: "delete",
+                actionType: canDelete ? "delete" : "delete_unavailable",
                 modelID: descriptor.id,
                 status: deletePassed ? "success" : "failed",
                 fields: [
                     "workflow": .string("stt_menu_actions"),
+                    "delete_supported": .bool(canDelete),
                     "deleted_artifact_count": .int(max(0, beforeStats.fileCount - afterStats.fileCount)),
                     "extra_delete_candidate_count": .int(extraDeleteURLs.count),
                     "extra_remaining_file_count": .int(extraRemainingFileCount)
@@ -434,6 +471,7 @@ extension ContentViewModel {
                 fields: [
                     "workflow": .string("stt_menu_actions"),
                     "model_id": .string(descriptor.id.rawValue),
+                    "delete_supported": .bool(canDelete),
                     "remaining_file_count": .int(afterStats.fileCount),
                     "extra_delete_candidate_count": .int(extraDeleteURLs.count),
                     "extra_remaining_file_count": .int(extraRemainingFileCount),

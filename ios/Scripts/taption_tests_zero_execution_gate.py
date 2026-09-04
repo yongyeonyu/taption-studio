@@ -106,7 +106,8 @@ class ProofWorkflowStatus:
     if it is reported under a `beta_device_test_completed` event name:
 
       * a `beta_device_test_failed` event appears, OR
-      * the terminal `beta_device_test_completed` row's `status` != "ok"
+      * the terminal `beta_device_test_completed` row's `status` is neither
+        "ok" nor an intentional "skipped"
         (missing status counts as failure, matching the analyzer), OR
       * any workflow `_completed` row's `status` != "ok", OR
       * an `anomaly_count` > 0 appears.
@@ -124,7 +125,19 @@ class ProofWorkflowStatus:
     max_anomaly_count: int = 0
 
     @property
+    def intentional_skip(self) -> bool:
+        return (
+            self.saw_terminal_completed
+            and self.terminal_completed_status == "skipped"
+        )
+
+    @property
     def failed(self) -> bool:
+        # Match analyze_beta_device_test.py: a terminal `skipped` is an honest
+        # condition gate. Pre-skip failed/assertion/workflow rows describe why
+        # the plan could not proceed and must not turn that SKIP into FAIL.
+        if self.intentional_skip:
+            return False
         return (
             self.terminal_failed_count > 0
             or (self.saw_terminal_completed and self.terminal_completed_status != "ok")
@@ -133,6 +146,8 @@ class ProofWorkflowStatus:
         )
 
     def failure_tokens(self) -> list[str]:
+        if self.intentional_skip:
+            return []
         tokens: list[str] = []
         if self.terminal_failed_count > 0:
             tokens.append(f"failed_event_count_{self.terminal_failed_count}")
@@ -153,6 +168,7 @@ class ProofWorkflowStatus:
             "terminal_failed_count": self.terminal_failed_count,
             "workflow_failure_count": self.workflow_failure_count,
             "max_anomaly_count": self.max_anomaly_count,
+            "intentional_skip": self.intentional_skip,
             "failed": self.failed,
             "failure_tokens": self.failure_tokens(),
         }

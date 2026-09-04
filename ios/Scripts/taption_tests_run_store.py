@@ -193,6 +193,8 @@ class VerifyResult:
     # DEX-175: independent parse of the pulled proof-log terminal row. A verdict
     # can never trust run.json's outcome alone — it must cross-check the proof.
     workflow_failures: list[str] = field(default_factory=list)
+    workflow_terminal_status: str = ""
+    intentional_skip: bool = False
 
     @property
     def integrity_passed(self) -> bool:
@@ -208,10 +210,16 @@ class VerifyResult:
 
     @property
     def passed(self) -> bool:
-        # Verdict = PASS only when integrity PASS, the zero-execution gate PASS,
-        # AND the proof terminal is a genuine success (DEX-175). A run.json that
-        # claims outcome=completed cannot override a proof terminal that failed.
+        # The verifier exits successfully for an intact, non-zero run whose
+        # proof terminal is either PASS or an honest SKIP. `verdict_label`
+        # preserves that distinction for operators and machine-readable output.
         return self.integrity_passed and self.gate_passed and self.workflow_status_passed
+
+    @property
+    def verdict_label(self) -> str:
+        if not self.passed:
+            return "FAIL"
+        return "SKIP" if self.intentional_skip else "PASS"
 
     def summary_dict(self) -> dict[str, Any]:
         return {
@@ -235,6 +243,9 @@ class VerifyResult:
             "gate_passed": self.gate_passed,
             "workflow_status_passed": self.workflow_status_passed,
             "workflow_failures": self.workflow_failures,
+            "workflow_terminal_status": self.workflow_terminal_status,
+            "intentional_skip": self.intentional_skip,
+            "verdict": self.verdict_label,
             "passed": self.passed,
         }
 
@@ -251,8 +262,13 @@ class VerifyResult:
             f"integrity={'PASS' if self.integrity_passed else 'FAIL'}",
             f"zero_execution_gate={'PASS' if self.gate_passed else 'FAIL'} "
             f"(executed_unit_count={gate_count})",
-            f"workflow_status={'PASS' if self.workflow_status_passed else 'FAIL'}",
-            f"verdict={'PASS' if self.passed else 'FAIL'}",
+            "workflow_status="
+            + (
+                "FAIL"
+                if not self.workflow_status_passed
+                else "SKIP" if self.intentional_skip else "PASS"
+            ),
+            f"verdict={self.verdict_label}",
         ]
         for token in self.integrity_failures:
             lines.append(f"integrity_failure={token}")
@@ -356,6 +372,8 @@ def verify_run(run_dir: Path, *, min_executed: int = 1) -> VerifyResult:
         except OSError:
             continue
     workflow_status = scan_proof_workflow_status_in_texts(texts)
+    result.workflow_terminal_status = workflow_status.terminal_completed_status or ""
+    result.intentional_skip = workflow_status.intentional_skip
     result.workflow_failures.extend(workflow_status.failure_tokens())
     if workflow_status.failed and result.outcome_status == "completed":
         # run.json disagrees with its own proof — the exact DEX-175 false PASS.

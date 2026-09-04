@@ -131,6 +131,19 @@ class ProofWorkflowStatusTests(unittest.TestCase):
         self.assertIn("workflow_failure_count_2", tokens)
         self.assertIn("anomaly_count_16", tokens)
 
+    def test_terminal_skipped_is_honest_skip_not_failure(self) -> None:
+        status = scan_proof_workflow_status(
+            [
+                {"event": "beta_device_test_failed", "status": "failed"},
+                {"event": "beta_device_test_basic_features_completed",
+                 "status": "skipped"},
+                {"event": "beta_device_test_completed", "status": "skipped"},
+            ]
+        )
+        self.assertTrue(status.intentional_skip)
+        self.assertFalse(status.failed)
+        self.assertEqual(status.failure_tokens(), [])
+
     def test_anomaly_count_alone_is_failure(self) -> None:
         status = scan_proof_workflow_status(
             [{"event": "beta_device_test_completed", "status": "ok", "anomaly_count": 3}]
