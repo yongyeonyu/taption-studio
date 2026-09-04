@@ -3,6 +3,10 @@ import Foundation
 import Testing
 @testable import Taption
 
+private let autoCaptionHostSourceCheckoutAvailable = FileManager.default.fileExists(
+    atPath: #filePath
+)
+
 /// Owner batch 2026-08-04 for the 자동 자막 (Auto Caption) menu:
 ///
 /// 1. An undownloaded model exposes only its Download action; its selection
@@ -112,7 +116,11 @@ struct AutoCaptionMenuOwnerBatchTests {
         )
     }
 
-    @Test func modelRowWiresTheDownloadGateWithoutAnEmptyLeadingSelectionEllipse() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func modelRowWiresTheDownloadGateWithoutAnEmptyLeadingSelectionEllipse() throws {
         let popup = try popupBody()
         #expect(popup.contains("WhisperRecognitionMenuPresentation.isModelSelectionEnabled("))
         #expect(!popup.contains("isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable("))
@@ -136,7 +144,11 @@ struct AutoCaptionMenuOwnerBatchTests {
 
     // MARK: - 2. Row command label size
 
-    @Test func modelRowCommandLabelsSitOnePointUnderTheSharedMetadataToken() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func modelRowCommandLabelsSitOnePointUnderTheSharedMetadataToken() throws {
         #expect(
             WhisperRecognitionMenuPresentation.modelRowActionLabelFontSize
                 == TaptionTypographyMetrics.metadataFontSize - 1
@@ -155,7 +167,11 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(countOccurrences(of: "TaptionTypographyMetrics.metadataFontSize", in: row) >= 2)
     }
 
-    @Test func managedModelRowAndActionsAreBorderlessWithoutLosingTheirStateChrome() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func managedModelRowAndActionsAreBorderlessWithoutLosingTheirStateChrome() throws {
         let row = try managedModelRowBody()
 
         // Only the STT1/STT2 capsule keeps a stroke. The managed row and its
@@ -195,7 +211,11 @@ struct AutoCaptionMenuOwnerBatchTests {
 
     // MARK: - 4. Cut-gap alignment switch
 
-    @Test func cutGapAlignmentIsASwitchInThePanelAndAStartPathReadInTheModel() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func cutGapAlignmentIsASwitchInThePanelAndAStartPathReadInTheModel() throws {
         let popup = try popupBody()
         #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
         #expect(popup.contains("alignsCutsAndGapsOnStart"))
@@ -235,7 +255,11 @@ struct AutoCaptionMenuOwnerBatchTests {
 
     /// Cut Analysis no longer exposes the redundant one-shot snap command.
     /// The persisted auto-snap toggle remains the single owner-facing control.
-    @Test func cutTabDoesNotExposeSeparatePostAnalysisSubtitleSnapCommand() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func cutTabDoesNotExposeSeparatePostAnalysisSubtitleSnapCommand() throws {
         let cutPopup = try sourceFile(
             "Taption/UI/Release/WaveformVADRunPopupView.swift"
         )
@@ -278,7 +302,11 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(running.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD running")
     }
 
-    @Test func autoCaptionTabNoLongerRendersTheStatusWindow() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func autoCaptionTabNoLongerRendersTheStatusWindow() throws {
         let popup = try popupBody()
         #expect(!popup.contains("text.stt_popup.cut_gap_alignment_status"))
         #expect(!popup.contains("cutGapAlignmentStatusText"))
@@ -287,7 +315,11 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
     }
 
-    @Test func individualStartUsesTheSharedFooterButtonWhileStartAllKeepsTheWaveformIcon() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func individualStartUsesTheSharedFooterButtonWhileStartAllKeepsTheWaveformIcon() throws {
         let popup = try popupBody()
         let individualStart = try sourceSlice(
             popup,
@@ -311,7 +343,11 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(combinedMenu.contains("PrimaryEditorFooterActionButton("))
     }
 
-    @Test func bottomMenuIconsAreTenPercentSmallerThanThePriorSizes() throws {
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func bottomMenuIconsAreTenPercentSmallerThanThePriorSizes() throws {
         let source = try sourceFile(Self.panelPath)
         #expect(source.contains("iconSize: compact ? 20.7 : 22.5"))
         #expect(!source.contains("iconSize: compact ? 23 : 25"))

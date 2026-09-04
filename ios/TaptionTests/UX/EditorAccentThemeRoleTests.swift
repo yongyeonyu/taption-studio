@@ -4,6 +4,10 @@ import TaptionThemeKit
 import Testing
 @testable import Taption
 
+private let editorThemeHostSourceCheckoutAvailable = FileManager.default.fileExists(
+    atPath: #filePath
+)
+
 /// Owner directive: switching accent themes must move whole functional color
 /// families together (old yellow / blue / purple / cyan families), not just
 /// the single accent — with complementary pairing inside each theme. The
@@ -114,7 +118,11 @@ struct EditorAccentThemeRoleTests {
         )
     }
 
-    @Test func playheadWidgetsUsePaletteRolesInsteadOfLegacyBlackAndCyan() throws {
+    @Test(.disabled(
+        if: !editorThemeHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func playheadWidgetsUsePaletteRolesInsteadOfLegacyBlackAndCyan() throws {
         let source = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
         let colorSource = try sourceText("Taption/UI/Release/PlayheadVisualColor.swift")
 
