@@ -1004,7 +1004,7 @@ extension ContentViewModel {
             && normalSilenceCreated != nil
             && normalSilenceEdited?.isGap == false
             && normalSilenceEdited?.text == "test입니다"
-            && normalSilenceEdited?.source == nil
+            && normalSilenceEdited?.source == SubtitleSegment.manualAddRowSource
             && subtitles.count == normalSilenceCountBeforeAdd + 1
             && normalSilenceRange?.lowerBound == FrameClockSync.frame(for: 1.0, fps: fps)
             && normalSilenceRange?.upperBound == FrameClockSync.frame(for: 2.0, fps: fps)
@@ -1021,6 +1021,8 @@ extension ContentViewModel {
                 "count_after_add": .int(subtitles.count),
                 "text_length": .int(normalSilenceEdited?.text.count ?? 0),
                 "text_matches_expected": .bool(normalSilenceEdited?.text == "test입니다"),
+                "source": .string(normalSilenceEdited?.source ?? ""),
+                "expected_source": .string(SubtitleSegment.manualAddRowSource),
                 "start_frame": .int(normalSilenceRange?.lowerBound ?? -1),
                 "end_frame": .int(normalSilenceRange?.upperBound ?? -1)
             ],

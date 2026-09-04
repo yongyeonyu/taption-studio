@@ -37,6 +37,30 @@ extension ContentViewModel {
         Data("taption-model-storage-fixture:\(modelID.rawValue):\(relativePath)".utf8)
     }
 
+    /// Returns true only when every required artifact contains this fixture's
+    /// exact deterministic payload. A structurally complete real or corrupt
+    /// model is never classified as a fixture from a filename alone.
+    nonisolated static func isWhisperModelStorageFixtureModel(
+        for modelID: WhisperRecognitionModelID,
+        at modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        completeWhisperMenuModelArtifactRelativePaths.allSatisfy { relativePath in
+            let artifactURL = whisperMenuModelArtifactURL(
+                modelURL: modelURL,
+                relativePath: relativePath
+            )
+            guard fileManager.fileExists(atPath: artifactURL.path),
+                  let data = try? Data(contentsOf: artifactURL) else {
+                return false
+            }
+            return data == whisperModelStorageFixtureArtifactPayload(
+                modelID: modelID,
+                relativePath: relativePath
+            )
+        }
+    }
+
     /// Writes a tiny fake-but-structurally-complete model directory that
     /// `isCompleteWhisperMenuModelDirectory` accepts. Never touches an
     /// existing complete (possibly real) install.

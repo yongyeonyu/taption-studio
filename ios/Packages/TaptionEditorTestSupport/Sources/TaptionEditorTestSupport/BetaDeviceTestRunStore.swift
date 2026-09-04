@@ -260,6 +260,7 @@ public nonisolated enum BetaDeviceTestRunStore {
         // Terminal `beta_device_test_completed` status field ("ok" when the run
         // genuinely passed; "failed" or missing when it did not). Last one wins.
         var terminalCompletedStatus: String?
+        var terminalCompletedReason: String?
         // Count of workflow `beta_device_test_<stage>_completed` rows (the
         // terminal `beta_device_test_completed` included, matching the analyzer's
         // `workflow_completed` set) whose `status` is present and != "ok".
@@ -288,6 +289,7 @@ public nonisolated enum BetaDeviceTestRunStore {
             case "beta_device_test_completed":
                 sawCompleted = true
                 terminalCompletedStatus = status
+                terminalCompletedReason = record["reason"] as? String
             case "beta_device_test_failed":
                 sawFailed = true
                 if let stage = record["stage"] as? String, !stage.isEmpty {
@@ -310,7 +312,19 @@ public nonisolated enum BetaDeviceTestRunStore {
             // (needs_bundled_av1_asset) and the STT real-recognition plans
             // (needs_installed_whisper_model / needs_bundled_speech_sample) emit it.
             if terminalCompletedStatus == Self.intentionalSkipStatus {
-                return Outcome(status: .completed, reason: "skipped_needs_bundled_asset")
+                let reason = terminalCompletedReason?.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+                let outcomeReason: String
+                if let reason, !reason.isEmpty {
+                    outcomeReason = "skipped_\(reason)"
+                } else {
+                    outcomeReason = "skipped"
+                }
+                return Outcome(
+                    status: .completed,
+                    reason: outcomeReason
+                )
             }
             // A terminal `completed` event whose status is not "ok" is a FAILED
             // workflow reported under a "completed" event name — the DEX-175 bug.

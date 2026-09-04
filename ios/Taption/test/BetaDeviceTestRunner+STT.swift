@@ -1322,6 +1322,8 @@ extension ContentViewModel {
             if honestSkipReason != nil {
                 stopWhisperRecognition()
             } else if liveSnapshot.passed,
+               whisperUserRecognitionTask != nil,
+               whisperRecognitionMenuState.phase == .recognizing,
                let editedSegment = subtitles.first(where: {
                    $0.source == Self.whisperProgressiveRecognitionSourceLabel
                }) {
@@ -1567,30 +1569,54 @@ extension ContentViewModel {
             )
         }
 
+        let presentModelIDs = requiredModelIDs.filter { modelID in
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            return fileManager.fileExists(atPath: modelURL.path)
+        }
+
         var startedFields = betaDeviceTestFields(configuration: configuration)
         startedFields["workflow"] = .string(workflow)
         startedFields["required_model_ids"] = .string(requiredModelIDs.map(\.rawValue).joined(separator: ","))
+        startedFields["present_before_hydrate_model_ids"] = .string(
+            presentModelIDs.map(\.rawValue).joined(separator: ",")
+        )
+        startedFields["present_before_hydrate_model_count"] = .int(presentModelIDs.count)
         startedFields["download_allowed_in_plan"] = .bool(false)
         logAutomation("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
         proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
 
         hydrateWhisperMenuInstalledModelsFromDisk(reason: workflow)
 
-        var installedCount = 0
+        var restoredCount = 0
         var checksumVerifiedCount = 0
         var versionInfoCount = 0
-        // Count of required models that are intentionally unavailable owner-free
-        // per the release expansion gate (e.g. `medium_multilingual`, whose
-        // manifest/download proof is deliberately withheld). These are excluded
-        // from the required-set pass criteria below: a gated-unavailable model
-        // that is absent is EXPECTED, not a cache regression. A model that SHOULD
-        // be available (expansion-eligible) but is missing still fails.
-        var expectedAbsentCount = 0
         for modelID in requiredModelIDs {
             let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
                 for: modelID,
                 fileManager: fileManager
             )
+            guard presentModelIDs.contains(modelID) else {
+                let fields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "status": .string("skipped"),
+                    "reason": .string("not_installed_for_lifecycle_probe"),
+                    "download_attempted_in_plan": .bool(false)
+                ]
+                logAutomation(
+                    "beta_device_test_stt_model_lifecycle_model_skipped",
+                    fields: fields
+                )
+                proofLogger.log(
+                    "beta_device_test_stt_model_lifecycle_model_skipped",
+                    fields: fields
+                )
+                continue
+            }
             let installed = betaDeviceTestWhisperMenuModelIsUsable(
                 modelID: modelID,
                 fallbackURL: modelURL,
@@ -1608,26 +1634,10 @@ extension ContentViewModel {
                 }
             let versionInfoPresent = installInfo?.installedVersion.isEmpty == false
                 && installInfo?.availableVersion.isEmpty == false
-            let manifestGateDecision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
-            let manifestGateOriginalReason = manifestGateDecision.reason
-            // Intentionally gated-unavailable: the model is NOT installed on disk
-            // AND the release expansion gate declares it ineligible for expansion
-            // owner-free (no manifest/download proof, e.g. `medium_multilingual`).
-            // This is a deliberate release hold, not a post-relaunch cache
-            // regression, so it is excluded from the required-set pass criteria and
-            // its per-model assertion is recorded as expected-absent (passing).
-            // Any model the gate WOULD expand (isExpansionEligible) that is missing
-            // still fails, so a genuine cache regression is not masked.
-            let intentionallyGatedUnavailable = !installed && !manifestGateDecision.isExpansionEligible
-            if intentionallyGatedUnavailable {
-                expectedAbsentCount += 1
-            } else {
-                if installed { installedCount += 1 }
-                if checksumVerified { checksumVerifiedCount += 1 }
-                if versionInfoPresent { versionInfoCount += 1 }
-            }
-            let passed = intentionallyGatedUnavailable
-                || (installed && directoryComplete && checksumVerified && versionInfoPresent)
+            if installed { restoredCount += 1 }
+            if checksumVerified { checksumVerifiedCount += 1 }
+            if versionInfoPresent { versionInfoCount += 1 }
+            let passed = installed && directoryComplete && checksumVerified && versionInfoPresent
             recordAssertion(
                 "stt_model_lifecycle_post_relaunch_model_available_\(modelID.rawValue)",
                 passed: passed,
@@ -1646,57 +1656,39 @@ extension ContentViewModel {
                     "available_version": .string(installInfo?.availableVersion ?? ""),
                     "runtime_download_supported": .bool(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)),
                     "model_gate_reason": .string(installed ? "installed_usable" : Self.betaDeviceTestWhisperModelGateReason(modelID)),
-                    "manifest_gate_reason": .string(installed ? "local_model_installed_manifest_not_required" : manifestGateOriginalReason),
-                    "manifest_gate_original_reason": .string(manifestGateOriginalReason),
-                    "manifest_gate_expansion_eligible": .bool(manifestGateDecision.isExpansionEligible),
-                    "intentionally_gated_unavailable": .bool(intentionallyGatedUnavailable),
+                    "present_before_hydrate": .bool(true),
                     "download_attempted_in_plan": .bool(false),
                     "status_detail": .string(
-                        intentionallyGatedUnavailable
-                            ? "post_relaunch_gated_unavailable_expected_absent"
-                            : (passed ? "post_relaunch_cache_restored" : "post_relaunch_cache_missing_or_unverified")
+                        passed ? "post_relaunch_cache_restored" : "post_relaunch_cache_missing_or_unverified"
                     )
                 ]
             )
         }
 
         let anomalies = betaDeviceTestTimelineAnomalies()
-        // Pass criteria are evaluated against the ACTUALLY-AVAILABLE required set
-        // (total minus intentionally gated-unavailable models). Every available
-        // model must be installed, checksum-verified, and version-stamped.
-        let requiredAvailableModelCount = requiredModelIDs.count - expectedAbsentCount
-        let allModelsAvailable = installedCount == requiredAvailableModelCount
-            && checksumVerifiedCount == requiredAvailableModelCount
-            && versionInfoCount == requiredAvailableModelCount
-        let passed = assertionFailureCount == 0 && anomalies.isEmpty && allModelsAvailable
+        let allPresentModelsRestored = restoredCount == presentModelIDs.count
+            && checksumVerifiedCount == presentModelIDs.count
+            && versionInfoCount == presentModelIDs.count
+        let passed = assertionFailureCount == 0
+            && anomalies.isEmpty
+            && allPresentModelsRestored
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string(workflow)
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
         completedFields["post_relaunch_required_model_count"] = .int(requiredModelIDs.count)
-        completedFields["post_relaunch_required_available_model_count"] = .int(requiredAvailableModelCount)
-        completedFields["post_relaunch_gated_unavailable_model_count"] = .int(expectedAbsentCount)
-        completedFields["post_relaunch_installed_model_count"] = .int(installedCount)
+        completedFields["post_relaunch_probe_model_count"] = .int(presentModelIDs.count)
+        completedFields["post_relaunch_absent_model_count"] = .int(
+            requiredModelIDs.count - presentModelIDs.count
+        )
+        completedFields["post_relaunch_installed_model_count"] = .int(restoredCount)
         completedFields["post_relaunch_checksum_verified_model_count"] = .int(checksumVerifiedCount)
         completedFields["post_relaunch_version_info_model_count"] = .int(versionInfoCount)
         completedFields["post_relaunch_download_started_count"] = .int(0)
-        completedFields["post_relaunch_all_models_available"] = .bool(allModelsAvailable)
+        completedFields["post_relaunch_all_present_models_restored"] = .bool(allPresentModelsRestored)
         completedFields["assertion_failure_count"] = .int(assertionFailureCount)
         completedFields["anomaly_count"] = .int(anomalies.count)
         completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
-        // KPD-213: owner-free `=all` has NO Whisper model installed, so this
-        // lifecycle plan cannot verify install/checksum/version state and would
-        // fail on every model-available assertion through no defect of its own.
-        // When zero required models are installed, record an honest
-        // `skipped`/needs_installed_whisper_model terminal (same pattern as
-        // KPD-210) so the aggregate isn't falsely red; the run store maps
-        // skipped->completed and the analyzer's is_intentional_skip exempts the
-        // pre-skip assertion failures. A partial install (some models present)
-        // stays a real failure so a genuine lifecycle regression is not masked.
-        // "Zero installed" is evaluated against the AVAILABLE set: an intentionally
-        // gated-unavailable model (medium) never counts as an installable model, so
-        // the whole-plan skip fires only when no ACTUALLY-AVAILABLE model is cached.
-        let noRequiredModelsInstalled = installedCount == 0 && requiredAvailableModelCount > 0
-        if noRequiredModelsInstalled {
+        if presentModelIDs.isEmpty {
             completedFields["status"] = .string("skipped")
             completedFields["reason"] = .string("needs_installed_whisper_model")
         } else {

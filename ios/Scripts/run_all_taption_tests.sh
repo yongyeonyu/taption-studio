@@ -157,18 +157,18 @@ console_lane() {
   mkdir -p "$dir"
   local env_json
   local expected_runs baseline_count target_count count waited
-  env_json=$(printf '{"TAPTION_TEST_CONSOLE_AUTORUN":"%s","AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT":"1","AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0"}' "$CONSOLE_AUTORUN")
+  env_json=$(printf '{"TAPTION_TEST_CONSOLE_AUTORUN":"%s","AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT":"1","AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","AISS_PREVIEW_PROXY_MAX_WIDTH":"960","AISS_PREVIEW_PROXY_MAX_HEIGHT":"540"}' "$CONSOLE_AUTORUN")
 
   if [[ -n "$CONSOLE_EXPECTED_RUNS" ]]; then
     expected_runs="$CONSOLE_EXPECTED_RUNS"
   elif [[ "$CONSOLE_AUTORUN" == "all" ]]; then
-    expected_runs=$(python3 - "$ROOT_DIR/Taption/test/TestConsoleCatalog.swift" <<'PY'
+    expected_runs=$(python3 - "$ROOT_DIR/Packages/TaptionEditorTestSupport/Sources/TaptionEditorTestSupport/BetaDeviceTestContracts.swift" <<'PY'
 import re
 import sys
 from pathlib import Path
 
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
-declaration = source.split("static let allPlans:", 1)[1]
+declaration = source.split("static let consolePlans:", 1)[1]
 block = declaration.split("= [", 1)[1].split("\n    ]", 1)[0]
 print(len(re.findall(r"(?m)^\s*\.[A-Za-z][A-Za-z0-9_]*,?\s*$", block)))
 PY
@@ -188,11 +188,7 @@ PY
   target_count=$((baseline_count + expected_runs))
   log "console: baseline_runs=$baseline_count expected_new_runs=$expected_runs target_runs=$target_count"
 
-  log "console: terminating any running $APP_BUNDLE_ID"
-  xcrun devicectl device process terminate --device "$DEVICE_ID" \
-    --bundle-identifier "$APP_BUNDLE_ID" >"$dir/terminate.log" 2>&1 || true
-
-  log "console: launching $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN"
+  log "console: launching $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN (terminating its current instance)"
   if ! xcrun devicectl device process launch --device "$DEVICE_ID" \
       --terminate-existing \
       --environment-variables "$env_json" "$APP_BUNDLE_ID" >"$dir/launch.log" 2>&1; then
@@ -226,6 +222,8 @@ PY
 
   python3 "$ROOT_DIR/Scripts/build_console_lane_summary.py" \
     --reports-dir "$ROOT_DIR/Reports/TaptionTests" \
+    --index "$ROOT_DIR/Reports/TaptionTests/index.jsonl" \
+    --last-run-count "$expected_runs" \
     --out "$REPORT_ROOT/console-lane-summary.json" >"$dir/summary.log" 2>&1
   cat "$dir/summary.log" | tee -a "$REPORT_ROOT/orchestrator.log"
 }

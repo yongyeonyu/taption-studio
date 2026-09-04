@@ -37,6 +37,45 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func modelStorageFixtureDetectionRequiresExactPayloads() throws {
+        let fileManager = FileManager.default
+        removeModelStorageFixtureDirectories(fileManager: fileManager)
+        defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
+
+        let modelID = WhisperRecognitionModelID.smallMultilingual
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: modelID,
+            fileManager: fileManager
+        )
+        #expect(
+            try ContentViewModel.writeWhisperModelStorageFixtureModel(
+                for: modelID,
+                at: modelURL,
+                fileManager: fileManager
+            )
+        )
+        #expect(
+            ContentViewModel.isWhisperModelStorageFixtureModel(
+                for: modelID,
+                at: modelURL,
+                fileManager: fileManager
+            )
+        )
+
+        let sentinelURL = ContentViewModel.whisperMenuModelArtifactURL(
+            modelURL: modelURL,
+            relativePath: "config.json"
+        )
+        try Data("not-the-debug-fixture".utf8).write(to: sentinelURL, options: .atomic)
+        #expect(
+            !ContentViewModel.isWhisperModelStorageFixtureModel(
+                for: modelID,
+                at: modelURL,
+                fileManager: fileManager
+            )
+        )
+    }
+
     @Test func modelStorageFixtureFabricatesInstalledTwoUnusedOneState() throws {
         let fileManager = FileManager.default
         removeModelStorageFixtureDirectories(fileManager: fileManager)

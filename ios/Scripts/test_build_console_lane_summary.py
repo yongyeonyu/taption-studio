@@ -59,6 +59,27 @@ class SummarizeTests(unittest.TestCase):
             self.assertEqual(summary["counts"]["failed"], 1)
             self.assertEqual(summary["per_test"][0], {"name": "run-boom", "outcome": "failed"})
 
+    def test_selected_batch_preserves_skips_and_missing_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_run(root, "old-run")
+            _make_run(root, "batch-pass")
+            _make_run(root, "batch-skip")
+
+            def fake_verify(run_dir: Path):
+                return run_dir.name, "skipped" if run_dir.name.endswith("skip") else "passed"
+
+            summary = b.summarize(
+                root,
+                verifier=fake_verify,
+                run_ids=["batch-pass", "batch-skip", "batch-missing"],
+            )
+            self.assertEqual(
+                summary["counts"],
+                {"passed": 1, "failed": 0, "skipped": 1, "unknown": 1},
+            )
+            self.assertNotIn("old-run", [row["name"] for row in summary["per_test"]])
+
     def test_empty_store(self):
         with tempfile.TemporaryDirectory() as tmp:
             summary = b.summarize(Path(tmp), verifier=lambda d: (d.name, True))

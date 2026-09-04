@@ -26,14 +26,19 @@ from typing import Any, Callable
 
 import taption_tests_run_store as store
 
-# A verifier maps a run directory to (name, passed). Injectable for tests.
-Verifier = Callable[[Path], "tuple[str, bool]"]
+# A verifier maps a run directory to (name, verdict). Injectable for tests;
+# legacy bool verdicts remain accepted by `summarize`.
+Verifier = Callable[[Path], "tuple[str, bool | str]"]
 
 
-def _default_verifier(run_dir: Path) -> "tuple[str, bool]":
+def _default_verifier(run_dir: Path) -> "tuple[str, str]":
     result = store.verify_run(run_dir, min_executed=1)
     name = (getattr(result, "plan", "") or getattr(result, "run_id", "") or run_dir.name)
-    return str(name), bool(result.passed)
+    outcome = {
+        "PASS": "passed",
+        "SKIP": "skipped",
+    }.get(result.verdict_label, "failed")
+    return str(name), outcome
 
 
 def find_run_dirs(reports_dir: Path) -> list[Path]:
@@ -43,17 +48,33 @@ def find_run_dirs(reports_dir: Path) -> list[Path]:
     return sorted(p for p in reports_dir.iterdir() if p.is_dir() and (p / "run.json").is_file())
 
 
-def summarize(reports_dir: Path, verifier: "Verifier | None" = None) -> dict[str, Any]:
+def summarize(
+    reports_dir: Path,
+    verifier: "Verifier | None" = None,
+    run_ids: "list[str] | None" = None,
+) -> dict[str, Any]:
     if verifier is None:
         verifier = _default_verifier
     counts = {"passed": 0, "failed": 0, "skipped": 0, "unknown": 0}
     per_test: list[dict[str, str]] = []
-    for run_dir in find_run_dirs(reports_dir):
+    run_dirs = (
+        find_run_dirs(reports_dir)
+        if run_ids is None
+        else [reports_dir / run_id for run_id in run_ids]
+    )
+    for run_dir in run_dirs:
+        if not (run_dir / "run.json").is_file():
+            counts["unknown"] += 1
+            per_test.append({"name": run_dir.name, "outcome": "unknown"})
+            continue
         try:
-            name, passed = verifier(run_dir)
+            name, verdict = verifier(run_dir)
         except Exception:  # a run we cannot verify is fail-closed, never silently dropped
-            name, passed = run_dir.name, False
-        outcome = "passed" if passed else "failed"
+            name, verdict = run_dir.name, False
+        if isinstance(verdict, bool):
+            outcome = "passed" if verdict else "failed"
+        else:
+            outcome = verdict if verdict in counts else "unknown"
         counts[outcome] += 1
         per_test.append({"name": name, "outcome": outcome})
     return {"lane": "console-autorun", "counts": counts, "per_test": per_test}
@@ -65,12 +86,26 @@ def build_parser() -> argparse.ArgumentParser:
                         help="ios/Reports/TaptionTests (where pull_taption_tests_runs.sh landed runs)")
     parser.add_argument("--out", type=Path, required=True,
                         help="destination *-lane-summary.json path")
+    parser.add_argument("--index", type=Path,
+                        help="index.jsonl used to select only the current batch")
+    parser.add_argument("--last-run-count", type=int,
+                        help="summarize only the last N run IDs from --index")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    summary = summarize(args.reports_dir.resolve())
+    run_ids = None
+    if args.last_run_count is not None:
+        if args.last_run_count <= 0 or args.index is None:
+            raise SystemExit("--last-run-count requires a positive value and --index")
+        all_run_ids = store.parse_index_file(args.index.resolve()).run_ids()
+        if len(all_run_ids) < args.last_run_count:
+            raise SystemExit(
+                f"index has {len(all_run_ids)} runs; cannot select last {args.last_run_count}"
+            )
+        run_ids = all_run_ids[-args.last_run_count:]
+    summary = summarize(args.reports_dir.resolve(), run_ids=run_ids)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     c = summary["counts"]

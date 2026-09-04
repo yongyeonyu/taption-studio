@@ -51,14 +51,20 @@ nonisolated enum BetaDeviceTestMediaFixture {
     """
 
     /// Fixed fixture geometry — small and fast, deterministic across runs.
-    private static let width = 320
-    private static let height = 240
+    private static let standardWidth = 320
+    private static let standardHeight = 240
+    // Long edge stays just above the test harness's 960 proxy threshold while
+    // the short edge remains small. This forces a real downscale without
+    // spending minutes synthesizing an otherwise disposable large source.
+    private static let previewProxyWidth = 1_080
+    private static let previewProxyHeight = 240
     private static let fps: Double = 12
     /// Target clip length in seconds (kept tiny; independent of plan duration).
     /// Lengthened from 2s so the multi-segment clip has room for several full
     /// distinct-color segments the visual cut detector can find real boundaries
     /// between (see `segmentColorsBGR`).
-    private static let clipSeconds: TimeInterval = 6
+    private static let standardClipSeconds: TimeInterval = 6
+    private static let previewProxyClipSeconds: TimeInterval = 1
 
     /// DEX-192 fix: deterministic audio-track geometry. The synthetic clip was
     /// video-only, so any plan that runs real recognition extracted zero audio
@@ -95,9 +101,10 @@ nonisolated enum BetaDeviceTestMediaFixture {
     /// Well-known base filenames looked up in `Bundle.main` before synthesizing.
     /// Once Dex commits a real sample into `ios/Taption/Resources/` under one of
     /// these names, the resolver copies it in and the plan uses the REAL asset.
-    private static let bundledSampleExtensions = ["mp4", "mov", "m4v"]
+    private static let bundledSampleExtensions = ["mp4", "mov", "m4v", "webm"]
     private static let sharedBundledSampleBaseName = "taption_test_sample"
     private static let av1BundledSampleBaseName = "taption_test_sample_av1"
+    private static let webMBundledSampleBaseName = "taption_test_sample_av1_opus"
 
     enum FixtureError: Error {
         case writerUnavailable
@@ -119,15 +126,48 @@ nonisolated enum BetaDeviceTestMediaFixture {
         guard TestConsoleCatalog.planItem(for: configuration.plan)?.requiresStagedMedia == true else {
             return configuration
         }
+        let mediaURL = fixtureMediaURL(for: configuration)
         await materializeMedia(
-            at: configuration.mediaURL,
+            at: mediaURL,
             plan: configuration.plan,
             fileManager: fileManager
         )
         if let subtitleURL = configuration.pairedSubtitleURL {
             materializeSubtitle(at: subtitleURL, fileManager: fileManager)
         }
-        return configuration
+        return mediaURL == configuration.mediaURL
+            ? configuration
+            : configuration.replacingMediaURL(mediaURL)
+    }
+
+    static func fixtureMediaURL(
+        for configuration: BetaDeviceTestConfiguration
+    ) -> URL {
+        let filename = fixtureMediaFilename(
+            for: configuration.plan,
+            defaultFilename: configuration.mediaURL.lastPathComponent
+        )
+        guard filename != configuration.mediaURL.lastPathComponent else {
+            return configuration.mediaURL
+        }
+        return configuration.testDirectory.appendingPathComponent(
+            filename,
+            isDirectory: false
+        )
+    }
+
+    static func fixtureMediaFilename(
+        for plan: BetaDeviceTestPlan,
+        defaultFilename: String
+    ) -> String {
+        switch plan {
+        case .codecInspection, .codecTranscode, .codecTranscodeCancel:
+            return "taption_test_sample_av1_opus.webm"
+        case .previewProxy:
+            return "taption_test_preview_source.mp4"
+        default:
+            return defaultFilename
+        }
     }
 
     /// Writes the paired subtitle fixture if it is missing/empty. Deterministic.
@@ -182,7 +222,13 @@ nonisolated enum BetaDeviceTestMediaFixture {
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isRunningTests {
             do {
-                try await encodeMultiSegmentMP4(at: url)
+                let isPreviewProxy = plan == .previewProxy
+                try await encodeMultiSegmentMP4(
+                    at: url,
+                    width: isPreviewProxy ? previewProxyWidth : standardWidth,
+                    height: isPreviewProxy ? previewProxyHeight : standardHeight,
+                    seconds: isPreviewProxy ? previewProxyClipSeconds : standardClipSeconds
+                )
             } catch {
                 // Fall through to the placeholder guarantee below.
             }
@@ -239,6 +285,10 @@ nonisolated enum BetaDeviceTestMediaFixture {
         switch plan {
         case .av1Route, .av1CancelCleanup:
             return [av1BundledSampleBaseName, sharedBundledSampleBaseName]
+        case .codecInspection, .codecTranscode, .codecTranscodeCancel:
+            return [webMBundledSampleBaseName]
+        case .previewProxy:
+            return []
         default:
             return [sharedBundledSampleBaseName]
         }
@@ -264,8 +314,13 @@ nonisolated enum BetaDeviceTestMediaFixture {
     /// split into `segmentColorsBGR.count` equal-length contiguous segments, each a
     /// distinct solid color, so the visual cut detector finds a real boundary
     /// between every pair — deterministic (fixed colors/durations), still fast.
-    private static func encodeMultiSegmentMP4(at url: URL) async throws {
-        let totalFrames = max(1, Int((clipSeconds * fps).rounded()))
+    private static func encodeMultiSegmentMP4(
+        at url: URL,
+        width: Int,
+        height: Int,
+        seconds: TimeInterval
+    ) async throws {
+        let totalFrames = max(1, Int((seconds * fps).rounded()))
         // Frames per color segment; kept ≥ 1 so short clips still yield segments.
         let framesPerSegment = max(1, totalFrames / segmentColorsBGR.count)
         let outputSettings: [String: Any] = [
@@ -360,7 +415,7 @@ nonisolated enum BetaDeviceTestMediaFixture {
         // finishes the audio input early, leaving a shorter track — recognition
         // only needs the track to EXIST to clear `noAudioTrack`.
         if let audioInput {
-            await writeSilentAudioTrack(to: audioInput, seconds: clipSeconds)
+            await writeSilentAudioTrack(to: audioInput, seconds: seconds)
             audioInput.markAsFinished()
         }
 

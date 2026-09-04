@@ -20,7 +20,51 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        let fileManager = FileManager.default
         var failures: [String] = []
+
+        let fixtureModelIDs = Self.whisperModelStorageFixtureModelIDs
+        for modelID in fixtureModelIDs {
+            let modelURL = Self.whisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            if Self.isWhisperModelStorageFixtureModel(
+                for: modelID,
+                at: modelURL,
+                fileManager: fileManager
+            ) {
+                try? fileManager.removeItem(at: modelURL)
+            }
+        }
+        hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "model_storage_fixture_isolation",
+            fileManager: fileManager
+        )
+        let originalMenuState = whisperRecognitionMenuState
+        let originalModelURLs = whisperMenuModelURLsByID
+        let originalDidForceFixture = didForceModelStorageFixture
+        let backups = Self.backUpBetaDeviceTestWhisperModelArtifacts(
+            for: fixtureModelIDs,
+            testDirectory: configuration.testDirectory,
+            fileManager: fileManager
+        )
+        defer {
+            Self.removeBetaDeviceTestWhisperModelArtifacts(
+                for: fixtureModelIDs,
+                fileManager: fileManager
+            )
+            Self.restoreBetaDeviceTestWhisperModelBackups(
+                backups,
+                fileManager: fileManager
+            )
+            for backupRoot in Set(backups.values.map { $0.deletingLastPathComponent() }) {
+                try? fileManager.removeItem(at: backupRoot)
+            }
+            whisperRecognitionMenuState = originalMenuState
+            whisperMenuModelURLsByID = originalModelURLs
+            didForceModelStorageFixture = originalDidForceFixture
+        }
 
         // Seed the deterministic two-model fixture (Small selected, Large unused).
         seedForcedModelStorageFixture()

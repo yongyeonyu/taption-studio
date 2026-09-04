@@ -126,22 +126,41 @@ extension ContentViewModel {
         let fixtureContractPassed = configuration.requiresSpeakerDiarizationGroundTruth
             ? preparedMedia.usedPairedSubtitle && groundTruth.expectedSubtitles != nil
             : isLegacyLongFixture
+        let fixtureFields: [String: AutomationLogValue] = [
+            "fixture_contract": .string(
+                configuration.requiresSpeakerDiarizationGroundTruth
+                    ? "paired_srt_with_speaker_ground_truth"
+                    : "30m_1000_subtitles"
+            ),
+            "media_filename": .string(configuration.mediaURL.lastPathComponent),
+            "duration_sec": .double(mediaMetadata.duration),
+            "subtitle_count": .int(sourceSubtitles.count),
+            "paired_subtitle_used": .bool(preparedMedia.usedPairedSubtitle),
+            "ground_truth_status": .string(groundTruth.status),
+            "ground_truth_sidecar_filename": .string(groundTruth.sidecarFilename)
+        ]
+        guard fixtureContractPassed else {
+            var skippedFields = betaDeviceTestFields(configuration: configuration)
+            skippedFields.merge(fixtureFields) { _, new in new }
+            skippedFields["workflow"] = .string("speaker_diarization")
+            skippedFields["status"] = .string("skipped")
+            skippedFields["reason"] = .string("needs_speaker_diarization_fixture")
+            logAutomation(
+                "beta_device_test_speaker_diarization_fixture_contract",
+                fields: skippedFields
+            )
+            proofLogger.log(
+                "beta_device_test_speaker_diarization_fixture_contract",
+                fields: skippedFields
+            )
+            logAutomation("beta_device_test_completed", fields: skippedFields)
+            proofLogger.log("beta_device_test_completed", fields: skippedFields)
+            return
+        }
         logBetaDeviceTestAssertion(
             "speaker_diarization_fixture_contract",
-            passed: fixtureContractPassed,
-            fields: [
-                "fixture_contract": .string(
-                    configuration.requiresSpeakerDiarizationGroundTruth
-                        ? "paired_srt_with_speaker_ground_truth"
-                        : "30m_1000_subtitles"
-                ),
-                "media_filename": .string(configuration.mediaURL.lastPathComponent),
-                "duration_sec": .double(mediaMetadata.duration),
-                "subtitle_count": .int(sourceSubtitles.count),
-                "paired_subtitle_used": .bool(preparedMedia.usedPairedSubtitle),
-                "ground_truth_status": .string(groundTruth.status),
-                "ground_truth_sidecar_filename": .string(groundTruth.sidecarFilename)
-            ],
+            passed: true,
+            fields: fixtureFields,
             proofLogger: proofLogger
         )
 

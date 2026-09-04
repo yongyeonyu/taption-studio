@@ -165,6 +165,15 @@ struct BetaDeviceTestRunStoreTests {
         #expect(outcome.reason == nil)
     }
 
+    @Test func intentionalSkipPreservesItsReason() {
+        let outcome = outcome(fromLines: [
+            #"{"event": "beta_device_test_completed", "status": "skipped", "reason": "needs_editor_front_surface"}"#
+        ])
+
+        #expect(outcome.status == .completed)
+        #expect(outcome.reason == "skipped_needs_editor_front_surface")
+    }
+
     @Test func missingTerminalEventMapsToAborted() {
         let outcome = outcome(fromLines: [
             #"{"event": "beta_device_test_requested", "status": "started"}"#

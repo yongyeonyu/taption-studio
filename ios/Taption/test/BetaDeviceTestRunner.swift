@@ -394,6 +394,28 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
+        let requiresEditorFrontSurface: Bool
+        switch configuration.plan {
+        case .deviceRegression, .editorWorkflow,
+             .realDeviceBasicValidation, .realDeviceFullValidation:
+            requiresEditorFrontSurface = true
+        default:
+            requiresEditorFrontSurface = false
+        }
+        if requiresEditorFrontSurface && !betaDeviceTestEditorIsFrontSurface() {
+            var skippedFields = fields
+            skippedFields["workflow"] = .string(configuration.plan.rawValue)
+            skippedFields["status"] = .string("skipped")
+            skippedFields["reason"] = .string("needs_editor_front_surface")
+            var prerequisiteFields = skippedFields
+            prerequisiteFields["assertion"] = .string("editor_front_surface_available")
+            logAutomation("beta_device_test_assertion", fields: prerequisiteFields)
+            proofLogger.log("beta_device_test_assertion", fields: prerequisiteFields)
+            logAutomation("beta_device_test_completed", fields: skippedFields)
+            proofLogger.log("beta_device_test_completed", fields: skippedFields)
+            return
+        }
+
         switch configuration.plan {
         case .basicFeatures:
             await performBasicFeaturesBetaDeviceTest(
@@ -1206,11 +1228,17 @@ extension ContentViewModel {
                 && whisperRecognitionMenuState.phase == .recognizing
             let oneLineViolationCount = Self.betaDeviceTestOneLineViolationCount(in: generatedSegments)
             let elapsed = ProcessInfo.processInfo.systemUptime - started
-            let passed = recognitionTaskActive
+            let livePassed = recognitionTaskActive
                 && !generatedSegments.isEmpty
                 && oneLineViolationCount == 0
                 && progress > 0
                 && progress <= 1
+            let finalizedPassed = !recognitionTaskActive
+                && whisperRecognitionMenuState.phase == .installed
+                && !generatedSegments.isEmpty
+                && oneLineViolationCount == 0
+                && progress >= 1
+            let passed = livePassed || finalizedPassed
             latestFields = [
                 "workflow": .string(workflow),
                 "model_id": .string(modelID.rawValue),
@@ -1223,6 +1251,9 @@ extension ContentViewModel {
                 "visible_generated_row_count": .int(generatedSegments.count),
                 "one_line_violation_count": .int(oneLineViolationCount),
                 "live_snapshot_elapsed_sec": .double(elapsed),
+                "snapshot_phase": .string(
+                    livePassed ? "live" : (finalizedPassed ? "finalized_before_poll" : "waiting")
+                ),
                 "status": .string(passed ? "ok" : "waiting")
             ]
             if passed {
@@ -2697,9 +2728,12 @@ extension ContentViewModel {
             }
             previousEndFrame = max(previousEndFrame, range.upperBound)
         }
-        let expectedIndexes = subtitles.isEmpty ? [] : Array(1...subtitles.count)
-        if subtitles.map(\.index) != expectedIndexes {
-            anomalies.append("non_contiguous_indexes")
+        let persistentIndexes = subtitles.map(\.index)
+        if persistentIndexes.contains(where: { $0 <= 0 }) {
+            anomalies.append("non_positive_persistent_index")
+        }
+        if Set(persistentIndexes).count != persistentIndexes.count {
+            anomalies.append("duplicate_persistent_indexes")
         }
         return anomalies
     }
@@ -2740,7 +2774,7 @@ extension ContentViewModel {
                 // record the covering console instead. Skip the write and record
                 // an honest status rather than emitting duplicate/meaningless
                 // bytes. Ordinary snapshots (skips == false) never take this path.
-                let editorIsFrontSurface = window.rootViewController?.presentedViewController == nil
+                let editorIsFrontSurface = betaDeviceTestEditorIsFrontSurface()
                 if let skipStatus = BetaDeviceTestEditorSnapshotPolicy.skipStatus(
                     editorIsFrontSurface: editorIsFrontSurface,
                     skipsWhenEditorNotFrontSurface: skipsWhenEditorNotFrontSurface

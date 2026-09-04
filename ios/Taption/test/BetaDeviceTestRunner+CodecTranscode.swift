@@ -19,13 +19,20 @@ extension ContentViewModel {
                     userInfo: [NSLocalizedDescriptionKey: "Cancellation proof requires AV1, VP8 or VP9 WebM media."]
                 )
             }
+            let service = WebMHEVCTranscodingService()
             let transcodeTask = Task {
-                try await WebMHEVCTranscodingService().transcode(
+                try await service.transcode(
                     sourceURL: configuration.mediaURL,
                     outputDirectory: configuration.testDirectory
                 )
             }
-            try await Task.sleep(nanoseconds: 250_000_000)
+            let startDeadline = ProcessInfo.processInfo.systemUptime + 2
+            while service.activeOutputURL == nil,
+                  ProcessInfo.processInfo.systemUptime < startDeadline {
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
+            let transcodeStarted = service.activeOutputURL != nil
+            service.cancel()
             transcodeTask.cancel()
             let cancellationObserved: Bool
             do {
@@ -45,11 +52,12 @@ extension ContentViewModel {
                     || $0.lastPathComponent.hasPrefix("webm-audio-")
                     || $0.lastPathComponent.hasPrefix("webm-hevc-")
             } ?? []
-            let passed = cancellationObserved && leftovers.isEmpty
+            let passed = transcodeStarted && cancellationObserved && leftovers.isEmpty
             let fields: [String: AutomationLogValue] = [
                 "workflow": .string("codec_transcode_cancel"),
                 "source_codec": .string(source.codec.rawValue),
                 "source_container": .string(sourceContainer),
+                "transcode_started": .bool(transcodeStarted),
                 "cancellation_observed": .bool(cancellationObserved),
                 "temporary_leftover_count": .int(leftovers.count),
                 "status": .string(passed ? "ok" : "failed")
