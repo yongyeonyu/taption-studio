@@ -9,6 +9,26 @@ public nonisolated enum SubtitleLearningArtifactKind: String, Codable, CaseItera
     case dataset = "dataset"
 }
 
+/// The independent activation slot for one language and artifact kind.
+///
+/// Keeping the key value-based lets callers read the complete registry without
+/// importing an app model, while the legacy `activeArtifact` property remains
+/// available for older consumers that only ever had one artifact.
+public nonisolated struct SubtitleLearningArtifactActivationKey: Codable, Equatable, Hashable, Sendable {
+    public let language: String
+    public let kind: SubtitleLearningArtifactKind
+
+    public init(language: String, kind: SubtitleLearningArtifactKind) {
+        self.language = CustomSubtitlePolicyLanguageKey.normalized(language)
+            ?? language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.kind = kind
+    }
+
+    public var rawValue: String {
+        "\(language)|\(kind.rawValue)"
+    }
+}
+
 public nonisolated struct SubtitleLearningArtifactDescriptor: Codable, Equatable, Sendable {
     public static let schema = "taption.subtitle_learning_artifact.v1"
 
@@ -80,13 +100,15 @@ public nonisolated enum SubtitleLearningArtifactStoreError: Error, Equatable, Se
     case fileOperationFailed
 }
 
-/// Owns only the subtitle-learning artifact namespace. Activation state is a
-/// single atomically-replaced record, so activation and rollback never require
-/// a partially-updated pair of pointers.
+/// Owns only the subtitle-learning artifact namespace. Activation state is one
+/// atomically-replaced registry record, so activating or rolling back one slot
+/// never publishes a partially-updated pair of pointers. The decoder also
+/// understands the original single-pointer record for on-device migration.
 public nonisolated struct SubtitleLearningArtifactStore: Sendable {
     public static let rootDirectoryName = "subtitle-learning-artifacts-v1"
     public static let descriptorFileName = "descriptor.json"
     public static let payloadFileName = "payload.bin"
+    public static let trustReceiptFileName = "trust-receipt.json"
 
     /// These are literal, bounded legacy paths. Reset never scans for a prefix
     /// or deletes arbitrary files outside this exact list.
@@ -123,6 +145,17 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
     public var managedDirectoryURL: URL { managedRootURL }
 
     public func evaluate(_ artifactID: UUID) -> SubtitleLearningArtifactEvaluation {
+        evaluateCore(artifactID, checkTrust: true)
+    }
+
+    private func evaluateWithoutTrust(_ artifactID: UUID) -> SubtitleLearningArtifactEvaluation {
+        evaluateCore(artifactID, checkTrust: false)
+    }
+
+    private func evaluateCore(
+        _ artifactID: UUID,
+        checkTrust: Bool
+    ) -> SubtitleLearningArtifactEvaluation {
         let directory = artifactDirectoryURL(for: artifactID)
         let descriptorURL = directory.appendingPathComponent(Self.descriptorFileName)
         let payloadURL = directory.appendingPathComponent(Self.payloadFileName)
@@ -142,6 +175,11 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
         guard !isSymbolicLink(descriptorURL), !isSymbolicLink(payloadURL) else {
             return .unreadable
         }
+        if checkTrust && FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent(Self.trustReceiptFileName).path
+        ), validatedTrustReceipt(for: descriptor) == nil {
+            return .invalidManifest
+        }
         if let extraFile = unexpectedFile(in: directory) {
             if extraFile == "__unreadable__" { return .unreadable }
             return .unexpectedFile(extraFile)
@@ -154,24 +192,162 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
         return .valid(descriptor)
     }
 
+    /// All valid currently active artifacts, independently keyed by language
+    /// and kind. Invalid pointers are omitted (fail-closed).
+    public var activeArtifacts: [SubtitleLearningArtifactActivationKey: SubtitleLearningArtifactDescriptor] {
+        descriptors(for: readActivationState()?.activeArtifactIDs ?? [:])
+    }
+
+    /// All valid rollback candidates, independently keyed by language and kind.
+    public var previousArtifacts: [SubtitleLearningArtifactActivationKey: SubtitleLearningArtifactDescriptor] {
+        descriptors(for: readActivationState()?.previousArtifactIDs ?? [:])
+    }
+
+    public var activeArtifactIDs: [SubtitleLearningArtifactActivationKey: UUID] {
+        (readActivationState()?.activeArtifactIDs ?? [:]).reduce(into: [:]) { result, entry in
+            guard let key = key(from: entry.key) else { return }
+            result[key] = entry.value
+        }
+    }
+
+    public var previousArtifactIDs: [SubtitleLearningArtifactActivationKey: UUID] {
+        (readActivationState()?.previousArtifactIDs ?? [:]).reduce(into: [:]) { result, entry in
+            guard let key = key(from: entry.key) else { return }
+            result[key] = entry.value
+        }
+    }
+
+    /// Compatibility accessor for pre-registry consumers. New code should use
+    /// `activeArtifact(for:kind:)`; this returns the artifact most recently
+    /// published through this store, or the sole registry entry.
     public var activeArtifact: SubtitleLearningArtifactDescriptor? {
-        guard let state = readActivationState(),
-              let activeArtifactID = state.activeArtifactID else { return nil }
-        guard case let .valid(descriptor) = evaluate(activeArtifactID) else { return nil }
+        guard let state = readActivationState() else { return nil }
+        let candidateID = state.lastActivatedArtifactID ?? state.legacyActiveArtifactID
+        if let candidateID,
+           case let .valid(descriptor) = evaluate(candidateID) {
+            return descriptor
+        }
+        guard state.activeArtifactIDs.count == 1,
+              let onlyID = state.activeArtifactIDs.values.first,
+              case let .valid(descriptor) = evaluate(onlyID) else { return nil }
         return descriptor
     }
 
+    /// Compatibility accessor for pre-registry consumers.
     public var previousArtifact: SubtitleLearningArtifactDescriptor? {
-        guard let state = readActivationState(),
-              let previousArtifactID = state.previousArtifactID else { return nil }
-        guard case let .valid(descriptor) = evaluate(previousArtifactID) else { return nil }
+        guard let state = readActivationState() else { return nil }
+        let candidateID = state.legacyPreviousArtifactID
+            ?? state.previousArtifactIDs.values.first
+        guard let candidateID,
+              case let .valid(descriptor) = evaluate(candidateID) else { return nil }
         return descriptor
+    }
+
+    public func activeArtifact(
+        for language: String,
+        kind: SubtitleLearningArtifactKind
+    ) -> SubtitleLearningArtifactDescriptor? {
+        activeArtifact(for: SubtitleLearningArtifactActivationKey(language: language, kind: kind))
+    }
+
+    public func activeArtifact(
+        for key: SubtitleLearningArtifactActivationKey
+    ) -> SubtitleLearningArtifactDescriptor? {
+        guard let id = readActivationState()?.activeArtifactIDs[key.rawValue],
+              case let .valid(descriptor) = evaluate(id),
+              descriptor.language == key.language,
+              descriptor.kind == key.kind else { return nil }
+        return descriptor
+    }
+
+    public func previousArtifact(
+        for language: String,
+        kind: SubtitleLearningArtifactKind
+    ) -> SubtitleLearningArtifactDescriptor? {
+        previousArtifact(for: SubtitleLearningArtifactActivationKey(language: language, kind: kind))
+    }
+
+    public func previousArtifact(
+        for key: SubtitleLearningArtifactActivationKey
+    ) -> SubtitleLearningArtifactDescriptor? {
+        guard let id = readActivationState()?.previousArtifactIDs[key.rawValue],
+              case let .valid(descriptor) = evaluate(id),
+              descriptor.language == key.language,
+              descriptor.kind == key.kind else { return nil }
+        return descriptor
+    }
+
+    /// Returns bytes only after re-reading and re-verifying the managed
+    /// descriptor/payload pair. App adapters never need to reconstruct the
+    /// private `versions` layout.
+    public func validatedPayload(
+        for descriptor: SubtitleLearningArtifactDescriptor
+    ) -> Data? {
+        guard evaluate(descriptor.artifactID) == .valid(descriptor) else { return nil }
+        let payloadURL = artifactDirectoryURL(for: descriptor.artifactID)
+            .appendingPathComponent(Self.payloadFileName)
+        guard let data = try? Data(contentsOf: payloadURL),
+              Int64(data.count) == descriptor.byteCount,
+              digest(of: data) == descriptor.sha256 else { return nil }
+        return data
+    }
+
+    /// Returns the optional trainer trust receipt persisted with this version.
+    /// A legacy descriptor/payload activation intentionally returns nil.
+    public func validatedTrustReceipt(
+        for descriptor: SubtitleLearningArtifactDescriptor
+    ) -> SubtitleLearningArtifactTrustReceipt? {
+        guard evaluateWithoutTrust(descriptor.artifactID) == .valid(descriptor) else { return nil }
+        let url = artifactDirectoryURL(for: descriptor.artifactID)
+            .appendingPathComponent(Self.trustReceiptFileName)
+        guard !isSymbolicLink(url),
+              let data = try? Data(contentsOf: url),
+              let receipt = try? JSONDecoder().decode(
+                  SubtitleLearningArtifactTrustReceipt.self,
+                  from: data
+              ),
+              receipt.isStructurallyValid,
+              receipt.rolePayloadSHA256.caseInsensitiveCompare(descriptor.sha256) == .orderedSame,
+              receipt.rolePayloadByteCount.map({ $0 == descriptor.byteCount }) ?? true,
+              receipt.roleMatches(descriptor.kind) else { return nil }
+        return receipt
+    }
+
+    public func validatedTrustReceipt(
+        for language: String,
+        kind: SubtitleLearningArtifactKind
+    ) -> SubtitleLearningArtifactTrustReceipt? {
+        guard let descriptor = activeArtifact(for: language, kind: kind) else { return nil }
+        return validatedTrustReceipt(for: descriptor)
+    }
+
+    public func validatedPayload(
+        for language: String,
+        kind: SubtitleLearningArtifactKind
+    ) -> Data? {
+        guard let descriptor = activeArtifact(for: language, kind: kind) else { return nil }
+        return validatedPayload(for: descriptor)
+    }
+
+    public func validatedPayload(
+        for key: SubtitleLearningArtifactActivationKey
+    ) -> Data? {
+        guard let descriptor = activeArtifact(for: key) else { return nil }
+        return validatedPayload(for: descriptor)
     }
 
     @discardableResult
     public func activate(
         descriptor: SubtitleLearningArtifactDescriptor,
         payload: Data
+    ) throws -> SubtitleLearningArtifactDescriptor {
+        try activate(descriptor: descriptor, payload: payload, trustReceipt: nil)
+    }
+
+    private func activate(
+        descriptor: SubtitleLearningArtifactDescriptor,
+        payload: Data,
+        trustReceipt: SubtitleLearningArtifactTrustReceipt?
     ) throws -> SubtitleLearningArtifactDescriptor {
         guard descriptor.isStructurallyValid else {
             throw SubtitleLearningArtifactStoreError.invalidDescriptor
@@ -205,12 +381,35 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
                 to: stagingURL.appendingPathComponent(Self.payloadFileName),
                 options: [.atomic]
             )
+            if let trustReceipt {
+                try writeTrustReceipt(trustReceipt, to: stagingURL)
+            }
             try FileManager.default.moveItem(at: stagingURL, to: destinationURL)
 
-            let nextState = ActivationState(
-                activeArtifactID: descriptor.artifactID,
-                previousArtifactID: previousState?.activeArtifactID
+            var nextState = previousState ?? ActivationState()
+            let key = SubtitleLearningArtifactActivationKey(
+                language: descriptor.language,
+                kind: descriptor.kind
             )
+            let legacyPreviousID: UUID? = {
+                guard let legacyID = previousState?.legacyActiveArtifactID,
+                      case let .valid(legacyDescriptor) = evaluate(legacyID),
+                      legacyDescriptor.language == key.language,
+                      legacyDescriptor.kind == key.kind else { return nil }
+                return legacyID
+            }()
+            nextState.activeArtifactIDs[key.rawValue] = descriptor.artifactID
+            nextState.previousArtifactIDs[key.rawValue] = previousState?.activeArtifactIDs[key.rawValue]
+                ?? legacyPreviousID
+            if nextState.previousArtifactIDs[key.rawValue] == nil {
+                nextState.previousArtifactIDs.removeValue(forKey: key.rawValue)
+            }
+            nextState.lastActivatedArtifactID = descriptor.artifactID
+            // Keep the old pointer fields populated for older consumers that
+            // decode the record directly.
+            nextState.legacyActiveArtifactID = descriptor.artifactID
+            nextState.legacyPreviousArtifactID = previousState?.activeArtifactIDs[key.rawValue]
+                ?? legacyPreviousID
             try writeActivationState(nextState)
             return descriptor
         } catch {
@@ -224,22 +423,70 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
         }
     }
 
+    /// Release-facing import path. The old descriptor/payload API remains
+    /// available for compatibility, while this overload requires the trainer
+    /// provenance receipt unless the caller explicitly opts into development
+    /// imports.
+    @discardableResult
+    public func activate(
+        _ envelope: SubtitleLearningArtifactImportEnvelope,
+        requireReleaseTrust: Bool = true
+    ) throws -> SubtitleLearningArtifactDescriptor {
+        let payload = try envelope.validate(requireReleaseTrust: requireReleaseTrust)
+        return try activate(
+            descriptor: envelope.descriptor,
+            payload: payload,
+            trustReceipt: envelope.trustReceipt
+        )
+    }
+
     @discardableResult
     public func rollback() throws -> SubtitleLearningArtifactDescriptor {
-        guard let current = readActivationState(),
-              let activeArtifactID = current.activeArtifactID,
-              let previousArtifactID = current.previousArtifactID else {
+        guard let current = readActivationState() else {
             throw SubtitleLearningArtifactStoreError.nothingToRollback
         }
-        guard case let .valid(descriptor) = evaluate(previousArtifactID) else {
+        if let legacyActive = current.legacyActiveArtifactID,
+           let legacyPrevious = current.legacyPreviousArtifactID,
+           current.activeArtifactIDs.isEmpty {
+            guard case let .valid(descriptor) = evaluate(legacyPrevious) else {
+                throw SubtitleLearningArtifactStoreError.rollbackArtifactInvalid
+            }
+            var next = current
+            next.legacyActiveArtifactID = legacyPrevious
+            next.legacyPreviousArtifactID = legacyActive
+            next.lastActivatedArtifactID = legacyPrevious
+            try writeActivationState(next)
+            return descriptor
+        }
+        guard let key = mostRecentlyActivatedKey(in: current),
+              let descriptor = try rollback(language: key.language, kind: key.kind) else {
+            throw SubtitleLearningArtifactStoreError.nothingToRollback
+        }
+        return descriptor
+    }
+
+    @discardableResult
+    public func rollback(
+        language: String,
+        kind: SubtitleLearningArtifactKind
+    ) throws -> SubtitleLearningArtifactDescriptor? {
+        let key = SubtitleLearningArtifactActivationKey(language: language, kind: kind)
+        guard var state = readActivationState(),
+              let activeID = state.activeArtifactIDs[key.rawValue],
+              let previousID = state.previousArtifactIDs[key.rawValue] else {
+            throw SubtitleLearningArtifactStoreError.nothingToRollback
+        }
+        guard case let .valid(descriptor) = evaluate(previousID),
+              descriptor.language == key.language,
+              descriptor.kind == key.kind else {
             throw SubtitleLearningArtifactStoreError.rollbackArtifactInvalid
         }
-        try writeActivationState(
-            ActivationState(
-                activeArtifactID: previousArtifactID,
-                previousArtifactID: activeArtifactID
-            )
-        )
+        state.activeArtifactIDs[key.rawValue] = previousID
+        state.previousArtifactIDs[key.rawValue] = activeID
+        state.lastActivatedArtifactID = previousID
+        state.legacyActiveArtifactID = previousID
+        state.legacyPreviousArtifactID = activeID
+        try writeActivationState(state)
         return descriptor
     }
 
@@ -249,20 +496,28 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
             throw SubtitleLearningArtifactStoreError.missingArtifact
         }
 
-        if let current = readActivationState() {
-            let removingActive = current.activeArtifactID == artifactID
-            let nextActive = removingActive
-                ? current.previousArtifactID
-                : current.activeArtifactID
-            let nextPrevious = removingActive || current.previousArtifactID == artifactID
-                ? nil
-                : current.previousArtifactID
-            try writeActivationState(
-                ActivationState(
-                    activeArtifactID: nextActive == artifactID ? nil : nextActive,
-                    previousArtifactID: nextPrevious == artifactID ? nil : nextPrevious
-                )
-            )
+        if var current = readActivationState() {
+            for key in current.activeArtifactIDs.keys where current.activeArtifactIDs[key] == artifactID {
+                let previous = current.previousArtifactIDs[key]
+                if let previous {
+                    current.activeArtifactIDs[key] = previous
+                } else {
+                    current.activeArtifactIDs.removeValue(forKey: key)
+                }
+                current.previousArtifactIDs.removeValue(forKey: key)
+            }
+            current.previousArtifactIDs = current.previousArtifactIDs.filter { $0.value != artifactID }
+            if current.legacyActiveArtifactID == artifactID {
+                current.legacyActiveArtifactID = current.activeArtifactIDs.values.first
+                current.legacyPreviousArtifactID = nil
+            }
+            if current.legacyPreviousArtifactID == artifactID {
+                current.legacyPreviousArtifactID = nil
+            }
+            if current.lastActivatedArtifactID == artifactID {
+                current.lastActivatedArtifactID = current.legacyActiveArtifactID
+            }
+            try writeActivationState(current)
         }
         do {
             try FileManager.default.removeItem(at: directory)
@@ -292,8 +547,45 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
     }
 
     private struct ActivationState: Codable, Equatable, Sendable {
-        let activeArtifactID: UUID?
-        let previousArtifactID: UUID?
+        var activeArtifactIDs: [String: UUID] = [:]
+        var previousArtifactIDs: [String: UUID] = [:]
+        var legacyActiveArtifactID: UUID?
+        var legacyPreviousArtifactID: UUID?
+        var lastActivatedArtifactID: UUID?
+
+        private enum CodingKeys: String, CodingKey {
+            case activeArtifactIDs
+            case previousArtifactIDs
+            case activeArtifactID
+            case previousArtifactID
+            case lastActivatedArtifactID
+        }
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            activeArtifactIDs = try container.decodeIfPresent(
+                [String: UUID].self,
+                forKey: .activeArtifactIDs
+            ) ?? [:]
+            previousArtifactIDs = try container.decodeIfPresent(
+                [String: UUID].self,
+                forKey: .previousArtifactIDs
+            ) ?? [:]
+            legacyActiveArtifactID = try container.decodeIfPresent(UUID.self, forKey: .activeArtifactID)
+            legacyPreviousArtifactID = try container.decodeIfPresent(UUID.self, forKey: .previousArtifactID)
+            lastActivatedArtifactID = try container.decodeIfPresent(UUID.self, forKey: .lastActivatedArtifactID)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(activeArtifactIDs, forKey: .activeArtifactIDs)
+            try container.encode(previousArtifactIDs, forKey: .previousArtifactIDs)
+            try container.encodeIfPresent(legacyActiveArtifactID, forKey: .activeArtifactID)
+            try container.encodeIfPresent(legacyPreviousArtifactID, forKey: .previousArtifactID)
+            try container.encodeIfPresent(lastActivatedArtifactID, forKey: .lastActivatedArtifactID)
+        }
     }
 
     private func artifactDirectoryURL(for artifactID: UUID) -> URL {
@@ -303,6 +595,40 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
     private func readActivationState() -> ActivationState? {
         guard let data = try? Data(contentsOf: activationURL) else { return nil }
         return try? JSONDecoder().decode(ActivationState.self, from: data)
+    }
+
+    private func key(from rawValue: String) -> SubtitleLearningArtifactActivationKey? {
+        let components = rawValue.split(separator: "|", omittingEmptySubsequences: false)
+        guard components.count == 2,
+              let kind = SubtitleLearningArtifactKind(rawValue: String(components[1])),
+              let language = CustomSubtitlePolicyLanguageKey.normalized(String(components[0])) else {
+            return nil
+        }
+        return SubtitleLearningArtifactActivationKey(language: language, kind: kind)
+    }
+
+    private func descriptors(
+        for ids: [String: UUID]
+    ) -> [SubtitleLearningArtifactActivationKey: SubtitleLearningArtifactDescriptor] {
+        ids.reduce(into: [:]) { result, entry in
+            guard let key = key(from: entry.key),
+                  case let .valid(descriptor) = evaluate(entry.value),
+                  descriptor.language == key.language,
+                  descriptor.kind == key.kind else { return }
+            result[key] = descriptor
+        }
+    }
+
+    private func mostRecentlyActivatedKey(
+        in state: ActivationState
+    ) -> SubtitleLearningArtifactActivationKey? {
+        if let id = state.lastActivatedArtifactID {
+            return state.activeArtifactIDs.first { $0.value == id }.flatMap { key(from: $0.key) }
+        }
+        if state.activeArtifactIDs.count == 1 {
+            return state.activeArtifactIDs.keys.first.flatMap(key(from:))
+        }
+        return nil
     }
 
     private func writeActivationState(_ state: ActivationState) throws {
@@ -324,6 +650,18 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
         try writeAtomically(
             try encoder.encode(descriptor),
             to: directory.appendingPathComponent(Self.descriptorFileName)
+        )
+    }
+
+    private func writeTrustReceipt(
+        _ receipt: SubtitleLearningArtifactTrustReceipt,
+        to directory: URL
+    ) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try writeAtomically(
+            try encoder.encode(receipt),
+            to: directory.appendingPathComponent(Self.trustReceiptFileName)
         )
     }
 
@@ -357,6 +695,9 @@ public nonisolated struct SubtitleLearningArtifactStore: Sendable {
             guard candidatePath.hasPrefix(rootPath + "/") else { return "__unreadable__" }
             let relativePath = String(candidatePath.dropFirst(rootPath.count + 1))
             if relativePath == Self.descriptorFileName || relativePath == Self.payloadFileName {
+                continue
+            }
+            if relativePath == Self.trustReceiptFileName {
                 continue
             }
             return relativePath

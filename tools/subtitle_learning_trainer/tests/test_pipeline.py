@@ -12,6 +12,8 @@ from tools.subtitle_learning_trainer.catalog import model_spec
 from tools.subtitle_learning_trainer.pipeline import (
     TrainerError,
     _compact_chars,
+    _has_llm_held_out_evidence,
+    _parse_mlx_test_metrics,
     build_manifest,
     fit_boundary_timing,
     fit_style_policy,
@@ -23,6 +25,31 @@ from tools.subtitle_learning_trainer.pipeline import (
 
 
 class SubtitleLearningTrainerTests(unittest.TestCase):
+    def test_mlx_test_metrics_are_parsed_and_invalid_evidence_fails_closed(self) -> None:
+        metrics = _parse_mlx_test_metrics(
+            "Validation loss 2.1\nTest loss 1.25, Test ppl 3.4903.\n"
+        )
+        self.assertEqual(metrics, {"loss": 1.25, "perplexity": 3.4903})
+        evidence = {
+            "status": "evaluated",
+            "split": "source_media_disjoint",
+            "metric": "cross_entropy_loss",
+            "comparison": "adapter_loss_lte_base_loss",
+            "test_sample_count": 4,
+            "test_dataset_sha256": "a" * 64,
+            "base_loss": 1.5,
+            "base_perplexity": 4.48,
+            "adapter_loss": 1.25,
+            "adapter_perplexity": 3.49,
+            "promotion_eligible": True,
+        }
+        self.assertTrue(_has_llm_held_out_evidence(evidence))
+        self.assertFalse(
+            _has_llm_held_out_evidence({**evidence, "promotion_eligible": False})
+        )
+        with self.assertRaisesRegex(TrainerError, "did not report"):
+            _parse_mlx_test_metrics("Test complete")
+
     def test_shared_swift_python_fit_parity_fixture(self) -> None:
         fixture_path = (
             Path(__file__).resolve().parents[3]
@@ -204,6 +231,24 @@ class SubtitleLearningTrainerTests(unittest.TestCase):
             with self.assertRaises(TrainerError):
                 verify_manifest(root / "manifest.json", allow_unsigned=True)
 
+    def test_signed_manifest_rejects_missing_llm_holdout_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files = {}
+            for role in ("style_policy", "boundary_timing", "llm_adapter"):
+                path = root / f"{role}.json"
+                path.write_text(json.dumps({"role": role}), encoding="utf-8")
+                files[role] = path
+            with self.assertRaisesRegex(TrainerError, "held-out validation evidence"):
+                build_manifest(
+                    output_dir=root,
+                    language="kor",
+                    model=model_spec("qwen3-1.7b-4bit"),
+                    artifact_paths=files,
+                    metadata={},
+                    signing_key=root / "unused.pem",
+                )
+
     def test_package_emits_an_ipad_import_envelope(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -236,6 +281,24 @@ class SubtitleLearningTrainerTests(unittest.TestCase):
             self.assertEqual(descriptor["datasetID"], dataset_id)
             self.assertEqual(descriptor["kind"], "packaging_policy")
             self.assertEqual(descriptor["byteCount"], len(payload))
+            trust_receipt = envelope["trustReceipt"]
+            self.assertEqual(
+                trust_receipt["schema"],
+                "taption.subtitle_learning_manifest_trust_receipt.v1",
+            )
+            self.assertEqual(trust_receipt["manifest_sha256"], json.loads((root / "manifest.json").read_text())["manifest_sha256"])
+            self.assertEqual(trust_receipt["role"], "style_policy")
+            self.assertEqual(trust_receipt["role_payload"]["byte_count"], len(payload))
+            for field in (
+                "manifest_sha256",
+                "signature_algorithm",
+                "model_id",
+                "model_revision",
+                "promotion_eligible",
+                "role",
+                "role_payload_sha256",
+            ):
+                self.assertIn(field, trust_receipt)
 
     def test_unknown_model_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
@@ -297,7 +360,14 @@ class SubtitleLearningTrainerTests(unittest.TestCase):
                 allow_unsigned=True,
             )
             self.assertEqual(result["status"], "trained")
+            self.assertFalse(result["llm_adapter_promotion_eligible"])
+            self.assertFalse(result["release_eligible"])
             manifest = json.loads((output / "manifest.json").read_text())
+            self.assertEqual(
+                manifest["metadata"]["llm_adapter_validation"]["status"],
+                "development_not_evaluated",
+            )
+            self.assertFalse(manifest["metadata"]["llm_adapter_promotion_eligible"])
             adapter_manifest = next(
                 artifact for artifact in manifest["artifacts"] if artifact["role"] == "llm_adapter"
             )

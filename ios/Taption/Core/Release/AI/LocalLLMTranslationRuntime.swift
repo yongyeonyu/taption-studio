@@ -1,6 +1,10 @@
 import Foundation
 import TaptionSpeechRuntimeKit
 
+nonisolated enum LocalLLMRuntimePool {
+    static let shared = LocalLLMRuntime()
+}
+
 /// App-level translation adapter around the package-owned MLX runtime.
 ///
 /// The package owns model installation, verification, load/unload, resource
@@ -16,7 +20,7 @@ actor LocalLLMTranslationRuntime {
 
     private let runtime: LocalLLMRuntime
 
-    init(runtime: LocalLLMRuntime = LocalLLMRuntime()) {
+    init(runtime: LocalLLMRuntime = LocalLLMRuntimePool.shared) {
         self.runtime = runtime
     }
 

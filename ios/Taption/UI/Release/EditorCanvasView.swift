@@ -435,6 +435,9 @@ struct EditorCanvasView: View {
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void
+    var onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool = {
+        _ in false
+    }
     // Phase 3 (A4 #11): trigger the English bilingual-translation prep (ABC button).
     let onPrepareEnglishTranslation: () -> Void
     let onRefreshSubtitleLint: () -> Void

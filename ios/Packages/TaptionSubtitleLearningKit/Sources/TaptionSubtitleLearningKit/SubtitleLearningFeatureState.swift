@@ -1,9 +1,8 @@
 import Foundation
 
-/// The three learning artifacts have different owners. Only the deterministic
-/// style fit is currently executable from the app; boundary/timing and a real
-/// LLM adapter remain Mac-trainer/import capabilities until their runtimes are
-/// admitted.
+/// The three learning artifacts have different owners. Only Style Policy is
+/// trained on iPad. Boundary/Timing and LLM Adapter artifacts are trained on
+/// Mac and consumed by their admitted iPad proposal runtimes.
 public nonisolated enum SubtitleLearningTrainingCapability: String, CaseIterable, Codable, Sendable {
     case stylePolicy
     case boundaryTiming

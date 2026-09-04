@@ -58,10 +58,56 @@ python3 -m tools.subtitle_learning_trainer.cli package \
 To train an adapter locally instead of importing one, replace `--adapter-dir`
 with `--run-mlx`. The command invokes `mlx_lm.lora` with
 `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and `HF_DATASETS_OFFLINE=1`.
+Before a release-signed manifest is emitted, the trainer runs MLX LM's test
+mode twice over the same source-disjoint `test.jsonl`: once with the pinned
+base model and once with the adapter. It records both loss/perplexity pairs and
+admits the adapter only when its finite test loss is no worse than the base
+model. Missing test rows, missing metrics, an evaluation error, or inconsistent
+promotion metadata fails closed. Unsigned development fixtures skip this
+expensive evaluation and are always marked ineligible for promotion.
 The final manifest signs one canonical SHA-256 payload covering
 `style_policy`, `boundary_timing`, and the `llm_adapter` descriptor. Use
 `--allow-unsigned` only for local fixtures; an unsigned manifest is rejected
 by default during verification. `package` verifies that manifest first and then
 emits the app's `SubtitleLearningArtifactExportEnvelope`; adapter files are
 stored in a deterministic ZIP payload and policy files remain canonical JSON.
-The app still verifies the payload byte count and SHA-256 before activation.
+The envelope also carries a `trustReceipt` (`taption.subtitle_learning_manifest_trust_receipt.v1`)
+stating the Mac-side manifest verification result, model/revision, role payload
+digest/size and promotion eligibility. `signature_status` is
+`verified_signed` only after Mac-side OpenSSL verification; HMAC and unsigned
+manifests are labeled `development_hmac` and `development_unsigned`. The iPad
+still verifies the payload byte count and SHA-256 before activation; it does not
+treat this receipt as a second cryptographic signature.
+
+## Local job exchange
+
+For a long-running Mac fit, create a job directory. It contains only the
+versioned request, atomic state/checkpoint files, generated prepared data and
+artifacts; the input media is referenced by path and is never copied.
+
+```bash
+python3 -m tools.subtitle_learning_trainer.cli job create \
+  --input dataset.json --job-dir ./jobs/example --language kor \
+  --model qwen3-1.7b-4bit --model-dir /Models/Qwen3-1.7B-4bit \
+  --adapter-dir /Exports/qwen3-kor-adapter --allow-unsigned
+
+python3 -m tools.subtitle_learning_trainer.cli job run \
+  --request ./jobs/example/job_request.json
+python3 -m tools.subtitle_learning_trainer.cli job cancel \
+  --request ./jobs/example/job_request.json
+python3 -m tools.subtitle_learning_trainer.cli job resume \
+  --request ./jobs/example/job_request.json
+```
+
+`job_request.json`, `job_state.json`, `job_checkpoint.json` and the terminal
+`job_receipt.json` are schema/versioned and bind the dataset ID, source
+revision, pinned model, immutable input hashes and bounded training config.
+`job resume` re-checks those inputs and reruns only an incomplete safe stage.
+Cancellation is checked between prepare and train, before/after adapter work,
+and while a local MLX subprocess is running. Signing-key paths and values are
+not written to the exchange; pass the key again to `job run` or `job resume`.
+
+An iPad export can train Boundary/Timing only when adjacent reviewed cues carry
+both original/source timing and reviewed target timing. The fitter derives
+frame/FPS features and the reviewed boundary ratio; it never substitutes a
+midpoint label. Missing timing supervision fails closed with an explicit error.

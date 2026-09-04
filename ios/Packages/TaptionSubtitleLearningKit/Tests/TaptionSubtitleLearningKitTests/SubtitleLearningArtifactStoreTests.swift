@@ -30,6 +30,37 @@ struct SubtitleLearningArtifactStoreTests {
         )
     }
 
+    private func trustReceipt(
+        payload: Data,
+        kind: SubtitleLearningArtifactKind
+    ) -> SubtitleLearningArtifactTrustReceipt {
+        let hash = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let role: String
+        switch kind {
+        case .boundaryTimingModel: role = "boundary_timing"
+        case .packagingPolicy: role = "style_policy"
+        case .llmAdapter: role = "llm_adapter"
+        case .correctionPolicy: role = "correction_policy"
+        case .dataset: role = "dataset"
+        }
+        return SubtitleLearningArtifactTrustReceipt(
+            manifestSHA256: String(repeating: "a", count: 64),
+            signatureAlgorithm: "openssl-sha256-rsa-or-ecdsa",
+            modelID: "qwen3-1.7b-4bit",
+            modelRevision: "revision",
+            promotionEligible: true,
+            role: role,
+            rolePayloadSHA256: hash,
+            signatureStatus: "verified_signed",
+            model: .init(id: "qwen3-1.7b-4bit", revision: "revision"),
+            rolePayload: .init(sha256: hash, byteCount: Int64(payload.count)),
+            rolePayloadByteCount: Int64(payload.count),
+            promotionEligibility: [role: true],
+            networkAccess: false,
+            externalTransfer: false
+        )
+    }
+
     @Test func activatePublishesVerifiedArtifactAndReadback() throws {
         let root = temporaryRoot()
         let store = SubtitleLearningArtifactStore(rootURL: root)
@@ -115,5 +146,99 @@ struct SubtitleLearningArtifactStoreTests {
         #expect(!FileManager.default.fileExists(atPath: allowed.path))
         #expect(FileManager.default.fileExists(atPath: unrelated.path))
         #expect(!FileManager.default.fileExists(atPath: store.managedDirectoryURL.path))
+    }
+
+    @Test func differentLanguageAndKindArtifactsRemainActiveTogether() throws {
+        let root = temporaryRoot()
+        let store = SubtitleLearningArtifactStore(rootURL: root)
+        defer { try? store.reset() }
+        let boundaryPayload = Data("boundary".utf8)
+        let llmPayload = Data("llm".utf8)
+        let boundary = descriptor(
+            payload: boundaryPayload,
+            kind: .boundaryTimingModel
+        )
+        let llm = SubtitleLearningArtifactDescriptor(
+            datasetID: UUID(),
+            language: "eng",
+            kind: .llmAdapter,
+            sourceRevision: 8,
+            byteCount: Int64(llmPayload.count),
+            sha256: SHA256.hash(data: llmPayload).map { String(format: "%02x", $0) }.joined(),
+            createdAtMillis: 2
+        )
+
+        try store.activate(descriptor: boundary, payload: boundaryPayload)
+        try store.activate(descriptor: llm, payload: llmPayload)
+        #expect(store.activeArtifact(for: "kor", kind: .boundaryTimingModel) == boundary)
+        #expect(store.activeArtifact(for: "eng", kind: .llmAdapter) == llm)
+        #expect(store.activeArtifacts.count == 2)
+        #expect(store.validatedPayload(for: "kor", kind: .boundaryTimingModel) == boundaryPayload)
+        #expect(store.validatedPayload(for: "eng", kind: .llmAdapter) == llmPayload)
+    }
+
+    @Test func envelopeActivationPersistsValidatedTrustReceiptAlongsidePayload() throws {
+        let root = temporaryRoot()
+        let store = SubtitleLearningArtifactStore(rootURL: root)
+        defer { try? store.reset() }
+        let payload = Data("boundary".utf8)
+        let item = descriptor(payload: payload, kind: .boundaryTimingModel)
+        let receipt = trustReceipt(payload: payload, kind: item.kind)
+        let envelope = SubtitleLearningArtifactImportEnvelope(
+            descriptor: item,
+            payload: payload,
+            trustReceipt: receipt
+        )
+
+        try store.activate(envelope)
+        #expect(store.validatedTrustReceipt(for: item) == receipt)
+        #expect(store.validatedTrustReceipt(for: "kor", kind: .boundaryTimingModel) == receipt)
+        #expect(store.validatedPayload(for: "kor", kind: .boundaryTimingModel) == payload)
+
+        let receiptURL = store.managedDirectoryURL
+            .appendingPathComponent("versions", isDirectory: true)
+            .appendingPathComponent(item.artifactID.uuidString, isDirectory: true)
+            .appendingPathComponent(SubtitleLearningArtifactStore.trustReceiptFileName)
+        try Data("{}".utf8).write(to: receiptURL, options: [.atomic])
+        #expect(store.validatedTrustReceipt(for: item) == nil)
+        #expect(store.evaluate(item.artifactID) == .invalidManifest)
+    }
+
+    @Test func legacyPayloadActivationLeavesTrustReceiptAbsentForDevelopmentCompatibility() throws {
+        let root = temporaryRoot()
+        let store = SubtitleLearningArtifactStore(rootURL: root)
+        defer { try? store.reset() }
+        let payload = Data("legacy".utf8)
+        let item = descriptor(payload: payload, kind: .boundaryTimingModel)
+
+        try store.activate(descriptor: item, payload: payload)
+        #expect(store.validatedTrustReceipt(for: item) == nil)
+        #expect(store.evaluate(item.artifactID) == .valid(item))
+    }
+
+    @Test func rollbackIsScopedToOneLanguageAndKind() throws {
+        let root = temporaryRoot()
+        let store = SubtitleLearningArtifactStore(rootURL: root)
+        defer { try? store.reset() }
+        let firstPayload = Data("first-boundary".utf8)
+        let secondPayload = Data("second-boundary".utf8)
+        let first = descriptor(payload: firstPayload, kind: .boundaryTimingModel)
+        let second = descriptor(payload: secondPayload, kind: .boundaryTimingModel)
+        let otherPayload = Data("llm".utf8)
+        let other = SubtitleLearningArtifactDescriptor(
+            datasetID: UUID(),
+            language: "eng",
+            kind: .llmAdapter,
+            sourceRevision: 8,
+            byteCount: Int64(otherPayload.count),
+            sha256: SHA256.hash(data: otherPayload).map { String(format: "%02x", $0) }.joined(),
+            createdAtMillis: 3
+        )
+        try store.activate(descriptor: first, payload: firstPayload)
+        try store.activate(descriptor: other, payload: otherPayload)
+        try store.activate(descriptor: second, payload: secondPayload)
+        _ = try store.rollback(language: "kor", kind: .boundaryTimingModel)
+        #expect(store.activeArtifact(for: "kor", kind: .boundaryTimingModel) == first)
+        #expect(store.activeArtifact(for: "eng", kind: .llmAdapter) == other)
     }
 }

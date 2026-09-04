@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TaptionSubtitleLearningKit
 import Testing
@@ -105,5 +106,51 @@ struct SubtitleLearningDatasetPickerCoordinatorTests {
             from: exported
         )
         #expect(manifest.sourceRevision == 7)
+    }
+
+    @Test
+    func viewModelImportsAReleaseArtifactOffTheMainThread() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SubtitleLearningArtifactImportTests.\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = SubtitleLearningViewModel(
+            directory: directory,
+            languages: ["kor"],
+            builtinProvider: { _ in (false, false) }
+        )
+        let payload = Data("policy".utf8)
+        let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let descriptor = SubtitleLearningArtifactDescriptor(
+            datasetID: UUID(),
+            language: "kor",
+            kind: .packagingPolicy,
+            sourceRevision: 3,
+            byteCount: Int64(payload.count),
+            sha256: digest
+        )
+        let receipt = SubtitleLearningArtifactTrustReceipt(
+            manifestSHA256: String(repeating: "a", count: 64),
+            signatureAlgorithm: "openssl-sha256-rsa-or-ecdsa",
+            modelID: "qwen3-1.7b-4bit",
+            modelRevision: "revision",
+            promotionEligible: true,
+            role: "style_policy",
+            rolePayloadSHA256: digest,
+            signatureStatus: "verified_signed",
+            rolePayloadByteCount: Int64(payload.count),
+            networkAccess: false,
+            externalTransfer: false
+        )
+        let envelope = SubtitleLearningArtifactImportEnvelope(
+            descriptor: descriptor,
+            payload: payload,
+            trustReceipt: receipt
+        )
+        let url = directory.appendingPathComponent("artifact.json")
+        try JSONEncoder().encode(envelope).write(to: url, options: .atomic)
+
+        #expect(await model.importArtifact(from: url))
+        #expect(model.pendingArtifactIdentifier == descriptor.artifactID.uuidString)
     }
 }

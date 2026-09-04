@@ -1472,9 +1472,19 @@ extension EditorCanvasView {
                     },
                     subtitleLearningCaptions: timelineSubtitles,
                     subtitleLearningSourceRevision: subtitleSourceRevision,
+                    subtitleLearningSourceFPS: videoState.normalizedFPS,
                     subtitleLearningLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
                     onApplyWordCorrections: onApplyWordCorrections,
+                    onApplySubtitleLearningProposalBatch:
+                        onApplySubtitleLearningProposalBatch,
                     onPrepareEnglishTranslation: onPrepareEnglishTranslation,
+                    subtitleLearningLocalModelPresentation:
+                        subtitleTranslationProviderPresentation.localModel,
+                    onSelectSubtitleLearningLocalModel: onSelectTranslationLocalModel,
+                    onInstallSubtitleLearningLocalModel: onInstallTranslationLocalModel,
+                    onCancelSubtitleLearningLocalModelDownload:
+                        onCancelTranslationLocalModelDownload,
+                    onDeleteSubtitleLearningLocalModel: onDeleteTranslationLocalModel,
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control

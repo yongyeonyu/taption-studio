@@ -5,11 +5,18 @@ extension EditorSettingsPopupView {
         AISettingsCategoryView(
             captions: subtitleLearningCaptions,
             sourceRevision: subtitleLearningSourceRevision,
+            sourceFPS: subtitleLearningSourceFPS,
             currentLanguageTag: subtitleLearningLanguageTag,
             correctionNoteModel: correctionNoteModel,
             onApplyWordCorrections: onApplyWordCorrections,
+            onApplySubtitleLearningProposalBatch: onApplySubtitleLearningProposalBatch,
             onPrepareEnglishTranslation: onPrepareEnglishTranslation,
-            onDraftChanged: { hasSubtitleLearningDraftChanges = $0 }
+            onDraftChanged: { hasSubtitleLearningDraftChanges = $0 },
+            localModelPresentation: subtitleLearningLocalModelPresentation,
+            onSelectLocalModel: onSelectSubtitleLearningLocalModel,
+            onInstallLocalModel: onInstallSubtitleLearningLocalModel,
+            onCancelLocalModelDownload: onCancelSubtitleLearningLocalModelDownload,
+            onDeleteLocalModel: onDeleteSubtitleLearningLocalModel
         )
     }
 }
@@ -17,9 +24,11 @@ extension EditorSettingsPopupView {
 private struct AISettingsCategoryView: View {
     let captions: [SubtitleSegment]
     let sourceRevision: Int
+    let sourceFPS: Double
     let currentLanguageTag: String?
     @ObservedObject var correctionNoteModel: WordCorrectionNoteEditorViewModel
     let onApplyWordCorrections: (String?) -> Void
+    let onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool
     let onPrepareEnglishTranslation: () -> Void
     let onDraftChanged: (Bool) -> Void
     let localModelPresentation: AISettingsLocalModelPresentation
@@ -35,9 +44,13 @@ private struct AISettingsCategoryView: View {
     init(
         captions: [SubtitleSegment],
         sourceRevision: Int,
+        sourceFPS: Double = FrameClockSync.defaultFPS,
         currentLanguageTag: String?,
         correctionNoteModel: WordCorrectionNoteEditorViewModel,
         onApplyWordCorrections: @escaping (String?) -> Void,
+        onApplySubtitleLearningProposalBatch: @escaping (
+            SubtitleLearningReviewedProposalBatch
+        ) -> Bool = { _ in false },
         onPrepareEnglishTranslation: @escaping () -> Void,
         onDraftChanged: @escaping (Bool) -> Void,
         localModelPresentation: AISettingsLocalModelPresentation = .unavailable,
@@ -48,9 +61,11 @@ private struct AISettingsCategoryView: View {
     ) {
         self.captions = captions
         self.sourceRevision = sourceRevision
+        self.sourceFPS = sourceFPS
         self.currentLanguageTag = currentLanguageTag
         self.correctionNoteModel = correctionNoteModel
         self.onApplyWordCorrections = onApplyWordCorrections
+        self.onApplySubtitleLearningProposalBatch = onApplySubtitleLearningProposalBatch
         self.onPrepareEnglishTranslation = onPrepareEnglishTranslation
         self.onDraftChanged = onDraftChanged
         self.localModelPresentation = localModelPresentation
@@ -83,9 +98,12 @@ private struct AISettingsCategoryView: View {
                         activeTab: selectedTab,
                         captions: captions,
                         subtitleSourceRevision: sourceRevision,
+                        sourceFPS: sourceFPS,
                         currentLanguageTag: currentLanguageTag,
                         correctionNoteModel: correctionNoteModel,
                         onApplyWordCorrections: onApplyWordCorrections,
+                        onApplySubtitleLearningProposalBatch:
+                            onApplySubtitleLearningProposalBatch,
                         onPrepareEnglishTranslation: onPrepareEnglishTranslation
                     )
                 }

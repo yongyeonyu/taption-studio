@@ -104,11 +104,13 @@ final class SubtitleLearningViewModel: ObservableObject {
             return
         }
         let targetSegments = captions.filter { !$0.isGap && !$0.isBlankSubtitle }
+        let hasPairedSourceTiming = selection.pairedSubtitleURL != nil
         let sourceSegments = pairedSubtitleSegments(from: selection.pairedSubtitleURL)
             ?? targetSegments
-        let reviewedSegments = targetSegments.filter { !Self.isWeakGroundTruth($0) }
-        let count = min(reviewedSegments.count, sourceSegments.count)
-        guard count > 0,
+        let reviewedOffsets = targetSegments.indices.filter {
+            !Self.isWeakGroundTruth(targetSegments[$0]) && sourceSegments.indices.contains($0)
+        }
+        guard !reviewedOffsets.isEmpty,
               let language = CustomSubtitlePolicyLanguageKey.normalized(
                   SubtitleLearningRuntime.languageKey(for: languageTag)
               ) else {
@@ -117,9 +119,10 @@ final class SubtitleLearningViewModel: ObservableObject {
         }
 
         let fps = FrameClockSync.normalizeFPS(sourceFPS)
-        let examples = (0 ..< count).map { offset in
+        let sourceID = sourceIdentity(for: selection)
+        let newExamples = reviewedOffsets.map { offset in
             let source = sourceSegments[offset]
-            let target = reviewedSegments[offset]
+            let target = targetSegments[offset]
             let startFrame = FrameClockSync.frame(
                 for: max(0, target.start),
                 fps: fps,
@@ -134,21 +137,55 @@ final class SubtitleLearningViewModel: ObservableObject {
                 )
             )
             return SubtitleLearningDatasetExample(
-                sourceID: sourceIdentity(for: selection),
+                sourceID: sourceID,
                 rawText: source.text,
                 targetText: target.text,
                 startFrame: startFrame,
-                endFrame: endFrame
+                endFrame: endFrame,
+                originalStartFrame: hasPairedSourceTiming
+                    ? FrameClockSync.frame(for: max(0, source.start), fps: fps, mode: .nearest)
+                    : nil,
+                originalEndFrame: hasPairedSourceTiming
+                    ? max(
+                        FrameClockSync.frame(
+                            for: max(0, source.start),
+                            fps: fps,
+                            mode: .nearest
+                        ) + 1,
+                        FrameClockSync.frame(
+                            for: max(source.start, source.end),
+                            fps: fps,
+                            mode: .nearest
+                        )
+                    )
+                    : nil
             )
         }
-        let splitExamples = SubtitleLearningDatasetManifest.sourceDisjointExamples(examples)
+        let retainedExamples: [SubtitleLearningDatasetExample]
+        if let datasetManifest,
+           datasetManifest.language == language,
+           datasetManifest.mediaFPS.map({ abs($0 - fps) < 0.000_001 }) ?? true {
+            retainedExamples = datasetManifest.examples.filter { $0.sourceID != sourceID }
+        } else {
+            retainedExamples = []
+        }
+        let orderedExamples = (retainedExamples + newExamples).sorted {
+            if $0.sourceID != $1.sourceID { return $0.sourceID < $1.sourceID }
+            if $0.startFrame != $1.startFrame { return $0.startFrame < $1.startFrame }
+            if $0.endFrame != $1.endFrame { return $0.endFrame < $1.endFrame }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        let splitExamples = SubtitleLearningDatasetManifest.sourceDisjointExamples(orderedExamples)
         let manifest = SubtitleLearningDatasetManifest(
+            datasetID: datasetManifest?.language == language
+                ? datasetManifest?.datasetID ?? UUID()
+                : UUID(),
             language: language,
             sourceRevision: max(0, sourceRevision),
             examples: splitExamples,
             sourceKind: Self.sourceKind(for: selection.source),
             mediaFPS: fps,
-            rejectedExampleCount: targetSegments.count - reviewedSegments.count
+            rejectedExampleCount: targetSegments.count - reviewedOffsets.count
         )
         guard (try? manifest.validate()) != nil else {
             setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
@@ -189,21 +226,25 @@ final class SubtitleLearningViewModel: ObservableObject {
     @discardableResult
     func importArtifact(from data: Data) -> Bool {
         do {
-            let envelope = try JSONDecoder().decode(
-                SubtitleLearningArtifactExportEnvelope.self,
-                from: data
-            )
-            guard let payload = Data(base64Encoded: envelope.payloadBase64) else {
-                throw SubtitleLearningArtifactStoreError.payloadMismatch
-            }
-            guard envelope.descriptor.isStructurallyValid,
-                  Int64(payload.count) == envelope.descriptor.byteCount,
-                  Self.digest(of: payload) == envelope.descriptor.sha256 else {
-                throw SubtitleLearningArtifactStoreError.payloadMismatch
-            }
-            pendingArtifact = envelope
-            pendingArtifactIdentifier = envelope.descriptor.artifactID.uuidString
-            return true
+            return acceptImportedArtifact(try Self.validatedArtifactEnvelope(from: data))
+        } catch {
+            setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
+            return false
+        }
+    }
+
+    @discardableResult
+    func importArtifact(from url: URL) async -> Bool {
+        do {
+            let envelope = try await Task.detached(priority: .utility) {
+                let didStartAccessing = url.startAccessingSecurityScopedResource()
+                defer {
+                    if didStartAccessing { url.stopAccessingSecurityScopedResource() }
+                }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                return try Self.validatedArtifactEnvelope(from: data)
+            }.value
+            return acceptImportedArtifact(envelope)
         } catch {
             setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
             return false
@@ -219,10 +260,7 @@ final class SubtitleLearningViewModel: ObservableObject {
             return false
         }
         guard let pendingArtifact,
-              let payload = Data(base64Encoded: pendingArtifact.payloadBase64),
-              pendingArtifact.descriptor.isStructurallyValid,
-              Int64(payload.count) == pendingArtifact.descriptor.byteCount,
-              Self.digest(of: payload) == pendingArtifact.descriptor.sha256 else {
+              (try? pendingArtifact.validate(requireReleaseTrust: true)) != nil else {
             setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
             return false
         }
@@ -234,12 +272,11 @@ final class SubtitleLearningViewModel: ObservableObject {
     @discardableResult
     func activateImportedArtifact() -> Bool {
         guard verifyImportedArtifact(),
-              let pendingArtifact,
-              let payload = Data(base64Encoded: pendingArtifact.payloadBase64) else {
+              let pendingArtifact else {
             return false
         }
         do {
-            try artifactStore.activate(descriptor: pendingArtifact.descriptor, payload: payload)
+            try artifactStore.activate(pendingArtifact, requireReleaseTrust: true)
             self.pendingArtifact = nil
             pendingArtifactIdentifier = nil
             refreshArtifactStatus()
@@ -433,7 +470,23 @@ final class SubtitleLearningViewModel: ObservableObject {
         lastMessageReplacements = replacements
     }
 
-    private var pendingArtifact: SubtitleLearningArtifactExportEnvelope?
+    private var pendingArtifact: SubtitleLearningArtifactImportEnvelope?
+
+    private func acceptImportedArtifact(
+        _ envelope: SubtitleLearningArtifactImportEnvelope
+    ) -> Bool {
+        pendingArtifact = envelope
+        pendingArtifactIdentifier = envelope.descriptor.artifactID.uuidString
+        return true
+    }
+
+    private nonisolated static func validatedArtifactEnvelope(
+        from data: Data
+    ) throws -> SubtitleLearningArtifactImportEnvelope {
+        let envelope = try SubtitleLearningArtifactImportEnvelope.decode(data: data)
+        _ = try envelope.validate(requireReleaseTrust: true)
+        return envelope
+    }
 
     private func sourceIdentity(for selection: SubtitleLearningDatasetSelection) -> String {
         if let photoAssetIdentifier = selection.photoAssetIdentifier {
@@ -469,9 +522,4 @@ final class SubtitleLearningViewModel: ObservableObject {
     private static func digest(of data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
-}
-
-private struct SubtitleLearningArtifactExportEnvelope: Codable, Sendable {
-    let descriptor: SubtitleLearningArtifactDescriptor
-    let payloadBase64: String
 }

@@ -13,32 +13,42 @@ struct SubtitleLearningHostView: View {
     let activeTab: AISettingsTab
     let captions: [SubtitleSegment]
     let subtitleSourceRevision: Int
+    let sourceFPS: Double
     let currentLanguageTag: String?
     let correctionNoteModel: WordCorrectionNoteEditorViewModel
     let onApplyWordCorrections: (String?) -> Void
+    let onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool
     let onPrepareEnglishTranslation: () -> Void
 
     @StateObject private var model: SubtitleLearningViewModel
     @StateObject private var datasetPicker: SubtitleLearningDatasetPickerCoordinator
+    @StateObject private var proposalCoordinator: SubtitleLearningProposalCoordinator
     @State private var isAddLanguagePresented = false
     @State private var languageDraft = ""
     @State private var isResetLearningDataPresented = false
+    @State private var isProposalReviewExpanded = false
 
     init(
         activeTab: AISettingsTab,
         captions: [SubtitleSegment],
         subtitleSourceRevision: Int,
+        sourceFPS: Double = FrameClockSync.defaultFPS,
         currentLanguageTag: String?,
         correctionNoteModel: WordCorrectionNoteEditorViewModel,
         onApplyWordCorrections: @escaping (String?) -> Void,
+        onApplySubtitleLearningProposalBatch: @escaping (
+            SubtitleLearningReviewedProposalBatch
+        ) -> Bool = { _ in false },
         onPrepareEnglishTranslation: @escaping () -> Void
     ) {
         self.activeTab = activeTab
         self.captions = captions
         self.subtitleSourceRevision = subtitleSourceRevision
+        self.sourceFPS = sourceFPS
         self.currentLanguageTag = currentLanguageTag
         self.correctionNoteModel = correctionNoteModel
         self.onApplyWordCorrections = onApplyWordCorrections
+        self.onApplySubtitleLearningProposalBatch = onApplySubtitleLearningProposalBatch
         self.onPrepareEnglishTranslation = onPrepareEnglishTranslation
 
         let currentLanguage = SubtitleLearningRuntime.languageKey(for: currentLanguageTag)
@@ -54,6 +64,9 @@ struct SubtitleLearningHostView: View {
         )
         _datasetPicker = StateObject(
             wrappedValue: SubtitleLearningDatasetPickerCoordinator()
+        )
+        _proposalCoordinator = StateObject(
+            wrappedValue: SubtitleLearningProposalCoordinator()
         )
     }
 
@@ -73,6 +86,7 @@ struct SubtitleLearningHostView: View {
                         onAddLanguage: { isAddLanguagePresented = true }
                     )
                     datasetCard
+                    proposalCard
                     bilingualExportCard(compact: horizontalSizeClass == .compact)
                 }
             case .correctionNotes:
@@ -83,6 +97,8 @@ struct SubtitleLearningHostView: View {
         .onAppear { model.observeSourceRevision(subtitleSourceRevision) }
         .onChange(of: subtitleSourceRevision) { _, revision in
             model.observeSourceRevision(revision)
+            proposalCoordinator.invalidateIfStale(sourceRevision: revision)
+            isProposalReviewExpanded = false
         }
         .onChange(of: datasetPicker.selectedPhotoItems) { _, items in
             datasetPicker.handlePhotoSelection(items)
@@ -259,7 +275,9 @@ struct SubtitleLearningHostView: View {
 
                 HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                     SettingsPopupFooterActionButton(
-                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle),
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningExportDatasetTitle
+                        ),
                         accessibilityID: "button.subtitle_learning.export_dataset",
                         isProminent: true
                     ) {
@@ -267,7 +285,9 @@ struct SubtitleLearningHostView: View {
                         datasetPicker.beginDatasetExport(data)
                     }
                     SettingsPopupFooterActionButton(
-                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle),
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningImportArtifactTitle
+                        ),
                         accessibilityID: "button.subtitle_learning.import_artifact",
                         isProminent: false,
                         action: datasetPicker.chooseArtifactImport
@@ -276,19 +296,25 @@ struct SubtitleLearningHostView: View {
 
                 HStack(spacing: TaptionDesignMetrics.compactSpacing) {
                     SettingsPopupFooterActionButton(
-                        title: appUILocalization.text(AppUIStrings.autoTranslationInstalledTitle),
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningVerifyArtifactTitle
+                        ),
                         accessibilityID: "button.subtitle_learning.verify_artifact",
                         isProminent: false,
                         action: { _ = model.verifyImportedArtifact() }
                     )
                     SettingsPopupFooterActionButton(
-                        title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningStartTrainingTitle),
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningActivateArtifactTitle
+                        ),
                         accessibilityID: "button.subtitle_learning.activate_artifact",
                         isProminent: false,
                         action: { _ = model.activateImportedArtifact() }
                     )
                     SettingsPopupFooterActionButton(
-                        title: appUILocalization.text(AppUIStrings.autoTranslationRemoveLanguageTitle),
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningRemoveArtifactTitle
+                        ),
                         accessibilityID: "button.subtitle_learning.remove_artifact",
                         isProminent: false,
                         action: { _ = model.removeActiveArtifact() }
@@ -323,19 +349,243 @@ struct SubtitleLearningHostView: View {
             captions: captions,
             languageTag: currentLanguageTag,
             sourceRevision: subtitleSourceRevision,
+            sourceFPS: sourceFPS,
             selection: datasetPicker.selection
         )
+    }
+
+    private var proposalCard: some View {
+        SettingsPopupCard {
+            VStack(alignment: .leading, spacing: PopupViewportPolicy.primaryEditorStackSpacing) {
+                HStack {
+                    SettingsPopupSectionLabel(
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningProposalTitle
+                        )
+                    )
+                    Spacer(minLength: TaptionPopupMetrics.rowSpacing)
+                    Text(proposalStatusText)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityIdentifier("value.subtitle_learning.proposal_status")
+                }
+
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.settingsSubtitleLearningProposalDetail
+                    )
+                )
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+                if proposalCoordinator.isRunning {
+                    ProgressView(value: proposalCoordinator.progress)
+                        .tint(editorInterfaceSettings.palette.accentPrimary)
+                        .accessibilityIdentifier("progress.subtitle_learning.proposal")
+                }
+
+                if proposalCoordinator.phase == .ready {
+                    SettingsPopupFooterActionButton(
+                        title: appUILocalization.text(
+                            AppUIStrings.settingsSubtitleLearningReviewChangesTitle
+                        ),
+                        accessibilityID: "button.subtitle_learning.review_proposal",
+                        isProminent: false
+                    ) {
+                        isProposalReviewExpanded.toggle()
+                    }
+                }
+
+                if isProposalReviewExpanded {
+                    LazyVStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                        ForEach(proposalReviewRows) { row in
+                            proposalReviewRow(row)
+                        }
+                    }
+                    .accessibilityIdentifier("list.subtitle_learning.proposal_changes")
+                }
+
+                HStack(spacing: TaptionDesignMetrics.compactSpacing) {
+                    if proposalCoordinator.isRunning {
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text(AppUIStrings.commonCancelTitle),
+                            accessibilityID: "button.subtitle_learning.cancel_proposal",
+                            isProminent: false,
+                            action: proposalCoordinator.cancel
+                        )
+                    } else {
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text(
+                                AppUIStrings.settingsSubtitleLearningGenerateProposalTitle
+                            ),
+                            accessibilityID: "button.subtitle_learning.generate_proposal",
+                            isProminent: proposalCoordinator.phase != .ready
+                        ) {
+                            isProposalReviewExpanded = false
+                            proposalCoordinator.start(
+                                captions: captions,
+                                sourceRevision: subtitleSourceRevision,
+                                sourceFPS: sourceFPS,
+                                languageTag: currentLanguageTag
+                            )
+                        }
+                    }
+
+                    if proposalCoordinator.phase == .ready {
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text(
+                                AppUIStrings.autoTranslationManualApplyTitle
+                            ),
+                            accessibilityID: "button.subtitle_learning.apply_proposal",
+                            isProminent: true
+                        ) {
+                            _ = proposalCoordinator.apply(
+                                using: onApplySubtitleLearningProposalBatch
+                            )
+                            isProposalReviewExpanded = false
+                        }
+                        SettingsPopupFooterActionButton(
+                            title: appUILocalization.text(
+                                AppUIStrings.autoTranslationManualClearTitle
+                            ),
+                            accessibilityID: "button.subtitle_learning.clear_proposal",
+                            isProminent: false
+                        ) {
+                            proposalCoordinator.clear()
+                            isProposalReviewExpanded = false
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("card.subtitle_learning.proposal")
+    }
+
+    private var proposalStatusText: String {
+        switch proposalCoordinator.phase {
+        case .idle:
+            return appUILocalization.text(AppUIStrings.settingsSubtitleLearningProposalIdleTitle)
+        case .running:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalRunningTemplate,
+                replacements: [
+                    "{percent}": String(Int((proposalCoordinator.progress * 100).rounded()))
+                ]
+            )
+        case .ready:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalReadyTemplate,
+                replacements: [
+                    "{count}": String(proposalCoordinator.proposedChangeCount)
+                ]
+            )
+        case .noArtifacts:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningNoCompatibleArtifactMessage
+            )
+        case .noChanges:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalNoChangesMessage
+            )
+        case .applied:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalAppliedMessage
+            )
+        case .cancelled:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalCancelledMessage
+            )
+        case .failed:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningProposalFailedMessage
+            )
+        }
+    }
+
+    private var proposalReviewRows: [SubtitleLearningProposalReviewRow] {
+        guard let batch = proposalCoordinator.batch else { return [] }
+        return batch.proposals.flatMap { proposal -> [SubtitleLearningProposalReviewRow] in
+            let sourceByID = Dictionary(
+                uniqueKeysWithValues: proposal.sourceCues.map { ($0.cueID, $0) }
+            )
+            return proposal.cues.compactMap { change -> SubtitleLearningProposalReviewRow? in
+                guard let source = sourceByID[change.cueID] else { return nil }
+                return SubtitleLearningProposalReviewRow(
+                    id: "\(proposal.proposalID.uuidString):\(change.cueID)",
+                    kind: proposal.kind,
+                    source: source,
+                    change: change
+                )
+            }
+        }
+    }
+
+    private func proposalReviewRow(
+        _ row: SubtitleLearningProposalReviewRow
+    ) -> some View {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
+            Text(proposalKindTitle(row.kind))
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            if let text = row.change.text {
+                HStack(alignment: .top, spacing: TaptionDesignMetrics.microSpacing) {
+                    Text(row.source.text)
+                    Image(systemName: "arrow.right")
+                    Text(text)
+                }
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+            }
+            if row.change.startFrame != nil || row.change.endFrame != nil {
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.settingsSubtitleLearningProposalFramesTemplate,
+                        replacements: [
+                            "{start1}": String(row.source.startFrame),
+                            "{end1}": String(row.source.endFrame),
+                            "{start2}": String(
+                                row.change.startFrame ?? row.source.startFrame
+                            ),
+                            "{end2}": String(row.change.endFrame ?? row.source.endFrame)
+                        ]
+                    )
+                )
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(TaptionDesignMetrics.compactSpacing)
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .accessibilityIdentifier("row.subtitle_learning.proposal.\(row.id)")
+    }
+
+    private func proposalKindTitle(_ kind: SubtitleLearningProposalKind) -> String {
+        switch kind {
+        case .boundaryTiming:
+            return appUILocalization.text(
+                AppUIStrings.settingsSubtitleLearningBoundaryTimingTitle
+            )
+        case .llmAdapter:
+            return appUILocalization.text(AppUIStrings.settingsSubtitleLearningLLMAdapterTitle)
+        case .stylePolicy:
+            return appUILocalization.text(AppUIStrings.settingsSubtitleLearningStylePolicyTitle)
+        }
     }
 
     private func importArtifact(_ result: Result<[URL], Error>) {
         guard case let .success(urls) = result,
               let url = urls.first else { return }
-        let didStartAccessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if didStartAccessing { url.stopAccessingSecurityScopedResource() }
+        Task {
+            _ = await model.importArtifact(from: url)
         }
-        guard let data = try? Data(contentsOf: url) else { return }
-        _ = model.importArtifact(from: data)
     }
 
     @ViewBuilder
@@ -388,4 +638,11 @@ struct SubtitleLearningHostView: View {
     private func captionsForTraining(language: String) -> [SubtitleSegment] {
         language == SubtitleLearningRuntime.languageKey(for: currentLanguageTag) ? captions : []
     }
+}
+
+private struct SubtitleLearningProposalReviewRow: Identifiable {
+    let id: String
+    let kind: SubtitleLearningProposalKind
+    let source: SubtitleLearningCueSnapshot
+    let change: SubtitleLearningCueChange
 }

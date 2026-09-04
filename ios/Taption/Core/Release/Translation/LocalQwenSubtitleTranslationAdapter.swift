@@ -258,6 +258,7 @@ actor LocalQwenSubtitleTranslationAdapter<Runtime: LocalSubtitleTranslationRunti
         case .loadInProgress:
             return .busy
         case .unsupportedThermalState, .insufficientPhysicalMemory,
+             .invalidAdapterArtifact,
              .emptySourceSnapshot, .unsupportedToolCall:
             return .runtimeFailure
         }

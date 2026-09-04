@@ -20,6 +20,7 @@ import hmac
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,7 @@ BOUNDARY_SCHEMA = "taption.subtitle_learning_boundary_timing.v1"
 ADAPTER_SCHEMA = "taption.subtitle_learning_llm_adapter.v1"
 MANIFEST_SCHEMA = "taption.subtitle_learning_artifact_manifest.v1"
 IOS_ARTIFACT_SCHEMA = "taption.subtitle_learning_artifact.v1"
+TRUST_RECEIPT_SCHEMA = "taption.subtitle_learning_manifest_trust_receipt.v1"
 TRAINER_VERSION = "0.1.0"
 DEFAULT_FEATURE_NAMES = (
     "vad_gap_seconds",
@@ -58,6 +60,10 @@ DEFAULT_FEATURE_NAMES = (
 
 class TrainerError(RuntimeError):
     """A user-correctable dataset, model, or artifact-contract failure."""
+
+
+class TrainerCancelled(TrainerError):
+    """A local training process stopped at an operator cancellation marker."""
 
 
 def _canonical_json(value: Any) -> bytes:
@@ -94,6 +100,16 @@ def _write_bytes(path: Path, value: bytes) -> None:
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(temporary, path)
+    try:
+        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError:
+        # Atomic rename is still guaranteed on filesystems that do not expose
+        # directory fsync (notably a few mounted Mac volumes).
+        pass
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -124,6 +140,159 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
             raise TrainerError(f"JSONL row {path}:{line_number} is not an object")
         rows.append(value)
     return rows
+
+
+def _optional_frame(example: dict[str, Any], *keys: str) -> int | None:
+    for key in keys:
+        if key in example:
+            value = example[key]
+            try:
+                frame = int(value)
+            except (TypeError, ValueError) as exc:
+                raise TrainerError(f"iPad dataset timing field {key} must be an integer") from exc
+            if frame < 0:
+                raise TrainerError(f"iPad dataset timing field {key} must not be negative")
+            return frame
+    for container_key in ("originalTiming", "sourceTiming", "rawTiming"):
+        container = example.get(container_key)
+        if not isinstance(container, dict):
+            continue
+        nested_keys = list(keys)
+        if any(key.endswith("StartFrame") for key in keys):
+            nested_keys.append("startFrame")
+        if any(key.endswith("EndFrame") for key in keys):
+            nested_keys.append("endFrame")
+        for key in nested_keys:
+            if key in container:
+                value = container[key]
+                try:
+                    frame = int(value)
+                except (TypeError, ValueError) as exc:
+                    raise TrainerError(
+                        f"iPad dataset timing field {container_key}.{key} must be an integer"
+                    ) from exc
+                if frame < 0:
+                    raise TrainerError(
+                        f"iPad dataset timing field {container_key}.{key} must not be negative"
+                    )
+                return frame
+    return None
+
+
+def _derive_ios_boundary_rows(
+    examples: Sequence[dict[str, Any]],
+    language: str,
+    fps: float,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Derive timing rows from adjacent reviewed cues when evidence exists.
+
+    ``startFrame``/``endFrame`` are the reviewed target range.  The export may
+    additionally carry ``originalStartFrame``/``originalEndFrame`` (or the
+    equivalent nested source-timing fields) for the pre-edit VAD range.  The
+    reviewed left cue's target end is then the supervised boundary inside the
+    original gap.  A midpoint is never used as a label.
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for example in examples:
+        ground_truth = str(example.get("groundTruth") or "reviewed").lower()
+        split = str(example.get("split") or "train").lower()
+        if ground_truth == "reviewed" and split != "rejected":
+            grouped.setdefault(str(example.get("sourceID") or ""), []).append(example)
+
+    rows: list[dict[str, Any]] = []
+    missing_pair_count = 0
+    invalid_pair_count = 0
+    for source_id, source_examples in grouped.items():
+        source_examples.sort(key=lambda item: (int(item["startFrame"]), int(item["endFrame"])))
+        for left, right in zip(source_examples, source_examples[1:]):
+            left_original_start = _optional_frame(
+                left, "originalStartFrame", "sourceStartFrame", "rawStartFrame"
+            )
+            left_original_end = _optional_frame(
+                left, "originalEndFrame", "sourceEndFrame", "rawEndFrame"
+            )
+            right_original_start = _optional_frame(
+                right, "originalStartFrame", "sourceStartFrame", "rawStartFrame"
+            )
+            right_original_end = _optional_frame(
+                right, "originalEndFrame", "sourceEndFrame", "rawEndFrame"
+            )
+            if None in (
+                left_original_start,
+                left_original_end,
+                right_original_start,
+                right_original_end,
+            ):
+                missing_pair_count += 1
+                continue
+            assert left_original_start is not None
+            assert left_original_end is not None
+            assert right_original_start is not None
+            assert right_original_end is not None
+            original_gap_frames = right_original_start - left_original_end
+            left_original_duration = left_original_end - left_original_start
+            right_original_duration = right_original_end - right_original_start
+            target_boundary = _optional_frame(
+                left,
+                "targetBoundaryFrame",
+                "reviewedBoundaryFrame",
+                "targetEndFrame",
+            )
+            if target_boundary is None:
+                # The ordinary export's endFrame is its reviewed target end.
+                target_boundary = int(left["endFrame"])
+            if (
+                original_gap_frames <= 0
+                or left_original_duration <= 0
+                or right_original_duration <= 0
+                or not left_original_end < target_boundary <= right_original_start
+            ):
+                invalid_pair_count += 1
+                continue
+            left_text = str(left.get("rawText") or left.get("targetText") or "")
+            right_text = str(right.get("rawText") or right.get("targetText") or "")
+            left_target_text = str(left.get("targetText") or left_text)
+            left_chars = _compact_chars(left_text)
+            right_chars = _compact_chars(right_text)
+            left_original_seconds = left_original_duration / fps
+            right_original_seconds = right_original_duration / fps
+            rows.append(
+                {
+                    "source_id": source_id,
+                    "language": language,
+                    "text": left_target_text,
+                    "raw_text": str(left.get("rawText") or ""),
+                    "start": int(left["startFrame"]) / fps,
+                    "end": int(left["endFrame"]) / fps,
+                    "fps": fps,
+                    "human_reviewed": True,
+                    "split": str(left.get("split") or "train").lower(),
+                    "boundary_features": {
+                        "vad_gap_seconds": original_gap_frames / fps,
+                        "left_duration_seconds": left_original_duration / fps,
+                        "right_duration_seconds": right_original_duration / fps,
+                        "left_character_count": float(left_chars),
+                        "right_character_count": float(right_chars),
+                        "left_characters_per_second": left_chars / left_original_seconds,
+                        "right_characters_per_second": right_chars / right_original_seconds,
+                        "left_ends_question": float(left_text.rstrip().endswith(("?", "？"))),
+                        "left_ends_exclamation": float(left_text.rstrip().endswith(("!", "！"))),
+                        "right_starts_dialogue_marker": float(
+                            right_text.lstrip().startswith(("-", "–", "—", "·"))
+                        ),
+                    },
+                    "target_ratio": (target_boundary - left_original_end) / original_gap_frames,
+                    "left_end_frame": left_original_end,
+                    "right_start_frame": right_original_start,
+                }
+            )
+    return rows, {
+        "sample_count": len(rows),
+        "missing_pair_count": missing_pair_count,
+        "invalid_pair_count": invalid_pair_count,
+        "feature_names": list(DEFAULT_FEATURE_NAMES),
+        "supervision": "reviewed_target_boundary_with_original_gap",
+    }
 
 
 def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -184,18 +353,36 @@ def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str
             raise TrainerError(f"iPad dataset example {index} has invalid frame range")
         ground_truth = str(example.get("groundTruth") or "reviewed").lower()
         split = str(example.get("split") or "train").lower()
-        canonical_examples.append(
-            {
-                "id": str(example.get("id") or ""),
-                "sourceID": source_id,
-                "rawText": raw_text,
-                "targetText": target_text,
-                "startFrame": start_frame,
-                "endFrame": end_frame,
-                "groundTruth": ground_truth,
-                "split": split,
-            }
-        )
+        canonical_example = {
+            "id": str(example.get("id") or ""),
+            "sourceID": source_id,
+            "rawText": raw_text,
+            "targetText": target_text,
+            "startFrame": start_frame,
+            "endFrame": end_frame,
+            "groundTruth": ground_truth,
+            "split": split,
+        }
+        for optional_key in ("originalStartFrame", "originalEndFrame"):
+            if example.get(optional_key) is not None:
+                try:
+                    frame = int(example[optional_key])
+                except (TypeError, ValueError) as exc:
+                    raise TrainerError(
+                        f"iPad dataset timing field {optional_key} must be an integer"
+                    ) from exc
+                if frame < 0:
+                    raise TrainerError(f"iPad dataset timing field {optional_key} must not be negative")
+                canonical_example[optional_key] = frame
+        original_fields_present = [
+            example.get(optional_key) is not None
+            for optional_key in ("originalStartFrame", "originalEndFrame")
+        ]
+        if any(original_fields_present) and not all(original_fields_present):
+            raise TrainerError(
+                "iPad dataset originalStartFrame and originalEndFrame must be provided together"
+            )
+        canonical_examples.append(canonical_example)
         rows.append(
             {
                 "source_id": source_id,
@@ -230,19 +417,55 @@ def _read_ios_dataset_manifest(path: Path, language: str) -> tuple[list[dict[str
         digest_candidates.add(_sha256_bytes(_canonical_json(integral_payload)))
     if manifest_digest not in digest_candidates:
         raise TrainerError("iPad dataset manifest digest mismatch")
+
+    # Boundary supervision is derived only when the export carries both the
+    # pre-edit (VAD/source) timing and the reviewed target timing.  The base
+    # iPad schema intentionally has only target cue ranges, so a plain export
+    # remains useful for style/LLM fitting but must not receive an invented
+    # midpoint label for boundary training.
+    boundary_rows, boundary_metadata = _derive_ios_boundary_rows(
+        examples=examples,
+        language=language,
+        fps=fps,
+    )
+    rows_by_key = {
+        (row["source_id"], row["start"], row["end"], row["text"]): row
+        for row in rows
+    }
+    for boundary_row in boundary_rows:
+        key = (
+            boundary_row["source_id"],
+            boundary_row["start"],
+            boundary_row["end"],
+            boundary_row["text"],
+        )
+        base_row = rows_by_key.get(key)
+        if base_row is not None:
+            base_row.update(
+                {
+                    "boundary_features": boundary_row["boundary_features"],
+                    "target_ratio": boundary_row["target_ratio"],
+                    "left_end_frame": boundary_row["left_end_frame"],
+                    "right_start_frame": boundary_row["right_start_frame"],
+                }
+            )
     return rows, {
         "dataset_id": dataset_id,
         "source_revision": source_revision,
         "source_kind": manifest.get("sourceKind", "currentProject"),
         "input_schema": IOS_DATASET_SCHEMA,
+        "boundary_timing": boundary_metadata,
     }
 
 
 def _read_dataset_input(path: Path, language: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if path.suffix.lower() == ".json":
         return _read_ios_dataset_manifest(path, language)
+    # JSONL has no producer-owned dataset UUID.  Derive one from the exact
+    # bytes so a job can detect a changed dataset when it is resumed.
+    dataset_digest = _sha256_file(path)
     return _read_jsonl(path), {
-        "dataset_id": str(uuid.uuid4()),
+        "dataset_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{DATASET_SCHEMA}:{dataset_digest}")),
         "source_revision": 0,
         "source_kind": "external_jsonl",
         "input_schema": DATASET_SCHEMA,
@@ -555,6 +778,8 @@ def prepare_dataset(
         "external_transfer": False,
         "network_access": False,
     }
+    if "boundary_timing" in input_metadata:
+        metadata["boundary_timing"] = input_metadata["boundary_timing"]
     _write_json(output_dir / "dataset_manifest.json", metadata)
     return metadata
 
@@ -787,6 +1012,7 @@ def _run_mlx_lora(
     destination: Path,
     iterations: int,
     batch_size: int,
+    cancel_marker: Path | None = None,
 ) -> list[Path]:
     train_data = prepared_dir / "llm" / "train.jsonl"
     if not train_data.is_file() or not train_data.read_text(encoding="utf-8").strip():
@@ -812,13 +1038,195 @@ def _run_mlx_lora(
     environment["HF_HUB_OFFLINE"] = "1"
     environment["TRANSFORMERS_OFFLINE"] = "1"
     environment["HF_DATASETS_OFFLINE"] = "1"
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
     try:
-        subprocess.run(command, check=True, env=environment)
+        if cancel_marker is None:
+            subprocess.run(command, check=True, env=environment)
+        else:
+            process = subprocess.Popen(
+                command,
+                env=environment,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            while process.poll() is None:
+                if cancel_marker.exists():
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    raise TrainerCancelled("job cancellation requested")
+                time.sleep(0.1)
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, command)
     except FileNotFoundError as exc:
         raise TrainerError("MLX LM is not installed; install it in the Mac trainer environment") from exc
     except subprocess.CalledProcessError as exc:
         raise TrainerError(f"local MLX LoRA training failed with exit code {exc.returncode}") from exc
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
     return _adapter_files(destination)
+
+
+def _parse_mlx_test_metrics(output: str) -> dict[str, float]:
+    number = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+    matches = re.findall(
+        rf"Test\s+loss\s+({number})\s*,\s*Test\s+ppl\s+({number})",
+        output,
+        flags=re.IGNORECASE,
+    )
+    if not matches:
+        raise TrainerError("MLX held-out evaluation did not report test loss and perplexity")
+    loss, perplexity = (float(value) for value in matches[-1])
+    if not math.isfinite(loss) or loss < 0 or not math.isfinite(perplexity) or perplexity <= 0:
+        raise TrainerError("MLX held-out evaluation reported invalid metrics")
+    return {"loss": loss, "perplexity": perplexity}
+
+
+def _run_mlx_test(
+    prepared_dir: Path,
+    model_dir: Path,
+    adapter_dir: Path | None,
+    batch_size: int,
+    cancel_marker: Path | None = None,
+) -> dict[str, float]:
+    command = [
+        sys.executable,
+        "-m",
+        "mlx_lm.lora",
+        "--model",
+        str(model_dir),
+        "--adapter-path",
+        str(adapter_dir) if adapter_dir is not None else "",
+        "--data",
+        str(prepared_dir / "llm"),
+        "--test",
+        "--test-batches",
+        "-1",
+        "--batch-size",
+        str(batch_size),
+    ]
+    environment = os.environ.copy()
+    environment["HF_HUB_OFFLINE"] = "1"
+    environment["TRANSFORMERS_OFFLINE"] = "1"
+    environment["HF_DATASETS_OFFLINE"] = "1"
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
+    try:
+        with tempfile.TemporaryFile() as output:
+            process = subprocess.Popen(
+                command,
+                env=environment,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
+            if cancel_marker is None:
+                process.wait()
+            else:
+                while process.poll() is None:
+                    if cancel_marker.exists():
+                        process.terminate()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait()
+                        raise TrainerCancelled("job cancellation requested")
+                    time.sleep(0.1)
+            output.seek(0)
+            command_output = output.read().decode("utf-8", errors="replace")
+    except FileNotFoundError as exc:
+        raise TrainerError("MLX LM is not installed; install it in the Mac trainer environment") from exc
+    if process.returncode:
+        raise TrainerError(
+            f"local MLX held-out evaluation failed with exit code {process.returncode}"
+        )
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
+    return _parse_mlx_test_metrics(command_output)
+
+
+def _llm_adapter_validation(
+    prepared_dir: Path,
+    model_dir: Path,
+    adapter_dir: Path,
+    batch_size: int,
+    require_evaluation: bool,
+    cancel_marker: Path | None = None,
+) -> dict[str, Any]:
+    test_path = prepared_dir / "llm" / "test.jsonl"
+    test_rows = _read_jsonl(test_path)
+    validation: dict[str, Any] = {
+        "status": "development_not_evaluated",
+        "split": "source_media_disjoint",
+        "metric": "cross_entropy_loss",
+        "comparison": "adapter_loss_lte_base_loss",
+        "test_sample_count": len(test_rows),
+        "test_dataset_sha256": _sha256_file(test_path),
+        "promotion_eligible": False,
+    }
+    if not require_evaluation:
+        return validation
+    if not test_rows:
+        raise TrainerError("LLM adapter needs a non-empty source-disjoint held-out test split")
+    base = _run_mlx_test(
+        prepared_dir,
+        model_dir,
+        adapter_dir=None,
+        batch_size=batch_size,
+        cancel_marker=cancel_marker,
+    )
+    adapted = _run_mlx_test(
+        prepared_dir,
+        model_dir,
+        adapter_dir=adapter_dir,
+        batch_size=batch_size,
+        cancel_marker=cancel_marker,
+    )
+    return {
+        **validation,
+        "status": "evaluated",
+        "base_loss": base["loss"],
+        "base_perplexity": base["perplexity"],
+        "adapter_loss": adapted["loss"],
+        "adapter_perplexity": adapted["perplexity"],
+        "promotion_eligible": adapted["loss"] <= base["loss"],
+    }
+
+
+def _has_llm_held_out_evidence(validation: Any) -> bool:
+    if not isinstance(validation, dict):
+        return False
+    try:
+        sample_count = int(validation.get("test_sample_count", 0))
+        base_loss = float(validation["base_loss"])
+        base_perplexity = float(validation["base_perplexity"])
+        adapter_loss = float(validation["adapter_loss"])
+        adapter_perplexity = float(validation["adapter_perplexity"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    digest = str(validation.get("test_dataset_sha256") or "").lower()
+    return (
+        validation.get("status") == "evaluated"
+        and validation.get("split") == "source_media_disjoint"
+        and validation.get("metric") == "cross_entropy_loss"
+        and validation.get("comparison") == "adapter_loss_lte_base_loss"
+        and sample_count > 0
+        and len(digest) == 64
+        and all(character in "0123456789abcdef" for character in digest)
+        and math.isfinite(base_loss)
+        and base_loss >= 0
+        and math.isfinite(base_perplexity)
+        and base_perplexity > 0
+        and math.isfinite(adapter_loss)
+        and adapter_loss >= 0
+        and math.isfinite(adapter_perplexity)
+        and adapter_perplexity > 0
+        and bool(validation.get("promotion_eligible")) == (adapter_loss <= base_loss)
+    )
 
 
 def _adapter_descriptor(
@@ -826,6 +1234,7 @@ def _adapter_descriptor(
     adapter_root: Path,
     model: ModelSpec,
     provenance: dict[str, Any],
+    validation: dict[str, Any],
 ) -> dict[str, Any]:
     return {
         "schema": ADAPTER_SCHEMA,
@@ -851,6 +1260,7 @@ def _adapter_descriptor(
                 "source_media_ids", provenance.get("source_ids", [])
             ),
             "split": "source_media_disjoint",
+            "validation": validation,
         },
         "files": [
             {
@@ -894,6 +1304,10 @@ def build_manifest(
     required_roles = {"style_policy", "boundary_timing", "llm_adapter"}
     if set(artifact_paths) != required_roles:
         raise TrainerError(f"manifest must cover exactly {sorted(required_roles)}")
+    if signing_key is not None and not _has_llm_held_out_evidence(
+        metadata.get("llm_adapter_validation")
+    ):
+        raise TrainerError("signed manifest requires source-disjoint LLM held-out validation evidence")
     artifacts = []
     for role, value in sorted(artifact_paths.items()):
         paths = [value] if isinstance(value, Path) else list(value)
@@ -1077,16 +1491,23 @@ def package_artifact(
     role: str = "llm_adapter",
     public_key: Path | None = None,
     allow_unsigned: bool = False,
+    signing_secret: bytes | None = None,
 ) -> dict[str, Any]:
     """Package one verified trainer role into the iPad import envelope.
 
     Verification happens before packaging, so a failed signature or file hash
     cannot produce an importable payload.  The app's artifact store accepts one
     payload, therefore adapter files are placed in a deterministic ZIP while
-    single-file policy roles retain their canonical JSON bytes.
+    single-file policy roles retain their canonical JSON bytes. The envelope
+    also records the verified manifest identity and role provenance.
     """
     manifest = _read_json(manifest_path)
-    verify_manifest(manifest_path, public_key=public_key, allow_unsigned=allow_unsigned)
+    verify_manifest(
+        manifest_path,
+        public_key=public_key,
+        signing_secret=signing_secret,
+        allow_unsigned=allow_unsigned,
+    )
     roles = {"style_policy", "boundary_timing", "llm_adapter"}
     if role not in roles:
         raise TrainerError(f"unsupported artifact role: {role}")
@@ -1139,9 +1560,51 @@ def package_artifact(
         "sha256": _sha256_bytes(payload),
         "createdAtMillis": int(time.time() * 1_000),
     }
+    signature_algorithm = str(manifest.get("signature", {}).get("algorithm") or "unknown")
+    signature_status = {
+        "none-dev-only": "development_unsigned",
+        "hmac-sha256": "development_hmac",
+        "openssl-sha256-rsa-or-ecdsa": "verified_signed",
+    }.get(signature_algorithm, "unknown")
+    manifest_metadata = manifest.get("metadata")
+    if not isinstance(manifest_metadata, dict):
+        raise TrainerError("manifest metadata is missing")
+    manifest_model = manifest.get("model")
+    if not isinstance(manifest_model, dict):
+        raise TrainerError("manifest model metadata is missing")
+    promotion_eligibility = {
+        "style_policy": bool(manifest_metadata.get("style_promotion_eligible", False)),
+        "boundary_timing": bool(manifest_metadata.get("boundary_promotion_eligible", False)),
+        "llm_adapter": bool(manifest_metadata.get("llm_adapter_promotion_eligible", False)),
+    }
+    trust_receipt = {
+        "schema": TRUST_RECEIPT_SCHEMA,
+        "version": "1.0.0",
+        "manifest_sha256": str(manifest.get("manifest_sha256") or ""),
+        "signature_algorithm": signature_algorithm,
+        "signature_status": signature_status,
+        "model_id": str(manifest_model.get("id") or ""),
+        "model_revision": str(manifest_model.get("revision") or ""),
+        "model": {
+            "id": str(manifest_model.get("id") or ""),
+            "revision": str(manifest_model.get("revision") or ""),
+        },
+        "role": role,
+        "role_payload": {
+            "sha256": descriptor["sha256"],
+            "byte_count": descriptor["byteCount"],
+        },
+        "role_payload_sha256": descriptor["sha256"],
+        "role_payload_byte_count": descriptor["byteCount"],
+        "promotion_eligibility": promotion_eligibility,
+        "promotion_eligible": promotion_eligibility[role],
+        "network_access": False,
+        "external_transfer": False,
+    }
     envelope = {
         "descriptor": descriptor,
         "payloadBase64": base64.b64encode(payload).decode("ascii"),
+        "trustReceipt": trust_receipt,
     }
     _write_json(output_path, envelope)
     return {
@@ -1168,6 +1631,7 @@ def train_pipeline(
     signing_key: Path | None = None,
     signing_secret: bytes | None = None,
     allow_unsigned: bool = False,
+    cancel_marker: Path | None = None,
 ) -> dict[str, Any]:
     """Fit all three artifact families and emit one signed manifest."""
 
@@ -1184,7 +1648,18 @@ def train_pipeline(
     provenance = _load_model_provenance(model_dir, spec)
     provenance = {**metadata, **provenance}
 
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
+    if (
+        metadata.get("input_schema") == IOS_DATASET_SCHEMA
+        and not any(row.get("boundary_features") and "target_ratio" in row for row in rows)
+    ):
+        raise TrainerError(
+            "iPad dataset lacks original/target timing pairs required for boundary/timing training"
+        )
     style = fit_style_policy(rows, minimum_samples=minimum_style_samples)
+    if cancel_marker is not None and cancel_marker.exists():
+        raise TrainerCancelled("job cancellation requested")
     boundary = fit_boundary_timing(rows, minimum_samples=minimum_boundary_samples)
     output_dir.mkdir(parents=True, exist_ok=True)
     style_path = output_dir / "style_policy.json"
@@ -1196,6 +1671,8 @@ def train_pipeline(
     if adapter_dir is not None and run_mlx:
         raise TrainerError("choose one of --adapter-dir or --run-mlx")
     if adapter_dir is not None:
+        if cancel_marker is not None and cancel_marker.exists():
+            raise TrainerCancelled("job cancellation requested")
         adapter_files = _copy_adapter(adapter_dir, adapter_output)
     elif run_mlx:
         adapter_files = _run_mlx_lora(
@@ -1204,10 +1681,32 @@ def train_pipeline(
             adapter_output,
             iterations=iterations,
             batch_size=batch_size,
+            cancel_marker=cancel_marker,
         )
     else:
         raise TrainerError("a real adapter is required: provide --adapter-dir or --run-mlx")
-    adapter_descriptor = _adapter_descriptor(adapter_files, adapter_output, spec, provenance)
+    llm_validation = _llm_adapter_validation(
+        prepared_dir,
+        model_dir,
+        adapter_output,
+        batch_size=batch_size,
+        require_evaluation=signing_key is not None,
+        cancel_marker=cancel_marker,
+    )
+    training_source_ids = sorted(
+        {
+            row["source_id"]
+            for row in rows
+            if row.get("split") == "train" and str(row.get("raw_text") or "").strip()
+        }
+    )
+    adapter_descriptor = _adapter_descriptor(
+        adapter_files,
+        adapter_output,
+        spec,
+        {**provenance, "source_media_ids": training_source_ids},
+        llm_validation,
+    )
     adapter_descriptor_path = output_dir / "llm_adapter_descriptor.json"
     _write_json(adapter_descriptor_path, adapter_descriptor)
 
@@ -1227,6 +1726,8 @@ def train_pipeline(
             "style_promotion_eligible": style["validation"]["promotion_eligible"],
             "boundary_promotion_eligible": boundary["validation"]["promotion_eligible"],
             "llm_adapter_format": adapter_descriptor["adapter_format"],
+            "llm_adapter_validation": llm_validation,
+            "llm_adapter_promotion_eligible": llm_validation["promotion_eligible"],
             "source_media_ids": metadata["source_ids"],
         },
         signing_key=signing_key,
@@ -1239,9 +1740,11 @@ def train_pipeline(
         "manifest_sha256": manifest["manifest_sha256"],
         "style_promotion_eligible": style["validation"]["promotion_eligible"],
         "boundary_promotion_eligible": boundary["validation"]["promotion_eligible"],
+        "llm_adapter_promotion_eligible": llm_validation["promotion_eligible"],
         "release_eligible": bool(
             style["validation"]["promotion_eligible"]
             and boundary["validation"]["promotion_eligible"]
+            and llm_validation["promotion_eligible"]
         ),
         "llm_adapter": str(adapter_output),
     }

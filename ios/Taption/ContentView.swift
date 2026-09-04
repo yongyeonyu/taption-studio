@@ -2251,6 +2251,9 @@ struct ContentView: View {
                     )
                 }
             },
+            onApplySubtitleLearningProposalBatch: { batch in
+                model.applySubtitleLearningProposalBatch(batch)
+            },
             onPrepareEnglishTranslation: {
                 model.prepareBilingualSubtitleTrack(targetLanguage: "en", sourceLanguage: nil)
                 guard let request = model.subtitleTranslationRunRequest() else {

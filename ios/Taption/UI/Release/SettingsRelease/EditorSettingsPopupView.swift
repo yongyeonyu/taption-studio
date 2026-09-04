@@ -90,9 +90,18 @@ struct EditorSettingsPopupView: View {
     var onShareBugReport: (CGRect) -> Void = { _ in }
     var subtitleLearningCaptions: [SubtitleSegment] = []
     var subtitleLearningSourceRevision = 0
+    var subtitleLearningSourceFPS = FrameClockSync.defaultFPS
     var subtitleLearningLanguageTag: String? = nil
     var onApplyWordCorrections: (String?) -> Void = { _ in }
+    var onApplySubtitleLearningProposalBatch: (SubtitleLearningReviewedProposalBatch) -> Bool = {
+        _ in false
+    }
     var onPrepareEnglishTranslation: () -> Void = {}
+    var subtitleLearningLocalModelPresentation: AISettingsLocalModelPresentation = .unavailable
+    var onSelectSubtitleLearningLocalModel: (String) -> Void = { _ in }
+    var onInstallSubtitleLearningLocalModel: () -> Void = {}
+    var onCancelSubtitleLearningLocalModelDownload: () -> Void = {}
+    var onDeleteSubtitleLearningLocalModel: () -> Void = {}
     var onSubtitleLearningDraftChanged: (Bool) -> Void = { _ in }
     var onCommitSubtitleLearningDraft: () -> Bool = { true }
     var onDiscardSubtitleLearningDraft: () -> Void = {}

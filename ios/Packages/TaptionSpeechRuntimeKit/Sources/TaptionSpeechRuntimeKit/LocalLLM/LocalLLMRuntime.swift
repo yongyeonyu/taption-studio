@@ -16,6 +16,7 @@ public actor LocalLLMRuntime {
         case insufficientPhysicalMemory(required: UInt64, actual: UInt64)
         case emptySourceSnapshot
         case invalidModelOutput
+        case invalidAdapterArtifact
         case unsupportedToolCall
         case cancelled
     }
@@ -35,6 +36,7 @@ public actor LocalLLMRuntime {
     private var loadedModelID: AIModelID?
     private var loadedRootURL: URL?
     private var loadingModelID: AIModelID?
+    private var isGenerating = false
     private var lifecycleToken: UInt = 0
 
     public init() {}
@@ -143,6 +145,7 @@ public actor LocalLLMRuntime {
         modelID: AIModelID,
         rootURL: URL? = nil,
         maxTokens: Int,
+        adapterDirectory: URL? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> String {
         try checkCancellation()
@@ -155,7 +158,20 @@ public actor LocalLLMRuntime {
         try enforceResourcePolicy(for: descriptor)
         _ = try await load(modelID: modelID, rootURL: rootURL, onProgress: onProgress)
         guard let modelContainer else { throw RuntimeError.modelNotInstalled }
+        guard !isGenerating else { throw RuntimeError.loadInProgress }
+        isGenerating = true
+        defer { isGenerating = false }
         let token = lifecycleToken
+
+        if let adapterDirectory {
+            return try await generateWithAdapter(
+                prompt: prompt,
+                adapterDirectory: adapterDirectory,
+                modelContainer: modelContainer,
+                token: token,
+                maxTokens: maxTokens
+            )
+        }
 
         let input = UserInput(
             prompt: prompt,
@@ -184,6 +200,59 @@ public actor LocalLLMRuntime {
             if case .chunk(let chunk) = generation {
                 output.append(chunk)
             }
+        }
+        try checkCancellation()
+        guard lifecycleToken == token else { throw RuntimeError.cancelled }
+        guard !output.isEmpty else { throw RuntimeError.invalidModelOutput }
+        return output
+    }
+
+    private func generateWithAdapter(
+        prompt: String,
+        adapterDirectory: URL,
+        modelContainer: ModelContainer,
+        token: UInt,
+        maxTokens: Int
+    ) async throws -> String {
+        let parameters = GenerateParameters(
+            maxTokens: max(1, maxTokens),
+            temperature: 0,
+            topP: 1,
+            topK: 0,
+            prefillStepSize: 256,
+            seed: 0
+        )
+        let output: String
+        do {
+            output = try await modelContainer.perform { context in
+                let adapter = try LoRAContainer.from(directory: adapterDirectory)
+                defer { context.model.unload(adapter: adapter) }
+                try context.model.load(adapter: adapter)
+
+                let input = try await context.processor.prepare(
+                    input: UserInput(
+                        prompt: prompt,
+                        additionalContext: ["enable_thinking": false]
+                    )
+                )
+                let stream = try MLXLMCommon.generate(
+                    input: input,
+                    parameters: parameters,
+                    context: context
+                )
+                var generated = ""
+                for await generation in stream {
+                    guard !Task.isCancelled else { throw RuntimeError.cancelled }
+                    if case .chunk(let chunk) = generation {
+                        generated.append(chunk)
+                    }
+                }
+                return generated
+            }
+        } catch let error as RuntimeError {
+            throw error
+        } catch {
+            throw RuntimeError.invalidAdapterArtifact
         }
         try checkCancellation()
         guard lifecycleToken == token else { throw RuntimeError.cancelled }

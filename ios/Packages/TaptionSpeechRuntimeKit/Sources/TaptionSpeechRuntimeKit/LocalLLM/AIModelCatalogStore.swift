@@ -275,7 +275,7 @@ public nonisolated enum AIModelCatalogStore {
             checksum: "597b43fdfeba9b41ce5c2de075bb14c93a83c55d84cce2dfade6b9cd5ee22c1f",
             mlxSwiftVersion: "0.31.6",
             mlxSwiftLMVersion: "3.31.4",
-            isRuntimeBound: false
+            isRuntimeBound: true
         ),
         AIModelDescriptor(
             id: .qwen3_4b_4bit,
@@ -292,7 +292,7 @@ public nonisolated enum AIModelCatalogStore {
             checksum: "fc5d43c14b9f01711eb3d66b3e18d2f2df71e3f6ccedf58a3ef1238c322bdd5d",
             mlxSwiftVersion: "0.31.6",
             mlxSwiftLMVersion: "3.31.4",
-            isRuntimeBound: false
+            isRuntimeBound: true
         )
     ]
 

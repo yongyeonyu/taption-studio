@@ -4337,6 +4337,57 @@
     },
     {
       "variable": "autoTranslationManualCueCountTemplate", "source": "Validated cues: {value1} of {value2}", "eng": "Validated cues: {value1} of {value2}", "kor": "검증된 큐: {value2}개 중 {value1}개", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalTitle", "source": "Review Learned Changes", "eng": "Review Learned Changes", "kor": "학습 변경 사항 검토", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalDetail", "source": "Active Boundary and Timing and LLM Adapter artifacts create a preview. Captions change only after Apply.", "eng": "Active Boundary and Timing and LLM Adapter artifacts create a preview. Captions change only after Apply.", "kor": "활성화된 경계 및 타이밍, LLM 어댑터 아티팩트가 미리보기를 만듭니다. 적용을 누른 뒤에만 자막이 변경됩니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningGenerateProposalTitle", "source": "Generate Proposal", "eng": "Generate Proposal", "kor": "제안 생성", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningReviewChangesTitle", "source": "Review Changes", "eng": "Review Changes", "kor": "변경 사항 검토", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalIdleTitle", "source": "No proposal generated", "eng": "No proposal generated", "kor": "생성된 제안 없음", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalRunningTemplate", "source": "Generating proposal… {percent}%", "eng": "Generating proposal… {percent}%", "kor": "제안 생성 중… {percent}%", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalReadyTemplate", "source": "Ready: {count} suggested cue changes", "eng": "Ready: {count} suggested cue changes", "kor": "준비됨: 큐 변경 제안 {count}개", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalNoChangesMessage", "source": "No changes were suggested.", "eng": "No changes were suggested.", "kor": "제안된 변경 사항이 없습니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalAppliedMessage", "source": "Proposal applied as one undoable edit.", "eng": "Proposal applied as one undoable edit.", "kor": "제안을 실행 취소 가능한 하나의 편집으로 적용했습니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalCancelledMessage", "source": "Proposal generation cancelled.", "eng": "Proposal generation cancelled.", "kor": "제안 생성을 취소했습니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalFailedMessage", "source": "The proposal could not be generated or is no longer current.", "eng": "The proposal could not be generated or is no longer current.", "kor": "제안을 생성할 수 없거나 현재 자막과 일치하지 않습니다.", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningExportDatasetTitle", "source": "Export Dataset", "eng": "Export Dataset", "kor": "데이터셋 내보내기", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningImportArtifactTitle", "source": "Import Artifact", "eng": "Import Artifact", "kor": "아티팩트 가져오기", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningVerifyArtifactTitle", "source": "Verify Artifact", "eng": "Verify Artifact", "kor": "아티팩트 검증", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningActivateArtifactTitle", "source": "Activate Artifact", "eng": "Activate Artifact", "kor": "아티팩트 활성화", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningRemoveArtifactTitle", "source": "Remove Artifact", "eng": "Remove Artifact", "kor": "아티팩트 제거", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "settingsSubtitleLearningProposalFramesTemplate", "source": "Frames: {start1}-{end1} to {start2}-{end2}", "eng": "Frames: {start1}-{end1} to {start2}-{end2}", "kor": "프레임: {start1}-{end1}에서 {start2}-{end2}(으)로", "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     }
   ]
 }

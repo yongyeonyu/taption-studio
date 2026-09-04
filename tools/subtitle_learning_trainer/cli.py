@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .catalog import DEFAULT_MODEL_ID, MODEL_CATALOG
+from .jobs import cancel_job, create_job_request, resume_job, run_job, status_job
 from .pipeline import (
     TrainerError,
     package_artifact,
@@ -65,6 +66,43 @@ def _parser() -> argparse.ArgumentParser:
     )
     package.add_argument("--public-key", type=_path)
     package.add_argument("--allow-unsigned", action="store_true")
+
+    job = subparsers.add_parser("job", help="create or operate a local resumable training job")
+    job_commands = job.add_subparsers(dest="job_command", required=True)
+
+    create = job_commands.add_parser(
+        "create", aliases=("request",), help="write a versioned local job request"
+    )
+    create.add_argument("--input", required=True, type=_path)
+    create.add_argument("--job-dir", "--workspace", required=True, dest="job_dir", type=_path)
+    create.add_argument("--language", required=True)
+    create.add_argument("--model", choices=sorted(MODEL_CATALOG), default=DEFAULT_MODEL_ID)
+    create.add_argument("--model-dir", required=True, type=_path)
+    create_adapter_group = create.add_mutually_exclusive_group(required=True)
+    create_adapter_group.add_argument("--adapter-dir", type=_path)
+    create_adapter_group.add_argument("--run-mlx", action="store_true")
+    create.add_argument("--iterations", type=int, default=100)
+    create.add_argument("--batch-size", type=int, default=1)
+    create.add_argument("--minimum-style-samples", type=int, default=20)
+    create.add_argument("--minimum-boundary-samples", type=int, default=3)
+    create.add_argument("--signing-key", type=_path, help="used when the job is run; never stored")
+    create.add_argument("--allow-unsigned", action="store_true")
+
+    run = job_commands.add_parser("run", aliases=("start",), help="run safe incomplete job stages")
+    run.add_argument("--request", required=True, type=_path)
+    run.add_argument("--signing-key", type=_path, help="used only for this run; never stored")
+    run.add_argument("--public-key", type=_path)
+
+    resume = job_commands.add_parser("resume", help="clear cancellation and resume safe incomplete stages")
+    resume.add_argument("--request", required=True, type=_path)
+    resume.add_argument("--signing-key", type=_path, help="used only for this run; never stored")
+    resume.add_argument("--public-key", type=_path)
+
+    cancel = job_commands.add_parser("cancel", help="publish a cancellation marker")
+    cancel.add_argument("--request", required=True, type=_path)
+
+    status = job_commands.add_parser("status", aliases=("inspect",), help="read the published job state")
+    status.add_argument("--request", required=True, type=_path)
     return parser
 
 
@@ -94,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
                 public_key=args.public_key,
                 allow_unsigned=args.allow_unsigned,
             )
-        else:
+        elif args.command == "package":
             result = package_artifact(
                 manifest_path=args.manifest,
                 output_path=args.output,
@@ -102,11 +140,44 @@ def main(argv: list[str] | None = None) -> int:
                 public_key=args.public_key,
                 allow_unsigned=args.allow_unsigned,
             )
+        else:
+            if args.job_command in {"create", "request"}:
+                result = create_job_request(
+                    input_path=args.input,
+                    job_dir=args.job_dir,
+                    language=args.language,
+                    model_id=args.model,
+                    model_dir=args.model_dir,
+                    adapter_dir=args.adapter_dir,
+                    run_mlx=args.run_mlx,
+                    iterations=args.iterations,
+                    batch_size=args.batch_size,
+                    minimum_style_samples=args.minimum_style_samples,
+                    minimum_boundary_samples=args.minimum_boundary_samples,
+                    signing_key=args.signing_key,
+                    allow_unsigned=args.allow_unsigned,
+                )
+            elif args.job_command in {"run", "start"}:
+                result = run_job(
+                    args.request,
+                    signing_key=args.signing_key,
+                    public_key=args.public_key,
+                )
+            elif args.job_command == "resume":
+                result = resume_job(
+                    args.request,
+                    signing_key=args.signing_key,
+                    public_key=args.public_key,
+                )
+            elif args.job_command == "cancel":
+                result = cancel_job(args.request)
+            else:
+                result = status_job(args.request)
     except TrainerError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-    return 0
+    return 2 if result.get("status") == "failed" else 0
 
 
 if __name__ == "__main__":

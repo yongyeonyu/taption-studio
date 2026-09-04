@@ -202,6 +202,9 @@ struct SubtitleLearningEntryPointTests {
         #expect(!learningSource.contains("navigationDestination"))
         #expect(!learningSource.contains("PrimaryEditorPopupScrim"))
         #expect(learningSource.contains("SettingsPopupFooterActionButton"))
+        #expect(learningSource.contains("card.subtitle_learning.proposal"))
+        #expect(learningSource.contains("button.subtitle_learning.review_proposal"))
+        #expect(learningSource.contains("onApplySubtitleLearningProposalBatch"))
         #expect(learningSource.contains("taptionSoftControlChrome") == false)
         for source in [settingsSource] {
             #expect(source.contains("PopupViewportPolicy.primaryEditorLayout("))
@@ -282,7 +285,7 @@ struct SubtitleLearningEntryPointTests {
         #expect(!hostSource.contains("navigationDestination"))
         #expect(!editorSource.contains("navigationTitle"))
         #expect(!editorSource.contains("ScrollView"))
-        #expect(editorSource.contains("palette.cardBackground"))
+        #expect(editorSource.contains("SettingsPopupCard"))
         #expect(editorSource.contains("button.word_correction.delete."))
         #expect(editorSource.contains("model.dismissSuggestion(rule)"))
         #expect(editorSource.contains("model.acceptSuggestion(rule)"))

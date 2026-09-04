@@ -47,6 +47,11 @@ public nonisolated struct SubtitleLearningDatasetExample: Codable, Equatable, Se
     public let targetText: String
     public let startFrame: Int
     public let endFrame: Int
+    /// Optional pre-review/raw cue range. When present it is retained as
+    /// supervision provenance while `startFrame/endFrame` remain the reviewed
+    /// canonical target range.
+    public let originalStartFrame: Int?
+    public let originalEndFrame: Int?
     public let groundTruth: SubtitleLearningGroundTruth
     public let split: SubtitleLearningDatasetSplit
 
@@ -57,6 +62,8 @@ public nonisolated struct SubtitleLearningDatasetExample: Codable, Equatable, Se
         targetText: String,
         startFrame: Int,
         endFrame: Int,
+        originalStartFrame: Int? = nil,
+        originalEndFrame: Int? = nil,
         groundTruth: SubtitleLearningGroundTruth = .reviewed,
         split: SubtitleLearningDatasetSplit = .train
     ) {
@@ -66,12 +73,15 @@ public nonisolated struct SubtitleLearningDatasetExample: Codable, Equatable, Se
         self.targetText = targetText
         self.startFrame = startFrame
         self.endFrame = endFrame
+        self.originalStartFrame = originalStartFrame
+        self.originalEndFrame = originalEndFrame
         self.groundTruth = groundTruth
         self.split = split
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, sourceID, rawText, targetText, startFrame, endFrame, groundTruth, split
+        case id, sourceID, rawText, targetText, startFrame, endFrame
+        case originalStartFrame, originalEndFrame, groundTruth, split
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +94,8 @@ public nonisolated struct SubtitleLearningDatasetExample: Codable, Equatable, Se
             targetText: try container.decode(String.self, forKey: .targetText),
             startFrame: try container.decode(Int.self, forKey: .startFrame),
             endFrame: try container.decode(Int.self, forKey: .endFrame),
+            originalStartFrame: try container.decodeIfPresent(Int.self, forKey: .originalStartFrame),
+            originalEndFrame: try container.decodeIfPresent(Int.self, forKey: .originalEndFrame),
             groundTruth: try container.decodeIfPresent(
                 SubtitleLearningGroundTruth.self,
                 forKey: .groundTruth
@@ -106,6 +118,7 @@ public nonisolated enum SubtitleLearningDatasetValidationError: Error, Equatable
     case duplicateExampleID
     case invalidExampleText
     case invalidFrameRange
+    case invalidOriginalFrameRange
     case unsortedExamples
     case invalidDigestFormat
     case digestMismatch
@@ -229,7 +242,7 @@ public nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, S
         }
 
         var seen = Set<UUID>()
-        var priorStartFrame: Int?
+        var priorStartFrameBySource: [String: Int] = [:]
         var splitBySource: [String: SubtitleLearningDatasetSplit] = [:]
         for example in examples {
             guard seen.insert(example.id).inserted else {
@@ -260,10 +273,20 @@ public nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, S
             guard example.startFrame >= 0, example.endFrame > example.startFrame else {
                 throw SubtitleLearningDatasetValidationError.invalidFrameRange
             }
-            if let priorStartFrame, example.startFrame < priorStartFrame {
+            switch (example.originalStartFrame, example.originalEndFrame) {
+            case (nil, nil):
+                break
+            case let (.some(originalStart), .some(originalEnd))
+                where originalStart >= 0 && originalEnd > originalStart:
+                break
+            default:
+                throw SubtitleLearningDatasetValidationError.invalidOriginalFrameRange
+            }
+            if let priorStartFrame = priorStartFrameBySource[sourceID],
+               example.startFrame < priorStartFrame {
                 throw SubtitleLearningDatasetValidationError.unsortedExamples
             }
-            priorStartFrame = example.startFrame
+            priorStartFrameBySource[sourceID] = example.startFrame
         }
 
         guard manifestDigest.count == 64,
@@ -347,6 +370,8 @@ public nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, S
                 targetText: example.targetText,
                 startFrame: example.startFrame,
                 endFrame: example.endFrame,
+                originalStartFrame: example.originalStartFrame,
+                originalEndFrame: example.originalEndFrame,
                 groundTruth: example.groundTruth,
                 split: splitBySource[example.sourceID] ?? .train
             )

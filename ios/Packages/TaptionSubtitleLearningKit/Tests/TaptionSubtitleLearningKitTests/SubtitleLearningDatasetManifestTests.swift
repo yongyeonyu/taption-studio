@@ -89,6 +89,89 @@ struct SubtitleLearningDatasetManifestTests {
         #expect(manifest.manifestDigest.count == 64)
     }
 
+    @Test func originalCueFramesRoundTripAndSourcesHaveIndependentOrder() throws {
+        let input = [
+            SubtitleLearningDatasetExample(
+                sourceID: "source-a",
+                rawText: "a1",
+                targetText: "A1",
+                startFrame: 100,
+                endFrame: 109,
+                originalStartFrame: 90,
+                originalEndFrame: 99
+            ),
+            SubtitleLearningDatasetExample(
+                sourceID: "source-b",
+                rawText: "b1",
+                targetText: "B1",
+                startFrame: 0,
+                endFrame: 9
+            ),
+            SubtitleLearningDatasetExample(
+                sourceID: "source-a",
+                rawText: "a2",
+                targetText: "A2",
+                startFrame: 110,
+                endFrame: 119,
+                originalStartFrame: 105,
+                originalEndFrame: 109
+            )
+        ]
+        let manifest = SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 8,
+            examples: input
+        )
+        try manifest.validate()
+
+        let data = try JSONEncoder().encode(manifest)
+        let decoded = try JSONDecoder().decode(
+            SubtitleLearningDatasetManifest.self,
+            from: data
+        )
+        #expect(decoded == manifest)
+        #expect(decoded.examples[0].originalStartFrame == 90)
+
+        let splitExamples = SubtitleLearningDatasetManifest.sourceDisjointExamples([
+            input[0], input[2],
+            SubtitleLearningDatasetExample(
+                sourceID: "source-c",
+                rawText: "c1",
+                targetText: "C1",
+                startFrame: 0,
+                endFrame: 9
+            )
+        ])
+        let grouped = Dictionary(grouping: splitExamples, by: \.sourceID)
+        #expect(grouped.values.allSatisfy { Set($0.map(\.split)).count == 1 })
+        try SubtitleLearningDatasetManifest(
+            datasetID: datasetID,
+            language: "kor",
+            sourceRevision: 8,
+            examples: splitExamples
+        ).validate()
+    }
+
+    @Test func originalCueFrameRangeRequiresBothOrderedValues() {
+        let example = SubtitleLearningDatasetExample(
+            sourceID: "source-a",
+            rawText: "raw",
+            targetText: "target",
+            startFrame: 0,
+            endFrame: 10,
+            originalStartFrame: 5
+        )
+        let manifest = SubtitleLearningDatasetManifest(
+            language: "eng",
+            sourceRevision: 0,
+            examples: [example]
+        )
+        #expect(throws: SubtitleLearningDatasetValidationError.invalidOriginalFrameRange) {
+            try manifest.validate()
+        }
+    }
+
     @Test func changedExampleFailsDigestValidation() {
         let manifest = SubtitleLearningDatasetManifest(
             datasetID: datasetID,
