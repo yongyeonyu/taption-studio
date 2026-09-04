@@ -299,6 +299,8 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         )
         self.assertEqual(payload["skip_test_filters"], ["TaptionTests"])
         self.assertIn("-skip-testing:TaptionTests", payload["command"])
+        self.assertIn("-skipPackagePluginValidation", payload["command"])
+        self.assertIn("-skipMacroValidation", payload["command"])
 
     def test_proof_boundary_preserves_non_xcui_physical_requirements(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")

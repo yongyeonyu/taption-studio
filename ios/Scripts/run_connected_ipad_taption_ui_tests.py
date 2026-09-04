@@ -441,6 +441,8 @@ def build_xcodebuild_command(
         # when an investigation actually requires one.
         "-collect-test-diagnostics",
         "never",
+        "-skipPackagePluginValidation",
+        "-skipMacroValidation",
         "-resultBundlePath",
         str(result_bundle),
     ]
