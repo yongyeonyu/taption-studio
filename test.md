@@ -5,6 +5,27 @@ moved from `temp.md`. An unchecked item is not a product failure and does not
 become PASS from source tests, a generic build, upload, processing or a static
 screenshot alone.
 
+## Current source-complete device gates
+
+- [ ] `UI9S5T2Q8K` — On iPad, traverse every Settings category with all built-in
+  theme families and one custom palette. Confirm shared text, button, slider,
+  popup and dropdown geometry is unchanged while foreground, fill, border,
+  selected, disabled and destructive colors update immediately; separately
+  verify touch targets, clipping, Dynamic Type and VoiceOver.
+- [ ] `UI9N5T2Q8K` — On iPad, inspect Auto Caption > Noise Filter with every
+  built-in and custom theme: segmented selections, slider, action buttons,
+  disabled states, text contrast, padding and touch targets must match the
+  shared settings UI.
+- [ ] `UI9A5T2Q8K` — On iPad, inspect Settings > AI > Provider, Subtitle
+  Learning and Correction Notes with every built-in and custom theme: button
+  fills, selected states, text size/color, padding, contrast and VoiceOver
+  labels must match the other settings categories.
+- [ ] `AC9L4F2Q8K` — Re-run Auto Caption on iPad with the same representative
+  video and correlate one request/generation across current-session app and
+  console logs. Generated subtitle count, stage terminal state and the final
+  top notification must all report success; cancellation and replacement-run
+  behavior remain separate observations.
+
 ## Admission and evidence rules
 
 - Admit one exact app version, build and embedded source SHA for each cycle.

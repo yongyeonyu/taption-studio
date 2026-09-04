@@ -45,6 +45,55 @@ extension View {
     }
 }
 
+struct SettingsPopupDropdownLabel<Content: View>: View {
+    enum Height {
+        case compact
+        case standard
+
+        var value: CGFloat {
+            switch self {
+            case .compact: TaptionSettingsDropdownMetrics.compactVisibleHeight
+            case .standard: TaptionSettingsDropdownMetrics.standardVisibleHeight
+            }
+        }
+    }
+
+    let width: CGFloat?
+    let height: Height
+    let content: Content
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    init(
+        width: CGFloat? = nil,
+        height: Height = .standard,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.width = width
+        self.height = height
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            content
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down")
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+        }
+        .font(.system(size: TaptionTypographyMetrics.bodyFontSize, weight: .medium))
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+        .frame(width: width)
+        .frame(minHeight: height.value)
+        .background(editorInterfaceSettings.palette.badgeBackground)
+        .taptionSoftControlChrome(border: editorInterfaceSettings.palette.border)
+    }
+}
+
 struct SettingsPopupSliderValueControl: View {
     let value: Binding<Double>
     let range: ClosedRange<Double>

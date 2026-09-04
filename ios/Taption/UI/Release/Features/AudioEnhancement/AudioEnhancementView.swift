@@ -73,7 +73,7 @@ struct AudioEnhancementView: View {
     }
 
     private var description: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             Text(uiText(key: "audioEnhancementTabTitle", source: "Noise Filter"))
                 .font(.system(
                     size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -95,40 +95,36 @@ struct AudioEnhancementView: View {
     }
 
     private var enginePicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(uiText(key: "audioEnhancementEngineTitle", source: "Engine"))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Picker(
-                uiText(key: "audioEnhancementEngineTitle", source: "Engine"),
+            SettingsPopupSegmentedControl(
                 selection: Binding(
                     get: { coordinator.state.requestedEngine },
                     set: onSelectEngine
-                )
-            ) {
-                Text(uiText(key: "audioEnhancementWebRTCLabel", source: "WebRTC APM"))
-                    .tag(AudioEnhancementRequestedEngineID.webRTCAudioProcessing)
-                Text(uiText(key: "audioEnhancementClearVoiceLabel", source: "Taption Clear Voice"))
-                    .tag(AudioEnhancementRequestedEngineID.taptionClearVoice)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("picker.audio_enhancement.engine")
+                ),
+                options: [
+                    SettingsSegmentedOption(value: .webRTCAudioProcessing, title: uiText(key: "audioEnhancementWebRTCLabel", source: "WebRTC APM")),
+                    SettingsSegmentedOption(value: .taptionClearVoice, title: uiText(key: "audioEnhancementClearVoiceLabel", source: "Taption Clear Voice"))
+                ],
+                accessibilityID: "picker.audio_enhancement.engine"
+            )
         }
     }
 
     private var presetControl: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(uiText(key: "audioEnhancementPresetTitle", source: "Preset"))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Picker(
-                uiText(key: "audioEnhancementPresetTitle", source: "Preset"),
+            SettingsPopupSegmentedControl(
                 selection: Binding(
                     get: { preset },
                     set: {
@@ -136,23 +132,21 @@ struct AudioEnhancementView: View {
                         noiseReductionLevel = Double($0.rawValue)
                         speechEnhancementLevel = Double($0.rawValue)
                     }
-                )
-            ) {
-                Text(uiText(key: "audioEnhancementWeakTitle", source: "Weak"))
-                    .tag(AudioEnhancementPreset.weak)
-                Text(uiText(key: "audioEnhancementBalancedTitle", source: "Balanced"))
-                    .tag(AudioEnhancementPreset.balanced)
-                Text(uiText(key: "audioEnhancementStrongTitle", source: "Strong"))
-                    .tag(AudioEnhancementPreset.strong)
-            }
-            .pickerStyle(.segmented)
+                ),
+                options: [
+                    SettingsSegmentedOption(value: .weak, title: uiText(key: "audioEnhancementWeakTitle", source: "Weak")),
+                    SettingsSegmentedOption(value: .balanced, title: uiText(key: "audioEnhancementBalancedTitle", source: "Balanced")),
+                    SettingsSegmentedOption(value: .strong, title: uiText(key: "audioEnhancementStrongTitle", source: "Strong"))
+                ],
+                accessibilityID: "picker.audio_enhancement.preset"
+            )
             .disabled(isRunning)
-            .accessibilityIdentifier("picker.audio_enhancement.preset")
+            .opacity(isRunning ? 0.42 : 1)
         }
     }
 
     private var engineDetails: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             Text(uiText(
                 key: "audioEnhancementRequestedEngineTitle",
                 source: "Requested engine"
@@ -194,7 +188,7 @@ struct AudioEnhancementView: View {
     }
 
     private var levelControls: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             levelSlider(
                 title: uiText(
                     key: "audioEnhancementNoiseReductionTitle",
@@ -220,7 +214,7 @@ struct AudioEnhancementView: View {
         value: Binding<Double>,
         identifier: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             HStack {
                 Text(title)
                     .font(.system(
@@ -228,7 +222,7 @@ struct AudioEnhancementView: View {
                         weight: .semibold
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionDesignMetrics.compactSpacing)
                 Text("\(Int(value.wrappedValue.rounded()))")
                     .font(.system(
                         size: TaptionTypographyMetrics.timecodeFontSize,
@@ -238,7 +232,7 @@ struct AudioEnhancementView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             }
             Slider(value: value, in: 0...3, step: 1)
-                .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .tint(editorInterfaceSettings.palette.accentPrimary)
                 .disabled(isRunning)
                 .accessibilityIdentifier("slider.audio_enhancement.\(identifier)")
         }
@@ -247,7 +241,7 @@ struct AudioEnhancementView: View {
     private var progressView: some View {
         Group {
             if let progress {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
                     ProgressView(value: progress)
                         .tint(editorInterfaceSettings.palette.accentPrimaryStrongFill)
                     HStack {
@@ -255,7 +249,7 @@ struct AudioEnhancementView: View {
                             key: "audioEnhancementProcessingTitle",
                             source: "Processing"
                         ))
-                        Spacer(minLength: 8)
+                        Spacer(minLength: TaptionDesignMetrics.compactSpacing)
                         Text("\(Int((progress * 100).rounded()))%")
                             .monospacedDigit()
                     }
@@ -271,36 +265,34 @@ struct AudioEnhancementView: View {
     }
 
     private var comparisonControl: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(uiText(key: "audioEnhancementComparisonTitle", source: "A/B Preview"))
                 .font(.system(
                     size: TaptionTypographyMetrics.metadataFontSize,
                     weight: .semibold
                 ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Picker(
-                uiText(key: "audioEnhancementComparisonTitle", source: "A/B Preview"),
+            SettingsPopupSegmentedControl(
                 selection: Binding(
                     get: { comparison },
                     set: {
                         comparison = $0
                         onSelectComparison($0)
                     }
-                )
-            ) {
-                Text(uiText(key: "audioEnhancementOriginalTitle", source: "Original"))
-                    .tag(AudioEnhancementComparison.original)
-                Text(uiText(key: "audioEnhancementFilteredTitle", source: "Filtered"))
-                    .tag(AudioEnhancementComparison.enhanced)
-            }
-            .pickerStyle(.segmented)
+                ),
+                options: [
+                    SettingsSegmentedOption(value: .original, title: uiText(key: "audioEnhancementOriginalTitle", source: "Original")),
+                    SettingsSegmentedOption(value: .enhanced, title: uiText(key: "audioEnhancementFilteredTitle", source: "Filtered"))
+                ],
+                accessibilityID: "picker.audio_enhancement.comparison"
+            )
             .disabled(!hasLoadedMedia || (!isApplied && !isReady))
-            .accessibilityIdentifier("picker.audio_enhancement.comparison")
+            .opacity(hasLoadedMedia && (isApplied || isReady) ? 1 : 0.42)
         }
     }
 
     private var actionBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: TaptionDesignMetrics.compactSpacing) {
             SettingsPopupFooterActionButton(
                 title: uiText(key: "audioEnhancementRunTitle", source: "Run"),
                 accessibilityID: "button.audio_enhancement.run",
@@ -314,6 +306,7 @@ struct AudioEnhancementView: View {
                 }
             )
             .disabled(!hasLoadedMedia || isRunning || isReady || isApplied)
+            .opacity(hasLoadedMedia && !isRunning && !isReady && !isApplied ? 1 : 0.42)
 
             SettingsPopupFooterActionButton(
                 title: uiText(key: "audioEnhancementApplyTitle", source: "Apply"),
@@ -322,6 +315,7 @@ struct AudioEnhancementView: View {
                 action: onApply
             )
             .disabled(!isReady)
+            .opacity(isReady ? 1 : 0.42)
 
             SettingsPopupFooterActionButton(
                 title: uiText(key: "audioEnhancementBypassTitle", source: "Bypass"),
@@ -330,6 +324,7 @@ struct AudioEnhancementView: View {
                 action: onBypass
             )
             .disabled(!isApplied)
+            .opacity(isApplied ? 1 : 0.42)
 
             if isRunning {
                 SettingsPopupFooterActionButton(

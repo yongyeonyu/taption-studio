@@ -101,4 +101,20 @@ struct TaptionDesignTokenCatalogTests {
         #expect(responsive.regular.layoutGap == 12)
         #expect(responsive.regular.cardPadding == 16)
     }
+
+    @Test func settingsContractPreservesShippingControlAndPopupGeometry() {
+        let settings = TaptionDesignTokenCatalog.bundled.components.settings
+        #expect(settings.slider.controlWidth == 140)
+        #expect(settings.slider.valueBadgeWidth == 58)
+        #expect(settings.slider.valueBadgeHeight == 24)
+        #expect(settings.popup.regularWidth == 720)
+        #expect(settings.popup.regularHeight == 640)
+        #expect(settings.popup.compactWidth == 390)
+        #expect(settings.popup.compactHeight == 638)
+        #expect(settings.popup.panelInset == 14)
+        #expect(settings.popup.constrainedPanelInset == 8)
+        #expect(settings.dropdown.compactVisibleHeight == 24)
+        #expect(settings.dropdown.standardVisibleHeight == 32)
+        #expect(settings.dropdown.horizontalPadding == 10)
+    }
 }

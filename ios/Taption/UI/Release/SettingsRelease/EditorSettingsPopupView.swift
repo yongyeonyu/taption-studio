@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import TaptionThemeKit
 
 struct SettingsInfoPopupContent: Identifiable, Equatable {
     let id: String
@@ -9,15 +10,16 @@ struct SettingsInfoPopupContent: Identifiable, Equatable {
 
 struct EditorSettingsPopupView: View {
     enum Metrics {
-        static let panelPadding: CGFloat = 8
+        private static let tokens = TaptionDesignTokens.components.settings
+        static let panelPadding = CGFloat(tokens.popup.constrainedPanelInset)
         static let rowSpacing: CGFloat = TaptionDesignMetrics.compactSpacing
         static let titleFontSize: CGFloat = TaptionTypographyMetrics.panelTitleFontSize
         static let detailButtonSize: CGFloat = 16
-        static let stepButtonWidth: CGFloat = 32
-        static let stepButtonHeight: CGFloat = 24
-        static let valueBadgeHeight: CGFloat = 24
-        static let sliderControlWidth: CGFloat = 140
-        static let sliderValueBadgeWidth: CGFloat = 58
+        static let stepButtonWidth = CGFloat(tokens.slider.stepButtonWidth)
+        static let stepButtonHeight = CGFloat(tokens.slider.stepButtonHeight)
+        static let valueBadgeHeight = CGFloat(tokens.slider.valueBadgeHeight)
+        static let sliderControlWidth = CGFloat(tokens.slider.controlWidth)
+        static let sliderValueBadgeWidth = CGFloat(tokens.slider.valueBadgeWidth)
         static let footerButtonHeight: CGFloat = 29
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420

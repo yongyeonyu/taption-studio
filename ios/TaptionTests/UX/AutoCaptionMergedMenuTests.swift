@@ -200,6 +200,18 @@ struct AutoCaptionMergedMenuTests {
         #expect(run.contains("speakerDiarizationLastTerminalRequestID == request.requestID"))
         #expect(run.contains("processing_ms"))
         #expect(run.contains("coordinator_handoff_ms"))
+        let canonicalWait = try #require(
+            run.range(of: "let canonicalTerminal = await canonicalTerminalTask.value")?.lowerBound
+        )
+        let recognitionTerminal = try #require(
+            run.range(of: "await recognitionTask.value", range: canonicalWait..<run.endIndex)?.lowerBound
+        )
+        let finalPhase = try #require(
+            run.range(of: "whisperRecognitionMenuState.phase == .installed", range: recognitionTerminal..<run.endIndex)?.lowerBound
+        )
+        #expect(canonicalWait < recognitionTerminal)
+        #expect(recognitionTerminal < finalPhase)
+        #expect(run.contains("self.statusMessage = AppUIStrings.autoCaptionComplete("))
 
         let recognition = try sourceFile(
             "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"

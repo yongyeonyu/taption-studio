@@ -1,4 +1,5 @@
 import CoreGraphics
+import TaptionThemeKit
 
 nonisolated struct PrimaryEditorPopupLayout: Equatable, Sendable {
     let compact: Bool
@@ -39,19 +40,26 @@ nonisolated struct SubtitleTimeEditPopupLayout: Equatable, Sendable {
 }
 
 nonisolated enum PopupViewportPolicy {
+    private static let settings = TaptionDesignTokenCatalog.bundled.components.settings.popup
     /// Shared outer size for the four primary editor popups: Subtitle,
     /// Auto Caption, Settings and Chapters. Their inner content may scroll,
     /// but switching menus must not resize the modal frame on the same device.
-    static let primaryEditorRegularSize = CGSize(width: 720, height: 640)
-    static let primaryEditorCompactSize = CGSize(width: 390, height: 638)
-    static let primaryEditorPanelInset: CGFloat = 14
-    static let primaryEditorConstrainedPanelInset: CGFloat = 8
-    static let primaryEditorStackSpacing: CGFloat = 8
-    static let primaryEditorConstrainedStackSpacing: CGFloat = 4
-    static let primaryEditorHeaderHeight: CGFloat = 44
-    static let primaryEditorFooterControlHeight: CGFloat = 44
-    static let primaryEditorMinimumFlexibleContentHeight: CGFloat = 64
-    static let primaryEditorFooterRestingInset: CGFloat = 14
+    static let primaryEditorRegularSize = CGSize(
+        width: CGFloat(settings.regularWidth),
+        height: CGFloat(settings.regularHeight)
+    )
+    static let primaryEditorCompactSize = CGSize(
+        width: CGFloat(settings.compactWidth),
+        height: CGFloat(settings.compactHeight)
+    )
+    static let primaryEditorPanelInset = CGFloat(settings.panelInset)
+    static let primaryEditorConstrainedPanelInset = CGFloat(settings.constrainedPanelInset)
+    static let primaryEditorStackSpacing = CGFloat(settings.stackSpacing)
+    static let primaryEditorConstrainedStackSpacing = CGFloat(settings.constrainedStackSpacing)
+    static let primaryEditorHeaderHeight = CGFloat(settings.headerHeight)
+    static let primaryEditorFooterControlHeight = CGFloat(settings.footerHeight)
+    static let primaryEditorMinimumFlexibleContentHeight = CGFloat(settings.minimumFlexibleContentHeight)
+    static let primaryEditorFooterRestingInset = CGFloat(settings.footerRestingInset)
 
     /// The time editor is intentionally content-fitted rather than sharing the
     /// large primary-editor card. Start, End, Duration and movement controls

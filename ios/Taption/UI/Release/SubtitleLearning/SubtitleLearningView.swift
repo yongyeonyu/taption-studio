@@ -30,7 +30,7 @@ struct SubtitleLearningView: View {
                 SettingsPopupSectionLabel(
                     title: appUILocalization.text("Subtitle Learning by Language")
                 )
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                 SettingsPopupFooterActionButton(
                     title: appUILocalization.text(AppUIStrings.settingsVoiceInputLanguageTitle),
                     accessibilityID: "button.subtitle_learning.add_language",
@@ -60,10 +60,6 @@ struct SubtitleLearningView: View {
                 }
             }
         }
-        .padding(.vertical, 2)
-        .background(
-            editorInterfaceSettings.palette.cardBackground
-        )
         .accessibilityIdentifier("screen.subtitle_learning")
         .onAppear { model.observeSourceRevision(sourceRevision) }
         .onChange(of: sourceRevision) { _, revision in
@@ -142,12 +138,15 @@ struct SubtitleLearningView: View {
         setCustomEnabled: @escaping (Bool) -> Void,
         setUseBuiltin: @escaping (Bool) -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
             HStack {
                 SettingsPopupSectionLabel(title: title)
                 Spacer()
                 Text(appUILocalization.text(Self.sourceLabel(resolved)))
-                    .font(.caption)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
             if customTrained {

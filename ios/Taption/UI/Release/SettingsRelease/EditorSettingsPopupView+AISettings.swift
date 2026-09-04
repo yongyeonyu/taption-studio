@@ -171,7 +171,7 @@ private struct AISettingsProviderRowView: View {
     var body: some View {
         SettingsPopupCard {
             VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: TaptionPopupMetrics.rowSpacing) {
                     Text(localization.text(providerTitleSource))
                         .font(.system(
                             size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -179,7 +179,7 @@ private struct AISettingsProviderRowView: View {
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
                     availabilityBadge(row.availability)
                 }
@@ -195,7 +195,7 @@ private struct AISettingsProviderRowView: View {
                     .accessibilityHidden(true)
 
                 ForEach(AIProviderCapability.allCases, id: \.self) { capability in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: TaptionPopupMetrics.rowSpacing) {
                         Text(localization.text(capabilityTitleSource(capability)))
                             .font(.system(
                                 size: TaptionTypographyMetrics.bodyFontSize,
@@ -203,7 +203,7 @@ private struct AISettingsProviderRowView: View {
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
-                        Spacer(minLength: 8)
+                        Spacer(minLength: TaptionPopupMetrics.rowSpacing)
 
                         availabilityBadge(row.availability(for: capability), compact: true)
                     }
@@ -280,8 +280,13 @@ private struct AISettingsProviderRowView: View {
                 weight: .semibold
             ))
             .foregroundStyle(availabilityForeground(availability))
-            .padding(.horizontal, compact ? 6 : 8)
-            .frame(minHeight: compact ? 22 : 24)
+            .padding(
+                .horizontal,
+                compact
+                    ? TaptionDesignMetrics.microSpacing
+                    : TaptionDesignMetrics.compactSpacing
+            )
+            .frame(minHeight: EditorSettingsPopupView.Metrics.valueBadgeHeight)
             .background(editorInterfaceSettings.palette.subtleControlFill)
             .clipShape(
                 RoundedRectangle(

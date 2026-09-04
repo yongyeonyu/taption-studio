@@ -1120,6 +1120,11 @@ requires the same owner. Each extraction remains its own reviewed change.
   strict levels: private primitive values, typed semantic roles and concrete
   button/toggle/popup component tokens. Semantic tokens may reference only
   primitives; component tokens may reference only semantics.
+- `TaptionThemeKit/TaptionSettingsComponentTokens.swift` packages the existing
+  Settings slider, dropdown and primary-popup geometry without importing an
+  Apple UI framework. App-side Settings components combine that geometry with
+  typography/button tokens and colors from the active palette; feature views
+  may keep only content-specific widths and interaction geometry.
 - App adapters convert package RGB values into SwiftUI `Color` values and map
   semantic/component roles to screens. `TaptionControlMetrics.swift` and
   `TaptionButtonFamilyMetrics.swift` are compatibility bridges for existing

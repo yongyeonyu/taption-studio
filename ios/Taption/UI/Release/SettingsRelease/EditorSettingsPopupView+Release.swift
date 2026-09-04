@@ -796,8 +796,11 @@ extension EditorSettingsPopupView {
                 .foregroundStyle(customThemeHexFieldForeground)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
-                .padding(.horizontal, 8)
-                .frame(width: 94, height: 32)
+                .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                .frame(
+                    width: 94,
+                    height: TaptionSettingsDropdownMetrics.standardVisibleHeight
+                )
                 .background(editorInterfaceSettings.palette.subtleControlFill)
                 .overlay(
                     RoundedRectangle(
@@ -1477,7 +1480,7 @@ extension EditorSettingsPopupView {
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
@@ -1494,7 +1497,7 @@ extension EditorSettingsPopupView {
                             weight: .semibold
                         ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
@@ -1550,7 +1553,7 @@ extension EditorSettingsPopupView {
                                 ? editorInterfaceSettings.palette.mutedText
                                 : editorInterfaceSettings.palette.primaryText
                         )
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
@@ -1580,7 +1583,7 @@ extension EditorSettingsPopupView {
                     detail: uiText(AppUIStrings.settingsDiagnosticsLogExportDetail)
                 ) {
                     Button(action: onPrepareDiagnosticsLogPackage) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: TaptionSettingsDropdownMetrics.horizontalPadding) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(
                                     size: TaptionTypographyMetrics.standardIconSize,
@@ -1595,8 +1598,8 @@ extension EditorSettingsPopupView {
                                 ))
                                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         }
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
+                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
                             border: editorInterfaceSettings.palette.border
@@ -1624,7 +1627,7 @@ extension EditorSettingsPopupView {
                         session.open()
                         bugReportConsentSession = session
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: TaptionSettingsDropdownMetrics.horizontalPadding) {
                             Image(systemName: "exclamationmark.bubble")
                                 .font(.system(
                                     size: TaptionTypographyMetrics.standardIconSize,
@@ -1639,8 +1642,8 @@ extension EditorSettingsPopupView {
                                 ))
                                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         }
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
+                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+                        .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
                         .taptionSoftControlChrome(
                             border: editorInterfaceSettings.palette.border
@@ -1814,28 +1817,9 @@ extension EditorSettingsPopupView {
                     }
                 }
             } label: {
-                HStack {
+                SettingsPopupDropdownLabel(width: 168, height: .compact) {
                     Text(uiText(selectedVoiceInputLocaleOption.label))
-                        .font(.system(
-                            size: TaptionTypographyMetrics.bodyFontSize,
-                            weight: .medium
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(
-                            size: TaptionTypographyMetrics.metadataFontSize,
-                            weight: .semibold
-                        ))
-                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
-                .padding(.horizontal, 10)
-                .frame(width: 168)
-                .frame(height: Metrics.valueBadgeHeight)
-                .background(editorInterfaceSettings.palette.badgeBackground)
-                .taptionSoftControlChrome(
-                    border: editorInterfaceSettings.palette.border
-                )
             }
             .accessibilityIdentifier("picker.settings.voice_input_locale")
         }

@@ -42,6 +42,9 @@ struct TaptionThemeKitBoundaryTests {
         let packageSource = try Self.source(
             "Packages/TaptionThemeKit/Sources/TaptionThemeKit/TaptionDesignTokenCatalog.swift"
         )
+        let settingsPackageSource = try Self.source(
+            "Packages/TaptionThemeKit/Sources/TaptionThemeKit/TaptionSettingsComponentTokens.swift"
+        )
         let metricsSource = try Self.source(
             "Taption/UI/Common/TaptionControlMetrics.swift"
         )
@@ -54,8 +57,12 @@ struct TaptionThemeKitBoundaryTests {
         #expect(!packageSource.contains("import SwiftUI"))
         #expect(!packageSource.contains("import UIKit"))
         #expect(!packageSource.contains("import AppKit"))
+        #expect(settingsPackageSource.contains("public struct TaptionSettingsComponentTokens"))
+        #expect(!settingsPackageSource.contains("import SwiftUI"))
+        #expect(!settingsPackageSource.contains("import UIKit"))
         #expect(metricsSource.contains("TaptionDesignTokenCatalog.bundled"))
         #expect(metricsSource.contains("TaptionDesignTokens.semantic"))
+        #expect(metricsSource.contains("TaptionDesignTokens.components.settings"))
         #expect(buttonSource.contains("TaptionDesignTokens.components.button(packagedRole)"))
     }
 

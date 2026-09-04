@@ -15,7 +15,10 @@ this is a governance and ownership model, not a government-site visual skin.
 - Theme catalog schema, RGB values, validation, role/item lookup and numeric
   color calculations.
 - `TaptionDesignTokenCatalog`, its typed semantic groups and its button,
-  toggle and popup component tokens. Primitive values stay private to the
+  toggle, popup and Settings component tokens. The Settings contract owns
+  shared text/button/slider/dropdown sizing plus primary-popup sizing and
+  placement insets while the app resolves all colors from the active palette.
+  Primitive values stay private to the
   package and are available only as reference IDs for audits.
 - `PackagedSubtitleBoundaryHandleKind`,
   `PackagedSubtitleBoundaryArrowMetrics`,

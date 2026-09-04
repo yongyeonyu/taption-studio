@@ -45,7 +45,7 @@ extension EditorSettingsPopupView {
                     Button {
                         onRequestPremiumFeature(.speakerSettings)
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: TaptionSettingsDropdownMetrics.horizontalPadding) {
                             Text(uiText(AppUIStrings.settingsSubtitleSaveFormatPremiumLockedTitle))
                                 .font(.system(
                                     size: TaptionTypographyMetrics.panelTitleFontSize,
@@ -66,8 +66,8 @@ extension EditorSettingsPopupView {
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         }
-                        .padding(.horizontal, 10)
-                            .frame(height: 32)
+                        .padding(.horizontal, TaptionSettingsDropdownMetrics.horizontalPadding)
+                            .frame(height: TaptionSettingsDropdownMetrics.standardVisibleHeight)
                             .background(editorInterfaceSettings.palette.subtleControlFill)
                             .taptionSoftControlChrome(
                                 border: editorInterfaceSettings.palette.border

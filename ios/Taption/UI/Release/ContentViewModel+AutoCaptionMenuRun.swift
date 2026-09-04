@@ -501,6 +501,12 @@ extension ContentViewModel {
             self.combinedAutoCaptionMenuRunGenerationID = nil
             self.combinedAutoCaptionTranslationProgressProvider = nil
             self.combinedAutoCaptionTranslationCancellationHandler = nil
+            if self.autoCaptionMenuRunState.failures.isEmpty,
+               self.autoCaptionMenuRunState.completedStages.contains(.autoCaption) {
+                self.statusMessage = AppUIStrings.autoCaptionComplete(
+                    rowCount: self.subtitles.count
+                )
+            }
             self.logAutomation(
                 "auto_caption_menu_combined_run_completed",
                 fields: [
@@ -684,6 +690,7 @@ extension ContentViewModel {
                 startedAt: stageStartedAt
             )
             let canonicalTerminal = await canonicalTerminalTask.value
+            await recognitionTask.value
             guard !Task.isCancelled else {
                 return .failed(.cancelled, nil)
             }
@@ -692,7 +699,12 @@ extension ContentViewModel {
             }
             guard let canonicalTerminal,
                   canonicalTerminal.requestID == request.requestID else {
-                await recognitionTask.value
+                return .failed(
+                    whisperRecognitionMenuState.phase == .cancelled ? .cancelled : .failed,
+                    whisperRecognitionMenuState.detailText
+                )
+            }
+            guard whisperRecognitionMenuState.phase == .installed else {
                 return .failed(
                     whisperRecognitionMenuState.phase == .cancelled ? .cancelled : .failed,
                     whisperRecognitionMenuState.detailText

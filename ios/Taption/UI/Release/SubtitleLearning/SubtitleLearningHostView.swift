@@ -161,7 +161,7 @@ struct SubtitleLearningHostView: View {
                 SettingsPopupSectionLabel(
                     title: appUILocalization.text("Correction Rules")
                 )
-                Spacer(minLength: 8)
+                Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                 SettingsPopupFooterActionButton(
                     title: appUILocalization.text("Re-apply Corrections"),
                     accessibilityID: "button.subtitle_learning.reapply",
@@ -180,9 +180,9 @@ struct SubtitleLearningHostView: View {
                     SettingsPopupSectionLabel(
                         title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle)
                     )
-                    Spacer(minLength: 8)
+                    Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                     Text(appUILocalization.text(model.artifactStatusTitle))
-                        .font(.caption)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .accessibilityIdentifier("value.subtitle_learning.artifact_status")
                 }
@@ -225,10 +225,10 @@ struct SubtitleLearningHostView: View {
                             datasetPicker.pairedSubtitleURL?.lastPathComponent
                                 ?? appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle)
                         )
-                        .font(.caption)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .lineLimit(1)
-                        Spacer(minLength: 8)
+                        Spacer(minLength: TaptionPopupMetrics.rowSpacing)
                         SettingsPopupFooterActionButton(
                             title: appUILocalization.text(AppUIStrings.settingsSubtitleLearningFilesTitle),
                             accessibilityID: "button.subtitle_learning.choose_paired_subtitle",
@@ -240,7 +240,7 @@ struct SubtitleLearningHostView: View {
 
                 if let count = model.datasetManifest?.examples.count {
                     Text(String(count))
-                        .font(.caption)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .accessibilityLabel(
                             appUILocalization.text(AppUIStrings.settingsSubtitleLearningDatasetTitle)
@@ -250,7 +250,7 @@ struct SubtitleLearningHostView: View {
 
                 if let pendingArtifactIdentifier = model.pendingArtifactIdentifier {
                     Text(pendingArtifactIdentifier)
-                        .font(.caption2)
+                        .font(.system(size: TaptionTypographyMetrics.metadataFontSize))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .lineLimit(1)
                         .accessibilityIdentifier("value.subtitle_learning.pending_artifact")

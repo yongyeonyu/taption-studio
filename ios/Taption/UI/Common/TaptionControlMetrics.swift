@@ -79,9 +79,10 @@ enum TaptionPopupTextRole {
 /// Content-specific popups may retain their documented viewport policy, but
 /// their menu chrome, type hierarchy and ordinary command rows use this table.
 nonisolated enum TaptionPopupMetrics {
-    static let menuWidth: CGFloat = 300
-    static let standardCardWidth: CGFloat = 440
-    static let compactCardWidth: CGFloat = 360
+    private static let tokens = TaptionDesignTokens.components.settings
+    static let menuWidth = CGFloat(tokens.popup.menuWidth)
+    static let standardCardWidth = CGFloat(tokens.popup.standardCardWidth)
+    static let compactCardWidth = CGFloat(tokens.popup.compactCardWidth)
     static let contentPadding = TaptionDesignMetrics.standardPadding
     static let sectionSpacing = TaptionDesignMetrics.standardSpacing
     static let rowSpacing = TaptionDesignMetrics.compactSpacing
@@ -101,11 +102,18 @@ nonisolated enum TaptionPopupMetrics {
         return min(
             preferred,
             max(
-                280,
+                CGFloat(tokens.popup.minimumCardWidth),
                 availableWidth - contentPadding * 2
             )
         )
     }
+}
+
+nonisolated enum TaptionSettingsDropdownMetrics {
+    private static let tokens = TaptionDesignTokens.components.settings.dropdown
+    static let compactVisibleHeight = CGFloat(tokens.compactVisibleHeight)
+    static let standardVisibleHeight = CGFloat(tokens.standardVisibleHeight)
+    static let horizontalPadding = CGFloat(tokens.horizontalPadding)
 }
 
 extension View {

@@ -11,7 +11,7 @@ struct AISettingsProviderModelActionsView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.rowSpacing) {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.divider)
                 .frame(height: 1)
@@ -52,8 +52,8 @@ struct AISettingsProviderModelActionsView: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.microSpacing) {
                     Text(presentation.selectedModel?.title
                         ?? localization.text(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelChooseTitle))
                         .font(.system(
@@ -78,7 +78,7 @@ struct AISettingsProviderModelActionsView: View {
                 Image(systemName: "chevron.up.chevron.down")
             }
             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            .padding(.horizontal, 9)
+            .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
             .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
             .settingsPopupValueChrome()
         }
@@ -92,7 +92,7 @@ struct AISettingsProviderModelActionsView: View {
         case .notAdmitted:
             statusText(AppUIStrings.settingsAIAvailabilityNotAdmittedTitle)
         case .notInstalled:
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 statusText(AppUIStrings.settingsAIAvailabilityModelRequiredTitle)
                 Spacer(minLength: 0)
                 actionButton(
@@ -104,7 +104,7 @@ struct AISettingsProviderModelActionsView: View {
                 )
             }
         case .downloading(let progress):
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 ProgressView(value: progress)
                     .frame(maxWidth: 120)
                 statusText(AppUIStrings.settingsAIAvailabilityDownloadInProgressTitle)
@@ -118,7 +118,7 @@ struct AISettingsProviderModelActionsView: View {
                 )
             }
         case .installed:
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 Text(localization.text(AppUIStrings.settingsAIProviderDownloadedLocalLLMModelInstalledTitle))
                     .font(.system(
                         size: TaptionTypographyMetrics.metadataFontSize,
@@ -135,7 +135,7 @@ struct AISettingsProviderModelActionsView: View {
                 )
             }
         case .failed:
-            HStack(spacing: 8) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
                 Text(presentation.errorMessage
                     ?? localization.text(AppUIStrings.settingsAIAvailabilityErrorTitle))
                     .font(.system(size: TaptionTypographyMetrics.metadataFontSize))

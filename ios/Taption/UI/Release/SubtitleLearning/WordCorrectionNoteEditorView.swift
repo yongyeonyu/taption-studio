@@ -15,7 +15,7 @@ struct WordCorrectionNoteEditorView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
-        VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardSpacing) {
+        VStack(alignment: .leading, spacing: TaptionPopupMetrics.sectionSpacing) {
                 SettingsPopupSectionLabel(
                     title: appUILocalization.text("Automatic Application")
                 )
@@ -27,6 +27,7 @@ struct WordCorrectionNoteEditorView: View {
                                     size: TaptionTypographyMetrics.bodyFontSize,
                                     weight: .semibold
                                 ))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             Text(appUILocalization.text("This changes subtitle text only after recognition completes. Timing and frame boundaries are never changed."))
                                 .font(.system(
                                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -94,6 +95,8 @@ struct WordCorrectionNoteEditorView: View {
                             text: $newFrom
                         )
                         .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .settingsPopupValueChrome()
                         .accessibilityIdentifier("field.word_correction.from")
 
@@ -102,6 +105,8 @@ struct WordCorrectionNoteEditorView: View {
                             text: $newTo
                         )
                         .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .settingsPopupValueChrome()
                         .accessibilityIdentifier("field.word_correction.to")
 
@@ -111,6 +116,8 @@ struct WordCorrectionNoteEditorView: View {
                             Text(appUILocalization.text("Contains")).tag(WordCorrectionRule.Match.contains)
                         }
                         .pickerStyle(.menu)
+                        .font(.system(size: TaptionTypographyMetrics.bodyFontSize))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .settingsPopupValueChrome()
                         .accessibilityIdentifier("picker.word_correction.match")
 
@@ -139,6 +146,11 @@ struct WordCorrectionNoteEditorView: View {
                             Text(
                                 "\(rule.from) → \(rule.to.isEmpty ? appUILocalization.text("(Delete)") : rule.to)"
                             )
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .medium
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             Text(appUILocalization.text(Self.matchLabel(rule.match)) + (rule.scopeLanguage.map { " · \($0.uppercased())" } ?? ""))
                                 .font(.system(
                                     size: TaptionTypographyMetrics.metadataFontSize,
@@ -182,8 +194,6 @@ struct WordCorrectionNoteEditorView: View {
                     }
                 }
         }
-        .padding(TaptionDesignMetrics.standardPadding)
-        .background(editorInterfaceSettings.palette.cardBackground)
         .tint(editorInterfaceSettings.palette.accentPrimary)
         .accessibilityIdentifier("screen.word_correction_note")
     }
