@@ -27,5 +27,12 @@
   `32 / 32`, 현행 AI/공용 메뉴/version 계약 `14 / 14`, 커스텀 테마·AI·
   Noise Filter UI 및 Settings 릴리스 게이트가 각각 `1 / 1` PASS했다.
   실기기 QE에서 발견한 AI 탭과 Noise Filter 하위 제어 접근성 식별자 덮어쓰기
-  결함을 수정했으며 `00.01.97 (199)` iPad 후보 검증을 진행한다.
+  결함을 수정했다. `00.01.97 (199)` iPad 인앱 콘솔은
+  `18 PASS / 6 SKIP / 1 unmet` Photos permission, 자동 자막과 컷 분석의 실제
+  동시 실행·각 terminal
+  완료, crash/fatal 0, thermal nominal을 확인했다. 집중 기기 테스트는 호스트
+  소스 검사 9건을 정직한 SKIP으로 분리한 뒤 `10 PASS / 9 SKIP / 0 FAIL`,
+  동일 호스트 검사는 Simulator `19 / 19 PASS`다. 실제 터치 XCUITest는 3회
+  모두 iPad의 `Enable UI Automation` 비활성 상태에서 0건 실행되어 제품
+  판정 전이며, 해당 토글과 Photos 권한·대표자 육안/VoiceOver 확인을 기다린다.
 - 상태: 실행 중.

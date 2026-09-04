@@ -34,6 +34,30 @@ screenshot alone.
 
 ## Admission and evidence rules
 
+- `QE9A4M2Q7V` installed the clean Debug test app for `00.01.97 (199)` on the
+  connected 12.9-inch iPad Pro without uninstalling or replacing its data
+  container. The app embedded source `ee61c61d4a52ac8f12e6020464c258fcde672e32`
+  and executable SHA-256
+  `71a32a811b05d1a2078069f1e3b050b7f461b6dd2b0742cbff59f203ada0a5b8`.
+  Its 25-plan in-app console run classified `18 PASS`, `6 intentional SKIP`
+  and one unmet Photos-permission precondition; the latter executed no export
+  assertion and is not a product failure. Current-session device logs prove
+  the Small Whisper recognition and cut analysis started concurrently, both
+  reached terminal states, thermal state stayed nominal, all 12 playback
+  samples reported zero dropped frames and no crash/fatal event was logged.
+  Focused physical-device tests initially exposed nine host-path source
+  inspections; after classifying those checks as host-only, the iPad result is
+  `10 PASS / 9 SKIP / 0 FAIL` and the matching iPad Simulator source-inspection
+  result is `19 / 19 PASS`. Three physical XCUITest attempts executed zero
+  tests because the iPad timed out enabling UI automation, despite a connected,
+  unlocked device and valid runner install. This remains an unmet device
+  prerequisite until Settings > Developer > Enable UI Automation is on, not an
+  app verdict. The final direct developer app readback is `00.01.97 (199)` with
+  embedded source `cbc31733040d84b95b6433b1fd0f1f0bd6f4433d`; launch and editor
+  screen logging pass with nominal thermal and memory pressure. Evidence is
+  under `ios/Reports/QE9A4M2Q7V/ipad-instrumented-00.01.97-199-r5-clean/`.
+  Direct developer installation does not prove TestFlight-client installation,
+  and no mixed physical row is closed by these partial results.
 - Admit one exact app version, build and embedded source SHA for each cycle.
 - `FIN0902A01` built a signed Release app from clean app-source commit
   `df35efb2ffd6772d6e052383489e7c026e4c7d36`; the app embeds that exact SHA and
