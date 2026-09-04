@@ -87,7 +87,6 @@ private struct AISettingsCategoryView: View {
                 },
                 onSelect: { selectedTab = $0 }
             )
-            .accessibilityIdentifier("tabs.settings.ai")
 
             Group {
                 switch selectedTab {

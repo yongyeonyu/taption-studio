@@ -142,6 +142,7 @@ struct AISettingsContractTests {
         #expect(source.contains("AISettingsCategoryView"))
         #expect(source.contains("items: AISettingsTab.allCases"))
         #expect(source.contains("button.settings.ai.tab."))
+        #expect(!source.contains(".accessibilityIdentifier(\"tabs.settings.ai\")"))
         #expect(source.contains("SubtitleLearningHostView("))
         #expect(source.contains("section.settings.ai"))
         #expect(source.contains("row.settings.ai.provider."))

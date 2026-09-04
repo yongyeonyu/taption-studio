@@ -4379,7 +4379,16 @@ final class TaptionUITests: XCTestCase {
 
         let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 12), "Missing Settings button")
-        settingsButton.tap()
+        let settingsFrame = settingsButton.frame
+        let appFrame = app.frame
+        XCTAssertGreaterThan(settingsFrame.width, 0, "Invalid Settings button width")
+        XCTAssertGreaterThan(settingsFrame.height, 0, "Invalid Settings button height")
+        app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: settingsFrame.midX / appFrame.width,
+                dy: settingsFrame.midY / appFrame.height
+            )
+        ).tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
@@ -9693,7 +9702,7 @@ final class TaptionUITests: XCTestCase {
             attachDeviceScreenshot(name: "physical-shared-theme-ai-\(tab)")
         }
 
-        settingsButton.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
         XCTAssertTrue(settingsPanel.waitForNonExistence(timeout: 5), "Settings popup did not dismiss")
 
         let autoCaptionButton = app.buttons["button.stt_recognition"].firstMatch

@@ -206,6 +206,7 @@ struct AudioEnhancementView: View {
                 identifier: "speech_enhancement"
             )
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.audio_enhancement.levels")
     }
 
@@ -335,6 +336,7 @@ struct AudioEnhancementView: View {
                 )
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("group.audio_enhancement.actions")
     }
 
