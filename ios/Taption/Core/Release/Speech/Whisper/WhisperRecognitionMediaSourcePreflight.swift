@@ -142,10 +142,11 @@ nonisolated enum WhisperRecognitionMediaSourcePreflight {
 
     /// - Parameters:
     ///   - mediaURL: the URL the recognition pipeline would decode.
-    ///   - hasPlayerAsset: true when the source carries a resolved `AVAsset`
-    ///     (multiclip composition or Photos library item). The URL is then only
-    ///     a cache token (`taption-nle://…`, `taption-photos://…`) and the asset
-    ///     is the real media, so no URL classification applies.
+    ///   - hasPlayerAsset: true when the source carries a resolved `AVAsset`.
+    ///     For a non-file cache token (`taption-nle://…`,
+    ///     `taption-photos://…`) the asset is the real media. File URLs still
+    ///     pass document and open-project ownership checks because AVFoundation
+    ///     can construct an `AVURLAsset` for a non-media document.
     ///   - openProjectMedia: the open timeline's declared media identity, or
     ///     `nil` to skip the D-7 ownership check entirely.
     /// - Returns: the rejection reason, or `nil` when the source may proceed.
@@ -156,8 +157,9 @@ nonisolated enum WhisperRecognitionMediaSourcePreflight {
         hasPlayerAsset: Bool,
         openProjectMedia: OpenProjectMedia? = nil
     ) -> Rejection? {
-        guard !hasPlayerAsset else { return nil }
-        guard mediaURL.isFileURL else { return .unresolvedSource }
+        guard mediaURL.isFileURL else {
+            return hasPlayerAsset ? nil : .unresolvedSource
+        }
         if let documentRejection = documentRejection(for: mediaURL) {
             return documentRejection
         }

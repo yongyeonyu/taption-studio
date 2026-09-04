@@ -468,7 +468,9 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(standardSource.contains("ClipReorderTouchpadLayout.presentationHeight("))
         #expect(!touchpadSource.contains(".offset(y: proxy.size.height - presentationHeight)"))
         #expect(touchpadSource.contains(".padding(.top, layout.topInset)"))
-        #expect(touchpadSource.contains("ClipReorderDragActivationPolicy.promotionDistance"))
+        #expect(touchpadSource.contains(
+            "ClipReorderDragActivationPolicy.reachesPromotionThreshold("
+        ))
         #expect(touchpadSource.contains("static let promotionDistance: CGFloat = 8"))
         #expect(touchpadSource.contains("DragGesture(\n            minimumDistance: 0"))
         #expect(!touchpadSource.contains("minimumPressDuration: 0.5"))

@@ -1151,18 +1151,26 @@ struct STTRecognitionPopupView: View {
     }
 
     private func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        Self.modelRowSubtitle(for: descriptor)
+        Self.modelRowSubtitle(
+            for: descriptor,
+            installInfo: state.modelInstallInfosByID[descriptor.id]
+        )
     }
 
-    static func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        switch descriptor.id {
+    static func modelRowSubtitle(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        installInfo: WhisperRecognitionModelInstallInfo? = nil
+    ) -> String {
+        let subtitle = switch descriptor.id {
         case .appleSpeechTranscriber:
-            return "On-device · iOS 26+"
+            "On-device · iOS 26+"
         case .largeV3TurboSTT2:
-            return "632 MB · \(descriptor.gate.rawValue)"
+            "632 MB · \(descriptor.gate.rawValue)"
         case .smallMultilingual, .mediumMultilingual, .largeMultilingual:
-            return descriptor.gate.rawValue
+            descriptor.gate.rawValue
         }
+        guard let installedSizeText = installInfo?.installedSizeText else { return subtitle }
+        return "\(subtitle) · \(installedSizeText)"
     }
 
     private func isDownloading(_ modelID: WhisperRecognitionModelID) -> Bool {
@@ -1214,7 +1222,10 @@ struct STTRecognitionPopupView: View {
             + WhisperRecognitionModelCatalog.unifiedDescriptors.flatMap { descriptor in
                 [
                     descriptor.displayName,
-                    modelRowSubtitle(for: descriptor),
+                    modelRowSubtitle(
+                        for: descriptor,
+                        installInfo: state.modelInstallInfosByID[descriptor.id]
+                    ),
                     modelRowTrailingText(
                         for: descriptor,
                         state: state

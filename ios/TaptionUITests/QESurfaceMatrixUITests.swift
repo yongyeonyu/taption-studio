@@ -216,6 +216,7 @@ final class QESurfaceMatrixUITests: XCTestCase {
             ##"row.settings.ai.provider.\(row.id.rawValue)"##,
             ##"row.settings.ai.provider.\(row.id.rawValue).capability.\(capability.rawValue)"##,
             ##"row.settings.custom_theme.\(colorID)"##,
+            ##"row.subtitle_learning.proposal.\(row.id)"##,
             ##"row.subtitle_segment.\(displayIndex)"##,
             ##"row.subtitle_style.prefix_style.background_color"##,
             ##"row.subtitle_style.prefix_style.text_color"##,

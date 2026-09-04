@@ -702,6 +702,11 @@ final class ContentViewModel: ObservableObject {
     var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunTimingTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunGenerationID: UUID?
+    var combinedAutoCaptionConcurrentCutAnalysisTask: Task<Void, Never>?
+    var combinedAutoCaptionConcurrentCutAnalysisRequestID: UUID?
+    var combinedAutoCaptionConcurrentCutAnalysisStartedAt: TimeInterval?
+    var combinedAutoCaptionConcurrentCutAnalysisPrecisionStep: Int?
+    var combinedAutoCaptionConcurrentCutAnalysisFallbackPending = false
     var combinedAutoCaptionMenuRunCanonicalTerminalContinuation:
         AsyncStream<AutoCaptionMenuRunCanonicalTerminal?>.Continuation?
     var combinedAutoCaptionTranslationProgressProvider: (() -> Double?)?

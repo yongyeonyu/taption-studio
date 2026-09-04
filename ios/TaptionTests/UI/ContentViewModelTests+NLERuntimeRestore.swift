@@ -64,7 +64,7 @@ extension ContentViewModelTests {
             Issue.record("Expected NLE waveform cache key.")
             return
         }
-        #expect(waveformCacheKey.hasPrefix("nle|v3|timeline_fps=30000|"))
+        #expect(waveformCacheKey.hasPrefix("nle|v4|timeline_fps=30000|"))
         #expect(waveformCacheKey.contains("id=clip_0_first"))
         #expect(waveformCacheKey.contains("id=clip_1_second"))
         #expect(waveformCacheKey.contains("timeline=0-30"))
@@ -488,7 +488,7 @@ extension ContentViewModelTests {
         #expect(skippedEvent?.1["target_frame"] == .int(model.videoState.currentFrame))
         #expect(skippedEvent?.1["preserves_existing_speech_ranges"] == .bool(true))
         if case .string(let cacheKey)? = skippedEvent?.1["cache_key"] {
-            #expect(cacheKey.hasPrefix("nle|v3|timeline_fps=30000|"))
+            #expect(cacheKey.hasPrefix("nle|v4|timeline_fps=30000|"))
             #expect(cacheKey.contains("id=clip_0_ready_signature_first"))
             #expect(cacheKey.contains("id=clip_1_ready_signature_second"))
         } else {
@@ -1607,7 +1607,7 @@ extension ContentViewModelTests {
         )
 
         #expect(baseKey == ContentViewModel.nleMultisourceWaveformCacheKey(clips: clips, timelineFPS: 30))
-        #expect(baseKey.hasPrefix("nle|v3|timeline_fps=30000|"))
+        #expect(baseKey.hasPrefix("nle|v4|timeline_fps=30000|"))
         #expect(baseKey.contains("id=clip_0_first"))
         #expect(baseKey.contains("timeline=0-90"))
         #expect(baseKey.contains("source=0-90-120"))

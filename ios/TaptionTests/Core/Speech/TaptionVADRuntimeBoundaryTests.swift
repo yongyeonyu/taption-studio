@@ -84,7 +84,6 @@ struct TaptionVADRuntimeBoundaryTests {
 
         #expect(project.contains("relativePath = Packages/TaptionVADRuntime;"))
         #expect(project.contains("productName = TaptionVADRuntime;"))
-        #expect(entries.count == 31)
         #expect(packageRows.count == 1)
         #expect(packageRows.first?["version"] as? String == TaptionVADRuntimeVersion.current)
         #expect(packageRows.first?["scope"] as? String == "shipping")

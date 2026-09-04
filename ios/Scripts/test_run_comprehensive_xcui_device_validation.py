@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import unittest
 
@@ -9,6 +10,13 @@ import unittest
 SCRIPT = Path(__file__).with_name("run_comprehensive_xcui_device_validation.sh")
 ALL_SIMULATOR_SCRIPT = Path(__file__).with_name("run_all_simulator_xcui_tests.sh")
 RUN_BETA_DEVICE_TEST = Path(__file__).with_name("run_beta_device_test.sh")
+TAPTION_UI_TESTS = Path(__file__).parents[1] / "TaptionUITests" / "TaptionUITests.swift"
+STT_DEVICE_SCRIPT = Path(__file__).with_name(
+    "run_stt_prewarm_touch_overlap_xcui_device_test.sh"
+)
+DOWNLOADS_DEVICE_SCRIPT = Path(__file__).with_name(
+    "run_ipad_downloads_video_picker_xcui_device_test.sh"
+)
 STALE_NAVIGATION_FLAGS = (
     "--require-real-device-navigation-responsiveness",
     "--max-real-device-first-response-ms",
@@ -51,12 +59,42 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("-only-testing:TaptionUITests/TaptionUITests", source)
-        self.assertIn('xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")', source)
+        self.assertIn('base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")', source)
         self.assertIn("testSelectIPadDownloadsVideoByPrefix", source)
         self.assertIn("testPhysicalDeviceVideoInfoButtonTapOpensPopup", source)
         self.assertIn("testLHandleNormalActualDragAndNoStealProof", source)
         self.assertIn("testLHandleLandscapeEditingActualDragAndNoStealProof", source)
         self.assertNotIn("testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag\"\n", source)
+
+        ui_test_source = TAPTION_UI_TESTS.read_text(encoding="utf-8")
+        physical_methods = re.findall(
+            r"\bfunc (testPhysicalDevice[A-Za-z0-9_]+)\(",
+            ui_test_source,
+        )
+        self.assertGreater(len(physical_methods), 0)
+        for method in physical_methods:
+            self.assertIn(f'"{method}"', source)
+
+    def test_physical_xcui_runners_forward_environment_and_skip_plugin_validation(self) -> None:
+        stt_source = STT_DEVICE_SCRIPT.read_text(encoding="utf-8")
+        downloads_source = DOWNLOADS_DEVICE_SCRIPT.read_text(encoding="utf-8")
+
+        for key in (
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+            "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+            "TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS",
+            "TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS",
+            "TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS",
+        ):
+            self.assertIn(f"export TEST_RUNNER_{key}=", stt_source)
+        self.assertIn(
+            "export TEST_RUNNER_TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES=",
+            downloads_source,
+        )
+        for source in (stt_source, downloads_source):
+            self.assertGreaterEqual(source.count("-skipPackagePluginValidation"), 3)
+            self.assertGreaterEqual(source.count("-skipMacroValidation"), 3)
 
     def test_video_analysis_beta_path_is_reported_separately_from_xcui(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")

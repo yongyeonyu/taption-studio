@@ -37,6 +37,13 @@ struct AutoCaptionPanelUnifiedModelListSourceTests {
         #expect(body.contains("isSelected: state.slot(for: descriptor.id) != nil"))
     }
 
+    @Test func installedModelRowsExposeTheirRecordedSize() throws {
+        let body = try popupBody()
+
+        #expect(body.contains("installInfo: state.modelInstallInfosByID[descriptor.id]"))
+        #expect(body.contains("installInfo?.installedSizeText"))
+    }
+
     @Test func autoCaptionPanelDropsTheThreeOwnerRemovedStringsAndKeepsFullComparison() throws {
         let body = try popupBody()
 

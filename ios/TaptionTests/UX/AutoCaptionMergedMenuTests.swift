@@ -189,6 +189,45 @@ struct AutoCaptionMergedMenuTests {
         #expect(!run.contains("80_000_000"))
     }
 
+    @Test func combinedRunOverlapsCutAnalysisAndRetriesOnceAtEightyPercent() throws {
+        #expect(
+            !AutoCaptionMenuCutAnalysisOverlapPolicy.shouldStartDeferredCutAnalysis(
+                isPending: true,
+                autoCaptionProgress: 0.799
+            )
+        )
+        #expect(
+            AutoCaptionMenuCutAnalysisOverlapPolicy.shouldStartDeferredCutAnalysis(
+                isPending: true,
+                autoCaptionProgress: 0.8
+            )
+        )
+        #expect(
+            !AutoCaptionMenuCutAnalysisOverlapPolicy.shouldStartDeferredCutAnalysis(
+                isPending: false,
+                autoCaptionProgress: 1
+            )
+        )
+
+        let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
+        #expect(run.contains("intent: .automaticConcurrent"))
+        #expect(run.contains("trigger: \"auto_caption_started\""))
+        #expect(run.contains("trigger: \"auto_caption_80_percent\""))
+        #expect(run.contains("completionSource: \"concurrent_cut_task_terminal\""))
+        #expect(run.contains("combinedAutoCaptionConcurrentCutAnalysisTask"))
+        #expect(run.contains("cancelBackgroundCutBoundaryDetection(reason: \"auto_caption_menu_stop\")"))
+
+        for recognitionPath in [
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift",
+            "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift",
+        ] {
+            let recognition = try sourceFile(recognitionPath)
+            #expect(recognition.contains("let shouldRunConcurrentCutAnalysis = cutAnalysisRequested"))
+            #expect(!recognition.contains("combined_explicit_stage_deferred"))
+            #expect(!recognition.contains("deferred_to_combined_stage"))
+        }
+    }
+
     @Test func combinedRunRejectsLateGenerationAndPublishesCanonicalTerminalBeforeMaintenance() throws {
         let run = try sourceFile("Taption/UI/Release/ContentViewModel+AutoCaptionMenuRun.swift")
         #expect(run.contains("let generationID = UUID()"))
@@ -230,9 +269,9 @@ struct AutoCaptionMergedMenuTests {
         let analysis = try sourceFile(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
-        #expect(analysis.contains("recovery_full_runtime_v1_2"))
+        #expect(analysis.contains("recovery_full_no_gradual_runtime_v1_3"))
         #expect(analysis.contains("includes_gradual_transitions"))
-        #expect(analysis.contains(".bool(true)"))
+        #expect(analysis.contains(".bool(false)"))
         #expect(analysis.contains("clip_analysis_analyzer_result_ready"))
         #expect(analysis.contains("clip_analysis_diagnostics_started"))
         #expect(analysis.contains("clip_analysis_recovery_started"))

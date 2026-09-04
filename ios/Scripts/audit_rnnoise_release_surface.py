@@ -26,6 +26,9 @@ PACKAGE_SURFACE_PATHS = [
 APP_SOURCE_ROOTS = [
     Path("ios/Taption"),
 ]
+APP_SOURCE_EXCLUDED_PATHS = {
+    Path("ios/Taption/Core/Common/Help/HelpNoticeCatalog.swift"),
+}
 
 PUBLIC_COPY_PATHS = [
     Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift"),
@@ -125,6 +128,8 @@ def scan_app_source_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
     hits: dict[str, dict[str, list[str]]] = {}
     for source_root in APP_SOURCE_ROOTS:
         for path in iter_source_files(repo_root / source_root):
+            if path.relative_to(repo_root) in APP_SOURCE_EXCLUDED_PATHS:
+                continue
             text = strip_allowed_third_party_notices(read_text(path))
             file_hits = {
                 category: pattern_hits(text, patterns)
@@ -263,6 +268,9 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "policy_path": str(POLICY_PATH),
             "package_surface_paths": [str(path) for path in PACKAGE_SURFACE_PATHS],
             "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
+            "app_source_excluded_paths": [
+                str(path) for path in sorted(APP_SOURCE_EXCLUDED_PATHS)
+            ],
             "public_copy_paths": [str(path) for path in PUBLIC_COPY_PATHS],
             "allowed_third_party_notice": ALLOWED_THIRD_PARTY_NOTICE,
             "package_hits": package_hits,

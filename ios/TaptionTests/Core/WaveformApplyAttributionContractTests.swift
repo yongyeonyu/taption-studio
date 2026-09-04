@@ -108,6 +108,9 @@ final class WaveformApplyAttributionContractTests: XCTestCase {
     /// root `@Published` properties again.
     func testWaveformPresentationStaysOffTheEditorRoot() throws {
         let model = try Self.sourceFile("Taption/UI/Release/ContentViewModel.swift")
+        let support = try Self.sourceFile(
+            "Taption/UI/Release/ContentViewModelSupport.swift"
+        )
         XCTAssertFalse(
             model.contains("@Published var waveformPeaks"),
             "waveformPeaks must never become a root @Published property"
@@ -121,7 +124,7 @@ final class WaveformApplyAttributionContractTests: XCTestCase {
             "waveformLoadState must never become a root @Published property"
         )
         XCTAssertTrue(
-            model.contains("WaveformPresentationRepublishPolicy.isProvablyIdentical("),
+            support.contains("WaveformPresentationRepublishPolicy.isProvablyIdentical("),
             "The leaf store must keep the fail-closed republish guard"
         )
     }

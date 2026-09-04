@@ -51,7 +51,12 @@ FORBIDDEN_PUBLIC_COPY_LITERALS = [
 OPEN_SOURCE_NOTICE_PATHS = [
     Path("ios/Taption/Core/Common/Help/HelpContent.swift"),
     Path("ios/Taption/Core/Common/Help/HelpLanguage.swift"),
+    Path("ios/Taption/Core/Common/Help/HelpNoticeCatalog.swift"),
+    Path("ios/Taption/UI/Release/Components/Help/HelpLegalDocumentViews.swift"),
+    Path("Language/screens/help.json"),
+    Path("ios/Taption/Resources/ThirdPartyNotices/Taption-Third-Party-Notice-Index.txt"),
 ]
+OPEN_SOURCE_NOTICE_DIRECTORY = Path("ios/Taption/Resources/ThirdPartyNotices")
 
 REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
     "Open Source Notices",
@@ -77,6 +82,12 @@ REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
     "OpenAI Whisper",
     "first-party code",
 ]
+
+OPEN_SOURCE_NOTICE_TOKEN_ALIASES = {
+    "BSD 2-Clause": ("BSD 2-Clause", "BSD-2-Clause"),
+    "BSD 3-Clause": ("BSD 3-Clause", "BSD-3-Clause"),
+    "patent notices": ("patent notices", "PATENTS.txt", "Patent-Grant.txt"),
+}
 
 REQUIRED_APP_STORE_COPY_TOKENS = [
     "Paid upfront",
@@ -346,14 +357,23 @@ def audit(repo_root: Path, *, url_render_proof: Path | None = None) -> dict[str,
         for path, hits in public_copy_hits.items()
         if hits
     }
-    open_source_notice_text = "\n".join(
-        read_text(repo_root / relative_path)
-        for relative_path in OPEN_SOURCE_NOTICE_PATHS
+    notice_directory = repo_root / OPEN_SOURCE_NOTICE_DIRECTORY
+    notice_files = (
+        sorted(path for path in notice_directory.iterdir() if path.is_file())
+        if notice_directory.is_dir()
+        else []
     )
+    open_source_notice_text = "\n".join([
+        *(read_text(repo_root / relative_path) for relative_path in OPEN_SOURCE_NOTICE_PATHS),
+        *(read_text(path) for path in notice_files),
+    ])
     missing_open_source_notice_tokens = sorted(
         token
         for token in REQUIRED_OPEN_SOURCE_NOTICE_TOKENS
-        if token not in open_source_notice_text
+        if not any(
+            alias in open_source_notice_text
+            for alias in OPEN_SOURCE_NOTICE_TOKEN_ALIASES.get(token, (token,))
+        )
     )
     missing_app_store_copy_tokens = sorted(
         token
@@ -434,7 +454,10 @@ def audit(repo_root: Path, *, url_render_proof: Path | None = None) -> dict[str,
         findings.append(
             {
                 "gate": "open_source_notices_present",
-                "paths": [str(path) for path in OPEN_SOURCE_NOTICE_PATHS],
+                "paths": [
+                    *(str(path) for path in OPEN_SOURCE_NOTICE_PATHS),
+                    *(str(path.relative_to(repo_root)) for path in notice_files),
+                ],
                 "missing_tokens": missing_open_source_notice_tokens,
             }
         )

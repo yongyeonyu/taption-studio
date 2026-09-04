@@ -29,6 +29,20 @@ nonisolated enum AutoCaptionMenuRunFailureReason: String, Codable, Sendable {
     case cancelled
 }
 
+nonisolated enum AutoCaptionMenuCutAnalysisOverlapPolicy {
+    static let deferredStartProgress = 0.8
+
+    static func shouldStartDeferredCutAnalysis(
+        isPending: Bool,
+        autoCaptionProgress: Double?
+    ) -> Bool {
+        guard isPending,
+              let autoCaptionProgress,
+              autoCaptionProgress.isFinite else { return false }
+        return autoCaptionProgress >= deferredStartProgress
+    }
+}
+
 nonisolated struct AutoCaptionMenuRunFailure: Equatable, Codable, Sendable {
     let stage: AutoCaptionMenuRunStage
     let reason: AutoCaptionMenuRunFailureReason
@@ -384,6 +398,7 @@ extension ContentViewModel {
         }
         let generationID = UUID()
         let runStartedAt = ProcessInfo.processInfo.systemUptime
+        resetCombinedAutoCaptionConcurrentCutAnalysisState()
         combinedAutoCaptionMenuRunGenerationID = generationID
         combinedAutoCaptionTranslationProgressProvider = translationProgress
         combinedAutoCaptionTranslationCancellationHandler = translationCancellation
@@ -499,6 +514,7 @@ extension ContentViewModel {
             self.combinedAutoCaptionMenuRunTimingTask?.cancel()
             self.combinedAutoCaptionMenuRunTimingTask = nil
             self.combinedAutoCaptionMenuRunGenerationID = nil
+            self.resetCombinedAutoCaptionConcurrentCutAnalysisState()
             self.combinedAutoCaptionTranslationProgressProvider = nil
             self.combinedAutoCaptionTranslationCancellationHandler = nil
             if self.autoCaptionMenuRunState.failures.isEmpty,
@@ -527,6 +543,7 @@ extension ContentViewModel {
     func stopCombinedAutoCaptionMenuRun(reason: String = "menu_stop") {
         let activeStage = autoCaptionMenuRunState.activeStage
         let hadRun = combinedAutoCaptionMenuRunTask != nil || activeStage != nil
+        let hadConcurrentCutAnalysis = combinedAutoCaptionConcurrentCutAnalysisTask != nil
         combinedAutoCaptionMenuRunTask?.cancel()
         combinedAutoCaptionMenuRunTask = nil
         invalidateCombinedAutoCaptionMenuRunGeneration()
@@ -546,6 +563,10 @@ extension ContentViewModel {
         case nil:
             break
         }
+        if hadConcurrentCutAnalysis, activeStage != .cutAnalysis {
+            cancelBackgroundCutBoundaryDetection(reason: "auto_caption_menu_stop")
+        }
+        resetCombinedAutoCaptionConcurrentCutAnalysisState()
         autoCaptionMenuRunState = .idle
         combinedAutoCaptionTranslationProgressProvider = nil
         combinedAutoCaptionTranslationCancellationHandler = nil
@@ -689,6 +710,13 @@ extension ContentViewModel {
                 requestID: requestID,
                 startedAt: stageStartedAt
             )
+            if autoCaptionMenuRunState.plannedStages.contains(.cutAnalysis) {
+                captureCombinedAutoCaptionConcurrentCutAnalysis(
+                    generationID: generationID,
+                    precisionStep: powerAuthorization?.effectiveCutPrecisionStep,
+                    trigger: "auto_caption_started"
+                )
+            }
             let canonicalTerminal = await canonicalTerminalTask.value
             await recognitionTask.value
             guard !Task.isCancelled else {
@@ -719,6 +747,43 @@ extension ContentViewModel {
             )
 
         case .cutAnalysis:
+            if let concurrentTask = combinedAutoCaptionConcurrentCutAnalysisTask,
+               let requestID = combinedAutoCaptionConcurrentCutAnalysisRequestID,
+               let startedAt = combinedAutoCaptionConcurrentCutAnalysisStartedAt {
+                let request = CombinedStageRequest(
+                    generationID: generationID,
+                    stage: stage,
+                    requestID: requestID,
+                    startedAt: startedAt
+                )
+                await concurrentTask.value
+                defer { resetCombinedAutoCaptionConcurrentCutAnalysisState() }
+                guard !Task.isCancelled else {
+                    return .failed(.cancelled, nil)
+                }
+                guard combinedAutoCaptionMenuRunGenerationID == generationID else {
+                    return .failed(.cancelled, nil)
+                }
+                guard cutBoundaryDetectionLastTerminalRequestID == request.requestID else {
+                    return .failed(
+                        cutBoundaryDetectionLastStatus.contains("cancel")
+                            ? .cancelled
+                            : .failed,
+                        cutBoundaryDetectionLastStatus
+                    )
+                }
+                if cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
+                    || cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty") {
+                    return .completed(
+                        logCombinedAutoCaptionMenuStageHandoff(
+                            request,
+                            terminalUptime: ProcessInfo.processInfo.systemUptime,
+                            completionSource: "concurrent_cut_task_terminal"
+                        )
+                    )
+                }
+                return .failed(.failed, cutBoundaryDetectionLastStatus)
+            }
             guard startVideoClipAnalysisDetection(
                 intent: .combinedExplicitStage,
                 restartActiveScan: true,
@@ -962,6 +1027,16 @@ extension ContentViewModel {
         case .translation:
             progress = combinedAutoCaptionTranslationProgressProvider?()
         }
+        if activeStage == .autoCaption,
+           AutoCaptionMenuCutAnalysisOverlapPolicy.shouldStartDeferredCutAnalysis(
+               isPending: combinedAutoCaptionConcurrentCutAnalysisFallbackPending,
+               autoCaptionProgress: progress
+           ) {
+            startDeferredCombinedAutoCaptionCutAnalysis(
+                generationID: generationID,
+                precisionStep: combinedAutoCaptionConcurrentCutAnalysisPrecisionStep
+            )
+        }
         AutoCaptionMenuRunTimingPolicy.recordProgress(
             in: &autoCaptionMenuRunState.timing,
             generationID: generationID,
@@ -989,6 +1064,89 @@ extension ContentViewModel {
                 )
             }
         }
+    }
+
+    private func captureCombinedAutoCaptionConcurrentCutAnalysis(
+        generationID: UUID,
+        precisionStep: Int?,
+        trigger: String
+    ) {
+        guard combinedAutoCaptionMenuRunGenerationID == generationID,
+              combinedAutoCaptionConcurrentCutAnalysisTask == nil else { return }
+        combinedAutoCaptionConcurrentCutAnalysisPrecisionStep = precisionStep
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        guard let requestID = cutBoundaryDetectionRequestID,
+              let task = cutBoundaryDetectionTask else {
+            combinedAutoCaptionConcurrentCutAnalysisFallbackPending = true
+            logAutomation(
+                "auto_caption_menu_cut_analysis_overlap_start",
+                fields: [
+                    "run_generation": .string(generationID.uuidString),
+                    "trigger": .string(trigger),
+                    "fallback_pending": .bool(
+                        combinedAutoCaptionConcurrentCutAnalysisFallbackPending
+                    ),
+                    "status": .string("not_started")
+                ]
+            )
+            return
+        }
+        combinedAutoCaptionConcurrentCutAnalysisTask = task
+        combinedAutoCaptionConcurrentCutAnalysisRequestID = requestID
+        combinedAutoCaptionConcurrentCutAnalysisStartedAt = startedAt
+        combinedAutoCaptionConcurrentCutAnalysisFallbackPending = false
+        logAutomation(
+            "auto_caption_menu_cut_analysis_overlap_start",
+            fields: [
+                "run_generation": .string(generationID.uuidString),
+                "request_id": .string(requestID.uuidString),
+                "trigger": .string(trigger),
+                "fallback_pending": .bool(false),
+                "status": .string("started")
+            ]
+        )
+    }
+
+    private func startDeferredCombinedAutoCaptionCutAnalysis(
+        generationID: UUID,
+        precisionStep: Int?
+    ) {
+        guard combinedAutoCaptionMenuRunGenerationID == generationID,
+              combinedAutoCaptionConcurrentCutAnalysisTask == nil,
+              combinedAutoCaptionConcurrentCutAnalysisFallbackPending else { return }
+        combinedAutoCaptionConcurrentCutAnalysisFallbackPending = false
+        let didStart = startVideoClipAnalysisDetection(
+            intent: .automaticConcurrent,
+            restartActiveScan: true,
+            precisionStepOverride: precisionStep,
+            powerRoute: nil
+        )
+        guard didStart else {
+            logAutomation(
+                "auto_caption_menu_cut_analysis_overlap_start",
+                fields: [
+                    "run_generation": .string(generationID.uuidString),
+                    "trigger": .string("auto_caption_80_percent"),
+                    "fallback_pending": .bool(false),
+                    "status": .string("not_started")
+                ]
+            )
+            return
+        }
+        captureCombinedAutoCaptionConcurrentCutAnalysis(
+            generationID: generationID,
+            precisionStep: precisionStep,
+            trigger: "auto_caption_80_percent"
+        )
+        combinedAutoCaptionConcurrentCutAnalysisFallbackPending = false
+    }
+
+    private func resetCombinedAutoCaptionConcurrentCutAnalysisState() {
+        combinedAutoCaptionConcurrentCutAnalysisTask = nil
+        combinedAutoCaptionConcurrentCutAnalysisRequestID = nil
+        combinedAutoCaptionConcurrentCutAnalysisStartedAt = nil
+        combinedAutoCaptionConcurrentCutAnalysisPrecisionStep = nil
+        combinedAutoCaptionConcurrentCutAnalysisFallbackPending = false
     }
 
     @discardableResult

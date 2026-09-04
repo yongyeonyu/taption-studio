@@ -146,12 +146,12 @@ struct ChapterMenuDiscoverabilityTests {
         )
         #expect(popupHost.contains("if isChapterNavigationListPresented"))
         #expect(popupHost.contains("ChapterNavigationListPanelView("))
-        let body = try sourceSlice(
+        let localizedStack = try sourceSlice(
             in: contentView,
-            from: "var body: some View {",
-            to: "private func applyAppUILanguage"
+            from: "private var localizedMainNavigationStack: some View {",
+            to: "private var decoratedMainNavigationStack: some View {"
         )
-        #expect(body.contains(
+        #expect(localizedStack.contains(
             ".environment(\\.appUILocalization, appUILocalization)"
         ))
     }

@@ -96,7 +96,9 @@ run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
   -resolvePackageDependencies \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED_DATA_PATH"
+  -derivedDataPath "$DERIVED_DATA_PATH" \
+  -skipPackagePluginValidation \
+  -skipMacroValidation
 
 run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
   -project "$PROJECT_PATH" \
@@ -104,6 +106,8 @@ run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$XCODE_DESTINATION_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
+  -skipPackagePluginValidation \
+  -skipMacroValidation \
   build-for-testing
 
 if device_is_locked; then
@@ -111,7 +115,7 @@ if device_is_locked; then
   exit 3
 fi
 
-export TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES="$DOWNLOADS_VIDEO_PREFIXES"
+export TEST_RUNNER_TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES="$DOWNLOADS_VIDEO_PREFIXES"
 
 rm -rf "$XCUITEST_RESULT_BUNDLE_PATH"
 set +e
@@ -122,6 +126,8 @@ run_xcodebuild_quiet "$XCUITEST_LOG_PATH" \
   -destination "platform=iOS,id=$XCODE_DESTINATION_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -parallel-testing-enabled NO \
+  -skipPackagePluginValidation \
+  -skipMacroValidation \
   -resultBundlePath "$XCUITEST_RESULT_BUNDLE_PATH" \
   "-only-testing:$TEST_FILTER" \
   test-without-building

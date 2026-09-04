@@ -100,7 +100,7 @@ struct MediaAttachAutoAnalysisTests {
         let model = ContentViewModel(
             previewMode: false,
             waveformLoader: { request in Self.neverCompletingWaveform(request) },
-            speechRegionLoader: { request in
+            speechRegionAssetLoader: { request in
                 let requestID = request.requestID
                 return Task.detached(priority: .utility) {
                     try? await Task.sleep(nanoseconds: 5_000_000)

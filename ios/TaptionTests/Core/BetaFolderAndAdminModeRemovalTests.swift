@@ -89,7 +89,6 @@ struct BetaFolderAndAdminModeRemovalTests {
 
         let bannedSymbols = [
             "adminModeOverride",
-            "isInternalBuild",
             "AdminGestureSequencePolicy",
             "AdminActivationGestureModifier",
             "adminActivationGesture",

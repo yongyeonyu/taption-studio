@@ -465,16 +465,16 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
                 startFrame: 0,
                 endFrame: 10,
                 fps: 30,
-                canvasWidth: 1920,
-                canvasHeight: 1080
+                canvasWidth: 160,
+                canvasHeight: 90
             ),
             TaptionTimelineFillerClip(
                 edge: .trailing,
                 startFrame: 40,
                 endFrame: 50,
                 fps: 30,
-                canvasWidth: 1920,
-                canvasHeight: 1080
+                canvasWidth: 160,
+                canvasHeight: 90
             )
         ])
         let product = try await NLEMultisourceCompositionBuilder.buildProduct(

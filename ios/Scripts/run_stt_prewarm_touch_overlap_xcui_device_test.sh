@@ -241,7 +241,9 @@ run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
   -resolvePackageDependencies \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED_DATA_PATH"
+  -derivedDataPath "$DERIVED_DATA_PATH" \
+  -skipPackagePluginValidation \
+  -skipMacroValidation
 
 run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
   -project "$PROJECT_PATH" \
@@ -249,6 +251,8 @@ run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
   -configuration "$CONFIGURATION" \
   -destination "platform=iOS,id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
+  -skipPackagePluginValidation \
+  -skipMacroValidation \
   build-for-testing
 
 BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
@@ -305,12 +309,12 @@ if device_is_locked; then
   exit 3
 fi
 
-export TAPTION_XCUI_STAGED_MEDIA_FILENAME="$MEDIA_FILENAME"
-export TAPTION_XCUI_STAGED_SUBTITLE_FILENAME="$SUBTITLE_FILENAME"
-export TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME="$PROOF_LOG_FILENAME"
-export TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS="$STT_PREWARM_DELAY_SECONDS"
-export TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS="$TOUCH_DRAG_SETTLE_SECONDS"
-export TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS="$TOUCH_DRAG_HOLD_SECONDS"
+export TEST_RUNNER_TAPTION_XCUI_STAGED_MEDIA_FILENAME="$MEDIA_FILENAME"
+export TEST_RUNNER_TAPTION_XCUI_STAGED_SUBTITLE_FILENAME="$SUBTITLE_FILENAME"
+export TEST_RUNNER_TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME="$PROOF_LOG_FILENAME"
+export TEST_RUNNER_TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS="$STT_PREWARM_DELAY_SECONDS"
+export TEST_RUNNER_TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS="$TOUCH_DRAG_SETTLE_SECONDS"
+export TEST_RUNNER_TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS="$TOUCH_DRAG_HOLD_SECONDS"
 
 rm -rf "$XCUITEST_RESULT_BUNDLE_PATH"
 set +e
@@ -321,6 +325,8 @@ run_xcodebuild_quiet "$XCUITEST_LOG_PATH" \
   -destination "platform=iOS,id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -parallel-testing-enabled NO \
+  -skipPackagePluginValidation \
+  -skipMacroValidation \
   -resultBundlePath "$XCUITEST_RESULT_BUNDLE_PATH" \
   "-only-testing:$TEST_FILTER" \
   test-without-building

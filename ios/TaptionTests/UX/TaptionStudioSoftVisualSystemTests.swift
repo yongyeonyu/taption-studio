@@ -435,7 +435,6 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
         "Taption/UI/Release/SubtitleEditorRowComponents.swift",
-        "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
         "Taption/UI/Release/SubtitleStylePanelView.swift",
         "Taption/UI/Release/SubtitleStylePanelView+Presets.swift",
         "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift",

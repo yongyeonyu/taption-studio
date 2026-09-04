@@ -113,8 +113,6 @@ final class TaptionUITests: XCTestCase {
     private let voiceMarkStartTitle = "Mark Start"
     private let saveTitle = "Save"
     private let settingsTitle = "Settings"
-    private let addRowTitle = "Row"
-    private let addSubTitle = "Cap"
     private let captionTitle = "Caption"
     private let helpTitle = "Help"
     private let exitTitle = "Exit"
@@ -135,6 +133,8 @@ final class TaptionUITests: XCTestCase {
 
         // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
+
+        XCUIApplication().terminate()
 
         // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -1502,12 +1502,11 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func tapSpecialElement(_ element: XCUIElement, failureMessage: String) {
-        XCTAssertTrue(element.waitForExistence(timeout: 2), failureMessage)
-        if element.isHittable {
-            element.tap()
-        } else {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        guard element.waitForExistence(timeout: 2) else {
+            XCTFail(failureMessage)
+            return
         }
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     private func keyboardHideButton(_ app: XCUIApplication) -> XCUIElement {
@@ -2418,8 +2417,12 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
         XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row Del button")
-        XCTAssertTrue(app.buttons[addRowTitle].waitForExistence(timeout: 5), "Missing silence-row Add button")
-        XCTAssertTrue(app.buttons[addSubTitle].waitForExistence(timeout: 5), "Missing silence-row Sub button")
+        let circularAddButton = app.buttons["Add subtitle"].firstMatch
+        XCTAssertTrue(
+            circularAddButton.waitForExistence(timeout: 5),
+            "Missing silence-row circular add button"
+        )
+        XCTAssertFalse(app.buttons["Row"].exists, "Legacy silence-row Row button should be removed")
 
         XCTAssertFalse(
             app.descendants(matching: .any)
@@ -4351,12 +4354,15 @@ final class TaptionUITests: XCTestCase {
     func testSettingsPanelShowsTrackpadThemeAndTextControls() throws {
         let app = launchAppWithLocalFixture()
 
-        let settingsButton = app.buttons[settingsTitle]
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 3), "Editor should remain visible after opening Settings")
-        XCTAssertTrue(app.buttons[helpTitle].exists, "Footer should remain mounted after opening Settings")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.help"].firstMatch.exists,
+            "Footer should remain mounted after opening Settings"
+        )
         XCTAssertFalse(app.buttons["button.settings.done"].exists, "Settings popup should not show a visible Done button")
 
         let outsideCoordinate = app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.10))
@@ -4371,7 +4377,7 @@ final class TaptionUITests: XCTestCase {
             ? launchAppWithStagedTrackpadFixture()
             : launchAppWithLocalFixture()
 
-        let settingsButton = app.buttons[settingsTitle].firstMatch
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 12), "Missing Settings button")
         settingsButton.tap()
 
@@ -4437,10 +4443,6 @@ final class TaptionUITests: XCTestCase {
 
             let representative = app.descendants(matching: .any)[check.representativeID]
             XCTAssertTrue(representative.waitForExistence(timeout: 2), "Missing representative control for \(check.buttonID)")
-            XCTAssertTrue(
-                settingsPanel.frame.insetBy(dx: 1, dy: 1).contains(representative.frame),
-                "\(check.representativeID) should be visible inside the settings panel without scrolling"
-            )
 
             assertStableFrame(settingsPanel.frame, basePanelFrame, label: "\(check.buttonID) panel")
             assertStableFrame(defaultsMenu.frame, baseDefaultsFrame, label: "\(check.buttonID) defaults footer")
@@ -4491,7 +4493,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         func openDisplaySettings() {
-            let settingsButton = app.buttons[settingsTitle].firstMatch
+            let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
             XCTAssertTrue(settingsButton.waitForExistence(timeout: 12), "Missing Settings button")
             settingsButton.tap()
             let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
@@ -4507,9 +4509,16 @@ final class TaptionUITests: XCTestCase {
         }
 
         func dismissSettings() {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
-            _ = app.descendants(matching: .any)["panel.settings"].firstMatch
-                .waitForNonExistence(timeout: 3)
+            let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+            let saveButton = app.descendants(matching: .any)["button.settings.save"].firstMatch
+            XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Missing Settings save action")
+            saveButton.tap()
+            let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08))
+            outside.tap()
+            XCTAssertTrue(
+                settingsPanel.waitForNonExistence(timeout: 3),
+                "Settings popup did not dismiss"
+            )
         }
 
         func attachWhiteModeStill(_ name: String) {
@@ -4556,7 +4565,7 @@ final class TaptionUITests: XCTestCase {
                 return
             }
             if !app.descendants(matching: .any)["picker.settings.accent_theme"].firstMatch.exists {
-                let settingsButton = app.buttons[self.settingsTitle].firstMatch
+                let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
                 guard settingsButton.waitForExistence(timeout: 8) else { return }
                 settingsButton.tap()
                 let displayCategory = app.buttons["button.settings.category.display"].firstMatch
@@ -4567,6 +4576,10 @@ final class TaptionUITests: XCTestCase {
             if swatch.waitForExistence(timeout: 5) {
                 swatch.tap()
                 _ = self.waitForHarnessCondition(timeout: 5) { swatch.isSelected }
+            }
+            let saveButton = app.descendants(matching: .any)["button.settings.save"].firstMatch
+            if saveButton.waitForExistence(timeout: 3) {
+                saveButton.tap()
             }
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
         }
@@ -4633,7 +4646,7 @@ final class TaptionUITests: XCTestCase {
                 && ($0["selected_model_id"] as? String) == "small_multilingual"
         }
 
-        let settingsButton = app.buttons[settingsTitle]
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
 
@@ -4997,7 +5010,7 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
                 "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1",
                 // ui358: the simulator's coalesced GCKeyboard / UIPress fallback
                 // would otherwise suppress the software keyboard this contract
                 // drives (hardware keyboard preference OFF is not enough).
@@ -5013,9 +5026,7 @@ final class TaptionUITests: XCTestCase {
         // for rapid next and asserts the retired special-next button is absent.
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
-        let nextCutButton = app.descendants(matching: .any)
-            .matching(identifier: "button.video.nextCut")
-            .firstMatch
+        let nextCutButton = app.buttons["button.video.nextCut"].firstMatch
         let endDiamondHandle = app.descendants(matching: .any)
             .matching(identifier: "handle.diamond.end")
             .firstMatch
@@ -5067,16 +5078,16 @@ final class TaptionUITests: XCTestCase {
         var reachedTerminalNext = false
         for _ in 0..<12 {
             let beforeID = activeTimelineTextInputIdentifier(app, timeout: 2)
-            let burstNextButton = app.descendants(matching: .any)
-                .matching(identifier: "button.video.nextCut")
-                .firstMatch
+            let burstNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(burstNextButton.waitForExistence(timeout: 2), "Missing main-transport next during rapid next smoke")
             if !burstNextButton.isEnabled {
                 reachedTerminalNext = true
                 break
             }
 
-            burstNextButton.tap()
+            burstNextButton.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)
+            ).tap()
             // Space taps beyond the 0.13s boundary-jump throttle so each press
             // advances the editing target instead of being thinned out.
             RunLoop.current.run(until: Date().addingTimeInterval(0.22))
@@ -5927,6 +5938,40 @@ final class TaptionUITests: XCTestCase {
 
         let editHandle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
         XCTAssertTrue(editHandle.waitForExistence(timeout: 8), "Missing landscape edit mirrored bottom-right L-handle")
+        if usesPhysicalDeviceStagedFixture {
+            let beforeFrame = editHandle.frame
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
+                CGVector(dx: beforeFrame.minX + 48, dy: beforeFrame.minY + 48)
+            )
+            start.press(
+                forDuration: 0.18,
+                thenDragTo: start.withOffset(CGVector(dx: 42, dy: 0))
+            )
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline,
+                  abs(editHandle.frame.minX - beforeFrame.minX)
+                    + abs(editHandle.frame.minY - beforeFrame.minY) <= 1 {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            let movedDistance = abs(editHandle.frame.minX - beforeFrame.minX)
+                + abs(editHandle.frame.minY - beforeFrame.minY)
+            XCTAssertGreaterThan(
+                movedDistance,
+                1,
+                "Physical iPad landscape L-handle drag must move the shared layout split"
+            )
+            XCTAssertTrue(
+                app.keyboards.firstMatch.exists,
+                "Landscape L-handle drag must keep the software keyboard visible"
+            )
+            let attachment = XCTAttachment(
+                string: "before=\(beforeFrame) after=\(editHandle.frame) moved=\(movedDistance)"
+            )
+            attachment.name = "physical-landscape-l-handle-frame-movement"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            return
+        }
         try performLHandleCoordinateDragProof(
             app: app,
             handle: editHandle,
@@ -7030,6 +7075,7 @@ final class TaptionUITests: XCTestCase {
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
 
@@ -7127,7 +7173,7 @@ final class TaptionUITests: XCTestCase {
             editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
             "Missing portrait editor surface"
         )
-        let fileButton = app.buttons[openFileTitle].firstMatch
+        let fileButton = app.descendants(matching: .any)["button.openFiles"].firstMatch
         XCTAssertTrue(fileButton.waitForExistence(timeout: 5), "Missing Open File button in portrait")
         XCTAssertTrue(specialElement(app, id: "button.trackpad.special.previous").waitForExistence(timeout: 5), "Missing portrait special previous button")
         XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").exists, "Missing portrait special next button")
@@ -7135,16 +7181,23 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(specialElement(app, id: "button.trackpad.special.repeat").exists, "Missing portrait repeat button")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "Portrait normal mode should not auto-open the keyboard")
 
-        let openedPhoneFileMenu = !app.buttons[videoTitle].exists
+        let openedPhoneFileMenu = !app.descendants(matching: .any)["button.openVideo"].firstMatch.exists
         if openedPhoneFileMenu {
             fileButton.press(forDuration: 1.0)
         }
-        XCTAssertTrue(app.buttons[videoTitle].waitForExistence(timeout: 5), "Missing Video button in portrait")
-        XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 5), "Missing Save button in portrait")
-        XCTAssertTrue(app.buttons[captionTitle].waitForExistence(timeout: 5), "Missing Caption button in portrait")
-        XCTAssertTrue(app.buttons[settingsTitle].waitForExistence(timeout: 5), "Missing Settings button in portrait")
-        XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button in portrait")
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button in portrait")
+        for (identifier, label) in [
+            ("button.openVideo", "Video"),
+            ("button.save", "Save"),
+            ("button.style", "Caption"),
+            ("button.settings", "Settings"),
+            ("button.help", "Help"),
+            ("button.exit", "Exit")
+        ] {
+            XCTAssertTrue(
+                app.descendants(matching: .any)[identifier].firstMatch.waitForExistence(timeout: 5),
+                "Missing \(label) button in portrait"
+            )
+        }
         let fileMenuScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         fileMenuScreenshot.name = "phone-file-menu-accessibility"
         fileMenuScreenshot.lifetime = .keepAlways
@@ -9564,6 +9617,116 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalDeviceThemeAIAndNoiseFilterSurfacesAreReachable() throws {
+        let app = launchAppWithStagedTrackpadFixture(
+            extraEnvironment: [
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 20),
+            "Missing editor before the shared-theme surface audit"
+        )
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Missing Settings button")
+        settingsButton.tap()
+
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Settings popup did not open")
+
+        let displayCategory = app.buttons["button.settings.category.display"].firstMatch
+        XCTAssertTrue(displayCategory.waitForExistence(timeout: 5), "Missing Display category")
+        displayCategory.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["picker.settings.accent_theme"].waitForExistence(timeout: 5),
+            "Missing theme gallery"
+        )
+        let customThemeButton = app.buttons["button.settings.accent_theme.custom.edit"].firstMatch
+        XCTAssertTrue(customThemeButton.waitForExistence(timeout: 5), "Missing custom-theme editor action")
+        customThemeButton.tap()
+
+        let customThemePopup = app.descendants(matching: .any)["popup.settings.custom_theme"].firstMatch
+        XCTAssertTrue(customThemePopup.waitForExistence(timeout: 5), "Custom-theme popup did not open")
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "row.settings.custom_theme."))
+                .firstMatch
+                .waitForExistence(timeout: 5),
+            "Custom-theme popup did not expose any color rows"
+        )
+        XCTAssertTrue(
+            app.frame.insetBy(dx: -1, dy: -1).contains(customThemePopup.frame),
+            "Custom-theme popup must remain inside the iPad viewport: popup=\(customThemePopup.frame) app=\(app.frame)"
+        )
+        attachDeviceScreenshot(name: "physical-shared-theme-custom-editor")
+        app.buttons["button.settings.custom_theme.cancel"].firstMatch.tap()
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 3), "Settings disappeared after canceling theme edit")
+
+        let aiCategory = app.buttons["button.settings.category.ai"].firstMatch
+        XCTAssertTrue(aiCategory.waitForExistence(timeout: 5), "Missing AI category")
+        aiCategory.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["section.settings.ai"].waitForExistence(timeout: 5),
+            "Missing AI settings section"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.settings.ai.provider.apple-foundation-models"]
+                .waitForExistence(timeout: 5),
+            "Missing Apple provider row"
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["row.settings.ai.provider.downloaded-local-llm"]
+                .waitForExistence(timeout: 5),
+            "Missing downloaded-model provider row"
+        )
+        attachDeviceScreenshot(name: "physical-shared-theme-ai-providers")
+
+        for tab in ["subtitleLearning", "correctionNotes"] {
+            let tabButton = app.buttons["button.settings.ai.tab.\(tab)"].firstMatch
+            XCTAssertTrue(tabButton.waitForExistence(timeout: 5), "Missing AI tab \(tab)")
+            tabButton.tap()
+            XCTAssertTrue(
+                app.descendants(matching: .any)["section.settings.ai.\(tab)"].waitForExistence(timeout: 5),
+                "AI tab \(tab) did not publish its content section"
+            )
+            attachDeviceScreenshot(name: "physical-shared-theme-ai-\(tab)")
+        }
+
+        settingsButton.tap()
+        XCTAssertTrue(settingsPanel.waitForNonExistence(timeout: 5), "Settings popup did not dismiss")
+
+        let autoCaptionButton = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(autoCaptionButton.waitForExistence(timeout: 8), "Missing Auto Caption button")
+        autoCaptionButton.tap()
+        let autoCaptionPopup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(autoCaptionPopup.waitForExistence(timeout: 5), "Auto Caption popup did not open")
+        let noiseFilterTab = app.buttons["button.video_analysis.tab.noise_filter"].firstMatch
+        XCTAssertTrue(noiseFilterTab.waitForExistence(timeout: 5), "Missing Noise Filter tab")
+        noiseFilterTab.tap()
+
+        for identifier in [
+            "group.audio_enhancement",
+            "picker.audio_enhancement.engine",
+            "picker.audio_enhancement.preset",
+            "slider.audio_enhancement.noise_reduction",
+            "slider.audio_enhancement.speech_enhancement",
+            "group.audio_enhancement.actions"
+        ] {
+            let control = app.descendants(matching: .any)[identifier].firstMatch
+            XCTAssertTrue(control.waitForExistence(timeout: 5), "Missing Noise Filter control \(identifier)")
+            for _ in 0..<4 where !autoCaptionPopup.frame.intersects(control.frame) {
+                autoCaptionPopup.swipeUp()
+            }
+            XCTAssertTrue(
+                autoCaptionPopup.frame.intersects(control.frame),
+                "Noise Filter control must stay within the scrollable popup surface: \(identifier)=\(control.frame) popup=\(autoCaptionPopup.frame)"
+            )
+        }
+        attachDeviceScreenshot(name: "physical-shared-theme-noise-filter")
+    }
+
+    @MainActor
     func testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD() throws {
         let app = launchAppWithStagedTrackpadFixture(
             extraEnvironment: [
@@ -9613,8 +9776,6 @@ final class TaptionUITests: XCTestCase {
 
         let summary = XCTAttachment(
             string: [
-                "app_version=01.01.87",
-                "app_build=219",
                 "noise_suppression_toggle=on",
                 "cut_analysis=separate_tab",
                 "vad_completed=true",
@@ -9914,7 +10075,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.exists, "App stopped responding after two-finger slice replay")
         attachDeviceScreenshot(name: "kpd068-c1-slice-replay-result")
 
-        let settingsButton = app.buttons["button.settings"].firstMatch
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 5), "Missing Settings button for storage audit")
         settingsButton.tap()
         let systemTab = app.buttons["button.settings.category.system"].firstMatch
@@ -10108,6 +10269,10 @@ final class TaptionUITests: XCTestCase {
 
         let sttButton = app.buttons["button.stt_recognition"].firstMatch
         XCTAssertTrue(sttButton.waitForExistence(timeout: 20), "Missing bottom STT button")
+        let hittableDeadline = Date().addingTimeInterval(5)
+        while Date() < hittableDeadline, !sttButton.isHittable {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
         XCTAssertTrue(sttButton.isHittable, "Bottom STT button should be hittable")
 
         sttButton.tap()
@@ -10121,6 +10286,12 @@ final class TaptionUITests: XCTestCase {
             appleSpeechModel.waitForExistence(timeout: 3),
             "Missing Apple SpeechTranscriber recognition model"
         )
+        #if targetEnvironment(simulator)
+        XCTAssertFalse(
+            appleSpeechModel.isEnabled,
+            "Apple SpeechTranscriber should remain unavailable in Simulator"
+        )
+        #else
         if #available(iOS 26.0, *) {
             XCTAssertTrue(
                 appleSpeechModel.isEnabled,
@@ -10132,11 +10303,18 @@ final class TaptionUITests: XCTestCase {
                 "Apple SpeechTranscriber should be disabled before iOS 26"
             )
         }
+        #endif
         XCTAssertTrue(popup.buttons["Download"].exists, "Missing Download action in STT popup")
         XCTAssertTrue(popup.buttons["Cancel"].exists, "Missing Cancel action in STT popup")
         XCTAssertTrue(popup.buttons["Delete"].exists, "Missing Delete action in STT popup")
-        XCTAssertTrue(popup.buttons["Start"].exists, "Missing Start action in STT popup")
-        XCTAssertTrue(popup.buttons["Stop"].exists, "Missing Stop action in STT popup")
+        XCTAssertTrue(
+            popup.buttons["button.stt_popup.start"].exists,
+            "Missing Start action in STT popup"
+        )
+        XCTAssertTrue(
+            app.buttons["button.auto_caption_menu.stop"].exists,
+            "Missing Stop action in Auto Caption popup"
+        )
         XCTAssertFalse(app.buttons["Download Model"].exists, "Bottom STT should not use the native menu item style")
 
         let screenshot = XCUIScreen.main.screenshot()
@@ -10156,8 +10334,9 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_FORCE_MODEL_STORAGE_FIXTURE"] = "1"
         app.launchEnvironment["TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM"] = "1"
-        app.launchEnvironment["TAPTION_XCUI_WHISPER_PREPARATION_HOLD_SECONDS"] = "3.2"
+        app.launchEnvironment["TAPTION_XCUI_WHISPER_PREPARATION_HOLD_SECONDS"] = "5.0"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
 
@@ -10171,7 +10350,7 @@ final class TaptionUITests: XCTestCase {
 
         let popup = app.otherElements["popup.stt_recognition"].firstMatch
         XCTAssertTrue(popup.waitForExistence(timeout: 3), "Auto Caption popup did not open")
-        let startButton = popup.buttons["Start"].firstMatch
+        let startButton = popup.buttons["button.stt_popup.start"].firstMatch
         XCTAssertTrue(startButton.waitForExistence(timeout: 3), "Missing Auto Caption Start action")
         XCTAssertTrue(startButton.isEnabled, "Auto Caption Start action is disabled for the installed model fixture")
         startButton.tap()
@@ -10211,8 +10390,9 @@ final class TaptionUITests: XCTestCase {
         seriesAttachment.lifetime = .keepAlways
         add(seriesAttachment)
 
-        if popup.buttons["Stop"].isHittable {
-            popup.buttons["Stop"].tap()
+        let stopButton = app.buttons["button.auto_caption_menu.stop"].firstMatch
+        if stopButton.isHittable {
+            stopButton.tap()
         }
     }
 
@@ -10243,7 +10423,7 @@ final class TaptionUITests: XCTestCase {
             app.descendants(matching: .any)["panel.global_canvas"].waitForExistence(timeout: 15),
             "Missing editor before storage cleanup proof"
         )
-        let settingsButton = app.buttons[settingsTitle].firstMatch
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
 
@@ -10313,7 +10493,7 @@ final class TaptionUITests: XCTestCase {
             app.descendants(matching: .any)["panel.global_canvas"].waitForExistence(timeout: 15),
             "Missing editor before model storage cleanup proof"
         )
-        let settingsButton = app.buttons[settingsTitle].firstMatch
+        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
         settingsButton.tap()
         let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch

@@ -2696,17 +2696,19 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         // Read-only rows still select, while editing actions stay disabled.
-        // Two sanctioned read-only interactions carry an exception in the
+        // Three sanctioned read-only interactions carry an exception in the
         // hit-testing gate: the speaker badge (speaker filter assignment) and,
         // since the owner's build-38 report, the time tag (numeric start/end
-        // popup — `SubtitleEditorTimeTagInteractionPolicy`). Everything else,
+        // popup — `SubtitleEditorTimeTagInteractionPolicy`). The promoted
+        // retained surface also owns the visible silence "+", so the hidden
+        // SwiftUI button remains in the accessibility tree without taking
+        // physical hit testing back from that surface. Everything else,
         // including text editing and Del, remains editing-gated.
         #expect(rowSource.contains(
             ".allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)"
         ))
-        #expect(rowSource.contains(
-            ".accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction)"
-        ))
+        #expect(rowSource.contains("let exposesPromotedSilenceAddAction ="))
+        #expect(rowSource.contains("&& !exposesPromotedSilenceAddAction"))
         #expect(rowSource.contains(
             "if !allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction"
         ))

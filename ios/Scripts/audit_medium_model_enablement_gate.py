@@ -14,7 +14,10 @@ from typing import Any
 DEFAULT_EVIDENCE_PATH = Path(
     ".agents/skills/taption-speech-ai/references/model-lifecycle-acceptance.json"
 )
-MODEL_CATALOG_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift")
+MODEL_CATALOG_PATHS = (
+    Path("ios/Packages/TaptionSpeechRuntimeKit/Sources/TaptionSpeechRuntimeKit/SpeechRuntimeModelCatalog.swift"),
+    Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift"),
+)
 
 
 def read_text(path: Path) -> str:
@@ -93,12 +96,28 @@ def _medium_descriptor_block(catalog_text: str) -> str | None:
     return match.group(0) if match else None
 
 
-def _descriptor_string_field(block: str, field: str) -> str | None:
+def _descriptor_string_field(
+    block: str,
+    field: str,
+    catalog_text: str = "",
+) -> str | None:
     match = re.search(
         rf"(?<![A-Za-z0-9]){re.escape(field)}:\s*\"([^\"]*)\"",
         block,
     )
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+    reference = re.search(
+        rf"(?<![A-Za-z0-9]){re.escape(field)}:\s*([A-Za-z_]\w*)",
+        block,
+    )
+    if not reference:
+        return None
+    declaration = re.search(
+        rf"\b(?:static\s+)?let\s+{re.escape(reference.group(1))}\s*=\s*\"([^\"]*)\"",
+        catalog_text,
+    )
+    return declaration.group(1) if declaration else None
 
 
 def _descriptor_int_field(block: str, field: str) -> int | None:
@@ -123,8 +142,12 @@ def medium_descriptor_checksum_fields_present(catalog_text: str) -> bool:
     block = _medium_descriptor_block(catalog_text)
     if block is None:
         return False
-    checksum = _descriptor_string_field(block, "checksum")
-    checksum_algorithm = _descriptor_string_field(block, "checksumAlgorithm")
+    checksum = _descriptor_string_field(block, "checksum", catalog_text)
+    checksum_algorithm = _descriptor_string_field(
+        block,
+        "checksumAlgorithm",
+        catalog_text,
+    )
     expected_byte_count = _descriptor_int_field(block, "expectedByteCount")
     return (
         _is_non_placeholder_descriptor_value(checksum)
@@ -137,7 +160,11 @@ def medium_descriptor_checksum_fields_present(catalog_text: str) -> bool:
 def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     evidence = load_json(evidence_path)
-    catalog_text = read_text(repo_root / MODEL_CATALOG_PATH)
+    model_catalog_path = next(
+        (path for path in MODEL_CATALOG_PATHS if (repo_root / path).is_file()),
+        MODEL_CATALOG_PATHS[0],
+    )
+    catalog_text = read_text(repo_root / model_catalog_path)
     runtime_supported = medium_runtime_download_supported(catalog_text)
     medium_checksum_fields_present = medium_descriptor_checksum_fields_present(catalog_text)
     manifest_download_proof = (
@@ -228,7 +255,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "bootstrap_ready": bootstrap_ready,
         "safely_blocked": safely_blocked,
         "evidence_path": str(evidence_path),
-        "model_catalog_path": str(repo_root / MODEL_CATALOG_PATH),
+        "model_catalog_path": str(repo_root / model_catalog_path),
         "facts": {
             "medium_runtime_download_supported": runtime_supported,
             "medium_descriptor_checksum_fields_present": medium_checksum_fields_present,

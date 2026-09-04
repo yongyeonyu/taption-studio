@@ -163,7 +163,7 @@ extension ContentViewModelTests {
                     )
                 }
             },
-            speechRegionLoader: { request in
+            speechRegionAssetLoader: { request in
                 let requestID = request.requestID
                 return Task.detached(priority: .utility) {
                     try? await Task.sleep(nanoseconds: 10_000_000)
@@ -247,7 +247,7 @@ extension ContentViewModelTests {
                     )
                 }
             },
-            speechRegionLoader: { request in
+            speechRegionAssetLoader: { request in
                 let requestID = request.requestID
                 return Task.detached(priority: .utility) {
                     try? await Task.sleep(nanoseconds: 10_000_000)

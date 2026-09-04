@@ -890,7 +890,7 @@ extension ContentViewModelTests {
         var preflightFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(
             previewMode: false,
-            speechRegionLoader: { request in
+            speechRegionAssetLoader: { request in
                 let requestID = request.requestID
                 return Task.detached(priority: .utility) {
                     WaveformSpeechRegionLoadResult(
@@ -1706,6 +1706,11 @@ extension ContentViewModelTests {
         try? fileManager.removeItem(at: partialSmallURL)
         try fileManager.createDirectory(at: partialSmallURL, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: partialSmallURL) }
+        let existingCandidates = ContentViewModel.whisperMenuModelDeleteCandidateURLs(
+            for: .smallMultilingual,
+            recordedURL: nil,
+            fileManager: fileManager
+        ).filter { fileManager.fileExists(atPath: $0.path) }
 
         var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1714,10 +1719,16 @@ extension ContentViewModelTests {
 
         let removedCount = model.rollbackWhisperMenuModelDownloadFailure(modelID: .smallMultilingual)
 
-        #expect(removedCount == 1)
-        #expect(!fileManager.fileExists(atPath: partialSmallURL.path))
+        #expect(!existingCandidates.isEmpty)
+        #expect(removedCount == existingCandidates.count)
+        for candidate in existingCandidates {
+            #expect(!fileManager.fileExists(atPath: candidate.path))
+        }
         #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("download_failed"))
-        #expect(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last?["removed_artifact_count"] == .int(1))
+        #expect(
+            fieldsByEvent["whisper_menu_model_download_rollback_completed"]?
+                .last?["removed_artifact_count"] == .int(existingCandidates.count)
+        )
         #expect(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last?["reason"] == .string("download_failed"))
     }
 

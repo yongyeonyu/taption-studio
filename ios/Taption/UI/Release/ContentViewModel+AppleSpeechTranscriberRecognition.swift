@@ -51,10 +51,10 @@ extension ContentViewModel {
         cancelSourceSubtitleRecognition()
         let combinedMenuOwnsSequence = combinedAutoCaptionMenuOwnsAutoCaptionStage
         let cutAnalysisRequested = editorInterfaceSettings.clipAnalysisEnabled
-        let shouldRunConcurrentCutAnalysis = cutAnalysisRequested && !combinedMenuOwnsSequence
-        let requestedCutAnalysisRoute: String = combinedMenuOwnsSequence
-            ? "combined_explicit_stage"
-            : (cutAnalysisRequested ? "automatic_concurrent" : "not_requested")
+        let shouldRunConcurrentCutAnalysis = cutAnalysisRequested
+        let requestedCutAnalysisRoute = cutAnalysisRequested
+            ? "automatic_concurrent"
+            : "not_requested"
         let sourceRevision = metadataRequestID.uuidString
         beginAutoCaptionContinuedAnalysis(
             components: combinedMenuOwnsSequence
@@ -70,10 +70,7 @@ extension ContentViewModel {
             )
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
-        if combinedMenuOwnsSequence {
-            effectiveCutAnalysisRoute = "combined_explicit_stage_deferred"
-            cutAnalysisLifecycle = "deferred_to_combined_stage"
-        } else if !cutAnalysisRequested {
+        if !cutAnalysisRequested {
             effectiveCutAnalysisRoute = "disabled"
             cutAnalysisLifecycle = "not_requested"
         } else if concurrentCutAnalysisActive {

@@ -272,7 +272,7 @@ struct ClipTransitionEditorTests {
 
         model.cancelNLEClipTransitionEdit()
         #expect(model.nleClipTransitions == [existing])
-        #expect(model.nleClipTransitionPreviewTransitions?.isEmpty == true)
+        #expect(model.nleClipTransitionPreviewTransitions == nil)
         #expect(model.nleClipTransitionEditPresentation == nil)
         #expect(!model.canUndoSubtitleEdit)
     }
@@ -475,7 +475,12 @@ struct ClipTransitionEditorTests {
         #expect(editorSource.contains("SettingsPopupToggleControl"))
         #expect(editorSource.contains(".settingsPopupValueChrome(width: 96)"))
         #expect(editorSource.contains("SettingsPopupFooterActionButton"))
-        #expect(!editorSource.contains("Toggle("))
+        #expect(
+            editorSource.range(
+                of: #"(?m)^\s*Toggle\("#,
+                options: .regularExpression
+            ) == nil
+        )
         #expect(!editorSource.contains("return Slider("))
         #expect(settingsSource.contains("SettingsPopupCard(content: content)"))
         #expect(settingsSource.contains("SettingsPopupSegmentedControl("))

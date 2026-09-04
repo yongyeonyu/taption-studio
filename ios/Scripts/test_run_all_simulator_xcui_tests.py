@@ -33,6 +33,10 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
         self.assertIn("test-without-building", self.source)
         self.assertNotIn("xcode_args+=(test)", self.source)
 
+    def test_noninteractive_package_validation_is_explicit(self) -> None:
+        self.assertIn("-skipPackagePluginValidation", self.source)
+        self.assertIn("-skipMacroValidation", self.source)
+
     def test_parallel_workers_are_enabled_with_an_opt_out(self) -> None:
         self.assertIn('PARALLEL_TESTING_ENABLED="${PARALLEL_TESTING_ENABLED:-YES}"', self.source)
         self.assertIn('PARALLEL_WORKER_COUNT="${PARALLEL_WORKER_COUNT:-2}"', self.source)
@@ -71,6 +75,16 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
         self.assertIn("physical_only_tests=(", self.source)
         self.assertIn(
             'base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")',
+            self.source,
+        )
+
+    def test_bench_fixture_overrides_reach_the_xctest_runner(self) -> None:
+        self.assertIn(
+            'export TEST_RUNNER_TAPTION_UI_TEST_BENCH_VIDEO="$TAPTION_UI_TEST_BENCH_VIDEO"',
+            self.source,
+        )
+        self.assertIn(
+            'export TEST_RUNNER_TAPTION_UI_TEST_BENCH_SRT="$TAPTION_UI_TEST_BENCH_SRT"',
             self.source,
         )
 

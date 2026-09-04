@@ -739,14 +739,16 @@ extension ContentViewModel {
         // overwrite proposal before the existing one-gap attachment policy can
         // clamp it to that start frame.
         let singleGapStarted = ProcessInfo.processInfo.systemUptime
-        let singleGapAttachmentFrame = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
-            source: source,
-            segmentID: segmentID,
-            edge: edge,
-            requestedFrame: targetFrame,
-            fps: fps,
-            enableMagnetSnapping: true
-        )
+        let singleGapAttachmentFrame = sourceIsAttached
+            ? nil
+            : SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
+                source: source,
+                segmentID: segmentID,
+                edge: edge,
+                requestedFrame: targetFrame,
+                fps: fps,
+                enableMagnetSnapping: true
+            )
         recordContentBoundarySingleGapAttachmentLookup(startedAt: singleGapStarted)
         let adjustedTargetFrame = singleGapAttachmentFrame ?? targetFrame
         let adjustmentUsesMagnetSnapping = singleGapAttachmentFrame == nil

@@ -355,9 +355,9 @@ struct SubtitleProofreadingCoordinatorTests {
         #expect(popup.contains("SettingsPopupCard"))
         #expect(popup.contains("ScrollView(.vertical)"))
         #expect(popup.contains("maximumHeight"))
-        #expect(popup.contains(".font(.headline)"))
-        #expect(popup.contains(".font(.body)"))
-        #expect(popup.contains(".font(.subheadline)"))
+        #expect(popup.contains(".taptionPopupTextStyle("))
+        #expect(popup.contains("TaptionPopupTextRole.body.font"))
+        #expect(popup.contains("editorInterfaceSettings.palette.secondaryText"))
         #expect(popup.contains("popup.subtitle_proofreading"))
         #expect(popup.contains("button.subtitle_proofreading.close"))
         #expect(

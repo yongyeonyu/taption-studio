@@ -179,6 +179,25 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         self.assertTrue(result["gates"]["no_rnnoise_app_target_runtime_surface"])
         self.assertTrue(result["gates"]["no_rnnoise_public_copy_surface"])
 
+    def test_help_notice_catalog_metadata_is_not_a_runtime_surface(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            notice_catalog = (
+                root / "ios/Taption/Core/Common/Help/HelpNoticeCatalog.swift"
+            )
+            notice_catalog.parent.mkdir(parents=True, exist_ok=True)
+            notice_catalog.write_text(
+                'let notice = "WebRTCAPM-RNNoise-LICENSE.txt"\n',
+                encoding="utf-8",
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        result = json.loads(completed.stdout)
+        self.assertTrue(result["gates"]["no_rnnoise_app_target_runtime_surface"])
+
     def test_missing_hidden_internal_policy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

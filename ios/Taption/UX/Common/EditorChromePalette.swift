@@ -1375,7 +1375,7 @@ struct EditorChromePalette {
     /// layering remains intact.
     func scrollSurface(replacingDark darkSurface: Color) -> Color {
         guard isWhiteModeEnabled else { return darkSurface }
-        return surfaceDesign.scroll
+        return hasSplitControlAppearance ? surfaceDesign.scroll : touchWidgetBase
     }
 
     /// Owner (667): "화이트 모드에서 ㄴ 핸들은 전부 흰색으로 통일".

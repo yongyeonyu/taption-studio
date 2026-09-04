@@ -16,6 +16,15 @@ TIMING_SHARD_MANIFEST="${TIMING_SHARD_MANIFEST:-}"
 SHARD_COUNT="${SHARD_COUNT:-1}"
 SHARD_INDEX="${SHARD_INDEX:-0}"
 
+# xcodebuild forwards only TEST_RUNNER_-prefixed variables into the XCTest
+# runner, stripping that prefix before the test process reads them.
+if [[ -n "${TAPTION_UI_TEST_BENCH_VIDEO:-}" ]]; then
+  export TEST_RUNNER_TAPTION_UI_TEST_BENCH_VIDEO="$TAPTION_UI_TEST_BENCH_VIDEO"
+fi
+if [[ -n "${TAPTION_UI_TEST_BENCH_SRT:-}" ]]; then
+  export TEST_RUNNER_TAPTION_UI_TEST_BENCH_SRT="$TAPTION_UI_TEST_BENCH_SRT"
+fi
+
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
@@ -24,11 +33,25 @@ rm -rf "$RESULT_BUNDLE_PATH"
 
 physical_only_tests=(
   "testPhysicalDeviceVideoInfoButtonTapOpensPopup"
+  "testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding"
+  "testPhysicalDeviceClipTouchEditingWorksDuringSoftwareKeyboardEditing"
+  "testPhysicalDeviceCutAnalysisContinuesAfterBackgrounding"
+  "testPhysicalDevicePlaybackAndTrackpadMovePlayheadInRealTime"
+  "testPhysicalDeviceSTTContinuesAfterBackgrounding"
   "testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag"
+  "testPhysicalDeviceSoftKeyboardPlaybackDragAndExplicitHideContract"
+  "testPhysicalDeviceSpeakerRecognitionContinuesAfterBackgrounding"
+  "testPhysicalDeviceSubtitleCaretRestoresAfterManualStopAndNaturalEnd"
+  "testPhysicalDeviceSystemKeyboardHideExitsSubtitleEditingOnce"
   "testPhysicalDeviceTimelineTouchKeyboardEditProof"
+  "testPhysicalDeviceTouchWidgetShowsCompleteSubtitleAndLiveLineBreak"
+  "testPhysicalDeviceTrackpadDragKeepsMovedFrameAfterRelease"
   "testPhysicalDeviceTrackpadMultiTouchPinchProof"
   "testPhysicalDeviceTrackpadTwoFingerSliceReplayProof"
+  "testPhysicalDeviceThemeAIAndNoiseFilterSurfacesAreReachable"
+  "testPhysicalDeviceVADContinuesAfterBackgrounding"
   "testPhysicalDeviceVideoAnalysisMenuAndStorageAudit"
+  "testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD"
   "testSelectIPadDownloadsVideoByPrefix"
   "testLHandleNormalActualDragAndNoStealProof"
   "testLHandleLandscapeEditingActualDragAndNoStealProof"
@@ -61,6 +84,8 @@ base_xcode_args=(
   -destination "$DESTINATION"
   -derivedDataPath "$DERIVED_DATA_PATH"
   -parallel-testing-enabled "$PARALLEL_TESTING_ENABLED"
+  -skipPackagePluginValidation
+  -skipMacroValidation
   -jobs 2
   "${only_testing_args[@]}"
 )

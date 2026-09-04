@@ -1318,6 +1318,8 @@ struct SubtitleEditorPanelView: View {
                 showsTimeTags: !hidesTimeTags,
                 isGap: segment.isGap
             )
+        let exposesPromotedSilenceAddAction =
+            segment.isGap && Self.usesPromotedScrubSurface
         let isActive = forcedSelection
             ?? (
                 segment.id == renderedActiveSubtitleID
@@ -1414,7 +1416,12 @@ struct SubtitleEditorPanelView: View {
             )
             .equatable()
             .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction || allowsTimeTagInteraction)
-            .accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction)
+            .accessibilityHidden(
+                !allowsEditing
+                    && !allowsSpeakerBadgeInteraction
+                    && !allowsTimeTagInteraction
+                    && !exposesPromotedSilenceAddAction
+            )
 
             if !allowsEditing && !allowsSpeakerBadgeInteraction && !allowsTimeTagInteraction {
                 Rectangle()

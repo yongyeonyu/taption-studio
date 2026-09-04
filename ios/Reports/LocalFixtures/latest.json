@@ -1,8 +1,8 @@
 {
   "video_filename": "taption-perf-30m.mp4",
-  "video_size_bytes": 14838460,
+  "video_size_bytes": 26777359,
   "srt_filename": "taption-perf-30m.srt",
-  "srt_size_bytes": 94893,
+  "srt_size_bytes": 67785,
   "srt_block_count": 1000,
   "srt_cue_count": 1000,
   "first_cue_start": "00:00:00,000",
