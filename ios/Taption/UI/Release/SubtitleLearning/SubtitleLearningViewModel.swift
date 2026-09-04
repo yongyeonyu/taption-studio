@@ -13,6 +13,7 @@ final class SubtitleLearningViewModel: ObservableObject {
     @Published private(set) var datasetManifest: SubtitleLearningDatasetManifest?
     @Published private(set) var artifactEvaluation: SubtitleLearningArtifactEvaluation = .missing
     @Published private(set) var pendingArtifactIdentifier: String?
+    @Published private(set) var jobState: SubtitleLearningJobState = .initial
     @Published var lastMessage: String?
     @Published private(set) var lastMessageReplacements: [String: String] = [:]
 
@@ -87,14 +88,25 @@ final class SubtitleLearningViewModel: ObservableObject {
         sourceFPS: Double = FrameClockSync.defaultFPS,
         selection: SubtitleLearningDatasetSelection
     ) {
-        guard selection.source == .currentProject || selection.pairedSubtitleURL != nil else {
+        let hasRequiredPair: Bool
+        switch selection.source {
+        case .currentProject:
+            hasRequiredPair = true
+        case .files:
+            hasRequiredPair = selection.mediaURL != nil && selection.pairedSubtitleURL != nil
+        case .photosAlbum:
+            hasRequiredPair = selection.photoAssetIdentifier != nil
+                && selection.pairedSubtitleURL != nil
+        }
+        guard hasRequiredPair else {
             setMessage(AppUIStrings.settingsSubtitleLearningMoreSamplesMessage)
             return
         }
         let targetSegments = captions.filter { !$0.isGap && !$0.isBlankSubtitle }
         let sourceSegments = pairedSubtitleSegments(from: selection.pairedSubtitleURL)
             ?? targetSegments
-        let count = min(targetSegments.count, sourceSegments.count)
+        let reviewedSegments = targetSegments.filter { !Self.isWeakGroundTruth($0) }
+        let count = min(reviewedSegments.count, sourceSegments.count)
         guard count > 0,
               let language = CustomSubtitlePolicyLanguageKey.normalized(
                   SubtitleLearningRuntime.languageKey(for: languageTag)
@@ -106,7 +118,7 @@ final class SubtitleLearningViewModel: ObservableObject {
         let fps = FrameClockSync.normalizeFPS(sourceFPS)
         let examples = (0 ..< count).map { offset in
             let source = sourceSegments[offset]
-            let target = targetSegments[offset]
+            let target = reviewedSegments[offset]
             let startFrame = FrameClockSync.frame(
                 for: max(0, target.start),
                 fps: fps,
@@ -121,16 +133,21 @@ final class SubtitleLearningViewModel: ObservableObject {
                 )
             )
             return SubtitleLearningDatasetExample(
+                sourceID: sourceIdentity(for: selection),
                 rawText: source.text,
                 targetText: target.text,
                 startFrame: startFrame,
                 endFrame: endFrame
             )
         }
+        let splitExamples = SubtitleLearningDatasetManifest.sourceDisjointExamples(examples)
         let manifest = SubtitleLearningDatasetManifest(
             language: language,
             sourceRevision: max(0, sourceRevision),
-            examples: examples
+            examples: splitExamples,
+            sourceKind: Self.sourceKind(for: selection.source),
+            mediaFPS: fps,
+            rejectedExampleCount: targetSegments.count - reviewedSegments.count
         )
         guard (try? manifest.validate()) != nil else {
             setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
@@ -139,6 +156,17 @@ final class SubtitleLearningViewModel: ObservableObject {
         datasetManifest = manifest
         setMessage(AppUIStrings.settingsSubtitleLearningCompleteActiveTemplate,
                    replacements: ["{percent}": "100"])
+    }
+
+    var canStartStylePolicyTraining: Bool {
+        guard let datasetManifest,
+              (try? datasetManifest.validate()) != nil else {
+            return false
+        }
+        return datasetManifest.examples.contains { $0.split == .train }
+            && datasetManifest.examples.filter { $0.split == .train }.count
+                >= SubtitleLearningFeatureState.minimumTrainingExamples
+            && !jobState.phase.isActive
     }
 
     func datasetExportData() -> Data? {
@@ -246,6 +274,7 @@ final class SubtitleLearningViewModel: ObservableObject {
             datasetManifest = nil
             pendingArtifact = nil
             pendingArtifactIdentifier = nil
+            jobState = .initial
             refresh()
             refreshArtifactStatus()
             return true
@@ -257,28 +286,60 @@ final class SubtitleLearningViewModel: ObservableObject {
 
     /// Trains a custom lora for `language` from the user's edited captions and
     /// persists it; the resolver picks it up once it validates.
-    func trainLora(
+    func fitStylePolicy(
         language: String,
         from targetSegments: [SubtitleSegment],
-        expectedSourceRevision: Int
+        expectedSourceRevision: Int,
+        datasetManifest: SubtitleLearningDatasetManifest? = nil
     ) {
         guard let key = CustomSubtitlePolicyLanguageKey.normalized(language),
-              !trainingLanguages.contains(key) else {
+              !trainingLanguages.contains(key),
+              !jobState.phase.isActive else {
             return
         }
+        let acceptedManifest = datasetManifest ?? self.datasetManifest
+        guard let acceptedManifest,
+              (try? acceptedManifest.validate()) != nil,
+              acceptedManifest.language == key,
+              acceptedManifest.sourceRevision == expectedSourceRevision else {
+            setMessage(AppUIStrings.settingsSubtitleLearningMoreSamplesMessage)
+            return
+        }
+        let trainingCount = acceptedManifest.examples.filter { $0.split == .train }.count
+        guard trainingCount >= SubtitleLearningFeatureState.minimumTrainingExamples else {
+            setMessage(AppUIStrings.settingsSubtitleLearningMoreSamplesMessage)
+            return
+        }
+        let jobID = UUID()
+        jobState = SubtitleLearningJobReducer.reduce(
+            jobState,
+            .start(
+                jobID: jobID,
+                datasetID: acceptedManifest.datasetID,
+                modelIdentifier: "style-policy-statistical-fit",
+                totalCount: trainingCount
+            )
+        )
+        jobState = SubtitleLearningJobReducer.reduce(jobState, .phase(.training))
         trainingLanguages.insert(key)
         setMessage(AppUIStrings.settingsSubtitleLearningTrainingMessage)
         let timedTexts = targetSegments.learningTimedTexts
         Task { @MainActor [weak self] in
             let bundle = await Task.detached(priority: .utility) {
-                CustomPolicyTrainer.trainLora(
+                CustomPolicyTrainer.fitStylePolicy(
                     from: timedTexts,
                     language: key
                 )
             }.value
             guard let self else { return }
             self.trainingLanguages.remove(key)
+            guard self.jobState.jobID == jobID else { return }
+            self.jobState = SubtitleLearningJobReducer.reduce(self.jobState, .phase(.validating))
             guard self.observedSourceRevision == expectedSourceRevision else {
+                self.jobState = SubtitleLearningJobReducer.reduce(
+                    self.jobState,
+                    .fail(code: "stale_source_revision")
+                )
                 self.setMessage(AppUIStrings.settingsSubtitleLearningCaptionsChangedMessage)
                 return
             }
@@ -287,22 +348,48 @@ final class SubtitleLearningViewModel: ObservableObject {
                     try self.customStore.store(bundle)
                 } catch {
                     self.setMessage(AppUIStrings.settingsSubtitleLearningSaveFailedMessage)
+                    self.jobState = SubtitleLearningJobReducer.reduce(
+                        self.jobState,
+                        .fail(code: "artifact_save_failed")
+                    )
                     self.refresh()
                     return
                 }
                 if bundle.validated {
+                    self.jobState = SubtitleLearningJobReducer.reduce(self.jobState, .complete)
                     self.setMessage(
                         AppUIStrings.settingsSubtitleLearningCompleteActiveTemplate,
                         replacements: ["{percent}": String(Int(bundle.coverage * 100))]
                     )
                 } else {
+                    self.jobState = SubtitleLearningJobReducer.reduce(
+                        self.jobState,
+                        .fail(code: "held_out_validation_failed")
+                    )
                     self.setMessage(AppUIStrings.settingsSubtitleLearningValidationFailedMessage)
                 }
             } else {
+                self.jobState = SubtitleLearningJobReducer.reduce(
+                    self.jobState,
+                    .fail(code: "insufficient_training_samples")
+                )
                 self.setMessage(AppUIStrings.settingsSubtitleLearningMoreSamplesMessage)
             }
             self.refresh()
         }
+    }
+
+    @available(*, deprecated, renamed: "fitStylePolicy")
+    func trainLora(
+        language: String,
+        from targetSegments: [SubtitleSegment],
+        expectedSourceRevision: Int
+    ) {
+        fitStylePolicy(
+            language: language,
+            from: targetSegments,
+            expectedSourceRevision: expectedSourceRevision
+        )
     }
 
     func isTraining(_ language: String) -> Bool {
@@ -346,6 +433,37 @@ final class SubtitleLearningViewModel: ObservableObject {
     }
 
     private var pendingArtifact: SubtitleLearningArtifactExportEnvelope?
+
+    private func sourceIdentity(for selection: SubtitleLearningDatasetSelection) -> String {
+        if let photoAssetIdentifier = selection.photoAssetIdentifier {
+            return "photos:" + Self.digest(of: Data(photoAssetIdentifier.utf8))
+        }
+        if let mediaURL = selection.mediaURL {
+            return "file:" + Self.digest(of: Data(mediaURL.standardizedFileURL.path.utf8))
+        }
+        if let pairedSubtitleURL = selection.pairedSubtitleURL {
+            return "file:" + Self.digest(of: Data(pairedSubtitleURL.standardizedFileURL.path.utf8))
+        }
+        return "current-project"
+    }
+
+    private static func sourceKind(
+        for source: SubtitleLearningDatasetSource
+    ) -> SubtitleLearningDatasetSourceKind {
+        switch source {
+        case .currentProject: return .currentProject
+        case .files: return .files
+        case .photosAlbum: return .photosAlbum
+        }
+    }
+
+    private static func isWeakGroundTruth(_ segment: SubtitleSegment) -> Bool {
+        let source = segment.source?.lowercased() ?? ""
+        return source.contains("whisper")
+            || source.contains("recognition")
+            || source.contains("auto_caption")
+            || source.contains("generated")
+    }
 
     private static func digest(of data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

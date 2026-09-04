@@ -1,27 +1,98 @@
 import CryptoKit
 import Foundation
 
+/// Provenance for a dataset is persisted without retaining the user's media
+/// path.  The picker owns the URL/bookmark lifetime; this value only records
+/// the source contract that was admitted for training.
+nonisolated enum SubtitleLearningDatasetSourceKind: String, Codable, CaseIterable, Sendable {
+    case currentProject
+    case files
+    case photosAlbum
+}
+
+nonisolated enum SubtitleLearningGroundTruth: String, Codable, Sendable {
+    case reviewed
+    case weak
+}
+
+nonisolated enum SubtitleLearningDatasetSplit: String, Codable, Sendable {
+    case train
+    case validation
+    case test
+    case rejected
+}
+
+nonisolated struct SubtitleLearningTimebase: Codable, Equatable, Sendable {
+    let numerator: Int
+    let denominator: Int
+
+    init(numerator: Int = 1, denominator: Int = 1) {
+        self.numerator = numerator
+        self.denominator = denominator
+    }
+
+    var isValid: Bool {
+        numerator > 0 && denominator > 0
+    }
+}
+
 /// One local training example. Frame ranges bind the example to the source
 /// subtitle revision without changing the canonical subtitle document.
 nonisolated struct SubtitleLearningDatasetExample: Codable, Equatable, Sendable {
     let id: UUID
+    /// Stable, privacy-safe source identity. All examples from one source must
+    /// remain in the same split to prevent cue leakage into the holdout set.
+    let sourceID: String
     let rawText: String
     let targetText: String
     let startFrame: Int
     let endFrame: Int
+    let groundTruth: SubtitleLearningGroundTruth
+    let split: SubtitleLearningDatasetSplit
 
     init(
         id: UUID = UUID(),
+        sourceID: String = "current-project",
         rawText: String,
         targetText: String,
         startFrame: Int,
-        endFrame: Int
+        endFrame: Int,
+        groundTruth: SubtitleLearningGroundTruth = .reviewed,
+        split: SubtitleLearningDatasetSplit = .train
     ) {
         self.id = id
+        self.sourceID = sourceID
         self.rawText = rawText
         self.targetText = targetText
         self.startFrame = startFrame
         self.endFrame = endFrame
+        self.groundTruth = groundTruth
+        self.split = split
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, sourceID, rawText, targetText, startFrame, endFrame, groundTruth, split
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            sourceID: try container.decodeIfPresent(String.self, forKey: .sourceID)
+                ?? "current-project",
+            rawText: try container.decode(String.self, forKey: .rawText),
+            targetText: try container.decode(String.self, forKey: .targetText),
+            startFrame: try container.decode(Int.self, forKey: .startFrame),
+            endFrame: try container.decode(Int.self, forKey: .endFrame),
+            groundTruth: try container.decodeIfPresent(
+                SubtitleLearningGroundTruth.self,
+                forKey: .groundTruth
+            ) ?? .reviewed,
+            split: try container.decodeIfPresent(
+                SubtitleLearningDatasetSplit.self,
+                forKey: .split
+            ) ?? .train
+        )
     }
 }
 
@@ -38,6 +109,10 @@ nonisolated enum SubtitleLearningDatasetValidationError: Error, Equatable, Senda
     case unsortedExamples
     case invalidDigestFormat
     case digestMismatch
+    case invalidSourceID
+    case invalidMetadata
+    case sourceSplitLeak
+    case weakGroundTruthInTrainingSplit
 }
 
 /// Revision-pinned, tamper-evident dataset metadata for local learning.
@@ -51,25 +126,73 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
     let language: String
     let sourceRevision: Int
     let examples: [SubtitleLearningDatasetExample]
+    let sourceKind: SubtitleLearningDatasetSourceKind
+    let mediaFPS: Double?
+    let timebase: SubtitleLearningTimebase
+    let rejectedExampleCount: Int
     let manifestDigest: String
 
     init(
         datasetID: UUID = UUID(),
+        schemaVersion: String = Self.schema,
         language: String,
         sourceRevision: Int,
         examples: [SubtitleLearningDatasetExample],
+        sourceKind: SubtitleLearningDatasetSourceKind = .currentProject,
+        mediaFPS: Double? = nil,
+        timebase: SubtitleLearningTimebase = .init(),
+        rejectedExampleCount: Int = 0,
         manifestDigest: String? = nil
     ) {
-        self.schemaVersion = Self.schema
+        self.schemaVersion = schemaVersion
         self.datasetID = datasetID
         self.language = language
         self.sourceRevision = sourceRevision
         self.examples = examples
+        self.sourceKind = sourceKind
+        self.mediaFPS = mediaFPS
+        self.timebase = timebase
+        self.rejectedExampleCount = max(0, rejectedExampleCount)
         self.manifestDigest = manifestDigest ?? Self.digest(
             datasetID: datasetID,
             language: language,
             sourceRevision: sourceRevision,
-            examples: examples
+            examples: examples,
+            sourceKind: sourceKind,
+            mediaFPS: mediaFPS,
+            timebase: timebase,
+            rejectedExampleCount: max(0, rejectedExampleCount)
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, datasetID, language, sourceRevision, examples
+        case sourceKind, mediaFPS, timebase, rejectedExampleCount, manifestDigest
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            datasetID: try container.decode(UUID.self, forKey: .datasetID),
+            schemaVersion: try container.decodeIfPresent(String.self, forKey: .schemaVersion)
+                ?? Self.schema,
+            language: try container.decode(String.self, forKey: .language),
+            sourceRevision: try container.decode(Int.self, forKey: .sourceRevision),
+            examples: try container.decode([SubtitleLearningDatasetExample].self, forKey: .examples),
+            sourceKind: try container.decodeIfPresent(
+                SubtitleLearningDatasetSourceKind.self,
+                forKey: .sourceKind
+            ) ?? .currentProject,
+            mediaFPS: try container.decodeIfPresent(Double.self, forKey: .mediaFPS),
+            timebase: try container.decodeIfPresent(
+                SubtitleLearningTimebase.self,
+                forKey: .timebase
+            ) ?? .init(),
+            rejectedExampleCount: try container.decodeIfPresent(
+                Int.self,
+                forKey: .rejectedExampleCount
+            ) ?? 0,
+            manifestDigest: try container.decode(String.self, forKey: .manifestDigest)
         )
     }
 
@@ -93,6 +216,11 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
         guard sourceRevision >= 0 else {
             throw SubtitleLearningDatasetValidationError.invalidSourceRevision
         }
+        guard timebase.isValid,
+              rejectedExampleCount >= 0,
+              mediaFPS.map({ $0.isFinite && $0 > 0 }) ?? true else {
+            throw SubtitleLearningDatasetValidationError.invalidMetadata
+        }
         guard !examples.isEmpty else {
             throw SubtitleLearningDatasetValidationError.emptyDataset
         }
@@ -102,9 +230,25 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
 
         var seen = Set<UUID>()
         var priorStartFrame: Int?
+        var splitBySource: [String: SubtitleLearningDatasetSplit] = [:]
         for example in examples {
             guard seen.insert(example.id).inserted else {
                 throw SubtitleLearningDatasetValidationError.duplicateExampleID
+            }
+            let sourceID = example.sourceID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sourceID.isEmpty,
+                  sourceID.count <= 512,
+                  !sourceID.contains("/"),
+                  !sourceID.contains("\\") else {
+                throw SubtitleLearningDatasetValidationError.invalidSourceID
+            }
+            if let existingSplit = splitBySource[sourceID], existingSplit != example.split {
+                throw SubtitleLearningDatasetValidationError.sourceSplitLeak
+            }
+            splitBySource[sourceID] = example.split
+            if example.groundTruth == .weak,
+               example.split != .rejected {
+                throw SubtitleLearningDatasetValidationError.weakGroundTruthInTrainingSplit
             }
             let raw = example.rawText.trimmingCharacters(in: .whitespacesAndNewlines)
             let target = example.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -130,7 +274,11 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
             datasetID: datasetID,
             language: language,
             sourceRevision: sourceRevision,
-            examples: examples
+            examples: examples,
+            sourceKind: sourceKind,
+            mediaFPS: mediaFPS,
+            timebase: timebase,
+            rejectedExampleCount: rejectedExampleCount
         ) else {
             throw SubtitleLearningDatasetValidationError.digestMismatch
         }
@@ -140,14 +288,22 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
         datasetID: UUID,
         language: String,
         sourceRevision: Int,
-        examples: [SubtitleLearningDatasetExample]
+        examples: [SubtitleLearningDatasetExample],
+        sourceKind: SubtitleLearningDatasetSourceKind = .currentProject,
+        mediaFPS: Double? = nil,
+        timebase: SubtitleLearningTimebase = .init(),
+        rejectedExampleCount: Int = 0
     ) -> String {
         let payload = CanonicalPayload(
             schemaVersion: Self.schema,
             datasetID: datasetID,
             language: language,
             sourceRevision: sourceRevision,
-            examples: examples
+            examples: examples,
+            sourceKind: sourceKind,
+            mediaFPS: mediaFPS,
+            timebase: timebase,
+            rejectedExampleCount: rejectedExampleCount
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -161,5 +317,39 @@ nonisolated struct SubtitleLearningDatasetManifest: Codable, Equatable, Sendable
         let language: String
         let sourceRevision: Int
         let examples: [SubtitleLearningDatasetExample]
+        let sourceKind: SubtitleLearningDatasetSourceKind
+        let mediaFPS: Double?
+        let timebase: SubtitleLearningTimebase
+        let rejectedExampleCount: Int
+    }
+
+    /// Assigns whole source identities to one split. The holdout assignment is
+    /// deterministic and never scatters cues from one video/project across
+    /// train and validation/test.
+    static func sourceDisjointExamples(
+        _ examples: [SubtitleLearningDatasetExample]
+    ) -> [SubtitleLearningDatasetExample] {
+        let sourceIDs = Array(Set(examples.map(\.sourceID))).sorted()
+        let splitBySource = Dictionary(uniqueKeysWithValues: sourceIDs.enumerated().map { index, sourceID in
+            let split: SubtitleLearningDatasetSplit
+            switch index {
+            case 0 where sourceIDs.count >= 3: split = .test
+            case 1 where sourceIDs.count >= 3: split = .validation
+            default: split = .train
+            }
+            return (sourceID, split)
+        })
+        return examples.map { example in
+            SubtitleLearningDatasetExample(
+                id: example.id,
+                sourceID: example.sourceID,
+                rawText: example.rawText,
+                targetText: example.targetText,
+                startFrame: example.startFrame,
+                endFrame: example.endFrame,
+                groundTruth: example.groundTruth,
+                split: splitBySource[example.sourceID] ?? .train
+            )
+        }
     }
 }

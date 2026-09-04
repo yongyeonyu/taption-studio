@@ -720,6 +720,14 @@ screenshot alone.
   offscreen/background pause, Reduce Motion tap-to-play, Dynamic Type,
   VoiceOver, Obsidian Gold contrast, scroll reachability and aspect fit.
 
+- [ ] `AL8R4M2Q7V` On iPad, verify language admission, Current Project/Files/
+  Photos pairing, security-scoped and iCloud-backed selection, dataset export,
+  style-policy fit, artifact import/verify/activate/remove/reset, cancellation,
+  stale-source rejection, Dynamic Type and VoiceOver. Separately run the Mac
+  boundary/timing and LLM-adapter trainer against source-disjoint held-out data,
+  record metrics and checksum, then prove imported artifacts are consumed only
+  by their admitted proposal runtimes without changing canonical frame truth.
+
 - [ ] `TH8R4M2Q7V`, `TH0309S001` On the same source revision, compare built-in
   and custom theme switching plus idle editor updates with Instruments/signposts,
   then inspect all 36 built-in

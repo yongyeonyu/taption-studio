@@ -338,14 +338,15 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   surface uses the fixed inner-tab order `Providers`, `Subtitle Learning`,
   `Correction Notes`.
 
-  **Execution status (2026-09-02).** The standalone route is removed and the
-  three fixed AI tabs share one parent-owned Correction Notes draft across tab
-  changes. Apply commits atomically, failed save keeps the draft open, Cancel
-  restores the baseline, and blank correction input is rejected without
-  clearing the entered fields. The existing per-language training surface is
-  embedded, but language admission, dataset picker, Photos/Files pairing, Mac
-  trainer, all three artifact families, artifact lifecycle and physical-device
-  layout/VoiceOver remain open.
+  **Execution status (2026-09-04).** The standalone route is removed; the three
+  AI tabs, explicit language admission, Current Project/Files/Photos dataset
+  pairing, source-disjoint train/validation/test manifest, weak-ground-truth
+  rejection, dataset export and verified artifact import/activate/remove/reset
+  paths are implemented. The on-device action is truthfully named Subtitle
+  Style Policy and records a cancellable job state. Correction, style,
+  boundary/timing and LLM-adapter artifact identities are distinct. A real Mac
+  trainer for boundary/timing and LLM adapters, their admitted runtime consumers,
+  held-out model metrics and physical-device layout/VoiceOver proof remain open.
 
 # Rebuild Touch Widget Help as 12fps Obsidian Gold gesture animations
 
@@ -471,13 +472,13 @@ background continuation, 터치·렌더링·성능·VoiceOver·thermal과 현재
   start/result still state and play once only on tap, stopping on the result;
   another tap replays it. These decisions complete the WH interview.
 
-  **Execution status (2026-09-02).** A deterministic `12 fps`, `1...3 second`
-  TimelineView/Canvas baseline and three generated no-text hand assets are
-  applied for the ten existing Touch Widget slides, including Reduce Motion
-  one-shot behavior and visible/background pause. One-slide-per-every-action
-  coverage, physical Obsidian Gold captures, full Help/context-popup layout,
+  **Execution status (2026-09-04).** The shared Help renderer now owns 34
+  deterministic `12 fps`, `1...3 second` slides, authored English/Korean copy,
+  three no-text hand assets, Reduce Motion one-shot behavior, visibility and
+  background pausing, and one-to-one coverage for all 16 Special Buttons.
+  Physical Obsidian Gold app-state captures, full Help/context-popup layout,
   VoiceOver order, output-pixel inspection, decoder/memory proof and owner-
-  finger observation remain open.
+  finger observation remain open and stay separate in `test.md`.
 
 # Clean-room Taption Agent Editing Command Layer review
 

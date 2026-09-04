@@ -79,8 +79,7 @@ struct SubtitleLearningView: View {
                         accessibilityID: "button.subtitle_learning.train.\(status.language)",
                         isProminent: true
                     ) {
-                        model.observeSourceRevision(sourceRevision)
-                        model.trainLora(
+                        model.fitStylePolicy(
                             language: status.language,
                             from: captionsForTraining(status.language),
                             expectedSourceRevision: sourceRevision
@@ -88,7 +87,9 @@ struct SubtitleLearningView: View {
                     }
                 }
                 kindRow(
-                    title: appUILocalization.text("Segmentation (LoRA)"),
+                    title: appUILocalization.text(
+                        AppUIStrings.settingsSubtitleLearningStylePolicyTitle
+                    ),
                     accessibilityID: "\(status.language).lora",
                     resolved: status.resolvedLora,
                     customTrained: status.customLoraTrained,
@@ -100,7 +101,9 @@ struct SubtitleLearningView: View {
                     setUseBuiltin: { model.setUseBuiltin($0, language: status.language, kind: .lora) }
                 )
                 kindRow(
-                    title: appUILocalization.text("Timing (DL)"),
+                    title: appUILocalization.text(
+                        AppUIStrings.settingsSubtitleLearningBoundaryTimingTitle
+                    ),
                     accessibilityID: "\(status.language).dl",
                     resolved: status.resolvedDL,
                     customTrained: status.customDLTrained,

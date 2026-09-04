@@ -114,7 +114,31 @@ nonisolated enum ContextHelpBadgePolicy {
                     "keyboard",
                     "playback_menu",
                     "special_buttons",
-                    "zoom_buttons"
+                    "zoom_buttons",
+                    "subtitle_slice_down",
+                    "clip_slice_up",
+                    "undo_gesture",
+                    "redo_gesture",
+                    "split_confirm",
+                    "split_cancel",
+                    "playback_search_mode",
+                    "playback_target_mode",
+                    "playback_menu_move",
+                    "special_step_frames",
+                    "special_play_pause",
+                    "special_loop_playback",
+                    "special_align_timing",
+                    "special_cut_subtitle",
+                    "special_cut_clip",
+                    "special_erase_selection",
+                    "special_lasso_selection",
+                    "special_spell_correction",
+                    "special_translate_english",
+                    "special_edit_mode",
+                    "special_save_project",
+                    "special_microphone",
+                    "special_undo",
+                    "special_redo"
                 ]
             }
         }

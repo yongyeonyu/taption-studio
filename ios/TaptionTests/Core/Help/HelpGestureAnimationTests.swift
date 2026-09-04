@@ -21,7 +21,7 @@ struct HelpGestureAnimationTests {
     @Test func touchWidgetSlidesHaveUniqueDeterministicAnimationSpecs() {
         let specs = HelpGestureAnimationPolicy.specs
 
-        #expect(specs.count == 10)
+        #expect(specs.count == 34)
         #expect(Set(specs.map(\.slideID)).count == specs.count)
         #expect(Set(specs.map(\.action)).count == specs.count)
 
@@ -124,6 +124,33 @@ struct HelpGestureAnimationTests {
         #expect(HelpGestureAnimationPolicy.frameCount(for: 0) == 12)
         #expect(HelpGestureAnimationPolicy.frameCount(for: 4) == 36)
         #expect(HelpGestureAnimationPolicy.frameCount(for: .infinity) == 36)
+    }
+
+    @Test func everySpecialButtonCatalogActionHasOneHelpAnimationSlide() {
+        let slideByButton: [SpecialButtonCatalog: String] = [
+            .skipBoundaries: "help-touch-widget-slide-9",
+            .stepFrames: "help-touch-widget-slide-20",
+            .playPause: "help-touch-widget-slide-21",
+            .loopPlayback: "help-touch-widget-slide-22",
+            .alignTiming: "help-touch-widget-slide-23",
+            .cutSubtitle: "help-touch-widget-slide-24",
+            .cutClip: "help-touch-widget-slide-25",
+            .eraseSelection: "help-touch-widget-slide-26",
+            .lassoSelection: "help-touch-widget-slide-27",
+            .spellCorrection: "help-touch-widget-slide-28",
+            .translateEnglish: "help-touch-widget-slide-29",
+            .editMode: "help-touch-widget-slide-30",
+            .saveProject: "help-touch-widget-slide-31",
+            .microphone: "help-touch-widget-slide-32",
+            .undo: "help-touch-widget-slide-33",
+            .redo: "help-touch-widget-slide-34"
+        ]
+
+        #expect(slideByButton.count == SpecialButtonCatalog.allCases.count)
+        #expect(Set(slideByButton.values).count == slideByButton.count)
+        for slideID in slideByButton.values {
+            #expect(HelpGestureAnimationPolicy.spec(for: slideID) != nil)
+        }
     }
 
     @Test func offscreenSlidesStayPausedAcrossSceneReactivation() throws {

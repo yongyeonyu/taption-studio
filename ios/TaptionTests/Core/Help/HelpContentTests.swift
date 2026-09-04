@@ -29,7 +29,8 @@ struct HelpContentTests {
             "5. Speech Recognition and Auto Caption Analysis",
             "6. Style and Export",
             "Privacy Policy",
-            "Open Source Notices"
+            "Open Source Notices",
+            "9. Subtitle Learning and AI Training"
         ]
 
         #expect(mainScreenTopics.map(\.title) == expectedTopics)
@@ -40,13 +41,13 @@ struct HelpContentTests {
     // smaller than the previous 18-topic layout.
     @Test func helpTopicsAreConsolidatedIntoFewerCategories() async throws {
         let previousTopicCount = 18
-        #expect(mainScreenTopics.count == 8)
+        #expect(mainScreenTopics.count == 9)
         #expect(mainScreenTopics.count < previousTopicCount)
 
         let featureTopicCount = mainScreenTopics
             .filter { !legalTopicIDs.contains($0.id) }
             .count
-        #expect(featureTopicCount == 6)
+        #expect(featureTopicCount == 7)
     }
 
     @Test func everyHelpTopicHasAtLeastOneSlide() async throws {
@@ -90,11 +91,11 @@ struct HelpContentTests {
             .compactMap(\.imageName)
 
         #expect(Set(names).count == names.count)
-        // 6 + 6 + 8 + 5 + 6 + 5 illustrated feature slides on the Help screen.
+        // 6 + 6 + 8 + 5 + 6 + 5 + 3 illustrated feature slides on the Help screen.
         let mainScreenNames = mainScreenTopics
             .flatMap(\.slides)
             .compactMap(\.imageName)
-        #expect(mainScreenNames.count == 36)
+        #expect(mainScreenNames.count == 39)
     }
 
     // Names are lowercase_snake and prefixed by their topic so the asset catalog
@@ -111,7 +112,8 @@ struct HelpContentTests {
             // hand, so they are outside the automated capture registry).
             "help-video-and-editor": "help_video_editor_",
             "help-timeline-segments": "help_timeline_segments_",
-            "help-touch-widget": "help_touch_widget_"
+            "help-touch-widget": "help_touch_widget_",
+            "help-subtitle-learning": "help_subtitle_learning_"
         ]
 
         for topic in HelpContent.topics where !legalTopicIDs.contains(topic.id) {
@@ -183,7 +185,7 @@ struct HelpContentTests {
             HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
         )
         let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
-        #expect(english.slides.count == 10)
+        #expect(english.slides.count == 34)
         #expect(english.slides.allSatisfy { $0.description.contains(" — ") })
         #expect(englishText.contains("touch and hold for about 0.2 seconds"))
         #expect(englishText.contains("double tap and hold"))
@@ -197,7 +199,7 @@ struct HelpContentTests {
                 .first(where: { $0.id == "help-touch-widget" })
         )
         let koreanText = korean.slides.map(\.description).joined(separator: " ")
-        #expect(korean.slides.count == 10)
+        #expect(korean.slides.count == 34)
         #expect(korean.slides.allSatisfy { $0.description.contains(" — ") })
         #expect(koreanText.contains("약 0.2초 길게 누른 뒤"))
         #expect(koreanText.contains("더블 탭 후 길게 누른 채"))

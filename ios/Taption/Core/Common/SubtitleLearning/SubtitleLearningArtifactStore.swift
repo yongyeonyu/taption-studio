@@ -4,6 +4,8 @@ import Foundation
 nonisolated enum SubtitleLearningArtifactKind: String, Codable, CaseIterable, Sendable {
     case correctionPolicy = "correction_policy"
     case packagingPolicy = "packaging_policy"
+    case boundaryTimingModel = "boundary_timing_model"
+    case llmAdapter = "llm_adapter"
     case dataset = "dataset"
 }
 

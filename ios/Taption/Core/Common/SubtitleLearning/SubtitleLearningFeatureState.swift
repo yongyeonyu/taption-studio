@@ -1,5 +1,19 @@
 import Foundation
 
+/// The three learning artifacts have different owners. Only the deterministic
+/// style fit is currently executable from the app; boundary/timing and a real
+/// LLM adapter remain Mac-trainer/import capabilities until their runtimes are
+/// admitted.
+nonisolated enum SubtitleLearningTrainingCapability: String, CaseIterable, Codable, Sendable {
+    case stylePolicy
+    case boundaryTiming
+    case llmAdapter
+
+    var isAvailableOnIPad: Bool {
+        self == .stylePolicy
+    }
+}
+
 /// UI-free state for the subtitle-learning feature. It is intentionally a
 /// value type so a UI or coordinator can observe and reduce it independently.
 nonisolated struct SubtitleLearningFeatureState: Codable, Equatable, Sendable {

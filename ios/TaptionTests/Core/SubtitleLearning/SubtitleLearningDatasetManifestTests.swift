@@ -5,6 +5,50 @@ import Testing
 struct SubtitleLearningDatasetManifestTests {
     private let datasetID = UUID(uuidString: "A2E6A7CF-7A59-4EB5-8C40-9A0E8470B7D2")!
 
+    @Test func sourceDisjointSplitNeverLeaksOneVideoAcrossPartitions() throws {
+        let input = ["video-a", "video-a", "video-b", "video-c"].enumerated().map { index, sourceID in
+            SubtitleLearningDatasetExample(
+                sourceID: sourceID,
+                rawText: "raw \(index)",
+                targetText: "target \(index)",
+                startFrame: index * 10,
+                endFrame: index * 10 + 9
+            )
+        }
+        let split = SubtitleLearningDatasetManifest.sourceDisjointExamples(input)
+        let grouped = Dictionary(grouping: split, by: \.sourceID)
+        #expect(grouped.values.allSatisfy { Set($0.map(\.split)).count == 1 })
+
+        let manifest = SubtitleLearningDatasetManifest(
+            language: "eng",
+            sourceRevision: 1,
+            examples: split,
+            sourceKind: .files,
+            mediaFPS: 29.97
+        )
+        try manifest.validate()
+    }
+
+    @Test func weakGroundTruthMustRemainRejected() {
+        let weak = SubtitleLearningDatasetExample(
+            sourceID: "video-a",
+            rawText: "machine transcript",
+            targetText: "machine transcript",
+            startFrame: 0,
+            endFrame: 10,
+            groundTruth: .weak,
+            split: .train
+        )
+        let manifest = SubtitleLearningDatasetManifest(
+            language: "eng",
+            sourceRevision: 1,
+            examples: [weak]
+        )
+        #expect(throws: SubtitleLearningDatasetValidationError.weakGroundTruthInTrainingSplit) {
+            try manifest.validate()
+        }
+    }
+
     private func examples() -> [SubtitleLearningDatasetExample] {
         [
             SubtitleLearningDatasetExample(

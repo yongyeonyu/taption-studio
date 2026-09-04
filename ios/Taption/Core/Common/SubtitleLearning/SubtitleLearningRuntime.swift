@@ -18,10 +18,42 @@ nonisolated struct SubtitleLintPolicyResult: Equatable, Sendable {
 /// for built-in availability; custom policy files never claim a built-in that
 /// is absent from that registry.
 nonisolated enum SubtitleLearningRuntime {
+    nonisolated struct AdmittedLanguageOption: Identifiable, Equatable, Sendable {
+        let tag: String
+        let key: String
+        let displayName: String
+
+        var id: String { tag }
+    }
+
+    /// Authored language admission catalog. The persisted policy boundary uses
+    /// ISO 639-3 keys, while the UI admits stable BCP-47 tags and resolves them
+    /// once before saving. This list is deliberately finite and reviewable.
+    static let admittedLanguageTags = [
+        "en", "ko-KR", "ja-JP", "zh-Hans", "es-ES", "fr-FR", "de-DE", "pt-BR", "hi-IN"
+    ]
+
     private static let bundledPolicy = try? LanguagePolicyBundle.bundled()
 
     static var shippedLanguages: [String] {
         bundledPolicy.map { $0.registry.languageProfiles.keys.sorted() } ?? []
+    }
+
+    static var admittedLanguageOptions: [AdmittedLanguageOption] {
+        admittedLanguageTags.compactMap { tag in
+            let key = languageKey(for: tag)
+            guard key != "und" else { return nil }
+            let displayName = Locale.current.localizedString(forLanguageCode: tag)
+                ?? Locale.current.localizedString(forLanguageCode: key)
+                ?? tag
+            return AdmittedLanguageOption(tag: tag, key: key, displayName: displayName)
+        }
+    }
+
+    static func isAdmittedLanguage(_ languageTag: String) -> Bool {
+        let key = languageKey(for: languageTag)
+        return key != "und"
+            && admittedLanguageOptions.contains(where: { $0.key == key })
     }
 
     static func languageKey(for languageTag: String?) -> String {

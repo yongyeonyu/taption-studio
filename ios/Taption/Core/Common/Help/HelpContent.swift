@@ -19,6 +19,30 @@ struct HelpGestureAnimationSpec: Equatable, Sendable {
         case playbackMenu
         case specialButtons
         case zoomControls
+        case subtitleSliceDown
+        case clipSliceUp
+        case undoGesture
+        case redoGesture
+        case splitConfirm
+        case splitCancel
+        case playbackSearchMode
+        case playbackTargetMode
+        case playbackMenuMove
+        case specialStepFrames
+        case specialPlayPause
+        case specialLoopPlayback
+        case specialAlignTiming
+        case specialCutSubtitle
+        case specialCutClip
+        case specialEraseSelection
+        case specialLassoSelection
+        case specialSpellCorrection
+        case specialTranslateEnglish
+        case specialEditMode
+        case specialSaveProject
+        case specialMicrophone
+        case specialUndo
+        case specialRedo
     }
 
     let slideID: String
@@ -88,6 +112,126 @@ enum HelpGestureAnimationPolicy {
         HelpGestureAnimationSpec(
             slideID: "help-touch-widget-slide-10",
             action: .zoomControls,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-11",
+            action: .subtitleSliceDown,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-12",
+            action: .clipSliceUp,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-13",
+            action: .undoGesture,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-14",
+            action: .redoGesture,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-15",
+            action: .splitConfirm,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-16",
+            action: .splitCancel,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-17",
+            action: .playbackSearchMode,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-18",
+            action: .playbackTargetMode,
+            durationSeconds: 1.5
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-19",
+            action: .playbackMenuMove,
+            durationSeconds: 2
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-20",
+            action: .specialStepFrames,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-21",
+            action: .specialPlayPause,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-22",
+            action: .specialLoopPlayback,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-23",
+            action: .specialAlignTiming,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-24",
+            action: .specialCutSubtitle,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-25",
+            action: .specialCutClip,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-26",
+            action: .specialEraseSelection,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-27",
+            action: .specialLassoSelection,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-28",
+            action: .specialSpellCorrection,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-29",
+            action: .specialTranslateEnglish,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-30",
+            action: .specialEditMode,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-31",
+            action: .specialSaveProject,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-32",
+            action: .specialMicrophone,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-33",
+            action: .specialUndo,
+            durationSeconds: 1
+        ),
+        HelpGestureAnimationSpec(
+            slideID: "help-touch-widget-slide-34",
+            action: .specialRedo,
             durationSeconds: 1
         )
     ]
