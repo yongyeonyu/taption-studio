@@ -59,9 +59,9 @@ extension ContentViewModel {
                 ]
             )
         }
-        var coordinator = nleClipTransitionCoordinator
+        var coordinator = nleClipTransitionFeatureOwner.coordinator
         coordinator.clearDrafts()
-        nleClipTransitionCoordinator = coordinator
+        nleClipTransitionFeatureOwner.coordinator = coordinator
     }
 
     func beginNLEClipTransitionEdit(pair: NLEClipTransitionPair) {
@@ -147,9 +147,9 @@ extension ContentViewModel {
                 (existing?.durationFrames ?? defaultFrames)
                     > mutation.maximumDurationFrames
         )
-        var coordinator = nleClipTransitionCoordinator
+        var coordinator = nleClipTransitionFeatureOwner.coordinator
         coordinator.beginEdit(session: session, presentation: presentation)
-        nleClipTransitionCoordinator = coordinator
+        nleClipTransitionFeatureOwner.coordinator = coordinator
         publishNLEClipTransitionDraftPreview(
             presentation,
             session: session,
@@ -537,10 +537,10 @@ extension ContentViewModel {
             fps: presentation.timelineFPS
         )
         refreshNLETimelineUnsavedChanges()
-        var coordinator = nleClipTransitionCoordinator
+        var coordinator = nleClipTransitionFeatureOwner.coordinator
         coordinator.previewRebuildTask?.cancel()
         coordinator.previewRebuildTask = nil
-        nleClipTransitionCoordinator = coordinator
+        nleClipTransitionFeatureOwner.coordinator = coordinator
         nleClipTransitionEditPresentation = nil
         nleClipTransitionEditSession = nil
         playbackController.pause()
@@ -867,9 +867,9 @@ extension ContentViewModel {
     private func clearNLEClipTransitionEditSession() {
         let restoreFrame = nleClipTransitionEditSession?.originalPlayheadFrame
         let wasPreviewing = nleClipTransitionPreviewLoopRange != nil
-        var coordinator = nleClipTransitionCoordinator
+        var coordinator = nleClipTransitionFeatureOwner.coordinator
         coordinator.clearEdit()
-        nleClipTransitionCoordinator = coordinator
+        nleClipTransitionFeatureOwner.coordinator = coordinator
         if wasPreviewing {
             playbackController.pause()
             setPlaybackActive(false)
@@ -1035,7 +1035,7 @@ extension ContentViewModel {
         startsPlaybackWhenReady: Bool,
         debounced: Bool
     ) {
-        var coordinator = nleClipTransitionCoordinator
+        var coordinator = nleClipTransitionFeatureOwner.coordinator
         coordinator.previewRebuildTask?.cancel()
         coordinator.previewRebuildTask = nil
         if debounced {
@@ -1053,10 +1053,10 @@ extension ContentViewModel {
                     startsPlaybackWhenReady: startsPlaybackWhenReady
                 )
             }
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
             return
         }
-        nleClipTransitionCoordinator = coordinator
+        nleClipTransitionFeatureOwner.coordinator = coordinator
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_transition_edit_preview",
             focusFrame: focusFrame,

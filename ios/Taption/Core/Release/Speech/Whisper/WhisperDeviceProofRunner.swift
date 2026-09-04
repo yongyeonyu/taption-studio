@@ -1,5 +1,6 @@
 import Foundation
 import TaptionSubtitlePolicy
+import TaptionSpeechRuntimeKit
 
 nonisolated struct WhisperDeviceProofRunRequest: Sendable {
     let mediaURL: URL
@@ -74,11 +75,7 @@ nonisolated enum WhisperDeviceProofRunError: Error, Equatable, Sendable {
     case missingModelURL
 }
 
-nonisolated protocol WhisperDeviceProofEventLogging: Sendable {
-    func log(_ event: String, fields: [String: AutomationLogValue])
-}
-
-final class WhisperDeviceProofFileEventLogger: WhisperDeviceProofEventLogging, @unchecked Sendable {
+final class WhisperDeviceProofFileEventLogger: @unchecked Sendable {
     let outputURL: URL
 
     private let clock: @Sendable () -> Date
@@ -138,7 +135,7 @@ final class WhisperDeviceProofFileEventLogger: WhisperDeviceProofEventLogging, @
 actor WhisperDeviceProofRunner {
     func run(
         request: WhisperDeviceProofRunRequest,
-        eventLogger: (any WhisperDeviceProofEventLogging)? = nil
+        eventLogger: WhisperDeviceProofFileEventLogger? = nil
     ) async throws -> WhisperDeviceProofRunResult {
         let startedAt = DiagnosticsClock.now()
         let fileManager = FileManager.default

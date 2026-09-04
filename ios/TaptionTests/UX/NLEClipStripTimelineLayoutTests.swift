@@ -744,7 +744,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
         #expect(source.contains("arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX"))
         #expect(source.contains("arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX"))
-        #expect(source.contains("showsVisual: !usesRetainedVectorBase"))
+        #expect(
+            source.contains(
+                "showsVisual:\n                !usesRetainedVectorBase"
+            )
+        )
         #expect(source.contains("if showsVisual {"))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: glyphEdge)"))
         #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
@@ -3184,7 +3188,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(source.contains("@StateObject private var visibleLayoutCache"))
-        #expect(source.contains("private final class SubtitleFrameTrackVisibleLayoutCache"))
+        #expect(source.contains("final class SubtitleFrameTrackVisibleLayoutCache"))
         #expect(bodySource.contains("let visibleLayoutResolution = visibleLayoutCache.resolve("))
         #expect(bodySource.contains("let visibleBlocks = visibleLayoutResolution.visibleBlocks"))
         #expect(bodySource.contains("let visibleBlockLayouts = visibleLayoutResolution.visibleBlockLayouts"))
@@ -3251,14 +3255,7 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     private func sourceText(_ path: String) throws -> String {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(path),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(path)
     }
 
     private func sourceSlice(

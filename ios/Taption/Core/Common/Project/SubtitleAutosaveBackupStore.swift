@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionProjectFormatKit
 
 nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
     let displayStem: String
@@ -42,7 +43,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let cutBoundaries: [AISSProjectCutBoundary]
     let hasCutBoundaryPayload: Bool
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let hasVideoCanvasDisplaySettingsPayload: Bool
 
@@ -58,7 +59,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleTimelinePrimaryFPS: Double? = nil,
         cutBoundaries: [AISSProjectCutBoundary] = [],
         hasCutBoundaryPayload: Bool = true,
-        markers: [AISSProjectMarker] = [],
+        markers: [TaptionProjectMarkerRecord] = [],
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         hasVideoCanvasDisplaySettingsPayload: Bool = true
     ) {
@@ -123,7 +124,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
             cutBoundaries = []
             hasCutBoundaryPayload = false
         }
-        markers = try container.decodeIfPresent([AISSProjectMarker].self, forKey: .markers) ?? []
+        markers = try container.decodeIfPresent([TaptionProjectMarkerRecord].self, forKey: .markers) ?? []
         if let decodedSettings = try container.decodeIfPresent(
             VideoCanvasDisplaySettings.self,
             forKey: .videoCanvasDisplaySettings

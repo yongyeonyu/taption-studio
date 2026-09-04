@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 
 /// Live caption linter (idea C): checks a caption against the active packaging
 /// policy (the user's own learned targets, or the built-in) and reports

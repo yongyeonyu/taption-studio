@@ -1,4 +1,0 @@
-import TaptionProjectFormatKit
-
-typealias TaptionFCPXMLProjectManifest = TaptionProjectAssetManifest
-typealias TaptionProjectBrowserMetadata = TaptionProjectBrowserMetadataRecord

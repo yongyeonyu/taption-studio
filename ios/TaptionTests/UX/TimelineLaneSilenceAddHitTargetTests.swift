@@ -525,8 +525,8 @@ struct TimelineLaneSilenceAddHitTargetTests {
         )
         let highlightLayer = try sourceSlice(
             in: laneSource,
-            from: "private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer",
-            to: "private final class SubtitleFrameTrackLocalizedHighlightHostView"
+            from: "struct SubtitleFrameTrackLocalizedPlaybackVisualLayer",
+            to: "final class SubtitleFrameTrackLocalizedHighlightHostView"
         )
         #expect(
             highlightLayer.contains(
@@ -714,14 +714,7 @@ struct TimelineLaneSilenceAddHitTargetTests {
     }
 
     private func sourceText(_ path: String) throws -> String {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(path),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(path)
     }
 
     /// The slice EXCLUDES `startNeedle`, so an anchor line may mention a term

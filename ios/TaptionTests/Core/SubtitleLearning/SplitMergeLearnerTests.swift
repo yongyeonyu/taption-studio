@@ -1,3 +1,4 @@
+import TaptionSubtitleLearningKit
 import Testing
 @testable import Taption
 
@@ -46,13 +47,6 @@ struct SplitMergeLearnerTests {
             TimedText(text: "two", start: 2, end: 3)
         ]
         #expect(SplitMergeLearner.learn(raw: [], target: target) == nil)
-    }
-
-    @Test func lastEojeolHandlesSpaceAndSpaceless() {
-        #expect(SplitMergeLearner.lastEojeol("밤이 고요하다") == "고요하다")
-        #expect(SplitMergeLearner.lastEojeol("hello world!") == "world")
-        #expect(SplitMergeLearner.lastEojeol("고요") == "고요")
-        #expect(SplitMergeLearner.lastEojeol("   ") == nil)
     }
 
     @Test func serializesToBoundaryLexiconKeys() throws {

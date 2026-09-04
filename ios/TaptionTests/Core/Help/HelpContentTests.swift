@@ -382,7 +382,7 @@ struct HelpContentTests {
         let libraryEntries = dependencyGroups[1].entries
         let buildTestEntries = dependencyGroups[2].entries
         #expect(packageEntries.count >= 14)
-        #expect(libraryEntries.count == 10)
+        #expect(libraryEntries.count == 11)
         #expect(
             packageEntries.filter {
                 $0.id == "dependency-taptioncutanalysisruntime"
@@ -397,13 +397,23 @@ struct HelpContentTests {
         #expect(
             buildTestEntries.map(\.fallbackTitle)
                 == [
+                    "eventsource",
+                    "mlx-swift",
                     "swift-argument-parser",
+                    "swift-asn1",
+                    "swift-collections",
+                    "swift-crypto",
                     "swift-custom-dump",
+                    "swift-huggingface",
+                    "swift-jinja",
+                    "swift-numerics",
                     "swift-snapshot-testing",
                     "swift-syntax",
                     "TaptionCutAnalysisKit",
+                    "TaptionEditorTestSupport",
                     "TaptionSpeechServerCore",
-                    "xctest-dynamic-overlay"
+                    "xctest-dynamic-overlay",
+                    "yyjson"
                 ]
         )
         #expect(buildTestEntries.allSatisfy { $0.scope == .buildTest })

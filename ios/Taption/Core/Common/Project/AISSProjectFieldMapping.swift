@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import TaptionProjectFormatKit
 
 nonisolated enum AISSProjectTextTrackRole: String, Equatable, Sendable {
     case editable
@@ -297,7 +298,7 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let cutBoundaries: [AISSProjectCutBoundary]
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
     let timelineState: TimelineState
     let subtitleStorage: String
     let subtitleSRTPath: String

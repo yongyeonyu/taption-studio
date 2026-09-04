@@ -66,24 +66,24 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
             encoding: .utf8
         )
 
-        let manifest = TaptionFCPXMLProjectManifest(
+        let manifest = TaptionProjectAssetManifest(
             projectFilename: "\(stem).fcpxml",
             policyVersion: "fixture-policy",
             policySHA256: "fixture-sha",
             entries: [
-                TaptionFCPXMLProjectManifest.Entry(
+                TaptionProjectAssetManifest.Entry(
                     relativePath: "../\(stem).fcpxml",
                     role: "canonical_fcpxml",
                     sha256: "aa",
                     byteSize: 1
                 ),
-                TaptionFCPXMLProjectManifest.Entry(
+                TaptionProjectAssetManifest.Entry(
                     relativePath: "\(stem).srt",
                     role: "canonical_srt",
                     sha256: "bb",
                     byteSize: 2
                 ),
-                TaptionFCPXMLProjectManifest.Entry(
+                TaptionProjectAssetManifest.Entry(
                     relativePath: "taption-project.json",
                     role: "taption_project_state",
                     sha256: "cc",
@@ -100,10 +100,10 @@ struct LocalAISSProjectStoreRenameDuplicateTests {
         return projectURL
     }
 
-    private func manifest(forProjectAt projectURL: URL) throws -> TaptionFCPXMLProjectManifest {
+    private func manifest(forProjectAt projectURL: URL) throws -> TaptionProjectAssetManifest {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
         let data = try Data(contentsOf: manifestURL)
-        return try JSONDecoder().decode(TaptionFCPXMLProjectManifest.self, from: data)
+        return try JSONDecoder().decode(TaptionProjectAssetManifest.self, from: data)
     }
 
     @Test func renameMovesFileAssetsAndStemSidecarsAndRewritesManifest() throws {

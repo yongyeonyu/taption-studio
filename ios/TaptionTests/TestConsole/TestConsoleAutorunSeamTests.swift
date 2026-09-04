@@ -1,6 +1,6 @@
 import Foundation
+import TaptionEditorTestSupport
 import Testing
-@testable import Taption
 
 #if DEBUG
 
@@ -27,13 +27,13 @@ struct TestConsoleAutorunSeamTests {
     }
 
     @Test func firstValueRunsFirstCatalogPlan() {
-        let first = TestConsoleCatalog.allPlans.first
+        let first = BetaDeviceTestPlan.consolePlans.first
         #expect(first != nil)
         #expect(TestConsoleAutorunSeam.action(forFlagValue: "first") == .runPlan(first!))
     }
 
     @Test func allValueRunsEveryCatalogPlanInOrder() {
-        let plans = TestConsoleCatalog.allPlans
+        let plans = BetaDeviceTestPlan.consolePlans
         #expect(!plans.isEmpty)
         #expect(TestConsoleAutorunSeam.action(forFlagValue: "all") == .runAll(plans))
         // Whitespace is trimmed, same as the other tokens.
@@ -73,7 +73,7 @@ struct TestConsoleAutorunSeamTests {
     // MARK: - Drift tripwire: every autorun-able plan maps to a catalog plan
 
     @Test func everyCatalogPlanRawValueParsesToItsRunPlanAction() {
-        for plan in TestConsoleCatalog.allPlans {
+        for plan in BetaDeviceTestPlan.consolePlans {
             #expect(
                 TestConsoleAutorunSeam.action(forFlagValue: plan.rawValue) == .runPlan(plan)
             )
@@ -83,45 +83,70 @@ struct TestConsoleAutorunSeamTests {
     // MARK: - Channel gate
 
     @Test func gateAdmitsOnlyInternalBuild() {
-        #expect(TestConsoleAutorunSeam.shouldAutorun(channel: .internalBuild))
-        #expect(!TestConsoleAutorunSeam.shouldAutorun(channel: .release))
+        #expect(
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "open",
+                isInternalBuild: true
+            ) == .openOnly
+        )
+        #expect(
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "open",
+                isInternalBuild: false
+            ) == .none
+        )
     }
 
     @Test func resolvedActionIsNoneOffInternalChannelRegardlessOfFlag() {
         // Even a valid flag yields no action on the release channel.
         #expect(
-            TestConsoleAutorunSeam.resolvedAction(forFlagValue: "first", channel: .release)
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "first",
+                isInternalBuild: false
+            )
                 == .none
         )
         #expect(
-            TestConsoleAutorunSeam.resolvedAction(forFlagValue: "open", channel: .release)
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "open",
+                isInternalBuild: false
+            )
                 == .none
         )
         #expect(
             TestConsoleAutorunSeam.resolvedAction(
                 forFlagValue: "editor_workflow",
-                channel: .release
+                isInternalBuild: false
             ) == .none
         )
         #expect(
-            TestConsoleAutorunSeam.resolvedAction(forFlagValue: "all", channel: .release)
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "all",
+                isInternalBuild: false
+            )
                 == .none
         )
     }
 
     @Test func resolvedActionOnInternalChannelMatchesFlagParse() {
         #expect(
-            TestConsoleAutorunSeam.resolvedAction(forFlagValue: "open", channel: .internalBuild)
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: "open",
+                isInternalBuild: true
+            )
                 == .openOnly
         )
         #expect(
             TestConsoleAutorunSeam.resolvedAction(
                 forFlagValue: "editor_workflow",
-                channel: .internalBuild
+                isInternalBuild: true
             ) == .runPlan(.editorWorkflow)
         )
         #expect(
-            TestConsoleAutorunSeam.resolvedAction(forFlagValue: nil, channel: .internalBuild)
+            TestConsoleAutorunSeam.resolvedAction(
+                forFlagValue: nil,
+                isInternalBuild: true
+            )
                 == .none
         )
     }
@@ -139,7 +164,7 @@ struct TestConsoleAutorunSeamTests {
         #expect(TestConsoleAutorunAction.runPlan(.nlePlayback).presentsConsole == true)
 
         // runAll carries the whole list via autorunPlans, but no single autorunPlan.
-        let all = TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans)
+        let all = TestConsoleAutorunAction.runAll(BetaDeviceTestPlan.consolePlans)
         #expect(all.autorunPlan == nil)
         #expect(all.presentsConsole == true)
     }
@@ -151,8 +176,8 @@ struct TestConsoleAutorunSeamTests {
             TestConsoleAutorunAction.runPlan(.nlePlayback).autorunPlans == [.nlePlayback]
         )
         #expect(
-            TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans).autorunPlans
-                == TestConsoleCatalog.allPlans
+            TestConsoleAutorunAction.runAll(BetaDeviceTestPlan.consolePlans).autorunPlans
+                == BetaDeviceTestPlan.consolePlans
         )
     }
 
@@ -167,7 +192,7 @@ struct TestConsoleAutorunSeamTests {
         #expect(TestConsoleAutorunAction.openOnly.automationToken == "open_only")
         #expect(TestConsoleAutorunAction.runPlan(.videoAnalysis).automationToken == "run_plan")
         #expect(
-            TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans).automationToken
+            TestConsoleAutorunAction.runAll(BetaDeviceTestPlan.consolePlans).automationToken
                 == "run_all"
         )
     }
@@ -185,7 +210,7 @@ struct TestConsoleAutorunSeamTests {
         )
         // Every catalog plan yields a distinct, prefix-stable completion marker.
         var seen = Set<String>()
-        for plan in TestConsoleCatalog.allPlans {
+        for plan in BetaDeviceTestPlan.consolePlans {
             let id = TestConsoleAutorunSeam.completedMarkerID(for: plan)
             #expect(id.hasPrefix(TestConsoleAutorunSeam.completedMarkerPrefix))
             #expect(id.hasSuffix(plan.rawValue))

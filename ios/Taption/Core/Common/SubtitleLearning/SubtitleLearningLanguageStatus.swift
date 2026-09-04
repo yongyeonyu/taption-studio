@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 
 /// Pure display state for one language row in the 자막학습 menu — decoupled from
 /// SwiftUI so the resolution/status logic is unit-testable. The view binds to

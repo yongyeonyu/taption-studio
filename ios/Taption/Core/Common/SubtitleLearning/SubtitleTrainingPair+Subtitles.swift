@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 
 // Thin adapters mapping the app subtitle model into the pure learning core.
 extension TimedText {

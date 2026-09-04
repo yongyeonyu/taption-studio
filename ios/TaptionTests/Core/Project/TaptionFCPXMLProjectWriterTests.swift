@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionProjectFormatKit
 import TaptionSubtitlePolicy
 import Testing
 @testable import Taption
@@ -47,7 +48,7 @@ struct TaptionFCPXMLProjectWriterTests {
             )
         ]
         let markers = [
-            AISSProjectMarker(
+            TaptionProjectMarkerRecord(
                 id: "marker-review",
                 frame: 75,
                 time: atFrame(75),

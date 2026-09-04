@@ -2,102 +2,9 @@ import AVFoundation
 import Foundation
 import TaptionVideoOutputKit
 
-struct BurnedSubtitleVideoSourceProfile: Equatable, Sendable {
-    let codec: String?
-    let bitrate: Int?
-    let colorPrimaries: String?
-    let transferFunction: String?
-    let hdrSummary: String?
-    let bitDepth: Int?
-    let chromaSubsampling: String?
-    let pixelFormat: String?
-    let resolutionWidth: Int
-    let resolutionHeight: Int
-    let fps: Double
-
-    nonisolated var isAV1: Bool {
-        guard let codec else { return false }
-        let lowered = codec.lowercased()
-        return lowered.contains("av1") || lowered.contains("av01")
-    }
-
-    nonisolated var isHDR: Bool {
-        let summary = (hdrSummary ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let transfer = (transferFunction ?? "").lowercased()
-        return summary.contains("hdr")
-            || summary.contains("hlg")
-            || summary.contains("pq")
-            || summary.contains("dolby vision")
-            || transfer.contains("hlg")
-            || transfer.contains("pq")
-            || transfer.contains("2084")
-    }
-
-    nonisolated var usesHLGTransfer: Bool {
-        (transferFunction ?? "").localizedCaseInsensitiveContains("hlg")
-            || (hdrSummary ?? "").localizedCaseInsensitiveContains("hlg")
-    }
-
-    nonisolated var prefersHEVCPipeline: Bool {
-        if isAV1 {
-            return true
-        }
-        if let codec, codec.localizedCaseInsensitiveContains("HEVC") {
-            return true
-        }
-        if isHDR {
-            return true
-        }
-        if let transferFunction {
-            let lowered = transferFunction.lowercased()
-            if lowered.contains("hlg") || lowered.contains("pq") {
-                return true
-            }
-        }
-        return false
-    }
-
-    nonisolated var requiresCompatibilityProxy: Bool {
-        false
-    }
-}
-
-enum BurnedSubtitleVideoOutputCodec: String, Equatable, Sendable {
-    case h264
-    case hevc
-
-    nonisolated var codecType: CMVideoCodecType {
-        switch self {
-        case .h264: return kCMVideoCodecType_H264
-        case .hevc: return kCMVideoCodecType_HEVC
-        }
-    }
-}
-
-/// Frozen quality contract for one export. The selected canvas and project FPS
-/// stay authoritative; source profiles only decide the minimum codec, bit depth,
-/// color intent and rate control needed to avoid lowering the best clip.
-struct BurnedSubtitleVideoOutputQuality: Equatable, Sendable {
-    let codec: BurnedSubtitleVideoOutputCodec
-    let profileLevel: String
-    let bitDepth: Int
-    let colorSpace: HEVCEncodeParameters.ColorSpace
-    let averageBitRate: Int
-    let highestFidelitySourceIndex: Int
-    let inspectedSourceCount: Int
-
-    nonisolated var isHDR: Bool {
-        colorSpace != .bt709
-    }
-
-    nonisolated var pixelFormat: OSType {
-        bitDepth > 8
-            ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
-            : kCVPixelFormatType_32BGRA
-    }
-}
+typealias BurnedSubtitleVideoSourceProfile = TaptionVideoOutputSourceProfile
+typealias BurnedSubtitleVideoOutputCodec = TaptionVideoOutputCodec
+typealias BurnedSubtitleVideoOutputQuality = TaptionVideoOutputQuality
 
 struct BurnedSubtitleVideoDeviceProfile: Equatable, Sendable {
     let processorCount: Int
@@ -148,84 +55,13 @@ enum BurnedSubtitleVideoEncodingPolicy {
         fps: Double,
         outputCodecOverride: BurnedSubtitleVideoOutputCodec? = nil
     ) -> BurnedSubtitleVideoOutputQuality {
-        let profiles = sourceProfiles.isEmpty
-            ? [BurnedSubtitleVideoSourceProfile(
-                codec: nil,
-                bitrate: nil,
-                colorPrimaries: nil,
-                transferFunction: nil,
-                hdrSummary: nil,
-                bitDepth: nil,
-                chromaSubsampling: nil,
-                pixelFormat: nil,
-                resolutionWidth: renderWidth,
-                resolutionHeight: renderHeight,
-                fps: fps
-            )]
-            : sourceProfiles
-        let selected = profiles.enumerated().max { lhs, rhs in
-            fidelityRank(lhs.element) < fidelityRank(rhs.element)
-        } ?? (0, profiles[0])
-        let winner = selected.element
-        let isHDR = profiles.contains(where: \.isHDR)
-        let hdrIsHLG = winner.isHDR && winner.usesHLGTransfer
-        let bitDepth = max(
-            profiles.compactMap(\.bitDepth).max() ?? (isHDR ? 10 : 8),
-            isHDR ? 10 : 8
-        )
-        let derivedCodec: BurnedSubtitleVideoOutputCodec = (
-            profiles.contains(where: \.prefersHEVCPipeline) || bitDepth > 8
-        )
-            ? .hevc
-            : .h264
-        let codec = outputCodecOverride ?? derivedCodec
-        let base = HEVCExportBitratePolicy.parameters(
-            width: renderWidth,
-            height: renderHeight,
+        _ = outputFormat
+        return TaptionVideoOutputQualityResolver.resolve(
+            sourceProfiles: sourceProfiles,
+            renderWidth: renderWidth,
+            renderHeight: renderHeight,
             fps: fps,
-            tier: .high,
-            isHDR: isHDR,
-            hdrIsHLG: hdrIsHLG
-        )
-        let outputPixels = max(renderWidth * renderHeight, 1)
-        let scaledSourceBitrate = profiles.compactMap { profile -> Int? in
-            guard let bitrate = profile.bitrate else { return nil }
-            let sourcePixels = max(
-                profile.resolutionWidth * profile.resolutionHeight,
-                1
-            )
-            let scale = min(1, Double(outputPixels) / Double(sourcePixels))
-            return Int((Double(max(bitrate, 1)) * scale).rounded(.up))
-        }.max() ?? 0
-        let targetBitrate = min(120_000_000, max(base.averageBitRateBitsPerSecond, scaledSourceBitrate))
-        let profileLevel: String
-        switch codec {
-        case .h264:
-            profileLevel = AVVideoProfileLevelH264HighAutoLevel
-        case .hevc:
-            profileLevel = HEVCExportSettingsBuilder.profileLevel(bitDepth > 8 ? .main10 : .main)
-        }
-        _ = outputFormat // Container choice does not lower the derived source quality.
-        return BurnedSubtitleVideoOutputQuality(
-            codec: codec,
-            profileLevel: profileLevel,
-            bitDepth: bitDepth,
-            colorSpace: isHDR ? (hdrIsHLG ? .bt2020HLG : .bt2020PQ) : .bt709,
-            averageBitRate: targetBitrate,
-            highestFidelitySourceIndex: selected.offset,
-            inspectedSourceCount: sourceProfiles.count
-        )
-    }
-
-    private nonisolated static func fidelityRank(
-        _ profile: BurnedSubtitleVideoSourceProfile
-    ) -> (Int, Int, Int, Int, Int) {
-        return (
-            profile.isHDR ? 1 : 0,
-            profile.bitDepth ?? 8,
-            max(profile.resolutionWidth, 0) * max(profile.resolutionHeight, 0),
-            profile.bitrate ?? 0,
-            profile.prefersHEVCPipeline ? 1 : 0
+            outputCodecOverride: outputCodecOverride
         )
     }
 

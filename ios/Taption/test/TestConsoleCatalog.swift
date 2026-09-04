@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 
 #if DEBUG
 
@@ -65,33 +66,7 @@ nonisolated enum TestConsoleCatalog {
     }
 
     /// Canonical list of every in-app plan, in console display order.
-    static let allPlans: [BetaDeviceTestPlan] = [
-        .basicFeatures,
-        .deviceRegression,
-        .editorWorkflow,
-        .realDeviceBasicValidation,
-        .realDeviceFullValidation,
-        .nlePlayback,
-        .nleClipEditingAssertions,
-        .speechRecognition,
-        .modelStorageDeleteUnusedAssertions,
-        .voicePanelAssertions,
-        .cutBoundaryAdjustmentAssertions,
-        .sttMenuActions,
-        .sttInstalledSmallPrewarm,
-        .sttLargeDocumentPickerRepro,
-        .sttModelLifecycleRelaunch,
-        .touchKeyboardFixture,
-        .videoAnalysis,
-        .speakerDiarization,
-        .codecInspection,
-        .codecTranscode,
-        .codecTranscodeCancel,
-        .previewProxy,
-        .av1Route,
-        .av1CancelCleanup,
-        .burnedSubtitleExport
-    ]
+    static let allPlans = BetaDeviceTestPlan.consolePlans
 
     /// The descriptor for a plan, or nil if the plan is not catalogued (which
     /// the completeness unit test forbids).

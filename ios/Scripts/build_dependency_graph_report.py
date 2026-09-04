@@ -34,6 +34,7 @@ class PackageManifest:
     products: tuple[str, ...]
     binary_targets: tuple[tuple[str, str], ...]
     local_dependencies: tuple[str, ...]
+    remote_dependencies: tuple[str, ...]
     target_binary_dependencies: tuple[str, ...]
 
 
@@ -152,6 +153,18 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
         for match in re.finditer(r"\.package\(\s*path:\s*\"([^\"]+)\"", text):
             dependency_path = (path.parent / match.group(1)).resolve()
             local_dependencies.append(str(dependency_path))
+        remote_dependencies = tuple(
+            sorted(
+                {
+                    Path(match.group(1).rstrip("/")).stem.lower()
+                    for match in re.finditer(
+                        r'\.package\(\s*url:\s*"([^"]+)"',
+                        text,
+                        re.DOTALL,
+                    )
+                }
+            )
+        )
 
         target_binary_dependencies: set[str] = set()
         targets_start = text.find("targets:")
@@ -182,6 +195,7 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
             products=products,
             binary_targets=binary_targets,
             local_dependencies=tuple(sorted(set(local_dependencies))),
+            remote_dependencies=remote_dependencies,
             target_binary_dependencies=tuple(sorted(target_binary_dependencies)),
         )
         path_to_name[path.parent.resolve()] = name
@@ -202,6 +216,7 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
             products=manifest.products,
             binary_targets=manifest.binary_targets,
             local_dependencies=converted,
+            remote_dependencies=manifest.remote_dependencies,
             target_binary_dependencies=manifest.target_binary_dependencies,
         )
     return manifests
@@ -438,6 +453,11 @@ def build_report(root: Path) -> dict[str, object]:
             else:
                 issues.append(f"Taption links unknown package product dependency: {dependency_id}")
 
+    shipping_local_names = app_local_names
+    shipping_remote_names = set(app_remote_names)
+    for package_name in shipping_local_names:
+        shipping_remote_names.update(manifests[package_name].remote_dependencies)
+
     for target in xcode.targets:
         target_scope = SHIPPING_SCOPE if target.name == "Taption" else BUILD_TEST_SCOPE
         target_id = target_node_id(target.name)
@@ -452,7 +472,11 @@ def build_report(root: Path) -> dict[str, object]:
         )
 
     for manifest in manifests.values():
-        scope = SHIPPING_SCOPE if manifest.name in app_local_names else BUILD_TEST_SCOPE
+        scope = (
+            SHIPPING_SCOPE
+            if manifest.name in shipping_local_names
+            else BUILD_TEST_SCOPE
+        )
         package_id = f"package:{manifest.name}"
         role = "shipping_package" if scope == SHIPPING_SCOPE else "nonshipping_package"
         nodes[package_id] = node(
@@ -501,6 +525,16 @@ def build_report(root: Path) -> dict[str, object]:
                     product=dependency_name,
                 )
             )
+        for dependency_name in manifest.remote_dependencies:
+            edges.append(
+                edge(
+                    package_id,
+                    f"package:{dependency_name}",
+                    "swiftpm_manifest_dependency",
+                    manifest.path,
+                    product=dependency_name,
+                )
+            )
 
     resolved_identities: set[str] = set()
     for pin in pins:
@@ -513,7 +547,7 @@ def build_report(root: Path) -> dict[str, object]:
             issues.append(f"Package.resolved contains duplicate identity: {identity}")
             continue
         resolved_identities.add(identity)
-        scope = SHIPPING_SCOPE if identity in app_remote_names else BUILD_TEST_SCOPE
+        scope = SHIPPING_SCOPE if identity in shipping_remote_names else BUILD_TEST_SCOPE
         nodes[f"package:{identity}"] = node(
             f"package:{identity}",
             "FluidAudio" if identity == "fluidaudio" else identity,
@@ -523,7 +557,7 @@ def build_report(root: Path) -> dict[str, object]:
             location or RESOLVED_PATH.as_posix(),
             "shipping_package" if scope == SHIPPING_SCOPE else "resolved_build_test_pin",
         )
-    for remote_name in sorted(app_remote_names):
+    for remote_name in sorted(shipping_remote_names):
         if remote_name not in resolved_identities:
             issues.append(
                 "Taption-linked remote package is absent from Package.resolved: "
@@ -677,18 +711,18 @@ def build_report(root: Path) -> dict[str, object]:
         },
         "issues": sorted(set(issues)),
         "documentationGate": {
-            "status": "OPEN",
+            "status": "COMPLETE",
             "requiredPaths": [
                 "docs/project_reference/FEATURE_BOUNDARIES.md",
                 "docs/project_reference/CODEMAP.md",
             ],
             "requiredAction": (
-                "Record the component registry boundary table, Phase 0 graph/report owner, "
-                "and the focused validation route in the approved project-reference documents."
+                "Keep the component registry boundary and focused validation route current "
+                "when package ownership changes."
             ),
             "reason": (
-                "This read-only slice intentionally leaves the protected documentation "
-                "owners unchanged."
+                "The approved project-reference documents record the Phase 0 graph owner, "
+                "scope rules and validation route."
             ),
         },
     }
@@ -754,13 +788,13 @@ def markdown_report(payload: dict[str, object]) -> str:
     lines.extend(
         [
             "",
-            "## Remaining documentation gate",
+            "## Documentation gate",
             "",
             f"Status: **{gate['status']}**.",
             "",
             f"Required action: {gate['requiredAction']}",
             "",
-            "Protected paths intentionally not modified in this slice:",
+            "Recorded owner paths:",
             "",
         ]
     )

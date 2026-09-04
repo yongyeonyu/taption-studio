@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import CoreGraphics
 import Foundation
+import TaptionSpeechRuntimeKit
 import UIKit
 
 nonisolated enum WhisperProgressiveProofMetricPolicy {

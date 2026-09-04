@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import time
 import uuid
 import zipfile
@@ -264,7 +265,44 @@ def _finite_number(value: Any, field: str) -> float:
 
 
 def _compact_chars(text: str) -> int:
-    return sum(1 for character in text if not character.isspace())
+    normalized = unicodedata.normalize("NFC", str(text or ""))
+    count = 0
+    regional_indicator_run = 0
+    join_next = False
+    has_cluster = False
+    for character in normalized:
+        codepoint = ord(character)
+        if character.isspace():
+            regional_indicator_run = 0
+            join_next = False
+            has_cluster = False
+            continue
+        if character == "\u200d":
+            join_next = has_cluster
+            regional_indicator_run = 0
+            continue
+        category = unicodedata.category(character)
+        is_extension = (
+            category in {"Mn", "Mc", "Me"}
+            or 0xFE00 <= codepoint <= 0xFE0F
+            or 0xE0100 <= codepoint <= 0xE01EF
+            or 0x1F3FB <= codepoint <= 0x1F3FF
+        )
+        if is_extension and has_cluster:
+            continue
+        if 0x1F1E6 <= codepoint <= 0x1F1FF:
+            if regional_indicator_run % 2 == 0:
+                count += 1
+            regional_indicator_run += 1
+            join_next = False
+            has_cluster = True
+            continue
+        regional_indicator_run = 0
+        if not join_next:
+            count += 1
+        join_next = False
+        has_cluster = True
+    return count
 
 
 def _quantile(values: Sequence[float], ratio: float) -> float:
@@ -534,12 +572,16 @@ def fit_style_policy(
     chars = [float(_compact_chars(row["text"])) for row in usable]
     durations = [float(row["end"] - row["start"]) for row in usable]
     cps = [chars[index] / durations[index] for index in range(len(usable))]
+    minimum_duration = max(0.3, _quantile(durations, 0.05))
     policy = {
         "target_compact_chars_min": int(_quantile(chars, 0.25)),
         "target_compact_chars_max": int(_quantile(chars, 0.75)),
         "hard_max_compact_chars": min(60, int(max(_quantile(chars, 0.95), _quantile(chars, 0.75) + 2))),
-        "min_duration_sec": round(max(0.3, _quantile(durations, 0.05)), 2),
-        "hard_max_duration_sec": round(min(10.0, max(0.4, _quantile(durations, 0.90))), 2),
+        "min_duration_sec": round(minimum_duration, 2),
+        "hard_max_duration_sec": round(
+            min(10.0, max(minimum_duration + 0.1, _quantile(durations, 0.90))),
+            2,
+        ),
         "max_cps": round(min(25.0, max(5.0, _quantile(cps, 0.90))), 2),
         "max_display_lines": max(1, round(_quantile([float(max(1, row["text"].count("\n") + 1)) for row in usable], 0.5))),
         "orphan_line_max_chars": 4,

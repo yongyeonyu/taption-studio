@@ -156,7 +156,7 @@ extension ContentViewModel {
             cache: .empty,
             loadState: .loading(requestID: waveformRequestID)
         )
-        if audioEnhancementFeatureCoordinator.state.isEnabled {
+        if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
             scheduleWaveformLoad(
                 from: asset,
                 sourceID: url.lastPathComponent,

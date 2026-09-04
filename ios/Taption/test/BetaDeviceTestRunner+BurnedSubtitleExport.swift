@@ -3,47 +3,8 @@ import Foundation
 #if DEBUG
 import AVFoundation
 import CoreGraphics
-
-nonisolated enum BetaDeviceTestAlphaCueSamplingPolicy {
-    static let samplesPerCue = 3
-
-    static func sampleTimes(
-        start: TimeInterval,
-        end: TimeInterval,
-        sourceFPS: Double
-    ) -> [TimeInterval] {
-        guard start.isFinite,
-              end.isFinite,
-              sourceFPS.isFinite,
-              sourceFPS > 0,
-              end > start else {
-            return []
-        }
-        let halfFrame = 0.5 / sourceFPS
-        let first = start + halfFrame
-        let last = end - halfFrame
-        guard last > first else { return [] }
-        return [first, (first + last) / 2, last]
-    }
-
-    static func contains(
-        presentationTime: TimeInterval,
-        cueStart: TimeInterval,
-        cueEnd: TimeInterval
-    ) -> Bool {
-        presentationTime.isFinite
-            && cueStart.isFinite
-            && cueEnd.isFinite
-            && presentationTime >= cueStart
-            && presentationTime < cueEnd
-    }
-
-    static func hasDistinctPresentationTimes(_ times: [TimeInterval]) -> Bool {
-        times.count == samplesPerCue
-            && times.allSatisfy(\.isFinite)
-            && Set(times).count == samplesPerCue
-    }
-}
+import TaptionEditorTestSupport
+import TaptionVideoOutputKit
 
 extension ContentViewModel {
     func performBurnedSubtitleExportBetaDeviceTest(

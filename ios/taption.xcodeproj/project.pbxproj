@@ -19,12 +19,9 @@
 		F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000004 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
 		F4A55A010000000000000005 /* TaptionVADRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F4A55A010000000000000002 /* TaptionVADRuntime */; };
-		F5A55A010000000000000003 /* TaptionDependencyCatalogKit in Frameworks */ = {isa = PBXBuildFile; productRef = F5A55A010000000000000002 /* TaptionDependencyCatalogKit */; };
 		B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
 		B8A55B010000000000000004 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
 		B8A55B010000000000000005 /* TaptionBottomMenuKit in Frameworks */ = {isa = PBXBuildFile; productRef = B8A55B010000000000000002 /* TaptionBottomMenuKit */; };
-		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
-		AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C4A8E103A7B5498D842F0002 /* SnapshotTesting */; };
 		D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
@@ -38,6 +35,14 @@
 		F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
 		F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */ = {isa = PBXBuildFile; productRef = F1A55A010000000000000002 /* TaptionSpeechPolicy */; };
+		F6A55A010000000000000003 /* TaptionSpeechRuntimeKit in Frameworks */ = {isa = PBXBuildFile; productRef = F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */; };
+		F6A55A010000000000000004 /* TaptionSpeechRuntimeKit in Frameworks */ = {isa = PBXBuildFile; productRef = F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */; };
+		F6A55A010000000000000005 /* TaptionSpeechRuntimeKit in Frameworks */ = {isa = PBXBuildFile; productRef = F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */; };
+		F7A55A010000000000000003 /* TaptionSubtitleLearningKit in Frameworks */ = {isa = PBXBuildFile; productRef = F7A55A010000000000000002 /* TaptionSubtitleLearningKit */; };
+		F7A55A010000000000000004 /* TaptionSubtitleLearningKit in Frameworks */ = {isa = PBXBuildFile; productRef = F7A55A010000000000000002 /* TaptionSubtitleLearningKit */; };
+		F7A55A010000000000000005 /* TaptionSubtitleLearningKit in Frameworks */ = {isa = PBXBuildFile; productRef = F7A55A010000000000000002 /* TaptionSubtitleLearningKit */; };
+		F8A55A010000000000000004 /* TaptionEditorTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = F8A55A010000000000000002 /* TaptionEditorTestSupport */; };
+		F8A55A010000000000000005 /* TaptionEditorTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = F8A55A010000000000000002 /* TaptionEditorTestSupport */; };
 		CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
 		CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
 		CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
@@ -54,14 +59,6 @@
 		F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F2A7A1000000000000000003 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework */; };
 		FA01D0010000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
 		FA01D0010000000000000004 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = FA01D0010000000000000002 /* FluidAudio */; };
-		B4C9E7010000000000000011 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000002 /* MLXLLM */; };
-		B4C9E7010000000000000012 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000003 /* MLXLMCommon */; };
-		B4C9E7010000000000000013 /* MLXHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000004 /* MLXHuggingFace */; };
-		B4C9E7020000000000000012 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7020000000000000003 /* Tokenizers */; };
-		B4C9E7010000000000000021 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000002 /* MLXLLM */; };
-		B4C9E7010000000000000022 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000003 /* MLXLMCommon */; };
-		B4C9E7010000000000000023 /* MLXHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7010000000000000004 /* MLXHuggingFace */; };
-		B4C9E7020000000000000022 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = B4C9E7020000000000000003 /* Tokenizers */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -110,6 +107,38 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				"test/BetaDeviceTestConsoleRunner.swift",
+				"test/BetaDeviceTestMediaFixture.swift",
+				"test/BetaDeviceTestRunner+AV1.swift",
+				"test/BetaDeviceTestRunner+BackgroundTranslation.swift",
+				"test/BetaDeviceTestRunner+BasicFeatures.swift",
+				"test/BetaDeviceTestRunner+BurnedSubtitleExport.swift",
+				"test/BetaDeviceTestRunner+CodecInspection.swift",
+				"test/BetaDeviceTestRunner+CodecTranscode.swift",
+				"test/BetaDeviceTestRunner+CutBoundaryAssertions.swift",
+				"test/BetaDeviceTestRunner+EditingLatencyMatrix.swift",
+				"test/BetaDeviceTestRunner+EditingLatencyMatrixCases.swift",
+				"test/BetaDeviceTestRunner+EditorWorkflow.swift",
+				"test/BetaDeviceTestRunner+InteractionPerformance.swift",
+				"test/BetaDeviceTestRunner+ModelStorageAssertions.swift",
+				"test/BetaDeviceTestRunner+NLE.swift",
+				"test/BetaDeviceTestRunner+NLEAssertions.swift",
+				"test/BetaDeviceTestRunner+PreviewProxy.swift",
+				"test/BetaDeviceTestRunner+RunStore.swift",
+				"test/BetaDeviceTestRunner+STT.swift",
+				"test/BetaDeviceTestRunner+ShiftArrowTextSelection.swift",
+				"test/BetaDeviceTestRunner+SoftwareKeyboardValidation.swift",
+				"test/BetaDeviceTestRunner+SpeakerDiarization.swift",
+				"test/BetaDeviceTestRunner+TimelinePanPerformance.swift",
+				"test/BetaDeviceTestRunner+VideoAnalysis.swift",
+				"test/BetaDeviceTestRunner+VoicePanelAssertions.swift",
+				"test/BetaDeviceTestRunner.swift",
+				"test/BetaDeviceTestSupport.swift",
+				"test/EditingLatencyTierBProbe.swift",
+				"test/HelpScreenshotScenarioRunner.swift",
+				"test/TestConsoleAutorunSeam.swift",
+				"test/TestConsoleCatalog.swift",
+				"test/TestConsoleView.swift",
 			);
 			target = 354C38752FB99B0D0027A7DE /* Taption */;
 		};
@@ -160,16 +189,14 @@
 				E8B65A010000000000000004 /* TaptionVideoOutputKit in Frameworks */,
 				A2A55A010000000000000004 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000004 /* TaptionSpeechPolicy in Frameworks */,
+				F6A55A010000000000000004 /* TaptionSpeechRuntimeKit in Frameworks */,
+				F7A55A010000000000000004 /* TaptionSubtitleLearningKit in Frameworks */,
+				F8A55A010000000000000004 /* TaptionEditorTestSupport in Frameworks */,
 				D4A1D0010000000000000004 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */,
 				D4C1D0010000000000000004 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000002 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
-				AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */,
 				FA01D0010000000000000004 /* FluidAudio in Frameworks */,
-				B4C9E7010000000000000021 /* MLXLLM in Frameworks */,
-				B4C9E7010000000000000022 /* MLXLMCommon in Frameworks */,
-				B4C9E7010000000000000023 /* MLXHuggingFace in Frameworks */,
-				B4C9E7020000000000000022 /* Tokenizers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -180,7 +207,6 @@
 				C7A55A010000000000000003 /* TaptionCutAnalysisKit in Frameworks */,
 				E7A55A010000000000000003 /* TaptionThemeKit in Frameworks */,
 				F3A55A010000000000000003 /* TaptionProjectFormatKit in Frameworks */,
-				F5A55A010000000000000003 /* TaptionDependencyCatalogKit in Frameworks */,
 				F4A55A010000000000000003 /* TaptionVADRuntime in Frameworks */,
 				B8A55B010000000000000003 /* TaptionBottomMenuKit in Frameworks */,
 				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
@@ -188,16 +214,13 @@
 				E8B65A010000000000000003 /* TaptionVideoOutputKit in Frameworks */,
 				A2A55A010000000000000003 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000003 /* TaptionSpeechPolicy in Frameworks */,
+				F6A55A010000000000000003 /* TaptionSpeechRuntimeKit in Frameworks */,
+				F7A55A010000000000000003 /* TaptionSubtitleLearningKit in Frameworks */,
 				D4A1D0010000000000000003 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */,
 				D4C1D0010000000000000003 /* TaptionAOMCodecs in Frameworks */,
 				F2A7A1000000000000000001 /* ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework in Frameworks */,
-				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
 				FA01D0010000000000000003 /* FluidAudio in Frameworks */,
-				B4C9E7010000000000000011 /* MLXLLM in Frameworks */,
-				B4C9E7010000000000000012 /* MLXLMCommon in Frameworks */,
-				B4C9E7010000000000000013 /* MLXHuggingFace in Frameworks */,
-				B4C9E7020000000000000012 /* Tokenizers in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -215,6 +238,9 @@
 				E8B65A010000000000000005 /* TaptionVideoOutputKit in Frameworks */,
 				A2A55A010000000000000005 /* TaptionAvatarPolicy in Frameworks */,
 				F1A55A010000000000000005 /* TaptionSpeechPolicy in Frameworks */,
+				F6A55A010000000000000005 /* TaptionSpeechRuntimeKit in Frameworks */,
+				F7A55A010000000000000005 /* TaptionSubtitleLearningKit in Frameworks */,
+				F8A55A010000000000000005 /* TaptionEditorTestSupport in Frameworks */,
 				D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
 				D4C1D0010000000000000005 /* TaptionAOMCodecs in Frameworks */,
@@ -295,7 +321,6 @@
 				C7A55A010000000000000002 /* TaptionCutAnalysisKit */,
 				E7A55A010000000000000002 /* TaptionThemeKit */,
 				F3A55A010000000000000002 /* TaptionProjectFormatKit */,
-				F5A55A010000000000000002 /* TaptionDependencyCatalogKit */,
 				F4A55A010000000000000002 /* TaptionVADRuntime */,
 				B8A55B010000000000000002 /* TaptionBottomMenuKit */,
 				CE0100000000000000000002 /* TaptionCoreEngine */,
@@ -303,15 +328,12 @@
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
 				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
+				F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */,
+				F7A55A010000000000000002 /* TaptionSubtitleLearningKit */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
-				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
-				B4C9E7010000000000000002 /* MLXLLM */,
-				B4C9E7010000000000000003 /* MLXLMCommon */,
-				B4C9E7010000000000000004 /* MLXHuggingFace */,
-				B4C9E7020000000000000003 /* Tokenizers */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -345,6 +367,9 @@
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
 				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
+				F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */,
+				F7A55A010000000000000002 /* TaptionSubtitleLearningKit */,
+				F8A55A010000000000000002 /* TaptionEditorTestSupport */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
@@ -403,15 +428,13 @@
 				E8B65A010000000000000002 /* TaptionVideoOutputKit */,
 				A2A55A010000000000000002 /* TaptionAvatarPolicy */,
 				F1A55A010000000000000002 /* TaptionSpeechPolicy */,
+				F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */,
+				F7A55A010000000000000002 /* TaptionSubtitleLearningKit */,
+				F8A55A010000000000000002 /* TaptionEditorTestSupport */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
 				D4C1D0010000000000000002 /* TaptionAOMCodecs */,
-				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 				FA01D0010000000000000002 /* FluidAudio */,
-				B4C9E7010000000000000002 /* MLXLLM */,
-				B4C9E7010000000000000003 /* MLXLMCommon */,
-				B4C9E7010000000000000004 /* MLXHuggingFace */,
-				B4C9E7020000000000000003 /* Tokenizers */,
 			);
 			productName = "Taption Tests";
 			productReference = 34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */;
@@ -469,7 +492,6 @@
 				C7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCutAnalysisRuntime" */,
 				E7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionThemeKit" */,
 				F3A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionProjectFormatKit" */,
-				F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */,
 				F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */,
 				B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */,
 				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
@@ -477,14 +499,14 @@
 				E8B65A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVideoOutputKit" */,
 				A2A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAvatarPolicy" */,
 				F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */,
+				F6A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechRuntimeKit" */,
+				F7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitleLearningKit" */,
+				F8A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionEditorTestSupport" */,
 				D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */,
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
 				D4C1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionAOMCodecs" */,
-				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
-				B4C9E7010000000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
-				B4C9E7020000000000000001 /* XCRemoteSwiftPackageReference "swift-transformers" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -1011,10 +1033,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionVADRuntime;
 		};
-		F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/TaptionDependencyCatalogKit;
-		};
 		B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionBottomMenuKit;
@@ -1039,6 +1057,18 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionSpeechPolicy;
 		};
+		F6A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechRuntimeKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionSpeechRuntimeKit;
+		};
+		F7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitleLearningKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionSubtitleLearningKit;
+		};
+		F8A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionEditorTestSupport" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionEditorTestSupport;
+		};
 		D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionDav1d;
@@ -1054,14 +1084,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift.git";
-			requirement = {
-				kind = exactVersion;
-				version = 1.0.0;
-			};
-		};
 		C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing.git";
@@ -1076,22 +1098,6 @@
 			requirement = {
 				kind = exactVersion;
 				version = 0.15.5;
-			};
-		};
-		B4C9E7010000000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm.git";
-			requirement = {
-				kind = exactVersion;
-				version = 3.31.4;
-			};
-		};
-		B4C9E7020000000000000001 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-transformers.git";
-			requirement = {
-				kind = exactVersion;
-				version = 1.3.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1117,20 +1123,10 @@
 			package = F4A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionVADRuntime" */;
 			productName = TaptionVADRuntime;
 		};
-		F5A55A010000000000000002 /* TaptionDependencyCatalogKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F5A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDependencyCatalogKit" */;
-			productName = TaptionDependencyCatalogKit;
-		};
 		B8A55B010000000000000002 /* TaptionBottomMenuKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B8A55B010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionBottomMenuKit" */;
 			productName = TaptionBottomMenuKit;
-		};
-		A17C2B7E1D5944C0A0B8E003 /* WhisperKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
-			productName = WhisperKit;
 		};
 		C4A8E103A7B5498D842F0002 /* SnapshotTesting */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1162,6 +1158,21 @@
 			package = F1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechPolicy" */;
 			productName = TaptionSpeechPolicy;
 		};
+		F6A55A010000000000000002 /* TaptionSpeechRuntimeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F6A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSpeechRuntimeKit" */;
+			productName = TaptionSpeechRuntimeKit;
+		};
+		F7A55A010000000000000002 /* TaptionSubtitleLearningKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F7A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitleLearningKit" */;
+			productName = TaptionSubtitleLearningKit;
+		};
+		F8A55A010000000000000002 /* TaptionEditorTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F8A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionEditorTestSupport" */;
+			productName = TaptionEditorTestSupport;
+		};
 		D4A1D0010000000000000002 /* TaptionDav1d */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */;
@@ -1181,26 +1192,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FA01D0010000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;
-		};
-		B4C9E7010000000000000002 /* MLXLLM */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B4C9E7010000000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLLM;
-		};
-		B4C9E7010000000000000003 /* MLXLMCommon */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B4C9E7010000000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLMCommon;
-		};
-		B4C9E7010000000000000004 /* MLXHuggingFace */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B4C9E7010000000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXHuggingFace;
-		};
-		B4C9E7020000000000000003 /* Tokenizers */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B4C9E7020000000000000001 /* XCRemoteSwiftPackageReference "swift-transformers" */;
-			productName = Tokenizers;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

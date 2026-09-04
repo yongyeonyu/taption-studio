@@ -97,6 +97,7 @@ struct TaptionEngineImportBoundaryTests {
     @Test func localCoreEnginePackageOwnsFrameIndexBudgetAndCacheKernels() throws {
         let packageSources = [
             "Sources/TaptionCoreEngine/Frame/FrameTimeQuantizer.swift",
+            "Sources/TaptionCoreEngine/Frame/PackagedTimelineFrameXTransform.swift",
             "Sources/TaptionCoreEngine/Frame/TimelineIntervalIndex.swift",
             "Sources/TaptionCoreEngine/Performance/InteractionFrameBudgetPolicy.swift",
             "Sources/TaptionCoreEngine/Performance/AdaptiveCacheByteAllocationPolicy.swift"
@@ -118,6 +119,15 @@ struct TaptionEngineImportBoundaryTests {
         let frameAdapter = try Self.sourceFile(
             "Taption/Core/Engine/Frame/FrameTimeQuantizer.swift"
         )
+        let subtitleTrackView = try Self.sourceFile(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        let subtitleTrackSupport = try Self.sourceFile(
+            "Taption/UI/Release/SubtitleFrameTrackSupport.swift"
+        )
+        let subtitleTrackInteraction = try Self.sourceFile(
+            "Taption/UI/Release/SubtitleFrameTrackView+Interaction.swift"
+        )
         let intervalAdapter = try Self.sourceFile(
             "Taption/Core/Engine/Frame/TimelineIntervalIndex.swift"
         )
@@ -130,6 +140,38 @@ struct TaptionEngineImportBoundaryTests {
 
         #expect(frameAdapter.contains("TaptionCoreEngine.FrameTimeQuantizer.rate"))
         #expect(frameAdapter.contains("TaptionCoreEngine.FrameTimeQuantizer.frame"))
+        #expect(
+            subtitleTrackView.contains(
+                "TaptionCoreEngine.FrameTimeQuantizer.frame"
+            )
+        )
+        #expect(
+            subtitleTrackView.contains(
+                "TaptionCoreEngine.PackagedTimelineFrameXTransform"
+            )
+        )
+        #expect(
+            subtitleTrackSupport.contains(
+                "TaptionCoreEngine.FrameTimeQuantizer.normalizeFPS"
+            )
+        )
+        #expect(
+            subtitleTrackSupport.contains(
+                "TaptionCoreEngine.PackagedTimelineFrameXTransform"
+            )
+        )
+        #expect(
+            subtitleTrackInteraction.contains(
+                "TaptionCoreEngine.FrameTimeQuantizer.frame"
+            )
+        )
+        for source in [
+            subtitleTrackView,
+            subtitleTrackSupport,
+            subtitleTrackInteraction
+        ] {
+            #expect(!source.contains("FrameClockSync."))
+        }
         #expect(intervalAdapter.contains("TaptionCoreEngine.TimelineIntervalIndex"))
         #expect(budgetAdapter.contains("TaptionCoreEngine.InteractionFrameBudgetPolicy"))
         #expect(cacheAdapter.contains("TaptionCoreEngine.AdaptiveCacheByteAllocationPolicy"))
@@ -345,7 +387,7 @@ struct TaptionEngineImportBoundaryTests {
             "Taption/Core/Engine/Policy/AdaptiveRetainedPageCapacityPolicy.swift"
         )
         let layerAdapter = try Self.sourceFile(
-            "Taption/UI/Release/TimelineTrackHostView.swift"
+            "Taption/UI/Release/TimelineRetainedContentHost.swift"
         )
         let sceneAdapter = try Self.sourceFile(
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"

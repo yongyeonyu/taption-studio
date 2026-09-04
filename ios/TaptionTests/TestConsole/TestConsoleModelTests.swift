@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 import Testing
 @testable import Taption
 
@@ -11,8 +12,8 @@ import Testing
 struct TestConsoleModelTests {
 
     // The canonical in-app plan raw values. If another plan is added to
-    // `BetaDeviceTestPlan`, this list and `TestConsoleCatalog` must both grow —
-    // the completeness tests below are the tripwire.
+    // `BetaDeviceTestPlan`, this list must grow with the package-owned console
+    // plan set; the completeness tests below are the tripwire.
     static let canonicalPlanRawValues: Set<String> = [
         "basic_features",
         "device_regression",
@@ -44,42 +45,33 @@ struct TestConsoleModelTests {
     // MARK: - Catalog completeness
 
     @Test func catalogListsAllPlans() {
-        #expect(TestConsoleCatalog.allPlans.count == 25)
-        #expect(Set(TestConsoleCatalog.allPlans.map(\.rawValue)) == Self.canonicalPlanRawValues)
+        #expect(BetaDeviceTestPlan.consolePlans.count == 25)
+        #expect(
+            Set(BetaDeviceTestPlan.consolePlans.map(\.rawValue))
+                == Self.canonicalPlanRawValues
+        )
         // Every canonical raw value round-trips to a real plan case.
         for raw in Self.canonicalPlanRawValues {
             #expect(BetaDeviceTestPlan(rawValue: raw) != nil)
         }
     }
 
-    @Test func planItemsCoverEveryPlanExactlyOnce() {
-        #expect(TestConsoleCatalog.planItems.count == 25)
-        let itemPlans = TestConsoleCatalog.planItems.map(\.plan.rawValue)
-        #expect(Set(itemPlans) == Self.canonicalPlanRawValues)
-        #expect(itemPlans.count == Set(itemPlans).count) // no duplicates
-        for plan in TestConsoleCatalog.allPlans {
-            #expect(TestConsoleCatalog.planItem(for: plan) != nil)
-        }
+    @Test func packageConsolePlansAreUnique() {
+        let rawValues = BetaDeviceTestPlan.consolePlans.map(\.rawValue)
+        #expect(rawValues.count == Set(rawValues).count)
+        #expect(Set(rawValues).isSubset(of: Set(BetaDeviceTestPlan.allCases.map(\.rawValue))))
     }
 
     @Test func onlyBurnedExportPlanRequiresPhotos() {
-        let photoPlans = TestConsoleCatalog.planItems.filter(\.usesPhotos).map(\.plan)
+        let photoPlans = BetaDeviceTestPlan.consolePlans.filter(\.usesPhotos)
         #expect(photoPlans == [.burnedSubtitleExport])
     }
 
-    @Test func macLaneFlowsAreListedHonestly() {
-        #expect(!TestConsoleCatalog.macLaneFlows.isEmpty)
-        let ids = TestConsoleCatalog.macLaneFlows.map(\.id)
-        #expect(ids.count == Set(ids).count)
-        // KPD-221: every flow has a tile icon; the four owner-pain real-touch
-        // tests are surfaced and flagged.
-        #expect(TestConsoleCatalog.macLaneFlows.allSatisfy { !$0.iconSystemName.isEmpty })
-        let ownerPainIDs = Set(TestConsoleCatalog.macLaneFlows.filter(\.isOwnerPain).map(\.id))
-        #expect(ownerPainIDs == [
-            "owner_pain_playback_motion",
-            "owner_pain_cut_boundary_drag",
-            "owner_pain_project_open_video",
-            "owner_pain_scrub_responsiveness",
+    @Test func onlyOwnerFreePlansSkipStagedMedia() {
+        let plans = BetaDeviceTestPlan.consolePlans.filter { !$0.requiresStagedMedia }
+        #expect(plans == [
+            .modelStorageDeleteUnusedAssertions,
+            .cutBoundaryAdjustmentAssertions
         ])
     }
 
@@ -104,11 +96,6 @@ struct TestConsoleModelTests {
         #expect(TestConsoleResultsModel.parseRealTouchLatest(Data("not json".utf8)).isEmpty)
         #expect(TestConsoleResultsModel.parseRealTouchLatest(Data("{}".utf8)).isEmpty)
         #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "", in: ["x": "passed"]) == nil)
-    }
-
-    @Test func ownerPainFlowsAllBindResultKeys() {
-        let ownerPain = TestConsoleCatalog.macLaneFlows.filter(\.isOwnerPain)
-        #expect(ownerPain.allSatisfy { !$0.resultKey.isEmpty })
     }
 
     @Test func realTouchRequestRoundTrips() {
@@ -341,7 +328,7 @@ struct TestConsoleModelTests {
     // MARK: - Console run-request construction
 
     @Test func consoleEnvironmentSetsPlanDirAndUndisableableTrigger() {
-        let env = ContentViewModel.betaDeviceTestConsoleEnvironment(
+        let env = TestConsoleRunRequest.environment(
             plan: .videoAnalysis,
             runID: "console-video_analysis-20260101T000000Z",
             extraEnvironment: [
@@ -360,7 +347,10 @@ struct TestConsoleModelTests {
 
     @Test func consoleRunIDIsPrefixedAndPullSafe() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        let runID = ContentViewModel.betaDeviceTestConsoleRunID(plan: .sttLargeDocumentPickerRepro, now: date)
+        let runID = TestConsoleRunRequest.runID(
+            plan: .sttLargeDocumentPickerRepro,
+            now: date
+        )
         #expect(runID.hasPrefix("console-stt_large_document_picker_repro-"))
         // Every character must be in the pull script's safe set [A-Za-z0-9._-].
         let safe = CharacterSet(charactersIn:
@@ -369,9 +359,9 @@ struct TestConsoleModelTests {
     }
 
     @Test func consoleStatusMapsFromRunStoreOutcome() {
-        #expect(ContentViewModel.betaDeviceTestConsoleStatus(from: .completed) == .completed)
-        #expect(ContentViewModel.betaDeviceTestConsoleStatus(from: .failed) == .failed)
-        #expect(ContentViewModel.betaDeviceTestConsoleStatus(from: .aborted) == .aborted)
+        #expect(TestConsoleRunRequest.status(from: .completed) == .completed)
+        #expect(TestConsoleRunRequest.status(from: .failed) == .failed)
+        #expect(TestConsoleRunRequest.status(from: .aborted) == .aborted)
     }
 
     @Test func settingsDoesNotExposeTestConsoleEntry() throws {
@@ -391,14 +381,19 @@ struct TestConsoleModelTests {
         #expect(!settingsSource.contains("title: \"Test Console\""))
     }
 
-    /// Compile-adjacent smoke: the console view moved into the main Taption
-    /// target links and constructs from the test target (DEBUG), no device
-    /// required. Constructing the root only reads `AppEnvironment.current`; it
-    /// does not build the body or spin up a `ContentViewModel`. `@MainActor`
-    /// because `TestConsoleRootView` is a `View` (main-actor-isolated).
-    @MainActor
-    @Test func testConsoleRootViewConstructsFromMainTarget() {
-        _ = TestConsoleRootView()
+    @Test func standaloneTestAppOwnsTheConsoleRootView() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/test/TestConsoleView.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(source.contains("struct TestConsoleRootView: View"))
     }
 }
 #endif

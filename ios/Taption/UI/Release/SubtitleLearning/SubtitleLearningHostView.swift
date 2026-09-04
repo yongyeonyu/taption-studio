@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import TaptionSubtitleLearningKit
 import UniformTypeIdentifiers
 
 /// Shared content host for the AI Settings learning tabs. It owns the learning

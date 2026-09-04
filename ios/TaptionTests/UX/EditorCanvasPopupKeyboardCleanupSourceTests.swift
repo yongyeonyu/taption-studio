@@ -564,8 +564,12 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
 
         #expect(afterPrepare.contains("suppressTimelineInlineTextFocusDuringUserNavigation = false"))
-        #expect(afterSelection.contains("onSelectSubtitleWithPlayhead(segmentID, nil)"))
-        #expect(afterSelection.contains("onSelectSubtitle(segmentID)"))
+        #expect(
+            afterSelection.contains(
+                "onSelectSubtitleWithPlayhead(effectiveSegmentID, nil)"
+            )
+        )
+        #expect(afterSelection.contains("onSelectSubtitle(effectiveSegmentID)"))
         #expect(afterSelection.contains("suppressTimelineInlineTextFocusDuringUserNavigation = false"))
         try expect(
             "suppressTimelineInlineTextFocusDuringUserNavigation = false",
@@ -574,7 +578,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
         try expect(
             "editorModeTransitionStore.admitEditing(",
-            before: "beginNormalSubtitleEditTextFocus(to: segmentID",
+            before: "beginNormalSubtitleEditTextFocus(to: effectiveSegmentID",
             in: body
         )
     }
@@ -733,9 +737,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func beginSubtitleTextEditingCommon",
             to: "func moveKeyboardNavigationUp"
         )
-        #expect(entryBody.contains("mode.editingSubtitleEditorID == segmentID"))
+        #expect(
+            entryBody.contains(
+                "effectiveMode.editingSubtitleEditorID == effectiveSegmentID"
+            )
+        )
         #expect(entryBody.contains("scheduleDeferredSubtitleEditorTextFocus("))
-        #expect(entryBody.contains("to: segmentID"))
+        #expect(entryBody.contains("to: effectiveSegmentID"))
 
         let coordinatorSource = try sourceFile(
             "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
@@ -1122,13 +1130,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
     }
 
     private func sourceFile(_ relativePath: String) throws -> String {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let iosRoot = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let sourceURL = iosRoot.appendingPathComponent(relativePath)
-        return try String(contentsOf: sourceURL, encoding: .utf8)
+        try EditorSourceContractReader.read(relativePath)
     }
 
     private func sourceSlice(_ source: String, from startToken: String, to endToken: String) throws -> String {

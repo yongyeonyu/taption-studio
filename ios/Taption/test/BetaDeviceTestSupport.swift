@@ -2,45 +2,16 @@ import CryptoKit
 import Foundation
 
 #if DEBUG
+import TaptionEditorTestSupport
 import UIKit
 
-nonisolated enum BetaDeviceTestPlan: String {
-    case basicFeatures = "basic_features"
-    case deviceRegression = "device_regression"
-    case editorWorkflow = "editor_workflow"
-    case realDeviceBasicValidation = "real_device_basic_validation"
-    case realDeviceFullValidation = "real_device_full_validation"
-    case nlePlayback = "nle_playback"
-    case nleClipEditingAssertions = "nle_clip_editing_assertions"
-    case speechRecognition = "speech_recognition"
-    case modelStorageDeleteUnusedAssertions = "model_storage_delete_unused_assertions"
-    case voicePanelAssertions = "voice_panel_assertions"
-    case cutBoundaryAdjustmentAssertions = "cut_boundary_adjustment_assertions"
-    case sttMenuActions = "stt_menu_actions"
-    case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
-    case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
-    case stt2Refinement = "stt2_refinement"
-    case sttAppleRecognition = "stt_apple_recognition"
-    case sttWhisperRecognition = "stt_whisper_recognition"
-    case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
-    case touchKeyboardFixture = "touch_keyboard_fixture"
-    case videoAnalysis = "video_analysis"
-    case speakerDiarization = "speaker_diarization"
-    case translationBackground = "translation_background"
-    case codecInspection = "codec_inspection"
-    case codecTranscode = "codec_transcode"
-    case codecTranscodeCancel = "codec_transcode_cancel"
-    case previewProxy = "preview_proxy"
-    case av1Route = "av1_route"
-    case av1CancelCleanup = "av1_cancel_cleanup"
-    case burnedSubtitleExport = "burned_subtitle_export"
-    case interactionPerformance = "interaction_performance"
-    case interactionGlobalDragPerformance = "interaction_global_drag_performance"
-    case interactionProjectDragPerformance = "interaction_project_drag_performance"
-    case interactionSubtitlePerformance = "interaction_subtitle_performance"
-    case interactionClipPerformance = "interaction_clip_performance"
-    case shiftArrowTextSelection = "shift_arrow_text_selection"
-}
+typealias BetaDeviceTestPlan = TaptionEditorTestSupport.BetaDeviceTestPlan
+typealias BetaDeviceTestEncodedVideoMode =
+    TaptionEditorTestSupport.BetaDeviceTestEncodedVideoMode
+typealias BetaDeviceTestEncodedVideoAudioMode =
+    TaptionEditorTestSupport.BetaDeviceTestEncodedVideoAudioMode
+typealias BetaDeviceTestAlphaCueSamplingPolicy =
+    TaptionEditorTestSupport.BetaDeviceTestAlphaCueSamplingPolicy
 
 nonisolated enum BetaDeviceTestFileDigest {
     static func sha256Hex(of url: URL) -> String? {
@@ -103,16 +74,6 @@ nonisolated enum BetaDeviceTestRequiredInterfaceOrientation: String {
     }
 }
 
-nonisolated enum BetaDeviceTestEncodedVideoMode: String {
-    case burned
-    case alpha
-}
-
-nonisolated enum BetaDeviceTestEncodedVideoAudioMode: String {
-    case passthrough
-    case editedAAC = "edited_aac"
-}
-
 nonisolated struct BetaDeviceTestConfiguration {
     let plan: BetaDeviceTestPlan
     let testDirectory: URL
@@ -145,12 +106,15 @@ nonisolated struct BetaDeviceTestConfiguration {
         environment: [String: String],
         fileManager: FileManager = .default
     ) -> BetaDeviceTestConfiguration {
-        let planValue = Self.string(
-            "TAPTION_BETA_DEVICE_TEST_PLAN",
-            in: environment,
-            defaultValue: environment["TAPTION_DEVICE_TEST_PLAN"] ?? "nle_playback"
+        let environmentConfiguration = BetaDeviceTestEnvironmentConfiguration.make(
+            environment: environment,
+            defaultSTT2ModelIDRawValue:
+                WhisperRecognitionSTT2Candidate.fixed.runtimeModelID.rawValue,
+            supportedSpeakerDiarizationEngineRawValues: Set(
+                SpeakerDiarizationEngineID.allCases.map(\.rawValue)
+            )
         )
-        let plan = BetaDeviceTestPlan(rawValue: planValue) ?? .nlePlayback
+        let plan = environmentConfiguration.plan
         let mediaFilename = Self.string(
             "TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME",
             in: environment,
@@ -170,15 +134,7 @@ nonisolated struct BetaDeviceTestConfiguration {
             defaultValue: environment["TAPTION_NLE_PLAYBACK_DEVICE_PROOF_LOG_FILENAME"]
                 ?? "beta-device-test.jsonl"
         )
-        let duration = Self.double(
-            "TAPTION_BETA_DEVICE_TEST_DURATION",
-            in: environment,
-            defaultValue: Self.double(
-                "TAPTION_NLE_PLAYBACK_DEVICE_PROOF_DURATION",
-                in: environment,
-                defaultValue: 180
-            )
-        )
+        let duration = environmentConfiguration.duration
         let playbackSeconds = Self.double(
             "TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS",
             in: environment,
@@ -248,56 +204,30 @@ nonisolated struct BetaDeviceTestConfiguration {
             in: environment,
             defaultValue: defaultWhisperModelID
         )
-        let whisperSTT2ModelID = Self.whisperModelID(
-            "TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID",
-            in: environment,
-            defaultValue: WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
-        )
+        let whisperSTT2ModelID = WhisperRecognitionModelID(
+            rawValue: environmentConfiguration.stt2ModelIDRawValue
+        ) ?? WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
         let sttPlaybackDuringRecognition = Self.flag(
             "TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION",
             in: environment,
             defaultValue: false
         )
-        let stt2ExecutionMode = Self.optionalString(
-            "TAPTION_BETA_DEVICE_TEST_STT2_MODE",
-            in: environment
-        ).flatMap(WhisperRecognitionSTT2ExecutionMode.init(rawValue:))
-        let expectedCodecLabel = Self.optionalString(
-            "TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC",
-            in: environment
-        )
-        let expectedCodec = expectedCodecLabel.map { MediaCodecVideoCodec.from(label: $0) }
-            .flatMap { $0 == .unknown ? nil : $0 }
-        let encodedVideoMode = Self.optionalString(
-            "TAPTION_BETA_DEVICE_TEST_EXPORT_MODE",
-            in: environment
-        ).flatMap(BetaDeviceTestEncodedVideoMode.init(rawValue:)) ?? .burned
-        let encodedVideoAudioMode = Self.optionalString(
-            "TAPTION_BETA_DEVICE_TEST_EXPORT_AUDIO_MODE",
-            in: environment
-        ).flatMap(BetaDeviceTestEncodedVideoAudioMode.init(rawValue:)) ?? .passthrough
-        let simulatesHardwareEncoderUnavailable = Self.flag(
-            "TAPTION_BETA_DEVICE_TEST_FORCE_HARDWARE_UNAVAILABLE",
-            in: environment,
-            defaultValue: false
-        )
-        let encodedVideoConfigurationValid = !(
-            encodedVideoMode == .alpha
-                && (expectedCodec == .h264
-                    || encodedVideoAudioMode != .passthrough
-                    || simulatesHardwareEncoderUnavailable)
-        )
-        let speakerDiarizationEngine = SpeakerDiarizationEngineID.normalized(
-            Self.optionalString(
-                "TAPTION_BETA_DEVICE_TEST_SPEAKER_ENGINE",
-                in: environment
-            )
-        )
-        let requiresSpeakerDiarizationGroundTruth = Self.flag(
-            "TAPTION_BETA_DEVICE_TEST_REQUIRE_SPEAKER_GROUND_TRUTH",
-            in: environment,
-            defaultValue: false
-        )
+        let stt2ExecutionMode = environmentConfiguration.stt2ExecutionModeRawValue
+            .flatMap(WhisperRecognitionSTT2ExecutionMode.init(rawValue:))
+        let expectedCodec = environmentConfiguration.expectedCodec.flatMap {
+            MediaCodecVideoCodec(rawValue: $0.rawValue)
+        }
+        let encodedVideoMode = environmentConfiguration.encodedVideoMode
+        let encodedVideoAudioMode = environmentConfiguration.encodedVideoAudioMode
+        let simulatesHardwareEncoderUnavailable =
+            environmentConfiguration.simulatesHardwareEncoderUnavailable
+        let encodedVideoConfigurationValid =
+            environmentConfiguration.encodedVideoConfigurationValid
+        let speakerDiarizationEngine = environmentConfiguration
+            .speakerDiarizationEngineRawValue
+            .flatMap(SpeakerDiarizationEngineID.init(rawValue:))
+        let requiresSpeakerDiarizationGroundTruth =
+            environmentConfiguration.requiresSpeakerDiarizationGroundTruth
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

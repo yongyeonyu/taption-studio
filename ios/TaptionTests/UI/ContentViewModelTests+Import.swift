@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import TaptionProjectFormatKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption

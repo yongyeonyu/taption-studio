@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TaptionSpeechRuntimeKit
 
 @MainActor
 final class AITranslationProviderCoordinator: ObservableObject {

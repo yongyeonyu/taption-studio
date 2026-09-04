@@ -4899,7 +4899,7 @@ struct TimelineSegmentSurfaceHostTests {
             .deletingLastPathComponent()
         let hostSource = try String(
             contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineTrackHostView.swift"
+                "Taption/UI/Release/TimelineSegmentSurfaceHostView.swift"
             ),
             encoding: .utf8
         )
@@ -4959,7 +4959,7 @@ struct TimelineSegmentSurfaceHostTests {
             .deletingLastPathComponent()
         let hostSource = try String(
             contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineTrackHostView.swift"
+                "Taption/UI/Release/TimelineSegmentSurfaceHostView.swift"
             ),
             encoding: .utf8
         )

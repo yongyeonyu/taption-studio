@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSpeechRuntimeKit
 import UIKit
 
 extension ContentViewModel {

@@ -24,7 +24,7 @@ struct AudioEnhancementPlaybackRouteTests {
 
         #expect(result.resolution == .original)
         #expect(result.asset === directAsset)
-        #expect(!model.audioEnhancementFeatureCoordinator.state.isEnabled)
+        #expect(!model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
     }
 
     @Test func validatedEnhancedManifestRoutesThroughCoordinatorAndComposition() throws {
@@ -43,17 +43,17 @@ struct AudioEnhancementPlaybackRouteTests {
 
         #expect(result.resolution == .enhanced)
         #expect(result.asset === directAsset)
-        #expect(model.audioEnhancementFeatureCoordinator.state.isEnabled)
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
         #expect(
-            model.audioEnhancementFeatureCoordinator.state.requestedEngine
+            model.audioEnhancementSessionOwner.featureCoordinator.state.requestedEngine
                 == .webRTCAudioProcessing
         )
         #expect(
-            model.audioEnhancementFeatureCoordinator.state.activeDerivativeID
+            model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
                 == "derivative.g1.m4a"
         )
         guard case .applied(_, let derivativeID) =
-                model.audioEnhancementFeatureCoordinator.state.phase else {
+                model.audioEnhancementSessionOwner.featureCoordinator.state.phase else {
             Issue.record("Expected the persisted enhanced selection to be applied")
             return
         }
@@ -82,8 +82,8 @@ struct AudioEnhancementPlaybackRouteTests {
         )
 
         #expect(result.resolution == .original)
-        #expect(!model.audioEnhancementFeatureCoordinator.state.isEnabled)
-        #expect(model.audioEnhancementFeatureCoordinator.state.phase == .idle)
+        #expect(!model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.phase == .idle)
     }
 
     @Test func persistedEngineRestoresClearVoiceSelection() throws {
@@ -102,7 +102,7 @@ struct AudioEnhancementPlaybackRouteTests {
 
         #expect(result.resolution == .enhanced)
         #expect(
-            model.audioEnhancementFeatureCoordinator.state.requestedEngine
+            model.audioEnhancementSessionOwner.featureCoordinator.state.requestedEngine
                 == .taptionClearVoice
         )
     }
@@ -118,14 +118,14 @@ struct AudioEnhancementPlaybackRouteTests {
             sourceMediaURL: fixture.originalURL
         )
 
-        #expect(model.audioEnhancementSourceIdentity == fixture.source)
-        #expect(model.audioEnhancementFeatureCoordinator.state.isEnabled)
+        #expect(model.audioEnhancementSessionOwner.sourceIdentity == fixture.source)
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
         #expect(
-            model.audioEnhancementFeatureCoordinator.state.activeDerivativeID
+            model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
                 == "derivative.g1.m4a"
         )
         guard case .applied(_, let derivativeID) =
-                model.audioEnhancementFeatureCoordinator.state.phase else {
+                model.audioEnhancementSessionOwner.featureCoordinator.state.phase else {
             Issue.record("Expected persisted selection to be ready for direct routing")
             return
         }
@@ -154,9 +154,9 @@ struct AudioEnhancementPlaybackRouteTests {
         )
 
         #expect(result.resolution == .unavailable(reason: "composition_unavailable"))
-        #expect(!model.audioEnhancementFeatureCoordinator.state.isEnabled)
-        #expect(model.audioEnhancementFeatureCoordinator.state.activeDerivativeID == nil)
-        #expect(model.audioEnhancementFeatureCoordinator.state.phase == .idle)
+        #expect(!model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID == nil)
+        #expect(model.audioEnhancementSessionOwner.featureCoordinator.state.phase == .idle)
     }
 
     private struct Fixture {

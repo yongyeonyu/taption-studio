@@ -658,26 +658,34 @@ struct ContentView: View {
                 }
     }
 
-    private var mainNavigationStack: some View {
-        NavigationStack {
-            mainNavigationPresentationBase
-                .confirmationDialog(
-                    lumaPromptTitle,
-                    isPresented: lumaTrackPromptPresentedBinding,
-                    titleVisibility: .visible,
-                    presenting: model.lumaTrackPrompt
-                ) { prompt in
-                    ForEach(prompt.options) { option in
-                        Button(option.title) {
-                            model.confirmLumaTrackPrompt(optionID: option.id)
-                        }
-                    }
-                    Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
-                        model.cancelLumaTrackPrompt()
-                    }
-                } message: { prompt in
+    private var mainNavigationLumaPromptBase: some View {
+        mainNavigationPresentationBase
+            .confirmationDialog(
+                lumaPromptTitle,
+                isPresented: lumaTrackPromptPresentedBinding,
+                titleVisibility: .visible,
+                presenting: model.lumaTrackPrompt,
+                actions: lumaPromptActions,
+                message: { prompt in
                     Text(lumaPromptMessage(for: prompt))
                 }
+            )
+    }
+
+    @ViewBuilder
+    private func lumaPromptActions(prompt: LumaProjectTrackPromptState) -> some View {
+        ForEach(prompt.options) { option in
+            Button(option.title) {
+                model.confirmLumaTrackPrompt(optionID: option.id)
+            }
+        }
+        Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+            model.cancelLumaTrackPrompt()
+        }
+    }
+
+    private var mainNavigationAlertBase: some View {
+        mainNavigationLumaPromptBase
                 .alert(
                     appUILocalization.text(AppUIStrings.lumaExportConfirmTitle),
                     isPresented: $isLumaExportActionSheetPresented
@@ -815,6 +823,10 @@ struct ContentView: View {
                         )
                     )
                 }
+    }
+
+    private var mainNavigationInteractionBase: some View {
+        mainNavigationAlertBase
                 .overlay {
                     if let presentation = model.nleClipTransitionEditPresentation {
                         ClipTransitionEditorView(
@@ -897,6 +909,11 @@ struct ContentView: View {
                     InteractionDiagnosticsLogger.shared.flush()
                     model.prepareForBackgroundEnergySaving()
                 }
+    }
+
+    private var mainNavigationNotificationBase: some View {
+        mainNavigationInteractionBase
+                #if TAPTION_TESTS_APP
                 .onReceive(
                     NotificationCenter.default.publisher(
                         for: .betaDeviceTestBackgroundTranslationRequested
@@ -956,6 +973,7 @@ struct ContentView: View {
                         break
                     }
                 }
+                #endif
                 .onReceive(
                     NotificationCenter.default.publisher(
                         for: .taptionContinuedAnalysisExpired
@@ -990,23 +1008,23 @@ struct ContentView: View {
                     subtitleTranslationCoordinator.cancel()
                     model.tearDownPlaybackObservers()
                 }
+    }
+
+    private var mainNavigationStack: some View {
+        NavigationStack {
+            mainNavigationNotificationBase
+                #if TAPTION_TESTS_APP
                 .modifier(HelpScreenshotScenarioMarkerModifier())
                 // DEX-175: owner-free launch autorun for the Test Console. On an
-                // internal DEBUG build with `TAPTION_TEST_CONSOLE_AUTORUN` set,
+                // internal test build with `TAPTION_TEST_CONSOLE_AUTORUN` set,
                 // this presents the real console sheet (and optionally runs one
-                // plan) without an owner tap. Release compiles to a passthrough.
+                // plan) without an owner tap.
                 .modifier(TestConsoleAutorunModifier(channel: model.appEnvironment.channel))
+                #endif
         }
     }
 
-    var body: some View {
-        let _ = adaptivePresentationQualityRevision
-        #if DEBUG
-        let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
-            surface: "contentView",
-            playbackClockIsPlaying: model.isPlaying
-        )
-        #endif
+    private var localizedMainNavigationStack: some View {
         mainNavigationStack
             .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
             // Presentation modifiers attached outside `mainViewContent`
@@ -1045,6 +1063,10 @@ struct ContentView: View {
             .onChange(of: model.subtitleTranslationPresentationRevision) { _, _ in
                 refreshNLEClipReorderThumbnailsIfNeeded()
             }
+    }
+
+    private var decoratedMainNavigationStack: some View {
+        localizedMainNavigationStack
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
@@ -1070,6 +1092,17 @@ struct ContentView: View {
             ) { _ in
                 adaptivePresentationQualityRevision &+= 1
             }
+    }
+
+    var body: some View {
+        let _ = adaptivePresentationQualityRevision
+        #if DEBUG
+        let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
+            surface: "contentView",
+            playbackClockIsPlaying: model.isPlaying
+        )
+        #endif
+        decoratedMainNavigationStack
     }
 
     private func applyAppUILanguage(_ language: HelpLanguage) {
@@ -1513,7 +1546,7 @@ struct ContentView: View {
             voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
             voiceScriptState: model.voiceScriptState,
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
-            audioEnhancementCoordinator: model.audioEnhancementFeatureCoordinator,
+            audioEnhancementCoordinator: model.audioEnhancementSessionOwner.featureCoordinator,
             onRunAudioEnhancement: { engine, noiseReductionLevel, speechEnhancementLevel in
                 model.runAudioEnhancement(
                     engine: engine,

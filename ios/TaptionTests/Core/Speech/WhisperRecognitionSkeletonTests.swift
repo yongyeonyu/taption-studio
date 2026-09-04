@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 import Testing
 import UIKit
@@ -397,68 +398,6 @@ struct WhisperRecognitionSkeletonTests {
         #expect(system.source == "system")
         #expect(fallback.resolvedLocaleIdentifier == "en-US")
         #expect(fallback.source == "fallback")
-    }
-
-    @Test func servicePlanUsesImmutablePacketsAndApplySpeechCommitEntryPoint() throws {
-        let service = WhisperRecognitionService()
-        let request = WhisperRecognitionRequest(
-            mediaURL: URL(fileURLWithPath: "/tmp/heydealer.mp4"),
-            recognitionAudioURL: nil,
-            duration: 180,
-            backendID: .whisperKit,
-            modelID: .smallMultilingual,
-            requestedLocaleIdentifier: "ko-KR",
-            preprocessingMode: .denoisePlusClearVoice
-        )
-
-        let plan = try service.makeJobPlan(request: request, systemLocaleIdentifier: "en-US")
-
-        #expect(plan.backend.id == .whisperKit)
-        #expect(plan.model.id == .smallMultilingual)
-        #expect(plan.language.resolvedLocaleIdentifier == "ko-KR")
-        #expect(plan.audioPlan.outputSampleRate == 16_000)
-        #expect(!plan.audioPlan.modifiesSourceMedia)
-        #expect(!plan.audioPlan.modifiesPlaybackAudio)
-        #expect(plan.audioExtractionRequired)
-        #expect(plan.firstProofMaximumDuration == 60)
-        #expect(plan.emitsImmutablePackets)
-        #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
-    }
-
-    @Test func firstThreeMinuteNASMediaSimulationBuildsJobPlanWhenProvided() throws {
-        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
-              !mediaPath.isEmpty
-        else {
-            return
-        }
-        let mediaURL = URL(fileURLWithPath: mediaPath)
-        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
-
-        let service = WhisperRecognitionService()
-        let request = WhisperRecognitionRequest(
-            mediaURL: mediaURL,
-            recognitionAudioURL: nil,
-            duration: 180,
-            backendID: .whisperKit,
-            modelID: .smallMultilingual,
-            requestedLocaleIdentifier: "ko-KR",
-            preprocessingMode: .denoisePlusClearVoice
-        )
-
-        let plan = try service.makeJobPlan(request: request, systemLocaleIdentifier: "en-US")
-
-        #expect(request.duration == 180)
-        #expect(plan.backend.id == .whisperKit)
-        #expect(plan.model.id == .smallMultilingual)
-        #expect(plan.model.runtimeVariant == "openai_whisper-small")
-        #expect(plan.model.modelRepository == "argmaxinc/whisperkit-coreml")
-        #expect(plan.audioExtractionRequired)
-        #expect(plan.audioPlan.outputSampleRate == 16_000)
-        #expect(plan.audioPlan.channelCount == 1)
-        #expect(plan.audioPlan.settings.targetSpeechRMSDBFS == -21)
-        #expect(plan.audioPlan.settings.maxGainDB == 9)
-        #expect(plan.audioPlan.settings.peakCeilingDBFS == -1)
-        #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
     }
 
     @Test func firstThreeMinuteNASMediaSimulationBuildsBackendSpikeReportsWhenProvided() throws {

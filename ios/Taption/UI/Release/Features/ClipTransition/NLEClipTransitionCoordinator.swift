@@ -1,6 +1,18 @@
 import Foundation
 import TaptionCoreEngine
 
+/// Owns the clip-transition state machine, projections and preview task outside
+/// `ContentViewModel`. The model composes this owner and remains responsible
+/// only for document mutation, Undo, playback and persistence bridges.
+@MainActor
+final class NLEClipTransitionFeatureOwner {
+    var coordinator = NLEClipTransitionCoordinator()
+
+    deinit {
+        coordinator.previewRebuildTask?.cancel()
+    }
+}
+
 /// Feature-owned state for clip-transition editing. `ContentViewModel` remains
 /// the MainActor bridge for playback, document mutation, Undo and persistence;
 /// this value owns every draft/session/preview lifetime.
@@ -86,24 +98,24 @@ struct ClipTransitionEditSession: Equatable, Sendable {
 
 extension ContentViewModel {
     var nleClipTransitionsRevision: Int {
-        nleClipTransitionCoordinator.revision
+        nleClipTransitionFeatureOwner.coordinator.revision
     }
 
     var nleClipTransitionSubtitleAdjustmentByPair:
         [NLEClipTransitionPair: NLEClipTransitionSubtitleAdjustment] {
-        get { nleClipTransitionCoordinator.subtitleAdjustmentByPair }
+        get { nleClipTransitionFeatureOwner.coordinator.subtitleAdjustmentByPair }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.subtitleAdjustmentByPair = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionDetailsByPair:
         [NLEClipTransitionPair: NLEClipTransitionDetails] {
-        get { nleClipTransitionCoordinator.detailsByPair }
+        get { nleClipTransitionFeatureOwner.coordinator.detailsByPair }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             guard coordinator.detailsByPair != newValue else { return }
             coordinator.detailsByPair = newValue
             coordinator.advanceRevision()
@@ -116,7 +128,7 @@ extension ContentViewModel {
                     transitionRevision: coordinator.revision,
                     cached: coordinator.projectionSnapshot
                 )
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
             nleTimelineTotalFramesCache = max(
                 coordinator.projectionSnapshot?.projection.totalFrames ?? 0,
                 timelineFillerState.totalFrames
@@ -136,88 +148,88 @@ extension ContentViewModel {
 
     var nleClipTransitionProjectionSnapshot:
         NLEClipTransitionProjectionSnapshot? {
-        nleClipTransitionCoordinator.projectionSnapshot
+        nleClipTransitionFeatureOwner.coordinator.projectionSnapshot
     }
 
     var nleClipTransitionEditPresentation: ClipTransitionEditPresentation? {
-        get { nleClipTransitionCoordinator.editPresentation }
+        get { nleClipTransitionFeatureOwner.coordinator.editPresentation }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.editPresentation = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionEditSession: ClipTransitionEditSession? {
-        get { nleClipTransitionCoordinator.editSession }
+        get { nleClipTransitionFeatureOwner.coordinator.editSession }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.editSession = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionResizeSession: ClipTransitionEditSession? {
-        get { nleClipTransitionCoordinator.resizeSession }
+        get { nleClipTransitionFeatureOwner.coordinator.resizeSession }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.resizeSession = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionResizePair: NLEClipTransitionPair? {
-        get { nleClipTransitionCoordinator.resizePair }
+        get { nleClipTransitionFeatureOwner.coordinator.resizePair }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.resizePair = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionPreviewTransitions: [NLEClipTransition]? {
-        get { nleClipTransitionCoordinator.previewTransitions }
+        get { nleClipTransitionFeatureOwner.coordinator.previewTransitions }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.previewTransitions = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionPreviewDetailsByPair:
         [NLEClipTransitionPair: NLEClipTransitionDetails]? {
-        get { nleClipTransitionCoordinator.previewDetailsByPair }
+        get { nleClipTransitionFeatureOwner.coordinator.previewDetailsByPair }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.previewDetailsByPair = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionPreviewLoopRange: ClosedRange<TimeInterval>? {
-        get { nleClipTransitionCoordinator.previewLoopRange }
+        get { nleClipTransitionFeatureOwner.coordinator.previewLoopRange }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.previewLoopRange = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionResizePreviewTimelineCache: TimelineCache? {
-        get { nleClipTransitionCoordinator.resizePreviewTimelineCache }
+        get { nleClipTransitionFeatureOwner.coordinator.resizePreviewTimelineCache }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.resizePreviewTimelineCache = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 
     var nleClipTransitionResizePreviewTransitions: [NLEClipTransition]? {
-        get { nleClipTransitionCoordinator.resizePreviewTransitions }
+        get { nleClipTransitionFeatureOwner.coordinator.resizePreviewTransitions }
         set {
-            var coordinator = nleClipTransitionCoordinator
+            var coordinator = nleClipTransitionFeatureOwner.coordinator
             coordinator.resizePreviewTransitions = newValue
-            nleClipTransitionCoordinator = coordinator
+            nleClipTransitionFeatureOwner.coordinator = coordinator
         }
     }
 }

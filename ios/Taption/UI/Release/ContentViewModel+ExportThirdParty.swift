@@ -498,7 +498,7 @@ extension ContentViewModel {
         throws -> NLEMultisourceDetachedBuildInput {
         let clips = nleTimelineClips
         var runtimeAssets = nleRuntimeAssetByClipID
-        if audioEnhancementFeatureCoordinator.state.isEnabled {
+        if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
             var resolvedBySource: [URL: AVAsset] = [:]
             for clip in clips {
                 guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }
@@ -982,7 +982,7 @@ extension ContentViewModel {
             // editable package track.
             let clips = nleTimelineClips
             var runtimeAssets = nleRuntimeAssetByClipID
-            if audioEnhancementFeatureCoordinator.state.isEnabled {
+            if audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
                 var resolvedBySource: [URL: AVAsset] = [:]
                 for clip in clips {
                     guard let sourceURL = clip.sourceURL, sourceURL.isFileURL else { continue }

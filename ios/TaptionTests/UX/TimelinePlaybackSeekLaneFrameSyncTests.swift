@@ -700,7 +700,7 @@ final class TimelinePlaybackSeekLaneFrameSyncTests: XCTestCase {
     /// It may never soften the verdict.
     func testSurfaceSyncRecordNamesAnUnsettledSeekWithoutExcusingIt() throws {
         let source = try sourceText(
-            "Taption/UI/Release/TimelineTrackHostView.swift"
+            "Taption/UI/Release/TimelineRetainedLaneFrameSyncLedger.swift"
         )
         let ledger = try XCTUnwrap(
             source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
@@ -727,7 +727,7 @@ final class TimelinePlaybackSeekLaneFrameSyncTests: XCTestCase {
 
     func testLaneLedgerRecordCarriesThePlaybackAndSeekFields() throws {
         let source = try sourceText(
-            "Taption/UI/Release/TimelineTrackHostView.swift"
+            "Taption/UI/Release/TimelineRetainedLaneFrameSyncLedger.swift"
         )
         let ledger = try XCTUnwrap(
             source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
@@ -815,14 +815,16 @@ final class TimelinePlaybackSeekLaneFrameSyncTests: XCTestCase {
                 && harness.contains("&& seekSettlePassed"),
             "the lane verdict must reach the acceptance record"
         )
-        XCTAssertEqual(
-            ContentViewModel.interactionProjectRequiredBoundaryCrossings,
-            2,
+        XCTAssertTrue(
+            harness.contains(
+                "static let interactionProjectRequiredBoundaryCrossings = 2"
+            ),
             "a run that crossed no boundary proved nothing about playback"
         )
-        XCTAssertEqual(
-            ContentViewModel.interactionProjectRequiredSeekSettles,
-            4
+        XCTAssertTrue(
+            harness.contains(
+                "static let interactionProjectRequiredSeekSettles = 4"
+            )
         )
     }
 

@@ -24,7 +24,9 @@ extension ContentViewModel {
             loadedMediaRuntimeOverrides = nil
             _ = url.startAccessingSecurityScopedResource()
             selectedVideoURL = url
+            #if TAPTION_TESTS_APP
             recordBetaDeviceTestCurrentMediaReferenceIfNeeded(url: url)
+            #endif
         }
     
         func replaceSelectedPhotoLibraryVideo(with localIdentifier: String) {

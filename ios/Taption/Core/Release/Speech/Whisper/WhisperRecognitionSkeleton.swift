@@ -2,6 +2,7 @@
 import CryptoKit
 import Foundation
 import TaptionSpeechPolicy
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 
 nonisolated enum RecognitionStage: String, Codable, Sendable {
@@ -82,68 +83,6 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
         self.sequence = sequence
     }
 }
-nonisolated struct WhisperRecognitionRequest: Equatable, Sendable {
-    let mediaURL: URL
-    let recognitionAudioURL: URL?
-    let duration: TimeInterval
-    let backendID: WhisperRecognitionBackendID
-    let modelID: WhisperRecognitionModelID
-    let requestedLocaleIdentifier: String?
-    let preprocessingMode: WhisperAudioPreprocessingMode
-}
-
-nonisolated struct WhisperRecognitionJobPlan: Equatable, Sendable {
-    let backend: WhisperRecognitionBackendDescriptor
-    let model: WhisperRecognitionModelDescriptor
-    let language: WhisperRecognitionLanguageResolution
-    let audioPlan: WhisperAudioPreprocessingPlan
-    let audioExtractionRequired: Bool
-    let firstProofMaximumDuration: TimeInterval?
-    let emitsImmutablePackets: Bool
-    let commitEntryPoint: String
-}
-
-nonisolated enum WhisperRecognitionServiceError: Error, Equatable, Sendable {
-    case unknownBackend
-    case unknownModel
-    case runtimeUnavailable
-}
-
-nonisolated struct WhisperRecognitionService {
-    func makeJobPlan(
-        request: WhisperRecognitionRequest,
-        systemLocaleIdentifier: String = Locale.current.identifier
-    ) throws -> WhisperRecognitionJobPlan {
-        guard let backend = WhisperRecognitionBackendCatalog.descriptor(for: request.backendID) else {
-            throw WhisperRecognitionServiceError.unknownBackend
-        }
-        guard let model = WhisperRecognitionModelCatalog.descriptor(for: request.modelID) else {
-            throw WhisperRecognitionServiceError.unknownModel
-        }
-        return WhisperRecognitionJobPlan(
-            backend: backend,
-            model: model,
-            language: WhisperRecognitionLanguageResolver.resolve(
-                requestedLocaleIdentifier: request.requestedLocaleIdentifier,
-                systemLocaleIdentifier: systemLocaleIdentifier
-            ),
-            audioPlan: WhisperAudioPreprocessor.plan(mode: request.preprocessingMode),
-            audioExtractionRequired: request.recognitionAudioURL == nil,
-            firstProofMaximumDuration: min(
-                request.duration,
-                WhisperRecognitionPerformanceProfile.balancedFirstProof.firstProofClipLimit
-            ),
-            emitsImmutablePackets: true,
-            commitEntryPoint: "applySpeechAutoCaptionSegments"
-        )
-    }
-
-    func startRecognition(request: WhisperRecognitionRequest) async throws -> AsyncStream<RecognitionStagePacket> {
-        _ = try makeJobPlan(request: request)
-        throw WhisperRecognitionServiceError.runtimeUnavailable
-    }
-}
-
 nonisolated enum WhisperRecognitionEnsembleQualityMode: String, Codable, CaseIterable, Sendable {
     case fast
     case balanced
@@ -1242,6 +1181,86 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     }
 }
 
+private extension RecognitionTimeRange {
+    nonisolated var runtimeRange: SpeechRuntimeTimeRange {
+        SpeechRuntimeTimeRange(start: start, end: end)
+    }
+}
+
+private extension WhisperRecognitionWindowStrategyID {
+    nonisolated var runtimeStrategy: SpeechRuntimeWindowStrategyID {
+        SpeechRuntimeWindowStrategyID(rawValue: rawValue) ?? .adaptiveWindow
+    }
+}
+
+private extension WhisperRecognitionVADWindowPolicyID {
+    nonisolated var runtimePolicy: SpeechRuntimeVADWindowPolicyID {
+        SpeechRuntimeVADWindowPolicyID(rawValue: rawValue) ?? .overlapMerge
+    }
+}
+
+private extension WhisperRecognitionProgressiveWindow {
+    nonisolated var runtimeWindow: SpeechRuntimeProgressiveWindow {
+        SpeechRuntimeProgressiveWindow(
+            id: id,
+            timeRange: timeRange.runtimeRange,
+            sequence: sequence
+        )
+    }
+
+    nonisolated init(_ runtimeWindow: SpeechRuntimeProgressiveWindow) {
+        self.init(
+            id: runtimeWindow.id,
+            timeRange: RecognitionTimeRange(
+                start: runtimeWindow.timeRange.start,
+                end: runtimeWindow.timeRange.end
+            ),
+            sequence: runtimeWindow.sequence
+        )
+    }
+}
+
+private extension WhisperRecognitionDecodeWindow {
+    nonisolated init(_ runtimeWindow: SpeechRuntimeDecodeWindow) {
+        self.init(
+            id: runtimeWindow.id,
+            sequence: runtimeWindow.sequence,
+            decodeRange: RecognitionTimeRange(
+                start: runtimeWindow.decodeRange.start,
+                end: runtimeWindow.decodeRange.end
+            ),
+            publishRange: RecognitionTimeRange(
+                start: runtimeWindow.publishRange.start,
+                end: runtimeWindow.publishRange.end
+            ),
+            publishWindows: runtimeWindow.publishWindows.map(WhisperRecognitionProgressiveWindow.init)
+        )
+    }
+}
+
+private extension WhisperRecognitionProgressivePlan {
+    nonisolated init(runtimePlan: SpeechRuntimeProgressivePlan) {
+        self.init(
+            jobID: runtimePlan.jobID,
+            windowStrategyID: WhisperRecognitionWindowStrategyID(
+                rawValue: runtimePlan.windowStrategyID.rawValue
+            ) ?? .defaultStrategy,
+            vadWindowPolicy: WhisperRecognitionVADWindowPolicyID(
+                rawValue: runtimePlan.vadWindowPolicy.rawValue
+            ) ?? .productionDefault,
+            effectiveWindowDuration: runtimePlan.effectiveWindowDuration,
+            firstStableWindowDuration: runtimePlan.firstStableWindowDuration,
+            windows: runtimePlan.windows.map(WhisperRecognitionProgressiveWindow.init),
+            publishMinimumInterval: runtimePlan.publishMinimumInterval,
+            allowsInteractivePlaybackDuringRecognition: runtimePlan.allowsInteractivePlaybackDuringRecognition,
+            protectsUserEditedRows: runtimePlan.protectsUserEditedRows,
+            decodeWindows: runtimePlan.decodeWindows.map(WhisperRecognitionDecodeWindow.init),
+            decodeWindowDuration: runtimePlan.decodeWindowDuration,
+            decodeOverlapDuration: runtimePlan.decodeOverlapDuration
+        )
+    }
+}
+
 nonisolated enum WhisperRecognitionProgressivePlanner {
     static func plan(
         jobID: UUID = UUID(),
@@ -1252,552 +1271,29 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) -> WhisperRecognitionProgressivePlan {
-        let clampedDuration = max(0, duration)
-        let publishPlanningStrategy = windowStrategy.publishWindowPlanningStrategy
-        let clampedWindowDuration = max(
-            1,
-            windowDuration > 0 ? windowDuration : publishPlanningStrategy.defaultWindowDuration
-        )
-        let effectiveWindowDuration = effectiveWindowDuration(
-            strategy: publishPlanningStrategy,
-            duration: clampedDuration,
-            requestedWindowDuration: clampedWindowDuration,
-            performanceProfile: performanceProfile
-        )
-        let firstWindowDuration = firstStableWindowDuration(
-            strategy: publishPlanningStrategy,
-            duration: clampedDuration,
-            effectiveWindowDuration: effectiveWindowDuration,
-            performanceProfile: performanceProfile
-        )
-        let windows = progressiveWindows(
-            duration: clampedDuration,
-            effectiveWindowDuration: effectiveWindowDuration,
-            firstWindowDuration: firstWindowDuration,
-            vadSpeechRanges: vadSpeechRanges,
-            vadWindowPolicy: vadWindowPolicy
-        )
-        let decodeWindowDuration = decodeWindowDuration(
-            strategy: windowStrategy,
-            duration: clampedDuration,
-            effectiveWindowDuration: effectiveWindowDuration,
-            performanceProfile: performanceProfile
-        )
-        let decodeOverlap = decodeOverlapDuration(
-            strategy: windowStrategy,
-            decodeWindowDuration: decodeWindowDuration
-        )
-        let decodeWindows = decodeWindows(
-            strategy: windowStrategy,
-            publishWindows: windows,
-            duration: clampedDuration,
-            decodeWindowDuration: decodeWindowDuration,
-            overlap: decodeOverlap
-        )
-
-        return WhisperRecognitionProgressivePlan(
+        let runtimePlan = SpeechRuntimeProgressivePlanner.plan(
             jobID: jobID,
-            windowStrategyID: windowStrategy,
-            vadWindowPolicy: vadWindowPolicy,
-            effectiveWindowDuration: effectiveWindowDuration,
-            firstStableWindowDuration: firstWindowDuration,
-            windows: windows,
-            publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
-            allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
-            protectsUserEditedRows: true,
-            decodeWindows: decodeWindows,
-            decodeWindowDuration: decodeWindowDuration,
-            decodeOverlapDuration: decodeOverlap
+            duration: duration,
+            windowDuration: windowDuration,
+            performanceProfile: performanceProfile.runtimeProfile,
+            windowStrategy: windowStrategy.runtimeStrategy,
+            vadSpeechRanges: vadSpeechRanges.map(\.runtimeRange),
+            vadWindowPolicy: vadWindowPolicy.runtimePolicy
         )
-    }
-
-    /// Target decode length. `nil`-safe for every strategy: only the aggregating
-    /// strategy departs from "one decode per publish window", so every other
-    /// strategy reports its publish length and keeps a 1:1 decode plan.
-    ///
-    /// 180s on high-tier hardware is deliberate and staged, not arbitrary:
-    ///   • Whisper's receptive field is 30s, and WhisperKit slides that 30s
-    ///     window internally (`TranscribeTask.run`), so 180s restores six full
-    ///     receptive fields of sentence context per decoder invocation where the
-    ///     8s publish slice previously gave the model 8s of audio padded to 30s
-    ///     with silence.
-    ///   • It is the first step of the owner's staged instruction (180s now,
-    ///     wider only after the probe A/B), and it keeps one decode window's
-    ///     16 kHz mono float buffer near 11.5 MB.
-    private static func decodeWindowDuration(
-        strategy: WhisperRecognitionWindowStrategyID,
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval,
-        performanceProfile: WhisperRecognitionPerformanceProfile
-    ) -> TimeInterval {
-        guard strategy.aggregatesDecodeContext, duration > 0 else {
-            return effectiveWindowDuration
-        }
-        let target = adaptiveLongFormWindowDuration(for: performanceProfile.deviceTier)
-        return min(duration, max(effectiveWindowDuration, target))
-    }
-
-    /// Hysteresis band on each side of a decode window.
-    ///
-    /// Must stay above WhisperKit's `DecodingOptions.windowClipTime` (1.0s),
-    /// which stops its internal seek loop that far short of the clip end; below
-    /// that the trailing second of every decode window would simply be lost.
-    /// 3s also covers a spoken clause on either side of a publish boundary,
-    /// which is what the decoder needs to finish the sentence it is cut on.
-    static let decodeHysteresisOverlapSeconds: TimeInterval = 3
-
-    private static func decodeOverlapDuration(
-        strategy: WhisperRecognitionWindowStrategyID,
-        decodeWindowDuration: TimeInterval
-    ) -> TimeInterval {
-        guard strategy.aggregatesDecodeContext, decodeWindowDuration > 0 else { return 0 }
-        return max(0, min(decodeHysteresisOverlapSeconds, decodeWindowDuration / 4))
+        return WhisperRecognitionProgressivePlan(runtimePlan: runtimePlan)
     }
 
     /// 1:1 decode plan — one decoder invocation per publish window, no overlap.
-    /// This is exactly what every strategy did before aggregation existed.
+    /// Retained as an app compatibility seam; planning lives in the runtime package.
     static func oneDecodeWindowPerPublishWindow(
         _ publishWindows: [WhisperRecognitionProgressiveWindow]
     ) -> [WhisperRecognitionDecodeWindow] {
-        publishWindows.enumerated().map { offset, window in
-            WhisperRecognitionDecodeWindow(
-                id: window.id,
-                sequence: offset + 1,
-                decodeRange: window.timeRange,
-                publishRange: window.timeRange,
-                publishWindows: [window]
-            )
-        }
-    }
-
-    /// Largest silence a decode window may swallow while grouping. Above this,
-    /// grouping would feed the decoder minutes of VAD-rejected silence, which
-    /// costs encoder time and invites silence hallucinations. Matches the
-    /// `speechRangeWindows` merge tolerance.
-    private static let decodeGroupMaximumInternalGap: TimeInterval = 2.0
-
-    private static func decodeWindows(
-        strategy: WhisperRecognitionWindowStrategyID,
-        publishWindows: [WhisperRecognitionProgressiveWindow],
-        duration: TimeInterval,
-        decodeWindowDuration: TimeInterval,
-        overlap: TimeInterval
-    ) -> [WhisperRecognitionDecodeWindow] {
-        guard strategy.aggregatesDecodeContext,
-              decodeWindowDuration > 0,
-              publishWindows.count > 1 else {
-            return oneDecodeWindowPerPublishWindow(publishWindows)
-        }
-
-        var groups: [[WhisperRecognitionProgressiveWindow]] = []
-        var current: [WhisperRecognitionProgressiveWindow] = []
-
-        for window in publishWindows {
-            // The first publish window is the fast-first-paint window; it always
-            // decodes alone so the time to the first visible subtitle is
-            // unchanged by aggregation.
-            if window.sequence == 1 {
-                groups.append([window])
-                continue
-            }
-            guard let first = current.first, let last = current.last else {
-                current = [window]
-                continue
-            }
-            let wouldExceedTarget = window.timeRange.end - first.timeRange.start > decodeWindowDuration
-            let gap = window.timeRange.start - last.timeRange.end
-            if wouldExceedTarget || gap > decodeGroupMaximumInternalGap {
-                groups.append(current)
-                current = [window]
-            } else {
-                current.append(window)
-            }
-        }
-        if !current.isEmpty {
-            groups.append(current)
-        }
-
-        return groups.enumerated().compactMap { offset, group in
-            guard let first = group.first, let last = group.last else { return nil }
-            let publishRange = RecognitionTimeRange(
-                start: first.timeRange.start,
-                end: last.timeRange.end
-            )
-            // The first group keeps its exact publish range so the first paint
-            // decodes precisely the audio it publishes.
-            let leading = offset == 0 ? 0 : overlap
-            let decodeRange = RecognitionTimeRange(
-                start: max(0, publishRange.start - leading),
-                end: min(max(duration, publishRange.end), publishRange.end + overlap)
-            )
-            return WhisperRecognitionDecodeWindow(
-                id: UUID(),
-                sequence: offset + 1,
-                decodeRange: decodeRange,
-                publishRange: publishRange,
-                publishWindows: group
-            )
-        }
-    }
-
-    private static func progressiveWindows(
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval,
-        firstWindowDuration: TimeInterval?,
-        vadSpeechRanges: [RecognitionTimeRange],
-        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID
-    ) -> [WhisperRecognitionProgressiveWindow] {
-        if vadWindowPolicy != .disabled {
-            let speechWindows = speechRangeWindows(
-                duration: duration,
-                effectiveWindowDuration: effectiveWindowDuration,
-                vadSpeechRanges: vadSpeechRanges,
-                minimumWindowDuration: firstWindowDuration ?? min(effectiveWindowDuration, 5),
-                vadWindowPolicy: vadWindowPolicy
-            )
-            if !speechWindows.isEmpty {
-                return speechWindows
-            }
-        }
-
-        var windows: [WhisperRecognitionProgressiveWindow] = []
-        var start: TimeInterval = 0
-        var sequence = 1
-        while start < duration {
-            let end: TimeInterval
-            if sequence == 1, let firstWindowDuration {
-                end = min(duration, start + firstWindowDuration)
-            } else if let firstWindowDuration,
-                      start < effectiveWindowDuration,
-                      firstWindowDuration < effectiveWindowDuration {
-                end = min(duration, effectiveWindowDuration)
-            } else {
-                end = min(duration, start + effectiveWindowDuration)
-            }
-            windows.append(WhisperRecognitionProgressiveWindow(
-                id: UUID(),
-                timeRange: RecognitionTimeRange(start: start, end: end),
-                sequence: sequence
-            ))
-            sequence += 1
-            start = end
-        }
-        return windows
-    }
-
-    private static func speechRangeWindows(
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval,
-        vadSpeechRanges: [RecognitionTimeRange],
-        minimumWindowDuration: TimeInterval,
-        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault,
-        padding: TimeInterval = 1.25,
-        mergeGapTolerance: TimeInterval = 2.0
-    ) -> [WhisperRecognitionProgressiveWindow] {
-        guard duration > 0, effectiveWindowDuration > 0 else { return [] }
-        if vadWindowPolicy == .raw {
-            return rawSpeechRangeWindows(
-                duration: duration,
-                effectiveWindowDuration: effectiveWindowDuration,
-                vadSpeechRanges: vadSpeechRanges
-            )
-        }
-        var normalizedRanges: [RecognitionTimeRange] = []
-        normalizedRanges.reserveCapacity(vadSpeechRanges.count)
-        for range in vadSpeechRanges {
-            let start = max(0, min(duration, range.start - padding))
-            let end = max(0, min(duration, range.end + padding))
-            if end > start {
-                normalizedRanges.append(RecognitionTimeRange(start: start, end: end))
-            }
-        }
-        normalizedRanges.sort { lhs, rhs in
-            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
-        }
-        guard !normalizedRanges.isEmpty else { return [] }
-
-        var merged: [RecognitionTimeRange] = []
-        for range in normalizedRanges {
-            guard let last = merged.last else {
-                merged.append(range)
-                continue
-            }
-            if range.start - last.end <= mergeGapTolerance {
-                merged[merged.count - 1] = RecognitionTimeRange(
-                    start: last.start,
-                    end: max(last.end, range.end)
-                )
-            } else {
-                merged.append(range)
-            }
-        }
-
-        let speechWindowMinimumDuration = min(
-            effectiveWindowDuration,
-            max(1, minimumWindowDuration)
+        SpeechRuntimeProgressivePlanner.oneDecodeWindowPerPublishWindow(
+            publishWindows.map(\.runtimeWindow)
         )
-        let expandedRanges = mergeSpeechRanges(
-            merged.map {
-                expandedSpeechRange(
-                    $0,
-                    duration: duration,
-                    minimumDuration: speechWindowMinimumDuration
-                )
-            },
-            gapTolerance: 0
-        )
-
-        var windows: [WhisperRecognitionProgressiveWindow] = []
-        var sequence = 1
-        for range in expandedRanges {
-            var start = range.start
-            while start < range.end {
-                var end = min(range.end, start + effectiveWindowDuration)
-                if range.end - end > 0, range.end - end < speechWindowMinimumDuration {
-                    end = range.end
-                }
-                windows.append(WhisperRecognitionProgressiveWindow(
-                    id: UUID(),
-                    timeRange: RecognitionTimeRange(start: start, end: end),
-                    sequence: sequence
-                ))
-                sequence += 1
-                start = end
-            }
-        }
-        return windows
+        .map(WhisperRecognitionDecodeWindow.init)
     }
 
-    private static func rawSpeechRangeWindows(
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval,
-        vadSpeechRanges: [RecognitionTimeRange]
-    ) -> [WhisperRecognitionProgressiveWindow] {
-        guard duration > 0, effectiveWindowDuration > 0 else { return [] }
-        var normalizedRanges: [RecognitionTimeRange] = []
-        normalizedRanges.reserveCapacity(vadSpeechRanges.count)
-        for range in vadSpeechRanges {
-            let start = max(0, min(duration, range.start))
-            let end = max(0, min(duration, range.end))
-            if end > start {
-                normalizedRanges.append(RecognitionTimeRange(start: start, end: end))
-            }
-        }
-        normalizedRanges.sort { lhs, rhs in
-            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
-        }
-
-        if rawSpeechRangeWindowCount(
-            normalizedRanges,
-            effectiveWindowDuration: effectiveWindowDuration
-        ) > pathologicalRawWindowLimit(
-            duration: duration,
-            effectiveWindowDuration: effectiveWindowDuration
-        ) {
-            return packedRawSpeechRangeWindows(
-                normalizedRanges,
-                effectiveWindowDuration: effectiveWindowDuration
-            )
-        }
-
-        var windows: [WhisperRecognitionProgressiveWindow] = []
-        var sequence = 1
-        for range in normalizedRanges {
-            var start = range.start
-            while start < range.end {
-                let end = min(range.end, start + effectiveWindowDuration)
-                windows.append(WhisperRecognitionProgressiveWindow(
-                    id: UUID(),
-                    timeRange: RecognitionTimeRange(start: start, end: end),
-                    sequence: sequence
-                ))
-                sequence += 1
-                start = end
-            }
-        }
-        return windows
-    }
-
-    private static func rawSpeechRangeWindowCount(
-        _ ranges: [RecognitionTimeRange],
-        effectiveWindowDuration: TimeInterval
-    ) -> Int {
-        ranges.reduce(0) { count, range in
-            let duration = max(0, range.end - range.start)
-            guard duration > 0 else { return count }
-            return count + Int(ceil(duration / max(1, effectiveWindowDuration)))
-        }
-    }
-
-    private static func pathologicalRawWindowLimit(
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval
-    ) -> Int {
-        let durationWindowCount = Int(ceil(duration / max(1, effectiveWindowDuration)))
-        return max(24, durationWindowCount * 4)
-    }
-
-    private static func packedRawSpeechRangeWindows(
-        _ ranges: [RecognitionTimeRange],
-        effectiveWindowDuration: TimeInterval
-    ) -> [WhisperRecognitionProgressiveWindow] {
-        var packedRanges: [RecognitionTimeRange] = []
-        var currentStart: TimeInterval?
-        var currentEnd: TimeInterval?
-
-        func flushCurrentRange() {
-            guard let start = currentStart, let end = currentEnd, end > start else {
-                currentStart = nil
-                currentEnd = nil
-                return
-            }
-            packedRanges.append(RecognitionTimeRange(start: start, end: end))
-            currentStart = nil
-            currentEnd = nil
-        }
-
-        for range in ranges {
-            var start = range.start
-            while start < range.end {
-                let end = min(range.end, start + effectiveWindowDuration)
-                if let current = currentStart, end - current <= effectiveWindowDuration {
-                    currentEnd = max(currentEnd ?? end, end)
-                } else {
-                    flushCurrentRange()
-                    currentStart = start
-                    currentEnd = end
-                }
-                start = end
-            }
-        }
-        flushCurrentRange()
-
-        return packedRanges.enumerated().map { index, range in
-            WhisperRecognitionProgressiveWindow(
-                id: UUID(),
-                timeRange: range,
-                sequence: index + 1
-            )
-        }
-    }
-
-    private static func mergeSpeechRanges(
-        _ ranges: [RecognitionTimeRange],
-        gapTolerance: TimeInterval
-    ) -> [RecognitionTimeRange] {
-        var merged: [RecognitionTimeRange] = []
-        for range in ranges.sorted(by: { lhs, rhs in
-            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
-        }) {
-            guard range.end > range.start else { continue }
-            guard let last = merged.last else {
-                merged.append(range)
-                continue
-            }
-            if range.start - last.end <= gapTolerance {
-                merged[merged.count - 1] = RecognitionTimeRange(
-                    start: last.start,
-                    end: max(last.end, range.end)
-                )
-            } else {
-                merged.append(range)
-            }
-        }
-        return merged
-    }
-
-    private static func expandedSpeechRange(
-        _ range: RecognitionTimeRange,
-        duration: TimeInterval,
-        minimumDuration: TimeInterval
-    ) -> RecognitionTimeRange {
-        let targetDuration = min(duration, max(0, minimumDuration))
-        guard targetDuration > 0 else { return range }
-        var start = max(0, min(duration, range.start))
-        var end = max(start, min(duration, range.end))
-        guard end - start < targetDuration else {
-            return RecognitionTimeRange(start: start, end: end)
-        }
-
-        let halfDeficit = (targetDuration - (end - start)) / 2
-        start = max(0, start - halfDeficit)
-        end = min(duration, end + halfDeficit)
-        let remainingDeficit = targetDuration - (end - start)
-        if remainingDeficit > 0 {
-            if start <= 0 {
-                end = min(duration, end + remainingDeficit)
-            } else if end >= duration {
-                start = max(0, start - remainingDeficit)
-            }
-        }
-        return RecognitionTimeRange(start: start, end: end)
-    }
-
-    private static func effectiveWindowDuration(
-        strategy: WhisperRecognitionWindowStrategyID,
-        duration: TimeInterval,
-        requestedWindowDuration: TimeInterval,
-        performanceProfile: WhisperRecognitionPerformanceProfile
-    ) -> TimeInterval {
-        guard duration > 0 else { return 0 }
-        switch strategy {
-        case .wholeFile:
-            return duration
-        case .window180Seconds:
-            return min(duration, 180)
-        case .window600Seconds:
-            return min(duration, 600)
-        // The aggregating strategy plans publish windows exactly like
-        // `adaptiveWindow` (callers pass `publishWindowPlanningStrategy`, so
-        // this arm is only reached if a caller asks directly).
-        case .adaptiveWindow, .aggregatedContextWindow:
-            let requested = min(duration, max(1, requestedWindowDuration))
-            if duration > requested {
-                return min(requested, adaptiveLongFormWindowDuration(for: performanceProfile.deviceTier))
-            }
-            return min(
-                duration,
-                min(
-                    max(1, requestedWindowDuration),
-                    adaptiveLiveDraftWindowDuration(for: performanceProfile.deviceTier)
-                )
-            )
-        }
-    }
-
-    private static func adaptiveLongFormWindowDuration(for tier: DevicePerformanceTier) -> TimeInterval {
-        switch tier {
-        case .high:
-            return 180
-        case .medium:
-            return 120
-        case .low:
-            return 60
-        }
-    }
-
-    private static func adaptiveLiveDraftWindowDuration(for tier: DevicePerformanceTier) -> TimeInterval {
-        switch tier {
-        case .high:
-            return 30
-        case .medium:
-            return 45
-        case .low:
-            return 60
-        }
-    }
-
-    private static func firstStableWindowDuration(
-        strategy: WhisperRecognitionWindowStrategyID,
-        duration: TimeInterval,
-        effectiveWindowDuration: TimeInterval,
-        performanceProfile: WhisperRecognitionPerformanceProfile
-    ) -> TimeInterval? {
-        guard duration > 0, strategy != .wholeFile else { return nil }
-        let firstStable = max(1, performanceProfile.firstStableWindowDuration)
-        guard firstStable < effectiveWindowDuration else { return nil }
-        return min(duration, firstStable)
-    }
 }
 
 /// Pure merge rules for the aggregated decode path.

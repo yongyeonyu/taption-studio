@@ -1,6 +1,6 @@
 import Foundation
+import TaptionEditorTestSupport
 import Testing
-@testable import Taption
 
 #if DEBUG
 /// DEX-177 regression coverage. Pins the narrow semantic exemption that lets an
@@ -14,7 +14,7 @@ struct BetaDeviceTestEditorSnapshotSkipTests {
         // Mac-lane / editor-front path: nothing presented over the editor, so
         // the snapshot is captured and stays fully fail-closed.
         #expect(
-            ContentViewModel.betaDeviceTestEditorSnapshotSkipStatus(
+            BetaDeviceTestEditorSnapshotPolicy.skipStatus(
                 editorIsFrontSurface: true,
                 skipsWhenEditorNotFrontSurface: true
             ) == nil
@@ -25,7 +25,7 @@ struct BetaDeviceTestEditorSnapshotSkipTests {
         // Console autorun: the editor is covered. Opt-in editor-state snapshots
         // record the honest skip token...
         #expect(
-            ContentViewModel.betaDeviceTestEditorSnapshotSkipStatus(
+            BetaDeviceTestEditorSnapshotPolicy.skipStatus(
                 editorIsFrontSurface: false,
                 skipsWhenEditorNotFrontSurface: true
             ) == "skipped_console_surface"
@@ -33,7 +33,7 @@ struct BetaDeviceTestEditorSnapshotSkipTests {
         // ...while ordinary snapshots (no opt-in) are NEVER exempted, so the
         // duplicate-content gate remains fail-closed for them.
         #expect(
-            ContentViewModel.betaDeviceTestEditorSnapshotSkipStatus(
+            BetaDeviceTestEditorSnapshotPolicy.skipStatus(
                 editorIsFrontSurface: false,
                 skipsWhenEditorNotFrontSurface: false
             ) == nil
@@ -44,7 +44,7 @@ struct BetaDeviceTestEditorSnapshotSkipTests {
         // Guards the token string the Swift capture emits against the analyzer's
         // `analyze_beta_device_test.py` exemption list.
         #expect(
-            ContentViewModel.betaDeviceTestEditorSnapshotConsoleSurfaceSkipStatus
+            BetaDeviceTestEditorSnapshotPolicy.consoleSurfaceSkipStatus
                 == "skipped_console_surface"
         )
     }

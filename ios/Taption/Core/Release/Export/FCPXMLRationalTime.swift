@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 /// Parses FCPXML rational-second time strings (e.g. `"1001/30000s"`, `"5s"`,
 /// `"0s"`) — the inverse of `FinalCutProjectTimebase.timeString(frame:)`.
@@ -13,28 +14,12 @@ nonisolated enum FCPXMLRationalTime {
     /// denominator. Accepts `"<num>/<den>s"` and `"<num>s"` (denominator 1).
     /// Returns nil for malformed input or a zero denominator.
     nonisolated static func parseSeconds(_ raw: String) -> (numerator: Int, denominator: Int)? {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasSuffix("s") else { return nil }
-        let body = String(trimmed.dropLast())
-        guard !body.isEmpty else { return nil }
-        if body.contains("/") {
-            let parts = body.components(separatedBy: "/")
-            guard parts.count == 2,
-                  let numerator = Int(parts[0]),
-                  let denominator = Int(parts[1]),
-                  denominator != 0 else {
-                return nil
-            }
-            return (numerator, denominator)
-        }
-        guard let numerator = Int(body) else { return nil }
-        return (numerator, 1)
+        TaptionFCPXMLRationalTimeCodec.parseSeconds(raw)
     }
 
     /// The value in seconds, or nil if the string is malformed.
     nonisolated static func seconds(fromRationalSeconds raw: String) -> Double? {
-        guard let parsed = parseSeconds(raw), parsed.denominator != 0 else { return nil }
-        return Double(parsed.numerator) / Double(parsed.denominator)
+        TaptionFCPXMLRationalTimeCodec.seconds(fromRationalSeconds: raw)
     }
 
     /// The nearest frame index at `fps`, or nil if the string is malformed or

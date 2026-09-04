@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import Foundation
 import TaptionSpeechPolicy
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 import UIKit
 

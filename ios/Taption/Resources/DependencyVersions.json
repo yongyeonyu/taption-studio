@@ -170,14 +170,6 @@
       "scope": "shipping"
     },
     {
-      "id": "taptiondependencycatalogkit",
-      "name": "TaptionDependencyCatalogKit",
-      "version": "01.00.00",
-      "kind": "package",
-      "sourceOwner": "ios/Packages/TaptionDependencyCatalogKit/Sources/TaptionDependencyCatalogKit/TaptionDependencyCatalogKitVersion.swift",
-      "scope": "shipping"
-    },
-    {
       "id": "taptionprojectformatkit",
       "name": "TaptionProjectFormatKit",
       "version": "01.00.00",
@@ -191,6 +183,22 @@
       "version": "01.02.00",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionSpeechPolicy/Sources/TaptionSpeechPolicy/TaptionSpeechPolicyVersion.swift",
+      "scope": "shipping"
+    },
+    {
+      "id": "taptionspeechruntimekit",
+      "name": "TaptionSpeechRuntimeKit",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionSpeechRuntimeKit/Sources/TaptionSpeechRuntimeKit/TaptionSpeechRuntimeKitVersion.swift",
+      "scope": "shipping"
+    },
+    {
+      "id": "taptionsubtitlelearningkit",
+      "name": "TaptionSubtitleLearningKit",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionSubtitleLearningKit/Sources/TaptionSubtitleLearningKit/TaptionSubtitleLearningKitVersion.swift",
       "scope": "shipping"
     },
     {
@@ -335,6 +343,14 @@
       "version": "1.3.3",
       "kind": "package",
       "sourceOwner": "ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/TaptionCutAnalysisKitVersion.swift",
+      "scope": "build_test"
+    },
+    {
+      "id": "taptioneditortestsupport",
+      "name": "TaptionEditorTestSupport",
+      "version": "01.00.00",
+      "kind": "package",
+      "sourceOwner": "ios/Packages/TaptionEditorTestSupport/Sources/TaptionEditorTestSupport/TaptionEditorTestSupportVersion.swift",
       "scope": "build_test"
     },
     {

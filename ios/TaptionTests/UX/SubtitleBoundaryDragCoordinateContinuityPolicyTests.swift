@@ -220,13 +220,6 @@ struct SubtitleBoundaryDragCoordinateContinuityPolicyTests {
     }
 
     private func sourceText(_ path: String) throws -> String {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(path),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(path)
     }
 }

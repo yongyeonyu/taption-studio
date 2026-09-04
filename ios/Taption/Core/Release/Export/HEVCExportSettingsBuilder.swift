@@ -1,3 +1,0 @@
-import TaptionVideoOutputKit
-
-typealias HEVCExportSettingsBuilder = TaptionVideoOutputKit.HEVCExportSettingsBuilder

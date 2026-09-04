@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import TaptionCoreEngine
 import TaptionProjectFormatKit
@@ -19,7 +18,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
     let environment: TaptionEditEnvironment
     let styleSettings: SubtitleStyleSettings
     let projectUserSettings: TaptionProjectUserSettingsAsset?
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
     let timelineFillerState: TaptionTimelineFillerState
     let cutCandidates: TimelineCutBoundaryCandidateStore
     let speechRanges: [WaveformSpeechRange]
@@ -46,7 +45,7 @@ nonisolated struct TaptionFCPXMLProjectSaveSnapshot: Equatable, Sendable {
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
-        markers: [AISSProjectMarker] = [],
+        markers: [TaptionProjectMarkerRecord] = [],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
@@ -201,7 +200,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
         projectUserSettings: TaptionProjectUserSettingsAsset? = nil,
-        markers: [AISSProjectMarker] = [],
+        markers: [TaptionProjectMarkerRecord] = [],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         speechRanges: [WaveformSpeechRange] = [],
@@ -447,7 +446,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
                     )
                 )
             }
-            let manifest = TaptionFCPXMLProjectManifest(
+            let manifest = TaptionProjectAssetManifest(
                 projectFilename: fcpxmlURL.lastPathComponent,
                 policyVersion: SubtitleLearningPolicyLibrary.libraryVersion,
                 policySHA256: SubtitleLearningPolicyLibrary.sourceSHA256,
@@ -594,13 +593,12 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         url: URL,
         relativePath: String,
         role: String
-    ) throws -> TaptionFCPXMLProjectManifest.Entry {
+    ) throws -> TaptionProjectAssetManifest.Entry {
         let data = try Data(contentsOf: url)
-        return TaptionFCPXMLProjectManifest.Entry(
+        return TaptionProjectAssetIntegrity.entry(
+            data: data,
             relativePath: relativePath,
-            role: role,
-            sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(),
-            byteSize: data.count
+            role: role
         )
     }
 }
@@ -840,7 +838,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
     let speechAnalysisProvenances: [SpeechAnalysisProvenance]?
     /// User-created timeline markers, including their memo text. Optional on
     /// decode so projects written before marker persistence remain valid.
-    let markers: [AISSProjectMarker]?
+    let markers: [TaptionProjectMarkerRecord]?
     private let storedTimelineFillerState: TaptionTimelineFillerState?
     var timelineFillerState: TaptionTimelineFillerState {
         storedTimelineFillerState ?? .empty
@@ -867,7 +865,7 @@ nonisolated struct TaptionFCPXMLProjectAssetState: Codable, Equatable, Sendable 
         waveformVADEnabled: Bool,
         waveformVADNoiseSuppressionEnabled: Bool,
         speechAnalysisProvenances: [SpeechAnalysisProvenance] = [],
-        markers: [AISSProjectMarker],
+        markers: [TaptionProjectMarkerRecord],
         timelineFillerState: TaptionTimelineFillerState = .empty,
         referenceTracks: [ReferenceTrackState],
         clipTransitions: [NLEClipTransition] = [],
@@ -962,7 +960,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
         guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
         let manifest = try JSONDecoder().decode(
-            TaptionFCPXMLProjectManifest.self,
+            TaptionProjectAssetManifest.self,
             from: Data(contentsOf: manifestURL)
         )
         guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
@@ -984,8 +982,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
                 }
             }
             let data = try Data(contentsOf: resolvedURL)
-            let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard data.count == entry.byteSize, hash == entry.sha256 else {
+            guard TaptionProjectAssetIntegrity.matches(data, entry: entry) else {
                 throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
             }
         }
@@ -1013,7 +1010,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
         guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
         let manifest = try JSONDecoder().decode(
-            TaptionFCPXMLProjectManifest.self,
+            TaptionProjectAssetManifest.self,
             from: Data(contentsOf: manifestURL)
         )
         let settingsURL = TaptionFCPXMLProjectWriter.projectUserSettingsURL(for: fcpxmlURL)
@@ -1023,8 +1020,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             return nil
         }
         let data = try Data(contentsOf: settingsURL)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard data.count == entry.byteSize, hash == entry.sha256 else {
+        guard TaptionProjectAssetIntegrity.matches(data, entry: entry) else {
             throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
         }
         let settings = try JSONDecoder().decode(TaptionProjectUserSettingsAsset.self, from: data)
@@ -1041,7 +1037,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
         guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
         let manifest = try JSONDecoder().decode(
-            TaptionFCPXMLProjectManifest.self,
+            TaptionProjectAssetManifest.self,
             from: Data(contentsOf: manifestURL)
         )
         guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
@@ -1055,8 +1051,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             return nil
         }
         let data = try Data(contentsOf: metadataURL)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard data.count == entry.byteSize, hash == entry.sha256 else {
+        guard TaptionProjectAssetIntegrity.matches(data, entry: entry) else {
             throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
         }
         let decoder = JSONDecoder()
@@ -1077,7 +1072,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: fcpxmlURL)
         guard fileManager.fileExists(atPath: manifestURL.path) else { return nil }
         let manifest = try JSONDecoder().decode(
-            TaptionFCPXMLProjectManifest.self,
+            TaptionProjectAssetManifest.self,
             from: Data(contentsOf: manifestURL)
         )
         guard manifest.matches(projectFilename: fcpxmlURL.lastPathComponent) else {
@@ -1093,8 +1088,7 @@ nonisolated enum TaptionFCPXMLProjectAssetsReader {
             return nil
         }
         let data = try Data(contentsOf: analysisURL)
-        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard data.count == entry.byteSize, hash == entry.sha256 else {
+        guard TaptionProjectAssetIntegrity.matches(data, entry: entry) else {
             throw TaptionFCPXMLProjectAssetsError.assetHashMismatch(entry.relativePath)
         }
         let analysis = try JSONDecoder().decode(SpeechTimelineAnalysis.self, from: data)

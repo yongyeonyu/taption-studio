@@ -109,6 +109,25 @@ import Testing
     #expect(!incompatible.matches(projectFilename: "Demo.fcpxml"))
 }
 
+@Test func projectAssetIntegrityBuildsAndValidatesManifestEntries() {
+    let data = Data("project-sidecar".utf8)
+    let entry = TaptionProjectAssetIntegrity.entry(
+        data: data,
+        relativePath: "Demo.project.json",
+        role: "project_state"
+    )
+
+    #expect(entry.byteSize == data.count)
+    #expect(entry.sha256.count == 64)
+    #expect(TaptionProjectAssetIntegrity.matches(data, entry: entry))
+    #expect(
+        !TaptionProjectAssetIntegrity.matches(
+            Data("tampered-sidecar".utf8),
+            entry: entry
+        )
+    )
+}
+
 @Test func manifestRenamePreservesHashesRolesAndUnrelatedPaths() {
     let source = TaptionProjectAssetManifest(
         projectFilename: "Old.fcpxml",
@@ -164,4 +183,76 @@ import Testing
 
 @Test func packageVersionIsStable() {
     #expect(TaptionProjectFormatKitVersion.current == "01.00.00")
+}
+
+@Test func editEnvironmentKeepsSchemaKeysAndPartialDecode() throws {
+    let environment = TaptionProjectEditEnvironment(
+        editor: .init(
+            lastPlayheadFrame: 42,
+            selectedNLEClipID: "clip-1",
+            subtitleStorage: "external_srt",
+            subtitleSRTPath: "Demo.srt",
+            subtitleSegmentCount: 3,
+            canvasDisplay: .init(
+                resolutionPreset: "source",
+                aspectRatioPreset: "source",
+                fitMethod: "fit"
+            ),
+            workspace: .init(
+                selectedSubtitleID: "subtitle-1",
+                selectedSubtitleAnchorFrame: 42,
+                timelineZoomScale: 2,
+                timelineViewportContentOffsetX: 120
+            )
+        ),
+        media: .init(mediaSource: "photos_direct", photoLibraryIdentifier: "ph://asset"),
+        sttTracks: [.init(id: "track-1", provider: "whisper", signature: "abc")],
+        vad: .init(enabled: true, threshold: 0.5, minSilenceSeconds: 0.25, waveformDownsample: 4)
+    )
+
+    let data = try environment.encoded()
+    let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(object["schema_version"] as? String == "TaptionEditEnvironment.v1")
+    #expect(object["stt_tracks"] != nil)
+    #expect(try TaptionProjectEditEnvironment.decode(from: data) == environment)
+
+    let partial = try TaptionProjectEditEnvironment.decode(
+        from: Data(#"{"schema_version":"TaptionEditEnvironment.v1"}"#.utf8)
+    )
+    #expect(partial.editor == nil)
+    #expect(partial.resolvedSTTTracks.isEmpty)
+}
+
+@Test func markerMigrationPreservesLegacyChapterMeaning() throws {
+    let data = Data(
+        #"{"id":"m1","frame":24,"time":0.8,"fps":30,"label":"Intro","kind":"youtube_chapter"}"#.utf8
+    )
+    let marker = try JSONDecoder().decode(TaptionProjectMarkerRecord.self, from: data)
+
+    #expect(marker.label.isEmpty)
+    #expect(marker.chapterTitle == "Intro")
+    #expect(marker.color == TaptionProjectMarkerRecord.defaultColor)
+    #expect(marker.kind == "youtube_chapter")
+    #expect(try JSONDecoder().decode(
+        TaptionProjectMarkerRecord.self,
+        from: JSONEncoder().encode(marker)
+    ) == marker)
+}
+
+@Test func fcpxmlRationalTimeCodecAcceptsOnlyValidSecondValues() {
+    let rational = TaptionFCPXMLRationalTimeCodec.parseSeconds("1001/30000s")
+    #expect(rational?.numerator == 1_001)
+    #expect(rational?.denominator == 30_000)
+    #expect(TaptionFCPXMLRationalTimeCodec.seconds(fromRationalSeconds: "5s") == 5)
+    #expect(TaptionFCPXMLRationalTimeCodec.parseSeconds("1/0s") == nil)
+    #expect(TaptionFCPXMLRationalTimeCodec.parseSeconds("5") == nil)
+}
+
+@Test func srtTimestampCodecPreservesParsingAndRounding() {
+    #expect(TaptionSRTTimestampCodec.parse("01:02:03,456") == 3_723.456)
+    #expect(TaptionSRTTimestampCodec.parse("00:00:00.5") == 0.5)
+    #expect(TaptionSRTTimestampCodec.parse("not-a-time") == nil)
+    #expect(TaptionSRTTimestampCodec.format(-0.25) == "00:00:00,000")
+    #expect(TaptionSRTTimestampCodec.format(59.9996) == "00:01:00,000")
+    #expect(TaptionSRTTimestampCodec.format(25 * 3_600 + 1) == "25:00:01,000")
 }

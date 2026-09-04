@@ -134,28 +134,12 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
     }
 
     @Test func swiftUIAndRetainedArrowsShareSegmentHighlightState() throws {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let handle = try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineDiamondHandleView.swift"
-            ),
-            encoding: .utf8
+        let handle = try EditorSourceContractReader.read(
+            "Taption/UI/Release/TimelineDiamondHandleView.swift"
         )
-        let frameTrack = try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/SubtitleFrameTrackView.swift"
-            ),
-            encoding: .utf8
-        )
-        let retained = try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineTrackHostView.swift"
-            ),
-            encoding: .utf8
-        )
+        let frameTrack = try EditorSourceContractReader
+            .subtitleFrameTrackSources()
+        let retained = try EditorSourceContractReader.timelineHostSources()
 
         #expect(handle.contains("isSelectedSegment\n                || isHovered"))
         #expect(frameTrack.contains("isSelectedSegment: isBoundaryArrowActive"))

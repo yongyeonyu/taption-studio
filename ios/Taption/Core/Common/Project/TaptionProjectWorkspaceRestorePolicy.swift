@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 nonisolated enum TaptionProjectWorkspaceRestorePolicy {
     nonisolated static func selectedSubtitleID(

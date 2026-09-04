@@ -393,15 +393,6 @@ struct TimelineZoomGeometryAdoptionTests {
     }
 
     private static func trackHostSource() throws -> String {
-        let iosRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/TimelineTrackHostView.swift"
-            ),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.timelineHostSources()
     }
 }

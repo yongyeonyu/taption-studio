@@ -11,6 +11,7 @@ from pathlib import Path
 from tools.subtitle_learning_trainer.catalog import model_spec
 from tools.subtitle_learning_trainer.pipeline import (
     TrainerError,
+    _compact_chars,
     build_manifest,
     fit_boundary_timing,
     fit_style_policy,
@@ -22,6 +23,32 @@ from tools.subtitle_learning_trainer.pipeline import (
 
 
 class SubtitleLearningTrainerTests(unittest.TestCase):
+    def test_shared_swift_python_fit_parity_fixture(self) -> None:
+        fixture_path = (
+            Path(__file__).resolve().parents[3]
+            / "ios/Packages/TaptionSubtitleLearningKit/Tests/TaptionSubtitleLearningKitTests/Fixtures/fit_parity_v1.json"
+        )
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        for case in fixture["compact_char_cases"]:
+            self.assertEqual(_compact_chars(case["text"]), case["expected"])
+        for case in fixture["fit_cases"]:
+            rows = [
+                {
+                    **caption,
+                    "language": "kor",
+                    "source_id": case["name"],
+                    "split": "train",
+                }
+                for caption in case["captions"]
+            ]
+            result = fit_style_policy(rows, minimum_samples=case["tuning"]["min_samples"])
+            self.assertEqual(result["fit"], case["expected_packaging"])
+
+    def test_compact_chars_matches_swift_grapheme_contract(self) -> None:
+        self.assertEqual(_compact_chars("e\u0301"), 1)
+        self.assertEqual(_compact_chars("👨‍👩‍👧‍👦"), 1)
+        self.assertEqual(_compact_chars("🇰🇷🇺🇸"), 2)
+
     def _rows(self) -> list[dict]:
         rows = []
         for source_index, source_id in enumerate(("video-a", "video-b", "video-c")):

@@ -1,3 +1,0 @@
-import TaptionVideoOutputKit
-
-typealias SubtitleVideoExportRenderBuffers = TaptionVideoOutputKit.SubtitleVideoExportRenderBuffers

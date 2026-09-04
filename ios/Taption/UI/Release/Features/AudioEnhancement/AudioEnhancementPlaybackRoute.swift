@@ -112,7 +112,7 @@ extension ContentViewModel {
 
         switch resolved.resolution {
         case .original:
-            audioEnhancementFeatureCoordinator.restorePersistedSelection(
+            audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
                 engine: .webRTCAudioProcessing,
                 selection: .original,
                 derivativeID: nil
@@ -121,7 +121,7 @@ extension ContentViewModel {
         case .enhanced:
             guard let enhanced = resolved.result,
                   let enhancedAsset = enhanced.asset else {
-                audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+                audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
                 logAudioEnhancementPlaybackRoute(
                     resolution: .unavailable(reason: "composition_unavailable"),
                     originalURL: originalURL
@@ -131,7 +131,7 @@ extension ContentViewModel {
                     .unavailable(reason: "composition_unavailable")
                 )
             }
-            audioEnhancementFeatureCoordinator.restorePersistedSelection(
+            audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
                 engine: persistedEngine,
                 selection: .enhanced,
                 derivativeID: enhanced.derivativeID,
@@ -143,7 +143,7 @@ extension ContentViewModel {
             )
             return (enhancedAsset, .enhanced)
         case .unavailable(let reason):
-            audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+            audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
             logAudioEnhancementPlaybackRoute(
                 resolution: .unavailable(reason: reason),
                 originalURL: originalURL

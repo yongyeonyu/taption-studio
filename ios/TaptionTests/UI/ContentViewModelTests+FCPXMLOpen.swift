@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 
@@ -505,7 +506,7 @@ extension ContentViewModelTests {
 
         let fcpxmlURL = dir.appendingPathComponent("EnvProject.fcpxml")
         let markers = [
-            AISSProjectMarker(
+            TaptionProjectMarkerRecord(
                 id: "marker-review",
                 frame: 24,
                 time: atFrame(24),
@@ -1238,7 +1239,7 @@ extension ContentViewModelTests {
         subtitles: [SubtitleSegment],
         selectedClipIndex: Int,
         playheadFrame: Int,
-        markers: [AISSProjectMarker] = [],
+        markers: [TaptionProjectMarkerRecord] = [],
         persistedSidecarSubtitles: [SubtitleSegment]? = nil
     ) throws -> (url: URL, expected: FrameSidecarOpenExpectation) {
         func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
@@ -1339,7 +1340,7 @@ extension ContentViewModelTests {
         let (url, expected) = try stageValidatedFrameSidecarProject(
             dir: dir, videoURL: videoURL, clipCount: 2, framesPerClip: 30,
             subtitles: subtitles, selectedClipIndex: 1, playheadFrame: 33,
-            markers: [AISSProjectMarker(id: "m1", frame: 24, time: atFrame(24), fps: 30,
+            markers: [TaptionProjectMarkerRecord(id: "m1", frame: 24, time: atFrame(24), fps: 30,
                                         label: "Cut", color: TimelineMarker.defaultColorHex)]
         )
 

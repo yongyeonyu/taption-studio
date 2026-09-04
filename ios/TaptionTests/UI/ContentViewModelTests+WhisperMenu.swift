@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionSpeechRuntimeKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption

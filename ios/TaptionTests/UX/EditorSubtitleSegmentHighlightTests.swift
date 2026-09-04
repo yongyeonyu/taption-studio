@@ -28,7 +28,10 @@ struct EditorSubtitleSegmentHighlightTests {
                 .watercolorSplit,
                 .moonlitSeaSplit,
                 .pastelSkySplit,
-                .desertSunSplit
+                .desertSunSplit,
+                .midnightMosaicSplit,
+                .eclipseGardenSplit,
+                .graphiteLagoonSplit
             ]
         )
     }
@@ -82,14 +85,6 @@ struct EditorSubtitleSegmentHighlightTests {
     }
 
     private static func sourceFile(_ relativePath: String) throws -> String {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let iosRoot = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(relativePath)
     }
 }

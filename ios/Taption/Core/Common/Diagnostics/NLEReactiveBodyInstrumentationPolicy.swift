@@ -18,7 +18,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
     // `isPlaying:` label collided with a source pin forbidding views from
     // receiving `isPlaying: model.isPlaying` directly.
     static func logReactiveBodyEval(surface: String, playbackClockIsPlaying: Bool) {
-        #if DEBUG
+        #if TAPTION_TESTS_APP
         EditingLatencyInstrumentation.shared.recordReactiveBodyEval(surface: surface)
         #endif
         log(
@@ -46,7 +46,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
     }
 
     static func logPlaybackTickMainHop(source: String, allocated: Bool) {
-        #if DEBUG
+        #if TAPTION_TESTS_APP
         EditingLatencyInstrumentation.shared.recordMainHop(allocated: allocated)
         #endif
         guard isEnabled else { return }

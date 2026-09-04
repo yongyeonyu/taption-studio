@@ -111,12 +111,8 @@ struct SubtitleSegmentLongPressMergeGesturePolicyTests {
             ),
             encoding: .utf8
         )
-        let trackSource = try String(
-            contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/SubtitleFrameTrackView.swift"
-            ),
-            encoding: .utf8
-        )
+        let trackSource = try EditorSourceContractReader
+            .subtitleFrameTrackSources()
 
         #expect(handleSource.contains("beginLongPressRoutingIfNeeded"))
         #expect(

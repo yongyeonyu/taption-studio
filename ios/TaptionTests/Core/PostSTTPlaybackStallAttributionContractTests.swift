@@ -26,10 +26,7 @@ final class PostSTTPlaybackStallAttributionContractTests: XCTestCase {
     }
 
     private static func sourceFile(_ relativePath: String) throws -> String {
-        try String(
-            contentsOf: iosRootURL.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(relativePath)
     }
 
     func testPostSTTPlaybackProbeArmsTheMainRunLoopPassObserver() throws {

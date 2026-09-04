@@ -1,4 +1,5 @@
 import SwiftUI
+import TaptionSubtitleLearningKit
 
 // SwiftUI surface for the Subtitle Learning menu. Logic lives in
 // SubtitleLearningViewModel + the pure status model.

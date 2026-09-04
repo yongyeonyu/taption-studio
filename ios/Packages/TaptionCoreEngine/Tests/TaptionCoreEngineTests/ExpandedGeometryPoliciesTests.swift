@@ -14,6 +14,32 @@ struct ExpandedGeometryPoliciesTests {
         #expect(transform.normalizedPosition(forFrame: 2_500) == 0.25)
     }
 
+    @Test func frameTransformVisibleRangeUsesRoundedEdgesAndViewportPadding() {
+        let transform = PackagedTimelineFrameXTransform(
+            contentWidth: 10_000,
+            totalFrames: 10_000
+        )
+
+        #expect(
+            transform.visibleFrameRange(
+                viewportWidth: 1_000,
+                contentOffsetX: -4_000
+            ) == 4_000...5_000
+        )
+        #expect(
+            transform.visibleFrameRangeWithViewportPadding(
+                viewportWidth: 1_000,
+                contentOffsetX: -4_000
+            ) == 3_000...6_000
+        )
+        #expect(
+            transform.visibleFrameRangeWithViewportPadding(
+                viewportWidth: 1_000,
+                contentOffsetX: -9_250
+            ) == 8_500...10_000
+        )
+    }
+
     @Test func globalCanvasKeepsPlayheadIndependentFromViewportClamp() {
         let bounds = CGRect(x: 3, y: 0, width: 1_024, height: 20)
         let box = GlobalCanvasPresentationGeometry.viewportBox(

@@ -4,6 +4,7 @@ import Foundation
 import UniformTypeIdentifiers
 import Testing
 import TaptionSpeechPolicy
+import TaptionSpeechRuntimeKit
 @testable import Taption
 
 extension ContentViewModelTests {

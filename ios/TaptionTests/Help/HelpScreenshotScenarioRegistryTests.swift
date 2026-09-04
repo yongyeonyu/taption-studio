@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 import Testing
 @testable import Taption
 
@@ -20,8 +21,8 @@ struct HelpScreenshotScenarioRegistryTests {
 
     @Test func everyHelpImageNameHasExactlyOneScenario() {
         let imageNames = helpImageNames
-        // The spec fixes this at 36 feature-topic slides.
-        #expect(imageNames.count == 36)
+        // The spec fixes this at 39 feature-topic slides.
+        #expect(imageNames.count == 39)
 
         for imageName in imageNames {
             let matches = HelpScreenshotScenarioRegistry.scenarios.filter {
@@ -100,7 +101,7 @@ struct HelpScreenshotScenarioRegistryTests {
         let followUp = HelpScreenshotScenarioRegistry.scenarios.filter {
             $0.reachability.automationStatus != "launch_reproducible"
         }
-        #expect(launchReproducible.count + followUp.count == 36)
+        #expect(launchReproducible.count + followUp.count == 39)
         // Any scenario still needing a seam must document it.
         for scenario in followUp {
             #expect(scenario.reachability.followUpNote?.isEmpty == false)

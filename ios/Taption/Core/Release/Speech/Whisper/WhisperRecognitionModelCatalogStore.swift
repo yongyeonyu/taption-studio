@@ -1,5 +1,5 @@
-import CryptoKit
 import Foundation
+import TaptionSpeechRuntimeKit
 
 nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hashable, Sendable {
     case appleSpeechTranscriber = "apple_speech_transcriber"
@@ -381,6 +381,19 @@ nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {
     case firstProof = "first_proof"
     case blockedUntilSmallProof = "blocked_until_small_proof"
     case blockedUntilManifestProof = "blocked_until_manifest_proof"
+
+    init(runtimeGate: SpeechRuntimeModelGate) {
+        switch runtimeGate {
+        case .systemManaged:
+            self = .systemManaged
+        case .firstProof:
+            self = .firstProof
+        case .blockedUntilSmallProof:
+            self = .blockedUntilSmallProof
+        case .blockedUntilManifestProof:
+            self = .blockedUntilManifestProof
+        }
+    }
 }
 
 nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendable {
@@ -425,79 +438,26 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
 }
 
 nonisolated enum WhisperRecognitionModelCatalog {
-    static let descriptors: [WhisperRecognitionModelDescriptor] = [
-        WhisperRecognitionModelDescriptor(
-            id: .appleSpeechTranscriber,
-            displayName: "Apple SpeechTranscriber",
-            family: "Apple Speech",
-            runtimeVariant: "apple_speechtranscriber_ios26",
-            modelRepository: "system",
-            isMultilingual: true,
-            gate: .systemManaged,
-            requiresChecksum: false,
-            checksum: nil,
-            checksumAlgorithm: nil,
-            expectedByteCount: nil,
-            isRuntimeDownloadSupported: false
-        ),
-        WhisperRecognitionModelDescriptor(
-            id: .smallMultilingual,
-            displayName: "Small Multilingual",
-            family: "Whisper",
-            runtimeVariant: "openai_whisper-small",
-            modelRepository: "argmaxinc/whisperkit-coreml",
-            isMultilingual: true,
-            gate: .firstProof,
-            requiresChecksum: true,
-            checksum: nil,
-            checksumAlgorithm: nil,
-            expectedByteCount: nil,
-            isRuntimeDownloadSupported: true
-        ),
-        WhisperRecognitionModelDescriptor(
-            id: .mediumMultilingual,
-            displayName: "Medium Multilingual",
-            family: "Whisper",
-            runtimeVariant: "openai_whisper-medium",
-            modelRepository: "argmaxinc/whisperkit-coreml",
-            isMultilingual: true,
-            gate: .blockedUntilManifestProof,
-            requiresChecksum: true,
-            checksum: "63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae",
-            checksumAlgorithm: "sha256-directory-v1",
-            expectedByteCount: 1_529_654_233,
-            isRuntimeDownloadSupported: true
-        ),
-        WhisperRecognitionModelDescriptor(
-            id: .largeMultilingual,
-            displayName: "Large Multilingual",
-            family: "Whisper",
-            runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
-            modelRepository: "argmaxinc/whisperkit-coreml",
-            isMultilingual: true,
-            gate: .blockedUntilSmallProof,
-            requiresChecksum: true,
-            checksum: nil,
-            checksumAlgorithm: nil,
-            expectedByteCount: nil,
-            isRuntimeDownloadSupported: true
-        ),
-        WhisperRecognitionModelDescriptor(
-            id: .largeV3TurboSTT2,
-            // STT2 is a lane chosen by selection order, not a model name.
-            displayName: "Large V3 Turbo",
-            family: "Whisper",
-            runtimeVariant: "openai_whisper-large-v3-v20240930_turbo_632MB",
-            modelRepository: "argmaxinc/whisperkit-coreml",
-            isMultilingual: true,
-            gate: .blockedUntilSmallProof,
-            requiresChecksum: true,
-            checksum: nil,
-            checksumAlgorithm: nil,
-            expectedByteCount: nil,
-            isRuntimeDownloadSupported: true
-        )
-    ]
+    static let descriptors: [WhisperRecognitionModelDescriptor] =
+        SpeechRuntimeModelCatalog.descriptors.compactMap { descriptor in
+            guard let id = WhisperRecognitionModelID(rawValue: descriptor.id.rawValue) else {
+                return nil
+            }
+            return WhisperRecognitionModelDescriptor(
+                id: id,
+                displayName: descriptor.displayName,
+                family: descriptor.family,
+                runtimeVariant: descriptor.runtimeVariant,
+                modelRepository: descriptor.modelRepository,
+                isMultilingual: descriptor.isMultilingual,
+                gate: WhisperRecognitionModelGate(runtimeGate: descriptor.gate),
+                requiresChecksum: descriptor.requiresChecksum,
+                checksum: descriptor.checksum,
+                checksumAlgorithm: descriptor.checksumAlgorithm,
+                expectedByteCount: descriptor.expectedByteCount,
+                isRuntimeDownloadSupported: descriptor.isRuntimeDownloadSupported
+            )
+        }
 
     static var primaryDescriptors: [WhisperRecognitionModelDescriptor] {
         descriptors.filter { $0.id != .largeV3TurboSTT2 }
@@ -761,6 +721,24 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
     let keepsPlaybackLaneIndependent: Bool
     let batchesDraftSubtitlePublishes: Bool
 
+    init(
+        deviceTier: DevicePerformanceTier,
+        transcriptionWorkerCount: Int,
+        stagePublishMinimumInterval: TimeInterval,
+        firstProofClipLimit: TimeInterval,
+        firstStableWindowDuration: TimeInterval,
+        keepsPlaybackLaneIndependent: Bool,
+        batchesDraftSubtitlePublishes: Bool
+    ) {
+        self.deviceTier = deviceTier
+        self.transcriptionWorkerCount = transcriptionWorkerCount
+        self.stagePublishMinimumInterval = stagePublishMinimumInterval
+        self.firstProofClipLimit = firstProofClipLimit
+        self.firstStableWindowDuration = firstStableWindowDuration
+        self.keepsPlaybackLaneIndependent = keepsPlaybackLaneIndependent
+        self.batchesDraftSubtitlePublishes = batchesDraftSubtitlePublishes
+    }
+
     static func firstProof(for profile: DeviceResourceProfile) -> WhisperRecognitionPerformanceProfile {
         makeFirstProof(for: profile, effectiveTier: profile.performanceTier)
     }
@@ -822,6 +800,30 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             firstStableWindowDuration: firstStableWindowDuration,
             keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
             batchesDraftSubtitlePublishes: false
+        )
+    }
+
+    var runtimeProfile: SpeechRuntimePerformanceProfile {
+        SpeechRuntimePerformanceProfile(
+            deviceTier: deviceTier.speechRuntimeTier,
+            transcriptionWorkerCount: transcriptionWorkerCount,
+            stagePublishMinimumInterval: stagePublishMinimumInterval,
+            firstProofClipLimit: firstProofClipLimit,
+            firstStableWindowDuration: firstStableWindowDuration,
+            keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: batchesDraftSubtitlePublishes
+        )
+    }
+
+    init(runtimeProfile: SpeechRuntimePerformanceProfile) {
+        self.init(
+            deviceTier: DevicePerformanceTier(runtimeTier: runtimeProfile.deviceTier),
+            transcriptionWorkerCount: runtimeProfile.transcriptionWorkerCount,
+            stagePublishMinimumInterval: runtimeProfile.stagePublishMinimumInterval,
+            firstProofClipLimit: runtimeProfile.firstProofClipLimit,
+            firstStableWindowDuration: runtimeProfile.firstStableWindowDuration,
+            keepsPlaybackLaneIndependent: runtimeProfile.keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: runtimeProfile.batchesDraftSubtitlePublishes
         )
     }
 
@@ -950,40 +952,25 @@ nonisolated enum WhisperRecognitionResourceGovernor {
         memoryPressureStage: String = "normal",
         prefersMaximumPerformance: Bool = false
     ) -> WhisperRecognitionResourceGovernorDecision {
-        let interactiveThrottle = editActive || interactionActive || playbackActive
-        let normalizedMemoryPressureStage =
-            WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(memoryPressureStage)
-        let memoryPressureThrottle =
-            normalizedMemoryPressureStage == "warning" || normalizedMemoryPressureStage == "critical"
-        let thermalThrottle = thermalState != .nominal
-        let powerThrottle = lowPowerModeEnabled
-        let shouldThrottle = interactiveThrottle
-            || thermalThrottle
-            || powerThrottle
-            || memoryPressureThrottle
-        if prefersMaximumPerformance && !shouldThrottle {
-            return WhisperRecognitionResourceGovernorDecision(
-                profile: baseProfile,
-                policyID: "foreground_concurrent_max",
-                isThrottled: false
+        let decision = SpeechRuntimeResourceGovernor.decision(
+            baseProfile: baseProfile.runtimeProfile,
+            state: SpeechRuntimeResourceState(
+                playbackActive: playbackActive,
+                editActive: editActive,
+                interactionActive: interactionActive,
+                thermalState: thermalState.speechRuntimeState,
+                lowPowerModeEnabled: lowPowerModeEnabled,
+                memoryPressureStage: SpeechRuntimeMemoryPressureStage(
+                    rawValue: WhisperRecognitionResourceGovernorState
+                        .normalizedMemoryPressureStage(memoryPressureStage)
+                ) ?? .normal,
+                prefersMaximumPerformance: prefersMaximumPerformance
             )
-        }
-        guard shouldThrottle else {
-            return WhisperRecognitionResourceGovernorDecision(
-                profile: baseProfile,
-                policyID: "standard",
-                isThrottled: false
-            )
-        }
+        )
         return WhisperRecognitionResourceGovernorDecision(
-            profile: baseProfile.throttledForInteractivePlayback(),
-            policyID: policyID(
-                interactive: interactiveThrottle,
-                thermal: thermalThrottle,
-                lowPower: powerThrottle,
-                memory: memoryPressureThrottle
-            ),
-            isThrottled: true
+            profile: WhisperRecognitionPerformanceProfile(runtimeProfile: decision.profile),
+            policyID: decision.policyID,
+            isThrottled: decision.isThrottled
         )
     }
 
@@ -1005,17 +992,35 @@ nonisolated enum WhisperRecognitionResourceGovernor {
         )
     }
 
-    private static func policyID(
-        interactive: Bool,
-        thermal: Bool,
-        lowPower: Bool,
-        memory: Bool
-    ) -> String {
-        if interactive { return "interactive_throttle" }
-        if thermal { return "thermal_throttle" }
-        if lowPower { return "low_power_throttle" }
-        if memory { return "memory_pressure_throttle" }
-        return "standard"
+}
+
+private extension DevicePerformanceTier {
+    nonisolated var speechRuntimeTier: SpeechRuntimePerformanceTier {
+        switch self {
+        case .low: return .low
+        case .medium: return .medium
+        case .high: return .high
+        }
+    }
+
+    nonisolated init(runtimeTier: SpeechRuntimePerformanceTier) {
+        switch runtimeTier {
+        case .low: self = .low
+        case .medium: self = .medium
+        case .high: self = .high
+        }
+    }
+}
+
+private extension ProcessInfo.ThermalState {
+    nonisolated var speechRuntimeState: SpeechRuntimeThermalState {
+        switch self {
+        case .nominal: return .nominal
+        case .fair: return .fair
+        case .serious: return .serious
+        case .critical: return .critical
+        @unknown default: return .serious
+        }
     }
 }
 
@@ -1182,135 +1187,66 @@ nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
 }
 
 nonisolated enum WhisperRecognitionModelChecksum {
-    static let algorithm = "sha256-directory-v1"
+    static let algorithm = SpeechRuntimeModelChecksum.algorithm
 
     static func digest(
         for url: URL,
         excludingRelativePaths excludedRelativePaths: Set<String> = []
     ) throws -> String {
-        var hasher = SHA256()
-        let fileURLs = try regularFileURLs(under: url)
-        for fileURL in fileURLs {
-            let relativePath = try relativePath(for: fileURL, under: url)
-            if excludedRelativePaths.contains(relativePath) {
-                continue
-            }
-            hasher.update(data: Data(relativePath.utf8))
-            hasher.update(data: Data([0]))
-            try update(&hasher, withContentsOf: fileURL)
-            hasher.update(data: Data([0]))
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        try SpeechRuntimeModelChecksum.digest(
+            for: url,
+            excludingRelativePaths: excludedRelativePaths
+        )
     }
 
     static func byteCount(
         for url: URL,
         excludingRelativePaths excludedRelativePaths: Set<String> = []
     ) throws -> Int {
-        let fileURLs = try regularFileURLs(under: url)
-        return try fileURLs.reduce(0) { partialCount, fileURL in
-            let relativePath = try relativePath(for: fileURL, under: url)
-            if excludedRelativePaths.contains(relativePath) {
-                return partialCount
-            }
-            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-            return partialCount + size
-        }
-    }
-
-    private static func regularFileURLs(under url: URL) throws -> [URL] {
-        let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: Array(resourceKeys),
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-        return try enumerator.compactMap { item in
-            guard let fileURL = item as? URL else { return nil }
-            let values = try fileURL.resourceValues(forKeys: resourceKeys)
-            return values.isRegularFile == true ? fileURL : nil
-        }
-        .sorted { $0.path < $1.path }
+        try SpeechRuntimeModelChecksum.byteCount(
+            for: url,
+            excludingRelativePaths: excludedRelativePaths
+        )
     }
 
     static func relativePath(for fileURL: URL, under directoryURL: URL) throws -> String {
-        let directoryPath = normalizedDarwinContainerPath(
-            directoryURL.standardizedFileURL.resolvingSymlinksInPath().path
-        )
-        let filePath = normalizedDarwinContainerPath(
-            fileURL.standardizedFileURL.resolvingSymlinksInPath().path
-        )
-        let directoryPrefix = directoryPath.hasSuffix("/") ? directoryPath : directoryPath + "/"
-        guard filePath.hasPrefix(directoryPrefix) else {
-            throw CocoaError(.fileReadInvalidFileName)
-        }
-        return String(filePath.dropFirst(directoryPrefix.count))
-    }
-
-    private static func normalizedDarwinContainerPath(_ path: String) -> String {
-        if path == "/private/var" || path.hasPrefix("/private/var/") {
-            return String(path.dropFirst("/private".count))
-        }
-        if path == "/private/tmp" || path.hasPrefix("/private/tmp/") {
-            return String(path.dropFirst("/private".count))
-        }
-        return path
-    }
-
-    private static func update(_ hasher: inout SHA256, withContentsOf fileURL: URL) throws {
-        let handle = try FileHandle(forReadingFrom: fileURL)
-        defer { try? handle.close() }
-        while true {
-            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
-            if chunk.isEmpty { break }
-            hasher.update(data: chunk)
-        }
+        try SpeechRuntimeModelChecksum.relativePath(for: fileURL, under: directoryURL)
     }
 }
 
 actor WhisperRecognitionModelStore {
-    private var records: [WhisperRecognitionModelID: WhisperRecognitionModelRecord] = [:]
-    private let clock: @Sendable () -> Date
+    private let runtimeStore: SpeechRuntimeModelStore
 
     init(clock: @escaping @Sendable () -> Date = Date.init) {
-        self.clock = clock
+        runtimeStore = SpeechRuntimeModelStore(clock: clock)
     }
 
-    func record(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelRecord {
-        records[modelID] ?? WhisperRecognitionModelRecord(
+    func record(for modelID: WhisperRecognitionModelID) async -> WhisperRecognitionModelRecord {
+        let record = await runtimeStore.record(for: modelID.speechRuntimeID)
+        return WhisperRecognitionModelRecord(
             modelID: modelID,
-            state: .missing,
-            localURL: nil,
-            checksum: nil,
-            checksumSource: nil,
-            updatedAt: clock()
+            state: WhisperRecognitionModelInstallState(runtimeState: record.state),
+            localURL: record.localURL,
+            checksum: record.checksum,
+            checksumSource: record.checksumSource,
+            updatedAt: record.updatedAt
         )
     }
 
-    func downloadPlan(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelDownloadPlan {
-        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+    func downloadPlan(for modelID: WhisperRecognitionModelID) async -> WhisperRecognitionModelDownloadPlan {
+        let plan = await runtimeStore.downloadPlan(for: modelID.speechRuntimeID)
         return WhisperRecognitionModelDownloadPlan(
             modelID: modelID,
-            runtimeVariant: descriptor?.runtimeVariant ?? "",
-            modelRepository: descriptor?.modelRepository ?? "",
-            requiresChecksumVerification: descriptor?.requiresChecksum ?? true,
-            storesInAppContainer: true,
-            downloadsExecutableCode: false
+            runtimeVariant: plan.runtimeVariant,
+            modelRepository: plan.modelRepository,
+            requiresChecksumVerification: plan.requiresChecksumVerification,
+            storesInAppContainer: plan.storesInAppContainer,
+            downloadsExecutableCode: plan.downloadsExecutableCode
         )
     }
 
-    func markDownloading(_ modelID: WhisperRecognitionModelID) {
-        records[modelID] = WhisperRecognitionModelRecord(
-            modelID: modelID,
-            state: .downloading,
-            localURL: nil,
-            checksum: nil,
-            checksumSource: nil,
-            updatedAt: clock()
-        )
+    func markDownloading(_ modelID: WhisperRecognitionModelID) async {
+        await runtimeStore.markDownloading(modelID.speechRuntimeID)
     }
 
     func markInstalled(
@@ -1318,25 +1254,40 @@ actor WhisperRecognitionModelStore {
         localURL: URL,
         checksum: String,
         checksumSource: String = WhisperRecognitionModelChecksumSource.artifactDigest
-    ) {
-        records[modelID] = WhisperRecognitionModelRecord(
-            modelID: modelID,
-            state: .installed,
+    ) async {
+        await runtimeStore.markInstalled(
+            modelID.speechRuntimeID,
             localURL: localURL,
             checksum: checksum,
-            checksumSource: checksumSource,
-            updatedAt: clock()
+            checksumSource: checksumSource
         )
     }
 
-    func delete(_ modelID: WhisperRecognitionModelID) {
-        records[modelID] = WhisperRecognitionModelRecord(
-            modelID: modelID,
-            state: .missing,
-            localURL: nil,
-            checksum: nil,
-            checksumSource: nil,
-            updatedAt: clock()
-        )
+    func delete(_ modelID: WhisperRecognitionModelID) async {
+        await runtimeStore.delete(modelID.speechRuntimeID)
+    }
+}
+
+extension WhisperRecognitionModelID {
+    nonisolated var speechRuntimeID: SpeechRuntimeModelID {
+        switch self {
+        case .appleSpeechTranscriber: return .appleSpeechTranscriber
+        case .smallMultilingual: return .smallMultilingual
+        case .mediumMultilingual: return .mediumMultilingual
+        case .largeMultilingual: return .largeMultilingual
+        case .largeV3TurboSTT2: return .largeV3TurboSTT2
+        }
+    }
+}
+
+private extension WhisperRecognitionModelInstallState {
+    nonisolated init(runtimeState: SpeechRuntimeModelInstallState) {
+        switch runtimeState {
+        case .missing: self = .missing
+        case .downloading: self = .downloading
+        case .installed: self = .installed
+        case .deleting: self = .deleting
+        case .failed: self = .failed
+        }
     }
 }

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import TaptionCoreEngine
+import TaptionProjectFormatKit
 
 /// Maps a parsed FCPXML project onto Taption's in-app clip/subtitle model so a
 /// project saved as FCPXML can be reopened in the app (the "load" half of the

@@ -1269,33 +1269,11 @@ nonisolated struct SubtitleBoundaryDLRequest: Equatable, Sendable {
     let sourceFPS: Double
 }
 
-/// Strategy boundary for a verified local boundary model. Implementations must
-/// remain local, cancellation-aware, and return pinned code/model provenance
-/// with every result.
-nonisolated protocol SubtitleBoundaryDLStrategy: Sendable {
-    func decisions(
-        for requests: [SubtitleBoundaryDLRequest]
-    ) async throws -> [SubtitleBoundaryDLDecision]
-}
-
 /// First-party dense-network runtime. The model artifact is trained offline and
 /// evaluated directly in Swift; no text, media, or feature vector leaves the
 /// device.
-nonisolated struct BundledSubtitleBoundaryDLStrategy: SubtitleBoundaryDLStrategy {
+nonisolated struct BundledSubtitleBoundaryDLStrategy {
     private static let bundledModel = try? SubtitleBoundaryMLPModel.bundled()
-
-    func decisions(
-        for requests: [SubtitleBoundaryDLRequest]
-    ) async throws -> [SubtitleBoundaryDLDecision] {
-        var values: [SubtitleBoundaryDLDecision] = []
-        values.reserveCapacity(requests.count)
-        for request in requests {
-            try Task.checkCancellation()
-            values.append(decision(for: request))
-        }
-        try Task.checkCancellation()
-        return values
-    }
 
     func decision(for request: SubtitleBoundaryDLRequest) -> SubtitleBoundaryDLDecision {
         guard let model = Self.bundledModel else {

@@ -507,7 +507,7 @@ struct EditorInputCallbackVisibilityContractTests {
     }
 
     @Test func clipReorderTapUsesOneSynchronousFocusPlan() throws {
-        let contentViewSource = try sourceFile("ContentView.swift")
+        let contentViewSource = try sourceFile("Taption/ContentView.swift")
         let callback = try sourceSlice(
             contentViewSource,
             from: "onSelectNLEClipReorderThumbnail: { clipID in",
@@ -536,15 +536,7 @@ struct EditorInputCallbackVisibilityContractTests {
     }
 
     private func sourceFile(_ relativePath: String) throws -> String {
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let iosRoot = testFileURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: iosRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
+        try EditorSourceContractReader.read(relativePath)
     }
 
     private func sourceSlice(

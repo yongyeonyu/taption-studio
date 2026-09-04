@@ -1,4 +1,0 @@
-import TaptionVideoOutputKit
-
-typealias HEVCEncodeParameters = TaptionVideoOutputKit.HEVCEncodeParameters
-typealias HEVCExportBitratePolicy = TaptionVideoOutputKit.HEVCExportBitratePolicy

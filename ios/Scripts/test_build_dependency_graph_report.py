@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -58,13 +59,17 @@ class DependencyGraphReportTests(unittest.TestCase):
                 "TaptionCutAnalysisRuntime",
                 "TaptionDav1d",
                 "TaptionProjectFormatKit",
+                "TaptionSpeechRuntimeKit",
                 "TaptionSpeechPolicy",
+                "TaptionSubtitleLearningKit",
                 "TaptionSubtitlePolicy",
                 "TaptionThemeKit",
                 "TaptionVADRuntime",
                 "TaptionVideoOutputKit",
                 "TaptionWebMCodecs",
                 "argmax-oss-swift",
+                "mlx-swift-lm",
+                "swift-transformers",
                 "FluidAudio",
             }),
         )
@@ -81,8 +86,19 @@ class DependencyGraphReportTests(unittest.TestCase):
                 "swift-snapshot-testing",
                 "swift-syntax",
                 "xctest-dynamic-overlay",
+                "TaptionEditorTestSupport",
             }),
         )
+        self.assertEqual(
+            nodes["package:TaptionEditorTestSupport"]["scope"],
+            BUILD_TEST_SCOPE,
+        )
+        self.assertEqual(
+            nodes["package:argmax-oss-swift"]["scope"],
+            SHIPPING_SCOPE,
+        )
+        self.assertNotIn("package:TaptionDependencyCatalogKit", nodes)
+        self.assertNotIn("package:TaptionMediaFoundationKit", nodes)
         for identifier in (
             "runtime:binary:TaptionCutAnalysisKit",
             "runtime:binary:TaptionDav1d",
@@ -111,15 +127,26 @@ class DependencyGraphReportTests(unittest.TestCase):
                 "package:TaptionCutAnalysisRuntime",
                 "package:TaptionDav1d",
                 "package:TaptionProjectFormatKit",
+                "package:TaptionSpeechRuntimeKit",
                 "package:TaptionSpeechPolicy",
+                "package:TaptionSubtitleLearningKit",
                 "package:TaptionSubtitlePolicy",
                 "package:TaptionThemeKit",
                 "package:TaptionVADRuntime",
                 "package:TaptionVideoOutputKit",
                 "package:TaptionWebMCodecs",
-                "package:argmax-oss-swift",
                 "package:fluidaudio",
             }),
+        )
+        self.assertIn(
+            {
+                "from": "package:TaptionSpeechRuntimeKit",
+                "to": "package:argmax-oss-swift",
+                "relation": "swiftpm_manifest_dependency",
+                "sourceOwner": "ios/Packages/TaptionSpeechRuntimeKit/Package.swift",
+                "product": "argmax-oss-swift",
+            },
+            edges,
         )
         self.assertIn(
             {
@@ -158,7 +185,7 @@ class DependencyGraphReportTests(unittest.TestCase):
 
         self.assertGreaterEqual(len(manifests), 14)
         self.assertGreaterEqual(len(graph.local_references), 12)
-        self.assertGreaterEqual(len(graph.remote_references), 3)
+        self.assertGreaterEqual(len(graph.remote_references), 2)
         self.assertGreaterEqual(len(graph.product_dependencies), 15)
         self.assertEqual(
             manifests["TaptionCoreEngine"].target_binary_dependencies,
@@ -173,9 +200,44 @@ class DependencyGraphReportTests(unittest.TestCase):
             ("TaptionSubtitlePolicy",),
         )
         self.assertEqual(
+            manifests["TaptionSpeechRuntimeKit"].remote_dependencies,
+            ("argmax-oss-swift", "mlx-swift-lm", "swift-transformers"),
+        )
+        self.assertEqual(
             graph.frameworks_by_target["Taption"],
             ("ThirdParty/WebRTCAPM/TaptionWebRTCAPM.xcframework",),
         )
+
+    def test_shipping_target_excludes_editor_test_harness(self) -> None:
+        graph = xcode_graph(ROOT)
+        app_target = next(target for target in graph.targets if target.name == "Taption")
+        linked_products = {
+            graph.product_dependencies[dependency_id][1]
+            for dependency_id in app_target.package_dependency_ids
+        }
+        self.assertNotIn("TaptionEditorTestSupport", linked_products)
+
+        project = (ROOT / "ios/taption.xcodeproj/project.pbxproj").read_text(
+            encoding="utf-8"
+        )
+        app_exception = re.search(
+            r'Exceptions for "Taption" folder in "Taption" target.*?'
+            r'membershipExceptions = \((.*?)\);',
+            project,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(app_exception)
+        excluded_paths = {
+            item.strip().strip('"')
+            for item in app_exception.group(1).split(",")
+            if item.strip()
+        }
+        expected_test_paths = {
+            f"test/{path.name}"
+            for path in (ROOT / "ios/Taption/test").glob("*.swift")
+        }
+        self.assertTrue(expected_test_paths)
+        self.assertTrue(expected_test_paths.issubset(excluded_paths))
 
     def test_cycle_detector_returns_stable_directed_cycles(self) -> None:
         edges = [
@@ -189,14 +251,14 @@ class DependencyGraphReportTests(unittest.TestCase):
         )
         self.assertEqual(detect_cycles([]), [])
 
-    def test_report_and_markdown_are_deterministic_and_keep_documentation_gate_open(self) -> None:
+    def test_report_and_markdown_are_deterministic_and_close_documentation_gate(self) -> None:
         first = build_report(ROOT)
         second = build_report(ROOT)
         self.assertEqual(first, second)
         self.assertEqual(encoded_report(first), encoded_report(second))
         markdown = markdown_report(first)
         self.assertIn("Cycle status: **PASS**", markdown)
-        self.assertIn("Status: **OPEN**", markdown)
+        self.assertIn("Status: **COMPLETE**", markdown)
         self.assertIn("docs/project_reference/FEATURE_BOUNDARIES.md", markdown)
         self.assertIn("docs/project_reference/CODEMAP.md", markdown)
 

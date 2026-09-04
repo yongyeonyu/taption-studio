@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 nonisolated enum AISSProjectReaderError: Error, Equatable {
     case invalidJSON
@@ -22,7 +23,7 @@ nonisolated struct AISSProjectDocument: Equatable, Sendable {
     let provisionalCutBoundaries: [AISSProjectCutBoundary]
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     // Additive, backward-compatible: older readers simply ignore the key.
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
 
     nonisolated var usesExternalSubtitleStorage: Bool {
         subtitles.storage == "external_srt" || assetStorage?.mode == "external_srt"
@@ -134,67 +135,6 @@ nonisolated struct AISSProjectCutBoundary: Codable, Equatable, Sendable {
     let source: String
     let detector: String
     let status: String
-}
-
-/// Owner-approved commercial-NLE UX candidate: a persisted user timeline
-/// marker (bookmark). Distinct from analysis-derived cut boundaries.
-nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
-    static let defaultColor = "#FF9F0A"
-    /// Raw `TimelineMarkerKind` value written before the memo/YouTube-chapter
-    /// split and assumed for any file that lacks the key.
-    static let defaultKind = "memo"
-
-    let id: String
-    let frame: Int
-    let time: TimeInterval
-    let fps: Double
-    let label: String
-    let color: String
-    let kind: String
-    let chapterTitle: String
-
-    nonisolated init(
-        id: String,
-        frame: Int,
-        time: TimeInterval,
-        fps: Double,
-        label: String,
-        color: String,
-        kind: String = AISSProjectMarker.defaultKind,
-        chapterTitle: String = ""
-    ) {
-        self.id = id
-        self.frame = frame
-        self.time = time
-        self.fps = fps
-        self.label = label
-        self.color = color
-        self.kind = kind
-        self.chapterTitle = chapterTitle
-    }
-
-    /// Tolerant across generations: pre-kind files decode as plain memos;
-    /// kind-split chapter markers migrate their label into `chapterTitle`
-    /// (owner 07-18 round 2: memo and chapter are separate fields).
-    nonisolated init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
-        let kind = try container.decodeIfPresent(String.self, forKey: .kind)
-            ?? AISSProjectMarker.defaultKind
-        let storedChapterTitle = try container.decodeIfPresent(String.self, forKey: .chapterTitle) ?? ""
-        let migrates = storedChapterTitle.isEmpty && kind == "youtube_chapter"
-        self.init(
-            id: try container.decode(String.self, forKey: .id),
-            frame: try container.decode(Int.self, forKey: .frame),
-            time: try container.decode(TimeInterval.self, forKey: .time),
-            fps: try container.decode(Double.self, forKey: .fps),
-            label: migrates ? "" : label,
-            color: try container.decodeIfPresent(String.self, forKey: .color)
-                ?? AISSProjectMarker.defaultColor,
-            kind: kind,
-            chapterTitle: migrates ? label : storedChapterTitle
-        )
-    }
 }
 
 nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
@@ -568,14 +508,14 @@ nonisolated enum AISSProjectReader {
         from root: [String: Any],
         editorState: [String: Any],
         primaryFPS: Double
-    ) -> [AISSProjectMarker] {
+    ) -> [TaptionProjectMarkerRecord] {
         let rootAnalysis = dictionary(root["analysis"])
         let editorAnalysis = dictionary(editorState["analysis"])
         let rows = firstArray(
             rootAnalysis["markers"],
             editorAnalysis["markers"]
         )
-        var result: [AISSProjectMarker] = []
+        var result: [TaptionProjectMarkerRecord] = []
         var seenFrames: Set<Int> = []
         for rowValue in rows {
             let row = dictionary(rowValue)
@@ -607,14 +547,14 @@ nonisolated enum AISSProjectReader {
             )
             let rawID = firstNonEmptyString(row["id"])
             result.append(
-                AISSProjectMarker(
+                TaptionProjectMarkerRecord(
                     id: rawID.isEmpty ? "marker-\(frame)" : rawID,
                     frame: frame,
                     time: time,
                     fps: fps,
                     label: string(row["label"]),
-                    color: string(row["color"], default: AISSProjectMarker.defaultColor),
-                    kind: string(row["kind"], default: AISSProjectMarker.defaultKind),
+                    color: string(row["color"], default: TaptionProjectMarkerRecord.defaultColor),
+                    kind: string(row["kind"], default: TaptionProjectMarkerRecord.defaultKind),
                     chapterTitle: string(row["chapter_title"])
                 )
             )

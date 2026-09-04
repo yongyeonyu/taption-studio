@@ -1,4 +1,0 @@
-import TaptionVideoOutputKit
-
-typealias ExportThermalThrottleDecision = TaptionVideoOutputKit.ExportThermalThrottleDecision
-typealias ExportThermalThrottlePolicy = TaptionVideoOutputKit.ExportThermalThrottlePolicy

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 

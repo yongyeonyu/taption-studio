@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 
 #if DEBUG
 

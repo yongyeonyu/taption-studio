@@ -1,8 +1,10 @@
 import Foundation
+import TaptionEditorTestSupport
 import Testing
 @testable import Taption
 
 #if DEBUG
+
 struct BetaDeviceTestPlanRequestChannelTests {
     private let processEnvironment = [
         "PATH": "/usr/bin",
@@ -62,7 +64,7 @@ struct BetaDeviceTestPlanRequestChannelTests {
         #expect(decision.rejectionReason == nil)
         #expect(decision.effectiveEnvironment["TAPTION_BETA_DEVICE_TEST_DURATION"] == "60")
         // The effective environment feeds the existing parser end to end.
-        let configuration = BetaDeviceTestConfiguration.make(
+        let configuration = BetaDeviceTestEnvironmentConfiguration.make(
             environment: decision.effectiveEnvironment
         )
         #expect(configuration.duration == 60)
@@ -89,14 +91,14 @@ struct BetaDeviceTestPlanRequestChannelTests {
         let decision = decide(#"{"schema_version": 1, "plan": "editor_workflow"}"#)
 
         #expect(decision.rejectionReason == nil)
-        let configuration = BetaDeviceTestConfiguration.make(
+        let configuration = BetaDeviceTestEnvironmentConfiguration.make(
             environment: decision.effectiveEnvironment
         )
         #expect(configuration.plan == .editorWorkflow)
     }
 
     @Test func stt2ExecutionModeMapsThroughExistingConfigurationParser() {
-        let configuration = BetaDeviceTestConfiguration.make(
+        let configuration = BetaDeviceTestEnvironmentConfiguration.make(
             environment: [
                 "TAPTION_BETA_DEVICE_TEST_PLAN": "stt2_refinement",
                 "TAPTION_BETA_DEVICE_TEST_STT2_MODE": "full_comparison",
@@ -105,34 +107,34 @@ struct BetaDeviceTestPlanRequestChannelTests {
         )
 
         #expect(configuration.plan == .stt2Refinement)
-        #expect(configuration.stt2ExecutionMode == .fullComparison)
-        #expect(configuration.whisperSTT2ModelID == .mediumMultilingual)
+        #expect(configuration.stt2ExecutionModeRawValue == "full_comparison")
+        #expect(configuration.stt2ModelIDRawValue == "medium_multilingual")
         #expect(
-            BetaDeviceTestConfiguration.make(
+            BetaDeviceTestEnvironmentConfiguration.make(
                 environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "selective"]
-            ).stt2ExecutionMode == .selective
+            ).stt2ExecutionModeRawValue == "selective"
         )
         #expect(
-            BetaDeviceTestConfiguration.make(
+            BetaDeviceTestEnvironmentConfiguration.make(
                 environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "unknown"]
-            ).stt2ExecutionMode == nil
+            ).stt2ExecutionModeRawValue == nil
         )
     }
 
     @Test func stt2ModelFallsBackToLegacyTurboWhenUnsetOrUnknown() {
         #expect(
-            BetaDeviceTestConfiguration.make(environment: [:]).whisperSTT2ModelID
-                == .largeV3TurboSTT2
+            BetaDeviceTestEnvironmentConfiguration.make(environment: [:])
+                .stt2ModelIDRawValue == "large_v3_turbo_stt2"
         )
         #expect(
-            BetaDeviceTestConfiguration.make(
+            BetaDeviceTestEnvironmentConfiguration.make(
                 environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODEL_ID": "unknown"]
-            ).whisperSTT2ModelID == .largeV3TurboSTT2
+            ).stt2ModelIDRawValue == "large_v3_turbo_stt2"
         )
     }
 
     @Test func encodedVideoMatrixConfigurationIsExplicitAndFailsBackToSafeDefaults() {
-        let configured = BetaDeviceTestConfiguration.make(
+        let configured = BetaDeviceTestEnvironmentConfiguration.make(
             environment: [
                 "TAPTION_BETA_DEVICE_TEST_PLAN": "burned_subtitle_export",
                 "TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC": "h264",
@@ -148,7 +150,7 @@ struct BetaDeviceTestPlanRequestChannelTests {
         #expect(configured.simulatesHardwareEncoderUnavailable)
         #expect(!configured.encodedVideoConfigurationValid)
 
-        let fallback = BetaDeviceTestConfiguration.make(
+        let fallback = BetaDeviceTestEnvironmentConfiguration.make(
             environment: [
                 "TAPTION_BETA_DEVICE_TEST_EXPORT_MODE": "unknown",
                 "TAPTION_BETA_DEVICE_TEST_EXPORT_AUDIO_MODE": "unknown",
@@ -260,7 +262,7 @@ struct BetaDeviceTestPlanRequestChannelTests {
         // back to nle_playback exactly as it does for the env channel.
         #expect(decision.rejectionReason == nil)
         #expect(decision.effectiveEnvironment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "does_not_exist")
-        let configuration = BetaDeviceTestConfiguration.make(
+        let configuration = BetaDeviceTestEnvironmentConfiguration.make(
             environment: decision.effectiveEnvironment
         )
         #expect(configuration.plan == .nlePlayback)

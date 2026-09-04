@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TaptionSubtitleLearningKit
 import Combine
 
 /// View model for the 자막학습 menu. Foundation/Combine only (no SwiftUI) so its

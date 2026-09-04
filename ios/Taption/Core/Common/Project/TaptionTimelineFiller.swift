@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 nonisolated enum TaptionTimelineFillerEdge: String, Codable, Equatable, Hashable, Sendable {
     case leading
@@ -231,15 +232,15 @@ nonisolated enum TaptionTimelineFillerPlanner {
     }
 
     static func translating(
-        markers: [AISSProjectMarker],
+        markers: [TaptionProjectMarkerRecord],
         by frameDelta: Int,
         timelineFPS: Double
-    ) -> [AISSProjectMarker] {
+    ) -> [TaptionProjectMarkerRecord] {
         guard frameDelta != 0 else { return markers }
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         return markers.map { marker in
             let frame = max(0, marker.frame + frameDelta)
-            return AISSProjectMarker(
+            return TaptionProjectMarkerRecord(
                 id: marker.id,
                 frame: frame,
                 time: FrameClockSync.time(for: frame, fps: fps),

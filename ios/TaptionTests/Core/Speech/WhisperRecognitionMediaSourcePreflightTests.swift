@@ -354,31 +354,6 @@ struct WhisperRecognitionProjectDocumentMediaGateTests {
         #expect(model.statusMessage == "Open a video before Auto Caption")
     }
 
-    /// The only assignment that could put a project document into
-    /// `selectedVideoURL` was the beta-device harness media preparation. It now
-    /// resolves a non-media document to nil instead of publishing the document
-    /// as the current video.
-    @Test func betaDeviceMediaPreparationRefusesProjectDocumentAsSelectedVideo() {
-        let model = ContentViewModel(previewMode: false)
-
-        _ = model.prepareBetaDeviceTestMedia(
-            mediaURL: Self.projectDocumentURL(),
-            duration: 180
-        )
-
-        #expect(model.selectedVideoURL == nil)
-        #expect(model.currentWhisperMenuRecognitionSource() == nil)
-    }
-
-    @Test func betaDeviceMediaPreparationStillSelectsRealMedia() {
-        let model = ContentViewModel(previewMode: false)
-        let mediaURL = URL(fileURLWithPath: "/tmp/665-preflight-prepared-media.mp4")
-
-        _ = model.prepareBetaDeviceTestMedia(mediaURL: mediaURL, duration: 180)
-
-        #expect(model.selectedVideoURL == mediaURL)
-    }
-
     /// Mutation guard: a real media file on the same code path must still start,
     /// so the fix cannot degrade into "recognition never runs".
     @Test func whisperEntryStillStartsForMediaFile() {

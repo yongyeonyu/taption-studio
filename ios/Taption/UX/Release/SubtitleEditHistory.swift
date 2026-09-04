@@ -1,5 +1,6 @@
 import Foundation
 import TaptionCoreEngine
+import TaptionProjectFormatKit
 
 struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelineClips: [AISSProjectMappedClip]
@@ -11,7 +12,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
     let nleTimelinePrimaryFPS: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
     let cutBoundaries: [AISSProjectCutBoundary]
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
 
     init(
         nleTimelineClips: [AISSProjectMappedClip],
@@ -23,7 +24,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
         nleTimelinePrimaryFPS: Double,
         waveformSpeechRanges: [WaveformSpeechRange],
         cutBoundaries: [AISSProjectCutBoundary] = [],
-        markers: [AISSProjectMarker] = []
+        markers: [TaptionProjectMarkerRecord] = []
     ) {
         self.nleTimelineClips = nleTimelineClips
         self.timelineFillerState = timelineFillerState
@@ -90,7 +91,7 @@ struct NLETimelineEditSnapshot: Equatable, Codable {
             forKey: .cutBoundaries
         ) ?? []
         markers = try container.decodeIfPresent(
-            [AISSProjectMarker].self,
+            [TaptionProjectMarkerRecord].self,
             forKey: .markers
         ) ?? []
     }

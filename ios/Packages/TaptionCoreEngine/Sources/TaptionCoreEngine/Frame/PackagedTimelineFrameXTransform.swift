@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Linear frame ↔ content-space mapping shared by every timeline surface.
 ///
@@ -71,6 +72,78 @@ public struct PackagedTimelineFrameXTransform: Equatable, Sendable {
             atContentX: viewportX - contentOffsetX,
             rounding: rule
         )
+    }
+
+    /// Returns the inclusive frame envelope covered by the viewport.
+    ///
+    /// The lower edge rounds down and the upper edge rounds up, matching the
+    /// subtitle and waveform viewport contracts. Viewport movement remains an
+    /// input to this pure calculation; no UI or cache state is retained here.
+    public func visibleFrameRange(
+        viewportWidth: CGFloat,
+        contentOffsetX: CGFloat
+    ) -> ClosedRange<Int> {
+        guard contentWidth > 0 else {
+            return 0...totalFrames
+        }
+        let visibleLeft = -contentOffsetX
+        let visibleRight = visibleLeft + viewportWidth
+        let lower = contentFrame(
+            atContentX: visibleLeft,
+            rounding: .down
+        )
+        let upper = contentFrame(
+            atContentX: visibleRight,
+            rounding: .up
+        )
+        return lower...upper
+    }
+
+    /// Expands a visible frame envelope by viewport-sized frame spans.
+    ///
+    /// Padding is applied after the edge rounding above and is clamped to the
+    /// same inclusive `[0, totalFrames]` domain as every other frame lookup.
+    public func visibleFrameRangeWithViewportPadding(
+        viewportWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        precedingViewportPaddingCount: CGFloat = 1,
+        followingViewportPaddingCount: CGFloat = 1
+    ) -> ClosedRange<Int> {
+        let visibleRange = visibleFrameRange(
+            viewportWidth: viewportWidth,
+            contentOffsetX: contentOffsetX
+        )
+        let viewportFrameSpan = max(
+            1,
+            visibleRange.upperBound - visibleRange.lowerBound
+        )
+        let precedingPaddingFrames = max(
+            0,
+            Int(
+                Foundation.ceil(
+                    CGFloat(viewportFrameSpan)
+                        * precedingViewportPaddingCount
+                )
+            )
+        )
+        let followingPaddingFrames = max(
+            0,
+            Int(
+                Foundation.ceil(
+                    CGFloat(viewportFrameSpan)
+                        * followingViewportPaddingCount
+                )
+            )
+        )
+        let lower = FrameTimeQuantizer.clampedFrame(
+            visibleRange.lowerBound - precedingPaddingFrames,
+            totalFrames: totalFrames
+        )
+        let upper = FrameTimeQuantizer.clampedFrame(
+            visibleRange.upperBound + followingPaddingFrames,
+            totalFrames: totalFrames
+        )
+        return lower...max(lower, upper)
     }
 
     public func contentDelta(forFrameDelta frameDelta: Int) -> CGFloat {

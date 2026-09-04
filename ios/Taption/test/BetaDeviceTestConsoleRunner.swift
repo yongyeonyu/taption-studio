@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 
 #if DEBUG
 import Photos
@@ -8,13 +9,7 @@ import UIKit
 /// evidence (run.json + mirrored proof log) always lands in the unified run
 /// store regardless of this value, so the results list refreshes from disk.
 struct BetaDeviceTestConsoleRunOutcome: Equatable, Sendable {
-    enum Status: String, Equatable, Sendable {
-        case completed
-        case failed
-        case aborted
-        /// A preflight check blocked the run before it started.
-        case blocked
-    }
+    typealias Status = TestConsoleRunStatus
 
     let plan: String
     let runID: String
@@ -72,8 +67,8 @@ extension ContentViewModel {
             )
         }
 
-        let runID = Self.betaDeviceTestConsoleRunID(plan: plan, now: now)
-        let environment = Self.betaDeviceTestConsoleEnvironment(
+        let runID = TestConsoleRunRequest.runID(plan: plan, now: now)
+        let environment = TestConsoleRunRequest.environment(
             plan: plan,
             runID: runID,
             extraEnvironment: extraEnvironment,
@@ -210,7 +205,7 @@ extension ContentViewModel {
             runID: runID,
             preflight: preflight,
             started: true,
-            status: Self.betaDeviceTestConsoleStatus(from: outcome.status),
+            status: TestConsoleRunRequest.status(from: outcome.status),
             detail: outcome.reason
         )
     }
@@ -266,47 +261,5 @@ extension ContentViewModel {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
-    // MARK: - Environment / run-id construction (pure)
-
-    /// A unique, pull-safe run_id for a console run: `console-<plan>-<stamp>`.
-    /// The stamp reuses the run store's compact UTC format, and every character
-    /// is in the pull script's safe set (`[A-Za-z0-9._-]`).
-    nonisolated static func betaDeviceTestConsoleRunID(plan: BetaDeviceTestPlan, now: Date) -> String {
-        "console-\(plan.rawValue)-\(BetaDeviceTestRunStore.compactUTCTimestamp(from: now))"
-    }
-
-    /// Builds the launch environment for a console run: the process environment,
-    /// overlaid by the caller's overrides, with the plan, a per-run cache
-    /// directory, and the trigger flag applied last so the console always stays
-    /// in control (the trigger cannot be disabled by an override).
-    nonisolated static func betaDeviceTestConsoleEnvironment(
-        plan: BetaDeviceTestPlan,
-        runID: String,
-        extraEnvironment: [String: String],
-        processEnvironment: [String: String]
-    ) -> [String: String] {
-        var environment = processEnvironment
-        for (key, value) in extraEnvironment {
-            environment[key] = value
-        }
-        environment["TAPTION_BETA_DEVICE_TEST_PLAN"] = plan.rawValue
-        environment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] =
-            "\(BetaDeviceTestPlanRequestChannel.runDirectoryRootRelativePath)/\(runID)"
-        environment["TAPTION_BETA_DEVICE_TEST"] = "1"
-        return environment
-    }
-
-    nonisolated static func betaDeviceTestConsoleStatus(
-        from status: BetaDeviceTestRunStore.Outcome.Status
-    ) -> BetaDeviceTestConsoleRunOutcome.Status {
-        switch status {
-        case .completed:
-            return .completed
-        case .failed:
-            return .failed
-        case .aborted:
-            return .aborted
-        }
-    }
 }
 #endif

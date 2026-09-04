@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechRuntimeKit
 import TaptionSubtitlePolicy
 
 extension ContentViewModel {

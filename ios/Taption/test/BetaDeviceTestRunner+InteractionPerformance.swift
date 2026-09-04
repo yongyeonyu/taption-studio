@@ -1,6 +1,8 @@
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionEditorTestSupport
+import TaptionProjectFormatKit
 import UIKit
 
 #if DEBUG

@@ -3,6 +3,114 @@ import Testing
 @testable import TaptionVideoOutputKit
 
 struct VideoOutputPolicyTests {
+    @Test func sourceFidelitySelectsTheBestClipWithoutChangingCanvas() {
+        let profiles = [
+            TaptionVideoOutputSourceProfile(
+                codec: "H.264",
+                bitrate: 8_000_000,
+                colorPrimaries: "BT.709",
+                transferFunction: "BT.709",
+                hdrSummary: "SDR",
+                bitDepth: 8,
+                chromaSubsampling: "4:2:0",
+                pixelFormat: "420v",
+                resolutionWidth: 1_920,
+                resolutionHeight: 1_080,
+                fps: 30
+            ),
+            TaptionVideoOutputSourceProfile(
+                codec: "HEVC / H.265",
+                bitrate: 42_000_000,
+                colorPrimaries: "BT.2020",
+                transferFunction: "HLG",
+                hdrSummary: "HDR",
+                bitDepth: 10,
+                chromaSubsampling: "4:2:0",
+                pixelFormat: "x420",
+                resolutionWidth: 3_840,
+                resolutionHeight: 2_160,
+                fps: 59.94
+            )
+        ]
+
+        let quality = TaptionVideoOutputQualityResolver.resolve(
+            sourceProfiles: profiles,
+            renderWidth: 1_920,
+            renderHeight: 1_080,
+            fps: 30
+        )
+
+        #expect(quality.highestFidelitySourceIndex == 1)
+        #expect(quality.inspectedSourceCount == 2)
+        #expect(quality.codec == .hevc)
+        #expect(quality.bitDepth == 10)
+        #expect(quality.colorSpace == .bt2020HLG)
+        #expect(quality.averageBitRate <= 42_000_000)
+    }
+
+    @Test func sourceFidelityUsesTheWholeTimelineEnvelope() {
+        let highResolutionSDR = TaptionVideoOutputSourceProfile(
+            codec: "H.264",
+            bitrate: 12_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 3_840,
+            resolutionHeight: 2_160,
+            fps: 30
+        )
+        let highBitrateHEVC = TaptionVideoOutputSourceProfile(
+            codec: "HEVC / H.265",
+            bitrate: 40_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 10,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "x420",
+            resolutionWidth: 1_920,
+            resolutionHeight: 1_080,
+            fps: 30
+        )
+
+        let quality = TaptionVideoOutputQualityResolver.resolve(
+            sourceProfiles: [highResolutionSDR, highBitrateHEVC],
+            renderWidth: 1_920,
+            renderHeight: 1_080,
+            fps: 30
+        )
+
+        #expect(quality.highestFidelitySourceIndex == 1)
+        #expect(quality.codec == .hevc)
+        #expect(quality.bitDepth == 10)
+        #expect(quality.colorSpace == .bt709)
+        #expect(quality.averageBitRate >= 40_000_000)
+    }
+
+    @Test func sourceFidelityRecognizesAv1AndExplicitSdr() {
+        let av1 = TaptionVideoOutputSourceProfile(
+            codec: "av01",
+            bitrate: 12_000_000,
+            colorPrimaries: "BT.709",
+            transferFunction: "BT.709",
+            hdrSummary: "SDR",
+            bitDepth: 8,
+            chromaSubsampling: "4:2:0",
+            pixelFormat: "420v",
+            resolutionWidth: 1_920,
+            resolutionHeight: 1_080,
+            fps: 30
+        )
+
+        #expect(av1.isAV1)
+        #expect(!av1.isHDR)
+        #expect(av1.prefersHEVCPipeline)
+        #expect(!av1.requiresCompatibilityProxy)
+    }
+
     @Test func overlayUsesHalfOpenFramesAndStableZOrder() {
         let back = ExportOverlayLayerDescriptor(
             stableID: "back",

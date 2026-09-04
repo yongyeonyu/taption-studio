@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 extension ContentViewModel {
     /// Saves the current project as a native FCPXML — the `.fcpxml` spine
@@ -163,7 +164,7 @@ extension ContentViewModel {
             reapAudioEnhancementPartials(projectURL: result.projectURL)
             if createsNewProjectBundle,
                let previousProjectURL = previousAudioEnhancementProjectURL,
-               let source = audioEnhancementSourceIdentity,
+               let source = audioEnhancementSessionOwner.sourceIdentity,
                let mediaURL = selectedVideoURL {
                 let copied = AudioEnhancementAssetStore.copyToProject(
                     from: previousProjectURL,
@@ -171,8 +172,8 @@ extension ContentViewModel {
                     source: source,
                     sourceMediaURL: mediaURL
                 )
-                if !copied, audioEnhancementFeatureCoordinator.state.isEnabled {
-                    audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+                if !copied, audioEnhancementSessionOwner.featureCoordinator.state.isEnabled {
+                    audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
                 }
                 logAutomation(
                     "audio_enhancement_project_save_copy",

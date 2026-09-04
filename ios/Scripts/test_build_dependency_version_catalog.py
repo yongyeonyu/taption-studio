@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -65,10 +66,16 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                     Path(graph.remote_references[package_ref].rstrip("/")).stem.lower()
                 )
         expected_shipping_names = {
-            item.name for item in linked_local_manifests
+            item.name
+            for item in linked_local_manifests
         } | {
             "FluidAudio" if name == "fluidaudio" else name
             for name in linked_remote_names
+        }
+        expected_shipping_names |= {
+            Path(location.rstrip("/")).stem.lower()
+            for item in linked_local_manifests
+            for location in item.remote_dependency_locations
         }
         self.assertEqual(shipping_package_names, expected_shipping_names)
         binary_rows = {
@@ -95,6 +102,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 "swift-snapshot-testing",
                 "swift-syntax",
                 "TaptionCutAnalysisKit",
+                "TaptionEditorTestSupport",
                 "TaptionSpeechServerCore",
                 "xctest-dynamic-overlay",
             }),
@@ -136,7 +144,11 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                     item.name for item in linked_local_manifests
                 }
             },
-            {"TaptionCutAnalysisKit", "TaptionSpeechServerCore"},
+            {
+                "TaptionCutAnalysisKit",
+                "TaptionEditorTestSupport",
+                "TaptionSpeechServerCore",
+            },
         )
         self.assertTrue(
             {
@@ -171,6 +183,26 @@ class DependencyVersionCatalogTests(unittest.TestCase):
             json.loads(resource.read_text(encoding="utf-8")),
             catalog.build_catalog(ROOT),
         )
+
+    def test_package_manifest_discovery_ignores_swiftpm_build_checkouts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package_root = root / "ios/Packages/LocalKit"
+            package_root.mkdir(parents=True)
+            (package_root / "Package.swift").write_text(
+                'let package = Package(name: "LocalKit", products: [.library(name: "LocalKit", targets: ["LocalKit"])])',
+                encoding="utf-8",
+            )
+            checkout = package_root / ".build/checkouts/External"
+            checkout.mkdir(parents=True)
+            (checkout / "Package.swift").write_text(
+                'let package = Package(name: products.name)',
+                encoding="utf-8",
+            )
+
+            manifests = catalog.package_manifests(root)
+
+            self.assertEqual(set(manifests), {"LocalKit"})
 
     def test_revision_only_pin_is_rejected(self) -> None:
         pin = {
@@ -221,6 +253,7 @@ class DependencyVersionCatalogTests(unittest.TestCase):
                 relative_path="ios/Packages/Example/Package.swift",
                 binary_targets=(),
                 products=frozenset({"Example"}),
+                remote_dependency_locations=(),
             )
             with self.assertRaisesRegex(ValueError, "has no version owner"):
                 catalog.package_version_info(root, manifest)

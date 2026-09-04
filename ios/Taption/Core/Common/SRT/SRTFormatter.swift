@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 enum SRTFormatter {
     nonisolated static func format(
@@ -57,22 +58,7 @@ enum SRTFormatter {
     }
 
     nonisolated static func timestampString(for time: TimeInterval) -> String {
-        let clamped = max(0, time.isFinite ? time : 0)
-        let totalMilliseconds = Int((clamped * 1000).rounded())
-        let milliseconds = totalMilliseconds % 1000
-        let totalSeconds = totalMilliseconds / 1000
-        let seconds = totalSeconds % 60
-        let totalMinutes = totalSeconds / 60
-        let minutes = totalMinutes % 60
-        let hours = totalMinutes / 60
-
-        return String(
-            format: "%02d:%02d:%02d,%03d",
-            hours,
-            minutes,
-            seconds,
-            milliseconds
-        )
+        TaptionSRTTimestampCodec.format(time)
     }
 
     private nonisolated static func normalizedEndTime(_ end: TimeInterval, start: TimeInterval) -> TimeInterval {

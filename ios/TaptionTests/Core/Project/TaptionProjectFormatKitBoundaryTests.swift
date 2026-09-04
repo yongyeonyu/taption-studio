@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 struct TaptionProjectFormatKitBoundaryTests {
-    @Test func packageRemainsFoundationOnlyAndAppIndependent() throws {
+    @Test func packageRemainsPlatformAndAppIndependent() throws {
         let files = try Self.swiftFiles(
             under: Self.packageRootURL.appendingPathComponent(
                 "Sources/TaptionProjectFormatKit"
@@ -14,7 +14,7 @@ struct TaptionProjectFormatKitBoundaryTests {
 
         let forbiddenImports = [
             "import SwiftUI", "import UIKit", "import AppKit",
-            "import AVFoundation", "import CryptoKit", "import Taption",
+            "import AVFoundation", "import Taption",
         ]
         let forbiddenSymbols = [
             "ContentViewModel", "FileManager", "securityScoped",
@@ -34,9 +34,6 @@ struct TaptionProjectFormatKitBoundaryTests {
     }
 
     @Test func appCompatibilitySeamUsesPackageDTOs() throws {
-        let aliases = try Self.appSource(
-            "Core/Common/Project/TaptionProjectFormatAliases.swift"
-        )
         let writer = try Self.appSource(
             "Core/Common/Project/TaptionFCPXMLProjectWriter.swift"
         )
@@ -44,21 +41,12 @@ struct TaptionProjectFormatKitBoundaryTests {
             "Core/Common/Project/LocalAISSProjectStore.swift"
         )
 
-        #expect(aliases.contains("import TaptionProjectFormatKit"))
-        #expect(
-            aliases.contains(
-                "typealias TaptionFCPXMLProjectManifest = TaptionProjectAssetManifest"
-            )
-        )
-        #expect(
-            aliases.contains(
-                "typealias TaptionProjectBrowserMetadata = TaptionProjectBrowserMetadataRecord"
-            )
-        )
-        #expect(!writer.contains("struct TaptionFCPXMLProjectManifest"))
-        #expect(!store.contains("struct TaptionProjectBrowserMetadata"))
         #expect(writer.contains("import TaptionProjectFormatKit"))
         #expect(store.contains("import TaptionProjectFormatKit"))
+        #expect(writer.contains("TaptionProjectAssetManifest"))
+        #expect(store.contains("TaptionProjectBrowserMetadataRecord"))
+        #expect(!writer.contains("struct TaptionProjectAssetManifest"))
+        #expect(!store.contains("struct TaptionProjectBrowserMetadataRecord"))
         #expect(writer.contains("manifest.matches(projectFilename:"))
         #expect(store.contains("manifest.renamingProject("))
     }

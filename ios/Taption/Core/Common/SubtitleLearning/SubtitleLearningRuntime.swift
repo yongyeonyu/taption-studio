@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 import TaptionSubtitlePolicy
 
 nonisolated struct SubtitleLintPolicyResult: Equatable, Sendable {

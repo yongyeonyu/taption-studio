@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSpeechRuntimeKit
 
 /// The UI-free seam used by local subtitle translation adapters.
 ///

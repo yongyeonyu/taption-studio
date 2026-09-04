@@ -7,6 +7,10 @@
 
 import SwiftUI
 
+#if DEBUG
+import TaptionEditorTestSupport
+#endif
+
 // MARK: - @main collision safety (READ THIS before wiring the target)
 //
 // This file lives in `ios/TaptionTestsApp/`, which is OUTSIDE the main Taption

@@ -185,7 +185,7 @@ struct SubtitleTimelineStaticSurfaceCarryOverTests {
             .deletingLastPathComponent()
         let source = try String(
             contentsOf: iosRoot.appendingPathComponent(
-                "Taption/UI/Release/SubtitleFrameTrackView.swift"
+                "Taption/UI/Release/SubtitleFrameTrackSupport.swift"
             ),
             encoding: .utf8
         )

@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitleLearningKit
 
 /// Turns the fail-closed validation result into actionable guidance (idea D):
 /// instead of a silent "not activated", tell the user why and what to do. Pure;

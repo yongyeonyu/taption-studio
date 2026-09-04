@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 enum SRTParser {
     nonisolated static func parse(_ text: String) -> [SubtitleSegment] {
@@ -29,28 +30,7 @@ enum SRTParser {
     }
 
     nonisolated static func parseTimestamp(_ value: String) -> TimeInterval? {
-        let cleaned = value
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        let parts = cleaned.split(separator: ":")
-        guard parts.count == 3 else { return nil }
-
-        guard let hours = Double(parts[0]),
-              let minutes = Double(parts[1]) else {
-            return nil
-        }
-        let secondsParts = parts[2].split(separator: ".", omittingEmptySubsequences: false)
-        guard let seconds = Double(secondsParts[0]) else { return nil }
-        let milliseconds: Double
-        if secondsParts.count == 2 {
-            guard let fraction = Double(secondsParts[1]) else { return nil }
-            milliseconds = fraction / pow(10, Double(secondsParts[1].count))
-        } else if secondsParts.count == 1 {
-            milliseconds = 0
-        } else {
-            return nil
-        }
-        return hours * 3600 + minutes * 60 + seconds + milliseconds
+        TaptionSRTTimestampCodec.parse(value)
     }
 
     private nonisolated static func blocks(in text: String) -> [String] {

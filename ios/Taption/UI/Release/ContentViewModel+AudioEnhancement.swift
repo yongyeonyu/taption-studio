@@ -4,7 +4,7 @@ import Foundation
 
 extension ContentViewModel {
     func selectAudioEnhancementEngine(_ engine: AudioEnhancementRequestedEngineID) {
-        audioEnhancementFeatureCoordinator.selectEngine(engine)
+        audioEnhancementSessionOwner.featureCoordinator.selectEngine(engine)
     }
 
     func runAudioEnhancement(
@@ -33,14 +33,14 @@ extension ContentViewModel {
             )
             return
         }
-        audioEnhancementTask?.cancel()
-        audioEnhancementRunToken?.cancel()
+        audioEnhancementSessionOwner.task?.cancel()
+        audioEnhancementSessionOwner.runToken?.cancel()
         audioEnhancementProgress = 0
-        audioEnhancementFeatureCoordinator.selectEngine(engine)
+        audioEnhancementSessionOwner.featureCoordinator.selectEngine(engine)
 
         let featureRun: AudioEnhancementFeatureRun
         do {
-            featureRun = try audioEnhancementFeatureCoordinator.beginRun()
+            featureRun = try audioEnhancementSessionOwner.featureCoordinator.beginRun()
         } catch {
             statusMessage = localizedAudioEnhancementText(
                 key: "audioEnhancementUnavailableDetail",
@@ -48,8 +48,8 @@ extension ContentViewModel {
             )
             return
         }
-        let engineToken = audioEnhancementRunCoordinator.begin()
-        audioEnhancementRunToken = engineToken
+        let engineToken = audioEnhancementSessionOwner.runCoordinator.begin()
+        audioEnhancementSessionOwner.runToken = engineToken
         let settings = AudioEnhancementSettings(
             engine: engine.runtimeID,
             noiseReductionLevel: noiseReductionLevel,
@@ -60,7 +60,7 @@ extension ContentViewModel {
                 "TaptionAudioEnhancement-\(featureRun.generationID.uuidString).m4a"
             )
 
-        audioEnhancementTask = Task.detached(priority: .userInitiated) { [weak self] in
+        audioEnhancementSessionOwner.task = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let snapshot = try Self.makeAudioEnhancementSnapshot(mediaURL: mediaURL)
                 let derivative = try AudioEnhancementALACDerivativeStore().render(
@@ -71,7 +71,7 @@ extension ContentViewModel {
                     onProgress: { progress in
                         Task { @MainActor [weak self] in
                             guard let self,
-                                  self.audioEnhancementRunToken?.generation == engineToken.generation else {
+                                  self.audioEnhancementSessionOwner.runToken?.generation == engineToken.generation else {
                                 return
                             }
                             self.audioEnhancementProgress = progress.fractionComplete
@@ -101,14 +101,14 @@ extension ContentViewModel {
                 try engineToken.check()
                 await MainActor.run {
                     guard let self,
-                          self.audioEnhancementRunToken?.generation == engineToken.generation else {
+                          self.audioEnhancementSessionOwner.runToken?.generation == engineToken.generation else {
                         return
                     }
-                    self.audioEnhancementSourceIdentity = sourceIdentity
+                    self.audioEnhancementSessionOwner.sourceIdentity = sourceIdentity
                     self.audioEnhancementProgress = nil
                     self.audioEnhancementComparison = .original
                     do {
-                        try self.audioEnhancementFeatureCoordinator.finishRun(
+                        try self.audioEnhancementSessionOwner.featureCoordinator.finishRun(
                             featureRun,
                             derivativeID: derivative.metadata.derivativeSHA256,
                             metadata: derivative.metadata
@@ -118,20 +118,20 @@ extension ContentViewModel {
                             source: "Filtered audio is ready to apply."
                         )
                     } catch {
-                        self.audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+                        self.audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
                     }
-                    self.audioEnhancementTask = nil
+                    self.audioEnhancementSessionOwner.task = nil
                 }
             } catch {
                 try? FileManager.default.removeItem(at: destinationURL)
                 await MainActor.run {
                     guard let self,
-                          self.audioEnhancementRunToken?.generation == engineToken.generation else {
+                          self.audioEnhancementSessionOwner.runToken?.generation == engineToken.generation else {
                         return
                     }
                     self.audioEnhancementProgress = nil
-                    self.audioEnhancementTask = nil
-                    self.audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+                    self.audioEnhancementSessionOwner.task = nil
+                    self.audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
                     self.statusMessage = self.localizedAudioEnhancementText(
                         key: "audioEnhancementFailedDetail",
                         source: "Noise Filter could not create a validated audio derivative."
@@ -143,10 +143,10 @@ extension ContentViewModel {
 
     func applyAudioEnhancement() {
         guard let projectURL = loadedAISSProjectURL,
-              let source = audioEnhancementSourceIdentity,
+              let source = audioEnhancementSessionOwner.sourceIdentity,
               let mediaURL = selectedVideoURL,
-              !audioEnhancementFeatureCoordinator.state.isEnabled,
-              case .ready(let run, _) = audioEnhancementFeatureCoordinator.state.phase
+              !audioEnhancementSessionOwner.featureCoordinator.state.isEnabled,
+              case .ready(let run, _) = audioEnhancementSessionOwner.featureCoordinator.state.phase
         else { return }
         guard AudioEnhancementAssetStore.setSelection(
                   .enhanced,
@@ -154,23 +154,23 @@ extension ContentViewModel {
                   expectedSource: source,
                   sourceMediaURL: mediaURL
               ) else {
-            audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+            audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
             return
         }
         do {
-            try audioEnhancementFeatureCoordinator.apply(generationID: run.generationID)
+            try audioEnhancementSessionOwner.featureCoordinator.apply(generationID: run.generationID)
             audioEnhancementComparison = .enhanced
             setAudioEnhancementComparison(.enhanced)
         } catch {
-            audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+            audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
         }
     }
 
     func bypassAudioEnhancement() {
         guard let projectURL = loadedAISSProjectURL,
-              let source = audioEnhancementSourceIdentity,
+              let source = audioEnhancementSessionOwner.sourceIdentity,
               let mediaURL = selectedVideoURL else {
-            audioEnhancementFeatureCoordinator.bypass()
+            audioEnhancementSessionOwner.featureCoordinator.bypass()
             return
         }
         _ = AudioEnhancementAssetStore.setSelection(
@@ -179,7 +179,7 @@ extension ContentViewModel {
             expectedSource: source,
             sourceMediaURL: mediaURL
         )
-        audioEnhancementFeatureCoordinator.bypass()
+        audioEnhancementSessionOwner.featureCoordinator.bypass()
         audioEnhancementComparison = .original
         setAudioEnhancementComparison(.original)
     }
@@ -221,25 +221,25 @@ extension ContentViewModel {
     }
 
     func stopAudioEnhancement() {
-        audioEnhancementRunToken?.cancel()
-        audioEnhancementTask?.cancel()
-        audioEnhancementRunToken = nil
-        audioEnhancementTask = nil
+        audioEnhancementSessionOwner.runToken?.cancel()
+        audioEnhancementSessionOwner.task?.cancel()
+        audioEnhancementSessionOwner.runToken = nil
+        audioEnhancementSessionOwner.task = nil
         audioEnhancementProgress = nil
-        audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+        audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
     }
 
     func audioEnhancementPlaybackAsset(
         for originalURL: URL,
         fallbackAsset: AVAsset? = nil
     ) -> AVAsset {
-        if audioEnhancementSourceIdentity == nil,
+        if audioEnhancementSessionOwner.sourceIdentity == nil,
            let projectURL = loadedAISSProjectURL,
            case .restored(let restored) = AudioEnhancementAssetStore.restoreMatchingSource(
                projectURL: projectURL,
                sourceMediaURL: originalURL
            ) {
-            audioEnhancementSourceIdentity = restored.manifest.source
+            audioEnhancementSessionOwner.sourceIdentity = restored.manifest.source
         }
         let originalAsset = fallbackAsset ?? AVURLAsset(
             url: originalURL,
@@ -255,7 +255,7 @@ extension ContentViewModel {
     func audioEnhancementRecognitionCacheKey(
         for sourceKey: String
     ) -> String {
-        guard let derivativeID = audioEnhancementFeatureCoordinator.state.activeDerivativeID,
+        guard let derivativeID = audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID,
               !derivativeID.isEmpty else {
             return sourceKey
         }
@@ -268,9 +268,9 @@ extension ContentViewModel {
     ) {
         stopAudioEnhancement()
         reapAudioEnhancementPartials(projectURL: projectURL)
-        audioEnhancementSourceIdentity = nil
+        audioEnhancementSessionOwner.sourceIdentity = nil
         audioEnhancementComparison = .original
-        audioEnhancementFeatureCoordinator.clearPlaybackSelection()
+        audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
         guard let sourceMediaURL,
               sourceMediaURL.isFileURL,
               case .restored(let restored) = AudioEnhancementAssetStore.restoreMatchingSource(
@@ -279,14 +279,14 @@ extension ContentViewModel {
               ) else {
             return
         }
-        audioEnhancementSourceIdentity = restored.manifest.source
+        audioEnhancementSessionOwner.sourceIdentity = restored.manifest.source
         let engine = AudioEnhancementRequestedEngineID(
             runtimeID: restored.manifest.derivativeMetadata.engineID
         )
         let derivativeID = restored.manifest.selection == .enhanced
             ? restored.manifest.payloadFilename
             : nil
-        audioEnhancementFeatureCoordinator.restorePersistedSelection(
+        audioEnhancementSessionOwner.featureCoordinator.restorePersistedSelection(
             engine: engine,
             selection: restored.manifest.selection,
             derivativeID: derivativeID,

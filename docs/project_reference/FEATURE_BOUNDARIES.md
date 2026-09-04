@@ -77,22 +77,21 @@ boundary, not permission to create duplicate policy or storage.
   readback. A clean inventory and zero detected cycles do not admit a module
   extraction or a runtime change.
 - Phase 0 closes only the read-only graph and component-registry contract.
-  Phase 1 may route a future Detailed Version inventory through one explicit
-  app adapter, but that adapter must not make `HelpContent` or
-  `ContentViewModel` the graph owner. Package target restructuring, new
-  packages, VAD runtime extraction and Detailed Version UI/catalog changes
-  each require a separate allowlist, owner registration, focused proof and
-  build/runtime evidence.
+  Detailed Version now consumes the generated
+  `Resources/DependencyVersions.json`; the deleted
+  `TaptionDependencyCatalogKit` is not a runtime owner. Package target
+  restructuring, new packages, VAD runtime extraction and catalog schema
+  changes each require a separate allowlist, owner registration, focused proof
+  and build/runtime evidence.
 
 ### Phase 0 module boundary candidates
 
 No new module is admitted by Phase 0. If Phase 1 proposes one, the following
 forbidden edges apply before implementation:
 
-- `DetailedVersionInventory`: may consume frozen registry DTOs through an
-  explicit app adapter; it must not own graph discovery, package resolution,
-  `HelpContent`, `ContentViewModel`, UI rendering, network access or runtime
-  execution.
+- `DependencyVersions.json`: is generated from pinned repository inputs and may
+  be decoded by Help presentation; it must not own graph discovery, package
+  resolution, network access or runtime execution.
 - `VADRuntimeExtraction`: may expose a narrow audio-buffer/result contract and
   an explicitly admitted native facade; it must not import SwiftUI, UIKit,
   AppKit, project/store models, `ContentViewModel`, WhisperKit, FluidAudio,
@@ -107,15 +106,18 @@ forbidden edges apply before implementation:
 
 ## Project format package boundary (`PL8R4M2Q7V`, Phase 3.1)
 
-- `ios/Packages/TaptionProjectFormatKit/` owns only Foundation-based persisted
+- `ios/Packages/TaptionProjectFormatKit/` owns only Foundation/CryptoKit-based persisted
   project/interchange DTOs, stable coding keys, schema identity and deterministic
-  validation. Its first extraction owns the FCPXML-assets manifest and project
-  browser metadata records without changing their encoded JSON contract.
-- `Core/Common/Project/TaptionProjectFormatAliases.swift` is the compatibility
-  seam that preserves existing app and test type names. The canonical writer,
-  reader and managed-project store consume the package DTOs but retain file I/O,
-  hashing, atomic publication, rollback, migration transactions and path safety.
-- The package must not import SwiftUI, UIKit, AppKit, AVFoundation, CryptoKit,
+  validation. It owns the FCPXML-assets manifest, project-browser metadata,
+  marker and edit-environment sidecars, their deterministic migrations,
+  FCPXML/SRT time codecs and byte/hash integrity without changing persisted
+  coding keys.
+- The canonical writer, reader and managed-project store consume package DTOs
+  directly. App adapters remain only when they convert app models or add frame
+  semantics; file coordination, path containment, atomic publication, rollback
+  and security-scoped access remain app-owned.
+- The package must not import SwiftUI, UIKit, AppKit or AVFoundation. CryptoKit
+  is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a
   second project model or change `.fcpxml`, `.assets` or future `.taptionproj`
   authority.
@@ -270,9 +272,11 @@ install/delete actions while unsupported remote execution stays fail-closed:
 - `ios/TaptionTests/UI/AISettingsContractTests.swift` owns the focused registry,
   state/coordinator, category-order, read-only source and localization-catalog
   proof.
-- `Core/Release/AI/AIModelCatalogStore.swift` and `AIModelInstaller.swift` own
-  approved artifact metadata, checksum verification and install/delete state.
-  No secret store or AI-owned `ContentViewModel` state machine is introduced.
+- `Packages/TaptionSpeechRuntimeKit/LocalLLM/` owns approved artifact metadata,
+  checksum verification, install/delete state, MLX model execution and memory
+  release. `Core/Release/AI/LocalLLMTranslationRuntime.swift` is only the
+  subtitle request/result adapter. No secret store or AI-owned
+  `ContentViewModel` state machine is introduced.
 
 This boundary composes the existing translation-track and subtitle-proofreading
 owners. Local Qwen inference and explicit user-driven stable-ID JSON exchange
@@ -286,24 +290,24 @@ not make the existing deterministic policy fitter an LLM trainer, and it never
 mutates canonical subtitle text, timing, speaker identity, style or project
 data as a side effect of training.
 
-- `UI/Release/Features/SubtitleLearning/` owns only the Settings-session
-  presentation. The feature's state, coordinator, dataset, job and artifact
-  lifetimes remain separate from `ContentViewModel`; that model may provide an
-  immutable current-project snapshot and apply a reviewed proposal only.
-- `Core/Common/SubtitleLearning/SubtitleLearningFeatureState.swift` owns the
-  versioned admitted-language and capability state. The sibling
-  `SubtitleLearningDatasetManifest.swift` owns source identity, language,
-  media/FPS/timebase validation, ground-truth eligibility, weak-data labels and
-  source-disjoint train/validation/test splits. `SubtitleLearningJobState.swift`
-  owns generation, cancellation, interruption and terminal status. None of
-  these values owns UI presentation, raw media copies or provider secrets.
-- `Core/Common/SubtitleLearning/SubtitleLearningArtifactStore.swift` owns
+- `Packages/TaptionSubtitleLearningKit/` owns the Foundation-only feature,
+  dataset, job, fitted-policy and signed-artifact contracts. Dataset manifests
+  preserve source identity, language, media/FPS/timebase validation,
+  ground-truth eligibility, weak-data labels and source-disjoint
+  train/validation/test splits. Job values own generation, cancellation,
+  interruption and terminal status; artifact storage owns deterministic
   descriptor/provenance, atomic publication, SHA-256 and signature checks,
-  held-out metrics, activation and explicit Remove/Reset. It must reject
-  incompatible or unsigned release artifacts and leave the active artifact
-  unchanged after a failed job. Legacy learning files are never decoded into
-  this schema; any first-launch cleanup requires an exact, separately reviewed
-  allowlist and cannot target canonical projects, source media or subtitles.
+  held-out metrics, activation and explicit Remove/Reset.
+- `UI/Release/SubtitleLearning/` owns Settings presentation and the app
+  coordinator. `Core/Common/SubtitleLearning/` retains only app-model adapters,
+  guidance and lint/runtime composition. `ContentViewModel` may provide an
+  immutable current-project snapshot and apply a reviewed proposal only; it
+  does not duplicate the package dataset, job, policy or artifact state.
+- The package imports `TaptionSubtitlePolicy` for the existing deterministic
+  policy values and imports no SwiftUI, UIKit, AVFoundation, Photos, iCloud,
+  provider secret or app model. It rejects incompatible or unsigned release
+  artifacts and leaves the active artifact unchanged after a failed job.
+  Legacy learning files are never decoded into this schema.
 - `tools/subtitle_learning_trainer/` is the Mac-local trainer boundary. Its
   `prepare`, `train`, `verify` and `package` commands consume bounded JSONL or
   the iPad's exported dataset manifest and emit one signed manifest covering
@@ -951,20 +955,46 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   handling and the Korean/English physical quality/resource matrix remain
   pending. This slice adds no dependency, model weight or active audio route.
 
+## Shared speech runtime package boundary (`RF4L8P2K7M`)
+
+- `Packages/TaptionSpeechRuntimeKit/` owns the single WhisperKit/Core ML
+  decoder request/result and progressive-window contracts, the MLX local-LLM
+  runtime, model catalog/install integrity and lifecycle, decoding policies,
+  and the memory/thermal/low-power governor. It imports no SwiftUI, UIKit
+  screen, project document, Photos, iCloud or app view-model owner.
+- `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift` is the
+  app-model composition adapter for the existing progressive packaging, STT2
+  and timing policies. It delegates model download/integrity/delete, audio
+  extraction and every WhisperKit decode/model-cache operation to the package.
+  `ContentViewModel+*Recognition.swift` and speech screens request that adapter,
+  publish progress/results and perform the existing one-shot canonical subtitle
+  installation; they import no WhisperKit, MLX or Core ML runtime API.
+- The package may use AVFoundation/Core ML and the pinned WhisperKit, MLX and
+  tokenizer products for runtime work, but model files remain data-only,
+  manifest/hash verified and stored by an injected container URL.
+  Cancellation, background expiration, memory pressure and thermal changes
+  fail or throttle explicitly without rewriting source FPS, word timing,
+  subtitle text or project truth.
+- `Packages/TaptionSpeechServerCore/` is not yet a runtime consumer and cannot
+  claim Studio decoder parity. A future headless connection must depend on this
+  package and use the same request/result and provenance contracts rather than
+  copy or simplify the decoder.
+- Extraction proceeds by moving one authoritative owner at a time and retaining
+  only temporary source-compatible app aliases or value adapters. A phase is
+  complete only when the old competing implementation is absent, focused
+  package/app tests pass and the serialized app build succeeds.
+
 ## Headless Studio speech runtime boundary (`STU31RTM08`)
 
 - `Packages/TaptionSpeechServerCore/` owns only UI-free request/result DTOs,
   provenance, canonical integer-frame cue conversion, cancellation and the
   ordered `VAD -> Whisper -> packaging/refinement` route. It must not own a
   second decoder, timing policy, model catalog or media renderer.
-- The concrete adapter is an extraction of the existing Studio speech owners:
-  `Core/Release/Media/AudioSpeechRegionExtractor.swift`,
-  `Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`,
-  `Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift` and
-  `Core/Release/Speech/SubtitleTimingRefinementPipeline.swift`. The extraction
-  keeps the same WhisperKit model descriptor/manifest, WebRTC VAD settings,
-  language packaging, final-boundary policy, frame clock and provenance fields;
-  a copied or simplified server implementation cannot claim Studio parity.
+- A future concrete adapter must compose `TaptionSpeechRuntimeKit` with the
+  host media adapter and shared subtitle refinement policy. Until that dependency
+  and a real fixture are present, `TaptionSpeechServerCore` remains a contract
+  package only and a copied or simplified server implementation cannot claim
+  Studio parity.
 - The macOS host owns process lifecycle, validated media/model paths, bounded
   progress transport and artifact publication. It does not mutate subtitle
   text/timing/style or silently select a different model. The iOS app remains
@@ -982,6 +1012,54 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   CLI preflight with a complete model manifest, then one real fixture proving
   non-empty SRT plus deterministic provenance/cache key and host media output.
   UI preview/style/export tests remain under their existing package owners.
+
+## Editor test-support package boundary (`RF4L8P2K7M`)
+
+- `Packages/TaptionEditorTestSupport/` owns only the DEBUG/test Foundation core
+  for file-request decisions, run manifests and artifact mirroring, unattended
+  preflight decisions, test-console run requests, Help screenshot scenario
+  identities, editing-latency counters/statistics/presentation acceptance, and
+  result/verdict folding. Its inputs and outputs stay deterministic and
+  independently testable.
+- `Taption/test/` keeps the actual device runner, media fixture resolution,
+  diagnostics sampling, UIKit/Photos/AVFoundation interaction and test-console
+  UI. Those adapters import the package only in DEBUG/test configurations; the
+  package exposes no Release API or executable harness code.
+- The package must not import the app module, SwiftUI, UIKit, Photos,
+  AVFoundation, project state or editor UI. The app may translate package
+  decisions into test-runner actions but must not duplicate their parsers or
+  verdict rules.
+- Focused proof is the package suite, existing Test Console model/request tests,
+  the standalone `Taption Tests` app compile and a shipping-app compile.
+
+## Shared media-foundation admission boundary (`RF4L8P2K7M`)
+
+- No `TaptionMediaFoundationKit` is admitted yet. Asset identity, source
+  metadata, frame/time values and validation currently have only app-owned
+  consumers; extracting them now would create forwarding adapters without a
+  second real package consumer.
+- A package becomes admissible only when at least two existing package targets
+  need the same immutable UI-free value or validation contract and neither can
+  own it without a reverse dependency. AVAsset/AVPlayer, Photos, security-scoped
+  URLs, project stores, caches, render sessions and UI remain excluded.
+- Until that threshold is met, each media owner keeps its current behavior and
+  exact frame/time semantics. A future extraction requires consumer evidence,
+  dependency-graph reconciliation and parity tests before source moves.
+
+## Sealed Cut Analysis source-refactor boundary (`RF4L8P2K7M`)
+
+- The active `TaptionCutAnalysisRuntime` remains the immutable v1.3.3 binary.
+  Its review source, source-file membership, aggregate source hash, annotated
+  tag, controlled-4K accuracy evidence and cold-timing evidence are one sealed
+  provenance unit; moving declarations between files changes that identity even
+  when executable behavior is intended to remain equal.
+- Large-file splitting in `TaptionCutAnalysisKit` therefore starts only as a
+  separately versioned source candidate with a new annotated tag and the full
+  accuracy, timing, API/ABI and binary-consumer seal. This refactor does not
+  rewrite, retag or rebuild v1.3.3 and does not change the app runtime route.
+- The app-side timeline, subtitle and view-model files may be split by owner
+  without changing source FPS, frame truth, render order or public behavior;
+  focused tests and a serialized app build are required after every split.
 
 ## Persisted silence-segment editing boundary
 

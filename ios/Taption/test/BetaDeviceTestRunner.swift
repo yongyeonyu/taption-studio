@@ -1,4 +1,5 @@
 import Foundation
+import TaptionEditorTestSupport
 
 #if DEBUG
 import AVFoundation
@@ -2703,31 +2704,6 @@ extension ContentViewModel {
         return anomalies
     }
 
-    /// DEX-177: honest per-snapshot status recorded when an editor-state
-    /// snapshot is requested but the editor is NOT the front surface (e.g. the
-    /// Test Console `.sheet` is presented over the editor during a console
-    /// autorun). In that case `window.drawHierarchy` would capture the covering
-    /// console — the same static bytes for every editor state — so writing a PNG
-    /// would (a) be meaningless and (b) trip the duplicate-content gate. Instead
-    /// we skip the write and record this token, which the analyzer treats as a
-    /// non-failure (see `analyze_beta_device_test.py`). The mac-lane /
-    /// editor-front path (nothing presented over the editor) still captures and
-    /// stays fully fail-closed.
-    nonisolated static let betaDeviceTestEditorSnapshotConsoleSurfaceSkipStatus = "skipped_console_surface"
-
-    /// Pure decision for whether an editor-state snapshot must be skipped. Only
-    /// snapshots that opt in (`skipsWhenEditorNotFrontSurface`) are ever
-    /// exempted, and only when the editor is genuinely not the front surface —
-    /// so ordinary snapshots (and the editor-front path) keep the duplicate gate
-    /// fail-closed.
-    nonisolated static func betaDeviceTestEditorSnapshotSkipStatus(
-        editorIsFrontSurface: Bool,
-        skipsWhenEditorNotFrontSurface: Bool
-    ) -> String? {
-        guard skipsWhenEditorNotFrontSurface, !editorIsFrontSurface else { return nil }
-        return betaDeviceTestEditorSnapshotConsoleSurfaceSkipStatus
-    }
-
     func captureBetaDeviceTestVisualSnapshot(
         label: String,
         configuration: BetaDeviceTestConfiguration,
@@ -2765,7 +2741,7 @@ extension ContentViewModel {
                 // an honest status rather than emitting duplicate/meaningless
                 // bytes. Ordinary snapshots (skips == false) never take this path.
                 let editorIsFrontSurface = window.rootViewController?.presentedViewController == nil
-                if let skipStatus = Self.betaDeviceTestEditorSnapshotSkipStatus(
+                if let skipStatus = BetaDeviceTestEditorSnapshotPolicy.skipStatus(
                     editorIsFrontSurface: editorIsFrontSurface,
                     skipsWhenEditorNotFrontSurface: skipsWhenEditorNotFrontSurface
                 ) {

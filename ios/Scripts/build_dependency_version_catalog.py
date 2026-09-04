@@ -16,7 +16,11 @@ SCHEMA_VERSION = 3
 SHIPPING_SCOPE = "shipping"
 BUILD_TEST_SCOPE = "build_test"
 NONSHIPPING_SOURCE_PACKAGES = frozenset(
-    {"TaptionCutAnalysisKit", "TaptionSpeechServerCore"}
+    {
+        "TaptionCutAnalysisKit",
+        "TaptionEditorTestSupport",
+        "TaptionSpeechServerCore",
+    }
 )
 
 @dataclass(frozen=True)
@@ -25,6 +29,7 @@ class PackageManifest:
     relative_path: str
     binary_targets: tuple[tuple[str, str], ...]
     products: frozenset[str]
+    remote_dependency_locations: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -105,6 +110,8 @@ def framework_version(
 def package_manifests(root: Path) -> dict[str, PackageManifest]:
     manifests: dict[str, PackageManifest] = {}
     for manifest in sorted((root / "ios/Packages").rglob("Package.swift")):
+        if ".build" in manifest.parts or ".swiftpm" in manifest.parts:
+            continue
         relative = str(manifest.relative_to(root))
         text = manifest.read_text(encoding="utf-8")
         name = require_match(
@@ -134,11 +141,22 @@ def package_manifests(root: Path) -> dict[str, PackageManifest]:
         if len(set(product_names)) != len(product_names):
             raise ValueError(f"{relative}: duplicate package product")
         products = frozenset(product_names)
+        remote_dependency_locations = tuple(
+            match.group(1)
+            for match in re.finditer(
+                r'\.package\(\s*url:\s*"([^"]+)"',
+                text,
+                re.DOTALL,
+            )
+        )
+        if len(set(remote_dependency_locations)) != len(remote_dependency_locations):
+            raise ValueError(f"{relative}: duplicate remote package dependency")
         manifests[name] = PackageManifest(
             name=name,
             relative_path=relative,
             binary_targets=tuple(binary_targets),
             products=products,
+            remote_dependency_locations=remote_dependency_locations,
         )
     return manifests
 
@@ -552,6 +570,18 @@ def build_catalog(root: Path) -> dict[str, object]:
         else:
             raise ValueError(f"Xcode product references unknown package {package_ref}")
 
+    for manifest in linked_local.values():
+        for location in manifest.remote_dependency_locations:
+            identity = Path(location.rstrip("/")).stem.lower()
+            linked_remote.add(identity)
+            previous = linked_remote_locations.get(identity)
+            if previous is not None and previous != location:
+                raise ValueError(
+                    "Shipping package graph contains duplicate remote package "
+                    f"identities with different locations: {identity}"
+                )
+            linked_remote_locations[identity] = location
+
     referenced_local_paths = {
         local_manifest_relative_path(relative)
         for relative in graph.local_references.values()
@@ -576,6 +606,7 @@ def build_catalog(root: Path) -> dict[str, object]:
                 package_version_value,
                 "package",
                 package_source_owner,
+                SHIPPING_SCOPE,
             )
         )
         for target_name, target_path in manifest.binary_targets:
@@ -664,10 +695,8 @@ def build_catalog(root: Path) -> dict[str, object]:
         resolved_locations[identity] = str(pin["location"]).strip()
         entries.append(dependency)
 
-    # Reconcile every project remote reference, not just the app's shipping
-    # products.  Transitive Package.resolved pins are retained as build/test
-    # rows, while a direct reference with a missing or different location is a
-    # stale dependency graph and must fail closed.
+    # Reconcile every project remote reference. Transitive Package.resolved
+    # pins remain build/test rows unless a shipping local package declares them.
     project_remote_identities: dict[str, str] = {}
     for location in graph.remote_references.values():
         identity = Path(location.rstrip("/")).stem.lower()
@@ -701,6 +730,16 @@ def build_catalog(root: Path) -> dict[str, object]:
     if not linked_remote.issubset(resolved_identities):
         missing = sorted(linked_remote - resolved_identities)
         raise ValueError(f"Xcode-linked remote packages are not pinned: {missing}")
+    stale_shipping_pins = sorted(
+        identity
+        for identity, location in linked_remote_locations.items()
+        if resolved_locations.get(identity) != location
+    )
+    if stale_shipping_pins:
+        raise ValueError(
+            "Shipping remote package locations disagree with Package.resolved: "
+            f"{stale_shipping_pins}"
+        )
 
     entries.extend(add_native_source_entries(root))
     linked_frameworks = linked_third_party_frameworks(root)

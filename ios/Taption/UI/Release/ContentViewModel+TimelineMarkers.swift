@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import TaptionProjectFormatKit
 
 extension ContentViewModel {
     func currentProjectCutBoundariesForPersistence() -> [AISSProjectCutBoundary] {
@@ -29,12 +30,12 @@ extension ContentViewModel {
     // MARK: - Owner-approved commercial-NLE UX candidate: user timeline markers
 
     /// Serializes the in-memory marker store to the persisted project shape.
-    func currentProjectMarkersForPersistence() -> [AISSProjectMarker] {
+    func currentProjectMarkersForPersistence() -> [TaptionProjectMarkerRecord] {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let totalFrames = max(1, videoState.totalFrames)
         return timelineMarkers.markers.map { marker in
             let frame = FrameClockSync.clampedFrame(marker.frame, totalFrames: totalFrames)
-            return AISSProjectMarker(
+            return TaptionProjectMarkerRecord(
                 id: marker.id,
                 frame: frame,
                 time: FrameClockSync.time(for: frame, fps: fps),
@@ -48,7 +49,7 @@ extension ContentViewModel {
     }
 
     /// Rebuilds the in-memory marker store from a loaded project.
-    func applyLoadedProjectMarkers(_ markers: [AISSProjectMarker]) {
+    func applyLoadedProjectMarkers(_ markers: [TaptionProjectMarkerRecord]) {
         timelineMarkers = TimelineMarkerStore(
             markers: markers.map { marker in
                 TimelineMarker(

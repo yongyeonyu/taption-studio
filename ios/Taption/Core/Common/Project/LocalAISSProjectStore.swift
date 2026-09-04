@@ -19,7 +19,7 @@ struct LocalAISSProjectSaveRequest {
     let nleTimelinePrimaryFPS: Double?
     let cutBoundaries: [AISSProjectCutBoundary]
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
-    let markers: [AISSProjectMarker]
+    let markers: [TaptionProjectMarkerRecord]
 
     init(
         projectName: String,
@@ -37,7 +37,7 @@ struct LocalAISSProjectSaveRequest {
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
         cutBoundaries: [AISSProjectCutBoundary] = [],
-        markers: [AISSProjectMarker] = []
+        markers: [TaptionProjectMarkerRecord] = []
     ) {
         self.projectName = projectName
         self.subtitles = subtitles
@@ -845,8 +845,8 @@ nonisolated struct LocalAISSProjectStore {
         let metadataURL = projectBrowserMetadataURL(for: url)
         guard let data = try? Data(contentsOf: metadataURL),
               data.count <= 4_096,
-              let metadata = try? JSONDecoder().decode(TaptionProjectBrowserMetadata.self, from: data),
-              metadata.schemaVersion == TaptionProjectBrowserMetadata.schema else {
+              let metadata = try? JSONDecoder().decode(TaptionProjectBrowserMetadataRecord.self, from: data),
+              metadata.schemaVersion == TaptionProjectBrowserMetadataRecord.schema else {
             return nil
         }
         let normalized = normalizedProjectMemo(metadata.memo)
@@ -900,7 +900,7 @@ nonisolated struct LocalAISSProjectStore {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(TaptionProjectBrowserMetadata(memo: normalized))
+        try encoder.encode(TaptionProjectBrowserMetadataRecord(memo: normalized))
             .write(to: metadataURL, options: .atomic)
     }
 
@@ -1004,7 +1004,7 @@ nonisolated struct LocalAISSProjectStore {
     ) {
         let manifestURL = TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)
         guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(TaptionFCPXMLProjectManifest.self, from: data) else {
+              let manifest = try? JSONDecoder().decode(TaptionProjectAssetManifest.self, from: data) else {
             return
         }
         let renamed = manifest.renamingProject(
@@ -1339,7 +1339,7 @@ nonisolated struct LocalAISSProjectStore {
 
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     private func markerPayload(
-        for markers: [AISSProjectMarker],
+        for markers: [TaptionProjectMarkerRecord],
         fps: Double,
         totalFrames: Int
     ) -> [[String: Any]] {
@@ -1364,7 +1364,7 @@ nonisolated struct LocalAISSProjectStore {
                 "fps": markerFPS,
                 "frame_rate": markerFPS,
                 "label": marker.label,
-                "color": nonEmpty(marker.color) ?? AISSProjectMarker.defaultColor
+                "color": nonEmpty(marker.color) ?? TaptionProjectMarkerRecord.defaultColor
             ])
         }
         return rows

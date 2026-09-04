@@ -1,6 +1,5 @@
 import Foundation
-import CoreML
-@preconcurrency import WhisperKit
+import TaptionSpeechRuntimeKit
 
 nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
     let elapsed: TimeInterval
@@ -53,31 +52,46 @@ nonisolated enum WhisperKitRecognitionComputeMode: Equatable, Sendable {
         }
     }
 
-    func modelComputeOptions() -> ModelComputeOptions {
-        switch self {
-        case .continuedAnalysisSafe:
-            return ModelComputeOptions(
-                melCompute: .cpuAndNeuralEngine,
-                audioEncoderCompute: .cpuAndNeuralEngine,
-                textDecoderCompute: .cpuAndNeuralEngine
-            )
-        }
-    }
 }
 
 actor WhisperKitRecognitionRuntime {
     nonisolated static let modelInstallInfoFilename = "taption-model-install.json"
 
     private let store: WhisperRecognitionModelStore
-    private var cachedModelFolderPath: String?
-    private var cachedWhisperKit: WhisperKit?
+    private let decoder: SpeechRuntimeDecoder
+    private let modelLifecycle: SpeechRuntimeWhisperModelLifecycle
 
     nonisolated static let recognitionComputeMode =
         WhisperKitRecognitionComputeMode.continuedAnalysisSafe
     nonisolated static let recognitionComputePolicy = recognitionComputeMode.policy
 
-    init(store: WhisperRecognitionModelStore = WhisperRecognitionModelStore()) {
+    init(
+        store: WhisperRecognitionModelStore = WhisperRecognitionModelStore(),
+        decoder: SpeechRuntimeDecoder = .shared,
+        modelLifecycle: SpeechRuntimeWhisperModelLifecycle? = nil
+    ) {
         self.store = store
+        self.decoder = decoder
+        self.modelLifecycle = modelLifecycle ?? SpeechRuntimeWhisperModelLifecycle(
+            containerURL: Self.defaultModelLifecycleContainerURL(),
+            downloader: { descriptor, downloadBase in
+                try await SpeechRuntimeDecoder.downloadModel(
+                    variant: descriptor.runtimeVariant,
+                    downloadBase: downloadBase,
+                    repository: descriptor.modelRepository
+                )
+            }
+        )
+    }
+
+    private nonisolated static func defaultModelLifecycleContainerURL() -> URL {
+        let fileManager = FileManager.default
+        let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
     }
 
     func downloadSmallModel(downloadBase: URL) async throws -> WhisperRecognitionModelRecord {
@@ -118,54 +132,49 @@ actor WhisperKitRecognitionRuntime {
             throw WhisperKitRecognitionRuntimeError.unsupportedRuntimeVariant(descriptor.runtimeVariant)
         }
         await store.markDownloading(descriptor.id)
-        let modelFolder = try await WhisperKit.download(
-            variant: descriptor.runtimeVariant,
-            downloadBase: downloadBase,
-            useBackgroundSession: false,
-            from: descriptor.modelRepository
-        )
+        let artifact: SpeechRuntimeModelArtifactReadback
+        do {
+            artifact = try await modelLifecycle.downloadAndVerify(
+                modelID.speechRuntimeID,
+                downloadBase: downloadBase,
+                allowsUnsupportedRuntimeVariantForProof:
+                    allowsUnsupportedRuntimeVariantForProof,
+                excludingRelativePaths: [Self.modelInstallInfoFilename]
+            )
+        } catch let error as SpeechRuntimeWhisperModelLifecycleError {
+            if case let .artifactManifestMissing(runtimeVariant) = error {
+                throw WhisperKitRecognitionRuntimeError.artifactManifestMissing(
+                    runtimeVariant
+                )
+            }
+            if case let .artifactIntegrityMismatch(
+                expectedChecksum,
+                actualChecksum,
+                expectedByteCount,
+                actualByteCount
+            ) = error {
+                throw WhisperKitRecognitionRuntimeError.artifactIntegrityMismatch(
+                    runtimeVariant: descriptor.runtimeVariant,
+                    expectedChecksum: expectedChecksum ?? "",
+                    actualChecksum: actualChecksum,
+                    expectedByteCount: expectedByteCount ?? 0,
+                    actualByteCount: actualByteCount
+                )
+            }
+            if case .cancelled = error {
+                throw CancellationError()
+            }
+            throw error
+        }
+        let modelFolder = artifact.localURL
         let cachedInstallInfo = Self.reusableInstallInfo(
             descriptor: descriptor,
             modelFolder: modelFolder
         )
-        let checksumSource: String
-        let checksum: String
-        if let cachedInstallInfo, !descriptor.hasPinnedArtifactManifest {
-            checksum = cachedInstallInfo.checksum
-            checksumSource = WhisperRecognitionModelChecksumSource.cachedInstallInfo
-        } else {
-            checksum = try WhisperRecognitionModelChecksum.digest(
-                for: modelFolder,
-                excludingRelativePaths: [Self.modelInstallInfoFilename]
-            )
-            checksumSource = WhisperRecognitionModelChecksumSource.artifactDigest
-        }
-        let installedByteCount = try WhisperRecognitionModelChecksum.byteCount(
-            for: modelFolder,
-            excludingRelativePaths: [Self.modelInstallInfoFilename]
-        )
-        if descriptor.gate == .blockedUntilManifestProof {
-            guard descriptor.hasPinnedArtifactManifest else {
-                throw WhisperKitRecognitionRuntimeError.artifactManifestMissing(descriptor.runtimeVariant)
-            }
-            guard descriptor.pinnedArtifactMatches(
-                checksum: checksum,
-                byteCount: installedByteCount
-            ) else {
-                try? FileManager.default.removeItem(at: modelFolder)
-                throw WhisperKitRecognitionRuntimeError.artifactIntegrityMismatch(
-                    runtimeVariant: descriptor.runtimeVariant,
-                    expectedChecksum: descriptor.checksum ?? "",
-                    actualChecksum: checksum,
-                    expectedByteCount: descriptor.expectedByteCount ?? 0,
-                    actualByteCount: installedByteCount
-                )
-            }
-        }
         let installInfo = Self.modelInstallInfo(
             descriptor: descriptor,
             modelFolder: modelFolder,
-            checksum: checksum,
+            checksum: artifact.checksum,
             installedVersion: cachedInstallInfo?.installedVersion,
             installedAtISO8601: cachedInstallInfo?.installedAtISO8601
         )
@@ -173,8 +182,8 @@ actor WhisperKitRecognitionRuntime {
         await store.markInstalled(
             descriptor.id,
             localURL: modelFolder,
-            checksum: checksum,
-            checksumSource: checksumSource
+            checksum: artifact.checksum,
+            checksumSource: artifact.checksumSource
         )
         return await store.record(for: descriptor.id)
     }
@@ -261,49 +270,32 @@ actor WhisperKitRecognitionRuntime {
         try? data.write(to: infoURL, options: [.atomic])
     }
 
-    func clearCachedModel(at modelFolder: URL?) {
-        guard let modelFolder else {
-            cachedModelFolderPath = nil
-            cachedWhisperKit = nil
-            return
-        }
-        if cachedModelFolderPath == modelFolder.standardizedFileURL.path {
-            cachedModelFolderPath = nil
-            cachedWhisperKit = nil
-        }
+    func clearCachedModel(at modelFolder: URL?) async {
+        await decoder.clearCachedModel(at: modelFolder)
     }
 
-    func releaseCachedModelForMemoryPressure(stage: String) -> Bool {
+    func releaseCachedModelForMemoryPressure(stage: String) async -> Bool {
         let normalizedStage = WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(stage)
-        guard normalizedStage == "warning" || normalizedStage == "critical" else {
-            return false
-        }
-        guard cachedWhisperKit != nil || cachedModelFolderPath != nil else {
-            return false
-        }
-        cachedModelFolderPath = nil
-        cachedWhisperKit = nil
-        return true
+        return await decoder.releaseCachedModelForMemoryPressure(stage: normalizedStage)
     }
 
     func deleteSmallModelArtifact(_ record: WhisperRecognitionModelRecord) async throws {
-        if let localURL = record.localURL,
-           FileManager.default.fileExists(atPath: localURL.path) {
-            try FileManager.default.removeItem(at: localURL)
-        }
-        clearCachedModel(at: record.localURL)
+        try await modelLifecycle.deleteArtifact(
+            record.modelID.speechRuntimeID,
+            at: record.localURL
+        )
+        await clearCachedModel(at: record.localURL)
         await store.delete(.smallMultilingual)
     }
 
-    func loadSmallModel(from modelFolder: URL) async throws -> WhisperKit {
-        try await whisperKit(for: modelFolder).kit
+    func loadSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
+        try await prepareSmallModel(from: modelFolder)
     }
 
     func prepareSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
-        let started = ProcessInfo.processInfo.systemUptime
-        let result = try await whisperKit(for: modelFolder)
+        let result = try await decoder.prepareModel(from: modelFolder)
         return WhisperKitRecognitionPreparationResult(
-            elapsed: ProcessInfo.processInfo.systemUptime - started,
+            elapsed: result.elapsed,
             cacheHit: result.cacheHit
         )
     }
@@ -315,38 +307,37 @@ actor WhisperKitRecognitionRuntime {
         sourceLabel: String = "WhisperKit Small",
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
     ) async throws -> WhisperRecognitionTranscriptionOutput {
-        let whisperKit = try await whisperKit(for: modelFolder).kit
-        // Cached instance: no prompt here, so no replacement logits filter.
-        Self.clearTimestampRulesFilter(on: whisperKit)
         let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-        let options = DecodingOptions(
-            task: .transcribe,
-            language: languageCode,
-            usePrefillPrompt: true,
-            skipSpecialTokens: true,
-            withoutTimestamps: false,
+        let supportsWordTimestamps = try await decoder.supportsWordTimestamps(
+            modelFolder: modelFolder
+        )
+        let options = SpeechRuntimeDecodingOptions(
+            languageCode: languageCode,
+            workerCount: performanceProfile.transcriptionWorkerCount,
             wordTimestamps: Self.wordTimestampsEnabled(
                 policy: SubtitleTimingPolicyGate.production,
-                decoderSupportsWordTimestamps: whisperKit.textDecoder.supportsWordTimestamps
-            ),
-            concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
+                decoderSupportsWordTimestamps: supportsWordTimestamps
+            )
         )
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-        let results = await whisperKit.transcribeWithResults(
-            audioPaths: [audioURL.path],
-            decodeOptions: options
+        let results = try await decoder.transcribe(
+            audioURLs: [audioURL],
+            modelFolder: modelFolder,
+            options: options
         )
-        let transcriptionResults = try results.flatMap { try $0.get() }
-        let packets = makeDraftPackets(
-            from: transcriptionResults,
-            sourceLabel: sourceLabel
+        let transcriptionResults = try results.map { try $0.get() }
+        let packets = Self.draftPackets(
+            fromDecodedSegments: transcriptionResults.flatMap(\.segments).map(Self.decodedSegment),
+            jobID: UUID(),
+            windowID: UUID(),
+            timeOffset: 0,
+            isStable: true
         )
-        let timings = transcriptionResults.last?.timings
         return WhisperRecognitionTranscriptionOutput(
             sourceLabel: sourceLabel,
             draftPackets: packets,
             resolvedLocaleIdentifier: localeIdentifier,
-            realTimeFactor: timings?.realTimeFactor
+            realTimeFactor: transcriptionResults.last?.timings?.realTimeFactor
         )
     }
 
@@ -385,10 +376,9 @@ actor WhisperKitRecognitionRuntime {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let whisperKit = try await self.whisperKit(for: modelFolder).kit
-                    let vocabularyPromptTokens = Self.vocabularyPromptTokens(
+                    let vocabularyPromptTokens = try await self.decoder.promptTokens(
                         from: vocabularyPrompt,
-                        tokenizer: whisperKit.tokenizer
+                        modelFolder: modelFolder
                     )
                     let jobID = UUID()
                     let plan = WhisperRecognitionProgressivePlanner.plan(
@@ -406,7 +396,12 @@ actor WhisperKitRecognitionRuntime {
                     let timingPolicy = usesWordVADRefinement
                         ? SubtitleTimingPolicyGate.production
                         : .disabled
-                    let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
+                    let decoderSupportsWordTimestamps = try await self.decoder.supportsWordTimestamps(
+                        modelFolder: modelFolder
+                    )
+                    let decoderIsMultilingual = try await self.decoder.isModelMultilingual(
+                        modelFolder: modelFolder
+                    )
                     let usesWordTimestamps = Self.wordTimestampsEnabled(
                         policy: timingPolicy,
                         decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
@@ -442,10 +437,11 @@ actor WhisperKitRecognitionRuntime {
 
                     let detectedLanguageCode: String?
                     if decoderLanguageCode == nil {
-                        let detection = try? await whisperKit.detectLanguage(
-                            audioPath: recognitionAudioURL.path
+                        let detection = try? await self.decoder.detectLanguage(
+                            audioURL: recognitionAudioURL,
+                            modelFolder: modelFolder
                         )
-                        detectedLanguageCode = detection?.language
+                        detectedLanguageCode = detection?.languageCode
                     } else {
                         detectedLanguageCode = nil
                     }
@@ -503,8 +499,8 @@ actor WhisperKitRecognitionRuntime {
                     if plan.usesAggregatedDecodeContext {
                         try await self.streamAggregatedDecodeWindows(
                             plan: plan,
-                            whisperKit: whisperKit,
                             extractor: extractor,
+                            modelFolder: modelFolder,
                             recognitionAudioURL: recognitionAudioURL,
                             scratchDirectory: scratchDirectory,
                             duration: duration,
@@ -516,6 +512,7 @@ actor WhisperKitRecognitionRuntime {
                             baseTimingContext: baseTimingContext,
                             finalDLTimingProfile: dlTimingProfile,
                             usesWordTimestamps: usesWordTimestamps,
+                            decoderIsMultilingual: decoderIsMultilingual,
                             vocabularyPromptTokens: vocabularyPromptTokens,
                             vadSpeechRanges: vadSpeechRanges,
                             vadAnalysisStatus: vadAnalysisStatus,
@@ -531,17 +528,6 @@ actor WhisperKitRecognitionRuntime {
                         continuation.finish()
                         return
                     }
-
-                    // R1 glossary prompts hit the same self-disabling
-                    // timestamp-rules filter the aggregated path does: one
-                    // prompt token is enough to push `<|transcribe|>` out of
-                    // `tokens.prefix(3)`. The glossary is constant for the whole
-                    // job, so the replacement filter is installed once here.
-                    Self.installTimestampRulesFilter(
-                        on: whisperKit,
-                        promptTokenCount: vocabularyPromptTokens?.count ?? 0
-                    )
-                    defer { Self.clearTimestampRulesFilter(on: whisperKit) }
 
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
@@ -596,23 +582,28 @@ actor WhisperKitRecognitionRuntime {
                                 languageCode: languageCode,
                                 workerCount: governorDecision.profile.transcriptionWorkerCount,
                                 promptTokens: vocabularyPromptTokens,
-                                wordTimestamps: usesWordTimestamps
+                                wordTimestamps: usesWordTimestamps,
+                                timestampRulesSampleBegin: Self.timestampRulesSampleBegin(
+                                    promptTokenCount: vocabularyPromptTokens?.count ?? 0,
+                                    isMultilingual: decoderIsMultilingual
+                                )
                             )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                             try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-                            let results = await whisperKit.transcribeWithResults(
-                                audioPaths: batchAudio.map { $0.audioResult.audioURL.path },
-                                decodeOptions: options
+                            let results = try await self.decoder.transcribe(
+                                audioURLs: batchAudio.map { $0.audioResult.audioURL },
+                                modelFolder: modelFolder,
+                                options: options
                             )
                             let batchTranscriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
                             try Task.checkCancellation()
 
                             for (batchIndex, item) in batchAudio.enumerated() {
-                                let transcriptionResults = try results[batchIndex].get()
+                                let transcriptionResult = try results[batchIndex].get()
+                                let decodedSegments = transcriptionResult.segments.map(Self.decodedSegment)
                                 let packagingStartedAt = ProcessInfo.processInfo.systemUptime
-                                let packets = makeDraftPackets(
-                                    from: transcriptionResults,
-                                    sourceLabel: "",
+                                let packets = Self.draftPackets(
+                                    fromDecodedSegments: decodedSegments,
                                     jobID: jobID,
                                     windowID: item.window.id,
                                     timeOffset: item.window.timeRange.start,
@@ -626,13 +617,11 @@ actor WhisperKitRecognitionRuntime {
                                     )
                                     .withWordTimings(
                                         Self.subtitleWordTimings(
-                                            fromSegments: transcriptionResults.flatMap(\.segments),
+                                            fromDecodedSegments: decodedSegments,
                                             timeOffset: item.window.timeRange.start
                                         ),
-                                        elapsed: transcriptionResults.last?.timings.decodingWordTimestamps,
-                                        alignmentRuns: Self.decodeCounter(
-                                            transcriptionResults.last?.timings.totalTimestampAlignmentRuns
-                                        ),
+                                        elapsed: transcriptionResult.timings?.wordTimestampsElapsed,
+                                        alignmentRuns: transcriptionResult.timings?.timestampAlignmentRunCount,
                                         supported: decoderSupportsWordTimestamps
                                     )
                                 let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
@@ -687,23 +676,17 @@ actor WhisperKitRecognitionRuntime {
                                         packagingElapsed: packagingElapsed,
                                         windowElapsed: ProcessInfo.processInfo.systemUptime - item.windowStartedAt,
                                         batchWindowCount: batchAudio.count,
-                                        whisperAudioLoadingElapsed: transcriptionResults.last?.timings.audioLoading,
-                                        whisperLogmelElapsed: transcriptionResults.last?.timings.logmels,
-                                        whisperEncodingElapsed: transcriptionResults.last?.timings.encoding,
-                                        whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
-                                        whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
-                                        whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
-                                        whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
-                                        whisperEncodingRunCount: Self.decodeCounter(
-                                            transcriptionResults.last?.timings.totalEncodingRuns
-                                        ),
-                                        whisperDecodingLoopCount: Self.decodeCounter(
-                                            transcriptionResults.last?.timings.totalDecodingLoops
-                                        ),
-                                        whisperDecodingFallbackCount: Self.decodeCounter(
-                                            transcriptionResults.last?.timings.totalDecodingFallbacks
-                                        ),
-                                        whisperInputAudioSeconds: transcriptionResults.last?.timings.inputAudioSeconds,
+                                        whisperAudioLoadingElapsed: transcriptionResult.timings?.audioLoadingElapsed,
+                                        whisperLogmelElapsed: transcriptionResult.timings?.logmelElapsed,
+                                        whisperEncodingElapsed: transcriptionResult.timings?.encodingElapsed,
+                                        whisperDecodingLoopElapsed: transcriptionResult.timings?.decodingLoopElapsed,
+                                        whisperDecodingWindowingElapsed: transcriptionResult.timings?.decodingWindowingElapsed,
+                                        whisperFullPipelineElapsed: transcriptionResult.timings?.fullPipelineElapsed,
+                                        whisperRealTimeFactor: transcriptionResult.timings?.realTimeFactor,
+                                        whisperEncodingRunCount: transcriptionResult.timings?.encodingRunCount,
+                                        whisperDecodingLoopCount: transcriptionResult.timings?.decodingLoopCount,
+                                        whisperDecodingFallbackCount: transcriptionResult.timings?.decodingFallbackCount,
+                                        whisperInputAudioSeconds: transcriptionResult.timings?.inputAudioSeconds,
                                         decodeWindowDuration: item.window.timeRange.duration,
                                         decodeOverlapDuration: plan.decodeOverlapDuration,
                                         decodeWindowSequence: item.window.sequence,
@@ -752,21 +735,26 @@ actor WhisperKitRecognitionRuntime {
                             languageCode: languageCode,
                             workerCount: governorDecision.profile.transcriptionWorkerCount,
                             promptTokens: vocabularyPromptTokens,
-                            wordTimestamps: usesWordTimestamps
+                            wordTimestamps: usesWordTimestamps,
+                            timestampRulesSampleBegin: Self.timestampRulesSampleBegin(
+                                promptTokenCount: vocabularyPromptTokens?.count ?? 0,
+                                isMultilingual: decoderIsMultilingual
+                            )
                         )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-                        let results = await whisperKit.transcribeWithResults(
-                            audioPaths: [audioResult.audioURL.path],
-                            decodeOptions: options
+                        let results = try await self.decoder.transcribe(
+                            audioURLs: [audioResult.audioURL],
+                            modelFolder: modelFolder,
+                            options: options
                         )
                         let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
                         try Task.checkCancellation()
-                        let transcriptionResults = try results.flatMap { try $0.get() }
+                        let transcriptionResults = try results.map { try $0.get() }
+                        let decodedSegments = transcriptionResults.flatMap(\.segments).map(Self.decodedSegment)
                         let packagingStartedAt = ProcessInfo.processInfo.systemUptime
-                        let packets = makeDraftPackets(
-                            from: transcriptionResults,
-                            sourceLabel: "",
+                        let packets = Self.draftPackets(
+                            fromDecodedSegments: decodedSegments,
                             jobID: jobID,
                             windowID: window.id,
                             timeOffset: window.timeRange.start,
@@ -780,13 +768,11 @@ actor WhisperKitRecognitionRuntime {
                             )
                             .withWordTimings(
                                 Self.subtitleWordTimings(
-                                    fromSegments: transcriptionResults.flatMap(\.segments),
+                                    fromDecodedSegments: decodedSegments,
                                     timeOffset: window.timeRange.start
                                 ),
-                                elapsed: transcriptionResults.last?.timings.decodingWordTimestamps,
-                                alignmentRuns: Self.decodeCounter(
-                                    transcriptionResults.last?.timings.totalTimestampAlignmentRuns
-                                ),
+                                elapsed: transcriptionResults.last?.timings?.wordTimestampsElapsed,
+                                alignmentRuns: transcriptionResults.last?.timings?.timestampAlignmentRunCount,
                                 supported: decoderSupportsWordTimestamps
                             )
                         let packagedWindow = WhisperSubtitlePackagingPolicy.packagedDrafts(
@@ -842,23 +828,17 @@ actor WhisperKitRecognitionRuntime {
                                 packagingElapsed: packagingElapsed,
                                 windowElapsed: windowElapsed,
                                 batchWindowCount: 1,
-                                whisperAudioLoadingElapsed: transcriptionResults.last?.timings.audioLoading,
-                                whisperLogmelElapsed: transcriptionResults.last?.timings.logmels,
-                                whisperEncodingElapsed: transcriptionResults.last?.timings.encoding,
-                                whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
-                                whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
-                                whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
-                                whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
-                                whisperEncodingRunCount: Self.decodeCounter(
-                                    transcriptionResults.last?.timings.totalEncodingRuns
-                                ),
-                                whisperDecodingLoopCount: Self.decodeCounter(
-                                    transcriptionResults.last?.timings.totalDecodingLoops
-                                ),
-                                whisperDecodingFallbackCount: Self.decodeCounter(
-                                    transcriptionResults.last?.timings.totalDecodingFallbacks
-                                ),
-                                whisperInputAudioSeconds: transcriptionResults.last?.timings.inputAudioSeconds,
+                                whisperAudioLoadingElapsed: transcriptionResults.last?.timings?.audioLoadingElapsed,
+                                whisperLogmelElapsed: transcriptionResults.last?.timings?.logmelElapsed,
+                                whisperEncodingElapsed: transcriptionResults.last?.timings?.encodingElapsed,
+                                whisperDecodingLoopElapsed: transcriptionResults.last?.timings?.decodingLoopElapsed,
+                                whisperDecodingWindowingElapsed: transcriptionResults.last?.timings?.decodingWindowingElapsed,
+                                whisperFullPipelineElapsed: transcriptionResults.last?.timings?.fullPipelineElapsed,
+                                whisperRealTimeFactor: transcriptionResults.last?.timings?.realTimeFactor,
+                                whisperEncodingRunCount: transcriptionResults.last?.timings?.encodingRunCount,
+                                whisperDecodingLoopCount: transcriptionResults.last?.timings?.decodingLoopCount,
+                                whisperDecodingFallbackCount: transcriptionResults.last?.timings?.decodingFallbackCount,
+                                whisperInputAudioSeconds: transcriptionResults.last?.timings?.inputAudioSeconds,
                                 decodeWindowDuration: window.timeRange.duration,
                                 decodeOverlapDuration: plan.decodeOverlapDuration,
                                 decodeWindowSequence: window.sequence,
@@ -909,8 +889,8 @@ actor WhisperKitRecognitionRuntime {
     /// decode window returns.
     private func streamAggregatedDecodeWindows(
         plan: WhisperRecognitionProgressivePlan,
-        whisperKit: WhisperKit,
         extractor: WhisperRecognitionMediaAudioExtractor,
+        modelFolder: URL,
         recognitionAudioURL: URL,
         scratchDirectory: URL,
         duration: TimeInterval,
@@ -922,6 +902,7 @@ actor WhisperKitRecognitionRuntime {
         baseTimingContext: SubtitleTimingRefinementContext,
         finalDLTimingProfile: SubtitleDLTimingProfile?,
         usesWordTimestamps: Bool,
+        decoderIsMultilingual: Bool,
         vocabularyPromptTokens: [Int]?,
         vadSpeechRanges: [RecognitionTimeRange],
         vadAnalysisStatus: String,
@@ -951,18 +932,6 @@ actor WhisperKitRecognitionRuntime {
             audioPreprocessingMetrics: audioPreprocessingMetrics,
             continuation: continuation
         )
-        let specialTokenBegin = whisperKit.tokenizer?.specialTokens.specialTokenBegin
-            ?? Self.defaultSpecialTokenBegin
-        whisperKit.segmentDiscoveryCallback = { [weak publisher] segments in
-            publisher?.ingestDiscoveredSegments(
-                Self.decodedSegments(from: segments, specialTokenBegin: specialTokenBegin)
-            )
-        }
-        defer {
-            whisperKit.segmentDiscoveryCallback = nil
-            Self.clearTimestampRulesFilter(on: whisperKit)
-        }
-
         // `<|startofprev|>` conditioning is its own opt-in: 660 proved the
         // prompt, not the aggregation, is what empties the decode.
         let carriesPromptContext = WhisperRecognitionWindowStrategyID.productionCarriesPromptContext
@@ -995,9 +964,9 @@ actor WhisperKitRecognitionRuntime {
             let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
             defer { removeTemporaryRecognitionAudio(audioResult) }
 
-            let contextTokens = Self.promptTokens(
+            let contextTokens = try await decoder.promptTokens(
                 from: carriedContextText,
-                tokenizer: whisperKit.tokenizer
+                modelFolder: modelFolder
             ) ?? []
             let promptTokens = WhisperRecognitionPromptContextPolicy.combinedPromptTokens(
                 contextTokens: contextTokens,
@@ -1014,19 +983,23 @@ actor WhisperKitRecognitionRuntime {
                 promptTokenCount: promptTokens.count
             )
 
-            let filterActive = Self.installTimestampRulesFilter(
-                on: whisperKit,
-                promptTokenCount: promptTokens.count
+            let timestampRulesSampleBegin = Self.timestampRulesSampleBegin(
+                promptTokenCount: promptTokens.count,
+                isMultilingual: decoderIsMultilingual
             )
+            let filterActive = timestampRulesSampleBegin != nil
             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
-            var decoded = try await Self.decodeOnce(
-                whisperKit: whisperKit,
-                audioPath: audioResult.audioURL.path,
+            var decoded = try await decodeOnce(
+                audioURL: audioResult.audioURL,
+                modelFolder: modelFolder,
                 languageCode: languageCode,
                 workerCount: governorDecision.profile.transcriptionWorkerCount,
                 promptTokens: promptTokens.isEmpty ? nil : promptTokens,
                 wordTimestamps: usesWordTimestamps,
-                specialTokenBegin: specialTokenBegin
+                timestampRulesSampleBegin: timestampRulesSampleBegin,
+                onSegments: { [weak publisher] segments in
+                    publisher?.ingestDiscoveredSegments(segments.map(Self.decodedSegment))
+                }
             )
             try Task.checkCancellation()
 
@@ -1042,15 +1015,17 @@ actor WhisperKitRecognitionRuntime {
             ) {
                 promptRetryUsed = true
                 publisher.rewindDecodeWindowForPromptRetry()
-                Self.clearTimestampRulesFilter(on: whisperKit)
-                decoded = try await Self.decodeOnce(
-                    whisperKit: whisperKit,
-                    audioPath: audioResult.audioURL.path,
+                decoded = try await decodeOnce(
+                    audioURL: audioResult.audioURL,
+                    modelFolder: modelFolder,
                     languageCode: languageCode,
                     workerCount: governorDecision.profile.transcriptionWorkerCount,
                     promptTokens: nil,
                     wordTimestamps: usesWordTimestamps,
-                    specialTokenBegin: specialTokenBegin
+                    timestampRulesSampleBegin: nil,
+                    onSegments: { [weak publisher] segments in
+                        publisher?.ingestDiscoveredSegments(segments.map(Self.decodedSegment))
+                    }
                 )
                 try Task.checkCancellation()
             }
@@ -1086,33 +1061,34 @@ actor WhisperKitRecognitionRuntime {
         let timings: WhisperRecognitionDecodeTimings?
     }
 
-    private nonisolated static func decodeOnce(
-        whisperKit: WhisperKit,
-        audioPath: String,
+    private func decodeOnce(
+        audioURL: URL,
+        modelFolder: URL,
         languageCode: String?,
         workerCount: Int,
         promptTokens: [Int]?,
         wordTimestamps: Bool,
-        specialTokenBegin: Int
+        timestampRulesSampleBegin: Int?,
+        onSegments: (@Sendable ([SpeechRuntimeDecodedSegment]) -> Void)? = nil
     ) async throws -> DecodedWindowResult {
-        let options = progressiveDecodingOptions(
+        let options = Self.progressiveDecodingOptions(
             languageCode: languageCode,
             workerCount: workerCount,
             promptTokens: promptTokens,
-            wordTimestamps: wordTimestamps
+            wordTimestamps: wordTimestamps,
+            timestampRulesSampleBegin: timestampRulesSampleBegin
         )
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-        let results = await whisperKit.transcribeWithResults(
-            audioPaths: [audioPath],
-            decodeOptions: options
+        let results = try await decoder.transcribe(
+            audioURLs: [audioURL],
+            modelFolder: modelFolder,
+            options: options,
+            onSegments: onSegments
         )
-        let transcriptionResults = try results.flatMap { try $0.get() }
+        let transcriptionResults = try results.map { try $0.get() }
         return DecodedWindowResult(
-            segments: decodedSegments(
-                from: transcriptionResults.flatMap(\.segments),
-                specialTokenBegin: specialTokenBegin
-            ),
-            timings: decodeTimings(from: transcriptionResults.last?.timings)
+            segments: transcriptionResults.flatMap(\.segments).map(Self.decodedSegment),
+            timings: transcriptionResults.last?.timings.map(Self.decodeTimings)
         )
     }
 
@@ -1142,11 +1118,6 @@ actor WhisperKitRecognitionRuntime {
             )
         }
         let started = ProcessInfo.processInfo.systemUptime
-        let whisperKit = try await whisperKit(for: modelFolder).kit
-        // The WhisperKit instance is cached across jobs; this path runs no
-        // prompt, so any replacement logits filter left by a prompted decode is
-        // cleared before it can apply to unprompted audio.
-        Self.clearTimestampRulesFilter(on: whisperKit)
         let extractor = WhisperRecognitionMediaAudioExtractor()
         let jobID = UUID()
         var prepared: [WhisperRecognitionSTT2PreparedRangeAudio] = []
@@ -1186,7 +1157,9 @@ actor WhisperKitRecognitionRuntime {
             forLanguageTag: localeIdentifier,
             usesLoRA: usesLanguagePackagingPolicy
         )
-        let decoderSupportsWordTimestamps = whisperKit.textDecoder.supportsWordTimestamps
+        let decoderSupportsWordTimestamps = try await decoder.supportsWordTimestamps(
+            modelFolder: modelFolder
+        )
         let usesWordTimestamps = Self.wordTimestampsEnabled(
             policy: timingPolicy,
             decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
@@ -1212,18 +1185,19 @@ actor WhisperKitRecognitionRuntime {
             wordTimestamps: usesWordTimestamps
         )
         try await BackgroundAnalysisCheckpointPolicy.checkpoint()
-        let results = await whisperKit.transcribeWithResults(
-            audioPaths: prepared.map { $0.audioResult.audioURL.path },
-            decodeOptions: options
+        let results = try await decoder.transcribe(
+            audioURLs: prepared.map { $0.audioResult.audioURL },
+            modelFolder: modelFolder,
+            options: options
         )
         try Task.checkCancellation()
         var rows: [WhisperRecognitionDraftRow] = []
         var wordTimings: [SubtitleWordTiming] = []
         for (preparedRange, result) in zip(prepared, results) {
-            let transcriptionResults = try result.get()
-            let rawPackets = makeDraftPackets(
-                from: transcriptionResults,
-                sourceLabel: "STT2 Turbo",
+            let transcriptionResult = try result.get()
+            let decodedSegments = transcriptionResult.segments.map(Self.decodedSegment)
+            let rawPackets = Self.draftPackets(
+                fromDecodedSegments: decodedSegments,
                 jobID: jobID,
                 windowID: preparedRange.windowID,
                 timeOffset: preparedRange.range.start,
@@ -1249,13 +1223,11 @@ actor WhisperKitRecognitionRuntime {
             )
             .withWordTimings(
                 Self.subtitleWordTimings(
-                    fromSegments: transcriptionResults.flatMap(\.segments),
+                    fromDecodedSegments: decodedSegments,
                     timeOffset: preparedRange.range.start
                 ),
-                elapsed: transcriptionResults.last?.timings.decodingWordTimestamps,
-                alignmentRuns: Self.decodeCounter(
-                    transcriptionResults.last?.timings.totalTimestampAlignmentRuns
-                ),
+                elapsed: transcriptionResult.timings?.wordTimestampsElapsed,
+                alignmentRuns: transcriptionResult.timings?.timestampAlignmentRunCount,
                 supported: decoderSupportsWordTimestamps
             )
             let packagedRange = WhisperSubtitlePackagingPolicy.packagedDrafts(
@@ -1343,25 +1315,22 @@ actor WhisperKitRecognitionRuntime {
         languageCode: String?,
         workerCount: Int,
         promptTokens: [Int]? = nil,
-        wordTimestamps: Bool = false
-    ) -> DecodingOptions {
+        wordTimestamps: Bool = false,
+        timestampRulesSampleBegin: Int? = nil
+    ) -> SpeechRuntimeDecodingOptions {
         // A `<|startofprev|>` prompt must not be allowed to trip WhisperKit's
         // first-token stop condition; see
         // `WhisperRecognitionPromptContextPolicy.firstTokenLogProbThreshold`
         // for the 658 device evidence behind this.
         let hasPromptTokens = !(promptTokens ?? []).isEmpty
-        return DecodingOptions(
-            task: .transcribe,
-            language: languageCode,
-            usePrefillPrompt: true,
-            detectLanguage: languageCode == nil,
-            skipSpecialTokens: true,
-            withoutTimestamps: false,
-            wordTimestamps: wordTimestamps,
+        return SpeechRuntimeDecodingOptions(
+            languageCode: languageCode,
+            workerCount: workerCount,
             promptTokens: promptTokens,
-            firstTokenLogProbThreshold: WhisperRecognitionPromptContextPolicy
+            wordTimestamps: wordTimestamps,
+            firstTokenLogProbabilityThreshold: WhisperRecognitionPromptContextPolicy
                 .firstTokenLogProbThreshold(hasPromptTokens: hasPromptTokens),
-            concurrentWorkerCount: max(1, workerCount)
+            timestampRulesSampleBegin: timestampRulesSampleBegin
         )
     }
 
@@ -1385,18 +1354,6 @@ actor WhisperKitRecognitionRuntime {
         policy.requestsWordTimestamps && decoderSupportsWordTimestamps
     }
 
-    /// Flattens WhisperKit `WordTiming` values into the engine-independent shape
-    /// the refinement pipeline consumes, shifted onto the project timeline.
-    nonisolated static func subtitleWordTimings(
-        fromSegments segments: [TranscriptionSegment],
-        timeOffset: TimeInterval
-    ) -> [SubtitleWordTiming] {
-        subtitleWordTimings(
-            fromDecodedSegments: decodedSegments(from: segments),
-            timeOffset: timeOffset
-        )
-    }
-
     nonisolated static func subtitleWordTimings(
         fromDecodedSegments segments: [WhisperRecognitionDecodedSegment],
         timeOffset: TimeInterval
@@ -1415,61 +1372,44 @@ actor WhisperKitRecognitionRuntime {
         }
     }
 
-    /// Framework boundary: everything below this line works on
-    /// `WhisperRecognitionDecodedSegment` so the aggregated publisher — where
-    /// the 660 empty-segment defect lives — is reachable from a test target
-    /// that does not link WhisperKit.
-    ///
-    /// `specialTokenBegin` is what separates real text tokens from `<|…|>`
-    /// control tokens. It is read from the loaded tokenizer when available; the
-    /// Whisper vocabulary constant is only a fallback so a missing tokenizer
-    /// degrades the diagnostic rather than the transcript.
-    nonisolated static func decodedSegments(
-        from segments: [TranscriptionSegment],
-        specialTokenBegin: Int = defaultSpecialTokenBegin
-    ) -> [WhisperRecognitionDecodedSegment] {
-        segments.map { segment in
-            WhisperRecognitionDecodedSegment(
-                start: TimeInterval(segment.start),
-                end: TimeInterval(segment.end),
-                text: segment.text,
-                averageLogProbability: Double(segment.avgLogprob),
-                noSpeechProbability: Double(segment.noSpeechProb),
-                wordTimings: (segment.words ?? []).map { word in
-                    SubtitleWordTiming(
-                        text: word.word,
-                        tokenIDs: word.tokens,
-                        start: TimeInterval(word.start),
-                        end: TimeInterval(word.end),
-                        probability: Double(word.probability)
-                    )
-                },
-                wordTokenCount: segment.tokens.filter { $0 < specialTokenBegin }.count
-            )
-        }
+    nonisolated static func decodedSegment(
+        _ segment: SpeechRuntimeDecodedSegment
+    ) -> WhisperRecognitionDecodedSegment {
+        WhisperRecognitionDecodedSegment(
+            start: segment.start,
+            end: segment.end,
+            text: segment.text,
+            averageLogProbability: segment.averageLogProbability,
+            noSpeechProbability: segment.noSpeechProbability,
+            wordTimings: segment.wordTimings.map { word in
+                SubtitleWordTiming(
+                    text: word.text,
+                    tokenIDs: word.tokenIDs,
+                    start: word.start,
+                    end: word.end,
+                    probability: word.probability
+                )
+            },
+            wordTokenCount: segment.wordTokenCount
+        )
     }
 
-    /// `<|endoftext|>` in the Whisper vocabulary, which is also the first
-    /// special-token id.
-    nonisolated static let defaultSpecialTokenBegin = 50257
-
     nonisolated static func decodeTimings(
-        from timings: TranscriptionTimings?
-    ) -> WhisperRecognitionDecodeTimings? {
-        guard let timings else { return nil }
-        return WhisperRecognitionDecodeTimings(
-            audioLoadingElapsed: timings.audioLoading,
-            logmelElapsed: timings.logmels,
-            encodingElapsed: timings.encoding,
-            decodingLoopElapsed: timings.decodingLoop,
-            decodingWindowingElapsed: timings.decodingWindowing,
-            wordTimestampsElapsed: timings.decodingWordTimestamps,
-            fullPipelineElapsed: timings.fullPipeline,
+        _ timings: SpeechRuntimeDecodeTimings
+    ) -> WhisperRecognitionDecodeTimings {
+        WhisperRecognitionDecodeTimings(
+            audioLoadingElapsed: timings.audioLoadingElapsed,
+            logmelElapsed: timings.logmelElapsed,
+            encodingElapsed: timings.encodingElapsed,
+            decodingLoopElapsed: timings.decodingLoopElapsed,
+            decodingWindowingElapsed: timings.decodingWindowingElapsed,
+            wordTimestampsElapsed: timings.wordTimestampsElapsed,
+            fullPipelineElapsed: timings.fullPipelineElapsed,
             realTimeFactor: timings.realTimeFactor,
-            encodingRunCount: decodeCounter(timings.totalEncodingRuns),
-            decodingLoopCount: decodeCounter(timings.totalDecodingLoops),
-            decodingFallbackCount: decodeCounter(timings.totalDecodingFallbacks),
-            timestampAlignmentRunCount: decodeCounter(timings.totalTimestampAlignmentRuns),
+            encodingRunCount: timings.encodingRunCount,
+            decodingLoopCount: timings.decodingLoopCount,
+            decodingFallbackCount: timings.decodingFallbackCount,
+            timestampAlignmentRunCount: timings.timestampAlignmentRunCount,
             inputAudioSeconds: timings.inputAudioSeconds
         )
     }
@@ -1481,63 +1421,20 @@ actor WhisperKitRecognitionRuntime {
         return Int(value)
     }
 
-    /// Restores WhisperKit's timestamp rules for a prompted decode.
-    ///
-    /// `TimestampRulesFilter.sampleBegin(for:)` probes only `tokens.prefix(3)`
-    /// for `<|transcribe|>`. A `<|startofprev|>` prompt pushes that token past
-    /// index 2 for any prompt length, the probe returns `nil`, and the built-in
-    /// filter silently returns the logits untouched — so nothing suppresses
-    /// `<|endoftext|>` and nothing forces the leading timestamp. That is the 660
-    /// zero-text defect; see
-    /// `WhisperRecognitionPromptContextPolicy.timestampRulesFilterSelfDisables`.
-    ///
-    /// The replacement is the same framework class configured so the probe
-    /// cannot mislead it: `isModelMultilingual: false` takes the branch that
-    /// returns `sampleBegin` verbatim, and `sampleBegin` is the true prefill
-    /// length — exactly what the built-in computes on an unprompted decode.
-    /// The built-in filter is still appended by `createLogitsFilters` and stays
-    /// inert, so there is no double suppression.
-    ///
-    /// Returns whether a replacement filter is now installed.
-    @discardableResult
-    private nonisolated static func installTimestampRulesFilter(
-        on whisperKit: WhisperKit,
-        promptTokenCount: Int
-    ) -> Bool {
-        // The WhisperKit instance is cached across jobs, so the filter list is
-        // always assigned — never left over from a previous decode.
-        guard promptTokenCount > 0,
-              let tokenizer = whisperKit.tokenizer else {
-            whisperKit.textDecoder.logitsFilters = []
-            return false
-        }
-        let isMultilingual = whisperKit.textDecoder.isModelMultilingual
+    private nonisolated static func timestampRulesSampleBegin(
+        promptTokenCount: Int,
+        isMultilingual: Bool
+    ) -> Int? {
         guard WhisperRecognitionPromptContextPolicy.timestampRulesFilterSelfDisables(
             promptTokenCount: promptTokenCount,
             isMultilingual: isMultilingual
         ) else {
-            whisperKit.textDecoder.logitsFilters = []
-            return false
+            return nil
         }
-        whisperKit.textDecoder.logitsFilters = [
-            TimestampRulesFilter(
-                specialTokens: tokenizer.specialTokens,
-                sampleBegin: WhisperRecognitionPromptContextPolicy.timestampRulesSampleBegin(
-                    promptTokenCount: promptTokenCount,
-                    isMultilingual: isMultilingual
-                ),
-                // `DecodingOptions.maxInitialTimestamp` is nil on every progressive
-                // decode, and the branch that would consume it is commented out
-                // upstream anyway.
-                maxInitialTimestampIndex: nil,
-                isModelMultilingual: false
-            )
-        ]
-        return true
-    }
-
-    private nonisolated static func clearTimestampRulesFilter(on whisperKit: WhisperKit) {
-        whisperKit.textDecoder.logitsFilters = []
+        return WhisperRecognitionPromptContextPolicy.timestampRulesSampleBegin(
+            promptTokenCount: promptTokenCount,
+            isMultilingual: isMultilingual
+        )
     }
 
     /// WhisperKit-free projection of `progressiveDecodingOptions`, read straight
@@ -1555,70 +1452,18 @@ actor WhisperKitRecognitionRuntime {
             promptTokens: promptTokens,
             wordTimestamps: wordTimestamps
         )
+        let audit = SpeechRuntimeDecoder.decodingOptionAudit(options)
         return WhisperRecognitionDecodingOptionAudit(
-            usePrefillPrompt: options.usePrefillPrompt,
-            promptTokenCount: options.promptTokens?.count ?? 0,
-            firstTokenLogProbThreshold: options.firstTokenLogProbThreshold,
-            logProbThreshold: options.logProbThreshold,
-            compressionRatioThreshold: options.compressionRatioThreshold,
-            noSpeechThreshold: options.noSpeechThreshold,
-            concurrentWorkerCount: options.concurrentWorkerCount,
-            withoutTimestamps: options.withoutTimestamps,
-            wordTimestamps: options.wordTimestamps
+            usePrefillPrompt: audit.usePrefillPrompt,
+            promptTokenCount: audit.promptTokenCount,
+            firstTokenLogProbThreshold: audit.firstTokenLogProbabilityThreshold,
+            logProbThreshold: audit.logProbabilityThreshold,
+            compressionRatioThreshold: audit.compressionRatioThreshold,
+            noSpeechThreshold: audit.noSpeechThreshold,
+            concurrentWorkerCount: audit.workerCount,
+            withoutTimestamps: audit.withoutTimestamps,
+            wordTimestamps: audit.wordTimestamps
         )
-    }
-
-    /// R1 — turns the vocabulary-prompt string into `DecodingOptions.promptTokens`.
-    /// Special tokens are stripped (WhisperKit prepends `<|startofprev|>` itself
-    /// and trims to its own context budget). Returns nil when there is no prompt
-    /// or no tokenizer, so decoding options are left untouched.
-    private nonisolated static func vocabularyPromptTokens(
-        from prompt: String?,
-        tokenizer: WhisperTokenizer?
-    ) -> [Int]? {
-        promptTokens(from: prompt, tokenizer: tokenizer)
-    }
-
-    /// Shared tokenization for everything that enters the `<|startofprev|>`
-    /// slot: the R1 glossary and the carried previous-window transcript.
-    private nonisolated static func promptTokens(
-        from prompt: String?,
-        tokenizer: WhisperTokenizer?
-    ) -> [Int]? {
-        guard let tokenizer,
-              let prompt,
-              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-        let tokens = tokenizer.encode(text: " " + prompt)
-            .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
-        return tokens.isEmpty ? nil : tokens
-    }
-
-    private func whisperKit(for modelFolder: URL) async throws -> (kit: WhisperKit, cacheHit: Bool) {
-        let path = modelFolder.standardizedFileURL.path
-        if cachedModelFolderPath == path,
-           let cachedWhisperKit {
-            return (cachedWhisperKit, true)
-        }
-        let kit = try await makeWhisperKit(modelFolder: modelFolder)
-        cachedModelFolderPath = path
-        cachedWhisperKit = kit
-        return (kit, false)
-    }
-
-    private func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
-        let config = WhisperKitConfig(
-            modelFolder: modelFolder.path,
-            computeOptions: Self.recognitionComputeMode.modelComputeOptions(),
-            verbose: false,
-            logLevel: .error,
-            prewarm: false,
-            load: true,
-            download: false,
-            useBackgroundDownloadSession: false
-        )
-        return try await WhisperKit(config)
     }
 
     private nonisolated static func progressiveBatchWindowCount(
@@ -1671,41 +1516,6 @@ actor WhisperKitRecognitionRuntime {
         for url in result.temporaryAudioURLs where fileManager.fileExists(atPath: url.path) {
             try? fileManager.removeItem(at: url)
         }
-    }
-
-    private func makeDraftPackets(
-        from results: [TranscriptionResult],
-        sourceLabel _: String,
-        jobID: UUID = UUID(),
-        windowID: UUID = UUID(),
-        timeOffset: TimeInterval = 0,
-        isStable: Bool = true
-    ) -> [RecognitionDraftSubtitlePacket] {
-        Self.draftPackets(
-            fromSegments: results.flatMap(\.segments),
-            jobID: jobID,
-            windowID: windowID,
-            timeOffset: timeOffset,
-            isStable: isStable
-        )
-    }
-
-    nonisolated static func draftPackets(
-        fromSegments segments: [TranscriptionSegment],
-        jobID: UUID,
-        windowID: UUID,
-        timeOffset: TimeInterval,
-        isStable: Bool,
-        sequenceOffset: Int = 0
-    ) -> [RecognitionDraftSubtitlePacket] {
-        draftPackets(
-            fromDecodedSegments: decodedSegments(from: segments),
-            jobID: jobID,
-            windowID: windowID,
-            timeOffset: timeOffset,
-            isStable: isStable,
-            sequenceOffset: sequenceOffset
-        )
     }
 
     nonisolated static func draftPackets(

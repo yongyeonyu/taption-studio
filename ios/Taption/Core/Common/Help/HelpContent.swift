@@ -1,5 +1,4 @@
 import Foundation
-import TaptionDependencyCatalogKit
 import TaptionSubtitlePolicy
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
@@ -455,7 +454,19 @@ enum HelpVersionCatalog {
     }
 
     private static func decodeDependencyEntries(from data: Data) throws -> [DecodedDependencyEntry] {
-        try DetailedVersionInventory.decode(data).map { dependency in
+        let manifest = try JSONDecoder().decode(DependencyManifest.self, from: data)
+        guard manifest.schemaVersion == 3 else {
+            throw DependencyInventoryError.unsupportedSchema
+        }
+        var identifiers = Set<String>()
+        return try manifest.entries.map { dependency in
+            guard normalizedValue(dependency.id) != nil,
+                  identifiers.insert(dependency.id).inserted,
+                  normalizedValue(dependency.name) != nil,
+                  normalizedValue(dependency.version) != nil,
+                  normalizedValue(dependency.sourceOwner) != nil else {
+                throw DependencyInventoryError.invalidEntry
+            }
             let scope = HelpVersionScope(rawValue: dependency.scope.rawValue) ?? .shipping
             return DecodedDependencyEntry(
                 kind: dependency.kind,
@@ -515,8 +526,37 @@ enum HelpVersionCatalog {
     }
 
     private struct DecodedDependencyEntry {
-        let kind: DetailedVersionInventoryKind
+        let kind: DependencyKind
         let entry: HelpVersionEntry
+    }
+
+    private enum DependencyKind: String, Decodable {
+        case library
+        case package
+    }
+
+    private enum DependencyScope: String, Decodable {
+        case shipping
+        case buildTest = "build_test"
+    }
+
+    private struct DependencyEntry: Decodable {
+        let id: String
+        let name: String
+        let version: String
+        let kind: DependencyKind
+        let sourceOwner: String
+        let scope: DependencyScope
+    }
+
+    private struct DependencyManifest: Decodable {
+        let schemaVersion: Int
+        let entries: [DependencyEntry]
+    }
+
+    private enum DependencyInventoryError: Error {
+        case unsupportedSchema
+        case invalidEntry
     }
 }
 
