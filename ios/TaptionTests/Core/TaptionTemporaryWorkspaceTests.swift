@@ -3,22 +3,54 @@ import Testing
 @testable import Taption
 
 private final class E5RTMarkerRemovalFailingFileManager: FileManager {
-    let markerURL: URL
+    let markerPath: String
 
     init(markerURL: URL) {
-        self.markerURL = markerURL.standardizedFileURL
+        self.markerPath = Self.canonicalPath(markerURL)
         super.init()
     }
 
     override func removeItem(at URL: URL) throws {
-        if URL.standardizedFileURL == markerURL {
+        if Self.canonicalPath(URL) == markerPath {
             throw NSError(domain: "E5RTTest", code: 1)
         }
         try super.removeItem(at: URL)
     }
+
+    private static func canonicalPath(_ url: URL) -> String {
+        var existingAncestor = url.standardizedFileURL
+        var missingComponents: [String] = []
+        while existingAncestor.pathComponents.count > 1,
+              !FileManager.default.fileExists(atPath: existingAncestor.path) {
+            missingComponents.append(existingAncestor.lastPathComponent)
+            existingAncestor.deleteLastPathComponent()
+        }
+        var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+        for component in missingComponents.reversed() {
+            resolved.appendPathComponent(component)
+        }
+        return resolved.standardizedFileURL.path
+    }
 }
 
 struct TaptionTemporaryWorkspaceTests {
+    @Test func activeStorageRegistryTreatsSymbolicAliasesAsOnePath() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = root.appendingPathComponent("storage", isDirectory: true)
+        let alias = root.appendingPathComponent("alias", isDirectory: true)
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: storage)
+        let directURL = storage.appendingPathComponent("artifact.m4a")
+        let aliasURL = alias.appendingPathComponent("artifact.m4a")
+
+        TaptionManagedCacheTransactionCoordinator.beginActiveStorage(directURL)
+        #expect(TaptionManagedCacheTransactionCoordinator.isActiveStorage(aliasURL))
+        #expect(TaptionManagedCacheTransactionCoordinator.endActiveStorage(aliasURL))
+        #expect(!TaptionManagedCacheTransactionCoordinator.isActiveStorage(directURL))
+    }
+
     @Test func managedCacheBudgetKeepsAggregateAtTwoGiB() {
         let gibibyte: Int64 = 1_024 * 1_024 * 1_024
         #expect(AV1EncodedMediaCache.defaultMaximumByteCount == gibibyte)

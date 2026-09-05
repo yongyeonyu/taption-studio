@@ -558,8 +558,10 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 sensitivityScale: sensitivityScale
             )
             let verificationCandidates = Array(Set(frames).union(recoverySeedSet)).sorted()
-            let verificationResults = verificationCandidates.map { frame in
-                VideoCutBoundaryVerificationPolicy.verify(
+            var confirmedFrames: [Int] = []
+            var verificationResults: [VideoCutBoundaryVerificationResult] = []
+            for frame in verificationCandidates {
+                let verification = VideoCutBoundaryVerificationPolicy.verify(
                     provisionalFrame: frame,
                     samples: sequentialSamples.filter { abs($0.frame - frame) <= 2 },
                     sourceFPS: normalizedFPS,
@@ -567,11 +569,18 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     speechRanges: speechRanges,
                     recoverySeedFrame: recoverySeedSet.contains(frame) ? frame : nil
                 )
-            }
-            let confirmedFrames = verificationResults.compactMap { result in
-                (result.status == .confirmed || result.status == .audioConfirmed)
-                    ? result.frame
-                    : nil
+                let isConfirmed = verification.status == .confirmed
+                    || verification.status == .audioConfirmed
+                if isConfirmed,
+                   confirmedFrames.contains(where: {
+                       abs($0 - verification.frame) < minimumDistance
+                   }) {
+                    continue
+                }
+                verificationResults.append(verification)
+                if isConfirmed {
+                    confirmedFrames.append(verification.frame)
+                }
             }
             for (index, frame) in confirmedFrames.enumerated() {
                 await onResolvedBoundary?(frame, index)
@@ -705,13 +714,15 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 speechRanges: speechRanges,
                 recoverySeedFrame: recoverySeedSet.contains(provisional) ? provisional : nil
             )
-            verificationResults.append(verification)
-            guard verification.status == .confirmed
-                    || verification.status == .audioConfirmed else {
+            let isConfirmed = verification.status == .confirmed
+                || verification.status == .audioConfirmed
+            guard isConfirmed else {
+                verificationResults.append(verification)
                 continue
             }
             let confirmed = verification.frame
             if !confirmedFrames.contains(where: { abs($0 - confirmed) < minimumDistance }) {
+                verificationResults.append(verification)
                 confirmedFrames.append(confirmed)
                 await onResolvedBoundary?(confirmed, confirmedFrames.count - 1)
             }

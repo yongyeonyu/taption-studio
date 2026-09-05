@@ -790,7 +790,7 @@ extension ContentViewModel {
                 precisionStepOverride: powerAuthorization?.effectiveCutPrecisionStep,
                 powerRoute: nil
             ) else {
-                let authorization = AutoCaptionPowerRunPolicy.authorization(
+                let authorization = powerAuthorization ?? AutoCaptionPowerRunPolicy.authorization(
                     route: AutoCaptionPowerDeviceSnapshot.currentRoute(),
                     requestedCutPrecisionStep: clipAnalysisPrecisionStep
                 )

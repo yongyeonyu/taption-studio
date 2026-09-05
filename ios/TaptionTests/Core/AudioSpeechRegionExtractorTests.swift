@@ -482,25 +482,15 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         XCTAssertEqual(state.publishCount, 0)
     }
 
-    func testNoAudioFallbackFixtureReturnsNoSpeechRanges() {
-        let fixtureURL = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Reports/Fixtures/no_audio_fallback_8s.mp4")
-        let expectation = expectation(description: "no-audio fixture extraction")
-        var capturedResult: AudioSpeechRegionExtractionResult?
+    func testNoAudioFallbackFixtureReturnsNoSpeechRanges() async throws {
+        let fixtureURL = temporaryNLEVideoURL(filename: "no_audio_fallback_1s.mp4")
+        defer { try? FileManager.default.removeItem(at: fixtureURL.deletingLastPathComponent()) }
+        try await makeTinyNLEVideo(at: fixtureURL, frameCount: 30)
 
-        Task {
-            capturedResult = await AudioSpeechRegionExtractor.load(from: fixtureURL)
-            expectation.fulfill()
-        }
+        let result = await AudioSpeechRegionExtractor.load(from: fixtureURL)
 
-        wait(for: [expectation], timeout: 10)
-        let result = try? XCTUnwrap(capturedResult)
-        XCTAssertNotNil(result)
-        XCTAssertTrue(result?.speechRanges.isEmpty ?? false)
-        XCTAssertGreaterThan(result?.duration ?? 0, 0)
+        XCTAssertTrue(result.speechRanges.isEmpty)
+        XCTAssertGreaterThan(result.duration, 0)
     }
 
     func testLocalBenchFixtureDoesNotFloodWholeLaneWhenAvailable() throws {

@@ -6,6 +6,36 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+final class WhisperMenuTestFileManager: FileManager {
+    let rootURL: URL
+
+    init(rootURL: URL = FileManager.default.temporaryDirectory
+        .appendingPathComponent("WhisperMenuTests-\(UUID().uuidString)", isDirectory: true)) {
+        self.rootURL = rootURL
+        super.init()
+    }
+
+    override func urls(
+        for directory: FileManager.SearchPathDirectory,
+        in domainMask: FileManager.SearchPathDomainMask
+    ) -> [URL] {
+        switch directory {
+        case .documentDirectory:
+            return [rootURL.appendingPathComponent("Documents", isDirectory: true)]
+        case .applicationSupportDirectory:
+            return [rootURL.appendingPathComponent("Application Support", isDirectory: true)]
+        case .cachesDirectory:
+            return [rootURL.appendingPathComponent("Caches", isDirectory: true)]
+        default:
+            return super.urls(for: directory, in: domainMask)
+        }
+    }
+
+    override var temporaryDirectory: URL {
+        rootURL.appendingPathComponent("tmp", isDirectory: true)
+    }
+}
+
 @Suite(.serialized)
 @MainActor
 struct ContentViewModelTests {

@@ -7,7 +7,10 @@ import Testing
 struct LargeProgressiveGeneratedSegmentEditingTests {
     @Test func generatedRowsSupportDurationSnapSplitDeleteAndOverwrite() {
         let model = ContentViewModel(previewMode: false)
-        model.selectWhisperRecognitionModel(.largeMultilingual)
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .largeMultilingual,
+            installedModelIDs: [.largeMultilingual]
+        )
         model.editorInterfaceSettings.enableMagnetSnapping = true
         model.videoState = VideoPresentationState(
             currentTime: 0,

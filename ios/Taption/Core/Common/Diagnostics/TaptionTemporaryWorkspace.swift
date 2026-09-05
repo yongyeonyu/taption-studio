@@ -197,7 +197,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     private var exclusivePaths: Set<String> = []
 
     func begin(_ url: URL) {
-        let path = url.standardizedFileURL.path
+        let path = Self.canonicalPath(url)
         condition.lock()
         while exclusivePaths.contains(where: { Self.overlaps($0, path) }) {
             condition.wait()
@@ -210,7 +210,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     func end(_ url: URL) -> Bool {
         condition.lock()
         defer { condition.unlock() }
-        let path = url.standardizedFileURL.path
+        let path = Self.canonicalPath(url)
         guard let count = referenceCounts[path] else { return false }
         if count > 1 {
             referenceCounts[path] = count - 1
@@ -222,7 +222,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     }
 
     func beginExclusiveIfIdle(_ url: URL) -> Bool {
-        let path = url.standardizedFileURL.path
+        let path = Self.canonicalPath(url)
         condition.lock()
         defer { condition.unlock() }
         guard !referenceCounts.keys.contains(where: { Self.overlaps($0, path) }),
@@ -237,7 +237,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     func endExclusive(_ url: URL) -> Bool {
         condition.lock()
         defer { condition.unlock() }
-        let removed = exclusivePaths.remove(url.standardizedFileURL.path) != nil
+        let removed = exclusivePaths.remove(Self.canonicalPath(url)) != nil
         if removed {
             condition.broadcast()
         }
@@ -247,7 +247,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     func contains(_ url: URL) -> Bool {
         condition.lock()
         defer { condition.unlock() }
-        let path = url.standardizedFileURL.path
+        let path = Self.canonicalPath(url)
         return referenceCounts.keys.contains { Self.overlaps($0, path) }
             || exclusivePaths.contains { Self.overlaps($0, path) }
     }
@@ -255,7 +255,7 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
     func blocksMutation(_ url: URL) -> Bool {
         condition.lock()
         defer { condition.unlock() }
-        let path = url.standardizedFileURL.path
+        let path = Self.canonicalPath(url)
         return referenceCounts.keys.contains {
             $0 == path || path.hasPrefix($0 + "/")
         } || exclusivePaths.contains {
@@ -273,6 +273,10 @@ private nonisolated final class TaptionManagedCacheActivePathRegistry:
         lhs == rhs
             || lhs.hasPrefix(rhs + "/")
             || rhs.hasPrefix(lhs + "/")
+    }
+
+    private static func canonicalPath(_ url: URL) -> String {
+        canonicalManagedStoragePath(url)
     }
 }
 
@@ -488,8 +492,23 @@ nonisolated enum TaptionManagedCacheTransactionCoordinator {
     }
 
     private static func canonicalPath(_ root: URL) -> String {
-        root.standardizedFileURL.path
+        canonicalManagedStoragePath(root)
     }
+}
+
+private func canonicalManagedStoragePath(_ url: URL) -> String {
+    var existingAncestor = url.standardizedFileURL
+    var missingComponents: [String] = []
+    while existingAncestor.pathComponents.count > 1,
+          !FileManager.default.fileExists(atPath: existingAncestor.path) {
+        missingComponents.append(existingAncestor.lastPathComponent)
+        existingAncestor.deleteLastPathComponent()
+    }
+    var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+    for component in missingComponents.reversed() {
+        resolved.appendPathComponent(component)
+    }
+    return resolved.standardizedFileURL.path
 }
 
 /// Bounded defaults keep all app-owned, reproducible media caches below 2 GiB

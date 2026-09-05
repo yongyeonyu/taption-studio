@@ -65,7 +65,12 @@ struct AutoCaptionCombinedRunLifecycleTests {
         model.editorInterfaceSettings = model.editorInterfaceSettings
             .updatingSpeakerRecognitionEnabled(true)
 
-        model.startCombinedAutoCaptionMenuRun()
+        model.startCombinedAutoCaptionMenuRun(
+            powerAuthorization: AutoCaptionPowerRunPolicy.authorization(
+                route: .battery,
+                requestedCutPrecisionStep: model.clipAnalysisPrecisionStep
+            )
+        )
         await waitForViewModelTasks(until: {
             model.combinedAutoCaptionMenuRunTask == nil
         })

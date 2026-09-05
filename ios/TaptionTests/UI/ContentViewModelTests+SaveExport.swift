@@ -968,7 +968,7 @@ extension ContentViewModelTests {
 
         let xml = try String(contentsOf: projectURL, encoding: .utf8)
         #expect(xml.components(separatedBy: "<asset-clip ").count - 1 == 1)
-        #expect(xml.contains(sourceURL.absoluteString))
+        #expect(xml.contains(sourceURL.standardizedFileURL.absoluteString))
         #expect(!xml.contains("<gap "))
     }
 

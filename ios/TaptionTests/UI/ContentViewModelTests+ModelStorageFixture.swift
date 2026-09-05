@@ -38,7 +38,8 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixtureDetectionRequiresExactPayloads() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
@@ -77,7 +78,8 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixtureFabricatesInstalledTwoUnusedOneState() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
@@ -123,7 +125,8 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixtureIsInertWithoutEnvironmentFlag() {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
@@ -142,7 +145,8 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixtureNeverOverwritesPreexistingCompleteModel() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
@@ -172,7 +176,8 @@ extension ContentViewModelTests {
     }
 
     @Test func modelStorageFixtureDeleteUnusedRemovesOnlyUnusedModel() async throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         removeModelStorageFixtureDirectories(fileManager: fileManager)
         defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
 
@@ -185,7 +190,7 @@ extension ContentViewModelTests {
             fileManager: fileManager
         )
 
-        model.deleteUnusedWhisperRecognitionModels()
+        model.deleteUnusedWhisperRecognitionModels(fileManager: fileManager)
         let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .smallMultilingual, fileManager: fileManager)
         let largeURL = ContentViewModel.whisperMenuModelDirectoryURL(for: .largeMultilingual, fileManager: fileManager)
         for _ in 0..<40 where fileManager.fileExists(atPath: largeURL.path) {

@@ -290,7 +290,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuHydratesInstalledModelCacheAndVersionInfoFromDisk() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -325,7 +326,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
         let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
@@ -349,7 +353,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuHydrateRepairsInstallInfoChecksumMismatchWithoutDeletingCompleteDirectory() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -378,7 +383,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
         let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
@@ -471,7 +479,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuHydratesLegacyModelCacheIntoUserVisibleDocumentsFolder() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -490,7 +499,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(fileManager.fileExists(
@@ -505,7 +517,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -524,7 +537,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
@@ -544,7 +560,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -562,8 +579,9 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
+        model.selectWhisperMenuModelForModelStorageFixture(.smallMultilingual)
 
-        model.downloadSelectedWhisperRecognitionModel()
+        model.downloadSelectedWhisperRecognitionModel(fileManager: fileManager)
 
         #expect(model.whisperRecognitionMenuState.phase == .installed)
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
@@ -598,7 +616,8 @@ extension ContentViewModelTests {
     }
 
     @Test func mediumDownloadButtonUsesCompleteLocalCacheBeforeRuntimeGate() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager
@@ -611,9 +630,9 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
-        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        model.selectWhisperMenuModelForModelStorageFixture(.mediumMultilingual)
 
-        model.downloadSelectedWhisperRecognitionModel()
+        model.downloadSelectedWhisperRecognitionModel(fileManager: fileManager)
 
         #expect(model.whisperRecognitionMenuState.phase == .installed)
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
@@ -628,7 +647,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuPartialModelDirectoryDoesNotHydrateAsInstalled() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -641,7 +661,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual] == nil)
@@ -655,7 +678,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuMelOnlyModelDirectoryDoesNotHydrateAsInstalled() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .largeMultilingual,
             fileManager: fileManager
@@ -671,7 +695,10 @@ extension ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
 
-        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test",
+            fileManager: fileManager
+        )
 
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
         #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.largeMultilingual] == nil)
@@ -1630,7 +1657,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialLargeURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .largeMultilingual,
             fileManager: fileManager
@@ -1654,7 +1682,7 @@ extension ContentViewModelTests {
         )
         model.whisperModelDownloadTask = Task { try? await Task.sleep(nanoseconds: 5_000_000_000) }
 
-        model.cancelWhisperRecognitionModelDownload()
+        model.cancelWhisperRecognitionModelDownload(fileManager: fileManager)
 
         #expect(!fileManager.fileExists(atPath: partialLargeURL.path))
         #expect(model.whisperRecognitionMenuState.phase == .cancelled)
@@ -1670,7 +1698,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuStoragePressureCleanupRemovesPartialModelArtifacts() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialLargeURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .largeMultilingual,
             fileManager: fileManager
@@ -1687,7 +1716,8 @@ extension ContentViewModelTests {
 
         let removedCount = model.cleanupWhisperMenuPartialDownload(
             modelID: .largeMultilingual,
-            reason: "storage_pressure"
+            reason: "storage_pressure",
+            fileManager: fileManager
         )
 
         #expect(removedCount == 1)
@@ -1697,7 +1727,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuDownloadFailureRollbackRemovesPartialModelArtifacts() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialSmallURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -1717,7 +1748,10 @@ extension ContentViewModelTests {
             fieldsByEvent[event, default: []].append(fields)
         })
 
-        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(modelID: .smallMultilingual)
+        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(
+            modelID: .smallMultilingual,
+            fileManager: fileManager
+        )
 
         #expect(!existingCandidates.isEmpty)
         #expect(removedCount == existingCandidates.count)
@@ -1733,7 +1767,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuDeleteRemovesSelectedModelDirectoryOnly() async throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)
         let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
         let mediumURL = menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true)
@@ -1752,7 +1787,7 @@ extension ContentViewModelTests {
             detailText: "Small Multilingual downloaded"
         )
 
-        model.deleteSelectedWhisperRecognitionModel()
+        model.deleteSelectedWhisperRecognitionModel(fileManager: fileManager)
         try await Task.sleep(nanoseconds: 50_000_000)
 
         #expect(!fileManager.fileExists(atPath: smallURL.path))
@@ -1762,7 +1797,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuPrewarmIgnoresPartialModelDirectory() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialSmallURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -1784,7 +1820,7 @@ extension ContentViewModelTests {
             detailText: "Small Multilingual downloaded"
         )
 
-        model.prewarmSelectedWhisperRecognitionModelForMenu()
+        model.prewarmSelectedWhisperRecognitionModelForMenu(fileManager: fileManager)
 
         #expect(model.whisperModelPrewarmTask == nil)
         #expect(fieldsByEvent["whisper_menu_model_prewarm_skipped"]?.last?["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue))
@@ -1793,7 +1829,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuEditorReadySkipsAutomaticPrewarmDuringProofLaunches() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .smallMultilingual,
             fileManager: fileManager
@@ -1815,7 +1852,8 @@ extension ContentViewModelTests {
         )
 
         model.prewarmSelectedWhisperRecognitionModelForEditorReady(
-            environment: ["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF": "1"]
+            environment: ["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF": "1"],
+            fileManager: fileManager
         )
 
         #expect(model.whisperModelPrewarmTask == nil)
@@ -1850,7 +1888,8 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperMenuDeleteCleansMediumRuntimeArtifacts() async throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)
         let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
         let largeURL = menuBaseURL.appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
@@ -1912,7 +1951,7 @@ extension ContentViewModelTests {
             detailText: "Medium Multilingual ready"
         )
 
-        model.deleteSelectedWhisperRecognitionModel()
+        model.deleteSelectedWhisperRecognitionModel(fileManager: fileManager)
         try await Task.sleep(nanoseconds: 50_000_000)
 
         for mediumURL in mediumURLs {
@@ -1938,7 +1977,8 @@ extension ContentViewModelTests {
     /// partial model tree, and the rollback event no longer reports resume
     /// bytes.
     @Test func whisperMenuDownloadFailureRollbackPurgesStagingToo() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager
@@ -1969,7 +2009,10 @@ extension ContentViewModelTests {
             fieldsByEvent[event, default: []].append(fields)
         })
 
-        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(modelID: .mediumMultilingual)
+        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(
+            modelID: .mediumMultilingual,
+            fileManager: fileManager
+        )
 
         #expect(removedCount > 0)
         #expect(!fileManager.fileExists(atPath: incompleteURL.path))
@@ -1985,7 +2028,8 @@ extension ContentViewModelTests {
     /// Owner (2026-08-05, medium 이어받기 기능 제거): the CANCEL button reclaims
     /// the staging tree as well, and a delete afterwards still finds nothing.
     @Test func whisperMenuCancelPurgesStagingAndDeleteAfterwardsLeavesNothing() async throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager
@@ -2015,11 +2059,14 @@ extension ContentViewModelTests {
         )
         model.whisperModelDownloadTask = Task { try? await Task.sleep(nanoseconds: 5_000_000_000) }
 
-        model.cancelWhisperRecognitionModelDownload()
+        model.cancelWhisperRecognitionModelDownload(fileManager: fileManager)
         // The cancel itself already reclaims the staging tree.
         #expect(!fileManager.fileExists(atPath: incompleteURL.path))
 
-        model.deleteWhisperRecognitionModel(.mediumMultilingual)
+        model.deleteWhisperRecognitionModel(
+            .mediumMultilingual,
+            fileManager: fileManager
+        )
         for _ in 0..<40 where fileManager.fileExists(atPath: partialMediumURL.path) {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
@@ -2032,7 +2079,8 @@ extension ContentViewModelTests {
     /// Storage-pressure cleanup ("임시 파일 정리") reclaims the HuggingFace
     /// staging bytes wherever they are left.
     @Test func whisperMenuStoragePressureReclaimPurgesDownloadStaging() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let stagingURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager
@@ -2131,7 +2179,8 @@ extension ContentViewModelTests {
     }
 
     @Test func mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager
@@ -2166,7 +2215,8 @@ extension ContentViewModelTests {
     }
 
     @Test func mediumPartialDirectoryReportsArtifactMissingInsteadOfUsable() throws {
-        let fileManager = FileManager.default
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
         let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
             fileManager: fileManager

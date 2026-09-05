@@ -905,11 +905,26 @@ nonisolated enum AudioEnhancementAssetStore {
     }
 
     private static func isContained(_ candidate: URL, in directory: URL) -> Bool {
-        let candidateComponents = candidate.standardizedFileURL.pathComponents
-        let directoryComponents = directory.standardizedFileURL.pathComponents
+        let candidateComponents = canonicalPath(candidate).pathComponents
+        let directoryComponents = canonicalPath(directory).pathComponents
         guard candidateComponents.count >= directoryComponents.count else { return false }
         return candidateComponents.prefix(directoryComponents.count)
             .elementsEqual(directoryComponents)
+    }
+
+    private static func canonicalPath(_ url: URL) -> URL {
+        var existingAncestor = url.standardizedFileURL
+        var missingComponents: [String] = []
+        while existingAncestor.pathComponents.count > 1,
+              !FileManager.default.fileExists(atPath: existingAncestor.path) {
+            missingComponents.append(existingAncestor.lastPathComponent)
+            existingAncestor.deleteLastPathComponent()
+        }
+        var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+        for component in missingComponents.reversed() {
+            resolved.appendPathComponent(component)
+        }
+        return resolved.standardizedFileURL
     }
 
     private static func removeStoreOwnedOrphans(

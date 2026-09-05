@@ -3,23 +3,38 @@ import Foundation
 import Testing
 @testable import Taption
 
+private func canonicalAudioEnhancementTestPath(_ url: URL) -> String {
+    var existingAncestor = url.standardizedFileURL
+    var missingComponents: [String] = []
+    while existingAncestor.pathComponents.count > 1,
+          !FileManager.default.fileExists(atPath: existingAncestor.path) {
+        missingComponents.append(existingAncestor.lastPathComponent)
+        existingAncestor.deleteLastPathComponent()
+    }
+    var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+    for component in missingComponents.reversed() {
+        resolved.appendPathComponent(component)
+    }
+    return resolved.standardizedFileURL.path
+}
+
 private final class AudioEnhancementManifestPublicationFailingFileManager: FileManager {
-    private let rejectedURL: URL
+    private let rejectedPath: String
 
     init(rejectedURL: URL) {
-        self.rejectedURL = rejectedURL.standardizedFileURL
+        self.rejectedPath = canonicalAudioEnhancementTestPath(rejectedURL)
         super.init()
     }
 
     override func fileExists(atPath path: String) -> Bool {
-        if URL(fileURLWithPath: path).standardizedFileURL == rejectedURL {
+        if canonicalAudioEnhancementTestPath(URL(fileURLWithPath: path)) == rejectedPath {
             return false
         }
         return super.fileExists(atPath: path)
     }
 
     override func moveItem(at sourceURL: URL, to destinationURL: URL) throws {
-        if destinationURL.standardizedFileURL == rejectedURL {
+        if canonicalAudioEnhancementTestPath(destinationURL) == rejectedPath {
             throw CocoaError(.fileWriteUnknown)
         }
         try super.moveItem(at: sourceURL, to: destinationURL)
@@ -27,18 +42,18 @@ private final class AudioEnhancementManifestPublicationFailingFileManager: FileM
 }
 
 private final class AudioEnhancementSourceMutatingFileManager: FileManager {
-    private let manifestURL: URL
+    private let manifestPath: String
     private let sourceURL: URL
 
     init(manifestURL: URL, sourceURL: URL) {
-        self.manifestURL = manifestURL.standardizedFileURL
+        self.manifestPath = canonicalAudioEnhancementTestPath(manifestURL)
         self.sourceURL = sourceURL
         super.init()
     }
 
     override func moveItem(at sourceURL: URL, to destinationURL: URL) throws {
         try super.moveItem(at: sourceURL, to: destinationURL)
-        if destinationURL.standardizedFileURL == manifestURL {
+        if canonicalAudioEnhancementTestPath(destinationURL) == manifestPath {
             try Data("source replaced during publication".utf8).write(to: self.sourceURL)
         }
     }

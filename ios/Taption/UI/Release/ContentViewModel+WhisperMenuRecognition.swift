@@ -194,7 +194,9 @@ extension ContentViewModel {
         }
     }
 
-    func prewarmSelectedWhisperRecognitionModelForMenu() {
+    func prewarmSelectedWhisperRecognitionModelForMenu(
+        fileManager: FileManager = .default
+    ) {
         // The menu must open on a selection a run could actually execute, so
         // the resolution publishes BEFORE the popup renders its rows and its
         // start gate. This callback owns that publication; nothing here waits
@@ -202,7 +204,8 @@ extension ContentViewModel {
         resolveWhisperRecognitionSelectionForInstalledModels(reason: "menu_opened")
         prewarmWhisperMenuModelIfAvailable(
             whisperRecognitionMenuState.selectedModelID,
-            reason: "popup_opened"
+            reason: "popup_opened",
+            fileManager: fileManager
         )
     }
 
@@ -298,12 +301,19 @@ extension ContentViewModel {
         )
     }
 
-    func prewarmSelectedWhisperRecognitionModelForEditorReady(environment: [String: String]) {
+    func prewarmSelectedWhisperRecognitionModelForEditorReady(
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) {
         guard Self.whisperEditorReadyPrewarmIsEnabled(environment: environment) else { return }
-        guard installedWhisperMenuModelURL(for: whisperRecognitionMenuState.selectedModelID) != nil else { return }
+        guard installedWhisperMenuModelURL(
+            for: whisperRecognitionMenuState.selectedModelID,
+            fileManager: fileManager
+        ) != nil else { return }
         prewarmWhisperMenuModelIfAvailable(
             whisperRecognitionMenuState.selectedModelID,
-            reason: "editor_ready"
+            reason: "editor_ready",
+            fileManager: fileManager
         )
     }
 
@@ -570,13 +580,21 @@ extension ContentViewModel {
         )
     }
 
-    func downloadSelectedWhisperRecognitionModel() {
-        downloadWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
+    func downloadSelectedWhisperRecognitionModel(
+        fileManager: FileManager = .default
+    ) {
+        downloadWhisperRecognitionModel(
+            whisperRecognitionMenuState.selectedModelID,
+            fileManager: fileManager
+        )
     }
 
-    func downloadWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
+    func downloadWhisperRecognitionModel(
+        _ modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) {
         guard canRunWhisperMenuModelOperation else { return }
-        if let modelURL = installedWhisperMenuModelURL(for: modelID) {
+        if let modelURL = installedWhisperMenuModelURL(for: modelID, fileManager: fileManager) {
             let installChecksum = (try? WhisperRecognitionModelChecksum.digest(
                 for: modelURL,
                 excludingRelativePaths: [Self.whisperMenuModelInstallInfoFilename]
@@ -586,7 +604,11 @@ extension ContentViewModel {
                 modelURL: modelURL,
                 checksum: installChecksum
             )
-            Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: .default)
+            Self.writeWhisperMenuModelInstallInfo(
+                installInfo,
+                modelURL: modelURL,
+                fileManager: fileManager
+            )
             whisperMenuModelURLsByID[modelID] = modelURL
             markWhisperMenuModelInstalled(
                 modelID,
@@ -609,7 +631,11 @@ extension ContentViewModel {
                 "whisper_menu_model_download_skipped_local_cache",
                 fields: fields
             )
-            prewarmWhisperMenuModelIfAvailable(modelID, reason: "local_cache_restored")
+            prewarmWhisperMenuModelIfAvailable(
+                modelID,
+                reason: "local_cache_restored",
+                fileManager: fileManager
+            )
             return
         }
         guard whisperMenuModelCanDownload(modelID) else {
@@ -694,7 +720,9 @@ extension ContentViewModel {
         }
     }
 
-    func cancelWhisperRecognitionModelDownload() {
+    func cancelWhisperRecognitionModelDownload(
+        fileManager: FileManager = .default
+    ) {
         let modelID = whisperRecognitionMenuState.downloadingModelID
             ?? whisperModelDownloadModelID
             ?? whisperRecognitionMenuState.selectedModelID
@@ -719,7 +747,11 @@ extension ContentViewModel {
             whisperModelDownloadProgressTask = nil
             whisperModelDownloadProgressRequestID = nil
         }
-        cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "download_cancelled")
+        cleanupWhisperMenuPartialDownload(
+            modelID: modelID,
+            reason: "download_cancelled",
+            fileManager: fileManager
+        )
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -735,13 +767,21 @@ extension ContentViewModel {
         )
     }
 
-    func deleteSelectedWhisperRecognitionModel() {
-        deleteWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
+    func deleteSelectedWhisperRecognitionModel(
+        fileManager: FileManager = .default
+    ) {
+        deleteWhisperRecognitionModel(
+            whisperRecognitionMenuState.selectedModelID,
+            fileManager: fileManager
+        )
     }
 
-    func deleteWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
+    func deleteWhisperRecognitionModel(
+        _ modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) {
         if whisperModelDownloadTask != nil {
-            cancelWhisperRecognitionModelDownload()
+            cancelWhisperRecognitionModelDownload(fileManager: fileManager)
         }
         if whisperRecognitionMenuState.isRecognitionRunning {
             stopWhisperRecognition()
@@ -766,7 +806,10 @@ extension ContentViewModel {
         )
 
         Task { @MainActor [weak self] in
-            await self?.performWhisperMenuModelDelete(modelID: modelID)
+            await self?.performWhisperMenuModelDelete(
+                modelID: modelID,
+                fileManager: fileManager
+            )
         }
     }
 
@@ -796,7 +839,8 @@ extension ContentViewModel {
 
     private func prewarmWhisperMenuModelIfAvailable(
         _ modelID: WhisperRecognitionModelID,
-        reason: String
+        reason: String,
+        fileManager: FileManager = .default
     ) {
         var predecessorTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
         guard modelID != .appleSpeechTranscriber else {
@@ -821,7 +865,10 @@ extension ContentViewModel {
             logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "recognition_running", trigger: reason)
             return
         }
-        guard let modelURL = installedWhisperMenuModelURL(for: modelID) else {
+        guard let modelURL = installedWhisperMenuModelURL(
+            for: modelID,
+            fileManager: fileManager
+        ) else {
             logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_missing", trigger: reason)
             return
         }
@@ -1368,10 +1415,14 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    func rollbackWhisperMenuModelDownloadFailure(modelID: WhisperRecognitionModelID) -> Int {
+    func rollbackWhisperMenuModelDownloadFailure(
+        modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) -> Int {
         let removedCount = cleanupWhisperMenuPartialDownload(
             modelID: modelID,
-            reason: "download_failed"
+            reason: "download_failed",
+            fileManager: fileManager
         )
         logAutomation(
             "whisper_menu_model_download_rollback_completed",
@@ -1438,10 +1489,10 @@ extension ContentViewModel {
     @discardableResult
     func cleanupWhisperMenuPartialDownload(
         modelID: WhisperRecognitionModelID,
-        reason: String = "partial_download"
+        reason: String = "partial_download",
+        fileManager: FileManager = .default
     ) -> Int {
         guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return 0 }
-        let fileManager = FileManager.default
         // Owner (2026-08-05, medium 이어받기 기능 제거): an interrupted attempt
         // leaves nothing behind. Every delete candidate is removed — the
         // HuggingFace staging tree (`.cache/huggingface/download/<variant>`)
@@ -1528,7 +1579,9 @@ extension ContentViewModel {
     /// (owner-approved explicit cleanup — never automatic). Sequential so the
     /// existing per-model delete path (which also removes HF download staging and
     /// prunes empty parents) is reused unchanged.
-    func deleteUnusedWhisperRecognitionModels() {
+    func deleteUnusedWhisperRecognitionModels(
+        fileManager: FileManager = .default
+    ) {
         guard canRunWhisperMenuModelOperation else {
             rejectWhisperMenuAction(
                 "delete_unused_models",
@@ -1551,15 +1604,20 @@ extension ContentViewModel {
         Task { @MainActor [weak self] in
             for modelID in unusedModelIDs {
                 guard let self else { return }
-                await self.performWhisperMenuModelDelete(modelID: modelID)
+                await self.performWhisperMenuModelDelete(
+                    modelID: modelID,
+                    fileManager: fileManager
+                )
             }
         }
     }
 
-    private func performWhisperMenuModelDelete(modelID: WhisperRecognitionModelID) async {
+    private func performWhisperMenuModelDelete(
+        modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) async {
         do {
             await cancelWhisperMenuModelPrewarmAndWait(modelID: modelID, reason: "delete_model")
-            let fileManager = FileManager.default
             let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
                 for: modelID,
                 recordedURL: whisperMenuModelURLsByID[modelID],

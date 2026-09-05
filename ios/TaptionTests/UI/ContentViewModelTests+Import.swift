@@ -955,7 +955,10 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store
         )
         let browserEntry = try #require(
-            model.projectBrowserEntries.first { $0.path == projectURL.path }
+            model.projectBrowserEntries.first {
+                URL(fileURLWithPath: $0.path).standardizedFileURL
+                    == projectURL.standardizedFileURL
+            }
         )
 
         model.deleteProjectBrowserEntry(browserEntry)

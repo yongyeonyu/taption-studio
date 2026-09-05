@@ -148,8 +148,8 @@ nonisolated struct LocalAISSProjectStore {
         }
         let projectURL = url.standardizedFileURL
         let folderURL = projectURL.deletingLastPathComponent()
-        return folderURL.deletingLastPathComponent().standardizedFileURL
-                == projectDirectoryURL.standardizedFileURL
+        return Self.canonicalPath(folderURL.deletingLastPathComponent())
+                == Self.canonicalPath(projectDirectoryURL)
             && folderURL.lastPathComponent
                 == projectURL.deletingPathExtension().lastPathComponent
     }
@@ -255,11 +255,12 @@ nonisolated struct LocalAISSProjectStore {
                 ])
                 guard values.isRegularFile == true,
                       values.isSymbolicLink != true else { continue }
-                let relativePath = String(
-                    fileURL.standardizedFileURL.path.dropFirst(
-                        sourceAssetsURL.standardizedFileURL.path.count + 1
-                    )
-                )
+                let sourceAssetsPath = canonicalPath(sourceAssetsURL)
+                let filePath = canonicalPath(fileURL)
+                guard filePath.hasPrefix(sourceAssetsPath + "/") else {
+                    throw TaptionProjectFolderTransferError.invalidProject
+                }
+                let relativePath = String(filePath.dropFirst(sourceAssetsPath.count + 1))
                 entries.append(try archiveSourceEntry(
                     relativePath: "\(sourceAssetsURL.lastPathComponent)/\(relativePath)",
                     fileURL: fileURL,
@@ -519,8 +520,8 @@ nonisolated struct LocalAISSProjectStore {
 
             let outputURL = temporaryRoot.appendingPathComponent(relativePath)
             let standardizedOutputURL = outputURL.standardizedFileURL
-            let standardizedRootPath = temporaryRoot.standardizedFileURL.path + "/"
-            guard standardizedOutputURL.path.hasPrefix(standardizedRootPath) else {
+            let canonicalRootPath = Self.canonicalPath(temporaryRoot) + "/"
+            guard Self.canonicalPath(standardizedOutputURL).hasPrefix(canonicalRootPath) else {
                 throw TaptionProjectFolderTransferError.invalidProject
             }
             try fileManager.createDirectory(
@@ -665,6 +666,21 @@ nonisolated struct LocalAISSProjectStore {
             .allSatisfy { component in
                 !component.isEmpty && component != "." && component != ".."
             }
+    }
+
+    private nonisolated static func canonicalPath(_ url: URL) -> String {
+        var existingAncestor = url.standardizedFileURL
+        var missingComponents: [String] = []
+        while existingAncestor.pathComponents.count > 1,
+              !FileManager.default.fileExists(atPath: existingAncestor.path) {
+            missingComponents.append(existingAncestor.lastPathComponent)
+            existingAncestor.deleteLastPathComponent()
+        }
+        var resolved = existingAncestor.resolvingSymlinksInPath().standardizedFileURL
+        for component in missingComponents.reversed() {
+            resolved.appendPathComponent(component)
+        }
+        return resolved.standardizedFileURL.path
     }
 
     /// Imports a validated native project as a new managed local project.

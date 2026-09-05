@@ -18,22 +18,28 @@ struct AV1EncodedMediaCacheTests {
             return output
         }
         let sharedResults = AV1CacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: sharedOutputs.count) { index in
-            do {
-                let url = try storeTestDerivative(
-                    transcodedURL: sharedOutputs[index],
-                    sourceURL: sharedSource,
-                    sourceDuration: 20,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                sharedResults.append(url)
-            } catch {
-                sharedResults.append(error)
+        let sharedGroup = DispatchGroup()
+        for index in sharedOutputs.indices {
+            sharedGroup.enter()
+            DispatchQueue.global().async {
+                defer { sharedGroup.leave() }
+                do {
+                    let url = try storeTestDerivative(
+                        transcodedURL: sharedOutputs[index],
+                        sourceURL: sharedSource,
+                        sourceDuration: 20,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    sharedResults.append(url)
+                } catch {
+                    sharedResults.append(error)
+                }
             }
         }
+        sharedGroup.wait()
         #expect(sharedResults.errors.isEmpty)
         #expect(sharedResults.urls.count == sharedOutputs.count)
         #expect(Set(sharedResults.urls.map(\.path)).count == 1)
@@ -55,23 +61,29 @@ struct AV1EncodedMediaCacheTests {
             return (source, output)
         }
         let distinctResults = AV1CacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: sourcesAndOutputs.count) { index in
-            let pair = sourcesAndOutputs[index]
-            do {
-                let url = try storeTestDerivative(
-                    transcodedURL: pair.1,
-                    sourceURL: pair.0,
-                    sourceDuration: 20,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                distinctResults.append(url)
-            } catch {
-                distinctResults.append(error)
+        let distinctGroup = DispatchGroup()
+        for index in sourcesAndOutputs.indices {
+            distinctGroup.enter()
+            DispatchQueue.global().async {
+                defer { distinctGroup.leave() }
+                let pair = sourcesAndOutputs[index]
+                do {
+                    let url = try storeTestDerivative(
+                        transcodedURL: pair.1,
+                        sourceURL: pair.0,
+                        sourceDuration: 20,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    distinctResults.append(url)
+                } catch {
+                    distinctResults.append(error)
+                }
             }
         }
+        distinctGroup.wait()
         #expect(distinctResults.errors.isEmpty)
         #expect(Set(distinctResults.urls.map(\.path)).count == sourcesAndOutputs.count)
         #expect(sourcesAndOutputs.allSatisfy { pair in
@@ -100,18 +112,24 @@ struct AV1EncodedMediaCacheTests {
             return (source, output)
         }
         let results = AV1CacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
-            do {
-                results.append(try storeTestDerivative(
-                    transcodedURL: pairs[index].1,
-                    sourceURL: pairs[index].0,
-                    sourceDuration: 20,
-                    maximumEntryCount: 1,
-                    maximumByteCount: 10_000,
-                    cachesDirectoryURL: caches
-                ))
-            } catch { results.append(error) }
+        let group = DispatchGroup()
+        for index in pairs.indices {
+            group.enter()
+            DispatchQueue.global().async {
+                defer { group.leave() }
+                do {
+                    results.append(try storeTestDerivative(
+                        transcodedURL: pairs[index].1,
+                        sourceURL: pairs[index].0,
+                        sourceDuration: 20,
+                        maximumEntryCount: 1,
+                        maximumByteCount: 10_000,
+                        cachesDirectoryURL: caches
+                    ))
+                } catch { results.append(error) }
+            }
         }
+        group.wait()
 
         #expect(results.errors.isEmpty)
         #expect(managedEntryCount(caches: caches) == 1)
@@ -141,18 +159,24 @@ struct AV1EncodedMediaCacheTests {
             return (source, output)
         }
         let results = AV1CacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
-            do {
-                results.append(try storeTestDerivative(
-                    transcodedURL: pairs[index].1,
-                    sourceURL: pairs[index].0,
-                    sourceDuration: 20,
-                    maximumEntryCount: 2,
-                    maximumByteCount: 600,
-                    cachesDirectoryURL: caches
-                ))
-            } catch { results.append(error) }
+        let group = DispatchGroup()
+        for index in pairs.indices {
+            group.enter()
+            DispatchQueue.global().async {
+                defer { group.leave() }
+                do {
+                    results.append(try storeTestDerivative(
+                        transcodedURL: pairs[index].1,
+                        sourceURL: pairs[index].0,
+                        sourceDuration: 20,
+                        maximumEntryCount: 2,
+                        maximumByteCount: 600,
+                        cachesDirectoryURL: caches
+                    ))
+                } catch { results.append(error) }
+            }
         }
+        group.wait()
 
         #expect(results.errors.isEmpty)
         #expect(managedEntryCount(caches: caches) == 1)

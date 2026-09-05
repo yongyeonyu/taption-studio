@@ -23,23 +23,29 @@ struct VideoPreviewProxyCacheTests {
             return output
         }
         let sharedResults = ProxyCacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: sharedOutputs.count) { index in
-            do {
-                let url = try VideoPreviewProxyCache.store(
-                    generatedURL: sharedOutputs[index],
-                    sourceURL: sharedSource,
-                    sourceDuration: 20,
-                    plan: plan,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                sharedResults.append(url)
-            } catch {
-                sharedResults.append(error)
+        let sharedGroup = DispatchGroup()
+        for index in sharedOutputs.indices {
+            sharedGroup.enter()
+            DispatchQueue.global().async {
+                defer { sharedGroup.leave() }
+                do {
+                    let url = try VideoPreviewProxyCache.store(
+                        generatedURL: sharedOutputs[index],
+                        sourceURL: sharedSource,
+                        sourceDuration: 20,
+                        plan: plan,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    sharedResults.append(url)
+                } catch {
+                    sharedResults.append(error)
+                }
             }
         }
+        sharedGroup.wait()
         #expect(sharedResults.errors.isEmpty)
         #expect(Set(sharedResults.urls.map(\.path)).count == 1)
         let sharedURL = try #require(sharedResults.urls.first)
@@ -58,24 +64,30 @@ struct VideoPreviewProxyCacheTests {
             return (source, output)
         }
         let distinctResults = ProxyCacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: sourcesAndOutputs.count) { index in
-            let pair = sourcesAndOutputs[index]
-            do {
-                let url = try VideoPreviewProxyCache.store(
-                    generatedURL: pair.1,
-                    sourceURL: pair.0,
-                    sourceDuration: 20,
-                    plan: plan,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                distinctResults.append(url)
-            } catch {
-                distinctResults.append(error)
+        let distinctGroup = DispatchGroup()
+        for index in sourcesAndOutputs.indices {
+            distinctGroup.enter()
+            DispatchQueue.global().async {
+                defer { distinctGroup.leave() }
+                let pair = sourcesAndOutputs[index]
+                do {
+                    let url = try VideoPreviewProxyCache.store(
+                        generatedURL: pair.1,
+                        sourceURL: pair.0,
+                        sourceDuration: 20,
+                        plan: plan,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    distinctResults.append(url)
+                } catch {
+                    distinctResults.append(error)
+                }
             }
         }
+        distinctGroup.wait()
         #expect(distinctResults.errors.isEmpty)
         #expect(Set(distinctResults.urls.map(\.path)).count == sourcesAndOutputs.count)
         #expect(sourcesAndOutputs.allSatisfy { pair in
@@ -108,24 +120,30 @@ struct VideoPreviewProxyCacheTests {
         }
 
         let sharedResults = ProxyCacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: outputs.count) { index in
-            do {
-                let url = try NLESeekOptimizedPreviewCache.store(
-                    generatedURL: outputs[index],
-                    sourceKey: "shared-source",
-                    sourceFPS: 60,
-                    sourceTotalFrames: 120,
-                    plan: plan,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                sharedResults.append(url)
-            } catch {
-                sharedResults.append(error)
+        let sharedGroup = DispatchGroup()
+        for index in outputs.indices {
+            sharedGroup.enter()
+            DispatchQueue.global().async {
+                defer { sharedGroup.leave() }
+                do {
+                    let url = try NLESeekOptimizedPreviewCache.store(
+                        generatedURL: outputs[index],
+                        sourceKey: "shared-source",
+                        sourceFPS: 60,
+                        sourceTotalFrames: 120,
+                        plan: plan,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    sharedResults.append(url)
+                } catch {
+                    sharedResults.append(error)
+                }
             }
         }
+        sharedGroup.wait()
         #expect(sharedResults.errors.isEmpty)
         #expect(Set(sharedResults.urls.map(\.path)).count == 1)
         #expect(NLESeekOptimizedPreviewCache.lookup(
@@ -137,24 +155,30 @@ struct VideoPreviewProxyCacheTests {
         ) != nil)
 
         let distinctResults = ProxyCacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: outputs.count) { index in
-            do {
-                let url = try NLESeekOptimizedPreviewCache.store(
-                    generatedURL: outputs[index],
-                    sourceKey: "source-\(index)",
-                    sourceFPS: 60,
-                    sourceTotalFrames: 120,
-                    plan: plan,
-                    maximumEntryCount: 16,
-                    maximumByteCount: 100_000,
-                    fileManager: FileManager(),
-                    cachesDirectoryURL: caches
-                )
-                distinctResults.append(url)
-            } catch {
-                distinctResults.append(error)
+        let distinctGroup = DispatchGroup()
+        for index in outputs.indices {
+            distinctGroup.enter()
+            DispatchQueue.global().async {
+                defer { distinctGroup.leave() }
+                do {
+                    let url = try NLESeekOptimizedPreviewCache.store(
+                        generatedURL: outputs[index],
+                        sourceKey: "source-\(index)",
+                        sourceFPS: 60,
+                        sourceTotalFrames: 120,
+                        plan: plan,
+                        maximumEntryCount: 16,
+                        maximumByteCount: 100_000,
+                        fileManager: FileManager(),
+                        cachesDirectoryURL: caches
+                    )
+                    distinctResults.append(url)
+                } catch {
+                    distinctResults.append(error)
+                }
             }
         }
+        distinctGroup.wait()
         #expect(distinctResults.errors.isEmpty)
         #expect(Set(distinctResults.urls.map(\.path)).count == outputs.count)
         #expect((0..<outputs.count).allSatisfy { index in
@@ -191,32 +215,38 @@ struct VideoPreviewProxyCacheTests {
         try Data(repeating: 2, count: 128).write(to: proxyOutput)
         try Data(repeating: 3, count: 128).write(to: nleOutput)
         let results = ProxyCacheStoreResultCollector()
-        DispatchQueue.concurrentPerform(iterations: 2) { index in
-            do {
-                if index == 0 {
-                    results.append(try VideoPreviewProxyCache.store(
-                        generatedURL: proxyOutput,
-                        sourceURL: proxySource,
-                        sourceDuration: 20,
-                        plan: proxyPlan,
-                        maximumEntryCount: 1,
-                        maximumByteCount: 600,
-                        cachesDirectoryURL: caches
-                    ))
-                } else {
-                    results.append(try NLESeekOptimizedPreviewCache.store(
-                        generatedURL: nleOutput,
-                        sourceKey: "nle-bounded",
-                        sourceFPS: 60,
-                        sourceTotalFrames: 120,
-                        plan: nlePlan,
-                        maximumEntryCount: 1,
-                        maximumByteCount: 600,
-                        cachesDirectoryURL: caches
-                    ))
-                }
-            } catch { results.append(error) }
+        let group = DispatchGroup()
+        for index in 0..<2 {
+            group.enter()
+            DispatchQueue.global().async {
+                defer { group.leave() }
+                do {
+                    if index == 0 {
+                        results.append(try VideoPreviewProxyCache.store(
+                            generatedURL: proxyOutput,
+                            sourceURL: proxySource,
+                            sourceDuration: 20,
+                            plan: proxyPlan,
+                            maximumEntryCount: 1,
+                            maximumByteCount: 600,
+                            cachesDirectoryURL: caches
+                        ))
+                    } else {
+                        results.append(try NLESeekOptimizedPreviewCache.store(
+                            generatedURL: nleOutput,
+                            sourceKey: "nle-bounded",
+                            sourceFPS: 60,
+                            sourceTotalFrames: 120,
+                            plan: nlePlan,
+                            maximumEntryCount: 1,
+                            maximumByteCount: 600,
+                            cachesDirectoryURL: caches
+                        ))
+                    }
+                } catch { results.append(error) }
+            }
         }
+        group.wait()
 
         #expect(results.errors.isEmpty)
         #expect(proxyEntryCount(caches: caches) == 1)
