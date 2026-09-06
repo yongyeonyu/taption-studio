@@ -21,35 +21,20 @@
   직접 터치·육안·VoiceOver·계정 조작은 대표님과 단계별로 확인한다.
   검증된 수정의 commit/push, 필요한 새 version/build, TestFlight 업로드와
   Internal 그룹 연결까지 승인되었으며 공개 제출은 범위에 포함하지 않는다.
-- 진행: QE 표면 매트릭스 `13 / 13`, 실행 가능 행 연결 `238 / 238`, 전체
-  Simulator 단위 테스트 `7,319 / 7,321`(실패 0, 의도적 skip 2), Python
-  스크립트 테스트 `1,274 / 1,277`(실패 0, 의도적 skip 3), 자동 자막 중첩
-  `32 / 32`, 현행 AI/공용 메뉴/version 계약 `14 / 14`, 커스텀 테마·AI·
-  Noise Filter UI 및 Settings 릴리스 게이트가 각각 `1 / 1` PASS했다.
-  실기기 QE에서 발견한 AI 탭과 Noise Filter 하위 제어 접근성 식별자 덮어쓰기
-  결함을 수정했다. `00.01.97 (199)` iPad 인앱 콘솔은
-  `18 PASS / 6 SKIP / 1 unmet` Photos permission, 자동 자막과 컷 분석의 실제
-  동시 실행·각 terminal
-  완료, crash/fatal 0, thermal nominal을 확인했다. 집중 기기 테스트는 호스트
-  소스 검사 9건을 정직한 SKIP으로 분리한 뒤 `10 PASS / 9 SKIP / 0 FAIL`,
-  동일 호스트 검사는 Simulator `19 / 19 PASS`다. 현행 `00.01.98 (200)`의
-  깨끗한 iPad Air 11-inch (M4) Simulator에서 canonical XCUITest를 직렬
-  전수 실행해 `28 PASS / 67 FAIL / 6 SKIP`으로 전체 lane은 FAIL이다.
-  실패에는 잘못된 기기 목적지·물리 fixture/모델 전제, 오래된 SRT와 Return·
-  특수 버튼 계약, 개별 재현이 필요한 UI 동작이 섞여 있다. 이 중 400pt 초과
-  Simulator 키보드 높이에서 80pt를 빼 재생 컨트롤을 키보드 안에 놓던 결함과
-  지속 애니메이션 대기 정지를 수정했고, 레이아웃 `17 / 17`, 실제 좌표 탭·
-  다중 자막 이동·키보드 유지 XCUITest `1 / 1`이 PASS했다. 전체 101건은
-  집중 결과로 승격하지 않으며 남은 실패 정리 뒤 canonical 재실행이 필요하다.
-  `QF9S5M2K7R`에서 iPad Pro 12.9-inch (6세대)의 실제 터치 XCUITest를
-  복구해 키보드/L-handle, pinch, 2손가락 slice, STT prewarm/drag와 영상 분석
-  VAD/Cut/설정 저장·재실행을 각각 `1 / 1 PASS`로 확정했다. Auto Caption
-  팝업 위에서도 window-level 영상 drag recognizer가 살아 Cut 탭 터치를
-  가로채던 제품 결함을 팝업 입력 차단 조건으로 수정했고 소스 회귀
-  `36 / 36`, 관련 Python `191 / 191`도 PASS다. 실기기 로그의 컷 수는
-  `VAD 2 -> 1`, `+10 = 63`, `-10 = 4`, 재실행 `4`, thermal `0`, memory
-  pressure `normal`이다. iPad Downloads에 대상 영상이 없는 Files-picker
-  항목과 iCloud entitlement가 없는 Debug 테스트 호스트의 실제 iCloud
-  업로드는 외부 전제라 `test.md`에 미완료로 유지한다. 전체 101건의 남은
-  실패 정리, Photos 권한, 대표자 육안/VoiceOver 확인도 계속 필요하다.
+- 진행: 전체 Simulator 단위 테스트는 `7,319 PASS / 2 SKIP / 0 FAIL`,
+  이전 canonical XCUITest의 제품·fixture·호스트 실패를 분리한 뒤 관련 집중
+  회귀와 iPad 물리 XCUITest를 통과시켰다. Global Canvas는 clean main
+  `bf478ffd90ae`의 `00.02.00 (202)`에서 절대 손가락 X 매핑으로 수정했고
+  Simulator 계약 `79 / 79`, drag `1 / 1`, pinch 회귀 `1 / 1`이 PASS했다.
+  같은 202 Debug test host의 25-plan iPad 인앱 콘솔은 `18 PASS / 6 SKIP /
+  1 unmet`이며 unmet은 실행 0건인 Photos 권한 사전조건이다. current-session
+  로그에서 Small/Large 자동 자막과 컷 분석의 `automatic_concurrent` 경로가
+  각각 동시 시작하고 정상 종료했으며 thermal은 nominal이다. 80% fallback은
+  이번 세션에서 실행되지 않아 미검증으로 유지한다. 실행 중 발견한 콘솔 앱
+  bundle ID 오류를 수정·검증해 clean main `25205b423451`에 푸시했다. 같은
+  202 제품의 build/codesign과 iPad 개발자 앱 readback은 PASS했지만, 최신
+  Global Canvas 물리 XCUITest는 iPad의 `Enable UI Automation`이 꺼져 있어
+  `0 executed / product not evaluated`다. 해당 기기 설정, Photos 권한,
+  대표자 직접 터치·육안·VoiceOver, iPhone·출력 픽셀·장시간 thermal 및
+  나머지 `test.md` 복합 게이트는 계속 미완료다.
 - 상태: 실행 중.

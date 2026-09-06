@@ -84,6 +84,26 @@ screenshot alone.
   under `ios/Reports/QE9A4M2Q7V/ipad-instrumented-00.01.97-199-r5-clean/`.
   Direct developer installation does not prove TestFlight-client installation,
   and no mixed physical row is closed by these partial results.
+- `GC9D6F2K8R` is source-complete in clean main commit
+  `bf478ffd90ae7ac53865f472b56ac6807ae4f95f`, candidate `00.02.00 (202)`.
+  Its focused Simulator contract, absolute-position drag and pinch regression
+  passed `79 / 79`, `1 / 1` and `1 / 1`. The app-code-identical 202 Debug test
+  host was independently installed/read back on the connected iPad and its
+  25-plan console run produced `18 PASS / 6 SKIP / 1 unmet prerequisite`.
+  Current-session log `EB8CB9EE-B40F-4545-B0C7-4D4326D4A469` contains two
+  completed Small/Large runs where Whisper and Cut Analysis overlap on the
+  requested `automatic_concurrent` route with nominal thermal; it does not
+  contain the 80-percent fallback marker. Evidence is under
+  `ios/Reports/QE9A4M2Q7V/ipad-instrumented-00.02.00-202-r2/` and
+  `ios/Reports/AllTaptionTests/QE9A4M2Q7V-ipad-console-00.02.00-202-r2/`.
+  A later test-tooling-only fix is clean/pushed at
+  `25205b4234516080c4ea576d18ea520be2ca60ae`; its 202 Debug products embed that
+  SHA, pass strict deep code-sign verification, and the iPad reads back
+  `com.taption.studio` `00.02.00 (202)` as a developer build. Physical XCUITest
+  attempt r6 installed the runner but executed `0` requested tests because the
+  iPad timed out enabling UI Automation. This is a device prerequisite and not
+  a product verdict. Evidence is under
+  `ios/Reports/GC9D6F2K8R/ipad-physical-xcui-00.02.00-202-r6/`.
 - Admit one exact app version, build and embedded source SHA for each cycle.
 - `FIN0902A01` built a signed Release app from clean app-source commit
   `df35efb2ffd6772d6e052383489e7c026e4c7d36`; the app embeds that exact SHA and
@@ -925,7 +945,11 @@ screenshot alone.
   `ios/Reports/Focused/20260906T040243Z-GC9D6F2K8R-pinch-regression/`.
   The earlier direction prerequisite passed `35 / 35` under
   `ios/Reports/Focused/20260829T084341Z-SE29F6P8Q4-GC29D6R8P4-r2/`; none of
-  these Simulator runs is physical-touch evidence.
+  these Simulator runs is physical-touch evidence. The current physical r6
+  attempt built, signed and installed the requested runner but executed zero
+  tests because the iPad timed out enabling UI Automation, so this row remains
+  open pending Settings > Developer > Enable UI Automation and owner-finger
+  observation.
 
 - [ ] `SE29F6P8Q4` On an admitted physical iPad in landscape Subtitle Edit
   mode, verify the marked lower-left region shows one previous subtitle, the
