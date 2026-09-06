@@ -40,11 +40,12 @@ screenshot alone.
   stage, route, attempt, reader/writer status and underlying domain/code to the
   current-session app and console logs.
 
-- [ ] `RL9T6M2Q4V` — After build `00.02.01 (203)` is processed and visible in
-  the Internal-group API and browser UI, install that exact build through the
-  TestFlight client on iPhone and iPad and record each install, version/build
-  readback and launch separately. Developer-signed installs from this delivery
-  cycle do not close either TestFlight-client lane.
+- [ ] `RL9T6M2Q4V` — Build `00.02.01 (203)` is `VALID`, associated with the
+  Internal group and visible in both the group API and browser UI. Install that
+  exact build through the TestFlight client on iPhone and iPad and record each
+  download/install, version/build readback and launch separately. The tester UI
+  still reports installed build `00.01.90 (192)`; developer-signed installs
+  from this delivery cycle do not close either TestFlight-client lane.
 
 ## Admission and evidence rules
 

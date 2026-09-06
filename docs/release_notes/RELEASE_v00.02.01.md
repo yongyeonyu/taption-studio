@@ -32,6 +32,7 @@
 
 ## Evidence status
 
+- Frozen app-source candidate: `f8967c8a54dac1d6de13064587e8cdd59b1c2dfd`.
 - Candidate-focused Simulator validation passes `109 / 109`, including the
   release checkpoint, STT2 policy, concurrent analysis/edit merging, speaker
   assignment, translation, proofreading popup and Auto Caption menu paths.
@@ -40,9 +41,13 @@
 - `TaptionSpeechRuntimeKit` passes `26 / 26`, including canonical PCM slicing
   and transient/permanent extraction-failure classification.
 - Documentation, localization, version agreement and diff-integrity validators
-  pass on the final source state. Release build, physical-device and TestFlight
-  evidence is recorded separately under `ios/Reports/RL9T6M2Q4V/` and the
-  matching ignored `handoff/` cycle after the clean commit is created.
+  pass on the frozen app-source state.
+- The developer-signed release app passes strict code-sign verification. Its
+  executable SHA-256 is
+  `d4f3a7fd6299a90ca335716402fcdbabfaf96f1d2512df7c13e71660d497e957`.
+- Developer-signed direct install, independent `00.02.01 (203)` app-list
+  readback and launch pass on the iPhone 14 Pro and iPad Pro 12.9-inch 6th
+  generation. These results do not prove TestFlight-client installation.
 
 ## Distribution gate
 
@@ -50,3 +55,20 @@
   group/API/browser visibility, developer-signed iPhone/iPad install/readback/
   launch and TestFlight-client installation are independent gates. None is
   inherited from an earlier build.
+- Archive and export pass. The archive executable SHA-256 is
+  `1382e17fdbcdb029840a2df0d8e0d8a18e50c623c01ea2085437f641cafec28c`;
+  the exported IPA SHA-256 is
+  `dccf9ed82ac13c9b6eed1dd2122310a249b2d1171d2c4ee8feafa540c9037460`.
+- TestFlight delivery `164931e7-077e-4255-8536-b57f3a0194b6` for Apple ID
+  `6797375445` is `VALID`, `INTERNAL_ONLY`, `IN_BETA_TESTING` and on App Store
+  Connect. Internal group `bd60bcb3-e583-4915-b605-6b1deb16712b` has access to
+  all builds, contains build 203 and has one tester.
+- App Store Connect browser readback shows `00.02.01 (203)` as internal and
+  testing, and shows the tester. The tester row still reports installed build
+  `00.01.90 (192)`.
+- TestFlight-client download/install/readback/launch of build 203 remains
+  unproved on both iPhone and iPad. Current-session product-flow logs, physical
+  XCTest, direct touch/render, output pixels, performance, thermal, VoiceOver
+  and Dynamic Type also remain separate open gates in `test.md`.
+- Canonical evidence is under `ios/Reports/RL9T6M2Q4V/` and
+  `handoff/00.02.01-203-20260906T085037Z-RL9T6M2Q4V/`.
