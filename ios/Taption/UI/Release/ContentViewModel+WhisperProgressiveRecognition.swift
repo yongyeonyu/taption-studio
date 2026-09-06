@@ -484,7 +484,7 @@ extension ContentViewModel {
             ),
             cutCandidates: timelineMagneticCutBoundaryCandidates(),
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
-            appliesCutBoundaryMagnet: autoCaptionRunAlignsCutsAndGaps,
+            appliesCutBoundaryMagnet: appliesAutoCaptionCutBoundaryMagnetNow,
             publishesRecognizingRows: shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         )
         applyWhisperProgressiveSnapshotPlan(
@@ -583,7 +583,7 @@ extension ContentViewModel {
             let cutCandidates = timelineMagneticCutBoundaryCandidates()
             let magnetSnappingStrengthStep = editorInterfaceSettings
                 .magnetSnappingStrengthStep
-            let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
+            let appliesCutBoundaryMagnet = appliesAutoCaptionCutBoundaryMagnetNow
             let publishesRecognizingRows =
                 shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
             let preparationStarted = ProcessInfo.processInfo.systemUptime

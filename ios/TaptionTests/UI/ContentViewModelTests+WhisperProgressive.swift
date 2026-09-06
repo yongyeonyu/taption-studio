@@ -1761,6 +1761,57 @@ extension ContentViewModelTests {
         #expect(reviewFields.last?["cut_boundary_edge_alignment_policy"] == .string("generated_rows_exact_cut_only"))
     }
 
+    @Test func whisperFinalCutMagnetWaitsUntilConcurrentCutAnalysisIsReady() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [60, 150], totalFrames: 300)
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = UUID()
+        let generatedID = UUID()
+        let packet = makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: generatedID,
+                start: 1.90,
+                end: 5.08,
+                text: "align after both",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], isFinal: true)
+
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        let deferred = try #require(model.subtitles.first { $0.id == generatedID })
+        #expect(deferred.start == 1.90)
+        #expect(deferred.end == 5.08)
+        #expect(reviewFields.last?["cut_boundary_magnet_enabled"] == .bool(false))
+        #expect(reviewFields.last?["cut_boundary_snapped_edge_count"] == .int(0))
+
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = false
+        model.autoCaptionDeferredCutAnalysisRequestID = nil
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        let aligned = try #require(model.subtitles.first { $0.id == generatedID })
+        #expect(aligned.start == FrameClockSync.time(for: 60, fps: 30))
+        #expect(aligned.end == FrameClockSync.time(for: 150, fps: 30))
+        #expect(reviewFields.last?["cut_boundary_magnet_enabled"] == .bool(true))
+        #expect(reviewFields.last?["cut_boundary_snapped_edge_count"] == .int(2))
+    }
+
     @Test func whisperProgressiveCutBoundarySnapUsesSourceFPSForNonThirtyFPS() throws {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

@@ -699,6 +699,11 @@ final class ContentViewModel: ObservableObject {
     /// finalization reads this stable value before its single publish pass;
     /// flipping the persisted switch mid-pass must not change the active run.
     var autoCaptionRunAlignsCutsAndGaps = false
+    /// While Auto Caption and Cut Analysis share a run, confirmed cuts and clip
+    /// splits stay visible immediately but subtitle timing waits for both final
+    /// results. The Auto Caption final packet owns the single timing mutation.
+    var autoCaptionDefersCutAlignmentUntilBothComplete = false
+    var autoCaptionDeferredCutAnalysisRequestID: UUID?
     var combinedAutoCaptionMenuRunTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunTimingTask: Task<Void, Never>? = nil
     var combinedAutoCaptionMenuRunGenerationID: UUID?

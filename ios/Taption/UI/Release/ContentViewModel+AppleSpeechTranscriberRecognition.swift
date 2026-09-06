@@ -55,7 +55,8 @@ extension ContentViewModel {
         let requestedCutAnalysisRoute = cutAnalysisRequested
             ? "automatic_concurrent"
             : "not_requested"
-        let sourceRevision = metadataRequestID.uuidString
+        let mediaSourceRevision = metadataRequestID
+        let sourceRevision = mediaSourceRevision.uuidString
         beginAutoCaptionContinuedAnalysis(
             components: combinedMenuOwnsSequence
                 ? [.autoCaption]
@@ -68,6 +69,18 @@ extension ContentViewModel {
                 precisionStepOverride: powerAuthorization.effectiveCutPrecisionStep,
                 powerRoute: nil
             )
+        let concurrentCutAnalysisTask = concurrentCutAnalysisActive
+            ? cutBoundaryDetectionTask
+            : nil
+        let concurrentCutAnalysisRequestID = concurrentCutAnalysisActive
+            ? cutBoundaryDetectionRequestID
+            : nil
+        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
+        autoCaptionDefersCutAlignmentUntilBothComplete = concurrentCutAnalysisActive
+        autoCaptionDeferredCutAnalysisRequestID = concurrentCutAnalysisRequestID
+        if cutAnalysisRequested && !concurrentCutAnalysisActive {
+            autoCaptionRunAlignsCutsAndGaps = false
+        }
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
         if !cutAnalysisRequested {
@@ -102,9 +115,6 @@ extension ContentViewModel {
                 .firstProofClipLimit
         )
         let startedUptime = ProcessInfo.processInfo.systemUptime
-        // Owner 2026-08-04 item 4: same single read of the persisted cut-gap
-        // switch as the Whisper lane, so both engines start with one contract.
-        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
         let requestedUsesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
         let requestedUsesDL = editorInterfaceSettings.autoCaptionUsesDL
         let learnedPolicy = LearnedSubtitlePolicyResolution.resolve(
@@ -193,7 +203,10 @@ extension ContentViewModel {
                 usesLoRA: usesLoRA,
                 usesDL: usesDL,
                 learnedPolicy: learnedPolicy,
-                requestID: requestID
+                requestID: requestID,
+                concurrentCutAnalysisTask: concurrentCutAnalysisTask,
+                concurrentCutAnalysisRequestID: concurrentCutAnalysisRequestID,
+                mediaSourceRevision: mediaSourceRevision
             )
         }
     }
@@ -204,7 +217,10 @@ extension ContentViewModel {
         usesLoRA: Bool,
         usesDL: Bool,
         learnedPolicy: LearnedSubtitlePolicyResolution,
-        requestID: UUID
+        requestID: UUID,
+        concurrentCutAnalysisTask: Task<Void, Never>?,
+        concurrentCutAnalysisRequestID: UUID?,
+        mediaSourceRevision: UUID
     ) async {
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
         defer { finishWhisperRecognitionRequest(requestID) }
@@ -339,6 +355,13 @@ extension ContentViewModel {
                 success: vadPlan.runtimeStatus == "complete"
                     || vadPlan.runtimeStatus == "empty"
             )
+            await awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+                task: concurrentCutAnalysisTask,
+                cutRequestID: concurrentCutAnalysisRequestID,
+                recognitionRequestID: requestID,
+                sourceRevision: mediaSourceRevision
+            )
+            try checkWhisperRecognitionRequest(requestID)
             let packet = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,
                 duration: duration,

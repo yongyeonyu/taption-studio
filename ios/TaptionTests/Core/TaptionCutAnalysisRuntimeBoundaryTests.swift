@@ -4,8 +4,9 @@ import Testing
 @testable import Taption
 
 /// Mechanical integration boundary for the canonical sealed cut-analysis runtime.
-/// Explicit app analysis selects v1.3. Automatic prescan and concurrent Auto Caption keep their
-/// separate app-owned detectors.
+/// Explicit analysis uses the reusable all-level plan; concurrent Auto Caption
+/// uses the measured-equivalent level-qualified plan. The lightweight import
+/// prescan remains an app-owned detector.
 struct TaptionCutAnalysisRuntimeBoundaryTests {
     @Test func projectReferencesOnlyCanonicalRuntimeAsActiveProduct() throws {
         let project = try Self.sourceText("taption.xcodeproj/project.pbxproj")
@@ -21,19 +22,29 @@ struct TaptionCutAnalysisRuntimeBoundaryTests {
         )
     }
 
-    @Test func explicitAdapterUsesSealedRuntimeWhileAutomaticRoutesStayBounded() throws {
+    @Test func onlyConcurrentAutoCaptionUsesTheLevelQualifiedSealedPlan() {
+        #expect(VideoClipAnalysisRunIntent.automaticConcurrent.usesLevelQualifiedSealedRuntime)
+        #expect(!VideoClipAnalysisRunIntent.standaloneManual.usesLevelQualifiedSealedRuntime)
+        #expect(!VideoClipAnalysisRunIntent.combinedExplicitStage.usesLevelQualifiedSealedRuntime)
+        #expect(!VideoClipAnalysisRunIntent.deviceValidation.usesLevelQualifiedSealedRuntime)
+    }
+
+    @Test func explicitAndConcurrentAdaptersUseTheirBoundedSealedRuntimePlans() throws {
         let manual = try Self.sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
         #expect(manual.contains("import TaptionCutAnalysisKit"))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
-        #expect(manual.contains("let cache = try await analyzer.prepare("))
+        #expect(manual.contains("cache = try await analyzer.prepare("))
         #expect(manual.contains("try analyzer.transitionDiagnostics("))
         #expect(manual.contains("includesGradualTransitions: false"))
         #expect(manual.contains("recovery_full_no_gradual_runtime_v1_3"))
         #expect(manual.contains("CutAnalysisLevel(validating: precisionStep)"))
-        #expect(manual.contains("if !intent.usesSealedRuntime"))
-        #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
+        #expect(manual.contains("usesLevelQualifiedSealedRuntime"))
+        #expect(manual.contains("sealed_runtime_single_level"))
+        #expect(manual.contains("source: source,\n                                level: level,"))
+        #expect(!manual.contains("if !intent.usesSealedRuntime"))
+        #expect(manual.contains(".detectPreciseClipCuts("))
         #expect(manual.contains("intent: .automaticConcurrent") == false)
         #expect(manual.contains("case .backgroundCPUOvercommitted:"))
         #expect(manual.contains("errorCode: \"background_cpu_overcommitted\""))

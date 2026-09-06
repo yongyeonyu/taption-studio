@@ -83,6 +83,7 @@ extension ContentViewModel {
 
     func invalidateWhisperRecognitionRequest() {
         whisperRecognitionRequestID = nil
+        cancelAutoCaptionCutBoundaryMagnetArm()
     }
 
     func finishWhisperRecognitionRequest(_ requestID: UUID) {
@@ -91,6 +92,7 @@ extension ContentViewModel {
         // nil result closes the waiter on failure/cancellation; successful
         // canonical publication already consumed it below.
         signalCombinedAutoCaptionMenuCanonicalTerminal(requestID: nil)
+        cancelAutoCaptionCutBoundaryMagnetArm()
         whisperRecognitionRequestID = nil
         whisperUserRecognitionTask = nil
     }
@@ -232,7 +234,8 @@ extension ContentViewModel {
         let requestedCutAnalysisRoute = cutAnalysisRequested
             ? "automatic_concurrent"
             : "not_requested"
-        let sourceRevision = metadataRequestID.uuidString
+        let mediaSourceRevision = metadataRequestID
+        let sourceRevision = mediaSourceRevision.uuidString
         beginAutoCaptionContinuedAnalysis(
             components: combinedMenuOwnsSequence
                 ? [.autoCaption]
@@ -249,6 +252,21 @@ extension ContentViewModel {
                 precisionStepOverride: authorization.effectiveCutPrecisionStep,
                 powerRoute: nil
             )
+        let concurrentCutAnalysisTask = concurrentCutAnalysisActive
+            ? cutBoundaryDetectionTask
+            : nil
+        let concurrentCutAnalysisRequestID = concurrentCutAnalysisActive
+            ? cutBoundaryDetectionRequestID
+            : nil
+        // The start call synchronously closes any older cut batch. Capture this
+        // run's switch and request only after that cleanup, before yielding the
+        // main actor to the new detector callbacks.
+        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
+        autoCaptionDefersCutAlignmentUntilBothComplete = concurrentCutAnalysisActive
+        autoCaptionDeferredCutAnalysisRequestID = concurrentCutAnalysisRequestID
+        if cutAnalysisRequested && !concurrentCutAnalysisActive {
+            autoCaptionRunAlignsCutsAndGaps = false
+        }
         let effectiveCutAnalysisRoute: String
         let cutAnalysisLifecycle: String
         if !cutAnalysisRequested {
@@ -311,9 +329,6 @@ extension ContentViewModel {
         )
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
-        // Owner 2026-08-04 item 4: the persisted cut-gap switch is read exactly
-        // here, once, so the pass carries the value the user started it with.
-        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
         let requestedUsesLoRA = editorInterfaceSettings.autoCaptionUsesLoRA
         let requestedUsesDL = editorInterfaceSettings.autoCaptionUsesDL
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
@@ -474,7 +489,10 @@ extension ContentViewModel {
                 usesDL: recognitionLanguage.isPinned ? usesDL : requestedUsesDL,
                 learnedPolicy: learnedPolicy,
                 fallbackDepth: 0,
-                requestID: requestID
+                requestID: requestID,
+                concurrentCutAnalysisTask: concurrentCutAnalysisTask,
+                concurrentCutAnalysisRequestID: concurrentCutAnalysisRequestID,
+                mediaSourceRevision: mediaSourceRevision
             )
         }
     }
@@ -765,7 +783,10 @@ extension ContentViewModel {
         usesDL: Bool,
         learnedPolicy: LearnedSubtitlePolicyResolution,
         fallbackDepth: Int,
-        requestID: UUID
+        requestID: UUID,
+        concurrentCutAnalysisTask: Task<Void, Never>?,
+        concurrentCutAnalysisRequestID: UUID?,
+        mediaSourceRevision: UUID
     ) async {
         let mediaURL = recognitionSource.mediaURL
         guard isCurrentWhisperRecognitionRequest(requestID) else { return }
@@ -1071,6 +1092,13 @@ extension ContentViewModel {
                     ]
                 }
             }
+            await awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+                task: concurrentCutAnalysisTask,
+                cutRequestID: concurrentCutAnalysisRequestID,
+                recognitionRequestID: requestID,
+                sourceRevision: mediaSourceRevision
+            )
+            try checkWhisperRecognitionRequest(requestID)
             if let finalPacket = stt2Postpass.finalPacket ?? lastPacket {
                 try checkWhisperRecognitionRequest(requestID)
                 let effectivePacket = Self.whisperPacket(
@@ -1378,7 +1406,10 @@ extension ContentViewModel {
                     usesDL: usesDL,
                     learnedPolicy: learnedPolicy,
                     fallbackDepth: fallbackDepth + 1,
-                    requestID: requestID
+                    requestID: requestID,
+                    concurrentCutAnalysisTask: concurrentCutAnalysisTask,
+                    concurrentCutAnalysisRequestID: concurrentCutAnalysisRequestID,
+                    mediaSourceRevision: mediaSourceRevision
                 )
                 return
             }

@@ -1970,7 +1970,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
     }
 
-    @Test func clipAnalysisIntentKeepsAutomaticConcurrentWorkOnLegacyDetector() throws {
+    @Test func clipAnalysisIntentUsesLevelQualifiedSealedRuntimeForConcurrentWork() throws {
         let manual = try sourceText(
             "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
         )
@@ -1983,8 +1983,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(manual.contains("restartActiveScan: Bool = false"))
         #expect(manual.contains("clip_analysis_scan_requested"))
         #expect(manual.contains("clip_analysis_scan_reused"))
-        #expect(manual.contains("if !intent.usesSealedRuntime"))
-        #expect(manual.contains("VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts("))
+        #expect(manual.contains("usesLevelQualifiedSealedRuntime"))
+        #expect(manual.contains("sealed_runtime_single_level"))
+        #expect(!manual.contains("if !intent.usesSealedRuntime"))
+        #expect(manual.contains(".detectPreciseClipCuts("))
         #expect(manual.contains("let analyzer = try TaptionCutAnalyzer()"))
 
         let whisper = try sourceText(

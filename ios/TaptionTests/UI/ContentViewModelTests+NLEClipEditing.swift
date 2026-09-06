@@ -2827,6 +2827,97 @@ extension ContentViewModelTests {
         #expect(displayedRanges == documentRanges)
     }
 
+    @Test func concurrentAutoCaptionCutPublishesBoundaryAndDefersSubtitleAlignment() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Concurrent Auto Caption.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 30, fps: 30),
+                end: FrameClockSync.time(for: 58, fps: 30),
+                text: "left"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 62, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "right"
+            )
+        ]
+        let cutRequestID = UUID()
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = cutRequestID
+        model.beginProgressiveClipAnalysisEditBatch()
+        model.timelineCutBoundaryCandidates = model.timelineCutBoundaryCandidates.merging(
+            [TimelineCutBoundaryCandidate(frame: 60, kind: .exact)],
+            totalFrames: 120
+        )
+        let revisionBefore = model.subtitleSourceRevision
+
+        let result = model.applyProgressiveClipAnalysisBoundary(60)
+
+        #expect(result.splitCount == 1)
+        #expect(!result.didPublishSubtitleAlignment)
+        #expect(model.subtitleSourceRevision == revisionBefore)
+        #expect(model.timelineCutBoundaryCandidates.exactFrames == [60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        } == [30...58, 62...90])
+
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 60)
+
+        #expect(model.autoCaptionDefersCutAlignmentUntilBothComplete)
+        #expect(model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        } == [30...58, 62...90])
+    }
+
+    @Test func autoCaptionCutReadinessRequiresMatchingSuccessfulRequests() async {
+        let model = ContentViewModel(previewMode: false)
+        let recognitionRequestID = model.beginWhisperRecognitionRequest()
+        let cutRequestID = UUID()
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = cutRequestID
+        model.cutBoundaryDetectionLastTerminalRequestID = cutRequestID
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_ok"
+
+        await model.awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+            task: Task {},
+            cutRequestID: cutRequestID,
+            recognitionRequestID: recognitionRequestID,
+            sourceRevision: model.metadataRequestID
+        )
+
+        #expect(!model.autoCaptionDefersCutAlignmentUntilBothComplete)
+        #expect(model.appliesAutoCaptionCutBoundaryMagnetNow)
+
+        let staleCutRequestID = UUID()
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = staleCutRequestID
+        model.cutBoundaryDetectionLastTerminalRequestID = UUID()
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_ok"
+
+        await model.awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+            task: Task {},
+            cutRequestID: staleCutRequestID,
+            recognitionRequestID: recognitionRequestID,
+            sourceRevision: model.metadataRequestID
+        )
+
+        #expect(!model.autoCaptionDefersCutAlignmentUntilBothComplete)
+        #expect(!model.appliesAutoCaptionCutBoundaryMagnetNow)
+    }
+
     @Test func existingCutAlignsSRTImmediatelyDuringImportEvenWhenProgressiveToggleIsOff() throws {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(
@@ -3151,6 +3242,9 @@ extension ContentViewModelTests {
         )
         model.subtitles = [source]
         model.subtitleAutoSnapToCutEnabled = true
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = UUID()
 
         model.beginProgressiveClipAnalysisEditBatch()
         model.updateSubtitleText(for: source.id, to: "Owner edit")
@@ -3164,6 +3258,9 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.text == "Owner edit")
         #expect(model.subtitles.first?.start == 1.8)
         #expect(model.subtitles.first?.end == 2.2)
+        #expect(!model.autoCaptionRunAlignsCutsAndGaps)
+        #expect(!model.autoCaptionDefersCutAlignmentUntilBothComplete)
+        #expect(model.autoCaptionDeferredCutAnalysisRequestID == nil)
     }
 
     @Test func cutSnapPreservesShortCaptionsAndRevertsOnlyTheConflictingEdge() throws {

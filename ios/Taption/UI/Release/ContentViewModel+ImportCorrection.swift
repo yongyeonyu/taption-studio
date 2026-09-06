@@ -182,6 +182,86 @@ extension ContentViewModel {
         return true
     }
 
+    var appliesAutoCaptionCutBoundaryMagnetNow: Bool {
+        autoCaptionRunAlignsCutsAndGaps
+            && !autoCaptionDefersCutAlignmentUntilBothComplete
+    }
+
+    /// Waits for the exact Cut Analysis request captured by this Auto Caption
+    /// run. Confirmed boundaries and clip splits are already visible; unlocking
+    /// here lets the final Auto Caption packet perform the only timing mutation.
+    func awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+        task: Task<Void, Never>?,
+        cutRequestID: UUID?,
+        recognitionRequestID: UUID,
+        sourceRevision: UUID
+    ) async {
+        guard autoCaptionDefersCutAlignmentUntilBothComplete else { return }
+        guard let task,
+              let cutRequestID,
+              autoCaptionDeferredCutAnalysisRequestID == cutRequestID else {
+            autoCaptionRunAlignsCutsAndGaps = false
+            autoCaptionDefersCutAlignmentUntilBothComplete = false
+            autoCaptionDeferredCutAnalysisRequestID = nil
+            logAutomation(
+                "auto_caption_cut_alignment_readiness",
+                fields: [
+                    "recognition_request_id": .string(recognitionRequestID.uuidString),
+                    "reason": .string("cut_analysis_not_started"),
+                    "status": .string("not_ready")
+                ]
+            )
+            return
+        }
+
+        await task.value
+        let recognitionIsCurrent = isCurrentWhisperRecognitionRequest(
+            recognitionRequestID
+        )
+        let sourceIsCurrent = metadataRequestID == sourceRevision
+        let cutRequestSucceeded = cutBoundaryDetectionLastTerminalRequestID == cutRequestID
+            && (cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
+                || cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty"))
+        guard recognitionIsCurrent, sourceIsCurrent, cutRequestSucceeded else {
+            autoCaptionRunAlignsCutsAndGaps = false
+            autoCaptionDefersCutAlignmentUntilBothComplete = false
+            autoCaptionDeferredCutAnalysisRequestID = nil
+            logAutomation(
+                "auto_caption_cut_alignment_readiness",
+                fields: [
+                    "recognition_request_id": .string(recognitionRequestID.uuidString),
+                    "cut_request_id": .string(cutRequestID.uuidString),
+                    "recognition_is_current": .bool(recognitionIsCurrent),
+                    "source_is_current": .bool(sourceIsCurrent),
+                    "cut_request_succeeded": .bool(cutRequestSucceeded),
+                    "cut_status": .string(cutBoundaryDetectionLastStatus),
+                    "status": .string("not_ready")
+                ]
+            )
+            return
+        }
+
+        autoCaptionDefersCutAlignmentUntilBothComplete = false
+        autoCaptionDeferredCutAnalysisRequestID = nil
+        logAutomation(
+            "auto_caption_cut_alignment_readiness",
+            fields: [
+                "recognition_request_id": .string(recognitionRequestID.uuidString),
+                "cut_request_id": .string(cutRequestID.uuidString),
+                "alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
+                "status": .string("both_complete")
+            ]
+        )
+    }
+
+    func cancelAutoCaptionCutBoundaryMagnetArm() {
+        autoCaptionRunAlignsCutsAndGaps = false
+        if cutBoundaryDetectionTask == nil {
+            autoCaptionDefersCutAlignmentUntilBothComplete = false
+            autoCaptionDeferredCutAnalysisRequestID = nil
+        }
+    }
+
     /// Clears the run-scoped cut-magnet arm after the final snapshot has already
     /// passed through `DL -> cut magnet -> publish`. Completion must not run a
     /// second document alignment pass, because that would move published timing
@@ -190,6 +270,8 @@ extension ContentViewModel {
     func consumeAutoCaptionCutBoundaryMagnetArm() -> Bool {
         let wasArmed = autoCaptionRunAlignsCutsAndGaps
         autoCaptionRunAlignsCutsAndGaps = false
+        autoCaptionDefersCutAlignmentUntilBothComplete = false
+        autoCaptionDeferredCutAnalysisRequestID = nil
         return wasArmed
     }
 

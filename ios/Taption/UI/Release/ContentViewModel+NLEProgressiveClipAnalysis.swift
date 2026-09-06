@@ -95,16 +95,20 @@ extension ContentViewModel {
     ) -> ProgressiveClipAnalysisBoundaryApplicationResult {
         let preservesConcurrentSubtitleEdits =
             detectProgressiveClipAnalysisConcurrentSubtitleEdit()
+        let defersSubtitleAlignment =
+            autoCaptionDefersCutAlignmentUntilBothComplete
         let revisionBefore = subtitleSourceRevision
         let splitCount = autoSplitNLETimelineAtConfirmedCutBoundaries(
             [boundaryFrame],
             defersExpensiveMediaRefresh: true,
             allowsSubtitleAutoSnap: !preservesConcurrentSubtitleEdits
+                && !defersSubtitleAlignment
         )
         let reconcilesExistingBoundary = splitCount == 0
             && isExistingNLEVideoClipBoundary(at: boundaryFrame)
         let fallbackAlignment = reconcilesExistingBoundary
             && !preservesConcurrentSubtitleEdits
+            && !defersSubtitleAlignment
             ? snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame: boundaryFrame)
             : .empty
         progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
@@ -127,6 +131,9 @@ extension ContentViewModel {
                 "subtitle_source_revision_before": .int(revisionBefore),
                 "subtitle_source_revision_after": .int(subtitleSourceRevision),
                 "subtitle_alignment_published": .bool(result.didPublishSubtitleAlignment),
+                "subtitle_alignment_deferred_until_both_complete": .bool(
+                    defersSubtitleAlignment
+                ),
                 "concurrent_subtitle_edits_preserved": .bool(
                     preservesConcurrentSubtitleEdits
                 ),
@@ -170,6 +177,8 @@ extension ContentViewModel {
         guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
         let preservesConcurrentSubtitleEdits =
             detectProgressiveClipAnalysisConcurrentSubtitleEdit()
+        let defersSubtitleAlignment =
+            autoCaptionDefersCutAlignmentUntilBothComplete
         let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
         let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore
             ?? timelineCutBoundaryCandidates
@@ -184,6 +193,7 @@ extension ContentViewModel {
         // already-split boundary and makes the completed result deterministic.
         var finalAlignmentChangedEdgeCount = 0
         if subtitleAutoSnapToCutEnabled,
+           !defersSubtitleAlignment,
            !preservesConcurrentSubtitleEdits,
            !subtitles.isEmpty {
             let finalAlignment = subtitleCutGapAlignment(for: subtitles)
@@ -247,6 +257,9 @@ extension ContentViewModel {
                 "media_output_unchanged": .bool(mediaOutcome?.mediaOutputUnchanged ?? true),
                 "single_loaded_source_identity": .bool(mediaOutcome?.singleLoadedSourceIdentity ?? false),
                 "final_alignment_changed_edge_count": .int(finalAlignmentChangedEdgeCount),
+                "subtitle_alignment_deferred_until_both_complete": .bool(
+                    defersSubtitleAlignment
+                ),
                 "source_subtitle_auto_snap_recorded": .bool(recordedSourceAutoSnap),
                 "concurrent_subtitle_edits_preserved": .bool(
                     preservesConcurrentSubtitleEdits
@@ -257,6 +270,10 @@ extension ContentViewModel {
                 "status": .string(didChange ? "ok" : "unchanged")
             ]
         )
+        if defersSubtitleAlignment && !autoCaptionRunAlignsCutsAndGaps {
+            autoCaptionDefersCutAlignmentUntilBothComplete = false
+            autoCaptionDeferredCutAnalysisRequestID = nil
+        }
     }
 
     func cancelProgressiveClipAnalysisEditBatch(
@@ -306,6 +323,11 @@ extension ContentViewModel {
                 "status": .string("cancelled")
             ]
         )
+        if autoCaptionDefersCutAlignmentUntilBothComplete {
+            autoCaptionRunAlignsCutsAndGaps = false
+            autoCaptionDefersCutAlignmentUntilBothComplete = false
+            autoCaptionDeferredCutAnalysisRequestID = nil
+        }
     }
 
     @discardableResult

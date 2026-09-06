@@ -293,7 +293,7 @@ struct AutoCaptionMergedMenuTests {
         #expect(countOccurrences(
             of: "completeProgressiveClipAnalysisEditBatch(",
             in: analysis
-        ) == 2) // legacy and sealed owners each commit once.
+        ) == 1) // Every intent now shares the sealed owner and commits once.
     }
 
     @Test func recognitionStartsWithoutPowerPromptAndCutAnalysisOwnsThePowerGate() throws {
