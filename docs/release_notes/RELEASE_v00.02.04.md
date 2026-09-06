@@ -60,11 +60,21 @@
   `afd26798-c27b-49df-ac58-081ab22dac43`, Apple ID `6797375445`, `VALID`,
   `INTERNAL_ONLY`, `IN_BETA_TESTING`, and present on App Store Connect.
 - Internal group `bd60bcb3-e583-4915-b605-6b1deb16712b`: build 206 attached,
-  `hasAccessToAllBuilds=true`, one tester. Browser UI shows
-  `00.02.04 (206) / 내부 / 테스트 중` on both the iOS build list and group
-  build tab.
-- The tester screen still reports installed build `00.01.90 (192)`.
-  Developer-direct iPad installation is PASS; TestFlight-client download,
-  installation, readback and launch of build 206 remain unproved.
+  `hasAccessToAllBuilds=true`, one tester. Action-time browser readback on
+  2026-09-07 shows `00.02.04 (206) / 내부 / 테스트 중` with 90 days remaining.
+- iPad TestFlight-client lane: PASS. TestFlight showed build 206 and 91.1 MB,
+  completed `설치` -> replacement confirmation -> `열기`, and launched Taption
+  from that `열기` button. The installed bundle remains
+  `com.taption.studio / 00.02.04 / 206`, its bundle-container UUID changed from
+  the developer-direct installation, the saved project remained visible, and a
+  separate `devicectl` launch returned PID `6402`.
+- The Internal tester screen now reports `설치됨 00.02.04 (206)` on iPad Pro
+  12.9-inch (6th generation), iOS 26.6.1. CoreDevice still reports
+  `builtByDeveloper=true`, so that flag is not used as an install-origin
+  discriminator; TestFlight's client transaction, new bundle location and ASC
+  tester readback provide the TestFlight-client evidence. The iPhone client
+  install/readback/launch lane remains open.
 - Full evidence: `ios/Reports/TF7I9P2D4V/` and
-  `handoff/00.02.04-206-20260906T170833Z-TF7I9P2D4V/`.
+  `ios/Reports/REL907E001/`,
+  `handoff/00.02.04-206-20260906T170833Z-TF7I9P2D4V/` and
+  `handoff/00.02.04-206-20260906T225355Z-REL907E001-IPAD/`.

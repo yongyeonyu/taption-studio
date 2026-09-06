@@ -68,12 +68,22 @@ screenshot alone.
   stage, route, attempt, reader/writer status and underlying domain/code to the
   current-session app and console logs.
 
-- [ ] `RL9T6M2Q4V` — Build `00.02.01 (203)` is `VALID`, associated with the
-  Internal group and visible in both the group API and browser UI. Install that
-  exact build through the TestFlight client on iPhone and iPad and record each
-  download/install, version/build readback and launch separately. The tester UI
-  still reports installed build `00.01.90 (192)`; developer-signed installs
-  from this delivery cycle do not close either TestFlight-client lane.
+- [ ] `CUT907B001` — On iPad with representative real media, run Auto Caption
+  and Cut Analysis together. Require each confirmed cut boundary to appear on
+  the timeline before analysis reaches its terminal state, then require subtitle
+  alignment to run exactly once only after both jobs succeed for the same
+  request. Separately exercise cancellation, component failure, request-ID
+  replacement, project switching and a conflicting manual subtitle edit; none
+  may apply a stale boundary or deferred alignment result. Preserve frame truth,
+  Undo, save/reopen and rerun behavior. The existing 7/7 physical runtime
+  comparison does not close this full-app touch/render gate.
+
+- [ ] `TF7I9P2D4V` — Build `00.02.04 (206)` remains `VALID`, attached to the
+  Internal group and visible as `테스트 중`. The iPad TestFlight-client lane is
+  complete under `ios/Reports/REL907E001/`: client installation, exact
+  version/build readback and launch are separately evidenced. Complete the same
+  TestFlight-client download/install, version/build readback and launch on the
+  paired iPhone; the finished iPad lane does not close the iPhone lane.
 
 ## Admission and evidence rules
 
