@@ -100,6 +100,20 @@ struct AppUIStringsTests {
         )
     }
 
+    @Test func semanticRunKeyBeatsAnAutomaticTranslationForADuplicateSource() {
+        let localization = AppUILocalization(
+            language: .korean,
+            automaticTranslations: [
+                "literal_testconsoleview_561_b1b39260": "달리다"
+            ]
+        )
+
+        #expect(
+            localization.text(key: "audioEnhancementRunTitle", source: "Run")
+                == "실행"
+        )
+    }
+
     @Test func backgroundWidthModeLabelsSwapWithoutChangingStoredModes() {
         #expect(AppUIStrings.subtitleStyleBackgroundWidthModeManualTitle == "Fit")
         #expect(AppUIStrings.subtitleStyleBackgroundWidthModeFitTitle == "Manual")

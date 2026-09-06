@@ -22,6 +22,7 @@ struct AudioEnhancementView: View {
     @State private var comparison: AudioEnhancementComparison = .original
 
     private var isRunning: Bool {
+        if progress != nil { return true }
         if case .running = coordinator.state.phase { return true }
         return false
     }

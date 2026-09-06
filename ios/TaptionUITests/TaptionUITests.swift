@@ -9643,9 +9643,13 @@ final class TaptionUITests: XCTestCase {
         autoCaptionButton.tap()
         let autoCaptionPopup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
         XCTAssertTrue(autoCaptionPopup.waitForExistence(timeout: 5), "Auto Caption popup did not open")
-        let noiseFilterTab = app.buttons["button.video_analysis.tab.noise_filter"].firstMatch
-        XCTAssertTrue(noiseFilterTab.waitForExistence(timeout: 5), "Missing Noise Filter tab")
-        noiseFilterTab.tap()
+        let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        XCTAssertTrue(vadTab.waitForExistence(timeout: 5), "Missing VAD tab")
+        vadTab.tap()
+        XCTAssertFalse(
+            app.buttons["button.video_analysis.tab.noise_filter"].exists,
+            "Noise Filter must not remain as a separate tab"
+        )
 
         for identifier in [
             "group.audio_enhancement",
@@ -9657,7 +9661,7 @@ final class TaptionUITests: XCTestCase {
         ] {
             let control = app.descendants(matching: .any)[identifier].firstMatch
             XCTAssertTrue(control.waitForExistence(timeout: 5), "Missing Noise Filter control \(identifier)")
-            for _ in 0..<4 where !autoCaptionPopup.frame.intersects(control.frame) {
+            for _ in 0..<8 where !autoCaptionPopup.frame.intersects(control.frame) {
                 autoCaptionPopup.swipeUp()
             }
             XCTAssertTrue(

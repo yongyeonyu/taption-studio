@@ -497,6 +497,7 @@ struct EditorAccentThemePaletteTests {
             "StyledSubtitleTextView(",
             "TimelineRulerView(",
             "WaveformFallbackTimelineView(",
+            "TimelineSubtitleSegmentStaticTileView(",
             "SegmentToolButton(",
             "PrimaryEditorFooterActionButton("
         ] {
@@ -509,12 +510,44 @@ struct EditorAccentThemePaletteTests {
         #expect(source.contains(".accessibilityElement(children: .ignore)"))
         #expect(source.contains("MagnificationGesture()"))
         #expect(source.contains("DragGesture()"))
-        #expect(source.contains("previewTopBar"))
+        #expect(source.contains("previewPanelHeader"))
         #expect(source.contains("previewToolRail"))
         #expect(source.contains("previewSubtitlePanel"))
-        #expect(source.contains(".frame(width: 264, height: 198)"))
+        #expect(source.contains("EditorWidgetLayoutBuilder.makePadPortraitIntegratedLayout("))
+        #expect(source.contains("EditorThemePreviewLayout.iPadPortraitCanvasSize"))
+        #expect(source.contains("EditorThemePreviewLayout.aspectFitScale("))
+        #expect(source.contains("EditorThemePreviewLayout.boundedOffset("))
+        #expect(source.contains(".aspectRatio(EditorThemePreviewLayout.iPadPortraitAspectRatio"))
+        #expect(!source.contains(".frame(width: 264, height: 198)"))
+        #expect(!source.contains("viewportWidth: 142"))
         #expect(source.contains("rectangle.split.3x1"))
         #expect(!source.contains("ForEach(0..<22"))
+    }
+
+    @Test func customThemePreviewUsesIPadPortraitAspectFitGeometry() {
+        let canvas = EditorThemePreviewLayout.iPadPortraitCanvasSize
+        #expect(canvas == CGSize(width: 768, height: 1024))
+        #expect(abs(EditorThemePreviewLayout.iPadPortraitAspectRatio - 0.75) < 0.0001)
+
+        let viewport = CGSize(width: 270, height: 360)
+        let fittedScale = EditorThemePreviewLayout.aspectFitScale(viewportSize: viewport)
+        #expect(abs(fittedScale - 0.3515625) < 0.0001)
+        #expect(
+            EditorThemePreviewLayout.boundedOffset(
+                CGSize(width: 100, height: -100),
+                viewportSize: viewport,
+                fittedScale: fittedScale,
+                zoomScale: 1
+            ) == .zero
+        )
+        #expect(
+            EditorThemePreviewLayout.boundedOffset(
+                CGSize(width: 500, height: -500),
+                viewportSize: viewport,
+                fittedScale: fittedScale,
+                zoomScale: 2
+            ) == CGSize(width: 135, height: -180)
+        )
     }
 
     @Test func customHexFieldContrastFollowsTheLiveDraftAppearance() throws {

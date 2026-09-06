@@ -3809,6 +3809,14 @@
 "Noise Filter" = "Noise Filter";
 "audioEnhancementSectionDetail" = "Run a separate audio derivative. The original media stays unchanged.";
 "Run a separate audio derivative. The original media stays unchanged." = "Run a separate audio derivative. The original media stays unchanged.";
+"audioEnhancementNeedsMediaDetail" = "Open a local video before running Noise Filter.";
+"Open a local video before running Noise Filter." = "Open a local video before running Noise Filter.";
+"audioEnhancementUnavailableDetail" = "The selected audio engine is unavailable.";
+"The selected audio engine is unavailable." = "The selected audio engine is unavailable.";
+"audioEnhancementReadyDetail" = "Filtered audio is ready to apply.";
+"Filtered audio is ready to apply." = "Filtered audio is ready to apply.";
+"audioEnhancementFailedDetail" = "Noise Filter could not create a validated audio derivative.";
+"Noise Filter could not create a validated audio derivative." = "Noise Filter could not create a validated audio derivative.";
 "audioEnhancementEngineTitle" = "Engine";
 "Engine" = "Engine";
 "audioEnhancementWebRTCLabel" = "WebRTC APM";

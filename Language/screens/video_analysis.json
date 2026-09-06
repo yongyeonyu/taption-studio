@@ -1711,6 +1711,22 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
+      "variable": "audioEnhancementNeedsMediaDetail", "key": "audioEnhancementNeedsMediaDetail", "source": "Open a local video before running Noise Filter.", "eng": "Open a local video before running Noise Filter.", "kor": "노이즈 필터를 실행하려면 로컬 동영상을 여세요.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementUnavailableDetail", "key": "audioEnhancementUnavailableDetail", "source": "The selected audio engine is unavailable.", "eng": "The selected audio engine is unavailable.", "kor": "선택한 오디오 엔진을 사용할 수 없습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementReadyDetail", "key": "audioEnhancementReadyDetail", "source": "Filtered audio is ready to apply.", "eng": "Filtered audio is ready to apply.", "kor": "필터링된 오디오를 적용할 준비가 되었습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
+      "variable": "audioEnhancementFailedDetail", "key": "audioEnhancementFailedDetail", "source": "Noise Filter could not create a validated audio derivative.", "eng": "Noise Filter could not create a validated audio derivative.", "kor": "노이즈 필터가 검증된 오디오 파생 파일을 생성하지 못했습니다.",
+      "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
+    },
+    {
       "variable": "audioEnhancementEngineTitle", "source": "Engine", "eng": "Engine", "kor": "엔진",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
@@ -1775,7 +1791,7 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
-      "variable": "audioEnhancementRunTitle", "source": "Run", "eng": "Run", "kor": "실행",
+      "variable": "audioEnhancementRunTitle", "key": "audioEnhancementRunTitle", "source": "Run", "eng": "Run", "kor": "실행",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {

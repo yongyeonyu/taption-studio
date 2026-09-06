@@ -293,6 +293,17 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
            transition.lumaDelta < 0.12 {
             return baseResult(.rejected, .cameraMotionVeto)
         }
+        if let temporalFrame = temporallyIsolatedCutFrame(
+            samples: ordered, around: clampedFrame, radius: searchRadiusFrames
+        ) {
+            return VideoCutBoundaryVerificationResult(
+                frame: temporalFrame,
+                provisionalFrame: clampedFrame,
+                timelineSeconds: FrameTimeQuantizer.time(for: temporalFrame, fps: fps),
+                status: .confirmed,
+                rejectionReason: nil
+            )
+        }
         if transition.histogramDelta < 0.10,
            transition.lumaDelta < 0.10 {
             // Same-shot visually, but a real edit cut on a talking-head clip lands
@@ -332,6 +343,44 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
             return baseResult(.confirmed, nil)
         }
         return baseResult(.rejected, .insufficientVisualDelta)
+    }
+
+    /// A cut changes between two locally stable shots. Requiring close source
+    /// samples on both sides rejects sampled flashes and sustained motion,
+    /// while admitting spatial edits with matching global brightness/color.
+    private static func temporallyIsolatedCutFrame(
+        samples: [VideoCutBoundaryDetectionSample], around frame: Int, radius: Int
+    ) -> Int? {
+        guard samples.count >= 4 else { return nil }
+        func difference(_ lhs: VideoCutBoundaryDetectionSample, _ rhs: VideoCutBoundaryDetectionSample) -> Double {
+            VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference(lhs.spatialSignature, rhs.spatialSignature) * 0.45
+                + histogramDistance(lhs.lumaHistogram, rhs.lumaHistogram) * 0.35
+                + abs(lhs.luma - rhs.luma) * 0.20
+        }
+        var bestFrame: Int?
+        var bestScore = 0.0
+        for index in 1..<(samples.count - 2) {
+            let before = samples[index - 1]
+            let left = samples[index]
+            let right = samples[index + 1]
+            let after = samples[index + 2]
+            guard (1...2).contains(left.frame - before.frame),
+                  (1...2).contains(right.frame - left.frame),
+                  (1...2).contains(after.frame - right.frame),
+                  abs(right.frame - frame) <= max(0, radius) else { continue }
+            if abs(left.edge - right.edge) >= 0.18,
+               histogramDistance(left.lumaHistogram, right.lumaHistogram) < 0.12,
+               abs(left.luma - right.luma) < 0.12 { continue }
+            let peak = difference(left, right)
+            let neighboringChange = max(difference(before, left), difference(right, after))
+            guard peak >= 0.09,
+                  peak > neighboringChange * 3,
+                  difference(before, after) >= peak * 0.75,
+                  peak > bestScore else { continue }
+            bestFrame = right.frame
+            bestScore = peak
+        }
+        return bestFrame
     }
 
     private static func transitionScore(
@@ -648,11 +697,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             ) + 2
         )
         let clampedMaxFrame = max(1, totalFrames - 1)
-        // Stride-2 fine sampling (owner: seek path "많이 느림"): zero-tolerance
-        // seeks are the dominant cost, and refinedCutFrame accepts adjacent
-        // samples up to 2 frames apart, so sampling every OTHER frame halves the
-        // precise seeks while keeping the snap within ±1 frame. The sequential
-        // full scan (precision >= +5) remains the exact 1-frame path.
+        // Decode the union of fine windows in one ordered image sequence.
         // Resolve one candidate window at a time. Previously all fine samples
         // were collected before any split could be applied, so the timeline
         // stayed as one clip until analysis reached 100%. A completed window now
@@ -660,37 +705,55 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         var confirmedFrames: [Int] = []
         var verificationResults: [VideoCutBoundaryVerificationResult] = []
         var fineSamplesByFrame: [Int: VideoCutBoundaryDetectionSample] = [:]
+        var exactImageSamplesByFrame: [Int: VideoCutBoundaryDetectionSample] = [:]
+        let fineGenerator = AVAssetImageGenerator(asset: asset)
+        fineGenerator.appliesPreferredTrackTransform = true
+        fineGenerator.maximumSize = CGSize(width: 144, height: 81)
+        fineGenerator.requestedTimeToleranceBefore = .zero
+        fineGenerator.requestedTimeToleranceAfter = .zero
+        defer { fineGenerator.cancelAllCGImageGeneration() }
+        var pendingFrames = Set<Int>()
+        for provisional in refinementCandidates {
+            let center = min(max(1, provisional), clampedMaxFrame)
+            let strideFrames = recoverySeedSet.contains(provisional) ? 1 : 2
+            let firstFrame = max(0, center - fineRadiusFrames)
+            pendingFrames.formUnion(
+                stride(from: firstFrame,
+                       through: min(clampedMaxFrame, center + fineRadiusFrames), by: strideFrames)
+            )
+        }
+        let fineTimes = pendingFrames.sorted().map { FrameTimeQuantizer.cmTime(for: $0, fps: normalizedFPS) }
+        var images = fineGenerator.images(for: fineTimes).makeAsyncIterator()
+        let featureScratch = CutBoundaryImageFeatureScratch()
         let candidateCount = max(1, refinementCandidates.count)
         for (candidateIndex, provisional) in refinementCandidates.enumerated() {
             let center = min(max(1, provisional), clampedMaxFrame)
             let windowStartFrame = max(0, center - fineRadiusFrames)
             let windowEndFrame = min(clampedMaxFrame, center + fineRadiusFrames)
-            // Recovery seeds come from the sealed detector's per-frame
-            // diagnostics. Preserve that exact frame truth instead of applying
-            // the ordinary stride-2 speed trade-off, whose parity can return the
-            // first post-cut frame (for example 91 for a cut at frame 90).
-            let fineStride = recoverySeedSet.contains(provisional) ? 1 : 2
-            let windowFrames = stride(
-                from: windowStartFrame,
-                through: windowEndFrame,
-                by: fineStride
-            ).map { $0 }
-            let windowTimes = Array(Set(windowFrames)).sorted().map { frame in
-                NSValue(time: FrameTimeQuantizer.cmTime(for: frame, fps: normalizedFPS))
-            }
-            var window = await imageSamples(
-                from: asset,
-                times: windowTimes,
-                fps: normalizedFPS,
-                requestedTimeToleranceBefore: .zero,
-                requestedTimeToleranceAfter: .zero,
-                onProgress: onProgress.map { callback in
-                    { @Sendable fraction in
-                        let fineFraction = (Double(candidateIndex) + fraction) / Double(candidateCount)
-                        callback(0.6 + fineFraction * 0.4)
+            let requiredFrames = windowStartFrame...windowEndFrame
+            while requiredFrames.contains(where: { pendingFrames.contains($0) }),
+                  !Task.isCancelled, let result = await images.next() {
+                switch result {
+                case let .success(requestedTime, image, actualTime):
+                    pendingFrames.remove(FrameTimeQuantizer.frame(for: requestedTime, fps: normalizedFPS))
+                    if let features = featureScratch.features(from: image) {
+                        let frame = FrameTimeQuantizer.frame(
+                            for: actualTime.isValid ? actualTime : requestedTime, fps: normalizedFPS
+                        )
+                        exactImageSamplesByFrame[frame] = VideoCutBoundaryDetectionSample(
+                            frame: frame, luma: features.luma, edge: features.edge,
+                            lumaHistogram: features.lumaHistogram, spatialSignature: features.spatial
+                        )
                     }
+                case let .failure(requestedTime, _):
+                    pendingFrames.remove(FrameTimeQuantizer.frame(for: requestedTime, fps: normalizedFPS))
                 }
-            )
+            }
+            if Task.isCancelled { break }
+            onProgress?(0.6 + Double(candidateIndex + 1) / Double(candidateCount) * 0.4)
+            // VFR may return a neighboring source frame for an exact time.
+            // Keep actual PTS-derived frames rather than filtering by request parity.
+            var window = (windowStartFrame...windowEndFrame).compactMap { exactImageSamplesByFrame[$0] }
             if window.count < 2,
                let decodedWindow = await sequentialFrameSamples(
                 from: asset,
@@ -706,9 +769,14 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             }
             let refined = VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window) ?? provisional
             let clamped = min(max(1, refined), clampedMaxFrame)
+            let verificationFrames = max(0, clamped - 4)...min(clampedMaxFrame, clamped + 4)
+            let exactWindow = verificationFrames.compactMap { exactImageSamplesByFrame[$0] }
+            for sample in exactWindow { fineSamplesByFrame[sample.frame] = sample }
             let verification = VideoCutBoundaryVerificationPolicy.verify(
                 provisionalFrame: clamped,
-                samples: window.filter { abs($0.frame - clamped) <= 2 },
+                samples: exactWindow.count >= 4
+                    ? exactWindow
+                    : window.filter { abs($0.frame - clamped) <= 2 },
                 sourceFPS: normalizedFPS,
                 totalFrames: totalFrames,
                 speechRanges: speechRanges,
@@ -1031,7 +1099,11 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         ),
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample] {
-        await withCheckedContinuation { continuation in
+        guard !times.isEmpty, !Task.isCancelled else {
+            onProgress?(1)
+            return []
+        }
+        return await withCheckedContinuation { continuation in
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 144, height: 81)

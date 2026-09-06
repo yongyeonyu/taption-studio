@@ -23,13 +23,27 @@ extension ContentViewModel {
         noiseReductionLevel: Int32,
         speechEnhancementLevel: Int32
     ) {
-        guard let projectURL = loadedAISSProjectURL,
-              let mediaURL = selectedVideoURL,
+        guard let mediaURL = selectedVideoURL,
               mediaURL.isFileURL,
               FileManager.default.fileExists(atPath: mediaURL.path) else {
             statusMessage = localizedAudioEnhancementText(
                 key: "audioEnhancementNeedsMediaDetail",
-                source: "Open a saved project with a local video before running Noise Filter."
+                source: "Open a local video before running Noise Filter."
+            )
+            logAutomation(
+                "audio_enhancement_run_rejected",
+                fields: [
+                    "reason": .string("local_media_unavailable"),
+                    "status": .string("blocked")
+                ]
+            )
+            return
+        }
+        guard let projectURL = loadedAISSProjectURL else {
+            prepareProjectAndRunAudioEnhancement(
+                engine: engine,
+                noiseReductionLevel: noiseReductionLevel,
+                speechEnhancementLevel: speechEnhancementLevel
             )
             return
         }
@@ -42,6 +56,7 @@ extension ContentViewModel {
         do {
             featureRun = try audioEnhancementSessionOwner.featureCoordinator.beginRun()
         } catch {
+            audioEnhancementProgress = nil
             statusMessage = localizedAudioEnhancementText(
                 key: "audioEnhancementUnavailableDetail",
                 source: "The selected audio engine is unavailable."
@@ -59,6 +74,15 @@ extension ContentViewModel {
             .appendingPathComponent(
                 "TaptionAudioEnhancement-\(featureRun.generationID.uuidString).m4a"
             )
+
+        logAutomation(
+            "audio_enhancement_run_started",
+            fields: [
+                "engine": .string(engine.rawValue),
+                "project_filename": .string(AutomationLogger.pathTail(projectURL)),
+                "status": .string("running")
+            ]
+        )
 
         audioEnhancementSessionOwner.task = Task.detached(priority: .userInitiated) { [weak self] in
             do {
@@ -117,6 +141,13 @@ extension ContentViewModel {
                             key: "audioEnhancementReadyDetail",
                             source: "Filtered audio is ready to apply."
                         )
+                        self.logAutomation(
+                            "audio_enhancement_run_finished",
+                            fields: [
+                                "engine": .string(engine.rawValue),
+                                "status": .string("ready")
+                            ]
+                        )
                     } catch {
                         self.audioEnhancementSessionOwner.featureCoordinator.clearPlaybackSelection()
                     }
@@ -136,8 +167,83 @@ extension ContentViewModel {
                         key: "audioEnhancementFailedDetail",
                         source: "Noise Filter could not create a validated audio derivative."
                     )
+                    self.logAutomation(
+                        "audio_enhancement_run_finished",
+                        fields: [
+                            "engine": .string(engine.rawValue),
+                            "status": .string("error")
+                        ]
+                    )
                 }
             }
+        }
+    }
+
+    private func prepareProjectAndRunAudioEnhancement(
+        engine: AudioEnhancementRequestedEngineID,
+        noiseReductionLevel: Int32,
+        speechEnhancementLevel: Int32
+    ) {
+        audioEnhancementSessionOwner.task?.cancel()
+        audioEnhancementSessionOwner.runToken?.cancel()
+        audioEnhancementProgress = 0
+        let preparationToken = audioEnhancementSessionOwner.runCoordinator.begin()
+        audioEnhancementSessionOwner.runToken = preparationToken
+        statusMessage = AppUIStrings.localProjectSavingMessage
+        logAutomation(
+            "audio_enhancement_project_prepare_started",
+            fields: [
+                "engine": .string(engine.rawValue),
+                "status": .string("saving")
+            ]
+        )
+
+        let projectSaveTask: Task<Void, Never>
+        if let activeSaveTask = explicitProjectSaveTask {
+            projectSaveTask = activeSaveTask
+        } else {
+            projectSaveTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = await self.saveCurrentProjectAsFCPXMLForSaveAction(
+                    reason: "audio_enhancement_run"
+                )
+                self.explicitProjectSaveTask = nil
+            }
+            explicitProjectSaveTask = projectSaveTask
+        }
+
+        audioEnhancementSessionOwner.task = Task { @MainActor [weak self] in
+            await projectSaveTask.value
+            guard let self,
+                  self.audioEnhancementSessionOwner.runToken?.generation
+                    == preparationToken.generation else {
+                return
+            }
+            do {
+                try preparationToken.check()
+            } catch {
+                return
+            }
+
+            self.audioEnhancementSessionOwner.task = nil
+            self.audioEnhancementSessionOwner.runToken = nil
+            self.audioEnhancementProgress = nil
+            guard self.loadedAISSProjectURL != nil else {
+                self.logAutomation(
+                    "audio_enhancement_project_prepare_finished",
+                    fields: ["status": .string("error")]
+                )
+                return
+            }
+            self.logAutomation(
+                "audio_enhancement_project_prepare_finished",
+                fields: ["status": .string("ready")]
+            )
+            self.runAudioEnhancement(
+                engine: engine,
+                noiseReductionLevel: noiseReductionLevel,
+                speechEnhancementLevel: speechEnhancementLevel
+            )
         }
     }
 

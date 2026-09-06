@@ -7,6 +7,25 @@ screenshot alone.
 
 ## Current source-complete device gates
 
+- [ ] `SGTR907A01` — On iPad with the original restored subtitle project,
+  change a subtitle boundary beyond the snap/no-op range and release. Require
+  the new length to remain, with text/UUID preservation and single-step
+  Undo/Redo/save/reopen; confirm no stale projection blocks the commit.
+- [ ] `NV9K6M2Q4V` — On iPad, open local video without an existing saved
+  project, use VAD > Noise Filter > `실행`, and verify project preparation,
+  progress/stop, ready/apply and audible original/filtered comparison.
+- [ ] `PV9K6M2Q4V` — On iPad, open custom theme colors and confirm the editor
+  preview fits an iPad portrait canvas without clipping, with immediate color
+  changes and working fit/zoom controls; keep touch and VoiceOver separate.
+
+- [ ] `CA9S6M2Q8V` — On an admitted iPad candidate containing the batched
+  automatic-cut refinement and motion-safe temporal verification, replay the
+  annotated actual car video and the original long 4K source. Compare cut
+  frame/pixel truth, progressive timeline updates, cancellation/restart,
+  peak memory, elapsed time and sustained thermal behavior against baseline.
+  Record the automatic/concurrent route separately from the unchanged sealed
+  manual route; Mac host benchmarks and simulator XCTest do not close this gate.
+
 - [ ] `AC9E6R2M4V` — On an admitted build containing the stale continued-task
   guard, run VAD + Auto Caption + Cut Analysis on iPad and keep the app in the
   foreground through completion. Require all three stages and the combined run

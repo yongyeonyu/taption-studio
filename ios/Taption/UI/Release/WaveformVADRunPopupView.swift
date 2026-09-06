@@ -10,9 +10,9 @@ extension Notification.Name {
 
 /// The merged 자동 자막 (Auto Caption) menu.
 ///
-/// One menu now owns all four analysis functions. The 영상 분석 popup's settings
+/// One menu now owns all analysis functions. The 영상 분석 popup's settings
 /// layout and top-tab structure were kept as-is and the Auto Caption tab was
-/// added in FRONT of them, so the tabs read
+/// added in FRONT of them, while Noise Filter lives inside VAD, so the tabs read
 /// `자동 자막 | VAD | 컷 분석 | 화자 인식 | 자동 번역`. Each tab keeps its own
 /// start; the pinned bottom bar's 시작 runs all enabled stages as one
 /// combined run and 정지 stops whatever is running, from any tab.
@@ -25,7 +25,6 @@ struct WaveformVADRunPopupView: View {
     enum Tab: String, CaseIterable {
         case autoCaption = "auto_caption"
         case vad
-        case noiseFilter = "noise_filter"
         case cut
         case speaker
         case translation
@@ -370,8 +369,6 @@ struct WaveformVADRunPopupView: View {
                                 autoCaptionTab
                             case .vad:
                                 vadTab
-                            case .noiseFilter:
-                                audioEnhancementTab
                             case .cut:
                                 cutTab
                             case .speaker:
@@ -438,8 +435,6 @@ struct WaveformVADRunPopupView: View {
                 case .autoCaption:
                     return uiText(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
                 case .vad: return "VAD"
-                case .noiseFilter:
-                    return uiText(key: "audioEnhancementTabTitle", source: "Noise Filter")
                 case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
                 case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
                 case .translation: return uiText(AppUIStrings.autoTranslationTitle)
@@ -471,8 +466,6 @@ struct WaveformVADRunPopupView: View {
             } else {
                 liveProgress = nil
             }
-        case .noiseFilter:
-            return nil
         case .cut:
             stage = .cutAnalysis
             liveProgress = clipAnalysisProgress
@@ -912,6 +905,7 @@ struct WaveformVADRunPopupView: View {
             }
             .disabled(!settings.waveformVADEnabled)
             .opacity(settings.waveformVADEnabled ? 1 : 0.4)
+            audioEnhancementTab
         }
     }
 

@@ -3556,6 +3556,14 @@
 "Noise Filter" = "노이즈 필터";
 "audioEnhancementSectionDetail" = "별도의 오디오 파생 파일을 처리합니다. 원본 미디어는 변경되지 않습니다.";
 "Run a separate audio derivative. The original media stays unchanged." = "별도의 오디오 파생 파일을 처리합니다. 원본 미디어는 변경되지 않습니다.";
+"audioEnhancementNeedsMediaDetail" = "노이즈 필터를 실행하려면 로컬 동영상을 여세요.";
+"Open a local video before running Noise Filter." = "노이즈 필터를 실행하려면 로컬 동영상을 여세요.";
+"audioEnhancementUnavailableDetail" = "선택한 오디오 엔진을 사용할 수 없습니다.";
+"The selected audio engine is unavailable." = "선택한 오디오 엔진을 사용할 수 없습니다.";
+"audioEnhancementReadyDetail" = "필터링된 오디오를 적용할 준비가 되었습니다.";
+"Filtered audio is ready to apply." = "필터링된 오디오를 적용할 준비가 되었습니다.";
+"audioEnhancementFailedDetail" = "노이즈 필터가 검증된 오디오 파생 파일을 생성하지 못했습니다.";
+"Noise Filter could not create a validated audio derivative." = "노이즈 필터가 검증된 오디오 파생 파일을 생성하지 못했습니다.";
 "audioEnhancementEngineTitle" = "엔진";
 "Engine" = "엔진";
 "audioEnhancementWebRTCLabel" = "WebRTC APM";

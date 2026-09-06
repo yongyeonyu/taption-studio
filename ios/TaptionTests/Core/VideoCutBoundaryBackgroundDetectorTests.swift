@@ -4,6 +4,67 @@ import XCTest
 @testable import Taption
 
 final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
+    func testTemporalVerificationFindsEqualHistogramSpatialCutButRejectsFlashAndMotion() {
+        func spatial(_ frame: Int, _ amount: Double, edge: Double = 0.1) -> VideoCutBoundaryDetectionSample {
+            VideoCutBoundaryDetectionSample(
+                frame: frame, luma: 0.5, edge: edge,
+                lumaHistogram: [0.5, 0, 0, 0, 0, 0, 0, 0.5],
+                spatialSignature: [amount, 1 - amount, amount, 1 - amount]
+            )
+        }
+        let cut = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 100,
+            samples: [spatial(98, 0.1), spatial(99, 0.1), spatial(100, 0.9), spatial(101, 0.9), spatial(102, 0.9)],
+            sourceFPS: 59.94, totalFrames: 200
+        )
+        XCTAssertEqual(cut.status, .confirmed)
+        XCTAssertEqual(cut.frame, 100)
+        let flash = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 100,
+            samples: [spatial(98, 0.1), spatial(99, 0.1), spatial(100, 0.9), spatial(101, 0.1), spatial(102, 0.1)],
+            sourceFPS: 59.94, totalFrames: 200
+        )
+        XCTAssertEqual(flash.status, .rejected)
+        let motion = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 100,
+            samples: (98...102).map { spatial($0, Double($0 - 98) * 0.2) },
+            sourceFPS: 59.94, totalFrames: 200
+        )
+        XCTAssertEqual(motion.status, .rejected)
+        let settledShake = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 100,
+            samples: [spatial(98, 0.1), spatial(99, 0.1),
+                      spatial(100, 0.9, edge: 0.5), spatial(101, 0.9, edge: 0.5),
+                      spatial(102, 0.9, edge: 0.5)],
+            sourceFPS: 59.94, totalFrames: 200
+        )
+        XCTAssertEqual(settledShake.status, .rejected)
+        XCTAssertEqual(settledShake.rejectionReason, .cameraMotionVeto)
+    }
+
+    func testOverlappingRecoveryWindowsReuseExactFramesAndPublishEachCutOnce() async throws {
+        actor ResolvedFrames {
+            var frames: [Int] = []
+            func append(_ frame: Int) { frames.append(frame) }
+        }
+        let resolved = ResolvedFrames()
+        let url = try XCTUnwrap(
+            Bundle(for: Self.self).url(
+                forResource: "taption_test_sample_subtitled", withExtension: "mp4"
+            )
+        )
+        let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+            in: AVURLAsset(url: url), fps: 30, totalFrames: 236,
+            duration: 236.0 / 30.0, precisionStep: 0,
+            recoverySeedFrames: [89, 90, 91, 179, 180, 181],
+            onResolvedBoundary: { frame, _ in await resolved.append(frame) }
+        )
+        XCTAssertEqual(result.frames, [90, 180])
+        let publishedFrames = await resolved.frames
+        XCTAssertEqual(publishedFrames, [90, 180])
+        XCTAssertEqual(result.confirmedFrames, [90, 180])
+    }
+
     func testBundledRedGreenBlueFixturePreciseFallbackFindsBothExactCuts() async throws {
         let url = try XCTUnwrap(
             Bundle(for: Self.self).url(
