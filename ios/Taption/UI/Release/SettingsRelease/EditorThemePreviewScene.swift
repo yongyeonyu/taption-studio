@@ -1,12 +1,15 @@
 import SwiftUI
+import AVFoundation
+import Combine
+import TaptionCoreEngine
 
 nonisolated enum EditorThemePreviewLayout {
-    static let iPadPortraitCanvasSize = CGSize(width: 768, height: 1024)
-    static let iPadPortraitAspectRatio: CGFloat =
-        iPadPortraitCanvasSize.width / iPadPortraitCanvasSize.height
+    static let iPadLandscapeCanvasSize = CGSize(width: 1024, height: 768)
+    static let iPadLandscapeAspectRatio: CGFloat =
+        iPadLandscapeCanvasSize.width / iPadLandscapeCanvasSize.height
 
     static func aspectFitScale(
-        contentSize: CGSize = iPadPortraitCanvasSize,
+        contentSize: CGSize = iPadLandscapeCanvasSize,
         viewportSize: CGSize
     ) -> CGFloat {
         guard contentSize.width.isFinite,
@@ -32,8 +35,8 @@ nonisolated enum EditorThemePreviewLayout {
         zoomScale: CGFloat
     ) -> CGSize {
         guard viewportSize.width > 0, viewportSize.height > 0 else { return .zero }
-        let renderedWidth = iPadPortraitCanvasSize.width * fittedScale * zoomScale
-        let renderedHeight = iPadPortraitCanvasSize.height * fittedScale * zoomScale
+        let renderedWidth = iPadLandscapeCanvasSize.width * fittedScale * zoomScale
+        let renderedHeight = iPadLandscapeCanvasSize.height * fittedScale * zoomScale
         let maximumX = max(0, (renderedWidth - viewportSize.width) / 2)
         let maximumY = max(0, (renderedHeight - viewportSize.height) / 2)
         return CGSize(
@@ -43,7 +46,7 @@ nonisolated enum EditorThemePreviewLayout {
     }
 }
 
-/// A read-only editor preview laid out by the same iPad portrait geometry
+/// A read-only editor preview laid out by the same iPad landscape geometry
 /// policy as the app and rendered through the regular app palette adapters.
 struct EditorThemePreviewScene: View {
     let settings: EditorInterfaceSettings
@@ -57,19 +60,14 @@ struct EditorThemePreviewScene: View {
     private var palette: EditorChromePalette { settings.palette }
     private var percent: Int { Int((scale * 100).rounded()) }
 
-    private static let previewVideoState = VideoPresentationState.preview
+    @StateObject private var fixture = EditorThemePreviewFixture()
     private static let previewEditorLayout =
-        EditorWidgetLayoutBuilder.makePadPortraitIntegratedLayout(
-            for: EditorThemePreviewLayout.iPadPortraitCanvasSize
+        EditorWidgetLayoutBuilder.makePadLandscapeLayout(
+            for: EditorThemePreviewLayout.iPadLandscapeCanvasSize,
+            hasTopBanner: false,
+            layoutPreference: nil,
+            sourceAspectRatio: 16.0 / 9.0
         )
-    private static let previewTimelineLayout = TimelineViewportLayout(
-        viewportWidth: EditorThemePreviewLayout.iPadPortraitCanvasSize.width,
-        contentWidth: EditorThemePreviewLayout.iPadPortraitCanvasSize.width,
-        contentOffsetX: 0,
-        playheadContentX: EditorThemePreviewLayout.iPadPortraitCanvasSize.width / 2,
-        playheadScreenX: EditorThemePreviewLayout.iPadPortraitCanvasSize.width / 2,
-        isPlayheadVisible: true
-    )
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -155,7 +153,7 @@ struct EditorThemePreviewScene: View {
                 updateViewportSize(newSize)
             }
         }
-        .aspectRatio(EditorThemePreviewLayout.iPadPortraitAspectRatio, contentMode: .fit)
+        .aspectRatio(EditorThemePreviewLayout.iPadLandscapeAspectRatio, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
         .background(palette.surfaceRecessed)
@@ -168,349 +166,230 @@ struct EditorThemePreviewScene: View {
                 replacements: ["{percent}": String(percent)]
             )
         )
-        .accessibilityIdentifier("preview.settings.custom_theme.ipad_portrait")
+        .accessibilityIdentifier("preview.settings.custom_theme.ipad_landscape")
     }
 
     private var previewContent: some View {
-        let subtitleFrame = previewFrame(for: .subtitleEditor)
-        let playerFrame = previewFrame(for: .videoPlayer)
-        let waveformFrame = previewFrame(for: .waveform)
-        let segmentsFrame = previewFrame(for: .subtitleSegments)
-        let bottomMenuFrame = previewFrame(for: .bottomMenu)
-
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             palette.appBackground
-
-            previewSubtitlePanel
-                .frame(width: subtitleFrame.width, height: subtitleFrame.height)
-                .position(x: subtitleFrame.midX, y: subtitleFrame.midY)
-
-            playerPreview
-                .frame(width: playerFrame.width, height: playerFrame.height)
-                .position(x: playerFrame.midX, y: playerFrame.midY)
-
-            Rectangle()
-                .fill(palette.divider)
-                .frame(
-                    width: EditorLayoutSplitHandleMetrics.thickness,
-                    height: subtitleFrame.height
-                )
-                .position(
-                    x: subtitleFrame.maxX + EditorLayoutSplitHandleMetrics.thickness / 2,
-                    y: subtitleFrame.midY
-                )
-
-            timelinePreview
-                .frame(width: waveformFrame.width, height: waveformFrame.height)
-                .position(x: waveformFrame.midX, y: waveformFrame.midY)
-
-            previewSegmentsPanel
-                .frame(width: segmentsFrame.width, height: segmentsFrame.height)
-                .position(x: segmentsFrame.midX, y: segmentsFrame.midY)
-
-            touchControlsPreview
-                .frame(width: bottomMenuFrame.width, height: bottomMenuFrame.height)
-                .position(x: bottomMenuFrame.midX, y: bottomMenuFrame.midY)
-
-            popupPreview
-                .frame(width: 250)
-                .position(x: playerFrame.midX, y: 112)
+            EditorLayoutTransientPreviewHost(
+                committedSpecs: Self.previewEditorLayout.specs,
+                committedLayout: Self.previewEditorLayout,
+                isEditing: false,
+                hidesCornerHandle: false,
+                content: { spec, _, _ in
+                    switch spec.kind {
+                    case .subtitleEditor: return AnyView(previewSubtitlePanel)
+                    case .videoPlayer: return AnyView(playerPreview)
+                    case .waveform: return AnyView(timelinePreview)
+                    case .subtitleSegments: return AnyView(previewSegmentsPanel)
+                    case .bottomMenu: return AnyView(touchControlsPreview)
+                    case .keyboardEditBar: return AnyView(EmptyView())
+                    }
+                },
+                onPreferenceCommitted: { _ in }
+            )
+            playheadPreview
         }
         .frame(
-            width: EditorThemePreviewLayout.iPadPortraitCanvasSize.width,
-            height: EditorThemePreviewLayout.iPadPortraitCanvasSize.height
+            width: EditorThemePreviewLayout.iPadLandscapeCanvasSize.width,
+            height: EditorThemePreviewLayout.iPadLandscapeCanvasSize.height
         )
         .background(palette.appBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(palette.border, lineWidth: 4)
-        )
+        .clipped()
         .environment(\.editorInterfaceSettings, settings)
+        .environment(\.horizontalSizeClass, .regular)
+        .environment(\.verticalSizeClass, .regular)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var playheadPreview: some View {
+        let waveformFrame = previewFrame(for: .waveform)
+        let segmentsFrame = previewFrame(for: .subtitleSegments)
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: segmentsFrame, editorInterfaceSettings: settings
+        )
+        if let bridge = TimelinePlayheadBridgeLayout.resolve(
+            waveformFrame: waveformFrame, subtitleSegmentsFrame: segmentsFrame,
+            trackGeometry: trackGeometry, waveformVerticalScale: 1
+        ) {
+            let viewport = TimelineViewportLayout.make(
+                viewportWidth: waveformFrame.width,
+                currentFrame: fixture.videoState.currentFrame,
+                totalFrames: fixture.videoState.totalFrames,
+                zoomState: TimelineZoomState()
+            )
+            TimelinePlayheadOverlayView(
+                playheadBridge: TimelinePlayheadBridge(
+                    xPosition: viewport.playheadScreenX, topY: bridge.topY, bottomY: bridge.bottomY
+                ),
+                waveformWidgetFrame: waveformFrame, subtitleSegmentsWidgetFrame: segmentsFrame,
+                videoState: fixture.videoState, playTimePublisher: fixture.playTimePublisher,
+                timelineTotalFrames: fixture.videoState.totalFrames,
+                timelineSubtitles: previewSubtitles, timelineSubtitlesRevision: 0,
+                nleTimelineClips: fixture.clips, nleTimelineClipsRevision: 0,
+                selectedNLEClipID: nil, currentPlayheadVisualState: .normal,
+                showsBridgeLine: true, trackpadSliceVisualOffsetY: 0, sliceEditTarget: .subtitle,
+                playheadScrubLayout: viewport,
+                activeSubtitleText: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
+                isPlaying: false,
+                onBeginSliceDrag: {}, onSliceDragActivityChanged: { _ in },
+                onBeginPlayheadScrub: {}, onPlayheadScrubActivityChanged: { _ in },
+                onScrubPlayheadFrame: { _, _ in }, requestSubtitleSplit: { _, _ in },
+                requestSilencePlayheadAdd: { _, _ in }, requestNLEClipSplit: { _, _ in },
+                requestNLEClipBoundaryDelete: { _ in }, requestSubtitleDelete: { _ in },
+                requestSilenceDelete: { _ in }, onSliceDragOffsetChanged: { _ in },
+                onRequestFrameJump: {}
+            )
+        }
     }
 
     private func previewFrame(for kind: EditorWidgetKind) -> CGRect {
         Self.previewEditorLayout.specs.first { $0.kind == kind }?.frame ?? .zero
     }
 
+    private var previewSubtitles: [SubtitleSegment] {
+        fixture.subtitles.map { segment in
+            segment.updatingText(previewText(AppUIStrings.settingsAccentThemePreviewSubtitle))
+        }
+    }
+
     private var previewSubtitlePanel: some View {
-        VStack(spacing: 0) {
-            previewPanelHeader(
-                previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
-                systemNames: ["magnifyingglass", "ellipsis"]
-            )
-
-            VStack(spacing: 10) {
-                subtitlePreview
-                previewSubtitleRow(time: "00:00.00", isActive: true)
-                previewSubtitleRow(time: "00:02.18", isActive: false)
-                previewSubtitleRow(time: "00:05.06", isActive: false)
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-        }
-        .background(palette.panelBackground)
-        .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-        .clipped()
-    }
-
-    private func previewPanelHeader(_ title: String, systemNames: [String]) -> some View {
-        HStack(spacing: 12) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-            Spacer(minLength: 0)
-            ForEach(systemNames, id: \.self) { systemName in
-                Image(systemName: systemName)
-            }
-        }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(palette.primaryText)
-        .padding(.horizontal, 12)
-        .frame(height: EditorTopChromePresentation.topMenuBarHeight)
-        .background(palette.topMenuBarBackground)
-    }
-
-    private func previewSubtitleRow(time: String, isActive: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(time)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(palette.secondaryText)
-                .frame(width: 58, alignment: .leading)
-            TimelineSubtitleSegmentStaticTileView(
-                text: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
-                isActive: isActive,
-                hasUnsavedTextChange: false,
-                edgeInset: 7,
-                softWrapLineLimit: 1
-            )
-        }
-        .frame(height: 48)
+        SubtitleEditorPanelView(
+            subtitles: previewSubtitles,
+            subtitlesRevision: 0,
+            committedPresentationCoordinator: fixture.committedPresentation,
+            sourceName: fixture.videoState.sourceName,
+            subtitleSourceFilename: "Taption.srt",
+            isPlaying: false,
+            showsPlaybackSelectionChrome: true,
+            activeSubtitleID: fixture.subtitles.first?.id,
+            selectedSubtitleID: fixture.subtitles.first?.id,
+            visibleTarget: nil,
+            navigationFocusFrame: nil,
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            unsavedSubtitleChanges: .empty,
+            subtitleStyleSettings: .desktopDefault,
+            isPremiumActive: true,
+            showsSpeakerIcon: false,
+            allowsEditing: false,
+            onSelectSubtitle: { _ in },
+            onEditText: { _, _ in },
+            onRequestTimeTagEdit: { _ in },
+            onDeleteRow: { _ in },
+            onDeleteSilenceSegment: { _ in },
+            onSplitSilenceSegment: { _ in },
+            onAddSubtitleFromSilenceSegment: { _ in },
+            onCloseSubtitles: {},
+            activeEditingSubtitleEditorID: nil,
+            focusedSubtitleEditorID: nil,
+            suppressRowTextFocus: true,
+            allowsActiveAutoScroll: false,
+            scrollFollowSource: .none,
+            keyboardNavigationController: fixture.keyboardNavigation,
+            onDismissEditingTouch: {},
+            onBeginTextEditing: { _ in },
+            onTextFocusChanged: { _, _ in },
+            onKeyboardEscapePressed: {}
+        )
     }
 
     private var playerPreview: some View {
-        VStack(spacing: 0) {
-            previewPanelHeader(
-                "Taption Studio",
-                systemNames: ["rectangle.split.3x1", "ellipsis"]
-            )
-
-            ZStack(alignment: .topTrailing) {
-                palette.surfaceRecessed
-
-                CenterPlaybackOverlayView(systemName: "play.fill")
-                    .allowsHitTesting(false)
-
-                PlaybackPositionBadgeView(
-                    timeText: Self.previewVideoState.timeText,
-                    frameText: Self.previewVideoState.frameText
-                )
-                .padding(12)
-                .allowsHitTesting(false)
-            }
-        }
-        .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-        .clipped()
-    }
-
-    private var subtitlePreview: some View {
-        SettingsPopupCard {
-            StyledSubtitleTextView(
-                text: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
-                settings: SubtitleStyleSettings(),
-                compact: false,
-                presentationContainerWidth: 350,
-                presentationContainerHeight: 64,
-                presentationReferenceWidth: 350
-            )
-            .frame(height: 64)
-        }
-        .allowsHitTesting(false)
+        VideoPlayerPanelView(
+            player: fixture.player,
+            videoState: fixture.videoState,
+            videoCanvasDisplaySettings: TaptionFactoryDefaults.current.videoCanvasDisplay,
+            isVideoLoaded: fixture.player != nil,
+            isPlaying: false,
+            playTimePublisher: fixture.playTimePublisher,
+            activeSubtitleText: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
+            subtitleStyleSettings: .desktopDefault,
+            activeSubtitleSegment: previewSubtitles.first,
+            isPremiumActive: true,
+            inputEnabled: false,
+            shouldInterceptEditingDismiss: false,
+            onDismissEditingTouch: {},
+            preservesKeyboardOnTouch: false,
+            onKeyboardPreservingTouchBegan: {},
+            onKeyboardPreservingTouchEnded: {},
+            onTogglePlayback: {},
+            onSeekZero: {},
+            onRequestFrameJump: {},
+            projectDisplayName: "Taption",
+            onUpdateVideoCanvasDisplaySettings: { _ in },
+            onApplyVideoCanvasDisplaySettingsToAllClips: { _ in },
+            onPrepareNonTextPopupPresentation: { _ in },
+            onRequestVideoInfo: {},
+            clipDeletionConfirmation: nil,
+            allowsVideoClose: true,
+            showsContextHelpBadge: true,
+            onCloseVideo: {},
+            onDeleteNLEClip: {}
+        )
     }
 
     private var timelinePreview: some View {
-        VStack(spacing: 0) {
-            TimelineRulerView(
-                videoState: Self.previewVideoState,
-                totalFrames: Self.previewVideoState.totalFrames,
-                layout: Self.previewTimelineLayout,
-                retainedWindow: nil
-            )
-            .frame(height: 32)
-            .allowsHitTesting(false)
-
-            WaveformFallbackTimelineView(
-                totalFrames: Self.previewVideoState.totalFrames,
-                fps: Self.previewVideoState.fps,
-                layout: Self.previewTimelineLayout,
-                message: previewText(AppUIStrings.waveformFallbackMessage),
-                messagePlacement: .inlineTimelineContent,
-                drawsGrid: true
-            )
-            .frame(maxHeight: .infinity)
-            .allowsHitTesting(false)
-        }
-        .background(palette.toolbarBackground)
-        .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-        .clipped()
+        WaveformPanelView(
+            presentationStore: fixture.waveform,
+            clipTrimLivePreviewStore: fixture.clipTrimPreview,
+            speechRanges: [],
+            isPlayheadSnapped: false,
+            videoState: fixture.videoState,
+            timelineTotalFrames: fixture.videoState.totalFrames,
+            isPlaying: false,
+            followsPlaybackCentered: false,
+            playheadVisualState: .normal,
+            onRequestFrameJump: {},
+            zoomState: .constant(TimelineZoomState()),
+            viewportState: .constant(TimelineViewportState()),
+            onUserNavigationStarted: {},
+            onPlayheadScrubActivityChanged: { _ in },
+            onScrubToFrame: nil,
+            activeSubtitleText: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
+            playTimePublisher: fixture.playTimePublisher,
+            canonicalLaneViewportWidth: EditorThemePreviewLayout.iPadLandscapeCanvasSize.width,
+            nleTimelineClips: fixture.clips,
+            contextHelpEditorUIMode: .landscapeNormal
+        )
     }
 
     private var previewSegmentsPanel: some View {
-        ZStack(alignment: .topLeading) {
-            palette.surfaceRecessed
-
-            VStack(spacing: 12) {
-                previewClipLane
-                previewSubtitleLane(widths: [220, 278, 152], activeIndex: 1)
-                previewSubtitleLane(widths: [174, 332, 144], activeIndex: 0)
-                previewSubtitleLane(widths: [258, 214, 178], activeIndex: 2)
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .padding(.trailing, 54)
-
-            previewToolRail
-                .frame(width: 48)
-                .padding(.top, 14)
-                .padding(.trailing, 8)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-
-            Rectangle()
-                .fill(palette.accentPrimaryStroke)
-                .frame(width: 2)
-                .padding(.vertical, 8)
-                .offset(x: EditorThemePreviewLayout.iPadPortraitCanvasSize.width / 2)
-        }
-        .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-        .clipped()
-    }
-
-    private var previewClipLane: some View {
-        HStack(spacing: 2) {
-            previewClipBlock(width: 236, selected: false)
-            previewClipBlock(width: 270, selected: true)
-            previewClipBlock(width: 144, selected: false)
-        }
-        .frame(height: 82)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.toolbarBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-
-    private func previewClipBlock(width: CGFloat, selected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(selected ? palette.selectedControlFill : palette.subtleControlFill)
-            .frame(width: width)
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(
-                        selected ? palette.accentPrimaryStroke : palette.border,
-                        lineWidth: selected ? 2 : 1
-                    )
-            )
-    }
-
-    private func previewSubtitleLane(widths: [CGFloat], activeIndex: Int) -> some View {
-        HStack(spacing: 2) {
-            ForEach(Array(widths.enumerated()), id: \.offset) { index, width in
-                TimelineSubtitleSegmentStaticTileView(
-                    text: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
-                    isActive: index == activeIndex,
-                    hasUnsavedTextChange: false,
-                    edgeInset: 7,
-                    softWrapLineLimit: 2
-                )
-                .frame(width: width)
-            }
-        }
-        .frame(height: 72)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var previewToolRail: some View {
-        VStack(spacing: 8) {
-            ForEach(
-                ["plus", "minus", "scissors", "slider.horizontal.3"],
-                id: \.self
-            ) { systemName in
-                SegmentToolButton(
-                    systemName: systemName,
-                    accessibilityID: "preview.tool.\(systemName)",
-                    accessibilityLabel: previewText(AppUIStrings.settingsAccentThemePreviewTitle),
-                    size: 36,
-                    action: {}
-                )
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(6)
-        .background(palette.toolbarBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .allowsHitTesting(false)
+        SubtitleSegmentsPanelView(
+            context: fixture.timelineContext(subtitles: previewSubtitles),
+            callbacks: EditorThemePreviewFixture.timelineCallbacks,
+            gestureManager: fixture.gestureManager,
+            canonicalLaneViewportWidth: EditorThemePreviewLayout.iPadLandscapeCanvasSize.width
+        )
     }
 
     private var touchControlsPreview: some View {
-        HStack(spacing: 10) {
-            SegmentToolButton(
-                systemName: "backward.end.fill",
-                accessibilityID: "preview.touch.previous",
-                accessibilityLabel: previewText(AppUIStrings.settingsTrackpadHapticsTitle),
-                action: {}
-            )
-            SegmentToolButton(
-                systemName: "play.fill",
-                accessibilityID: "preview.touch.play",
-                accessibilityLabel: previewText(AppUIStrings.settingsAccentThemePreviewTitle),
-                iconAccentColor: palette.accentPrimary,
-                action: {}
-            )
-            SegmentToolButton(
-                systemName: "trash.fill",
-                accessibilityID: "preview.touch.delete",
-                accessibilityLabel: previewText(AppUIStrings.settingsAccentThemeDeleteTitle),
-                iconAccentColor: palette.destructiveAccent,
-                action: {}
-            )
-            Spacer(minLength: 0)
-            PrimaryEditorFooterActionButton(
-                title: previewText(AppUIStrings.commonApplyTitle),
-                isEnabled: false,
-                action: {}
-            )
-        }
-        .padding(.horizontal, 12)
-        .background(palette.toolbarBackground)
-        .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-        .allowsHitTesting(false)
-    }
-
-    private var popupPreview: some View {
-        SettingsPopupCard {
-            Label(
-                previewText(AppUIStrings.settingsAccentThemePreviewPopup),
-                systemImage: "exclamationmark.triangle.fill"
-            )
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(palette.accentWarning)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 6)
-
-            HStack(spacing: 7) {
-                Text(previewText(AppUIStrings.settingsAccentThemePreviewSubtitle))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.primaryText)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette.selectedControlFill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5)
-                            .stroke(palette.accentPrimaryBorder, lineWidth: 1)
-                    )
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(palette.infoAccentColor)
-            }
-        }
-        .allowsHitTesting(false)
+        let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: previewFrame(for: .subtitleSegments),
+            editorInterfaceSettings: settings
+        )
+        let lift = trackGeometry.trackpadHeight
+            + TimelineTrackpadSurfaceLayout.transportLiftExtension(isPlaybackWidgetAtTop: true)
+        return PadBottomMenuBarView(
+            statusMessage: previewText(AppUIStrings.previewStatusMessage),
+            onOpenFiles: {}, onOpenVideo: {}, onOpenProjectFile: {}, onProjectMenuPopup: {},
+            whisperRecognitionMenuState: WhisperRecognitionMenuState(),
+            showsSTT2CandidateControls: false,
+            onSTTRecognitionMenu: {}, onVoice: {}, onSettings: {},
+            isVoiceEnabled: true, showsVoiceMenu: true,
+            isVoiceScriptModeActive: false, isVoiceScriptRecordingActive: false,
+            isVideoLoaded: true, isPlaying: false,
+            onJumpBackward: {}, onStepBackwardFrame: {}, onTogglePlayback: {},
+            onTabTiming: {}, onStepForwardFrame: {}, onJumpForward: {},
+            isSliceEnabled: true, isEditActionEnabled: true,
+            onSaveSRT: {}, onSubtitleStyleExport: {}, onStyle: {},
+            isPremiumActive: true,
+            transportLiftAdjustment: settings.playbackWidgetPosition.usesTopPlaybackLane ? lift : 0,
+            prospectiveTopTransportLiftAdjustment: lift,
+            locksPlaybackTransportToKeyboardEdge: false,
+            onHelp: {}, onExit: {}
+        )
     }
 
     private func boundedScale(_ value: CGFloat) -> CGFloat {
@@ -568,4 +447,203 @@ struct EditorThemePreviewScene: View {
         offset = clampedOffset
         committedOffset = clampedOffset
     }
+}
+
+/// Isolated sample state: no document model, persistence or running playback.
+@MainActor
+private final class EditorThemePreviewFixture: ObservableObject {
+    let playTimePublisher = PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()
+    let committedPresentation = SubtitleTimelineCommittedPresentationCoordinator()
+    let keyboardNavigation = EditorTextInputNavigationController()
+    let gestureManager = SubtitleFrameTrackGestureManager()
+    let clipTrimPreview = NLEClipTrimLivePreviewStore()
+    let player: AVPlayer?
+    let waveform: WaveformPresentationStore
+    let videoState = VideoPresentationState(
+        currentTime: 0.5, duration: 236.0 / 30, currentFrame: 15,
+        totalFrames: 236, fps: 30,
+        resolution: CGSize(width: 640, height: 360), sourceName: "Taption.mp4"
+    )
+    let subtitles = (0..<7).map { index in
+        SubtitleSegment(index: index + 1, start: Double(index), end: Double(index + 1), text: "")
+    }
+    let clips: [AISSProjectMappedClip]
+
+    init() {
+        let sampleURL = Bundle.main.url(forResource: "taption_test_sample", withExtension: "mp4")
+        player = sampleURL.map { AVPlayer(url: $0) }
+        player?.isMuted = true
+        player?.seek(to: CMTime(value: 15, timescale: 30), toleranceBefore: .zero, toleranceAfter: .zero)
+        clips = [AISSProjectMappedClip(
+            id: "theme-preview", order: 0, kind: .video,
+            sourceURL: sampleURL, displayName: videoState.sourceName,
+            timelineStartFrame: 0, timelineEndFrame: videoState.totalFrames,
+            timelineStart: 0, timelineEnd: videoState.duration,
+            sourceFrameCount: videoState.totalFrames, sourceDuration: videoState.duration,
+            fps: videoState.fps, sourceSize: videoState.resolution
+        )]
+        let peaks: [Float] = [0.18, 0.72, 0.28, 0.58, 0.34, 0.82, 0.25, 0.66, 0.31, 0.92, 0.42]
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks, duration: videoState.duration, fps: videoState.fps,
+            sourceID: videoState.sourceName
+        )
+        waveform = WaveformPresentationStore(state: WaveformPresentationState(
+            peaks: peaks, cache: cache,
+            loadState: .loaded(requestID: UUID(), peakCount: peaks.count, cacheLevelCount: cache.levels.count)
+        ))
+    }
+
+    func timelineContext(subtitles: [SubtitleSegment]) -> TimelinePresentationContext {
+        return TimelinePresentationContext(
+            subtitles: subtitles,
+            subtitleStyleSettings: .desktopDefault,
+            subtitlesRevision: 0,
+            canonicalSubtitlesRevision: 0,
+            hasTransientSubtitlePresentation: false,
+            videoState: videoState,
+            playTimePublisher: playTimePublisher,
+            committedSubtitlePresentationCoordinator:
+                committedPresentation,
+            timelineTotalFrames: videoState.totalFrames,
+            isVideoLoaded: true,
+            isPremiumActive: true,
+            isBetaMode: false,
+            activeSubtitleID: subtitles.first?.id,
+            selectedSubtitleID: subtitles.first?.id,
+            overlappingSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            selectionFocusToken: nil,
+            selectionFollowBehavior: .center,
+            navigationFocusFrame: nil,
+            isPlaying: false,
+            playbackClockIsPlaying: false,
+            isSelectedSubtitleLoopPlaybackActive: false,
+            canUndoSubtitleEdit: false,
+            subtitleUndoCount: 0,
+            canRedoSubtitleEdit: false,
+            subtitleRedoCount: 0,
+            editingSubtitleID: nil,
+            focusedEditingSubtitleID: nil,
+            editorUIMode: .landscapeNormal,
+            editorModeTransitionGeneration: 0,
+            hostsEditModeSubtitleOverlayEditor: false,
+            keepsTouchWidgetVisibleDuringEditing: false,
+            isSoftwareKeyboardVisibleDuringEditing: false,
+            keyboardNavigationMode: nil,
+            showsEmbeddedTouchControls: true,
+            splitPreview: nil,
+            subtitleSplitDraft: nil,
+            silencePlayheadAddDraft: nil,
+            subtitleMergeProposal: nil,
+            subtitleSelectionActionState: nil,
+            nleClipMergeProposal: nil,
+            subtitleSelectionMoveState: nil,
+            playheadVisualState: .normal,
+            showsPlayheadLine: true,
+            trackpadSliceVisualOffsetY: 0,
+            sliceEditTarget: .subtitle,
+            voiceScriptState: VoiceScriptAuthoringState(),
+            speechRanges: [],
+            cutBoundaryCandidates: .empty,
+            nleTimelineClips: clips,
+            selectedNLEClipTransitionPair: nil,
+            trackpadSegmentBoundaryIndex: .init(
+                subtitleFrames: [],
+                clipFrames: []
+            ),
+            selectedNLEClipID: nil,
+            isPlayheadSnapped: false,
+            forceTrackpadPlayheadMovementMode: false,
+            homeRecentTrackpadState: nil,
+            isVoiceInputPanelVisible: false,
+            isVoiceInputBoundaryPanelVisible: false,
+            voiceInputBoundaryDraft: VoiceInputBoundaryDraftState(
+                currentFrame: videoState.currentFrame,
+                totalFrames: videoState.totalFrames,
+                fps: videoState.fps
+            ),
+            voiceInputMenuState: VoiceInputMenuState(
+                isVideoReady: true,
+                isPlayheadInGap: false,
+                hasSelectedPlaceholder: false,
+                hasMarkedStart: false,
+                hasCandidateRange: false,
+                overlapsExistingSubtitle: false
+            ),
+            voiceInputLiveVADSessionState: nil,
+            voiceInputSpeechSessionState: nil,
+            keyboardNavigationController: keyboardNavigation,
+            suppressesInlineTextFocusAcquisition: true,
+            zoomState: .constant(TimelineZoomState()),
+            viewportState: .constant(TimelineViewportState())
+        )
+    }
+
+    static let timelineCallbacks = TimelineInteractionCallbacks(
+        onTouchSelectSubtitleSegment: { _ in  },
+        onSelectSubtitleSegment: { _, _ in  },
+        onDismissEditingTouch: {  },
+        onAddSubtitleFromSilenceSegment: { _ in  },
+        onBeginSubtitleTextEditing: { _ in  },
+        onEditSubtitleText: { _, _ in  },
+        onTimelineTextFocusChanged: { _, _ in  },
+        onCancelSubtitleSplit: {  },
+        onCancelSilencePlayheadAdd: {  },
+        onCancelSubtitleSelectionAction: {  },
+        onRequestSubtitleSelectionActionFromDrag: { _ in  },
+        onBeginSubtitleBoundaryDrag: { _, _, _ in  },
+        onFinishSubtitleBoundaryDrag: { _, _, _, _ in  },
+        onCancelSubtitleBoundaryDrag: {  },
+        onRequestSubtitleMergeProposal: { _ in  },
+        onApplySubtitleSegmentUXCommitPlan: { _, _ in  },
+        onCancelSubtitleSelectionMove: {  },
+        onBeginSubtitleSelectionMove: { _ in  },
+        onFinishSubtitleSelectionMove: { _, _ in  },
+        onBeginSubtitleSegmentMove: { _ in  },
+        onFinishSubtitleSegmentMove: { _, _ in nil },
+        onCancelSubtitleSegmentMove: { _ in  },
+        onJumpToTimelineMarker: { _ in  },
+        onScrubToFrame: { _, _ in  },
+        onCommitSubtitleMoveToFrame: { _ in  },
+        onTogglePlaybackNormal: {  },
+        onTogglePlaybackEditing: {  },
+        onToggleSelectedSubtitleLoopPlayback: {  },
+        onEditSpeakerAvatar: { _, _, _, _ in  },
+        onSelectPreviousVoiceScriptSegment: {  },
+        onSelectNextVoiceScriptSegment: {  },
+        onRestartVoiceScriptRecording: {  },
+        onToggleVoiceScriptRecording: {  },
+        onFocusViewportCenterFrame: { _, _ in  },
+        onTrackpadTouchShouldDismissEditing: { false },
+        onTrackpadSingleTap: {  },
+        onTrackpadDoubleTap: { _ in  },
+        onTrackpadTwoFingerSliceTriggered: {  },
+        onTrackpadTwoFingerTapTriggered: { _ in  },
+        onOpenMarkerMemo: {  },
+        onTrackpadHistoryAction: { _ in false },
+        onTrackpadTwoFingerSliceVisualOffsetChanged: { _ in  },
+        onTrackpadPlayheadScrubToFrame: { _, _, _ in  },
+        onSubtitleSplitDividerScrubToFrame: { _, _ in  },
+        onSubtitleSplitHandleCursorScrub: { _ in  },
+        onHomeRecentHighlightScrub: { _ in  },
+        onHomeRecentOpenHighlighted: {  },
+        onSelectNLEClip: { _ in  },
+        onMoveNLEClip: { _, _ in false },
+        onAdjustSelectedNLEClip: { _, _, _ in false },
+        onClipTrimLivePreviewEvent: { _ in  },
+        onRequestNLEClipMergeProposal: { _, _ in false },
+        onDeleteNLEClipCutBoundary: { _ in  },
+        onTrackpadPlayheadMovementModeChanged: { _ in  },
+        onUserNavigationStarted: {  },
+        onTimelineInteractionAnchorFrame: { 15 },
+        onKeyboardNavigationTouchBegan: {  },
+        onKeyboardNavigationTouchEnded: {  },
+        onKeyboardNavigationMoveUp: {  },
+        onKeyboardNavigationMoveDown: {  },
+        onKeyboardNavigationMoveLeft: {  },
+        onKeyboardNavigationMoveRight: {  },
+        onKeyboardEscapePressed: {  },
+        onConfirmVoiceInputSpeechSession: {  },
+        onPlayheadSnapChanged: { _ in  }
+    )
 }

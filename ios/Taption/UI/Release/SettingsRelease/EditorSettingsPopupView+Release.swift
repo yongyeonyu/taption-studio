@@ -679,12 +679,12 @@ extension EditorSettingsPopupView {
                 } else {
                     HStack(alignment: .top, spacing: 12) {
                         customThemeColorControls
-                            .frame(maxWidth: .infinity)
+                            .frame(width: TaptionPopupMetrics.compactCardWidth)
                         if let customThemeDraft {
                             EditorThemePreviewScene(
                                 settings: customThemePreviewSettings(customThemeDraft)
                             )
-                            .frame(width: 280)
+                            .frame(maxWidth: .infinity)
                         }
                     }
                 }

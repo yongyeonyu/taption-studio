@@ -1,5 +1,6 @@
 import Testing
 import SwiftUI
+import UIKit
 import TaptionThemeKit
 @testable import Taption
 
@@ -492,46 +493,69 @@ struct EditorAccentThemePaletteTests {
         )
 
         for component in [
-            "CenterPlaybackOverlayView(",
-            "PlaybackPositionBadgeView(",
-            "StyledSubtitleTextView(",
-            "TimelineRulerView(",
-            "WaveformFallbackTimelineView(",
-            "TimelineSubtitleSegmentStaticTileView(",
-            "SegmentToolButton(",
-            "PrimaryEditorFooterActionButton("
+            "SubtitleEditorPanelView(",
+            "VideoPlayerPanelView(",
+            "WaveformPanelView(",
+            "SubtitleSegmentsPanelView(",
+            "PadBottomMenuBarView(",
+            "EditorLayoutTransientPreviewHost(",
+            "TimelinePlayheadOverlayView("
         ] {
             #expect(source.contains(component), "missing \\(component)")
         }
-        #expect(source.contains("SettingsPopupCard {"), "missing SettingsPopupCard")
         #expect(source.contains(".environment(\\.editorInterfaceSettings, settings)"))
         #expect(source.contains(".allowsHitTesting(false)"))
         #expect(source.contains(".accessibilityHidden(true)"))
         #expect(source.contains(".accessibilityElement(children: .ignore)"))
+        #expect(!source.contains("ContentViewModel("))
+        #expect(source.contains("inputEnabled: false"))
+        #expect(source.contains("allowsEditing: false"))
+        #expect(source.contains("player?.isMuted = true"))
         #expect(source.contains("MagnificationGesture()"))
         #expect(source.contains("DragGesture()"))
-        #expect(source.contains("previewPanelHeader"))
-        #expect(source.contains("previewToolRail"))
-        #expect(source.contains("previewSubtitlePanel"))
-        #expect(source.contains("EditorWidgetLayoutBuilder.makePadPortraitIntegratedLayout("))
-        #expect(source.contains("EditorThemePreviewLayout.iPadPortraitCanvasSize"))
+        #expect(source.contains("EditorWidgetLayoutBuilder.makePadLandscapeLayout("))
+        #expect(source.contains("EditorThemePreviewLayout.iPadLandscapeCanvasSize"))
         #expect(source.contains("EditorThemePreviewLayout.aspectFitScale("))
         #expect(source.contains("EditorThemePreviewLayout.boundedOffset("))
-        #expect(source.contains(".aspectRatio(EditorThemePreviewLayout.iPadPortraitAspectRatio"))
+        #expect(source.contains(".aspectRatio(EditorThemePreviewLayout.iPadLandscapeAspectRatio"))
         #expect(!source.contains(".frame(width: 264, height: 198)"))
         #expect(!source.contains("viewportWidth: 142"))
-        #expect(source.contains("rectangle.split.3x1"))
         #expect(!source.contains("ForEach(0..<22"))
     }
 
-    @Test func customThemePreviewUsesIPadPortraitAspectFitGeometry() {
-        let canvas = EditorThemePreviewLayout.iPadPortraitCanvasSize
-        #expect(canvas == CGSize(width: 768, height: 1024))
-        #expect(abs(EditorThemePreviewLayout.iPadPortraitAspectRatio - 0.75) < 0.0001)
+    @Test func customThemePreviewCapturesLandscapeRendering() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let container = UIViewController()
+        let preview = UIHostingController(rootView: EditorThemePreviewScene(
+            settings: EditorInterfaceSettings(
+                accentTheme: .custom,
+                customTheme: try EditorThemeCustomPalette.factorySeed()
+            )
+        ))
+        window.rootViewController = container
+        container.addChild(preview)
+        container.view.addSubview(preview.view)
+        preview.didMove(toParent: container)
+        preview.view.frame = CGRect(x: 0, y: 0, width: 496, height: 420)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1))
+        preview.view.layoutIfNeeded()
+        let image = UIGraphicsImageRenderer(bounds: preview.view.bounds).image { _ in
+            preview.view.drawHierarchy(in: preview.view.bounds, afterScreenUpdates: true)
+        }
+        Attachment.record(try #require(image.pngData()), named: "theme-preview-landscape.png")
+    }
 
-        let viewport = CGSize(width: 270, height: 360)
+    @Test func customThemePreviewUsesIPadLandscapeAspectFitGeometry() {
+        let canvas = EditorThemePreviewLayout.iPadLandscapeCanvasSize
+        #expect(canvas == CGSize(width: 1024, height: 768))
+        #expect(abs(EditorThemePreviewLayout.iPadLandscapeAspectRatio - 4.0 / 3.0) < 0.0001)
+
+        let viewport = CGSize(width: 480, height: 360)
         let fittedScale = EditorThemePreviewLayout.aspectFitScale(viewportSize: viewport)
-        #expect(abs(fittedScale - 0.3515625) < 0.0001)
+        #expect(abs(fittedScale - 0.46875) < 0.0001)
         #expect(
             EditorThemePreviewLayout.boundedOffset(
                 CGSize(width: 100, height: -100),
@@ -546,7 +570,7 @@ struct EditorAccentThemePaletteTests {
                 viewportSize: viewport,
                 fittedScale: fittedScale,
                 zoomScale: 2
-            ) == CGSize(width: 135, height: -180)
+            ) == CGSize(width: 240, height: -180)
         )
     }
 
