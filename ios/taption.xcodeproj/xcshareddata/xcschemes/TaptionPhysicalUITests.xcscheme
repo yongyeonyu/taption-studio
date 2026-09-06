@@ -15,9 +15,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
-               BuildableName = "Taption.app"
-               BlueprintName = "Taption"
+               BlueprintIdentifier = "91C43B97DC2987A1F9F40E92"
+               BuildableName = "Taption Tests.app"
+               BlueprintName = "Taption Tests"
                ReferencedContainer = "container:taption.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -29,6 +29,15 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
       shouldAutocreateTestPlan = "YES">
+      <MacroExpansion>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "91C43B97DC2987A1F9F40E92"
+            BuildableName = "Taption Tests.app"
+            BlueprintName = "Taption Tests"
+            ReferencedContainer = "container:taption.xcodeproj">
+         </BuildableReference>
+      </MacroExpansion>
       <Testables>
          <TestableReference
             skipped = "NO">
@@ -56,9 +65,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
-            BuildableName = "Taption.app"
-            BlueprintName = "Taption"
+            BlueprintIdentifier = "91C43B97DC2987A1F9F40E92"
+            BuildableName = "Taption Tests.app"
+            BlueprintName = "Taption Tests"
             ReferencedContainer = "container:taption.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -73,9 +82,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "354C38752FB99B0D0027A7DE"
-            BuildableName = "Taption.app"
-            BlueprintName = "Taption"
+            BlueprintIdentifier = "91C43B97DC2987A1F9F40E92"
+            BuildableName = "Taption Tests.app"
+            BlueprintName = "Taption Tests"
             ReferencedContainer = "container:taption.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

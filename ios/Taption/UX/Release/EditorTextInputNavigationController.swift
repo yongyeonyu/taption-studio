@@ -953,8 +953,17 @@ final class EditorTextInputNavigationController: ObservableObject {
             && textViewFocusHandoffTargetID == nil
             && !isKeyboardNavigationInteractionActive
             && pendingSubtitleEditorTransferTargetID == nil
+        // If a cancelled release raced a same-segment remount, the transfer
+        // can temporarily remain while its shield is already gone. With no
+        // live shield left, the retention responder's resign is the user's
+        // Hide action rather than an internal handoff.
+        let isRetentionResponderWithoutLiveHandoffShield =
+            source == "keyboard_retention_text_field"
+            && pendingSubtitleEditorTransferTargetID != nil
+            && effectiveFocusAcquisitionShieldSegmentID == nil
         guard shouldClassifyBlockedResignAsUserKeyboardDismiss
-                || isSettledIncomingReplacementOwner else {
+                || isSettledIncomingReplacementOwner
+                || isRetentionResponderWithoutLiveHandoffShield else {
             logLifecycle(
                 phase: "software_keyboard_dismiss_classification_rejected_internal_handoff",
                 fields: ["source": .string(source)],
@@ -1465,6 +1474,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func prepareSyntheticLateSameSegmentBlurState(for segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
+        armResponderReplacementHideShield(for: segmentID)
         clearActiveRegistration()
         pendingSubtitleEditorTransferTargetID = nil
         armKeyboardNavigationInteractionSource(nil)
@@ -2584,7 +2594,8 @@ final class EditorTextInputNavigationController: ObservableObject {
         cancelPendingFocusAcquisitionShieldRelease()
         pendingFocusAcquisitionShieldReleaseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.focusAcquisitionShieldReleaseDelayNanoseconds)
-            guard let self,
+            guard !Task.isCancelled,
+                  let self,
                   self.focusAcquisitionShieldSegmentID == segmentID else {
                 return
             }
@@ -2642,11 +2653,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         source: String,
         focusOwnerID: UUID?
     ) -> Bool {
+        // A pending transfer is internal only while its acquisition shield is
+        // live. If no replacement arrives before that bounded clock expires,
+        // the retention field is the authoritative responder and its next raw
+        // resign is the user's software-keyboard Hide action.
         if source == "keyboard_retention_text_field",
-           (
-               pendingSubtitleEditorTransferTargetID != nil
-                   || effectiveFocusAcquisitionShieldSegmentID != nil
-           ) {
+           effectiveFocusAcquisitionShieldSegmentID != nil {
             logLifecycle(
                 phase: "software_keyboard_dismiss_classification_rejected_retention_handoff",
                 fields: ["source": .string(source)],

@@ -74,9 +74,32 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
     def test_physical_only_skip_contract_is_preserved(self) -> None:
         self.assertIn("physical_only_tests=(", self.source)
         self.assertIn(
+            '"testPhysicalHardwareKeyboardKeepsNormalEditorLayoutDuringInlineEditing"',
+            self.source,
+        )
+        self.assertIn(
+            '"testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag"',
+            self.source,
+        )
+        self.assertIn(
+            '"testTrackpadDragKeepsMovedFrameAfterRelease"',
+            self.source,
+        )
+        self.assertIn(
+            '"testNLEClipTrimHandleTapArmsStagedStateForcedFixture"',
+            self.source,
+        )
+        self.assertIn(
             'base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")',
             self.source,
         )
+
+    def test_phone_only_tests_are_excluded_from_ipad_destination(self) -> None:
+        self.assertIn("phone_only_tests=(", self.source)
+        self.assertIn('if [[ "$DESTINATION" != *"iPhone"* ]]; then', self.source)
+        self.assertIn('"testPhoneMoreTabOpensPopupContainingHome"', self.source)
+        self.assertIn('"testPhoneLandscapePopupBudgetsStayInsideViewport"', self.source)
+        self.assertIn('"testKeyboardFocusedLayoutShowsWaveformEditBar"', self.source)
 
     def test_bench_fixture_overrides_reach_the_xctest_runner(self) -> None:
         self.assertIn(
@@ -87,6 +110,25 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
             'export TEST_RUNNER_TAPTION_UI_TEST_BENCH_SRT="$TAPTION_UI_TEST_BENCH_SRT"',
             self.source,
         )
+
+    def test_shared_source_package_cache_is_optional(self) -> None:
+        self.assertIn(
+            'CLONED_SOURCE_PACKAGES_DIR_PATH="${CLONED_SOURCE_PACKAGES_DIR_PATH:-}"',
+            self.source,
+        )
+        self.assertIn('if [[ -n "$CLONED_SOURCE_PACKAGES_DIR_PATH" ]]; then', self.source)
+        self.assertIn(
+            '-clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR_PATH"',
+            self.source,
+        )
+
+    def test_code_coverage_override_is_optional(self) -> None:
+        self.assertIn('ENABLE_CODE_COVERAGE="${ENABLE_CODE_COVERAGE:-}"', self.source)
+        self.assertIn('if [[ -n "$ENABLE_CODE_COVERAGE" ]]; then', self.source)
+        self.assertIn('-enableCodeCoverage "$ENABLE_CODE_COVERAGE"', self.source)
+
+    def test_runner_disables_unneeded_index_store(self) -> None:
+        self.assertIn("COMPILER_INDEX_STORE_ENABLE=NO", self.source)
 
     def test_runner_builds_installs_grants_then_tests_without_rebuilding(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

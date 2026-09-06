@@ -14,10 +14,9 @@ struct SystemAppExitRequester: AppExitRequesting {
 
 /// Scene-session surface consumed by `AppExitController`, abstracted so the
 /// secondary-scene cleanup is unit-testable without `UIApplication`.
-/// `openSceneSessions` must be ONE consistent snapshot: session and
-/// activation state are captured pairwise because
-/// `UIApplication.openSessions` is an unordered `Set` and two separate reads
-/// could disagree about ordering.
+/// `openSceneSessions` must be ONE consistent snapshot: session and activation
+/// state are captured pairwise because the UIKit collections are unordered and
+/// two separate reads could disagree about ordering.
 @MainActor
 protocol AppExitSceneSessionSurface {
     associatedtype SceneSession
@@ -27,17 +26,23 @@ protocol AppExitSceneSessionSurface {
 
 extension UIApplication: AppExitSceneSessionSurface {
     var openSceneSessions: [(session: UISceneSession, activationState: UIScene.ActivationState)] {
-        let activationStatesByIdentifier = Dictionary(
-            uniqueKeysWithValues: connectedScenes.map { scene in
-                (scene.session.persistentIdentifier, scene.activationState)
-            }
-        )
-        return openSessions.map { session in
-            (
-                session: session,
-                activationState: activationStatesByIdentifier[session.persistentIdentifier] ?? .unattached
-            )
+        let connectedSnapshot = connectedScenes.map { scene in
+            (session: scene.session, activationState: scene.activationState)
         }
+        let connectedIdentifiers = Set(
+            connectedSnapshot.map { $0.session.persistentIdentifier }
+        )
+        let detachedSnapshot: [(session: UISceneSession, activationState: UIScene.ActivationState)] =
+            openSessions.compactMap { session in
+                guard !connectedIdentifiers.contains(session.persistentIdentifier) else {
+                    return nil
+                }
+                return (
+                    session: session,
+                    activationState: UIScene.ActivationState.unattached
+                )
+            }
+        return connectedSnapshot + detachedSnapshot
     }
 
     func requestDestruction(of sessions: [UISceneSession], restoring retainedSession: UISceneSession) {
@@ -45,7 +50,7 @@ extension UIApplication: AppExitSceneSessionSurface {
         AppExitUITestProbeState.lastDestructionError = nil
         #endif
         Task { @MainActor in
-            for session in sessions where self.openSessions.contains(session) {
+            for session in sessions where self.containsSceneSession(session) {
                 guard await self.activateSceneSessionIfNeeded(session) else { continue }
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 self.requestConnectedSceneDestruction(of: session)
@@ -101,7 +106,7 @@ extension UIApplication: AppExitSceneSessionSurface {
 
     private func waitForSceneSessionDestruction(_ session: UISceneSession) async -> Bool {
         for _ in 0..<30 {
-            if !openSessions.contains(session) {
+            if !containsSceneSession(session) {
                 return true
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
@@ -113,7 +118,7 @@ extension UIApplication: AppExitSceneSessionSurface {
     }
 
     private func restoreSceneSessionIfNeeded(_ session: UISceneSession) {
-        guard openSessions.contains(session) else { return }
+        guard containsSceneSession(session) else { return }
         guard !connectedScenes.contains(where: { scene in
             scene.session.persistentIdentifier == session.persistentIdentifier
                 && scene.activationState == .foregroundActive
@@ -128,6 +133,14 @@ extension UIApplication: AppExitSceneSessionSurface {
                 #endif
             }
         )
+    }
+
+    private func containsSceneSession(_ session: UISceneSession) -> Bool {
+        let identifier = session.persistentIdentifier
+        return openSessions.contains(where: { $0.persistentIdentifier == identifier })
+            || connectedScenes.contains(where: {
+                $0.session.persistentIdentifier == identifier
+            })
     }
 }
 

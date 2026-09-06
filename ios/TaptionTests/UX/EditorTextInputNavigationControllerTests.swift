@@ -333,6 +333,27 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func cancelledShieldReleaseCannotClearARearmedSameSegmentTransfer() async throws {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.keepKeyboardRetentionActive()
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: segmentID)
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+
+        try await Task.sleep(nanoseconds: 10_000_000)
+
+        #expect(controller.focusAcquisitionShieldSegmentID == segmentID)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == segmentID)
+        #expect(
+            !controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "keyboard_retention_text_field"
+            )
+        )
+    }
+
+    @MainActor
     @Test func specialNavigationRouteSurvivesTransientMissingEditingIDDuringRetention() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()

@@ -191,7 +191,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 GlobalCanvasScrubGestureModifier(
                     scrubGesture: scrubGesture(
                         snapshot: snapshot,
-                        layout: detailedViewportLayout,
                         width: size.width
                     ),
                     tapGesture: tapGesture(snapshot: snapshot, size: size),
@@ -291,7 +290,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
     private func scrubGesture(
         snapshot: SubtitleGlobalCanvasSnapshot,
-        layout: TimelineViewportLayout,
         width: CGFloat
     ) -> AnyGesture<DragGesture.Value> {
         AnyGesture(
@@ -312,9 +310,8 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                     onUserNavigationStarted()
                 }
                 navigateDrag(
-                    translationX: value.translation.width,
+                    toViewportX: value.location.x,
                     snapshot: snapshot,
-                    layout: layout,
                     width: width,
                     finished: false
                 )
@@ -331,9 +328,8 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 guard isScrubGestureActive else { return }
                 scrubRecognizerSampleCount += 1
                 let targetFrame = navigateDrag(
-                    translationX: value.translation.width,
+                    toViewportX: value.location.x,
                     snapshot: snapshot,
-                    layout: layout,
                     width: width,
                     finished: true
                 )
@@ -348,28 +344,20 @@ struct SubtitleGlobalCanvasView: View, Equatable {
 
     @discardableResult
     private func navigateDrag(
-        translationX: CGFloat,
+        toViewportX x: CGFloat,
         snapshot: SubtitleGlobalCanvasSnapshot,
-        layout: TimelineViewportLayout,
         width: CGFloat,
         finished: Bool
     ) -> Int {
-        let anchorFrame = scrubAnchor?.frame ?? snapshot.playheadFrame
-        let targetFrame = NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
-            anchorFrame: anchorFrame,
-            touchTranslationX: translationX,
-            touchSurfaceWidth: width,
-            layout: layout,
-            totalFrames: snapshot.totalFrames,
-            zoomScale: zoomState.scale,
-            isFitToView: zoomState.isFitToView,
-            horizontalSensitivityMultiplier:
-                editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier,
-            isInverted: false,
-            surface: .globalCanvasDrag
+        // The global canvas represents the complete project duration. Its
+        // one-finger drag is therefore position-based: the frame under the
+        // current fingertip is the frame shown by every synchronized surface.
+        navigate(
+            toViewportX: x,
+            snapshot: snapshot,
+            width: width,
+            finished: finished
         )
-        onScrubFrame(targetFrame, finished)
-        return targetFrame
     }
 
     private func recordUpperNavigationDragSummary(
@@ -393,6 +381,8 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 "anchor_frame": .int(scrubAnchor.frame),
                 "target_frame": .int(targetFrame),
                 "target_frame_delta": .int(targetFrame - scrubAnchor.frame),
+                "finger_x": .double(Double(location.x)),
+                "frame_mapping": .string("overview_absolute_location"),
                 "callback_source": .string(
                     "scrubTrackpadPlayheadTimelineNavigation"
                 ),
@@ -429,12 +419,13 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         )
     }
 
+    @discardableResult
     private func navigate(
         toViewportX x: CGFloat,
         snapshot: SubtitleGlobalCanvasSnapshot,
         width: CGFloat,
         finished: Bool
-    ) {
+    ) -> Int {
         let targetFrame = snapshot.frame(atViewportX: x, width: width)
         let contentWidth = zoomState.contentWidth(fitting: width)
         if contentWidth > max(1, width) {
@@ -448,6 +439,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             viewportState.resetToFit()
         }
         onScrubFrame(targetFrame, finished)
+        return targetFrame
     }
 
     private func draw(snapshot: SubtitleGlobalCanvasSnapshot, in rect: CGRect, context: GraphicsContext) {

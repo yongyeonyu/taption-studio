@@ -807,16 +807,23 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
     }
 
-    @Test func globalCanvasDragIgnoresTrackDirectionWhileTrackNavigationStillUsesIt() throws {
+    @Test func globalCanvasDragUsesAbsoluteFingerPositionWhileTrackNavigationKeepsDirectionSetting() throws {
         let globalCanvas = try Self.source(
             "Taption/UI/Release/SubtitleGlobalCanvasView.swift"
+        )
+        let globalCanvasGesture = try Self.slice(
+            globalCanvas,
+            from: "    private func scrubGesture(",
+            to: "    @discardableResult\n    private func navigateDrag("
         )
         let globalCanvasDrag = try Self.slice(
             globalCanvas,
             from: "    private func navigateDrag(",
             to: "    private func recordUpperNavigationDragSummary("
         )
-        #expect(globalCanvasDrag.contains("isInverted: false"))
+        #expect(globalCanvasGesture.contains("toViewportX: value.location.x"))
+        #expect(globalCanvasDrag.contains("toViewportX: x"))
+        #expect(!globalCanvasDrag.contains("touchWidgetNavigationFrame("))
         #expect(!globalCanvasDrag.contains("invertsTrackpadDirection"))
 
         let trackpadView = try Self.source(

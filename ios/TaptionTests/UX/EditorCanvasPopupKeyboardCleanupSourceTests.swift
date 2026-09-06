@@ -116,6 +116,19 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(popupsSource.contains(#"prepareNonTextPopupPresentation("video_analysis")"#))
     }
 
+    @Test func autoCaptionPopupDisarmsWindowLevelVideoSurfaceGestures() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
+        let videoPanel = try sourceSlice(
+            source,
+            from: "return VideoPlayerPanelView(",
+            to: "shouldInterceptEditingDismiss:"
+        )
+
+        #expect(videoPanel.contains("&& !isWhisperRecognitionPopupPresented"))
+    }
+
     @Test func nonTextPopupCleanupRunsBeforePopupStateIsPublished() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
 

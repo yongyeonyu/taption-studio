@@ -561,12 +561,11 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         tapRecognizer.delaysTouchesBegan = false
         tapRecognizer.delaysTouchesEnded = false
         tapRecognizer.delegate = self
-        // A drag always wins. A stationary stage touch reaches this tap only
-        // after the pan has failed, so one physical sequence cannot both
-        // scroll and toggle playback. The tap owner is re-resolved in
-        // `gestureRecognizerShouldBegin` because SwiftUI may replace the stage
-        // while this recognizer is waiting for the pan decision.
-        tapRecognizer.require(toFail: recognizer)
+        // UIKit's standard pan/tap arbitration gives a moving touch to the pan
+        // and a stationary touch to the tap. The two owned recognizers observe
+        // the sequence together; foreign recognizers remain excluded. The tap
+        // owner is re-resolved in `gestureRecognizerShouldBegin` because
+        // SwiftUI may replace the stage before touch-up.
         window.addGestureRecognizer(tapRecognizer)
         installedWindow = window
         panGestureRecognizer = recognizer
@@ -1062,7 +1061,10 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        false
+        (gestureRecognizer === panGestureRecognizer
+            || gestureRecognizer === tapGestureRecognizer)
+            && (otherGestureRecognizer === panGestureRecognizer
+                || otherGestureRecognizer === tapGestureRecognizer)
     }
 
     /// Answers the scroll-view failure requirement for the live recognizer pair
@@ -1072,6 +1074,15 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
+        if gestureRecognizer === tapGestureRecognizer {
+            // The stage tap is attached to the window, so a foreign SwiftUI
+            // recognizer can otherwise win after this tap has already passed
+            // both stage-geometry gates. Outside the stage `shouldReceive`
+            // rejects it immediately; inside the stage the tap owns the touch.
+            // Its sibling pan remains simultaneous and wins naturally once
+            // movement makes the tap fail.
+            return otherGestureRecognizer !== panGestureRecognizer
+        }
         guard gestureRecognizer === panGestureRecognizer else { return false }
         return VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
             by: otherGestureRecognizer

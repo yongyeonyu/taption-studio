@@ -242,7 +242,38 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
             "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state",
             "touch_retained_render_cache_hit_count",
         )
+        | playback_state_metric_totals(
+            "touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state",
+            "touch_retained_leaf_no_publish_count",
+        )
     )
+
+    def has_playback_state(field: str, state: str) -> bool:
+        return any(key.endswith(f"|{state}") for key in any_analysis_map(field))
+
+    def has_retained_visual_proof(state: str) -> bool:
+        return (
+            has_playback_state(
+                "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state",
+                state,
+            )
+            or has_playback_state(
+                "touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state",
+                state,
+            )
+        )
+
+    def has_visual_callback_proof(state: str) -> bool:
+        return (
+            has_playback_state(
+                "touch_window_render_packet_sample_counts_by_kind_and_playback_state",
+                state,
+            )
+            or has_playback_state(
+                "touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state",
+                state,
+            )
+        )
 
     rows = [
         {
@@ -310,14 +341,14 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
         {
             "feature": "touch windows playback split",
             "status": status_from_checks([
-                any(key.endswith("|playing") for key in any_analysis_map("touch_window_counts_by_kind_and_playback_state")),
-                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_counts_by_kind_and_playback_state")),
-                any(key.endswith("|playing") for key in any_analysis_map("touch_window_render_packet_sample_counts_by_kind_and_playback_state")),
-                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_render_packet_sample_counts_by_kind_and_playback_state")),
-                any(key.endswith("|playing") for key in any_analysis_map("touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state")),
-                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state")),
+                has_playback_state("touch_window_counts_by_kind_and_playback_state", "playing"),
+                has_playback_state("touch_window_counts_by_kind_and_playback_state", "stopped"),
+                has_visual_callback_proof("playing"),
+                has_visual_callback_proof("stopped"),
+                has_retained_visual_proof("playing"),
+                has_retained_visual_proof("stopped"),
             ]),
-            "evidence": "playing/stopped touch windows with latency and retained-render cache-hit samples",
+            "evidence": "playing/stopped touch windows with latency and retained-render or retained-leaf visual proof",
             "metrics": touch_window_metrics,
         },
         {

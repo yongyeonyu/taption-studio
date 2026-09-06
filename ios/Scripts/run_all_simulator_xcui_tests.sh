@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/all-simulator-xcui-tests}"
 DESTINATION="${SIMULATOR_DESTINATION:-platform=iOS Simulator,name=iPad Air 11-inch (M4),OS=26.5}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/AllSimulatorXCUITestsDerivedData}"
+CLONED_SOURCE_PACKAGES_DIR_PATH="${CLONED_SOURCE_PACKAGES_DIR_PATH:-}"
+ENABLE_CODE_COVERAGE="${ENABLE_CODE_COVERAGE:-}"
 RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-$REPORT_DIR/xcui-device-test.xcresult}"
 LOG_PATH="${XCODEBUILD_LOG_PATH:-$REPORT_DIR/xcui-simulator-test.log}"
 BUILD_FOR_TESTING_LOG_PATH="${BUILD_FOR_TESTING_LOG_PATH:-$REPORT_DIR/xcui-simulator-build-for-testing.log}"
@@ -32,6 +34,15 @@ mkdir -p "$REPORT_DIR"
 rm -rf "$RESULT_BUNDLE_PATH"
 
 physical_only_tests=(
+  "testPhysicalHardwareKeyboardKeepsNormalEditorLayoutDuringInlineEditing"
+  "testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag"
+  "testTrackpadDragKeepsMovedFrameAfterRelease"
+  "testNLEClipLeadingTrimEdgeAutoScrollConsumesViewportAndCommits"
+  "testNLEClipTrimForcedRippleDeletesContainedSubtitleFromFivePerClipFixture"
+  "testNLEClipTrimForcedRippleKeepsFollowingClipTouchingOnPhysicalFixture"
+  "testNLEClipTrimHandleTapArmsStagedStateForcedFixture"
+  "testNLEClipTrimSelectedArrowDragMovesSelectedClipBoundary"
+  "testNLEClipTrimSlowOutwardDragLengthensSelectedClipBoundary"
   "testPhysicalDeviceVideoInfoButtonTapOpensPopup"
   "testPhysicalDeviceAutoTranslationContinuesAfterBackgrounding"
   "testPhysicalDeviceClipTouchEditingWorksDuringSoftwareKeyboardEditing"
@@ -56,6 +67,12 @@ physical_only_tests=(
   "testLHandleNormalActualDragAndNoStealProof"
   "testLHandleLandscapeEditingActualDragAndNoStealProof"
   "testPortraitEditorAutomationIdentifiersExist"
+)
+
+phone_only_tests=(
+  "testKeyboardFocusedLayoutShowsWaveformEditBar"
+  "testPhoneLandscapePopupBudgetsStayInsideViewport"
+  "testPhoneMoreTabOpensPopupContainingHome"
 )
 
 only_testing_args=(
@@ -87,6 +104,7 @@ base_xcode_args=(
   -skipPackagePluginValidation
   -skipMacroValidation
   -jobs 2
+  COMPILER_INDEX_STORE_ENABLE=NO
   "${only_testing_args[@]}"
 )
 if [[ "$PARALLEL_TESTING_ENABLED" == "YES" ]]; then
@@ -94,9 +112,24 @@ if [[ "$PARALLEL_TESTING_ENABLED" == "YES" ]]; then
     -parallel-testing-worker-count "$PARALLEL_WORKER_COUNT"
   )
 fi
+if [[ -n "$CLONED_SOURCE_PACKAGES_DIR_PATH" ]]; then
+  base_xcode_args+=(
+    -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR_PATH"
+  )
+fi
+if [[ -n "$ENABLE_CODE_COVERAGE" ]]; then
+  base_xcode_args+=(
+    -enableCodeCoverage "$ENABLE_CODE_COVERAGE"
+  )
+fi
 for test_name in "${physical_only_tests[@]}"; do
   base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")
 done
+if [[ "$DESTINATION" != *"iPhone"* ]]; then
+  for test_name in "${phone_only_tests[@]}"; do
+    base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")
+  done
+fi
 
 destination_value() {
   local wanted_key="$1"

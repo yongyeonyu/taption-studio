@@ -441,7 +441,7 @@ struct TimelineTrackpadView: View {
                         .stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
                 }
             }
-            .overlay(alignment: .topTrailing) {
+            .overlay {
                 if Self.showsAutomationTwoFingerSliceReplayControl {
                     Button {
                         automationTwoFingerSliceReplayToken += 1

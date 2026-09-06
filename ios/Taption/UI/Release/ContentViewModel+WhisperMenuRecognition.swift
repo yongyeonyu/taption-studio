@@ -447,10 +447,19 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
-        // The disk scan is the first moment the app knows which models exist,
-        // so the launch default is completed here — and only here, while the
-        // user has picked nothing.
-        adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: reason)
+        if didForceModelStorageFixture {
+            // Launch hydration can finish after the UI-test fixture has pinned
+            // Small. Keep that deterministic choice and never prewarm the fake
+            // artifacts through the normal selection path.
+            selectWhisperMenuModelForModelStorageFixture(
+                Self.whisperModelStorageFixtureSelectedModelID
+            )
+        } else {
+            // The disk scan is the first moment the app knows which models
+            // exist, so complete the launch default while the user has picked
+            // nothing.
+            adoptWhisperRecognitionLaunchDefaultForInstalledModels(reason: reason)
+        }
     }
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {

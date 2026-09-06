@@ -1,7 +1,6 @@
 import CoreGraphics
 
 extension EditorFrameLayout {
-    nonisolated static let landscapeEditingKeyboardAccessoryHeight: CGFloat = 80
     /// Gap between the bottom of the edit-mode frames (the touch widget) and the
     /// top of the software keyboard.
     ///
@@ -380,14 +379,11 @@ extension EditorFrameLayout {
     nonisolated static func landscapeEditingVisibleKeyboardHeight(
         from keyboardHeight: CGFloat
     ) -> CGFloat {
-        #if targetEnvironment(simulator)
-        guard keyboardHeight > 400 else {
-            return keyboardHeight
-        }
-        return max(81, keyboardHeight - landscapeEditingKeyboardAccessoryHeight)
-        #else
+        // UIKit reports the complete occupied keyboard frame, including the
+        // simulator's shortcut/accessory row. Removing that row from the
+        // measured height placed the bottom transport inside the keyboard,
+        // where it remained visible through translucency but was not hittable.
         return keyboardHeight
-        #endif
     }
 
 }

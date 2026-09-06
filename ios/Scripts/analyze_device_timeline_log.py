@@ -8519,6 +8519,7 @@ def main() -> int:
     touch_drag_summary_window_metadata: list[tuple[dt.datetime, dt.datetime, str, str]] = []
     touch_window_render_packet_sample_counts_by_kind_and_playback_state: Counter[str] = Counter()
     touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state: Counter[str] = Counter()
+    touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state: Counter[str] = Counter()
 
     def playback_state(record: dict[str, Any]) -> str:
         if record.get("is_playing") is True:
@@ -8597,6 +8598,8 @@ def main() -> int:
     touch_drag_retained_render_window_state_counts: Counter[str] = Counter()
     touch_drag_retained_render_cache_hit_count = 0
     touch_drag_retained_render_cache_miss_count = 0
+    touch_drag_retained_layout_cache_hit_count = 0
+    touch_drag_retained_leaf_no_publish_count = 0
     touch_drag_render_packet_stability_keys: set[str] = set()
     if input_path and input_path.exists():
         for record in load_jsonl(input_path):
@@ -8727,7 +8730,10 @@ def main() -> int:
                 event_name == "input_editor_trace"
                 and record.get("action") == "keyboard_hide"
                 and (
-                    record.get("phase") == "will_hide_dismiss_editing"
+                    record.get("phase") in {
+                        "will_hide_dismiss_editing",
+                        "responder_requested_terminal_editing_exit",
+                    }
                     or record.get("should_dismiss_editing") is True
                     or record.get("focused_hide_treated_as_explicit") is True
                 )
@@ -8969,6 +8975,26 @@ def main() -> int:
                 if swiftui_publishes is not None:
                     touch_drag_summary_detail_field_counts["swiftui_publish_count_per_drag"] += 1
                     touch_drag_summary_swiftui_publish_total += int(swiftui_publishes)
+                visual_callbacks = numeric(record, "visual_callback_count_per_drag")
+                retained_layer_updates = numeric(
+                    record,
+                    "touch_indicator_layer_update_count_per_drag",
+                )
+                if (
+                    swiftui_publishes == 0
+                    and visual_callbacks is not None
+                    and visual_callbacks > 0
+                    and retained_layer_updates is not None
+                    and retained_layer_updates > 0
+                    and record.get("touch_indicator_layer_update_source")
+                    == "trackpad_touch_indicator_calayer"
+                ):
+                    touch_drag_retained_leaf_no_publish_count += 1
+                    window_key = touch_window_key(record)
+                    if not window_key.startswith("unknown|") and not window_key.endswith("|unknown"):
+                        touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state[
+                            window_key
+                        ] += 1
 
         for packet_timestamp, packet_record in c104_timeline_render_packet_records:
             if not any(
@@ -8983,11 +9009,35 @@ def main() -> int:
                 if state == "miss":
                     touch_drag_retained_render_cache_miss_count += 1
             cache_hit = bool_value(packet_record, "c104_retained_render_window_cache_hit")
+            retained_layout_cache_hit = (
+                bool_value(
+                    packet_record,
+                    "is_c132_retained_visible_window_layout_cache_active",
+                )
+                is True
+                and (
+                    bool_value(
+                        packet_record,
+                        "c132_retained_visible_window_layout_cache_hit",
+                    )
+                    is True
+                    or (
+                        numeric(
+                            packet_record,
+                            "c132_retained_visible_window_layout_cache_hit_count",
+                        )
+                        or 0
+                    )
+                    > 0
+                )
+            )
             if cache_hit is not None:
                 if cache_hit:
                     touch_drag_retained_render_cache_hit_count += 1
                 elif state != "miss":
                     touch_drag_retained_render_cache_miss_count += 1
+            if retained_layout_cache_hit:
+                touch_drag_retained_layout_cache_hit_count += 1
             stability_key = packet_record.get("c104_render_packet_stability_key")
             if isinstance(stability_key, str) and stability_key:
                 touch_drag_render_packet_stability_keys.add(stability_key)
@@ -8995,7 +9045,7 @@ def main() -> int:
                 if start <= packet_timestamp <= end:
                     window_key = f"{kind}|{state_name}"
                     touch_window_render_packet_sample_counts_by_kind_and_playback_state[window_key] += 1
-                    if cache_hit is True:
+                    if cache_hit is True or retained_layout_cache_hit:
                         touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state[window_key] += 1
         input_mismatches = {
             key: value for key, value in input_sessions.items()
@@ -9049,9 +9099,16 @@ def main() -> int:
     if args.require_touch_drag_retained_render_packet_evidence:
         if not touch_drag_summary_windows:
             failures.append("missing touch drag summary window evidence")
-        if touch_drag_render_packet_sample_count == 0:
+        if (
+            touch_drag_render_packet_sample_count == 0
+            and touch_drag_retained_leaf_no_publish_count == 0
+        ):
             failures.append("missing touch drag retained render packet sample evidence")
-        if touch_drag_retained_render_cache_hit_count == 0:
+        if (
+            touch_drag_retained_render_cache_hit_count == 0
+            and touch_drag_retained_layout_cache_hit_count == 0
+            and touch_drag_retained_leaf_no_publish_count == 0
+        ):
             failures.append("missing touch drag retained render packet cache-hit evidence")
     if args.require_timeline_visible_follow_evidence:
         if timeline_visible_follow_sample_count == 0:
@@ -9163,12 +9220,16 @@ def main() -> int:
                 for key in state_keys
             ):
                 failures.append(f"missing {state_name} touch-window latency evidence")
-            if not any(
+            has_retained_leaf_no_publish = any(
+                touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state.get(key, 0) > 0
+                for key in state_keys
+            )
+            if not has_retained_leaf_no_publish and not any(
                 touch_window_render_packet_sample_counts_by_kind_and_playback_state.get(key, 0) > 0
                 for key in state_keys
             ):
                 failures.append(f"missing {state_name} touch-window render packet evidence")
-            if not any(
+            if not has_retained_leaf_no_publish and not any(
                 touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state.get(key, 0) > 0
                 for key in state_keys
             ):
@@ -10998,6 +11059,12 @@ def main() -> int:
         "touch_drag_retained_render_cache_miss_count": (
             touch_drag_retained_render_cache_miss_count
         ),
+        "touch_drag_retained_layout_cache_hit_count": (
+            touch_drag_retained_layout_cache_hit_count
+        ),
+        "touch_drag_retained_leaf_no_publish_count": (
+            touch_drag_retained_leaf_no_publish_count
+        ),
         "touch_drag_render_packet_stability_key_unique_count": len(
             touch_drag_render_packet_stability_keys
         ),
@@ -11018,6 +11085,9 @@ def main() -> int:
         ),
         "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state": dict(
             touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state
+        ),
+        "touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state": dict(
+            touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state
         ),
         "xcui_multitouch_record_count": xcui_multitouch_record_count,
         "xcui_multitouch_two_or_more_touch_count": (

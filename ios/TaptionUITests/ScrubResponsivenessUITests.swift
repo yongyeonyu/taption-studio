@@ -58,9 +58,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
         // DEX-203: rely on panel.global_canvas (below) as the readiness seam;
         // `screen.editor` container does not reliably surface as an element.
 
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = largestGlobalCanvas(app)
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing panel.global_canvas scrub surface")
 
         let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
@@ -74,6 +72,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
         // segment so we can prove the model frame tracks the absolute overview
         // touch while the main-timeline playhead stays pinned at center.
         var samples: [(t: TimeInterval, frame: Int, videoFrame: Int?)] = []
+        var sampleTargetFractions: [CGFloat] = []
         var centerSamples: [(playheadX: Double, viewportWidth: Double)] = []
         let startUptime = ProcessInfo.processInfo.systemUptime
         for step in 1...scrubSteps {
@@ -90,6 +89,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
                     frame: frame,
                     videoFrame: hasFrameLabel ? parseCurrentFrame(frameLabel.label) : nil
                 ))
+                sampleTargetFractions.append(toFraction)
             }
             if let playheadX = timelineProjectionValue(
                 app,
@@ -156,6 +156,21 @@ final class ScrubResponsivenessUITests: XCTestCase {
             ? parseTotalFrames(frameLabel.label)
             : globalCanvasTotalFrames(app)
         if let total = totalFrames, total > 0 {
+            let framesPerPoint = Double(total) / max(1, Double(globalCanvas.frame.width))
+            let fingerCoordinateToleranceFrames = max(
+                2,
+                Int(ceil(framesPerPoint * 3))
+            )
+            for (sample, targetFraction) in zip(samples, sampleTargetFractions) {
+                let expectedFrame = Int(
+                    (Double(total) * Double(targetFraction)).rounded()
+                )
+                XCTAssertLessThanOrEqual(
+                    abs(sample.frame - expectedFrame),
+                    fingerCoordinateToleranceFrames,
+                    "Global canvas frame did not follow the finger position: expected=\(expectedFrame) actual=\(sample.frame) tolerance=\(fingerCoordinateToleranceFrames)"
+                )
+            }
             XCTAssertGreaterThan(
                 lastFrame,
                 Int(Double(total) * 0.4),
@@ -169,9 +184,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
     @MainActor
     func testZoomedTimelineTouchKeepsVisiblePlayheadSynchronized() throws {
         let app = launchFixture()
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = largestGlobalCanvas(app)
         let waveformSurface = app.descendants(matching: .any)
             .matching(identifier: "timeline.surface.waveform_panel")
             .firstMatch
@@ -314,9 +327,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
     @MainActor
     func testTimelineScrubEmitsRealInteractionMetric() throws {
         let app = launchFixture()
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = largestGlobalCanvas(app)
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing scrub metric surface")
 
         let metric = XCTOSSignpostMetric(
@@ -340,6 +351,14 @@ final class ScrubResponsivenessUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func largestGlobalCanvas(_ app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+        return query.allElementsBoundByIndex.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? query.firstMatch
+    }
 
     private func launchFixture() -> XCUIApplication {
         let app = XCUIApplication()

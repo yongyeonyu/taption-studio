@@ -11,7 +11,7 @@ struct NLEDragSkimmingPolicyTests {
         #expect(!NLEDragSkimmingPolicy.allowsVADSnapping(for: .subtitleSegmentMove))
     }
 
-    @Test func upperNavigationSurfacesMatchTouchWidgetMappingAndDirection() {
+    @Test func translatedNavigationSurfacesMatchTouchWidgetMappingAndDirection() {
         let totalFrames = 1_000
         let zoomState = TimelineZoomState(scale: TimelineZoomState.fitScale)
         let layout = TimelineViewportLayout.make(
@@ -22,8 +22,7 @@ struct NLEDragSkimmingPolicyTests {
         )
         let resolvedFrames = [
             NLEDragSkimmingSurface.widgetPlayheadDrag,
-            .waveformDrag,
-            .globalCanvasDrag
+            .waveformDrag
         ].map { surface in
             NLEDragSkimmingPolicy.touchWidgetNavigationFrame(
                 anchorFrame: 500,
@@ -125,7 +124,7 @@ struct NLEDragSkimmingPolicyTests {
         #expect(frame == 563)
     }
 
-    @Test func sharedUpperNavigationMappingPreservesZoomParityAndClamps() {
+    @Test func sharedTranslatedNavigationMappingPreservesZoomParityAndClamps() {
         let totalFrames = 1_000
         let zoomState = TimelineZoomState(scale: 4)
         let layout = TimelineViewportLayout.make(
@@ -154,8 +153,7 @@ struct NLEDragSkimmingPolicyTests {
         }
 
         #expect(frame(surface: .widgetPlayheadDrag) == frame(surface: .waveformDrag))
-        #expect(frame(surface: .widgetPlayheadDrag) == frame(surface: .globalCanvasDrag))
         #expect(frame(anchor: 999, translation: 100_000, surface: .waveformDrag) == 1_000)
-        #expect(frame(anchor: 0, translation: -100_000, surface: .globalCanvasDrag) == 0)
+        #expect(frame(anchor: 0, translation: -100_000, surface: .widgetPlayheadDrag) == 0)
     }
 }

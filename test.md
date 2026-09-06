@@ -34,6 +34,32 @@ screenshot alone.
 
 ## Admission and evidence rules
 
+- `QE9A4M2Q7V` Simulator 대체 실행은 clean baseline source
+  `ee74f80321aedce197b8f6be6c40da21a1e35466`, `00.01.98 (200)`에서
+  전체 단위 테스트 `7,319 PASS / 2 SKIP / 0 FAIL`을 확인했다. 전용 iPad
+  Air 11-inch (M4), iOS 26.5 Simulator의 canonical XCUITest는
+  `28 PASS / 67 FAIL / 6 SKIP`이므로 전체 lane은 FAIL이다. 키보드 프레임
+  보정과 해당 UI 테스트 정지·탭 경로를 수정한 working tree의 집중 회귀는
+  레이아웃 `17 / 17`, 실제 좌표 탭·다중 자막 이동·키보드 유지 `1 / 1`
+  PASS다. 전체 결과와 분류는
+  `ios/Reports/QE9A4M2Q7V/simulator-00.01.98-200-r2/summary.md`에 있다.
+  이 Simulator 결과는 아래 실기기·TestFlight·대표자 터치·VoiceOver·출력
+  픽셀·thermal 게이트를 닫지 않는다.
+- `QF9S5M2K7R` ran the focused physical-XCTest matrix on the connected iPad Pro
+  12.9-inch (6th generation), iPadOS `26.6.1 (23G83)`, using the Debug test host
+  `com.taption.studio.tests` `00.01.99 (201)`. Touch keyboard/L-handle,
+  multitouch pinch, two-finger slice replay, STT prewarm/drag and the final
+  video-analysis VAD/Cut/persistence/rerun path each have a named `1 / 1 PASS`
+  result. The final video-analysis run took `447.147 s`, read back clip counts
+  `VAD 2 -> 1`, `+10 = 63`, `-10 = 4`, rerun `4`, and logged thermal `0`, memory
+  pressure `normal`, zero crash/fatal/memory-warning events. The real
+  Files/Downloads picker remains an unmet fixture prerequisite because no
+  matching video exists in iPad Downloads. The test host has no iCloud
+  entitlement, so its exact unavailable-state UI is verified but shipping-app
+  iCloud upload remains open. Full evidence and boundaries are in
+  `ios/Reports/QF9S5M2K7R/PHYSICAL_IPAD_XCTEST_SUMMARY.md`. This does not prove
+  TestFlight-client installation, owner-finger observation, VoiceOver or output
+  pixels.
 - `QE9A4M2Q7V` installed the clean Debug test app for `00.01.97 (199)` on the
   connected 12.9-inch iPad Pro without uninstalling or replacing its data
   container. The app embedded source `ee61c61d4a52ac8f12e6020464c258fcde672e32`
@@ -880,15 +906,26 @@ screenshot alone.
   selected-row behavior, signed cross-zero leading/trailing filler, cancel, one
   Undo, save/reopen, player, waveform and export frame truth.
 
-- [ ] `GC29D6R8P4` On one admitted iPad and compact-iPhone candidate, compare
-  one-finger Global Canvas drags with Track Direction reversal Off and On. A
-  right/left Global Canvas drag must keep the same respective physical mapping
-  in both settings, while Touch Widget, waveform, precise scrub and shuttle
-  must still flip with the setting. Record exact start/end frames, synchronized
-  video/timeline surfaces, owner-finger observation and current-session console
-  logs. The focused Simulator prerequisite passed 35 / 35 under
-  `ios/Reports/Focused/20260829T084341Z-SE29F6P8Q4-GC29D6R8P4-r2/`; it is not
-  physical-touch evidence.
+- [ ] `GC29D6R8P4`, `GC9D6F2K8R` On one admitted iPad and compact-iPhone
+  candidate, compare one-finger Global Canvas drags with Track Direction
+  reversal Off and On. From a playhead position different from the touch-down
+  position, the first moving sample and every reversal must place the project
+  frame at the current finger X on the full-duration overview without zoom or
+  sensitivity scaling; both ends must clamp exactly. The detailed playhead must
+  remain fixed at center while video, ruler, waveform, clips and subtitles stay
+  on that frame. A right/left Global Canvas drag must keep the same respective
+  physical mapping in both settings, while Touch Widget, waveform, precise
+  scrub and shuttle must still flip with the setting. Verify tap/marker and
+  two-finger pinch remain distinct, and record exact finger/start/end frames,
+  synchronized surfaces, owner-finger observation and current-session console
+  logs. Focused Simulator prerequisites passed `79 / 79`, absolute-position
+  drag `1 / 1` and pinch regression `1 / 1` under
+  `ios/Reports/Focused/20260906T035940Z-GC9D6F2K8R-unit-r3/`,
+  `ios/Reports/Focused/20260906T040053Z-GC9D6F2K8R-xcui/` and
+  `ios/Reports/Focused/20260906T040243Z-GC9D6F2K8R-pinch-regression/`.
+  The earlier direction prerequisite passed `35 / 35` under
+  `ios/Reports/Focused/20260829T084341Z-SE29F6P8Q4-GC29D6R8P4-r2/`; none of
+  these Simulator runs is physical-touch evidence.
 
 - [ ] `SE29F6P8Q4` On an admitted physical iPad in landscape Subtitle Edit
   mode, verify the marked lower-left region shows one previous subtitle, the

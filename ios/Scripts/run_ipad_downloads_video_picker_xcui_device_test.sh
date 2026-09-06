@@ -3,8 +3,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
-SCHEME="${SCHEME:-Taption}"
+SCHEME="${SCHEME:-TaptionPhysicalUITests}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
+TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"
+REUSE_BUILD_FOR_TESTING="${REUSE_BUILD_FOR_TESTING:-0}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-ipad-downloads-video-picker-xcui}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/IPadDownloadsVideoPickerXCUITestDerivedData}"
@@ -84,31 +86,45 @@ EOF
   fi
 fi
 
-if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
-  /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
-  END { exit invalid ? 1 : 0 }
-' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
-  echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
-  rm -rf "$SOURCE_PACKAGES_PATH"
+if [[ "$REUSE_BUILD_FOR_TESTING" == "1" ]]; then
+  XCTESTRUN_PATH="$(find "$DERIVED_DATA_PATH/Build/Products" -maxdepth 1 -type f \
+    -name "${SCHEME}_*_iphoneos*.xctestrun" -print -quit 2>/dev/null || true)"
+  if [[ -z "$XCTESTRUN_PATH" ]]; then
+    echo "REUSE_BUILD_FOR_TESTING=1 but no $SCHEME physical xctestrun exists under $DERIVED_DATA_PATH" >&2
+    exit 2
+  fi
+  printf 'reused_xctestrun=%s\n' "$XCTESTRUN_PATH" >"$BUILD_FOR_TESTING_LOG_PATH"
+  printf 'package_resolution=reused\n' >"$PACKAGE_RESOLVE_LOG_PATH"
+else
+  if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
+    /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
+    END { exit invalid ? 1 : 0 }
+  ' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
+    echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
+    rm -rf "$SOURCE_PACKAGES_PATH"
+  fi
+
+  run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
+    -resolvePackageDependencies \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    -skipPackagePluginValidation \
+    -skipMacroValidation
+
+  run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" \
+    -destination "platform=iOS,id=$XCODE_DESTINATION_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    -enableCodeCoverage NO \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    "TEST_TARGET_NAME=$TEST_TARGET_NAME" \
+    -skipPackagePluginValidation \
+    -skipMacroValidation \
+    build-for-testing
 fi
-
-run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
-  -resolvePackageDependencies \
-  -project "$PROJECT_PATH" \
-  -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -skipPackagePluginValidation \
-  -skipMacroValidation
-
-run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
-  -project "$PROJECT_PATH" \
-  -scheme "$SCHEME" \
-  -configuration "$CONFIGURATION" \
-  -destination "platform=iOS,id=$XCODE_DESTINATION_ID" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -skipPackagePluginValidation \
-  -skipMacroValidation \
-  build-for-testing
 
 if device_is_locked; then
   echo "device locked after build-for-testing; unlock the device and rerun. lock log: $REPORT_DIR/device-lock-state.log" >&2
@@ -126,8 +142,12 @@ run_xcodebuild_quiet "$XCUITEST_LOG_PATH" \
   -destination "platform=iOS,id=$XCODE_DESTINATION_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -parallel-testing-enabled NO \
+  -enableCodeCoverage NO \
+  COMPILER_INDEX_STORE_ENABLE=NO \
+  "TEST_TARGET_NAME=$TEST_TARGET_NAME" \
   -skipPackagePluginValidation \
   -skipMacroValidation \
+  -collect-test-diagnostics never \
   -resultBundlePath "$XCUITEST_RESULT_BUNDLE_PATH" \
   "-only-testing:$TEST_FILTER" \
   test-without-building

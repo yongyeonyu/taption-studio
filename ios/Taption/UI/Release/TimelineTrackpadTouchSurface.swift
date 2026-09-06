@@ -611,16 +611,13 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             flush: true
         )
 
-        TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = true
-        defer {
-            TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = false
-        }
-
         let visualOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
             startCentroid: startCentroid,
             currentCentroid: endCentroid
         )
+        TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = true
         onTwoFingerSliceVisualOffsetChanged(visualOffset)
+        TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = false
         diagnostic.recordVisualCallback(
             mode: "two_finger_slice",
             moveBeganUptime: moveUptime,
@@ -628,29 +625,41 @@ final class TimelineTrackpadUIView: UIView, UIGestureRecognizerDelegate {
             countsAsModelCommit: false
         )
 
-        onTwoFingerSliceTriggered()
-        diagnostic.recordModelCommit(mode: "two_finger_slice")
-        onTwoFingerSliceVisualOffsetChanged(0)
+        // The real gesture delivers its changed and ended phases on separate
+        // event-loop turns. Keep the replay equivalent: the visual callback
+        // mutates SwiftUI state, and the next turn receives the refreshed
+        // commit closure instead of the pre-change value captured by this
+        // representable update.
+        let pendingDiagnostic = diagnostic
+        DispatchQueue.main.async { [weak self, pendingDiagnostic] in
+            guard let self else { return }
+            var completedDiagnostic = pendingDiagnostic
+            TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = true
+            self.onTwoFingerSliceTriggered()
+            completedDiagnostic.recordModelCommit(mode: "two_finger_slice")
+            self.onTwoFingerSliceVisualOffsetChanged(0)
+            TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = false
 
-        var summaryFields = diagnostic.fields(
-            endedUptime: CACurrentMediaTime(),
-            phase: "ended",
-            touchCount: 2,
-            mode: "two_finger_slice",
-            inputKind: "multi_touch",
-            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
-            location: endCentroid,
-            allowsTwoFingerSlice: allowsTwoFingerSlice,
-            preservesKeyboard: preservesKeyboardOnTouch,
-            isPlaying: isPlaying,
-            touchWindowKind: "two_finger_slice"
-        )
-        summaryFields["touch_replay_source"] = .string(replaySource)
-        InteractionDiagnosticsLogger.shared.log(
-            "input_touch_trackpad_drag_summary",
-            fields: summaryFields,
-            flush: true
-        )
+            var summaryFields = completedDiagnostic.fields(
+                endedUptime: CACurrentMediaTime(),
+                phase: "ended",
+                touchCount: 2,
+                mode: "two_finger_slice",
+                inputKind: "multi_touch",
+                screenMode: self.preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+                location: endCentroid,
+                allowsTwoFingerSlice: self.allowsTwoFingerSlice,
+                preservesKeyboard: self.preservesKeyboardOnTouch,
+                isPlaying: self.isPlaying,
+                touchWindowKind: "two_finger_slice"
+            )
+            summaryFields["touch_replay_source"] = .string(replaySource)
+            InteractionDiagnosticsLogger.shared.log(
+                "input_touch_trackpad_drag_summary",
+                fields: summaryFields,
+                flush: true
+            )
+        }
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

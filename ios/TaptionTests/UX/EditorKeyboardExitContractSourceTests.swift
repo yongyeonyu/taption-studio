@@ -90,7 +90,9 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(classifierBody.contains("isAuthoritativeSubtitleTextInputFocusOwner"))
         #expect(classifierBody.contains("software_keyboard_dismiss_classification_rejected_stale_focus_owner"))
         #expect(classifierBody.contains("guard shouldClassifyBlockedResignAsUserKeyboardDismiss"))
-        #expect(classifierBody.contains("|| isSettledIncomingReplacementOwner else"))
+        #expect(classifierBody.contains("|| isSettledIncomingReplacementOwner"))
+        #expect(classifierBody.contains("|| isRetentionResponderWithoutLiveHandoffShield else"))
+        #expect(classifierBody.contains("&& effectiveFocusAcquisitionShieldSegmentID == nil"))
         #expect(classifierBody.contains("retireCompletedBoundaryDragPreservationForKeyboardHideIfNeeded"))
         #expect(classifierBody.contains("software_keyboard_dismiss_intent_classified"))
 

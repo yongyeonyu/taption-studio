@@ -7275,6 +7275,161 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(summary["touch_drag_retained_render_cache_miss_count"], 0)
         self.assertEqual(summary["touch_drag_render_packet_stability_key_unique_count"], 1)
 
+    def test_touch_drag_retained_leaf_without_swiftui_publish_is_retention_proof(self) -> None:
+        start = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def timestamp(milliseconds: int) -> str:
+            return (start + timedelta(milliseconds=milliseconds)).isoformat().replace(
+                "+00:00",
+                "Z",
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": timestamp(0),
+                        "automation_session_id": "session-retained-leaf",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": timestamp(100),
+                        "automation_session_id": "session-retained-leaf",
+                        "latency_kind": "first_preview_pan_changed",
+                        "touch_down_elapsed_ms": 5,
+                        "touch_window_kind": "trackpad_pan",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(150),
+                        "automation_session_id": "session-retained-leaf",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 100,
+                        "touch_move_to_visual_ms": 2,
+                        "touch_window_kind": "trackpad_pan",
+                        "is_playing": False,
+                        "swiftui_publish_count_per_drag": 0,
+                        "visual_callback_count_per_drag": 4,
+                        "touch_indicator_layer_update_count_per_drag": 4,
+                        "touch_indicator_layer_update_source": "trackpad_touch_indicator_calayer",
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": timestamp(300),
+                        "automation_session_id": "session-retained-leaf",
+                        "latency_kind": "first_preview_pinch_changed",
+                        "touch_down_elapsed_ms": 6,
+                        "touch_window_kind": "pinch",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(350),
+                        "automation_session_id": "session-retained-leaf",
+                        "current_session_marker": True,
+                        "input_kind": "multi_touch",
+                        "touch_down_elapsed_ms": 120,
+                        "touch_move_to_visual_ms": 3,
+                        "touch_window_kind": "pinch",
+                        "is_playing": True,
+                        "swiftui_publish_count_per_drag": 0,
+                        "visual_callback_count_per_drag": 5,
+                        "touch_indicator_layer_update_count_per_drag": 5,
+                        "touch_indicator_layer_update_source": "trackpad_touch_indicator_calayer",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-retained-render-packet-evidence",
+                "--require-touch-window-playback-state-split",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = self.parse_summary(result.stdout)
+        self.assertEqual(summary["touch_drag_retained_leaf_no_publish_count"], 2)
+        self.assertEqual(
+            summary["touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state"],
+            {"pinch|playing": 1, "trackpad_pan|stopped": 1},
+        )
+
+    def test_touch_drag_retained_layout_cache_hit_is_retention_proof(self) -> None:
+        start = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def timestamp(milliseconds: int) -> str:
+            return (start + timedelta(milliseconds=milliseconds)).isoformat().replace(
+                "+00:00",
+                "Z",
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": timestamp(0),
+                        "automation_session_id": "session-retained-layout",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(220),
+                        "automation_session_id": "session-retained-layout",
+                        "c104_retained_render_window_state": "disabled",
+                        "c104_retained_render_window_cache_hit": False,
+                        "is_c132_retained_visible_window_layout_cache_active": True,
+                        "c132_retained_visible_window_layout_cache_hit": False,
+                        "c132_retained_visible_window_layout_cache_hit_count": 3,
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(400),
+                        "automation_session_id": "session-retained-layout",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 250,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-retained-render-packet-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = self.parse_summary(result.stdout)
+        self.assertEqual(summary["touch_drag_retained_layout_cache_hit_count"], 1)
+
     def test_touch_drag_summary_detail_field_gate_rejects_incomplete_summary(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -8505,6 +8660,46 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("missing explicit keyboard hide dismissal evidence", result.stdout)
+
+    def test_responder_terminal_keyboard_hide_phase_is_explicit_dismissal(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-terminal-keyboard-hide",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-terminal-keyboard-hide",
+                        "action": "keyboard_hide",
+                        "phase": "responder_requested_terminal_editing_exit",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"xcui_touch_keyboard_hide_dismiss_count": 1', result.stdout)
 
     def test_timeline_visible_follow_gate_rejects_mismatch_and_slow_dispatch(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

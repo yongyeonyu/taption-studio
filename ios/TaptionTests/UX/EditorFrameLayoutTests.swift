@@ -364,6 +364,11 @@ struct EditorFrameLayoutTests {
             keyboardHeight: 300
         ) == nil)
     }
+
+    @Test func landscapeEditingKeepsTheCompleteKeyboardOccupiedHeight() {
+        #expect(EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(from: 383) == 383)
+        #expect(EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(from: 512) == 512)
+    }
 }
 
 private extension CGRect {

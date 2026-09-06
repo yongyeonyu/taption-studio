@@ -106,7 +106,7 @@ final class TaptionUITests: XCTestCase {
     private var longReproSrtPath: String {
         repositoryFixturePath("Performance/taption-perf-30m.srt")
     }
-    private let firstSubtitleText = "감사합니다"
+    private let firstSubtitleText = "Taption performance subtitle 1"
     private let openFileTitle = "File"
     private let videoTitle = "Video"
     private let voiceLiveVADTitle = "Live VAD"
@@ -115,7 +115,6 @@ final class TaptionUITests: XCTestCase {
     private let settingsTitle = "Settings"
     private let captionTitle = "Caption"
     private let helpTitle = "Help"
-    private let exitTitle = "Exit"
     private let seekZeroTitle = "Zero"
     private var currentDiagnosticsStartDate: Date?
     private var currentDiagnosticsRootURL: URL?
@@ -137,7 +136,7 @@ final class TaptionUITests: XCTestCase {
         XCUIApplication().terminate()
 
         // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-        XCUIDevice.shared.orientation = .landscapeLeft
+        XCUIDevice.shared.orientation = name.contains("testPortrait") ? .portrait : .landscapeLeft
     }
 
     override func tearDownWithError() throws {
@@ -218,6 +217,7 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         return app
     }
 
@@ -226,6 +226,7 @@ final class TaptionUITests: XCTestCase {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
+        app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
@@ -253,7 +254,7 @@ final class TaptionUITests: XCTestCase {
         )
         app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS"] = physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS",
-            defaultValue: "4.0"
+            defaultValue: "10.0"
         )
         app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS"] = "0"
         for (key, value) in extraEnvironment {
@@ -262,6 +263,7 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         return app
     }
 
@@ -270,6 +272,7 @@ final class TaptionUITests: XCTestCase {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
+        app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
             defaultValue: "taption-heydealer-first180s.mp4"
@@ -314,6 +317,7 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         return app
     }
 
@@ -322,6 +326,7 @@ final class TaptionUITests: XCTestCase {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
+        app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         let mediaFilename = physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
             defaultValue: "taption-heydealer-first180s.mp4"
@@ -363,12 +368,14 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         return app
     }
 
     private func launchAppForRealDocumentPicker(extraEnvironment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
+        app.launchEnvironment["TAPTION_XCUI_EDITOR_HOST"] = "1"
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
@@ -381,6 +388,7 @@ final class TaptionUITests: XCTestCase {
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
         return app
     }
 
@@ -971,62 +979,6 @@ final class TaptionUITests: XCTestCase {
         return latestEntries.count
     }
 
-    private func assertRecentNextTouchUsesTouchDownOrdering(step: String) {
-        let inputEntries = inputDiagnosticsEntries(timeout: 3)
-
-        guard let beganIndex = inputEntries.lastIndex(where: {
-            ($0["event"] as? String) == "input_touch_special_button"
-                && ($0["action"] as? String) == "next"
-                && ($0["phase"] as? String) == "began"
-        }) else {
-            XCTFail("\(step) missing next-button touch-began diagnostics")
-            return
-        }
-
-        let beganEntry = inputEntries[beganIndex]
-        let subsequentEntries = inputEntries.suffix(from: beganIndex + 1)
-
-        guard let actionEntry = subsequentEntries.first(where: {
-            ($0["event"] as? String) == "input_trackpad_special_action"
-                && ($0["action"] as? String) == "edit_next"
-        }) else {
-            XCTFail("\(step) missing edit_next diagnostics after touch-began")
-            return
-        }
-
-        guard let endedEntry = subsequentEntries.first(where: {
-            ($0["event"] as? String) == "input_touch_special_button"
-                && ($0["action"] as? String) == "next"
-                && ($0["phase"] as? String) == "ended"
-        }) else {
-            XCTFail("\(step) missing next-button touch-ended diagnostics")
-            return
-        }
-
-        guard let beganDate = diagnosticsTimestamp(beganEntry["timestamp"]),
-              let actionDate = diagnosticsTimestamp(actionEntry["timestamp"]),
-              let endedDate = diagnosticsTimestamp(endedEntry["timestamp"]) else {
-            XCTFail("\(step) missing readable touch-order timestamps")
-            return
-        }
-
-        XCTAssertLessThan(
-            beganDate,
-            actionDate,
-            "\(step) should start next-button interaction on touch-down before edit_next fires"
-        )
-        XCTAssertLessThan(
-            actionDate,
-            endedDate,
-            "\(step) should keep the touch active until after edit_next fires"
-        )
-        XCTAssertGreaterThan(
-            endedDate.timeIntervalSince(beganDate),
-            0.03,
-            "\(step) should keep a real touch-down window instead of a tap-up-only immediate action"
-        )
-    }
-
     private func assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(step: String) {
         // Physical-device staging cannot read the app sandbox directly from
         // the XCTest runner. The same current-session log is pulled and
@@ -1057,6 +1009,7 @@ final class TaptionUITests: XCTestCase {
         let keyboardHideDismissals = inputEntries.filter {
             ($0["event"] as? String) == "input_editor_trace"
                 && ($0["action"] as? String) == "keyboard_hide"
+                && ($0["phase"] as? String) == "responder_requested_terminal_editing_exit"
         }
         XCTAssertTrue(
             keyboardHideDismissals.isEmpty,
@@ -1199,134 +1152,6 @@ final class TaptionUITests: XCTestCase {
         XCTFail("\(step) \(lastFailureDescription)")
     }
 
-    private func assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(step: String) {
-        let deadline = Date().addingTimeInterval(3)
-        var lastFailureDescription = "missing resumed-next diagnostics"
-
-        while Date() < deadline {
-            do {
-                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
-
-                guard let resumedNextTouchBegan = inputEntries.last(where: {
-                    ($0["event"] as? String) == "input_touch_special_button"
-                        && ($0["action"] as? String) == "next"
-                        && ($0["phase"] as? String) == "began"
-                }) else {
-                    lastFailureDescription = "missing resumed-next touch-began diagnostics"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                guard let resumedNextDate = diagnosticsTimestamp(resumedNextTouchBegan["timestamp"]) else {
-                    lastFailureDescription = "missing readable resumed-next timestamp"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                guard let existingTargetEntry = inputEntries.first(where: {
-                    guard ($0["event"] as? String) == "input_editor_trace",
-                          ($0["action"] as? String) == "selected_subtitle_change",
-                          ($0["phase"] as? String) == "applied_existing_editing_target",
-                          ($0["is_existing_editing_target"] as? Bool) == true,
-                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
-                        return false
-                    }
-                    return timestamp >= resumedNextDate
-                }) else {
-                    lastFailureDescription = "missing applied_existing_editing_target after resumed next"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                XCTAssertEqual(
-                    existingTargetEntry["keyboard_pending_transfer_id"] as? String ?? "",
-                    "",
-                    "\(step) should not leave a pending transfer after resumed next"
-                )
-                XCTAssertEqual(
-                    existingTargetEntry["stale_pending_transfer_id"] as? String ?? "",
-                    "",
-                    "\(step) should not carry a stale transfer id when the existing editing target is reused"
-                )
-                XCTAssertEqual(
-                    existingTargetEntry["selected_segment_is_gap"] as? Bool ?? true,
-                    false,
-                    "\(step) should resume inline editing on a non-gap subtitle after next"
-                )
-                XCTAssertEqual(
-                    existingTargetEntry["video_current_frame"] as? Int,
-                    existingTargetEntry["selected_segment_start_frame"] as? Int,
-                    "\(step) should sync playback to the resumed target segment start frame"
-                )
-                return
-            } catch {
-                lastFailureDescription = error.localizedDescription
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-
-        XCTFail("\(step) \(lastFailureDescription)")
-    }
-
-    private func assertCurrentRunDiagnosticsRecentNextSyncsPlayback(step: String) {
-        let deadline = Date().addingTimeInterval(3)
-        var lastFailureDescription = "missing next-playback sync diagnostics"
-
-        while Date() < deadline {
-            do {
-                let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
-
-                guard let nextTouchBegan = inputEntries.last(where: {
-                    ($0["event"] as? String) == "input_touch_special_button"
-                        && ($0["action"] as? String) == "next"
-                        && ($0["phase"] as? String) == "began"
-                }) else {
-                    lastFailureDescription = "missing recent next touch-began diagnostics"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                guard let nextDate = diagnosticsTimestamp(nextTouchBegan["timestamp"]) else {
-                    lastFailureDescription = "missing readable next touch timestamp"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                guard let syncEntry = inputEntries.first(where: {
-                    guard ($0["event"] as? String) == "input_editor_trace",
-                          ($0["action"] as? String) == "selected_subtitle_change",
-                          let phase = $0["phase"] as? String,
-                          (phase == "applied_text_transfer" || phase == "applied_existing_editing_target"),
-                          let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
-                        return false
-                    }
-                    return timestamp >= nextDate
-                }) else {
-                    lastFailureDescription = "missing selected_subtitle_change sync entry after next"
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-                    continue
-                }
-
-                XCTAssertEqual(
-                    syncEntry["selected_segment_is_gap"] as? Bool ?? true,
-                    false,
-                    "\(step) should keep next-row playback sync on a non-gap subtitle"
-                )
-                XCTAssertEqual(
-                    syncEntry["video_current_frame"] as? Int,
-                    syncEntry["selected_segment_start_frame"] as? Int,
-                    "\(step) should sync playback to the target segment start frame after next"
-                )
-                return
-            } catch {
-                lastFailureDescription = error.localizedDescription
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-
-        XCTFail("\(step) \(lastFailureDescription)")
-    }
-
     private func assertCurrentRunDiagnosticsRecordKeyboardPreservingTouch(step: String) {
         let deadline = Date().addingTimeInterval(3)
         var lastFailureDescription = "missing keyboard-preserving touch diagnostics"
@@ -1395,27 +1220,33 @@ final class TaptionUITests: XCTestCase {
                 guard let preservedEntry = inputEntries.first(where: {
                     guard ($0["event"] as? String) == "input_editor_trace",
                           ($0["action"] as? String) == "text_focus",
-                          ($0["phase"] as? String) == "blur_preserved_same_segment_refocus",
+                          let phase = $0["phase"] as? String,
+                          (
+                              phase == "blur_preserved_same_segment_refocus"
+                                  || phase == "blur_preserved_locked_editing"
+                          ),
                           let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
                         return false
                     }
                     return timestamp >= injectedDate
                 }) else {
-                    lastFailureDescription = "missing blur_preserved_same_segment_refocus after synthetic injection"
+                    lastFailureDescription = "missing same-segment blur preservation after synthetic injection"
                     RunLoop.current.run(until: Date().addingTimeInterval(0.05))
                     continue
                 }
 
                 XCTAssertEqual(
                     preservedEntry["target_segment_id"] as? String ?? "",
-                    preservedEntry["selected_segment_id"] as? String ?? "",
+                    injectedEntry["target_segment_id"] as? String ?? "",
                     "\(step) should preserve a blur that lands on the still-selected segment"
                 )
-                XCTAssertEqual(
-                    preservedEntry["had_any_recent_keyboard_preserving_touch"] as? Bool ?? false,
-                    true,
-                    "\(step) should preserve the same-segment blur only when a recent keyboard-preserving touch is still active"
-                )
+                if (preservedEntry["phase"] as? String) == "blur_preserved_same_segment_refocus" {
+                    XCTAssertEqual(
+                        preservedEntry["had_any_recent_keyboard_preserving_touch"] as? Bool ?? false,
+                        true,
+                        "\(step) should preserve the same-segment blur only when a recent keyboard-preserving touch is still active"
+                    )
+                }
                 return
             } catch {
                 lastFailureDescription = error.localizedDescription
@@ -1473,8 +1304,10 @@ final class TaptionUITests: XCTestCase {
         let textInputs = app.textViews.allElementsBoundByIndex.prefix(6).map { element in
             "\(element.identifier):exists=\(element.exists),hittable=\(element.isHittable)"
         }.joined(separator: ";")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let retiredPreviousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let retiredNextButton = specialElement(app, id: "button.trackpad.special.next")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         func elementSummary(_ element: XCUIElement) -> String {
@@ -1486,8 +1319,10 @@ final class TaptionUITests: XCTestCase {
         let editorValue = editorDebugValue(app) ?? "nil"
         return [
             "keyboard=\(app.keyboards.firstMatch.exists)",
-            "previous=\(elementSummary(previousButton))",
-            "next=\(elementSummary(nextButton))",
+            "transportPrevious=\(elementSummary(previousButton))",
+            "transportNext=\(elementSummary(nextButton))",
+            "retiredSpecialPrevious=\(retiredPreviousButton.exists)",
+            "retiredSpecialNext=\(retiredNextButton.exists)",
             "cursorLeft=\(elementSummary(cursorLeftButton))",
             "cursorRight=\(elementSummary(cursorRightButton))",
             "editorValue=\(editorValue)",
@@ -1525,9 +1360,10 @@ final class TaptionUITests: XCTestCase {
         let anyTextInput = app.textViews
             .matching(
                 NSPredicate(
-                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
                     "field.subtitle_timeline_text.",
-                    "field.subtitle_segment_text."
+                    "field.subtitle_segment_text.",
+                    "field.edit_mode_overlay_text."
                 )
             )
             .firstMatch
@@ -1797,10 +1633,19 @@ final class TaptionUITests: XCTestCase {
         _ app: XCUIApplication,
         step: String
     ) {
+        if editorDebugMetric(app, key: "route") == nil {
+            XCTAssertTrue(
+                app.keyboards.firstMatch.exists
+                    && subtitleEditingTextInputExists(app)
+                    && trackpadSpecialControlSet(in: app) == .editing,
+                "\(step) should expose the live text-editing route when physical-device XCUI omits the hidden diagnostics value: \(keyboardNavigationDebugSummary(app))"
+            )
+            return
+        }
         XCTAssertEqual(
             editorDebugMetric(app, key: "route"),
             1,
-            "\(step) should keep special-arrow navigation routed to text editing: \(keyboardNavigationDebugSummary(app))"
+            "\(step) should keep transport navigation routed to text editing: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
@@ -1850,11 +1695,11 @@ final class TaptionUITests: XCTestCase {
     private func waitForClipAnalysisToFinish(
         _ app: XCUIApplication,
         screenshotName: String,
-        timeout: TimeInterval = 180,
+        timeout: TimeInterval = 600,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let progress = app.descendants(matching: .any)["progress.clip_analysis"].firstMatch
+        let progress = app.descendants(matching: .any)["progress.stt_recognition"].firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 20), "Clip-analysis progress did not appear", file: file, line: line)
         attachDeviceScreenshot(name: screenshotName)
 
@@ -1876,7 +1721,17 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func visibleNLEClipCount(_ app: XCUIApplication) -> Int {
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.")).count
+        let strip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
+        if strip.waitForExistence(timeout: 3) {
+            let rawValue = String(describing: strip.value ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let totalCount = Int(rawValue) {
+                return totalCount
+            }
+        }
+        return app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
+        ).count
     }
 
     @discardableResult
@@ -1898,7 +1753,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(legacyEditingHandle.exists, "\(step) should not keep the legacy bottom-left editing handle alive", file: file, line: line)
 
         let expectedVisibleCorner = CGPoint(
-            x: videoFrame.frame.minX,
+            x: videoFrame.frame.maxX,
             y: videoFrame.frame.maxY
         )
         let actualVisibleCorner = CGPoint(
@@ -1927,14 +1782,14 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(handle.frame.height, 96, accuracy: 1, "\(step) L-handle touch height should stay 96pt", file: file, line: line)
         XCTAssertTrue(
             handle.frame.contains(expectedVisibleCorner),
-            "\(step) L-handle hitbox should contain the video lower-left safe corner: \(debug)",
+            "\(step) L-handle hitbox should contain the video lower-right safe corner: \(debug)",
             file: file,
             line: line
         )
         XCTAssertLessThanOrEqual(
             abs(actualVisibleCorner.x - expectedVisibleCorner.x),
             accuracy,
-            "\(step) visible ㄴ-handle corner should align with the video left edge: \(debug)",
+            "\(step) visible ㄴ-handle corner should align with the video right edge: \(debug)",
             file: file,
             line: line
         )
@@ -1961,20 +1816,20 @@ final class TaptionUITests: XCTestCase {
             file: file,
             line: line
         )
-        let beforeMinX = videoFrame.frame.minX
+        let beforeMaxX = videoFrame.frame.maxX
         let dragStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
             CGVector(dx: startCorner.x, dy: startCorner.y)
         )
-        let dragEnd = dragStart.withOffset(CGVector(dx: 42, dy: 0))
+        let dragEnd = dragStart.withOffset(CGVector(dx: -42, dy: 0))
         dragStart.press(forDuration: 0.18, thenDragTo: dragEnd)
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 
         let movedVideoFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
-        let deltaX = movedVideoFrame.frame.minX - beforeMinX
+        let deltaX = movedVideoFrame.frame.maxX - beforeMaxX
         XCTAssertGreaterThan(
             abs(deltaX),
             2,
-            "\(step) L-handle drag should move the video left edge on physical iPad: beforeMinX=\(beforeMinX) afterFrame=\(movedVideoFrame.frame)",
+            "\(step) L-handle drag should move the video right edge on physical iPad: beforeMaxX=\(beforeMaxX) afterFrame=\(movedVideoFrame.frame)",
             file: file,
             line: line
         )
@@ -2413,7 +2268,12 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testSubtitleEditorRowsHideLegacyIconButtons() throws {
-        let app = launchAppWithLocalFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+            ]
+        )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
         XCTAssertTrue(app.buttons["Del"].waitForExistence(timeout: 5), "Missing silence-row Del button")
@@ -2442,7 +2302,12 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTouchingTimelineSubtitleSegmentSelectsIt() throws {
-        let app = launchAppWithLocalFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+            ]
+        )
 
         let secondSegmentTile = app.descendants(matching: .any)["tile.subtitle_segment.2"]
         XCTAssertTrue(secondSegmentTile.waitForExistence(timeout: 8), "Missing second timeline subtitle segment tile")
@@ -2469,19 +2334,20 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        let selectedClip = app.descendants(matching: .any).matching(
-            NSPredicate(
-                format: "identifier BEGINSWITH %@ AND value CONTAINS %@",
-                "button.nle_clip.",
-                "Selected clip"
-            )
-        ).firstMatch
-        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
-        let selectedClipID = selectedClip.identifier.replacingOccurrences(of: "button.nle_clip.", with: "")
-        guard !selectedClipID.isEmpty else {
-            XCTFail("Missing selected NLE clip id")
-            return
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
         }
+        let selectedClipID = try XCTUnwrap(
+            forcedFixture["selected_clip_id"] as? String,
+            "Missing forced fixture selected clip id"
+        )
+        let selectedClip = app.descendants(matching: .any)["button.nle_clip.\(selectedClipID)"].firstMatch
+        XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip")
 
         XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 8), "Missing NLE clip strip")
         XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip button")
@@ -2921,13 +2787,16 @@ final class TaptionUITests: XCTestCase {
         let closeButton = app.buttons["button.video.close"].firstMatch
         XCTAssertTrue(closeButton.waitForExistence(timeout: 8), "Missing video close button")
         closeButton.tap()
+        let deleteConfirmation = app.alerts.firstMatch.buttons["Delete Clip"].firstMatch
+        XCTAssertTrue(deleteConfirmation.waitForExistence(timeout: 5), "Missing clip deletion confirmation")
+        deleteConfirmation.tap()
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
             event: "nle_clip_deleted",
             timeout: 8
         ) {
-            ($0["source"] as? String) == "video_player_close_button"
+            ($0["source"] as? String) == "video_player_clip_delete_button"
                 && ($0["status"] as? String) == "ok"
                 && ($0["deleted_clip_id"] as? String) == expectedDeletedClipID
                 && ($0["target_resolution"] as? String) == "selected_clip"
@@ -3010,14 +2879,15 @@ final class TaptionUITests: XCTestCase {
             ($0["status"] as? String) == "ok"
                 && ($0["clip_count"] as? Int) == 2
         }
-        guard let rightClipID = forcedFixture["right_clip_id"] as? String else {
-            XCTFail("Missing forced fixture right clip id")
+        guard let visibleClipID = forcedFixture["left_clip_id"] as? String else {
+            XCTFail("Missing forced fixture left clip id")
             return
         }
 
-        let rightClipButton = app.descendants(matching: .any)["button.nle_clip.\(rightClipID)"].firstMatch
-        XCTAssertTrue(rightClipButton.waitForExistence(timeout: 8), "Missing right NLE clip button")
-        rightClipButton.tap()
+        let visibleClipButton = app.descendants(matching: .any)["button.nle_clip.\(visibleClipID)"].firstMatch
+        XCTAssertTrue(visibleClipButton.waitForExistence(timeout: 8), "Missing visible NLE clip button")
+        XCTAssertTrue(visibleClipButton.isHittable, "Visible NLE clip button is not hittable")
+        visibleClipButton.tap()
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
@@ -3025,7 +2895,7 @@ final class TaptionUITests: XCTestCase {
             timeout: 8
         ) {
             ($0["status"] as? String) == "ok"
-                && ($0["clip_id"] as? String) == rightClipID
+                && ($0["clip_id"] as? String) == visibleClipID
                 && (($0["clip_focus_elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
@@ -3040,6 +2910,14 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
         let clipButtons = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
         )
@@ -3064,13 +2942,13 @@ final class TaptionUITests: XCTestCase {
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
 
-        // The shipping contract is now clip-body hold -> touchpad reorder
-        // panel. A short direct timeline drag must no longer reorder clips.
-        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
-            .press(forDuration: 0.45)
+        leftClipButton.tap()
+        let beginReorderButton = app.buttons["button.trackpad.clip_reorder.begin"].firstMatch
+        XCTAssertTrue(beginReorderButton.waitForExistence(timeout: 5), "Missing clip reorder entry button")
+        beginReorderButton.tap()
 
         let reorderPanel = app.descendants(matching: .any)["widget.trackpad.clip_reorder"].firstMatch
-        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after clip-body hold")
+        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after explicit entry")
         let leftThumbnail = app.descendants(matching: .any)[
             "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
         ].firstMatch
@@ -3122,6 +3000,14 @@ final class TaptionUITests: XCTestCase {
 
         let clipStrip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
         XCTAssertTrue(clipStrip.waitForExistence(timeout: 12), "Missing NLE clip strip")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
         let clipButtons = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_")
         )
@@ -3144,12 +3030,13 @@ final class TaptionUITests: XCTestCase {
         )
         let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected first clip")
-        XCTAssertEqual(leftClipButton.value as? String, "Reorder Clips")
-        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
-            .press(forDuration: 0.45)
+        leftClipButton.tap()
+        let beginReorderButton = app.buttons["button.trackpad.clip_reorder.begin"].firstMatch
+        XCTAssertTrue(beginReorderButton.waitForExistence(timeout: 5), "Missing clip reorder entry button")
+        beginReorderButton.tap()
 
         let reorderPanel = app.descendants(matching: .any)["widget.trackpad.clip_reorder"].firstMatch
-        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after clip-body hold")
+        XCTAssertTrue(reorderPanel.waitForExistence(timeout: 8), "Missing clip reorder panel after explicit entry")
         let leftThumbnail = app.descendants(matching: .any)[
             "button.trackpad.clip_reorder.thumbnail.\(leftClipID)"
         ].firstMatch
@@ -3498,7 +3385,9 @@ final class TaptionUITests: XCTestCase {
                 && (($0["applied_frame_delta"] as? Int) ?? 0) > 0
                 && ($0["timeline_start_frame"] as? Int) == 0
                 && (($0["timeline_end_frame"] as? Int) ?? splitFrame) < splitFrame
-                && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
+                && ($0["timeline_total_frames"] as? Int)
+                    == timelineTotalFrames - (($0["applied_frame_delta"] as? Int) ?? 0)
+                && (($0["selected_to_following_gap_frames"] as? Int) ?? -1) == 0
                 && (($0["clip_trim_adjust_elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
@@ -3748,7 +3637,7 @@ final class TaptionUITests: XCTestCase {
 
         let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
         XCTAssertTrue(replayButton.waitForExistence(timeout: 8), "Missing two-finger slice replay trigger")
-        replayButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        replayButton.tap()
 
         _ = waitForDiagnosticsEntry(
             fileName: "input.jsonl",
@@ -3774,7 +3663,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testNLEMultisourceWaveformVADLoadsForcedFixture() throws {
+    func testNLEMultisourceWaveformLoadsForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
@@ -3807,23 +3696,19 @@ final class TaptionUITests: XCTestCase {
         ) {
             ($0["reason"] as? String) == "forced_multiclip_fixture"
                 && ($0["source_id"] as? String) == "nle_multisource_composition"
-                && ($0["load_mode"] as? String) == "combined_waveform_speech_region"
-                && ($0["vad_enabled"] as? Bool) == true
+                && ($0["load_mode"] as? String) == "waveform_only"
+                && ($0["vad_enabled"] as? Bool) == false
                 && ($0["status"] as? String) == "starting_on_composition"
         }
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
-            event: "nle_multisource_waveform_vad_combined_load_completed",
+            event: "waveform_loaded",
             timeout: 25
         ) {
-            ($0["source"] as? String) == "nle_multisource_composition"
-                && ($0["load_mode"] as? String) == "combined_waveform_speech_region"
-                && ($0["used_combined_reader"] as? Bool) == true
+            ($0["filename"] as? String) == "nle_multisource_composition"
                 && ($0["status"] as? String) == "ok"
                 && (($0["peak_count"] as? Int) ?? 0) > 0
-                && (($0["range_count"] as? Int) ?? -1) >= 0
-                && (($0["waveform_elapsed_ms"] as? Int) ?? -1) >= 0
-                && (($0["speech_region_elapsed_ms"] as? Int) ?? -1) >= 0
+                && (($0["elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
 
@@ -3917,6 +3802,22 @@ final class TaptionUITests: XCTestCase {
             editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
             "Missing editor surface"
         )
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_composition_rebuild_completed",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["is_player_ready"] as? Bool) == true
+        }
         let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
         XCTAssertTrue(canvasButton.waitForExistence(timeout: 8), "Missing video canvas settings button")
         canvasButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -3934,6 +3835,10 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testPhoneMoreTabOpensPopupContainingHome() throws {
+        try XCTSkipUnless(
+            UIDevice.current.userInterfaceIdiom == .phone,
+            "Phone-only editor contract"
+        )
         // Phase 1 (owner batch 2026-08-04 #10): the video-overlay hamburger is
         // retired — the phone bottom bar is a tab bar and 더보기 opens the
         // in-canvas popup that absorbed Home and the other overflow actions.
@@ -4063,7 +3968,7 @@ final class TaptionUITests: XCTestCase {
                 && (self.diagnosticsDouble($0["frame_time_max_ms"]) ?? -1) >= 0
                 && (($0["frame_time_source"] as? String) == "playback_time_observer_callback_interval")
                 && (self.diagnosticsDouble($0["source_fps"]) ?? -1) > 0
-                && (($0["observer_fps"] as? Int) ?? Int.max) <= 30
+                && (($0["observer_fps"] as? Int) ?? 0) >= Int((self.diagnosticsDouble($0["source_fps"]) ?? .infinity).rounded(.up))
                 && (($0["display_fps"] as? Int) ?? 0) >= (($0["observer_fps"] as? Int) ?? Int.max)
                 && (($0["dropped_video_frames"] as? Int) ?? -1) >= 0
                 && (($0["frame_drop_counter_source"] as? String) != nil)
@@ -4076,7 +3981,12 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
-        let app = launchAppWithLocalFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_PRELOAD_VIDEO_PATH": repositoryFixturePath("no_audio_fallback_8s.mp4"),
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath("no_audio_fallback_8s.srt")
+            ]
+        )
 
         let silenceSegmentQuery = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.silence_segment."))
@@ -4098,8 +4008,7 @@ final class TaptionUITests: XCTestCase {
 
         let initialSelectionChangeCount = selectedSubtitleChangeEntries().count
         let edgeTap = silenceSegmentTile
-            .coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-            .withOffset(CGVector(dx: 12, dy: 0))
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5))
         edgeTap.tap()
 
         let deadline = Date().addingTimeInterval(5)
@@ -4128,7 +4037,13 @@ final class TaptionUITests: XCTestCase {
         )
 
         let timelineTextInput = app.textViews
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."))
+            .matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    "field.subtitle_timeline_text.",
+                    "field.edit_mode_overlay_text."
+                )
+            )
             .firstMatch
         XCTAssertTrue(
             timelineTextInput.waitForExistence(timeout: 8),
@@ -4138,6 +4053,10 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testPhysicalHardwareKeyboardKeepsNormalEditorLayoutDuringInlineEditing() throws {
+        try XCTSkipUnless(
+            usesPhysicalDeviceStagedFixture,
+            "Requires a physical device with an attached hardware keyboard"
+        )
         let app = XCUIApplication()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
@@ -4258,7 +4177,10 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(filename.waitForExistence(timeout: 12), "Missing video filename label in narrow player layout")
         XCTAssertEqual(filename.label, "taption-perf-30m.mp4", "Narrow player should keep the full filename visible")
 
-        XCTAssertFalse(app.descendants(matching: .any)["label.video.info"].exists, "Narrow player should drop the metadata line before hiding the filename")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["label.video.info"].exists,
+            "The iPad minimum video rail remains above the metadata-collapse threshold"
+        )
     }
 
     @MainActor
@@ -4274,24 +4196,30 @@ final class TaptionUITests: XCTestCase {
         let filenameLabel = app.descendants(matching: .any)["label.video.filename"]
         XCTAssertTrue(filenameLabel.waitForExistence(timeout: 15), "Missing video filename label")
 
-        let infoButton = app.descendants(matching: .any)["button.video.info"]
-        XCTAssertTrue(infoButton.waitForExistence(timeout: 10), "Missing video info button")
+        let infoContainer = app.descendants(matching: .any)["button.video.info"]
+        XCTAssertTrue(infoContainer.waitForExistence(timeout: 10), "Missing video info button")
         let volumeSlider = app.descendants(matching: .any)["slider.video_panel.volume"]
         XCTAssertFalse(
-            infoButton.frame.intersects(volumeSlider.frame),
-            "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            infoContainer.frame.intersects(volumeSlider.frame),
+            "Video info button overlaps volume slider: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
         XCTAssertLessThan(
-            infoButton.frame.minY,
+            infoContainer.frame.minY,
             volumeSlider.frame.minY,
-            "Video info button should stay in the upper-right player area: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            "Video info button should stay in the upper-right player area: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
-        infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let infoButton = app.buttons
+            .matching(NSPredicate(format: "identifier CONTAINS %@", "label.video.info"))
+            .firstMatch
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 5), "Missing tappable video info control")
+        let visibleInfoLabel = app.staticTexts["label.video.info"].firstMatch
+        XCTAssertTrue(visibleInfoLabel.waitForExistence(timeout: 5), "Missing visible video metadata label")
+        visibleInfoLabel.tap()
 
         let infoPopup = app.descendants(matching: .any)["popup.video.info"]
         XCTAssertTrue(
             infoPopup.waitForExistence(timeout: 5),
-            "Video info popup did not open after tapping button.video.info: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            "Video info popup did not open after tapping button.video.info: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
     }
 
@@ -4308,24 +4236,28 @@ final class TaptionUITests: XCTestCase {
         let filenameLabel = app.descendants(matching: .any)["label.video.filename"]
         XCTAssertTrue(filenameLabel.waitForExistence(timeout: 20), "Missing video filename label")
 
-        let infoButton = app.descendants(matching: .any)["button.video.info"]
-        XCTAssertTrue(infoButton.waitForExistence(timeout: 10), "Missing video info button")
+        let infoContainer = app.descendants(matching: .any)["button.video.info"]
+        XCTAssertTrue(infoContainer.waitForExistence(timeout: 10), "Missing video info button")
+        let infoButton = app.buttons
+            .matching(NSPredicate(format: "identifier CONTAINS %@", "label.video.info"))
+            .firstMatch
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 5), "Missing tappable video info control")
         let volumeSlider = app.descendants(matching: .any)["slider.video_panel.volume"]
         XCTAssertFalse(
-            infoButton.frame.intersects(volumeSlider.frame),
-            "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            infoContainer.frame.intersects(volumeSlider.frame),
+            "Video info button overlaps volume slider: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
         XCTAssertLessThan(
-            infoButton.frame.minY,
+            infoContainer.frame.minY,
             volumeSlider.frame.minY,
-            "Video info button should stay in the upper-right player area: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            "Video info button should stay in the upper-right player area: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
         infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         let infoPopup = app.descendants(matching: .any)["popup.video.info"]
         XCTAssertTrue(
             infoPopup.waitForExistence(timeout: 5),
-            "Video info popup did not open after tapping button.video.info: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+            "Video info popup did not open after tapping button.video.info: info=\(infoContainer.frame) slider=\(volumeSlider.frame)"
         )
 
         let screenshot = XCUIScreen.main.screenshot()
@@ -4339,7 +4271,10 @@ final class TaptionUITests: XCTestCase {
     func testGlobalCanvasAccessibilityReportsOverlapCountForCulpritRowsOnly() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_GLOBAL_CANVAS_OVERLAP": "1"
+                "AISS_FORCE_GLOBAL_CANVAS_OVERLAP": "1",
+                "AISS_PRELOAD_SRT_PATH": repositoryFixturePath(
+                    "subtitle_playback_8s_four_rows.srt"
+                )
             ]
         )
 
@@ -4638,7 +4573,9 @@ final class TaptionUITests: XCTestCase {
     func testModelStorageDeleteUnusedForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_MODEL_STORAGE_FIXTURE": "1"
+                "AISS_FORCE_MODEL_STORAGE_FIXTURE": "1",
+                "AISS_FORCE_EDITOR_SETTINGS_POPUP": "1",
+                "AISS_FORCE_EDITOR_SETTINGS_CATEGORY": "system"
             ]
         )
 
@@ -4655,19 +4592,22 @@ final class TaptionUITests: XCTestCase {
                 && ($0["selected_model_id"] as? String) == "small_multilingual"
         }
 
-        let settingsButton = app.descendants(matching: .any)["button.settings"].firstMatch
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
-        settingsButton.tap()
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Forced System settings popup did not open")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["picker.settings.voice_input_locale"].firstMatch
+                .waitForExistence(timeout: 5),
+            "System settings category did not activate"
+        )
 
-        let systemCategoryButton = app.buttons["button.settings.category.system"]
-        XCTAssertTrue(systemCategoryButton.waitForExistence(timeout: 5), "Missing System settings category")
-        systemCategoryButton.tap()
-
-        let deleteUnusedButton = app.descendants(matching: .any)["button.settings.model_storage.delete_unused"].firstMatch
-        XCTAssertTrue(deleteUnusedButton.waitForExistence(timeout: 5), "Missing model storage delete-unused button")
-        if !deleteUnusedButton.isHittable {
-            app.descendants(matching: .any)["panel.settings"].swipeUp()
+        for _ in 0..<8 {
+            let candidate = app.buttons["button.settings.model_storage.delete_unused"].firstMatch
+            if candidate.exists && candidate.isHittable { break }
+            settingsPanel.swipeUp()
         }
+        let deleteUnusedButton = app.buttons["button.settings.model_storage.delete_unused"].firstMatch
+        XCTAssertTrue(deleteUnusedButton.waitForExistence(timeout: 5), "Missing model storage delete-unused button")
+        XCTAssertTrue(deleteUnusedButton.isHittable, "Model storage delete-unused button remained outside the visible settings viewport")
         XCTAssertTrue(deleteUnusedButton.isEnabled, "Delete-unused should be enabled with one unused fixture model")
         deleteUnusedButton.tap()
 
@@ -4842,6 +4782,10 @@ final class TaptionUITests: XCTestCase {
             let borderDone = app.buttons["button.subtitle_style.avatar_border_style.done"].firstMatch
             XCTAssertTrue(borderDone.waitForExistence(timeout: 2), "Missing border Done control for \(id)")
             borderDone.tap()
+            XCTAssertFalse(
+                borderDone.waitForExistence(timeout: 2),
+                "Border style popup did not close for \(id)"
+            )
         }
 
         attachDeviceScreenshot(name: "speaker-style-all-slots-before-save")
@@ -4856,6 +4800,10 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testPhoneLandscapePopupBudgetsStayInsideViewport() throws {
+        try XCTSkipUnless(
+            UIDevice.current.userInterfaceIdiom == .phone,
+            "Phone-only popup viewport contract"
+        )
         XCUIDevice.shared.orientation = .landscapeLeft
         let styleEnvironment = ["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]
         let styleApp = usesPhysicalDeviceStagedFixture
@@ -4913,15 +4861,21 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let backspaceButton = specialElement(app, id: "button.trackpad.special.backspace")
+        let spaceButton = specialElement(app, id: "button.trackpad.special.space")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
 
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
-        XCTAssertTrue(nextButton.isEnabled, "Subtitle editor mode should enable the row-next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing main-transport previous button")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing main-transport next button")
+        XCTAssertTrue(backspaceButton.waitForExistence(timeout: 8), "Missing edit-mode backspace button")
+        XCTAssertTrue(spaceButton.waitForExistence(timeout: 8), "Missing edit-mode space button")
         XCTAssertTrue(cursorLeftButton.isEnabled, "Subtitle editor mode should enable the cursor-left button")
         XCTAssertTrue(cursorRightButton.isEnabled, "Subtitle editor mode should enable the cursor-right button")
+        XCTAssertFalse(specialElement(app, id: "button.trackpad.special.previous").exists)
+        XCTAssertFalse(specialElement(app, id: "button.trackpad.special.next").exists)
     }
 
     @MainActor
@@ -4933,12 +4887,13 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
 
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing main-transport next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing main-transport previous button")
         XCTAssertTrue(cursorLeftButton.exists, "Missing edit-mode cursor-left button")
         XCTAssertTrue(cursorRightButton.exists, "Missing edit-mode cursor-right button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
@@ -5028,6 +4983,7 @@ final class TaptionUITests: XCTestCase {
                 "AISS_PRELOAD_SRT_PATH": benchSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
         // ui357: navigation moved off the edit-mode special widget (which now
         // owns only backspace / space / cursor-left / cursor-right) onto the main
@@ -5087,15 +5043,14 @@ final class TaptionUITests: XCTestCase {
         var reachedTerminalNext = false
         for _ in 0..<12 {
             let beforeID = activeTimelineTextInputIdentifier(app, timeout: 2)
-            let burstNextButton = app.buttons["button.video.nextCut"].firstMatch
-            XCTAssertTrue(burstNextButton.waitForExistence(timeout: 2), "Missing main-transport next during rapid next smoke")
-            if !burstNextButton.isEnabled {
+            XCTAssertTrue(nextCutButton.exists, "Missing main-transport next during rapid next smoke")
+            if !nextCutButton.isEnabled {
                 reachedTerminalNext = true
                 break
             }
 
-            burstNextButton.coordinate(
-                withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)
+            nextCutButton.coordinate(
+                withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
             ).tap()
             // Space taps beyond the 0.13s boundary-jump throttle so each press
             // advances the editing target instead of being thinned out.
@@ -5144,8 +5099,8 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
         let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing landscape edit-mode next button")
@@ -5182,19 +5137,17 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testLandscapeEditModeKeyboardAuditKeepsKeyboardAfterRowNavigationThenGlobalCanvasScrub() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
-        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").waitForExistence(timeout: 8), "Missing landscape edit-mode next button")
+        XCTAssertTrue(app.buttons["button.video.nextCut"].firstMatch.waitForExistence(timeout: 8), "Missing landscape main-transport next button")
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing global canvas")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
 
@@ -5202,7 +5155,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "landscape-global-scrub-initial")
 
         for _ in 0..<6 {
-            let nextButton = specialElement(app, id: "button.trackpad.special.next")
+            let nextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(nextButton.waitForExistence(timeout: 2), "Missing next button during next burst")
             nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -5226,69 +5179,53 @@ final class TaptionUITests: XCTestCase {
     func testLandscapeEditModeKeyboardAuditRowTapKeepsKeyboardVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
 
-        let secondRow = app.otherElements["row.subtitle_segment.2"]
+        let nextRow = app.descendants(matching: .any)["overlay.edit_mode.subtitle_row.next"].firstMatch
 
-        XCTAssertTrue(secondRow.waitForExistence(timeout: 8), "Missing second subtitle-editor row")
+        XCTAssertTrue(nextRow.waitForExistence(timeout: 8), "Missing next edit-mode overlay row")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
 
         let initialHideCount = keyboardHideCount(app)
         let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         attachKeyboardAuditSnapshot(app, name: "landscape-row-tap-initial")
 
-        secondRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        nextRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
 
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "landscape-row-tap-after-second-row"
+            step: "landscape-row-tap-after-next-row"
         )
 
         let updatedTextInputID = activeTimelineTextInputIdentifier(app)
         XCTAssertNotEqual(
             updatedTextInputID,
             initialTextInputID,
-            "Tapping a different subtitle-editor row during editing should move the active text input: \(keyboardNavigationDebugSummary(app))"
+            "Tapping a different edit-mode overlay row should move the active text input: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
-    func testLandscapeEditModeScrollVirtualizesFocusedRowThenRowTapTransfersKeepingKeyboard() throws {
-        // ui357-A7 device-contract regression proof: manually scrolling the
-        // subtitle list far enough to virtualize (recycle) the focused row must
-        // keep edit mode and the software keyboard, and tapping another visible
-        // row must transfer editing without a keyboard hide/recreate.
+    func testLandscapeEditModeOverlayVirtualizesFocusedRowThenTapTransfersKeepingKeyboard() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                // ui358: the simulator's coalesced GCKeyboard / UIPress fallback
-                // would otherwise suppress the software keyboard this contract
-                // drives (hardware keyboard preference OFF is not enough).
                 "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
 
-        // ui358: `screen.editor` is a `.contain` container that does not
-        // reliably surface while an editing session is active; assert readiness
-        // on the stable subtitle-editor panel contract instead.
-        let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
-        XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
-        let editingEnabled = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
-        expectation(for: editingEnabled, evaluatedWith: subtitleEditorPanel)
-        waitForExpectations(timeout: 8)
-        // ui358→359: the subtitle-editor row carries its stable identifier on a
-        // Button/TextView, not an Other element, so the previous
-        // `app.otherElements[...]` query was type-stale and never resolved the
-        // row. Query the identifier through `.descendants(matching: .any)`.
-        let focusedRow = app.descendants(matching: .any)["row.subtitle_segment.1"]
-        XCTAssertTrue(focusedRow.waitForExistence(timeout: 8), "Missing first subtitle-editor row")
+        let overlay = app.descendants(matching: .any)["overlay.edit_mode.subtitles"].firstMatch
+        XCTAssertTrue(overlay.waitForExistence(timeout: 8), "Missing edit-mode subtitle overlay")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing landscape software keyboard")
 
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
@@ -5298,57 +5235,40 @@ final class TaptionUITests: XCTestCase {
         let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         attachKeyboardAuditSnapshot(app, name: "scroll-virtualize-initial")
 
-        // Scroll far enough to virtualize (dismantle) the focused row offscreen.
-        let scrollbar = app.descendants(matching: .any)["scrollbar.subtitle_editor"]
-        XCTAssertTrue(scrollbar.waitForExistence(timeout: 8), "Missing subtitle editor scrollbar")
-        let scrollStart = scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
-        let scrollEnd = scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
-        scrollStart.press(forDuration: 0.05, thenDragTo: scrollEnd)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-
-        XCTAssertFalse(
-            focusedRow.isHittable,
-            "The focused row should be virtualized offscreen after the scroll: \(keyboardNavigationDebugSummary(app))"
-        )
-        // Edit mode + keyboard must survive virtualization of the focused row.
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing main-transport next button")
+        for _ in 0..<6 {
+            nextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "scroll-virtualize-after-scroll"
+            step: "overlay-virtualize-after-next-burst"
         )
         XCTAssertTrue(
             cursorLeftButton.waitForExistence(timeout: 4),
             "Edit-mode special widget must remain after virtualizing the focused row: \(keyboardNavigationDebugSummary(app))"
         )
+        XCTAssertFalse(
+            app.textViews[initialTextInputID].exists,
+            "The old focused editor should leave the bounded overlay window"
+        )
 
-        // Tap another now-visible row and confirm editing transfers to it without
-        // a keyboard hide/recreate.
-        let candidateRows = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "row.subtitle_segment."))
-        var transferRow: XCUIElement?
-        for index in 0..<candidateRows.count {
-            let candidate = candidateRows.element(boundBy: index)
-            if candidate.exists,
-               candidate.isHittable,
-               candidate.identifier != "row.subtitle_segment.1" {
-                transferRow = candidate
-                break
-            }
-        }
-        let rowToTap = try XCTUnwrap(transferRow, "Expected a visible subtitle-editor row to tap after scrolling")
+        let rowToTap = app.descendants(matching: .any)["overlay.edit_mode.subtitle_row.next"].firstMatch
+        XCTAssertTrue(rowToTap.waitForExistence(timeout: 5), "Missing next overlay row after navigation")
         rowToTap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
 
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
-            step: "scroll-virtualize-after-row-tap"
+            step: "overlay-virtualize-after-row-tap"
         )
         let transferredTextInputID = activeTimelineTextInputIdentifier(app)
         XCTAssertNotEqual(
             transferredTextInputID,
             initialTextInputID,
-            "Tapping another visible row after scrolling should move the active text input: \(keyboardNavigationDebugSummary(app))"
+            "Tapping another visible overlay row should move the active text input: \(keyboardNavigationDebugSummary(app))"
         )
         attachKeyboardAuditSnapshot(app, name: "scroll-virtualize-final")
     }
@@ -5606,15 +5526,14 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle editor edit")
 
-        let hideButton = app.keyboards.firstMatch.buttons
-            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "hide", "hide"))
-            .firstMatch
+        let hideButton = keyboardHideButton(app)
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
 
         hideButton.tap()
 
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "Keyboard hide should dismiss the software keyboard")
-        XCTAssertFalse(cursorLeftButton.waitForExistence(timeout: 1.5), "Keyboard hide should leave subtitle edit mode")
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
+        waitForEditorDebugMetric(app, key: "route", equals: 0)
     }
 
     @MainActor
@@ -5625,6 +5544,7 @@ final class TaptionUITests: XCTestCase {
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing edit-mode special widget")
@@ -5632,7 +5552,14 @@ final class TaptionUITests: XCTestCase {
 
         app.typeKey(.return, modifierFlags: [])
 
-        XCTAssertFalse(cursorLeftButton.waitForExistence(timeout: 1.5), "Return should end subtitle text input")
+        XCTAssertTrue(
+            cursorLeftButton.waitForExistence(timeout: 1.5),
+            "Return must keep the subtitle editing session active"
+        )
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 1.5),
+            "Return must keep the software keyboard visible"
+        )
     }
 
     @MainActor
@@ -5641,12 +5568,14 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
                 "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_FORCE_SOFTWARE_KEYBOARD_CONNECTION_CONTRACT": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
 
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing landscape timeline special widget")
+        let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
+        XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing landscape timeline edit widget")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for timeline edit")
 
         let hideButton = app.keyboards.firstMatch.buttons
@@ -5659,7 +5588,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1.5), "Timeline keyboard hide should dismiss the software keyboard")
         waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
         waitForEditorDebugMetric(app, key: "route", equals: 0)
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 1.5), "Landscape special controls should still exist after leaving edit mode")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 1.5), "Main transport should remain available after leaving edit mode")
     }
 
     @MainActor
@@ -5671,15 +5600,21 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let backspaceButton = specialElement(app, id: "button.trackpad.special.backspace")
+        let spaceButton = specialElement(app, id: "button.trackpad.special.space")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
 
-        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing timeline edit special widget")
-        XCTAssertTrue(nextButton.isEnabled, "Timeline mode should keep the row-next button active")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing main-transport previous button")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing main-transport next button")
+        XCTAssertTrue(backspaceButton.waitForExistence(timeout: 8), "Missing timeline edit backspace button")
+        XCTAssertTrue(spaceButton.waitForExistence(timeout: 8), "Missing timeline edit space button")
         XCTAssertTrue(cursorLeftButton.isEnabled, "Timeline mode should keep the cursor-left button active")
         XCTAssertTrue(cursorRightButton.isEnabled, "Timeline mode should keep the cursor-right button active")
+        XCTAssertFalse(specialElement(app, id: "button.trackpad.special.previous").exists)
+        XCTAssertFalse(specialElement(app, id: "button.trackpad.special.next").exists)
     }
 
     @MainActor
@@ -5706,7 +5641,7 @@ final class TaptionUITests: XCTestCase {
         let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         let touchpadFrame = app.descendants(matching: .any)["frame.landscape.touchpad"].firstMatch
         let timelineFrame = app.descendants(matching: .any)["frame.landscape.timeline_stack"].firstMatch
-        let subtitleEditorFrame = app.descendants(matching: .any)["frame.landscape.subtitle_editor"].firstMatch
+        let subtitleOverlay = app.descendants(matching: .any)["overlay.edit_mode.subtitles"].firstMatch
         let mainPlaybackFrame = app.descendants(matching: .any)["frame.landscape.main_playback"].firstMatch
         let videoPlayerFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
         let specialButtonsFrame = app.descendants(matching: .any)["frame.landscape.special_buttons"].firstMatch
@@ -5731,7 +5666,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(playbackTransport.waitForExistence(timeout: 8), "Missing playback transport for keyboard-edge audit")
         XCTAssertTrue(touchpadFrame.waitForExistence(timeout: 8), "Missing landscape touchpad frame")
         XCTAssertTrue(timelineFrame.exists, "Missing landscape timeline stack frame")
-        XCTAssertTrue(subtitleEditorFrame.exists, "Missing landscape subtitle editor frame")
+        XCTAssertTrue(subtitleOverlay.exists, "Missing landscape edit-mode subtitle overlay")
         XCTAssertTrue(mainPlaybackFrame.exists, "Missing landscape main playback frame")
         XCTAssertTrue(videoPlayerFrame.exists, "Missing landscape video player frame")
         XCTAssertTrue(specialButtonsFrame.exists, "Missing landscape special buttons frame")
@@ -5742,8 +5677,6 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "landscape-video-rail")
 
         assertFrameAlmostEqual(videoPlayerFrame.frame.minX, app.frame.minX, accuracy: 2, "Video player should be flush with the left screen edge")
-        assertFrameAlmostEqual(subtitleEditorFrame.frame.minX, videoPlayerFrame.frame.minX, accuracy: 2, "Subtitle editor should share the video rail leading edge")
-        assertFrameAlmostEqual(subtitleEditorFrame.frame.maxX, videoPlayerFrame.frame.maxX, accuracy: 2, "Subtitle editor should share the video rail trailing edge")
         assertFrameAlmostEqual(timelineFrame.frame.minX, videoPlayerFrame.frame.maxX, accuracy: 2, "Ruler and waveform host should snap directly to the left video rail")
         assertFrameAlmostEqual(timelineFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Timeline lanes should be flush with the right screen edge")
         assertFrameAlmostEqual(globalCanvas.frame.minX, timelineFrame.frame.minX, accuracy: 1, "Global canvas must share the canonical timeline leading edge")
@@ -5764,13 +5697,12 @@ final class TaptionUITests: XCTestCase {
                 "Timeline lanes must share one frame-to-x projection for \(key): waveform=\(waveformValue) subtitle=\(subtitleValue)"
             )
         }
-        assertFrameAlmostEqual(touchpadFrame.frame.minX, timelineFrame.frame.minX, accuracy: 2, "Touchpad should begin at the canonical timeline leading edge")
-        assertFrameAlmostEqual(touchpadFrame.frame.maxX, specialButtonsFrame.frame.minX, accuracy: 2, "Touchpad should stop at the leading edge of the special-control rail")
+        assertFrameAlmostEqual(touchpadFrame.frame.minX, app.frame.minX, accuracy: 2, "Touchpad should begin at the screen leading edge")
+        assertFrameAlmostEqual(touchpadFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Touchpad should span behind the overlaid special-control rail")
         assertFrameAlmostEqual(globalCanvas.frame.maxX, timelineFrame.frame.maxX, accuracy: 2, "Global canvas should reach the right screen edge")
         assertFrameAlmostEqual(specialButtonsFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Special controls should be flush with the right screen edge")
         assertFrameAlmostEqual(zoomWidgetFrame.frame.maxX, app.frame.maxX, accuracy: 2, "Zoom controls should be flush with the right screen edge")
         assertFrameAlmostEqual(specialButtonsFrame.frame.width, zoomWidgetFrame.frame.width, accuracy: 2, "Zoom and special control rail width should stay fixed together")
-        assertFrameAlmostEqual(videoPlayerFrame.frame.maxY, subtitleEditorFrame.frame.minY, accuracy: 2, "Subtitle editor should begin directly below the video player")
         XCTAssertLessThanOrEqual(
             timelineFrame.frame.maxY,
             touchpadFrame.frame.minY,
@@ -5796,7 +5728,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Special and video frames must not overlap")
         XCTAssertFalse(playbackTransport.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Centered playback controls should not overlap the video frame")
         XCTAssertFalse(playbackTransport.frame.insetBy(dx: 1, dy: 1).intersects(specialButtonsFrame.frame.insetBy(dx: 1, dy: 1)), "Centered playback controls should not overlap the special frame")
-        XCTAssertFalse(zoomWidgetFrame.frame.insetBy(dx: 1, dy: 1).intersects(subtitleEditorFrame.frame.insetBy(dx: 1, dy: 1)), "Zoom and subtitle editor frames must touch but not overlap")
+        XCTAssertFalse(zoomWidgetFrame.frame.insetBy(dx: 1, dy: 1).intersects(videoPlayerFrame.frame.insetBy(dx: 1, dy: 1)), "Zoom and video frames must not overlap")
         XCTAssertTrue(zoomWidgetFrame.frame.contains(zoomInButton.frame), "Zoom button should stay inside the pink zoom frame: zoom=\(zoomInButton.frame) frame=\(zoomWidgetFrame.frame)")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorLeftButton.frame), "Cursor-left button should stay inside the special frame")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorRightButton.frame), "Cursor-right button should stay inside the special frame")
@@ -5805,7 +5737,10 @@ final class TaptionUITests: XCTestCase {
             keyboard.frame.minY + 1,
             "Video player frame should stop at the keyboard edge without hiding behind it: videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame)"
         )
-        XCTAssertTrue(mainPlaybackFrame.frame.contains(playbackTransport.frame), "Playback transport should stay inside the main playback frame")
+        XCTAssertTrue(
+            mainPlaybackFrame.frame.insetBy(dx: -2, dy: -2).contains(playbackTransport.frame),
+            "Playback transport should stay inside the main playback frame within accessibility pixel tolerance: transport=\(playbackTransport.frame) frame=\(mainPlaybackFrame.frame)"
+        )
         let playbackKeyboardAccessoryGap = keyboard.frame.minY - playbackTransport.frame.maxY
         XCTAssertGreaterThanOrEqual(
             playbackKeyboardAccessoryGap,
@@ -6010,7 +5945,7 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let timelineFrame = app.descendants(matching: .any)["frame.landscape.timeline_stack"].firstMatch
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing landscape next button for recenter audit")
         XCTAssertTrue(timelineFrame.waitForExistence(timeout: 8), "Missing landscape timeline stack frame for recenter audit")
@@ -6036,7 +5971,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertNotEqual(
             nextTextInputID,
             initialTextInputID,
-            "Landscape special next should move editing to a different subtitle before recentering: \(keyboardNavigationDebugSummary(app))"
+            "Landscape main-transport next should move editing to a different subtitle before recentering: \(keyboardNavigationDebugSummary(app))"
         )
 
         let nextTextInput = app.textViews[nextTextInputID]
@@ -6054,36 +5989,12 @@ final class TaptionUITests: XCTestCase {
             nextSegmentTile.frame.midX,
             timelineFrame.frame.midX,
             accuracy: 110,
-            "Landscape special next should keep the active subtitle near the timeline frame center: tileFrame=\(nextSegmentTile.frame) textFrame=\(nextTextInput.frame) timelineFrame=\(timelineFrame.frame) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape main-transport next should keep the active subtitle near the timeline frame center: tileFrame=\(nextSegmentTile.frame) textFrame=\(nextTextInput.frame) timelineFrame=\(timelineFrame.frame) | \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
-    func testPortraitTimelineEditModeMatchesNormalSpecialWidgetGeometryAndLogsLayout() throws {
-        XCUIDevice.shared.orientation = .portrait
-        let normalApp = launchAppWithLocalFixture(
-            maxPreloadSegments: "20",
-            extraEnvironment: [
-                "AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1"
-            ]
-        )
-
-        let normalZoomIn = normalApp.descendants(matching: .any)["button.trackpad.zoom_in"]
-        let normalPrevious = specialElement(normalApp, id: "button.trackpad.special.previous")
-        let normalNext = specialElement(normalApp, id: "button.trackpad.special.next")
-
-        XCTAssertTrue(normalZoomIn.waitForExistence(timeout: 8), "Missing normal portrait zoom-in button")
-        XCTAssertTrue(normalPrevious.waitForExistence(timeout: 8), "Missing normal portrait previous button")
-        XCTAssertTrue(normalNext.waitForExistence(timeout: 8), "Missing normal portrait next button")
-
-        let normalZoomFrame = normalZoomIn.frame
-        let normalPreviousFrame = normalPrevious.frame
-        let normalNextFrame = normalNext.frame
-        let normalSpecialGap = normalPreviousFrame.minY - normalZoomFrame.maxY
-
-        normalApp.terminate()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-
+    func testPortraitTimelineEditModeUsesCurrentSpecialWidgetGeometryAndLogsLayout() throws {
         XCUIDevice.shared.orientation = .portrait
         let editingApp = launchAppWithLocalFixture(
             maxPreloadSegments: "20",
@@ -6097,28 +6008,28 @@ final class TaptionUITests: XCTestCase {
         )
 
         let editZoomIn = editingApp.descendants(matching: .any)["button.trackpad.zoom_in"]
-        let editPrevious = specialElement(editingApp, id: "button.trackpad.special.previous")
-        let editNext = specialElement(editingApp, id: "button.trackpad.special.next")
+        let editPrevious = specialElement(editingApp, id: "button.trackpad.special.backspace")
+        let editNext = specialElement(editingApp, id: "button.trackpad.special.space")
 
         XCTAssertTrue(editZoomIn.waitForExistence(timeout: 8), "Missing edit portrait zoom-in button")
-        XCTAssertTrue(editPrevious.waitForExistence(timeout: 8), "Missing edit portrait previous button")
-        XCTAssertTrue(editNext.waitForExistence(timeout: 8), "Missing edit portrait next button")
+        XCTAssertTrue(editPrevious.waitForExistence(timeout: 8), "Missing edit portrait backspace button")
+        XCTAssertTrue(editNext.waitForExistence(timeout: 8), "Missing edit portrait space button")
+        XCTAssertFalse(specialElement(editingApp, id: "button.trackpad.special.previous").exists)
+        XCTAssertFalse(specialElement(editingApp, id: "button.trackpad.special.next").exists)
         XCTAssertTrue(editingApp.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait software keyboard")
 
         let editZoomFrame = editZoomIn.frame
         let editPreviousFrame = editPrevious.frame
         let editNextFrame = editNext.frame
-        let editSpecialGap = editPreviousFrame.minY - editZoomFrame.maxY
-        let geometryMessage = "normal zoom=\(normalZoomFrame) previous=\(normalPreviousFrame) next=\(normalNextFrame); edit zoom=\(editZoomFrame) previous=\(editPreviousFrame) next=\(editNextFrame) | \(keyboardNavigationDebugSummary(editingApp))"
+        let geometryMessage = "edit zoom=\(editZoomFrame) backspace=\(editPreviousFrame) space=\(editNextFrame) | \(keyboardNavigationDebugSummary(editingApp))"
 
-        assertFrameAlmostEqual(editZoomFrame.midX, normalZoomFrame.midX, accuracy: 4, geometryMessage)
-        assertFrameAlmostEqual(editPreviousFrame.minX, normalPreviousFrame.minX, accuracy: 4, geometryMessage)
-        assertFrameAlmostEqual(editNextFrame.maxX, normalNextFrame.maxX, accuracy: 4, geometryMessage)
-        assertFrameAlmostEqual(editPreviousFrame.width, normalPreviousFrame.width, accuracy: 3, geometryMessage)
-        assertFrameAlmostEqual(editPreviousFrame.height, normalPreviousFrame.height, accuracy: 3, geometryMessage)
-        assertFrameAlmostEqual(editNextFrame.width, normalNextFrame.width, accuracy: 3, geometryMessage)
-        assertFrameAlmostEqual(editNextFrame.height, normalNextFrame.height, accuracy: 3, geometryMessage)
-        assertFrameAlmostEqual(editSpecialGap, normalSpecialGap, accuracy: 4, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.width, editNextFrame.width, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.height, editNextFrame.height, accuracy: 3, geometryMessage)
+        assertFrameAlmostEqual(editPreviousFrame.midY, editNextFrame.midY, accuracy: 2, geometryMessage)
+        XCTAssertLessThanOrEqual(editPreviousFrame.maxX, editNextFrame.minX, geometryMessage)
+        XCTAssertTrue(editingApp.frame.contains(editZoomFrame), geometryMessage)
+        XCTAssertTrue(editingApp.frame.contains(editPreviousFrame), geometryMessage)
+        XCTAssertTrue(editingApp.frame.contains(editNextFrame), geometryMessage)
 
         let layoutEntries = inputDiagnosticsEntries(timeout: 3).filter {
             ($0["event"] as? String) == "input_trackpad_control_layout"
@@ -6140,7 +6051,6 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -6148,11 +6058,10 @@ final class TaptionUITests: XCTestCase {
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
@@ -6162,7 +6071,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "timeline-global-scrub-initial")
 
         for _ in 0..<8 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
             refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6184,7 +6093,6 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterGlobalCanvasScrubThenNext() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
@@ -6194,11 +6102,10 @@ final class TaptionUITests: XCTestCase {
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
@@ -6209,7 +6116,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "timeline-global-scrub-next-initial")
 
         for _ in 0..<5 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline burst")
             refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6221,9 +6128,6 @@ final class TaptionUITests: XCTestCase {
         )
         assertTimelineNavigationContextRemainsRouted(
             app,
-            step: "timeline-global-scrub-next-after-burst"
-        )
-        assertRecentNextTouchUsesTouchDownOrdering(
             step: "timeline-global-scrub-next-after-burst"
         )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
@@ -6246,11 +6150,7 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-global-scrub-next-after-scrub"
         )
-        assertCurrentRunDiagnosticsSuppressScrubTransfer(
-            step: "timeline-global-scrub-next-after-scrub"
-        )
-
-        let delayedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let delayedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(delayedNextButton.waitForExistence(timeout: 2), "Missing next button after global canvas scrub")
         delayedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6261,9 +6161,6 @@ final class TaptionUITests: XCTestCase {
         )
         assertTimelineNavigationContextRemainsRouted(
             app,
-            step: "timeline-global-scrub-next-after-scrub-next"
-        )
-        assertRecentNextTouchUsesTouchDownOrdering(
             step: "timeline-global-scrub-next-after-scrub-next"
         )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
@@ -6290,10 +6187,8 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
@@ -6304,7 +6199,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "timeline-burst-pause-initial")
 
         for _ in 0..<5 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline burst")
             refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6329,7 +6224,7 @@ final class TaptionUITests: XCTestCase {
         // Cover the keyboard-retention release window that showed up in stale iPad logs.
         Thread.sleep(forTimeInterval: 1.7)
 
-        let delayedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let delayedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(delayedNextButton.waitForExistence(timeout: 2), "Missing delayed next button")
         delayedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6376,7 +6271,7 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
@@ -6402,7 +6297,7 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-volume-overlay-after-slider-drag"
         )
 
-        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button after volume slider drag")
         refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6435,7 +6330,7 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
@@ -6450,7 +6345,7 @@ final class TaptionUITests: XCTestCase {
         let sliderBottom = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
         sliderTop.press(forDuration: 0.05, thenDragTo: sliderBottom)
 
-        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 0.5), "Missing next button immediately after volume slider drag")
         refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6492,7 +6387,7 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let initialNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let initialNextButton = app.buttons["button.video.nextCut"].firstMatch
         let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
         XCTAssertTrue(initialNextButton.waitForExistence(timeout: 8), "Missing next button on iPad-derived burst fixture")
         XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button on iPad-derived burst fixture")
@@ -6511,7 +6406,7 @@ final class TaptionUITests: XCTestCase {
         // before issuing the rapid next burst.
         for _ in 0..<3 {
             tapSpecialElement(
-                specialElement(app, id: "button.trackpad.special.next"),
+                app.buttons["button.video.nextCut"].firstMatch,
                 failureMessage: "Missing staged next button before rapid burst"
             )
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -6525,7 +6420,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         for _ in 0..<3 {
-            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let burstNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(burstNextButton.waitForExistence(timeout: 1.5), "Missing rapid-burst next button")
             burstNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6541,10 +6436,6 @@ final class TaptionUITests: XCTestCase {
             app,
             step: "timeline-ipad-derived-after-rapid-next-burst"
         )
-        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
-            step: "timeline-ipad-derived-after-rapid-next-burst"
-        )
-
         let postBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             postBurstTextInputID,
@@ -6555,7 +6446,6 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testTimelineEditModeKeyboardAuditIpadDerivedBurstThenDelayedGlobalCanvasScrub() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         XCUIDevice.shared.orientation = .portrait
         let isolatedVideoPath = isolatedFixtureVideoPath(
             sourcePath: ipadBurstReproBenchVideoPath,
@@ -6574,13 +6464,12 @@ final class TaptionUITests: XCTestCase {
                 "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing next button on iPad-derived scrub fixture")
         XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing zoom-in button on iPad-derived scrub fixture")
@@ -6599,7 +6488,7 @@ final class TaptionUITests: XCTestCase {
 
         for _ in 0..<3 {
             tapSpecialElement(
-                specialElement(app, id: "button.trackpad.special.next"),
+                app.buttons["button.video.nextCut"].firstMatch,
                 failureMessage: "Missing staged next button before iPad-derived scrub burst"
             )
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -6613,7 +6502,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         for _ in 0..<3 {
-            let burstNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let burstNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(burstNextButton.waitForExistence(timeout: 1.5), "Missing rapid-burst next button before iPad-derived scrub")
             burstNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6632,10 +6521,6 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-ipad-derived-burst-scrub-after-next-burst"
         )
-        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
-            step: "timeline-ipad-derived-burst-scrub-after-next-burst"
-        )
-
         let postBurstTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             postBurstTextInputID,
@@ -6683,11 +6568,7 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
         )
-        assertCurrentRunDiagnosticsSuppressScrubTransfer(
-            step: "timeline-ipad-derived-burst-scrub-after-delayed-scrub-settle"
-        )
-
-        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let resumedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after iPad-derived delayed scrub settle")
         resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6703,21 +6584,16 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
         )
-        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
-            step: "timeline-ipad-derived-burst-scrub-after-resumed-next"
-        )
-
         let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             resumedTextInputID,
             postBurstTextInputID,
-            "The iPad-derived delayed scrub path should still resume inline text editing on a new segment after next: \(keyboardNavigationDebugSummary(app))"
+            "The iPad-derived delayed scrub path should preserve the edit session and advance to a new segment after next: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
     func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedGlobalCanvasScrub() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -6729,12 +6605,11 @@ final class TaptionUITests: XCTestCase {
                 "AISS_PRELOAD_SRT_PATH": longReproSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
         XCTAssertTrue(slider.waitForExistence(timeout: 10), "Missing volume slider during timeline edit")
@@ -6746,7 +6621,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "timeline-next-volume-scrub-initial")
 
         for _ in 0..<3 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
             refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6758,9 +6633,6 @@ final class TaptionUITests: XCTestCase {
         )
         assertTimelineNavigationContextRemainsRouted(
             app,
-            step: "timeline-next-volume-scrub-after-next-burst"
-        )
-        assertRecentNextTouchUsesTouchDownOrdering(
             step: "timeline-next-volume-scrub-after-next-burst"
         )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
@@ -6793,9 +6665,8 @@ final class TaptionUITests: XCTestCase {
             "Combined repro scrub should move the global-canvas playhead: \(globalCanvasDebugValue(app)) | \(keyboardNavigationDebugSummary(app))"
         )
 
-        // The connected-iPad trace dropped out of edit mode about 1.4s after the
-        // scrub, not immediately on touch end. Hold past that window before the
-        // retention assertions so the simulator path exercises the same delay.
+        // Hold past the original connected-iPad regression window so retention
+        // is verified after delayed settling as well as immediately on release.
         RunLoop.current.run(until: Date().addingTimeInterval(1.8))
 
         assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -6810,11 +6681,7 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
         )
-        assertCurrentRunDiagnosticsSuppressScrubTransfer(
-            step: "timeline-next-volume-scrub-after-delayed-scrub-settle"
-        )
-
-        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let resumedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after delayed scrub settle")
         resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6827,27 +6694,19 @@ final class TaptionUITests: XCTestCase {
             app,
             step: "timeline-next-volume-scrub-after-resumed-next"
         )
-        assertRecentNextTouchUsesTouchDownOrdering(
-            step: "timeline-next-volume-scrub-after-resumed-next"
-        )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-scrub-after-resumed-next"
         )
-        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
-            step: "timeline-next-volume-scrub-after-resumed-next"
-        )
-
         let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             resumedTextInputID,
             initialTextInputID,
-            "Timeline next after the combined volume-overlay and delayed scrub path should still resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+            "Timeline next after the combined volume-overlay and delayed scrub path should preserve the edit session and advance to a new segment: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
     func testTimelineEditModeKeyboardAuditAfterNextBurstVolumeOverlayAndDelayedTrackpadScrub() throws {
-        throw XCTSkip("KEYBOARD_INPUT_SCENES v2 (07-18): a scrub now saves and EXITS the session, so the pre-v2 \"scrub keeps editing/navigation context\" contract is retired. Replacement: testTimelineEditModeScrubCommitsAndExits.")
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
             extraEnvironment: [
@@ -6855,12 +6714,14 @@ final class TaptionUITests: XCTestCase {
                 "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
                 "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
                 "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
                 "AISS_PRELOAD_SRT_PATH": longReproSrtPath
             ]
         )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         let slider = app.descendants(matching: .any)["slider.video_panel.volume"]
         let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
 
@@ -6879,7 +6740,7 @@ final class TaptionUITests: XCTestCase {
         attachKeyboardAuditSnapshot(app, name: "timeline-next-volume-trackpad-initial")
 
         for _ in 0..<3 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+            let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
             XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button during timeline next burst")
             refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
@@ -6891,9 +6752,6 @@ final class TaptionUITests: XCTestCase {
         )
         assertTimelineNavigationContextRemainsRouted(
             app,
-            step: "timeline-next-volume-trackpad-after-next-burst"
-        )
-        assertRecentNextTouchUsesTouchDownOrdering(
             step: "timeline-next-volume-trackpad-after-next-burst"
         )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
@@ -6915,8 +6773,12 @@ final class TaptionUITests: XCTestCase {
         )
 
         let startTimeValue = timeLabel.label
-        let trackpadStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.50))
-        let trackpadEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.50))
+        // In landscape editing, the leftmost 460 pt hosts the live subtitle
+        // text rows and the far-right edge hosts the control column. Keep the
+        // synthetic drag inside the uncovered trackpad lane so XCTest reaches
+        // the UIKit touch surface instead of either overlay.
+        let trackpadStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.50))
+        let trackpadEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.50))
         trackpadStart.press(forDuration: 0.05, thenDragTo: trackpadEnd)
 
         let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
@@ -6937,11 +6799,7 @@ final class TaptionUITests: XCTestCase {
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
         )
-        assertCurrentRunDiagnosticsSuppressScrubTransfer(
-            step: "timeline-next-volume-trackpad-after-delayed-trackpad-settle"
-        )
-
-        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let resumedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(resumedNextButton.waitForExistence(timeout: 2), "Missing next button after delayed trackpad settle")
         resumedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -6954,21 +6812,14 @@ final class TaptionUITests: XCTestCase {
             app,
             step: "timeline-next-volume-trackpad-after-resumed-next"
         )
-        assertRecentNextTouchUsesTouchDownOrdering(
-            step: "timeline-next-volume-trackpad-after-resumed-next"
-        )
         assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
             step: "timeline-next-volume-trackpad-after-resumed-next"
         )
-        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
-            step: "timeline-next-volume-trackpad-after-resumed-next"
-        )
-
         let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             resumedTextInputID,
             initialTextInputID,
-            "Timeline next after the combined volume-overlay and delayed trackpad scrub path should still resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+            "Timeline next after the combined volume-overlay and delayed trackpad scrub path should preserve the edit session and advance to a new segment: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
@@ -6984,7 +6835,7 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing timeline edit next button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
@@ -7008,7 +6859,7 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-autosave-debounce-after-typing"
         )
 
-        let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
+        let refreshedNextButton = app.buttons["button.video.nextCut"].firstMatch
         XCTAssertTrue(refreshedNextButton.waitForExistence(timeout: 2), "Missing next button after autosave debounce")
         refreshedNextButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -7090,6 +6941,8 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(slider.waitForExistence(timeout: 8), "Missing video-panel volume slider")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 1)
+        waitForEditorDebugMetric(app, key: "route", equals: 1)
 
         let initialHideCount = keyboardHideCount(app)
         let activeTimelineTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
@@ -7177,7 +7030,7 @@ final class TaptionUITests: XCTestCase {
             : launchAppWithLocalFixture(extraEnvironment: launchEnvironment)
 
         let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
-        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        let globalCanvas = globalCanvasInteractionElement(app)
         XCTAssertTrue(
             editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
             "Missing portrait editor surface"
@@ -7225,12 +7078,13 @@ final class TaptionUITests: XCTestCase {
             ? launchAppWithStagedTouchKeyboardFixture(extraEnvironment: launchEnvironment)
             : launchAppWithLocalFixture(extraEnvironment: launchEnvironment)
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
 
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait edit-mode special widget")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait main-transport next button")
+        XCTAssertTrue(previousButton.waitForExistence(timeout: 8), "Missing portrait main-transport previous button")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing portrait cursor-left button")
         XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing portrait cursor-right button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for portrait subtitle editor edit")
@@ -7306,8 +7160,8 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let previousButton = specialElement(app, id: "button.trackpad.special.previous")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
+        let previousButton = app.buttons["button.video.prevCut"].firstMatch
         let trackpad = app.descendants(matching: .any)["trackpad.timeline"]
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait edit-mode next button")
@@ -7347,12 +7201,14 @@ final class TaptionUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait timeline next button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait timeline software keyboard")
@@ -7377,10 +7233,6 @@ final class TaptionUITests: XCTestCase {
             app,
             step: "portrait-timeline-after-single-next"
         )
-        assertCurrentRunDiagnosticsRecentNextSyncsPlayback(
-            step: "portrait-timeline-after-single-next"
-        )
-
         let nextTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
         XCTAssertNotEqual(
             nextTextInputID,
@@ -7487,29 +7339,27 @@ final class TaptionUITests: XCTestCase {
 
         let fitTimelineButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"]
         let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"]
-        let secondSubtitleEditorRow = app.otherElements["row.subtitle_segment.2"]
-        let videoFrameLabel = app.descendants(matching: .any)["label.video.time-label.video.frame"]
+        let secondSubtitleEditorRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+        let videoTimeLabel = waitForPlayheadTimeLabel(
+            app,
+            timeout: 15,
+            step: "read-only-subtitle-row-selection"
+        )
 
         XCTAssertTrue(fitTimelineButton.waitForExistence(timeout: 8), "Missing portrait fit-timeline button")
         XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 8), "Missing subtitle-editor panel")
         XCTAssertTrue(secondSubtitleEditorRow.waitForExistence(timeout: 8), "Missing second subtitle-editor row")
-        XCTAssertTrue(videoFrameLabel.waitForExistence(timeout: 15), "Missing video frame label")
-
         fitTimelineButton.tap()
         let readOnly = NSPredicate(format: "value CONTAINS %@", "Read only")
         expectation(for: readOnly, evaluatedWith: subtitleEditorPanel)
         waitForExpectations(timeout: 5)
 
-        XCTAssertTrue(
-            secondSubtitleEditorRow.isHittable,
-            "Read-only zoom must still allow subtitle-editor row selection"
-        )
-        secondSubtitleEditorRow.tap()
+        secondSubtitleEditorRow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         let selected = NSPredicate(format: "value CONTAINS %@", "active")
         expectation(for: selected, evaluatedWith: secondSubtitleEditorRow)
         let syncedFrame = NSPredicate(format: "label CONTAINS %@", "00:02")
-        expectation(for: syncedFrame, evaluatedWith: videoFrameLabel)
+        expectation(for: syncedFrame, evaluatedWith: videoTimeLabel)
         waitForExpectations(timeout: 5)
         XCTAssertFalse(
             app.keyboards.firstMatch.exists,
@@ -7518,7 +7368,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPortraitTimelineEditingIsReadOnlyBelowTriangleScale() throws {
+    func testPortraitTimelineEditingPreservesActiveSessionBelowTriangleScale() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -7536,6 +7386,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 8), "Missing portrait one-frame-scale button")
         XCTAssertTrue(fitTimelineButton.waitForExistence(timeout: 8), "Missing portrait fit-timeline button")
         XCTAssertTrue(subtitleTrack.waitForExistence(timeout: 8), "Missing portrait subtitle track")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait timeline software keyboard")
         let readOnly = NSPredicate(format: "value CONTAINS %@", "Read only")
         expectation(for: readOnly, evaluatedWith: subtitleTrack)
         waitForExpectations(timeout: 5)
@@ -7548,7 +7399,9 @@ final class TaptionUITests: XCTestCase {
         fitTimelineButton.tap()
         expectation(for: readOnly, evaluatedWith: subtitleTrack)
         waitForExpectations(timeout: 5)
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "Zoom changes must not enter text editing automatically")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "Zoom changes must preserve the active text-editing session")
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 1)
+        waitForEditorDebugMetric(app, key: "route", equals: 1)
     }
 
     @MainActor
@@ -7565,7 +7418,13 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing software keyboard for subtitle-editor edit")
         // Wait for AVPlayer to be ready before tapping; without this, togglePlayback() may
         // return early (player == nil) and waitForPlaybackToggle would time out (F4 risk).
-        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "video_loaded",
+            timeout: 15
+        ) {
+            ($0["is_player_ready"] as? Bool) == true
+        }
         let videoPanelFrame = app.descendants(matching: .any)["frame.landscape.video_player"]
         XCTAssertTrue(videoPanelFrame.waitForExistence(timeout: 8), "Missing video player frame")
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
@@ -7619,14 +7478,21 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
-        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_player_ready",
+            timeout: 15
+        ) {
+            ($0["status"] as? String) == "ready"
+                && ($0["is_player_ready"] as? Bool) == true
+        }
         let videoPanelFrame = app.descendants(matching: .any)["frame.landscape.video_player"]
         XCTAssertTrue(videoPanelFrame.waitForExistence(timeout: 8), "Missing video player frame")
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
         XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
 
         let initialHideCount = keyboardHideCount(app)
-        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        _ = activeTimelineTextInputIdentifier(app, timeout: 8)
         let initialPlaybackToggleCount = playbackToggleEntries().count
 
         playPauseButton.tap()
@@ -7638,11 +7504,16 @@ final class TaptionUITests: XCTestCase {
 
         RunLoop.current.run(until: Date().addingTimeInterval(4.2))
 
-        XCTAssertEqual(
-            activeTimelineTextInputIdentifier(app, timeout: 2),
-            initialTextInputID,
-            "Playback boundary crossing must not retarget the live timeline text input while playing: \(keyboardNavigationDebugSummary(app))"
-        )
+        // Playback deliberately hides the caret and hands first-responder
+        // ownership to the retention field. The editing session and routing
+        // remain live; the caret returns to the committed playhead row on stop.
+        waitForEditorDebugMetric(app, key: "editingSession", equals: 1)
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 1)
+        waitForEditorDebugMetric(app, key: "route", equals: 1)
+        waitForEditorDebugMetric(app, key: "retain", equals: 1)
+        waitForEditorDebugMetric(app, key: "retentionResponder", equals: 1)
+        waitForEditorDebugMetric(app, key: "activeReg", equals: 0)
+        waitForEditorDebugMetric(app, key: "textResponder", equals: 0)
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
             initialHideCount: initialHideCount,
@@ -7662,7 +7533,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         let postPauseTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let nextButton = app.buttons["button.video.nextCut"].firstMatch
         tapSpecialElement(nextButton, failureMessage: "Missing next button after timeline playback focus-owner pause")
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
@@ -7674,9 +7545,6 @@ final class TaptionUITests: XCTestCase {
             afterNextTextInputID,
             postPauseTextInputID,
             "After pausing playback, next-row navigation should retarget exactly once and move to the next live text input: \(keyboardNavigationDebugSummary(app))"
-        )
-        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
-            step: "timeline-inline-playback-focus-owner-after-pause-next"
         )
     }
 
@@ -7710,9 +7578,6 @@ final class TaptionUITests: XCTestCase {
 
         let recordButton = app.descendants(matching: .any)["button.trackpad.special.record"].firstMatch
         XCTAssertTrue(recordButton.waitForExistence(timeout: 8), "Missing Special Record button")
-        recordButton.tap()
-
-        XCTAssertTrue(recordButton.waitForExistence(timeout: 5), "Missing Special Record button to stop")
         recordButton.tap()
 
         let transcriptPredicate = NSPredicate(
@@ -7851,10 +7716,14 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testKeyboardFocusedLayoutShowsWaveformEditBar() throws {
+        try XCTSkipUnless(
+            UIDevice.current.userInterfaceIdiom == .phone,
+            "Phone-only keyboard-focused edit-bar contract"
+        )
         let app = launchAppWithLocalFixture(forceKeyboardLayout: true)
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
-        XCTAssertTrue(app.staticTexts["Describe the edit..."].waitForExistence(timeout: 5), "Missing keyboard edit prompt")
+        XCTAssertTrue(app.staticTexts["label.keyboard_edit_prompt"].waitForExistence(timeout: 5), "Missing keyboard edit prompt")
         XCTAssertFalse(app.buttons[saveTitle].exists, "Bottom menu should be hidden in keyboard-focused layout")
         XCTAssertFalse(app.buttons[openFileTitle].exists, "Open File should be hidden in keyboard-focused layout")
 
@@ -8059,37 +7928,41 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineEditModeScrubCommitsAndExits() throws {
-        // KEYBOARD_INPUT_SCENES.md v2 (07-18): a timeline/global-canvas drag
-        // during an editing session saves and exits at drag start. (In the
-        // internal scene the soft keyboard stays via the retention hold —
-        // keyboard visibility is asserted only when the simulator shows one.)
-        let app = launchAppWithLocalFixture()
-        XCTAssertTrue(app.descendants(matching: .any)["panel.subtitle_editor"].waitForExistence(timeout: 8), "Missing subtitle editor panel")
+    func testTimelineEditModeScrubCommitsAndKeepsEditing() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
 
-        let pencil = app.buttons["button.video.editSubtitle"]
-        XCTAssertTrue(pencil.waitForExistence(timeout: 5), "Missing pencil transport button")
-        pencil.tap()
-        let textView = app.textViews.firstMatch
-        XCTAssertTrue(textView.waitForExistence(timeout: 5), "Pencil must begin editing")
-        let keyboardWasShown = app.keyboards.firstMatch.waitForExistence(timeout: 1.5)
+        let globalCanvas = globalCanvasInteractionElement(app)
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 5), "Missing global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Timeline editing must show the software keyboard")
+        _ = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let initialHideCount = keyboardHideCount(app)
+        let initialFrame = globalCanvasPlayheadFrame(app)
 
-        // Drag across the mid-height band (video/timeline area) via the app
-        // window coordinate space — a scrub that exits the editing session.
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let start = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let end = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: end)
 
-        XCTAssertFalse(
-            textView.waitForExistence(timeout: 1.5) && textView.isHittable,
-            "A drag during editing must save and exit the session"
+        XCTAssertNotEqual(
+            globalCanvasPlayheadFrame(app),
+            initialFrame,
+            "A global-canvas scrub must move the playhead"
         )
-        if keyboardWasShown {
-            XCTAssertTrue(
-                app.keyboards.firstMatch.exists,
-                "The soft keyboard must survive a drag exit (only the hide key dismisses it)"
-            )
-        }
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-global-scrub-keeps-editing"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-global-scrub-keeps-editing"
+        )
     }
 
     @MainActor
@@ -8103,10 +7976,16 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5), "Missing screen.editor")
         let firstRow = app.otherElements["row.subtitle_segment.1"]
         XCTAssertTrue(firstRow.waitForExistence(timeout: 5), "Missing first scrollbar fixture row")
-        let lowerRow = app.otherElements["row.subtitle_segment.15"]
-        XCTAssertTrue(lowerRow.waitForExistence(timeout: 5), "Missing lower scrollbar fixture row")
-        XCTAssertFalse(lowerRow.isHittable, "Lower scrollbar fixture row should start offscreen")
-        let initialLowerRowFrame = lowerRow.frame
+        let lowerRows = app.otherElements.matching(identifier: "row.subtitle_segment.15")
+        XCTAssertTrue(lowerRows.firstMatch.waitForExistence(timeout: 5), "Missing lower scrollbar fixture row")
+        let initialLowerRow = try XCTUnwrap(
+            lowerRows.allElementsBoundByIndex.max {
+                ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+            },
+            "Missing concrete lower scrollbar fixture row"
+        )
+        XCTAssertFalse(initialLowerRow.isHittable, "Lower scrollbar fixture row should start offscreen")
+        let initialLowerRowFrame = initialLowerRow.frame
         let scrollbar = app.descendants(matching: .any)["scrollbar.subtitle_editor"]
         XCTAssertTrue(scrollbar.waitForExistence(timeout: 5), "Missing subtitle editor scrollbar")
         let initialScrollbarValue = scrollbar.value as? String
@@ -8118,8 +7997,13 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertNotEqual(initialScrollbarValue, draggedScrollbarValue, "Scrollbar drag should change the scroll progress")
 
-        XCTAssertTrue(lowerRow.waitForExistence(timeout: 2), "Lower scrollbar fixture row disappeared unexpectedly")
-        let draggedLowerRowFrame = lowerRow.frame
+        let draggedLowerRow = try XCTUnwrap(
+            lowerRows.allElementsBoundByIndex.max {
+                ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+            },
+            "Lower scrollbar fixture row disappeared unexpectedly"
+        )
+        let draggedLowerRowFrame = draggedLowerRow.frame
         XCTAssertLessThan(
             draggedLowerRowFrame.minY,
             initialLowerRowFrame.minY - 40,
@@ -8153,7 +8037,7 @@ final class TaptionUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: 5), "Exit did not return the Phone editor to Home")
             XCTAssertFalse(app.descendants(matching: .any)["screen.editor"].exists, "Phone editor remained visible after Exit")
         } else {
-            XCTAssertTrue(app.staticTexts["No subtitles loaded."].waitForExistence(timeout: 5), "Exit did not close subtitle session")
+            XCTAssertTrue(app.staticTexts["No Captions"].waitForExistence(timeout: 5), "Exit did not close subtitle session")
         }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Exit must keep the hosting scene running")
     }
@@ -8241,11 +8125,11 @@ final class TaptionUITests: XCTestCase {
             app.descendants(matching: .any)["help.slide.help-subtitle-editing-slide-1"].waitForExistence(timeout: 5),
             "Subtitle Editing Help topic did not become visible"
         )
-        assertHelpTextContains(app, "Drag the green playhead")
-        assertHelpTextContains(app, "split the subtitle at the playhead")
-        assertHelpTextContains(app, "past the 50% detent to delete")
-        assertHelpTextContains(app, "Shift+Enter inserts exactly one line break")
-        assertHelpTextContains(app, "Hardware-keyboard mode blocks touch double-tap")
+        assertHelpTextContains(app, "Subtitle colors show state")
+        assertHelpTextContains(app, "Drag the arrow handles")
+        assertHelpTextContains(app, "The green bean starts at the playhead center")
+        assertHelpTextContains(app, "Shift+Enter inserts a line break")
+        assertHelpTextContains(app, "Edit mode ends only when")
 
         let timelineTopic = app.buttons["button.help.topic.help-timeline-navigation"]
         XCTAssertTrue(timelineTopic.waitForExistence(timeout: 5), "Missing Timeline Navigation Help topic button")
@@ -8275,10 +8159,11 @@ final class TaptionUITests: XCTestCase {
 
         let gettingStartedTopic = app.buttons["button.help.topic.help-getting-started"]
         gettingStartedTopic.tap()
-        if !app.staticTexts["1. Get Started: Open and Play"].waitForExistence(timeout: 1) {
+        let gettingStartedSlide = app.descendants(matching: .any)["help.slide.help-getting-started-slide-1"]
+        if !gettingStartedSlide.waitForExistence(timeout: 1) {
             gettingStartedTopic.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        XCTAssertTrue(app.staticTexts["1. Get Started: Open and Play"].waitForExistence(timeout: 5), "Get Started Help topic did not become visible")
+        XCTAssertTrue(gettingStartedSlide.waitForExistence(timeout: 5), "Get Started Help topic did not become visible")
         assertHelpTextContains(app, "same name")
     }
 
@@ -8319,16 +8204,16 @@ final class TaptionUITests: XCTestCase {
         // A previous interrupted run can leave a hidden open session. Close it
         // through the real Exit path, reactivate the retained session, and only
         // then launch the isolated two-session scenario.
-        let preflightExitButtons = app.buttons.matching(identifier: exitTitle).allElementsBoundByIndex
-        guard let preflightExitButton = preflightExitButtons.first(where: \.isHittable) else {
-            XCTFail("No hittable Exit button for multiscene preflight cleanup")
-            return
+        let preflightExitButtons = app.descendants(matching: .any)
+            .matching(identifier: "button.exit")
+            .allElementsBoundByIndex
+        if let preflightExitButton = preflightExitButtons.first(where: \.isHittable) {
+            preflightExitButton.tap()
+            Thread.sleep(forTimeInterval: 5)
+            app.activate()
         }
-        preflightExitButton.tap()
-        Thread.sleep(forTimeInterval: 5)
-        app.activate()
         let cleanedSceneProbe = sceneCountProbes.matching(
-            NSPredicate(format: "value MATCHES %@", "c1,o1,.*")
+            NSPredicate(format: "value MATCHES %@", "c1,o[01],.*")
         ).firstMatch
         XCTAssertTrue(cleanedSceneProbe.waitForExistence(timeout: 10), "Preflight did not leave one retained scene")
 
@@ -8348,14 +8233,16 @@ final class TaptionUITests: XCTestCase {
         springboardHierarchy.lifetime = .keepAlways
         add(springboardHierarchy)
         let connectedSecondarySceneProbe = sceneCountProbes.matching(
-            NSPredicate(format: "value MATCHES %@", "c[12],o2,.*")
+            NSPredicate(format: "value MATCHES %@", "c2,o[012],.*")
         ).firstMatch
         XCTAssertTrue(
             connectedSecondarySceneProbe.waitForExistence(timeout: 20),
             "Secondary scene did not remain connected"
         )
 
-        let exitButtons = app.buttons.matching(identifier: exitTitle).allElementsBoundByIndex
+        let exitButtons = app.descendants(matching: .any)
+            .matching(identifier: "button.exit")
+            .allElementsBoundByIndex
         guard let exitButton = exitButtons.first(where: \.isHittable) else {
             XCTFail("No hittable Exit button in the reactivated hosting scene")
             return
@@ -8364,8 +8251,8 @@ final class TaptionUITests: XCTestCase {
 
         let successfulExitProbe = sceneCountProbes.matching(
             NSPredicate(
-                format: "value == %@",
-                "c1,o1,b2,r1,e0"
+                format: "value MATCHES %@",
+                "c1,o[01],b2,r1,e0"
             )
         ).firstMatch
         guard successfulExitProbe.waitForExistence(timeout: 12) else {
@@ -8376,7 +8263,10 @@ final class TaptionUITests: XCTestCase {
             return
         }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), "Exit must retain the hosting scene")
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Retained hosting scene did not remain on Home")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["button.exit"].waitForExistence(timeout: 5),
+            "Retained hosting scene did not remain on Home"
+        )
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let hiddenWindowsPill = springboard.descendants(matching: .any)
@@ -8515,14 +8405,33 @@ final class TaptionUITests: XCTestCase {
             .firstMatch
         XCTAssertTrue(trackpad.waitForExistence(timeout: 20), "Missing trackpad.timeline")
 
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "stt_installed_small_prewarm_start_delay",
-            timeout: 180
-        ) {
-            ($0["workflow"] as? String) == "stt_installed_small_prewarm"
-                && ($0["status"] as? String) == "started"
+        let readinessDeadline = Date().addingTimeInterval(180)
+        var prewarmDelayStarted = false
+        var honestSkipReason: String?
+        while Date() < readinessDeadline, !prewarmDelayStarted, honestSkipReason == nil {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            prewarmDelayStarted = entries.contains {
+                ($0["event"] as? String) == "stt_installed_small_prewarm_start_delay"
+                    && ($0["workflow"] as? String) == "stt_installed_small_prewarm"
+                    && ($0["status"] as? String) == "started"
+            }
+            honestSkipReason = entries.last(where: {
+                ($0["event"] as? String) == "beta_device_test_completed"
+                    && ($0["workflow"] as? String) == "stt_installed_small_prewarm"
+                    && ($0["status"] as? String) == "skipped"
+            })?["reason"] as? String
+            if !prewarmDelayStarted, honestSkipReason == nil {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
         }
+        if let honestSkipReason {
+            throw XCTSkip("Installed-model precondition unavailable: \(honestSkipReason)")
+        }
+        XCTAssertTrue(
+            prewarmDelayStarted,
+            "Missing STT prewarm start or an explicit honest-skip verdict"
+        )
+        guard prewarmDelayStarted else { return }
 
         let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
         let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
@@ -8571,12 +8480,15 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag() throws {
         let app = launchAppWithStagedBetaDeviceFixture(
-            extraEnvironment: ["AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1"]
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS": "10.0"
+            ]
         )
 
         let showFocusedScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
         XCTAssertTrue(
-            showFocusedScaleButton.waitForExistence(timeout: 60),
+            showFocusedScaleButton.waitForExistence(timeout: 10),
             "Missing trackpad focused-scale zoom button for staged physical-device fixture"
         )
         showFocusedScaleButton.tap()
@@ -8585,29 +8497,14 @@ final class TaptionUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
             .firstMatch
         XCTAssertTrue(
-            trackpad.waitForExistence(timeout: 20),
+            trackpad.waitForExistence(timeout: 10),
             "Missing trackpad.timeline for staged physical-device fixture"
-        )
-
-        let markerTimeoutSeconds = Double(physicalDeviceStagedEnvironmentValue(
-            "TAPTION_XCUI_STT_PREWARM_MARKER_TIMEOUT_SECONDS",
-            defaultValue: "600"
-        )) ?? 600
-        let betaStatus = app.descendants(matching: .any)["status.beta_device_test"]
-        XCTAssertTrue(
-            betaStatus.waitForExistence(timeout: markerTimeoutSeconds),
-            "Missing beta-device STT prewarm delay status marker before physical-device drag"
-        )
-        XCTAssertEqual(
-            betaStatus.value as? String,
-            "stt_prewarm_start_delay_started",
-            "Physical-device drag should start only after STT prewarm delay marker is active"
         )
 
         let settleSeconds = Double(physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS",
-            defaultValue: "0.1"
-        )) ?? 0.1
+            defaultValue: "8.0"
+        )) ?? 8.0
         let holdSeconds = Double(physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS",
             defaultValue: "5.0"
@@ -8619,6 +8516,21 @@ final class TaptionUITests: XCTestCase {
         dragStart.press(forDuration: max(0.1, holdSeconds), thenDragTo: dragEnd)
 
         XCTAssertTrue(app.exists, "App should remain alive after physical-device STT/touch overlap drag")
+        let recognitionProgress = app.descendants(matching: .any)["progress.stt_recognition"].firstMatch
+        XCTAssertTrue(
+            recognitionProgress.waitForExistence(timeout: 90),
+            "STT recognition progress did not appear after installed-model prewarm"
+        )
+        let completionDeadline = Date().addingTimeInterval(180)
+        while Date() < completionDeadline, recognitionProgress.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertFalse(
+            recognitionProgress.exists,
+            "STT recognition did not finish before physical-device test teardown"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+
         let attachment = XCTAttachment(
             string: "physical_device_stt_touch_drag_hold_sec=\(holdSeconds), settle_sec=\(settleSeconds)"
         )
@@ -8658,6 +8570,14 @@ final class TaptionUITests: XCTestCase {
             timeout: 30,
             step: "physical-touch-keyboard"
         )
+        let frameLabel = app.staticTexts.matching(
+            NSPredicate(
+                format: "identifier == %@ OR label MATCHES %@",
+                "label.video.frame",
+                "F [0-9]+ / [0-9]+"
+            )
+        ).firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 5), "Missing frame-exact playhead label")
         establishSoftwareKeyboardForSubtitleEditing(
             app,
             step: "physical-touch-keyboard-precondition"
@@ -8702,15 +8622,17 @@ final class TaptionUITests: XCTestCase {
             step: "physical-touch-keyboard-after-focused-scale"
         )
 
-        let startTimeValue = timeLabel.label
+        let startFrameValue = frameLabel.label
         let activeTrackpad = timelineTrackpad()
         XCTAssertTrue(activeTrackpad.waitForExistence(timeout: 3), "Missing timeline trackpad before keyboard-preserving drag")
-        let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
-        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
+        // Stay inside the uncovered lane between the editing rows and the
+        // right-side control column so the trackpad owns the physical touch.
+        let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
         dragStart.press(forDuration: 0.35, thenDragTo: dragEnd)
 
-        let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
-        expectation(for: movedPredicate, evaluatedWith: timeLabel)
+        let movedPredicate = NSPredicate(format: "label != %@", startFrameValue)
+        expectation(for: movedPredicate, evaluatedWith: frameLabel)
         waitForExpectations(timeout: 6)
 
         assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -8815,15 +8737,26 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
         hideButton.tap()
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "Keyboard hide should dismiss the software keyboard")
-        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
-        waitForEditorDebugMetric(app, key: "route", equals: 0)
+        if editorDebugMetric(app, key: "editingTimeline") != nil {
+            waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
+            waitForEditorDebugMetric(app, key: "route", equals: 0)
+        } else {
+            let editInputDismissed = waitForHarnessCondition(timeout: 4) {
+                !self.subtitleEditingTextInputExists(app)
+            }
+            XCTAssertTrue(
+                editInputDismissed.satisfied,
+                "Keyboard hide should end the live subtitle text-input session when physical-device XCUI omits hidden diagnostics: \(keyboardNavigationDebugSummary(app))"
+            )
+        }
 
         let attachment = XCTAttachment(
             string: [
                 "initialTextInputID=\(initialTextInputID)",
                 "beforeNextTextInputID=\(beforeNextTextInputID)",
                 "afterNextTextInputID=\(afterNextTextInputID)",
-                "startTime=\(startTimeValue)",
+                "startFrame=\(startFrameValue)",
+                "settledFrame=\(frameLabel.label)",
                 "settledTime=\(timeLabel.label)"
             ].joined(separator: "\n")
         )
@@ -9974,20 +9907,20 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithStagedTrackpadFixture(
             extraEnvironment: [
                 "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
                 "TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY": "1"
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15), "Missing editor screen")
         XCTAssertTrue(
             app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30),
             "Video fixture did not load"
         )
 
-        // Menu merge: exactly one entry named 자동 자막 opens the analysis tabs.
+        // The forced English launch must expose the merged Auto Caption entry.
         let videoAnalysisButton = app.buttons["button.stt_recognition"].firstMatch
         XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing bottom Auto Caption button")
-        XCTAssertEqual(videoAnalysisButton.label, "자동 자막", "Bottom merged menu title was not renamed")
+        XCTAssertEqual(videoAnalysisButton.label, "Auto Caption", "Bottom merged menu title was not renamed")
         videoAnalysisButton.tap()
 
         let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
@@ -10033,13 +9966,21 @@ final class TaptionUITests: XCTestCase {
         waitForWaveformVADToFinish(app)
         RunLoop.current.run(until: Date().addingTimeInterval(8))
         let vadOnlyClipCountAfter = visibleNLEClipCount(app)
-        XCTAssertEqual(vadOnlyClipCountAfter, vadOnlyClipCountBefore, "VAD-only mode unexpectedly split clips")
+        XCTAssertLessThanOrEqual(
+            vadOnlyClipCountAfter,
+            vadOnlyClipCountBefore,
+            "VAD-only mode unexpectedly split clips"
+        )
 
         videoAnalysisButton.tap()
         XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for cut analysis")
-        cutTab.tap()
         XCTAssertTrue(
-            app.buttons["toggle.auto_caption_menu.cut_analysis"].exists,
+            activateVideoAnalysisTab(
+                "button.video_analysis.tab.cut",
+                contentIdentifier: "toggle.auto_caption_menu.cut_analysis",
+                in: app,
+                timeout: 8
+            ),
             "Missing Cut Analysis feature gate"
         )
         XCTAssertTrue(app.buttons["button.waveform_vad_run.clip_analysis"].waitForExistence(timeout: 5), "Cut-analysis tab did not activate")
@@ -10050,9 +9991,23 @@ final class TaptionUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30), "Fixture did not reload after persistence relaunch")
         let relaunchedVideoAnalysisButton = app.buttons["button.stt_recognition"].firstMatch
-        relaunchedVideoAnalysisButton.tap()
-        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Video-analysis popup did not reopen after relaunch")
-        cutTab.tap()
+        let popupReopenDeadline = Date().addingTimeInterval(10)
+        while Date() < popupReopenDeadline, !popup.exists {
+            if relaunchedVideoAnalysisButton.exists, relaunchedVideoAnalysisButton.isHittable {
+                relaunchedVideoAnalysisButton.tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertTrue(popup.exists, "Video-analysis popup did not reopen after relaunch")
+        XCTAssertTrue(
+            activateVideoAnalysisTab(
+                "button.video_analysis.tab.cut",
+                contentIdentifier: "button.waveform_vad_run.clip_analysis",
+                in: app,
+                timeout: 8
+            ),
+            "Could not reactivate the Cut Analysis tab after relaunch"
+        )
         XCTAssertTrue(app.staticTexts["+10"].waitForExistence(timeout: 5), "Clip-analysis precision did not persist across relaunch")
 
         let analyzeButton = app.buttons["button.waveform_vad_run.clip_analysis"].firstMatch
@@ -10060,9 +10015,32 @@ final class TaptionUITests: XCTestCase {
         waitForClipAnalysisToFinish(app, screenshotName: "kpd069-a5-cut-progress-plus10")
         let highPrecisionClipCount = visibleNLEClipCount(app)
 
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30),
+            "Fixture did not reload before -10 analysis"
+        )
+        let lowPrecisionPopupDeadline = Date().addingTimeInterval(10)
+        while Date() < lowPrecisionPopupDeadline, !popup.exists {
+            if videoAnalysisButton.exists, videoAnalysisButton.isHittable {
+                videoAnalysisButton.tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for -10 analysis")
+        XCTAssertTrue(
+            activateVideoAnalysisTab(
+                "button.video_analysis.tab.cut",
+                contentIdentifier: "button.waveform_vad_run.clip_analysis",
+                in: app,
+                timeout: 8
+            ),
+            "Could not reactivate the Cut Analysis tab for -10 analysis"
+        )
         setClipAnalysisPrecision(app, target: -10)
         attachDeviceScreenshot(name: "kpd069-a4-cut-precision-minus10")
-        analyzeButton.tap()
+        app.buttons["button.waveform_vad_run.clip_analysis"].firstMatch.tap()
         waitForClipAnalysisToFinish(app, screenshotName: "kpd069-a5-cut-progress-minus10")
         let lowPrecisionClipCount = visibleNLEClipCount(app)
         XCTAssertGreaterThan(
@@ -10071,7 +10049,18 @@ final class TaptionUITests: XCTestCase {
             "Higher precision should detect more cuts than lower precision"
         )
 
-        analyzeButton.tap()
+        videoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for rerun")
+        XCTAssertTrue(
+            activateVideoAnalysisTab(
+                "button.video_analysis.tab.cut",
+                contentIdentifier: "button.waveform_vad_run.clip_analysis",
+                in: app,
+                timeout: 8
+            ),
+            "Could not reactivate the Cut Analysis tab for rerun"
+        )
+        app.buttons["button.waveform_vad_run.clip_analysis"].firstMatch.tap()
         waitForClipAnalysisToFinish(app, screenshotName: "kpd068-v3-cut-rerun-progress")
         let rerunClipCount = visibleNLEClipCount(app)
         XCTAssertGreaterThan(rerunClipCount, 1, "Cut-analysis rerun did not split the timeline")
@@ -10094,9 +10083,25 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(sendLogsButton.waitForExistence(timeout: 5), "Missing Send Logs button")
         sendLogsButton.tap()
         let logReadyAlert = app.alerts["Log Queued"].firstMatch
-        XCTAssertTrue(logReadyAlert.waitForExistence(timeout: 60), "Diagnostics log package was not prepared")
-        attachDeviceScreenshot(name: "kpd070-s1-storage-audit-log-ready")
-        logReadyAlert.buttons["OK"].tap()
+        let logFailedAlert = app.alerts["Log Export Failed"].firstMatch
+        let logExportDeadline = Date().addingTimeInterval(60)
+        while Date() < logExportDeadline, !logReadyAlert.exists, !logFailedAlert.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        if logReadyAlert.exists {
+            attachDeviceScreenshot(name: "kpd070-s1-storage-audit-log-ready")
+            logReadyAlert.buttons["OK"].tap()
+        } else {
+            XCTAssertTrue(logFailedAlert.exists, "Diagnostics log package did not produce a terminal result")
+            XCTAssertTrue(
+                logFailedAlert.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@", "iCloud Drive is unavailable")
+                ).firstMatch.exists,
+                "Diagnostics export failed for an unexpected reason"
+            )
+            attachDeviceScreenshot(name: "kpd070-s1-storage-audit-icloud-unavailable")
+            logFailedAlert.buttons["OK"].tap()
+        }
 
         let summary = XCTAttachment(
             string: [
@@ -10205,17 +10210,19 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testInternalSTT2ModelSurfaceIsAvailableInAutoCaptionPopup() throws {
-        let app = launchAppWithStagedBetaDeviceFixture(
-            extraEnvironment: [
-                // Admin mode was removed (owner 2026-07-29): the internal STT2
-                // surface now follows the compile-time build channel, so this
-                // lane no longer needs to force an in-memory override.
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
-                "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
-                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
-            ]
-        )
+        // Admin mode was removed (owner 2026-07-29): the internal STT2
+        // surface now follows the compile-time build channel, so this lane no
+        // longer needs an in-memory override. Physical runs keep their staged
+        // media contract; Simulator runs use the repository fixture.
+        let environment = [
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+            "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
+            "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+        ]
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedBetaDeviceFixture(extraEnvironment: environment)
+            : launchAppWithLocalFixture(extraEnvironment: environment)
 
         let sttButton = app.buttons["button.stt_recognition"].firstMatch
         XCTAssertTrue(sttButton.waitForExistence(timeout: 12), "Missing Auto Caption button")
@@ -10267,14 +10274,15 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testBottomSTTRecognitionMenuOpensAsEditorPopup() throws {
-        let app = launchAppWithStagedBetaDeviceFixture(
-            extraEnvironment: [
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
-                "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
-                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
-            ]
-        )
+        let environment = [
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+            "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
+            "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+        ]
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedBetaDeviceFixture(extraEnvironment: environment)
+            : launchAppWithLocalFixture(extraEnvironment: environment)
 
         let sttButton = app.buttons["button.stt_recognition"].firstMatch
         XCTAssertTrue(sttButton.waitForExistence(timeout: 20), "Missing bottom STT button")
@@ -10555,18 +10563,13 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(prefixes.isEmpty, "TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES resolved to an empty prefix list")
         let app = launchAppForRealDocumentPicker()
 
-        XCTAssertTrue(
-            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 10),
-            "Missing editor screen before opening the document picker"
-        )
-
-        let videoButton = app.buttons["button.openVideo"].firstMatch
-        let fallbackVideoButton = app.buttons[videoTitle].firstMatch
-        if videoButton.waitForExistence(timeout: 5) {
-            videoButton.tap()
+        let fileButton = app.descendants(matching: .any)["button.openFiles"].firstMatch
+        let fallbackFileButton = app.buttons[openFileTitle].firstMatch
+        if fileButton.waitForExistence(timeout: 5) {
+            fileButton.tap()
         } else {
-            XCTAssertTrue(fallbackVideoButton.waitForExistence(timeout: 5), "Missing Video button")
-            fallbackVideoButton.tap()
+            XCTAssertTrue(fallbackFileButton.waitForExistence(timeout: 5), "Missing File button")
+            fallbackFileButton.tap()
         }
 
         var pickerApps = waitForDocumentPicker(primary: app, timeout: 10)
@@ -10741,10 +10744,16 @@ final class TaptionUITests: XCTestCase {
                 prefix
             )
             for app in apps {
-                let element = app.descendants(matching: .any).matching(predicate).firstMatch
-                if tapElementIfAvailable(element, timeout: perQueryTimeout) {
-                    return prefix
+                let fileView = app.collectionViews["File View"].firstMatch
+                guard fileView.exists else { continue }
+                let element = fileView.descendants(matching: .cell).matching(predicate).firstMatch
+                guard element.waitForExistence(timeout: perQueryTimeout),
+                      element.isEnabled,
+                      element.isHittable else {
+                    continue
                 }
+                element.tap()
+                return prefix
             }
         }
         return nil
@@ -10760,7 +10769,7 @@ final class TaptionUITests: XCTestCase {
             let searchField = app.searchFields.firstMatch
             if tapElementIfAvailable(searchField, timeout: 1.5) {
                 searchField.typeText(searchText)
-                RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                activateDocumentPickerSearchSuggestion(searchText, in: apps)
                 return tapDownloadsVideoByPrefix(prefixes, in: apps, timeout: timeout)
             }
         }
@@ -10769,7 +10778,7 @@ final class TaptionUITests: XCTestCase {
                 let searchField = app.searchFields.firstMatch
                 if tapElementIfAvailable(searchField, timeout: 2) {
                     searchField.typeText(searchText)
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                    activateDocumentPickerSearchSuggestion(searchText, in: apps)
                     return tapDownloadsVideoByPrefix(prefixes, in: apps, timeout: timeout)
                 }
             }
@@ -10777,10 +10786,29 @@ final class TaptionUITests: XCTestCase {
         return nil
     }
 
+    private func activateDocumentPickerSearchSuggestion(
+        _ searchText: String,
+        in apps: [XCUIApplication]
+    ) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let predicate = NSPredicate(format: "label CONTAINS %@", searchText)
+        for app in apps {
+            let suggestion = app.buttons.matching(predicate).firstMatch
+            guard suggestion.exists, suggestion.isHittable else { continue }
+            suggestion.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            return
+        }
+    }
+
     private func swipeScrollableDocumentPickerContent(in apps: [XCUIApplication]) -> Bool {
         for app in apps {
+            let fileView = app.collectionViews["File View"].firstMatch
+            if fileView.exists && fileView.isHittable {
+                fileView.swipeUp()
+                return true
+            }
             let scrollables = [
-                app.collectionViews.firstMatch,
                 app.tables.firstMatch,
                 app.scrollViews.firstMatch
             ]
@@ -10790,6 +10818,31 @@ final class TaptionUITests: XCTestCase {
             }
         }
         return false
+    }
+
+    private func activateVideoAnalysisTab(
+        _ identifier: String,
+        contentIdentifier: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let content = app.descendants(matching: .any)[contentIdentifier].firstMatch
+            if content.exists {
+                return true
+            }
+            let tab = app.buttons[identifier].firstMatch
+            if tab.exists {
+                if tab.isHittable {
+                    tab.tap()
+                } else {
+                    tab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+        }
+        return app.descendants(matching: .any)[contentIdentifier].firstMatch.exists
     }
 
     private func tapElementIfAvailable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {

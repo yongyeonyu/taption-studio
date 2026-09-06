@@ -33,9 +33,34 @@ import TaptionEditorTestSupport
 
 @main
 struct TaptionTestsApp: App {
+    init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["TAPTION_XCUI_EDITOR_HOST"] == "1" {
+            AutomationLogger.shared.log(
+                "diagnostic_session_started",
+                fields: [
+                    "version": .string(AppVersion.bundleShortVersion),
+                    "build": .string(AppVersion.bundleBuildNumber),
+                    "host": .string("taption_tests_editor")
+                ]
+            )
+            AutomationLogger.shared.flush()
+        }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            #if DEBUG
+            rootView
+        }
+    }
+
+    @ViewBuilder
+    private var rootView: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["TAPTION_XCUI_EDITOR_HOST"] == "1" {
+            ContentView()
+        } else {
             // Full console. The DEBUG-only beta device-test runner types only
             // exist in a DEBUG build, which is also where the app channel
             // resolves to `.internalBuild`, so the console can run.
@@ -47,11 +72,11 @@ struct TaptionTestsApp: App {
                 autorunFlagValue: ProcessInfo.processInfo
                     .environment[TestConsoleAutorunSeam.requestEnvironmentKey]
             )
-            #else
-            // A Release build of this target has no runner types to call.
-            TestConsoleUnavailableReleaseView()
-            #endif
         }
+        #else
+        // A Release build of this target has no runner types to call.
+        TestConsoleUnavailableReleaseView()
+        #endif
     }
 }
 

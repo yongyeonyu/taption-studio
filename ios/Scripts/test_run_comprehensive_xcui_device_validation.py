@@ -17,6 +17,14 @@ STT_DEVICE_SCRIPT = Path(__file__).with_name(
 DOWNLOADS_DEVICE_SCRIPT = Path(__file__).with_name(
     "run_ipad_downloads_video_picker_xcui_device_test.sh"
 )
+PHYSICAL_UI_SCHEME = (
+    Path(__file__).parents[1]
+    / "taption.xcodeproj"
+    / "xcshareddata"
+    / "xcschemes"
+    / "TaptionPhysicalUITests.xcscheme"
+)
+TEST_APP_SOURCE = Path(__file__).parents[1] / "TaptionTestsApp" / "TaptionTestsApp.swift"
 STALE_NAVIGATION_FLAGS = (
     "--require-real-device-navigation-responsiveness",
     "--max-real-device-first-response-ms",
@@ -64,7 +72,8 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
         self.assertIn("testPhysicalDeviceVideoInfoButtonTapOpensPopup", source)
         self.assertIn("testLHandleNormalActualDragAndNoStealProof", source)
         self.assertIn("testLHandleLandscapeEditingActualDragAndNoStealProof", source)
-        self.assertNotIn("testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag\"\n", source)
+        self.assertIn('"testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag"', source)
+        self.assertIn('"testTrackpadDragKeepsMovedFrameAfterRelease"', source)
 
         ui_test_source = TAPTION_UI_TESTS.read_text(encoding="utf-8")
         physical_methods = re.findall(
@@ -83,6 +92,7 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
             "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
             "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
             "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+            "TAPTION_XCUI_STAGED_DURATION_SECONDS",
             "TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS",
             "TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS",
             "TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS",
@@ -95,6 +105,28 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
         for source in (stt_source, downloads_source):
             self.assertGreaterEqual(source.count("-skipPackagePluginValidation"), 3)
             self.assertGreaterEqual(source.count("-skipMacroValidation"), 3)
+            self.assertIn("-collect-test-diagnostics never", source)
+            self.assertIn('SCHEME="${SCHEME:-TaptionPhysicalUITests}"', source)
+            self.assertIn('TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"', source)
+            self.assertGreaterEqual(source.count("TEST_TARGET_NAME=$TEST_TARGET_NAME"), 2)
+            self.assertNotIn("SWIFT_ACTIVE_COMPILATION_CONDITIONS", source)
+            self.assertIn('REUSE_BUILD_FOR_TESTING="${REUSE_BUILD_FOR_TESTING:-0}"', source)
+            self.assertIn('REUSE_BUILD_FOR_TESTING=1 but no $SCHEME physical xctestrun', source)
+            self.assertGreaterEqual(source.count("-enableCodeCoverage NO"), 2)
+            self.assertGreaterEqual(source.count("COMPILER_INDEX_STORE_ENABLE=NO"), 2)
+
+    def test_physical_ui_scheme_uses_the_instrumented_editor_host(self) -> None:
+        scheme = PHYSICAL_UI_SCHEME.read_text(encoding="utf-8")
+        test_app = TEST_APP_SOURCE.read_text(encoding="utf-8")
+        ui_tests = TAPTION_UI_TESTS.read_text(encoding="utf-8")
+
+        self.assertIn('BlueprintName = "Taption Tests"', scheme)
+        self.assertIn('BuildableName = "Taption Tests.app"', scheme)
+        self.assertIn('TAPTION_XCUI_EDITOR_HOST', test_app)
+        self.assertIn('"diagnostic_session_started"', test_app)
+        self.assertIn("AppVersion.bundleShortVersion", test_app)
+        self.assertIn("AppVersion.bundleBuildNumber", test_app)
+        self.assertIn('TAPTION_XCUI_EDITOR_HOST', ui_tests)
 
     def test_video_analysis_beta_path_is_reported_separately_from_xcui(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")

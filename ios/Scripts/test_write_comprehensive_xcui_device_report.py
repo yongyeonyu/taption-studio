@@ -118,12 +118,13 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
                             "playhead_drag|playing": 1,
                         },
                         "touch_window_render_packet_sample_counts_by_kind_and_playback_state": {
-                            "trackpad_pan|stopped": 1,
                             "playhead_drag|playing": 1,
                         },
                         "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state": {
-                            "trackpad_pan|stopped": 1,
                             "playhead_drag|playing": 1,
+                        },
+                        "touch_window_retained_leaf_no_publish_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|stopped": 1,
                         },
                     },
                 },
@@ -160,9 +161,11 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
                 "touch_window_count_playing": 1,
                 "touch_window_count_stopped": 1,
                 "touch_render_packet_sample_count_playing": 1,
-                "touch_render_packet_sample_count_stopped": 1,
+                "touch_render_packet_sample_count_stopped": 0,
                 "touch_retained_render_cache_hit_count_playing": 1,
-                "touch_retained_render_cache_hit_count_stopped": 1,
+                "touch_retained_render_cache_hit_count_stopped": 0,
+                "touch_retained_leaf_no_publish_count_playing": 0,
+                "touch_retained_leaf_no_publish_count_stopped": 1,
             },
         )
         self.assertEqual(

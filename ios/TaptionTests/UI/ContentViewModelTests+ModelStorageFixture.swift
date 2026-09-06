@@ -124,6 +124,28 @@ extension ContentViewModelTests {
         #expect(recorder.events.filter { $0.0 == "model_storage_forced_fixture" }.count == 1)
     }
 
+    @Test func modelStorageFixtureRemainsPinnedToSmallAfterLaterDiskHydration() throws {
+        let fileManager = WhisperMenuTestFileManager()
+        defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }
+        removeModelStorageFixtureDirectories(fileManager: fileManager)
+        defer { removeModelStorageFixtureDirectories(fileManager: fileManager) }
+
+        let model = ContentViewModel(previewMode: false)
+        model.applyForcedModelStorageFixtureIfNeeded(
+            environment: Self.modelStorageFixtureEnvironment,
+            fileManager: fileManager
+        )
+        model.selectWhisperMenuModelForModelStorageFixture(.largeMultilingual)
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(
+            reason: "unit_test_late_launch_hydration",
+            fileManager: fileManager
+        )
+
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperModelStorageSummary.unusedModelIDs == [.largeMultilingual])
+    }
+
     @Test func modelStorageFixtureIsInertWithoutEnvironmentFlag() {
         let fileManager = WhisperMenuTestFileManager()
         defer { try? FileManager.default.removeItem(at: fileManager.rootURL) }

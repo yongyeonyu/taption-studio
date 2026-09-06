@@ -603,7 +603,7 @@ struct TrackpadSpecialTouchAreaView: View {
         }
     }
 
-    private func scriptKeyRows(isRecording _: Bool) -> [[TrackpadScriptKeyDescriptor]] {
+    private func scriptKeyRows(isRecording: Bool) -> [[TrackpadScriptKeyDescriptor]] {
         if isEditingText {
             return [
                 [
@@ -642,7 +642,7 @@ struct TrackpadSpecialTouchAreaView: View {
             ]
         }
 
-        return [
+        var rows = [
             [
                 TrackpadScriptKeyDescriptor(
                     id: "previous",
@@ -674,9 +674,30 @@ struct TrackpadSpecialTouchAreaView: View {
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialRepeatTitle,
                     action: .repeatPlayback
                 )
-            ],
-            supplementalKeyRow
+            ]
         ]
+        if case .script = mode {
+            rows.append([
+                TrackpadScriptKeyDescriptor(
+                    id: "record",
+                    systemName: isRecording ? "stop.fill" : "record.circle",
+                    accessibilityID: "button.trackpad.special.record",
+                    accessibilityLabel: isRecording
+                        ? AppUIStrings.timelineTrackpadSpecialScriptStopTitle
+                        : AppUIStrings.timelineTrackpadSpecialScriptRecordTitle,
+                    action: .recordToggle
+                ),
+                TrackpadScriptKeyDescriptor(
+                    id: "restart",
+                    systemName: "arrow.counterclockwise",
+                    accessibilityID: "button.trackpad.special.restart",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptRestartTitle,
+                    action: .restart
+                )
+            ])
+        }
+        rows.append(supplementalKeyRow)
+        return rows
     }
 
     private var supplementalKeyRow: [TrackpadScriptKeyDescriptor] {

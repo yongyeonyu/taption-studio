@@ -3,9 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
-SCHEME="${SCHEME:-Taption}"
+SCHEME="${SCHEME:-TaptionPhysicalUITests}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
-BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.studio.tests}"
+TEST_TARGET_NAME="${TEST_TARGET_NAME:-Taption Tests}"
+REUSE_BUILD_FOR_TESTING="${REUSE_BUILD_FOR_TESTING:-0}"
 MEDIA_PATH="${MEDIA_PATH:-}"
 MEDIA_FILENAME="${MEDIA_FILENAME:-taption-heydealer-first180s.mp4}"
 SUBTITLE_PATH="${SUBTITLE_PATH:-}"
@@ -35,8 +37,8 @@ REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Di
 REMOTE_AUTOMATION_LOG_PATH="${REMOTE_AUTOMATION_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
 REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
 COPY_TIMEOUT_SECONDS="${COPY_TIMEOUT_SECONDS:-60}"
-STT_PREWARM_DELAY_SECONDS="${STT_PREWARM_DELAY_SECONDS:-4.0}"
-TOUCH_DRAG_SETTLE_SECONDS="${TOUCH_DRAG_SETTLE_SECONDS:-1.0}"
+STT_PREWARM_DELAY_SECONDS="${STT_PREWARM_DELAY_SECONDS:-10.0}"
+TOUCH_DRAG_SETTLE_SECONDS="${TOUCH_DRAG_SETTLE_SECONDS:-8.0}"
 TOUCH_DRAG_HOLD_SECONDS="${TOUCH_DRAG_HOLD_SECONDS:-5.0}"
 MIN_STT_PREWARM_TOUCH_OVERLAP_MS="${MIN_STT_PREWARM_TOUCH_OVERLAP_MS:-1}"
 ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
@@ -229,31 +231,45 @@ EOF
 
 run_host_automation_mode_preflight
 
-if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
-  /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
-  END { exit invalid ? 1 : 0 }
-' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
-  echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
-  rm -rf "$SOURCE_PACKAGES_PATH"
+if [[ "$REUSE_BUILD_FOR_TESTING" == "1" ]]; then
+  XCTESTRUN_PATH="$(find "$DERIVED_DATA_PATH/Build/Products" -maxdepth 1 -type f \
+    -name "${SCHEME}_*_iphoneos*.xctestrun" -print -quit 2>/dev/null || true)"
+  if [[ -z "$XCTESTRUN_PATH" ]]; then
+    echo "REUSE_BUILD_FOR_TESTING=1 but no $SCHEME physical xctestrun exists under $DERIVED_DATA_PATH" >&2
+    exit 2
+  fi
+  printf 'reused_xctestrun=%s\n' "$XCTESTRUN_PATH" >"$BUILD_FOR_TESTING_LOG_PATH"
+  printf 'package_resolution=reused\n' >"$PACKAGE_RESOLVE_LOG_PATH"
+else
+  if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
+    /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
+    END { exit invalid ? 1 : 0 }
+  ' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
+    echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
+    rm -rf "$SOURCE_PACKAGES_PATH"
+  fi
+
+  run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
+    -resolvePackageDependencies \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    -skipPackagePluginValidation \
+    -skipMacroValidation
+
+  run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" \
+    -destination "platform=iOS,id=$DEVICE_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    -enableCodeCoverage NO \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    "TEST_TARGET_NAME=$TEST_TARGET_NAME" \
+    -skipPackagePluginValidation \
+    -skipMacroValidation \
+    build-for-testing
 fi
-
-run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
-  -resolvePackageDependencies \
-  -project "$PROJECT_PATH" \
-  -scheme "$SCHEME" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -skipPackagePluginValidation \
-  -skipMacroValidation
-
-run_xcodebuild_quiet "$BUILD_FOR_TESTING_LOG_PATH" \
-  -project "$PROJECT_PATH" \
-  -scheme "$SCHEME" \
-  -configuration "$CONFIGURATION" \
-  -destination "platform=iOS,id=$DEVICE_ID" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  -skipPackagePluginValidation \
-  -skipMacroValidation \
-  build-for-testing
 
 BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
@@ -268,6 +284,10 @@ FULL_PRODUCT_NAME="$(read_xcode_build_setting FULL_PRODUCT_NAME "$BUILD_SETTINGS
   -destination "platform=iOS,id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH")"
 APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
+if [[ ! -d "$APP_PATH" ]]; then
+  echo "Built test host app does not exist: $APP_PATH" >&2
+  exit 2
+fi
 
 xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
 
@@ -312,6 +332,7 @@ fi
 export TEST_RUNNER_TAPTION_XCUI_STAGED_MEDIA_FILENAME="$MEDIA_FILENAME"
 export TEST_RUNNER_TAPTION_XCUI_STAGED_SUBTITLE_FILENAME="$SUBTITLE_FILENAME"
 export TEST_RUNNER_TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME="$PROOF_LOG_FILENAME"
+export TEST_RUNNER_TAPTION_XCUI_STAGED_DURATION_SECONDS="${TAPTION_XCUI_STAGED_DURATION_SECONDS:-}"
 export TEST_RUNNER_TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS="$STT_PREWARM_DELAY_SECONDS"
 export TEST_RUNNER_TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS="$TOUCH_DRAG_SETTLE_SECONDS"
 export TEST_RUNNER_TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS="$TOUCH_DRAG_HOLD_SECONDS"
@@ -325,8 +346,12 @@ run_xcodebuild_quiet "$XCUITEST_LOG_PATH" \
   -destination "platform=iOS,id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   -parallel-testing-enabled NO \
+  -enableCodeCoverage NO \
+  COMPILER_INDEX_STORE_ENABLE=NO \
+  "TEST_TARGET_NAME=$TEST_TARGET_NAME" \
   -skipPackagePluginValidation \
   -skipMacroValidation \
+  -collect-test-diagnostics never \
   -resultBundlePath "$XCUITEST_RESULT_BUNDLE_PATH" \
   "-only-testing:$TEST_FILTER" \
   test-without-building

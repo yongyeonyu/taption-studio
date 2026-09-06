@@ -592,6 +592,11 @@ struct NLEClipStripView: View {
         // viewport clip and supplies the dedicated start/end touch margin.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
+        .accessibilityValue(
+            ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1"
+                ? "\(blocks.count)"
+                : ""
+        )
         .onDisappear {
             PerformanceInteractionIntervalRecorder.shared.cancel(
                 .trim,
