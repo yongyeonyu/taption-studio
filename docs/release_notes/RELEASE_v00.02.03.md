@@ -28,8 +28,8 @@
 
 ## Evidence status
 
-- Candidate cut: the main integration commit for `MI9P7D2Q4V`; generated build
-  provenance and the device-cycle report must identify its exact SHA.
+- Frozen app-source candidate: `7118e01ae02484ecc84b6bf30e6e1e1442a2ecd6`
+  (`MI9P7D2Q4V`). Later evidence-only commits are not new app candidates.
 - Before integration: preview focused tests 27/27 and UI 1/1; noise-filter
   focused tests 64/64 and UI 1/1; cut focused tests 40/40; subtitle projection
   focused tests 37/37. Final candidate validation is recorded separately.
@@ -37,8 +37,15 @@
   iPad performance, full-recall or zero-frame-error acceptance evidence.
 - Integrated focused Simulator tests: 179 executed, 179 passed, zero failed or
   skipped, xcodebuild exit 0 (`ios/Reports/MI9P7D2Q4V/focused.xcresult`).
-- Version, documentation and localization static checks pass. Release build/
-  signing and iPad install/readback/launch remain current-cycle device gates.
+- Version, documentation and localization static checks pass. Exact clean-source
+  Release build (exit 0), strict signature verification and generated provenance
+  match the frozen candidate.
+- Developer direct installation on iPad Pro 12.9-inch (6th generation), iOS
+  26.6.1: PASS. Device app-list readback is `com.taption.studio / 00.02.03 / 205`;
+  launch PID 5678 and current-session `app_launched` identity also pass.
+- Evidence: `handoff/00.02.03-205-20260906T153002Z-MI9P7D2Q4V-IPAD/`.
+  Independent device-side executable hash/embedded-SHA extraction remains
+  unproved; generated local build provenance is recorded separately.
 - Physical noise processing, portrait preview touch/render, original-project
   trim release/Undo/reopen, continued-task completion, long-video cancellation,
   memory/thermal and output parity remain open in `test.md`.
