@@ -7,6 +7,15 @@ screenshot alone.
 
 ## Current source-complete device gates
 
+- [ ] `AC9E6R2M4V` — On an admitted build containing the stale continued-task
+  guard, run VAD + Auto Caption + Cut Analysis on iPad and keep the app in the
+  foreground through completion. Require all three stages and the combined run
+  to finish with zero failures, then wait past the previous expiration window.
+  A late task from another identifier must log
+  `continued_analysis_stale_task_ignored` or
+  `continued_analysis_stale_expiration_ignored` and must not replace the
+  successful system banner with `작업 실패`.
+
 - [ ] `PIRE827B02` — On iPad with a representative saved multiclip project,
   submit one mixed edit-command batch, confirm preview/apply pixel parity at
   every reported boundary frame, one-step Undo/Redo, autosave reopen and SRT/

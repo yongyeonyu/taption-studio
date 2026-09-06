@@ -25,12 +25,13 @@
 
 ## Evidence status
 
-- Frozen app-source candidate: pending candidate commit.
+- Frozen app-source candidate: `ec6eb3dd074d75f832f7a1b754ef31056aae7d27`.
 - The captured iPad build-203 session completed VAD, Auto Caption and Cut
   Analysis with `3 / 3` stages and `0` failures before a different stale task
   identifier expired 52 seconds later.
-- `ContinuedAnalysisTaskCoordinatorTests` passes `10 / 10` on iOS Simulator,
-  including the stale attach and expiration guard.
+- Focused Simulator validation passes `11 / 11`: the 10
+  `ContinuedAnalysisTaskCoordinatorTests`, including the stale attach and
+  expiration guard, plus the release-version checkpoint.
 - Version agreement, build, signing, iPad install/readback/launch and physical
   stale-expiration behavior remain candidate gates.
 
