@@ -399,6 +399,101 @@ struct ContentViewModelSourceSubtitleStructureTests {
     }
 
     @Test
+    func boundaryTrimAfterUndoWithoutSourceContentPreservesTheRestoredDocument() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 1,
+            text: "Old projection",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<900, source: 0..<900)],
+            entries: [entry]
+        )
+        let restoredRows = (0..<452).map { offset in
+            SubtitleSegment(
+                index: offset + 1,
+                start: Double(offset == 0 ? 0 : 60 + offset) / Self.fps,
+                end: Double(offset == 0 ? 30 : 61 + offset) / Self.fps,
+                text: "Caption \(offset + 1)"
+            )
+        }
+        model.nleSourceSubtitleStore.removeAll()
+        model.subtitleEditHistory.registerChange(
+            before: restoredRows,
+            after: model.subtitles,
+            beforeSourceOverlays: [:],
+            afterSourceOverlays: [:]
+        )
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == restoredRows)
+        #expect(model.latestSourceSubtitleProjection == nil)
+        let probe = CanonicalTransactionProbe(model: model)
+        let target = restoredRows[0]
+        model.beginSubtitleBoundaryDrag(segmentID: target.id, edge: .end, behavior: .singleEdge)
+        model.finishSubtitleBoundaryDrag(
+            segmentID: target.id, edge: .end, behavior: .singleEdge, targetFrame: 45
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model, probe: probe, revisions: 1, undoEntries: 1, saveRequests: 1
+        )
+        var expected = restoredRows
+        expected[0] = target.updatingTiming(startFrame: 0, endFrame: 45, fps: Self.fps)
+        #expect(model.subtitles == expected)
+        let records = ContentViewModel.timelineSubtitleFrameRecords(from: model.subtitles, fps: Self.fps)
+        #expect(TimelineFrameSidecarIndexBuilder.subtitleSegments(from: records, fps: Self.fps) == expected)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == restoredRows)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.subtitles == expected)
+    }
+
+    @Test
+    func projectHydrationWithoutSourceContentDropsThePreviousProjection() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 0, endFrame: 30, text: "Previous project", origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)], entries: [entry]
+        )
+        let rows = [SubtitleSegment(index: 1, start: 2, end: 3, text: "Reopened caption")]
+        model.subtitles = rows
+        model.nleSourceSubtitleStore.removeAll()
+
+        #expect(!model.reprojectSourceSubtitles(reason: "project_open_hydration"))
+        #expect(model.latestSourceSubtitleProjection == nil)
+        #expect(model.subtitles == rows)
+        model.beginSubtitleBoundaryDrag(segmentID: rows[0].id, edge: .end, behavior: .singleEdge)
+        model.finishSubtitleBoundaryDrag(
+            segmentID: rows[0].id, edge: .end, behavior: .singleEdge, targetFrame: 100
+        )
+        #expect(model.subtitles == [rows[0].updatingTiming(startFrame: 60, endFrame: 100, fps: Self.fps)])
+    }
+
+    @Test(arguments: [false, true])
+    func sourceSessionResetDropsProjectionEvenWithoutResidentContent(emptyStore: Bool) throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 0, endFrame: 30, text: "Previous project", origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<300, source: 0..<300)], entries: [entry]
+        )
+        let before = model.subtitles
+        if emptyStore {
+            model.projectSourceSubtitleStructureEnabled = false
+            model.nleSourceSubtitleStore.removeAll()
+        }
+        model.resetSourceSubtitleDomainSession(reason: "project_open")
+
+        #expect(model.latestSourceSubtitleProjection == nil)
+        #expect(!model.projectSourceSubtitleStructureEnabled)
+        #expect(model.nleSourceSubtitleStore.domains.isEmpty)
+        #expect(model.subtitles == before)
+    }
+
+    @Test
     func boundaryReleasePublishesOnlyCanonicalSourceProjection() throws {
         let first = NLESourceSubtitleEntry(
             startFrame: 0,

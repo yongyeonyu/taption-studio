@@ -125,6 +125,9 @@ extension ContentViewModel {
                 || !(nleSourceSubtitleStore.overlays[key]?.isEmpty ?? true)
         }
         guard hasSourceContent || subtitles.filter({ !$0.isGap }).isEmpty else {
+            // Undo or project hydration can restore timeline-only captions.
+            // An older projection must not keep those rows on the write-back path.
+            latestSourceSubtitleProjection = nil
             logSourceSubtitleProjectionSkipped(reason: reason, detail: "no_source_content")
             return false
         }
