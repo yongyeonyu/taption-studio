@@ -6,7 +6,8 @@ extension ContentViewModel {
     func splitNLEClip(
         _ clipID: String,
         atFrame splitFrame: Int,
-        defersExpensiveMediaRefresh: Bool = false
+        defersExpensiveMediaRefresh: Bool = false,
+        allowsSubtitleAutoSnap: Bool = true
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard case let .success(.cutAdded(result)) = NLESingleVideoTrackEditor.apply(
@@ -83,9 +84,11 @@ extension ContentViewModel {
         let speechRangeCountAfter = splitWaveformSpeechRanges(
             atTimelineFrame: projectedSplitFrame
         )
-        let subtitleAlignment = snapSubtitleEdgesToNLEClipBoundary(
-            atTimelineFrame: projectedSplitFrame
-        )
+        let subtitleAlignment = allowsSubtitleAutoSnap
+            ? snapSubtitleEdgesToNLEClipBoundary(
+                atTimelineFrame: projectedSplitFrame
+            )
+            : .empty
         if !defersExpensiveMediaRefresh {
             registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
             refreshNLETimelineUnsavedChanges()
@@ -136,6 +139,7 @@ extension ContentViewModel {
                 "snapped_subtitle_edge_count": .int(subtitleAlignment.snappedEdgeCount),
                 "merged_subtitle_count": .int(subtitleAlignment.mergedSubtitleCount),
                 "closed_short_gap_count": .int(subtitleAlignment.closedGapCount),
+                "subtitle_auto_snap_allowed": .bool(allowsSubtitleAutoSnap),
                 "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),

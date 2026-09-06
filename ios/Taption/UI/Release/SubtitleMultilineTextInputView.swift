@@ -70,7 +70,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
     var onFocusRequested: (() -> Void)? = nil
-    var onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil
+    var onDoubleTapSelection: ((NSRange, CGRect, CGRect) -> Void)? = nil
     var proofreadingFindings: [SubtitleProofreadingFinding] = []
     var proofreadingUnderlineColor: Color = .clear
     var onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil
@@ -105,7 +105,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         onEscapePressed: (() -> Void)? = nil,
         onTabPressed: (() -> Void)? = nil,
         onFocusRequested: (() -> Void)? = nil,
-        onDoubleTapSelection: ((NSRange, CGRect) -> Void)? = nil,
+        onDoubleTapSelection: ((NSRange, CGRect, CGRect) -> Void)? = nil,
         proofreadingFindings: [SubtitleProofreadingFinding] = [],
         proofreadingUnderlineColor: Color = .clear,
         onMarkedWordTap: ((SubtitleProofreadingRequest) -> Void)? = nil,
@@ -550,6 +550,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     rect.insetBy(dx: -2, dy: -1),
                     to: nil
                 ),
+                protectedTextScreenRect: textView.convert(textView.bounds, to: nil),
                 seedWordSuggestions: finding.suggestions
             )
         }
@@ -578,7 +579,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 )
                 self.parent.onDoubleTapSelection?(
                     range,
-                    textView.convert(anchor.insetBy(dx: -2, dy: -1), to: nil)
+                    textView.convert(anchor.insetBy(dx: -2, dy: -1), to: nil),
+                    textView.convert(textView.bounds, to: nil)
                 )
             }
         }

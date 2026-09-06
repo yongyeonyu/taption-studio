@@ -279,6 +279,53 @@ nonisolated struct SubtitleTranslationTrack: Codable, Equatable, Identifiable, S
         )
     }
 
+    /// Rebinds a completed translation to the live subtitle rows without
+    /// copying any stale timing or presentation metadata over foreground edits.
+    /// Translation text remains valid only while each stable-ID source text is
+    /// byte-identical to the text sent to the provider.
+    func rebasedAfterConcurrentSourceEdits(
+        to sourceSegments: [SubtitleSegment],
+        sourceRevision revision: Int
+    ) -> SubtitleTranslationTrack? {
+        let source = sourceSegments.filter {
+            !$0.isGap
+                && !$0.text.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty
+        }
+        guard sourceTrackID == Self.canonicalSourceTrackID,
+              isComplete,
+              source.count == cues.count else { return nil }
+        let cuesByID = Dictionary(
+            cues.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard cuesByID.count == cues.count else { return nil }
+        let rebasedCues = source.compactMap { segment -> SubtitleTranslationCue? in
+            guard let cue = cuesByID[segment.id],
+                  cue.sourceSegment.text == segment.text else { return nil }
+            return SubtitleTranslationCue(
+                sourceSegment: segment,
+                translatedText: cue.translatedText,
+                requestSucceeded: cue.requestSucceeded,
+                failureDetail: cue.failureDetail
+            )
+        }
+        guard rebasedCues.count == source.count else { return nil }
+        return SubtitleTranslationTrack(
+            id: id,
+            sourceTrackID: sourceTrackID,
+            sourceRevision: revision,
+            sourceLanguage: sourceLanguage,
+            targetLanguageTag: targetLanguageTag,
+            providerID: providerID,
+            outputStyle: outputStyle,
+            createdAt: createdAt,
+            isStale: false,
+            cues: rebasedCues
+        )
+    }
+
     func presentationSegments() -> [SubtitleSegment]? {
         guard isComplete else { return nil }
         return cues.map { cue in

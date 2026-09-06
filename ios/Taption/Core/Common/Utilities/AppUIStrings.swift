@@ -596,8 +596,6 @@ enum AppUIStrings {
     static let sttSTT2CrossValidationUnavailableTitle = "STT2 Cross-Validation Unavailable"
     static let sttSTT2CrossValidationPhoneUnavailableReason =
         "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available."
-    static let sttSTT2CrossValidationPerformanceTierReason =
-        "STT2 cross-validation requires a high-performance iPad."
     static let sttSTT2CrossValidationMemoryReason =
         "STT2 cross-validation requires at least 7 GB of physical memory."
     static let sttSTT2CrossValidationLowPowerReason =

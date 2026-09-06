@@ -559,103 +559,35 @@ extension ContentViewModel {
             return
         }
 
-        let selectedBefore = selectedSubtitleID
-        let playheadFrameBefore = whisperProgressiveCurrentPlaybackFrame()
-        let currentSubtitles = subtitles
-        let protectedRangesByID = whisperProgressiveProtectedRanges
-        let maintainsPlaceholderTimeline = whisperProgressiveRecognitionDuration != nil
-            || !whisperProgressivePlaceholderSegmentIDs.isEmpty
-        let recognitionDuration = whisperProgressiveRecognitionDuration
-        let fallbackDuration = videoState.duration
-        let fps = videoState.normalizedFPS
-        let totalFrames = videoState.totalFrames
-        let sourceFrameMaps = Self.speechTimelineSourceFrameMaps(
-            from: nleTimelineClips,
-            canonicalFPS: fps
-        )
-        let analysisProvenances = SpeechAnalysisProvenance.normalized(
-            packet.speechAnalysisProvenances
-        )
-        let cutCandidates = timelineMagneticCutBoundaryCandidates()
-        let magnetSnappingStrengthStep = editorInterfaceSettings.magnetSnappingStrengthStep
-        let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
-        let publishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
-        let preparationStarted = ProcessInfo.processInfo.systemUptime
-        let plan = await Task.detached(priority: .utility) {
-            Self.makeWhisperProgressiveSnapshotApplyPlan(
-                packet: packet,
-                sourceLabel: sourceLabel,
-                currentSubtitles: currentSubtitles,
-                protectedRangesByID: protectedRangesByID,
-                maintainsPlaceholderTimeline: maintainsPlaceholderTimeline,
-                recognitionDuration: recognitionDuration,
-                fallbackDuration: fallbackDuration,
-                fps: fps,
-                totalFrames: totalFrames,
-                sourceFrameMaps: sourceFrameMaps,
-                speechAnalysisProvenances: analysisProvenances,
-                cutCandidates: cutCandidates,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
-                publishesRecognizingRows: publishesRecognizingRows
+        var preparationAttempt = 0
+        while true {
+            preparationAttempt += 1
+            let sourceRevisionAtPrepare = subtitleSourceRevision
+            let selectedBefore = selectedSubtitleID
+            let playheadFrameBefore = whisperProgressiveCurrentPlaybackFrame()
+            let currentSubtitles = subtitles
+            let protectedRangesByID = whisperProgressiveProtectedRanges
+            let maintainsPlaceholderTimeline = whisperProgressiveRecognitionDuration != nil
+                || !whisperProgressivePlaceholderSegmentIDs.isEmpty
+            let recognitionDuration = whisperProgressiveRecognitionDuration
+            let fallbackDuration = videoState.duration
+            let fps = videoState.normalizedFPS
+            let totalFrames = videoState.totalFrames
+            let sourceFrameMaps = Self.speechTimelineSourceFrameMaps(
+                from: nleTimelineClips,
+                canonicalFPS: fps
             )
-        }.value
-        guard recognitionRequestID.map(isCurrentWhisperRecognitionRequest) ?? true else {
-            return
-        }
-        var preparationElapsed = max(0, ProcessInfo.processInfo.systemUptime - preparationStarted)
-
-        guard timelineDragSession == nil else {
-            let replacedPending = pendingWhisperProgressiveSnapshot != nil
-            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
-            statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
-            logAutomation(
-                "whisper_progressive_snapshot_deferred_after_background_prepare",
-                fields: [
-                    "window_sequence": .int(packet.sequence),
-                    "is_final": .bool(packet.isFinal),
-                    "replaced_pending_snapshot": .bool(replacedPending),
-                    "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
-                    "status": .string("deferred")
-                ]
+            let analysisProvenances = SpeechAnalysisProvenance.normalized(
+                packet.speechAnalysisProvenances
             )
-            return
-        }
-        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
-            let replacedPending = pendingWhisperProgressiveSnapshot != nil
-            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
-            logAutomation(
-                "whisper_progressive_snapshot_coalesced_for_playback",
-                fields: [
-                    "window_sequence": .int(packet.sequence),
-                    "window_start": .double(packet.windowRange.start),
-                    "window_end": .double(packet.windowRange.end),
-                    "is_final": .bool(packet.isFinal),
-                    "progress_fraction": .double(packet.progress.fraction),
-                    "playback_active": .bool(isPlaying || playbackController.isPlaying),
-                    "replaced_pending_snapshot": .bool(replacedPending),
-                    "coalesce_interval_sec": .double(whisperProgressivePlaybackCoalesceInterval(for: packet)),
-                    "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
-                    "coalesce_stage": .string("after_background_prepare"),
-                    "status": .string("coalesced")
-                ]
-            )
-            return
-        }
-        guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
-            logStaleWhisperProgressiveSnapshotDropped(
-                packet: packet,
-                stage: "after_background_prepare",
-                preparationElapsed: preparationElapsed
-            )
-            return
-        }
-
-        let finalPublishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
-        let effectivePlan: WhisperProgressiveSnapshotApplyPlan
-        if finalPublishesRecognizingRows != publishesRecognizingRows {
-            let refreshStarted = ProcessInfo.processInfo.systemUptime
-            effectivePlan = await Task.detached(priority: .utility) {
+            let cutCandidates = timelineMagneticCutBoundaryCandidates()
+            let magnetSnappingStrengthStep = editorInterfaceSettings
+                .magnetSnappingStrengthStep
+            let appliesCutBoundaryMagnet = autoCaptionRunAlignsCutsAndGaps
+            let publishesRecognizingRows =
+                shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
+            let preparationStarted = ProcessInfo.processInfo.systemUptime
+            let plan = await Task.detached(priority: .utility) {
                 Self.makeWhisperProgressiveSnapshotApplyPlan(
                     packet: packet,
                     sourceLabel: sourceLabel,
@@ -671,33 +603,107 @@ extension ContentViewModel {
                     cutCandidates: cutCandidates,
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep,
                     appliesCutBoundaryMagnet: appliesCutBoundaryMagnet,
-                    publishesRecognizingRows: finalPublishesRecognizingRows
+                    publishesRecognizingRows: publishesRecognizingRows
                 )
             }.value
             guard recognitionRequestID.map(isCurrentWhisperRecognitionRequest) ?? true else {
                 return
             }
-            preparationElapsed += max(0, ProcessInfo.processInfo.systemUptime - refreshStarted)
-            guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
+            let preparationElapsed = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - preparationStarted
+            )
+
+            guard timelineDragSession == nil else {
+                let replacedPending = pendingWhisperProgressiveSnapshot != nil
+                pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+                statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
+                logAutomation(
+                    "whisper_progressive_snapshot_deferred_after_background_prepare",
+                    fields: [
+                        "window_sequence": .int(packet.sequence),
+                        "is_final": .bool(packet.isFinal),
+                        "replaced_pending_snapshot": .bool(replacedPending),
+                        "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
+                        "status": .string("deferred")
+                    ]
+                )
+                return
+            }
+            if !bypassPlaybackCoalescing
+                && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
+                let replacedPending = pendingWhisperProgressiveSnapshot != nil
+                pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+                logAutomation(
+                    "whisper_progressive_snapshot_coalesced_for_playback",
+                    fields: [
+                        "window_sequence": .int(packet.sequence),
+                        "window_start": .double(packet.windowRange.start),
+                        "window_end": .double(packet.windowRange.end),
+                        "is_final": .bool(packet.isFinal),
+                        "progress_fraction": .double(packet.progress.fraction),
+                        "playback_active": .bool(isPlaying || playbackController.isPlaying),
+                        "replaced_pending_snapshot": .bool(replacedPending),
+                        "coalesce_interval_sec": .double(
+                            whisperProgressivePlaybackCoalesceInterval(for: packet)
+                        ),
+                        "snapshot_prepare_elapsed_ms": .double(
+                            preparationElapsed * 1_000
+                        ),
+                        "coalesce_stage": .string("after_background_prepare"),
+                        "status": .string("coalesced")
+                    ]
+                )
+                return
+            }
+            guard isLatestWhisperProgressiveSnapshot(
+                packet,
+                sourceLabel: sourceLabel
+            ) else {
                 logStaleWhisperProgressiveSnapshotDropped(
                     packet: packet,
-                    stage: "after_policy_refresh_prepare",
+                    stage: "after_background_prepare",
                     preparationElapsed: preparationElapsed
                 )
                 return
             }
-        } else {
-            effectivePlan = plan
-        }
 
-        applyWhisperProgressiveSnapshotPlan(
-            effectivePlan,
-            packet: packet,
-            selectedBefore: selectedBefore,
-            playheadFrameBefore: playheadFrameBefore,
-            preparationElapsed: preparationElapsed,
-            applyMode: "detached_worker"
-        )
+            let foregroundEditChangedSource =
+                sourceRevisionAtPrepare != subtitleSourceRevision
+            let presentationPolicyChanged = publishesRecognizingRows
+                != shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
+            if foregroundEditChangedSource || presentationPolicyChanged {
+                logAutomation(
+                    "whisper_progressive_snapshot_prepare_retried",
+                    fields: [
+                        "window_sequence": .int(packet.sequence),
+                        "preparation_attempt": .int(preparationAttempt),
+                        "source_revision_at_prepare": .int(sourceRevisionAtPrepare),
+                        "source_revision_current": .int(subtitleSourceRevision),
+                        "foreground_edit_changed_source": .bool(
+                            foregroundEditChangedSource
+                        ),
+                        "presentation_policy_changed": .bool(
+                            presentationPolicyChanged
+                        ),
+                        "status": .string("rebasing")
+                    ]
+                )
+                continue
+            }
+
+            applyWhisperProgressiveSnapshotPlan(
+                plan,
+                packet: packet,
+                selectedBefore: selectedBefore,
+                playheadFrameBefore: playheadFrameBefore,
+                preparationElapsed: preparationElapsed,
+                applyMode: preparationAttempt == 1
+                    ? "detached_worker"
+                    : "detached_worker_rebased"
+            )
+            return
+        }
     }
 
     private func applyWhisperProgressiveSnapshotPlan(
@@ -1928,6 +1934,11 @@ extension ContentViewModel {
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
             "runtime_audio_extraction_elapsed_sec": .double(metrics.audioExtractionElapsed),
+            "runtime_audio_extraction_route": .string(metrics.audioExtractionRoute.rawValue),
+            "runtime_audio_extraction_attempt_count": .int(metrics.audioExtractionAttemptCount),
+            "runtime_audio_extraction_recovered": .bool(
+                metrics.audioExtractionRecoveredFailure != nil
+            ),
             "runtime_clip_audio_cache_elapsed_sec": .double(metrics.clipAudioCacheElapsed),
             "runtime_clip_audio_cache_used": .bool(metrics.usesClipAudioCache),
             "runtime_vad_elapsed_sec": .double(metrics.vadElapsed),
@@ -1957,6 +1968,21 @@ extension ContentViewModel {
             "resource_governor_edit_active": .bool(metrics.resourceGovernorEditActive),
             "resource_governor_memory_pressure_stage": .string(metrics.resourceGovernorMemoryPressureStage)
         ]
+        if let failure = metrics.audioExtractionRecoveredFailure {
+            fields["runtime_audio_extraction_recovered_stage"] = .string(failure.stage.rawValue)
+            if let domain = failure.errorDomain {
+                fields["runtime_audio_extraction_recovered_error_domain"] = .string(domain)
+            }
+            if let code = failure.errorCode {
+                fields["runtime_audio_extraction_recovered_error_code"] = .int(code)
+            }
+            if let domain = failure.underlyingErrorDomain {
+                fields["runtime_audio_extraction_recovered_underlying_domain"] = .string(domain)
+            }
+            if let code = failure.underlyingErrorCode {
+                fields["runtime_audio_extraction_recovered_underlying_code"] = .int(code)
+            }
+        }
         if let elapsed = metrics.whisperAudioLoadingElapsed {
             fields["whisper_audio_loading_elapsed_sec"] = .double(elapsed)
         }

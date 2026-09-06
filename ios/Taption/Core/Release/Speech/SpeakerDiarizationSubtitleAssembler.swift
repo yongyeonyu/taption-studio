@@ -12,6 +12,38 @@ import Foundation
 /// start, end, text, `isGap` and `source` are byte-identical to the input. Only
 /// `speaker` and `speakerLineAssignments` may change.
 nonisolated enum SpeakerDiarizationSubtitleAssembler {
+    /// Keeps foreground subtitle edits authoritative while a diarization job
+    /// finishes. Text-only edits do not invalidate an acoustic assignment, but
+    /// timing, deletion and manual speaker edits do.
+    static func assignmentsPreservingConcurrentEdits(
+        _ assignments: [SpeakerDiarizationAssignment],
+        sourceSubtitles: [SubtitleSegment],
+        currentSubtitles: [SubtitleSegment]
+    ) -> [SpeakerDiarizationAssignment] {
+        let sourceByID = Dictionary(
+            sourceSubtitles.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let currentByID = Dictionary(
+            currentSubtitles.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return assignments.filter { assignment in
+            guard let source = sourceByID[assignment.segmentID],
+                  let current = currentByID[assignment.segmentID],
+                  !current.isGap,
+                  current.end > current.start,
+                  !current.text.trimmingCharacters(
+                      in: .whitespacesAndNewlines
+                  ).isEmpty else { return false }
+            return current.start == source.start
+                && current.end == source.end
+                && current.speaker == source.speaker
+                && current.speakerLineAssignments
+                    == source.speakerLineAssignments
+        }
+    }
+
     static func apply(
         assignments: [SpeakerDiarizationAssignment],
         to subtitles: [SubtitleSegment]

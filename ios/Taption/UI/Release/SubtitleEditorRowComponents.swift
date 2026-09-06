@@ -309,6 +309,7 @@ struct SubtitleProofreadingMarkedWordsOverlay: View {
                                         dy: globalFrame.minY
                                     )
                                     .insetBy(dx: -2, dy: -1),
+                                protectedTextScreenRect: globalFrame,
                                 seedWordSuggestions: layout.finding.suggestions
                             )
                         )
@@ -403,7 +404,10 @@ extension SubtitleEditorRowView {
                             onFocusRequested: {
                                 onBeginTextEditing(segment.id)
                             },
-                            onDoubleTapSelection: { range, anchorScreenRect in
+                            onDoubleTapSelection: {
+                                range,
+                                anchorScreenRect,
+                                protectedTextScreenRect in
                                 guard SubtitleProofreadingPolicy.wordRange(
                                     validating: range,
                                     in: draftText
@@ -416,7 +420,8 @@ extension SubtitleEditorRowView {
                                         sourceText: draftText,
                                         sourceRevision: subtitlesRevision,
                                         wordRange: range,
-                                        anchorScreenRect: anchorScreenRect
+                                        anchorScreenRect: anchorScreenRect,
+                                        protectedTextScreenRect: protectedTextScreenRect
                                     )
                                 )
                             },

@@ -186,7 +186,7 @@ struct AutoCaptionMenuOwnerBatchTests {
         #expect(row.contains("destructive ? editorInterfaceSettings.palette.destructiveAccent"))
     }
 
-    // MARK: - 3. STT2 Cross-Validation rename
+    // MARK: - 3. STT2 Cross-Validation
 
     @Test func crossValidationSwitchShipsTheRenamedLocalizedTitle() {
         #expect(AppUIStrings.sttSTT2CrossValidationTitle == "STT2 Cross-Validation")
@@ -202,11 +202,20 @@ struct AutoCaptionMenuOwnerBatchTests {
             AppUILocalization(language: .korean)
                 .text(AppUIStrings.sttSTT2CrossValidationTitle) == "STT2 교차 검증"
         )
-        #expect(
-            AppUILocalization(language: .korean)
-                .text(AppUIStrings.sttSTT2CrossValidationPerformanceTierReason)
-                == "STT2 교차 검증은 고성능 iPad에서만 실행됩니다."
+    }
+
+    @Test(.disabled(
+        if: !autoCaptionHostSourceCheckoutAvailable,
+        "Source inspection requires the host checkout."
+    ))
+    func crossValidationDoesNotRefuseNonHighPerformanceTier() throws {
+        let unavailabilityPolicy = try sourceSlice(
+            popupBody(),
+            from: "private var fullSTT2UnavailableReason: String?",
+            to: "private func modelRowTrailingText"
         )
+        #expect(!unavailabilityPolicy.contains("profile.performanceTier"))
+        #expect(!unavailabilityPolicy.contains("sttSTT2CrossValidationPerformanceTierReason"))
     }
 
     // MARK: - 4. Cut-gap alignment switch

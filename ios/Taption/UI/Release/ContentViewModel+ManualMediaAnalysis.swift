@@ -839,10 +839,15 @@ extension ContentViewModel {
                                 totalFrames: totalFrames
                             )
                         self.refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+                        let preservesConcurrentSubtitleEdits = self
+                            .detectProgressiveClipAnalysisConcurrentSubtitleEdit()
                         _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
                             confirmedFrames,
-                            defersExpensiveMediaRefresh: true
+                            defersExpensiveMediaRefresh: true,
+                            allowsSubtitleAutoSnap: !preservesConcurrentSubtitleEdits
                         )
+                        self.progressiveClipAnalysisExpectedSubtitleRevision =
+                            self.subtitleSourceRevision
                         self.completeProgressiveClipAnalysisEditBatch(
                             focusFrame: confirmedFrames.last
                         )
@@ -1377,8 +1382,11 @@ extension ContentViewModel {
                             Set(result.detectedFrames + recoveredFrames)
                         ).filter { $0 > 0 && $0 < totalFrames }.sorted()
                         if confirmedFrames != provisionalUnion {
-                            let subtitlesBeforeAnalysis =
-                                self.progressiveClipAnalysisSubtitlesBefore ?? self.subtitles
+                            let preservesConcurrentSubtitleEdits = self
+                                .detectProgressiveClipAnalysisConcurrentSubtitleEdit()
+                            let subtitlesBeforeAnalysis = preservesConcurrentSubtitleEdits
+                                ? self.subtitles
+                                : self.progressiveClipAnalysisSubtitlesBefore ?? self.subtitles
                             let progressiveVideoClipCount = self.nleTimelineClips.filter {
                                 $0.kind == .video || $0.timelineTrackType == "video"
                             }.count
@@ -1408,6 +1416,8 @@ extension ContentViewModel {
                                     )
                             }
                             self.subtitles = subtitlesBeforeAnalysis
+                            self.progressiveClipAnalysisExpectedSubtitleRevision =
+                                self.subtitleSourceRevision
                             self.logAutomation(
                                 "clip_analysis_boundary_recovery_reconciled",
                                 fields: [
@@ -1437,10 +1447,15 @@ extension ContentViewModel {
                         // Progressive callbacks normally applied every split already;
                         // this final pass only reconciles a callback skipped by
                         // cancellation/stale-state timing and is duplicate-safe.
+                        let preservesFinalConcurrentSubtitleEdits = self
+                            .detectProgressiveClipAnalysisConcurrentSubtitleEdit()
                         _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
                             confirmedFrames,
-                            defersExpensiveMediaRefresh: true
+                            defersExpensiveMediaRefresh: true,
+                            allowsSubtitleAutoSnap: !preservesFinalConcurrentSubtitleEdits
                         )
+                        self.progressiveClipAnalysisExpectedSubtitleRevision =
+                            self.subtitleSourceRevision
                         self.completeProgressiveClipAnalysisEditBatch(
                             focusFrame: confirmedFrames.last
                         )

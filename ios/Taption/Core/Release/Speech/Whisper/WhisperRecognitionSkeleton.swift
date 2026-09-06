@@ -961,6 +961,9 @@ nonisolated struct WhisperRecognitionProgressivePlan: Equatable, Sendable {
 
 nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Sendable {
     let audioExtractionElapsed: TimeInterval
+    let audioExtractionRoute: WhisperRecognitionAudioExtractionRoute
+    let audioExtractionAttemptCount: Int
+    let audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure?
     let clipAudioCacheElapsed: TimeInterval
     let usesClipAudioCache: Bool
     let vadElapsed: TimeInterval
@@ -1024,6 +1027,9 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
 
     init(
         audioExtractionElapsed: TimeInterval,
+        audioExtractionRoute: WhisperRecognitionAudioExtractionRoute = .assetReaderWriter,
+        audioExtractionAttemptCount: Int = 1,
+        audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure? = nil,
         clipAudioCacheElapsed: TimeInterval = 0,
         usesClipAudioCache: Bool = false,
         vadElapsed: TimeInterval = 0,
@@ -1059,6 +1065,9 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         resourceGovernorMemoryPressureStage: String = "normal"
     ) {
         self.audioExtractionElapsed = audioExtractionElapsed
+        self.audioExtractionRoute = audioExtractionRoute
+        self.audioExtractionAttemptCount = max(1, audioExtractionAttemptCount)
+        self.audioExtractionRecoveredFailure = audioExtractionRecoveredFailure
         self.clipAudioCacheElapsed = max(0, clipAudioCacheElapsed)
         self.usesClipAudioCache = usesClipAudioCache
         self.vadElapsed = max(0, vadElapsed)

@@ -115,14 +115,17 @@ extension ContentViewModel {
     func installSubtitleTranslationRunResult(
         _ result: SubtitleTranslationRunResult
     ) -> Bool {
-        guard result.sourceRevision == subtitleSourceRevision else { return false }
         var state = subtitleTranslationState
         var installedCount = 0
-        for track in result.tracks where track.validates(
-            sourceSegments: subtitles,
-            sourceRevision: subtitleSourceRevision
-        ) {
-            if state.install(track) {
+        for track in result.tracks where track.sourceRevision == result.sourceRevision {
+            guard let rebased = track.rebasedAfterConcurrentSourceEdits(
+                to: subtitles,
+                sourceRevision: subtitleSourceRevision
+            ), rebased.validates(
+                sourceSegments: subtitles,
+                sourceRevision: subtitleSourceRevision
+            ) else { continue }
+            if state.install(rebased) {
                 installedCount += 1
             }
         }

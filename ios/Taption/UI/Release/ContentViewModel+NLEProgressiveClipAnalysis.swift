@@ -24,7 +24,8 @@ extension ContentViewModel {
     @discardableResult
     func autoSplitNLETimelineAtConfirmedCutBoundaries(
         _ timelineFrames: [Int],
-        defersExpensiveMediaRefresh: Bool = false
+        defersExpensiveMediaRefresh: Bool = false,
+        allowsSubtitleAutoSnap: Bool = true
     ) -> Int {
         let uniqueSortedFrames = Array(Set(timelineFrames)).sorted()
         guard !uniqueSortedFrames.isEmpty else { return 0 }
@@ -44,7 +45,8 @@ extension ContentViewModel {
             if splitNLEClip(
                 containingClip.id,
                 atFrame: frame,
-                defersExpensiveMediaRefresh: defersExpensiveMediaRefresh
+                defersExpensiveMediaRefresh: defersExpensiveMediaRefresh,
+                allowsSubtitleAutoSnap: allowsSubtitleAutoSnap
             ) {
                 splitCount += 1
             }
@@ -70,6 +72,7 @@ extension ContentViewModel {
                 "split_count": .int(splitCount),
                 "clip_count_after": .int(nleTimelineClips.count),
                 "subtitle_auto_snap_enabled": .bool(subtitleAutoSnapToCutEnabled),
+                "subtitle_auto_snap_allowed": .bool(allowsSubtitleAutoSnap),
                 "snapped_subtitle_count": .int(snappedSubtitleIDs.count),
                 "snapped_subtitle_edge_count": .int(snappedSubtitleEdgeCount),
                 "snapped_subtitle_ids": .string(AutomationLogger.idList(snappedSubtitleIDs)),
@@ -90,16 +93,21 @@ extension ContentViewModel {
     func applyProgressiveClipAnalysisBoundary(
         _ boundaryFrame: Int
     ) -> ProgressiveClipAnalysisBoundaryApplicationResult {
+        let preservesConcurrentSubtitleEdits =
+            detectProgressiveClipAnalysisConcurrentSubtitleEdit()
         let revisionBefore = subtitleSourceRevision
         let splitCount = autoSplitNLETimelineAtConfirmedCutBoundaries(
             [boundaryFrame],
-            defersExpensiveMediaRefresh: true
+            defersExpensiveMediaRefresh: true,
+            allowsSubtitleAutoSnap: !preservesConcurrentSubtitleEdits
         )
         let reconcilesExistingBoundary = splitCount == 0
             && isExistingNLEVideoClipBoundary(at: boundaryFrame)
         let fallbackAlignment = reconcilesExistingBoundary
+            && !preservesConcurrentSubtitleEdits
             ? snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame: boundaryFrame)
             : .empty
+        progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
         let result = ProgressiveClipAnalysisBoundaryApplicationResult(
             boundaryFrame: boundaryFrame,
             splitCount: splitCount,
@@ -119,6 +127,9 @@ extension ContentViewModel {
                 "subtitle_source_revision_before": .int(revisionBefore),
                 "subtitle_source_revision_after": .int(subtitleSourceRevision),
                 "subtitle_alignment_published": .bool(result.didPublishSubtitleAlignment),
+                "concurrent_subtitle_edits_preserved": .bool(
+                    preservesConcurrentSubtitleEdits
+                ),
                 "subtitle_count_after": .int(subtitles.count),
                 "display_status": .string(
                     result.didPublishSubtitleAlignment ? "published" : "unchanged"
@@ -143,6 +154,8 @@ extension ContentViewModel {
         progressiveClipAnalysisEditSnapshot = currentNLETimelineEditSnapshot()
         progressiveClipAnalysisSubtitlesBefore = subtitles
         progressiveClipAnalysisCutBoundaryCandidatesBefore = timelineCutBoundaryCandidates
+        progressiveClipAnalysisExpectedSubtitleRevision = subtitleSourceRevision
+        progressiveClipAnalysisHasConcurrentSubtitleEdits = false
         logAutomation(
             "clip_analysis_edit_batch_started",
             fields: [
@@ -155,18 +168,24 @@ extension ContentViewModel {
 
     func completeProgressiveClipAnalysisEditBatch(focusFrame: Int?) {
         guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
+        let preservesConcurrentSubtitleEdits =
+            detectProgressiveClipAnalysisConcurrentSubtitleEdit()
         let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
         let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore
             ?? timelineCutBoundaryCandidates
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
         progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
+        progressiveClipAnalysisExpectedSubtitleRevision = nil
+        progressiveClipAnalysisHasConcurrentSubtitleEdits = false
 
         // Detector callbacks are intentionally progressive, but a final
         // document-wide pass catches any callback that arrived against an
         // already-split boundary and makes the completed result deterministic.
         var finalAlignmentChangedEdgeCount = 0
-        if subtitleAutoSnapToCutEnabled, !subtitles.isEmpty {
+        if subtitleAutoSnapToCutEnabled,
+           !preservesConcurrentSubtitleEdits,
+           !subtitles.isEmpty {
             let finalAlignment = subtitleCutGapAlignment(for: subtitles)
             logSubtitleCutGapAlignment(
                 finalAlignment,
@@ -181,13 +200,14 @@ extension ContentViewModel {
 
         let snappedSubtitles = subtitles
         let recordedSourceAutoSnap = subtitleAutoSnapToCutEnabled
+            && !preservesConcurrentSubtitleEdits
             && recordSourceSubtitleClipAnalysisAutoSnap(
                 before: subtitlesBefore,
                 after: snappedSubtitles
             )
         prepareNLEClipEditProjectionCache(reason: "cut_analysis_final_commit")
         let nleDidChange = snapshot != currentNLETimelineEditSnapshot()
-            || subtitlesBefore != subtitles
+            || (!preservesConcurrentSubtitleEdits && subtitlesBefore != subtitles)
         let candidatesDidChange = candidatesBefore != timelineCutBoundaryCandidates
         let didChange = nleDidChange || candidatesDidChange
         // A batch of pure same-source splits inserts cut boundaries only, so the media
@@ -199,7 +219,12 @@ extension ContentViewModel {
         var mediaOutcome: NLEClipSplitMediaOutcome?
         refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         if nleDidChange {
-            registerNLETimelineEdit(before: snapshot, beforeSubtitles: subtitlesBefore)
+            registerNLETimelineEdit(
+                before: snapshot,
+                beforeSubtitles: preservesConcurrentSubtitleEdits
+                    ? nil
+                    : subtitlesBefore
+            )
             refreshNLETimelineUnsavedChanges()
             mediaOutcome = finalizeNLEClipSplitMedia(
                 previousClips: snapshot.nleTimelineClips,
@@ -223,6 +248,9 @@ extension ContentViewModel {
                 "single_loaded_source_identity": .bool(mediaOutcome?.singleLoadedSourceIdentity ?? false),
                 "final_alignment_changed_edge_count": .int(finalAlignmentChangedEdgeCount),
                 "source_subtitle_auto_snap_recorded": .bool(recordedSourceAutoSnap),
+                "concurrent_subtitle_edits_preserved": .bool(
+                    preservesConcurrentSubtitleEdits
+                ),
                 "subtitle_auto_snap_retained_after_commit": .bool(
                     !subtitleAutoSnapToCutEnabled || subtitles == snappedSubtitles
                 ),
@@ -236,14 +264,19 @@ extension ContentViewModel {
         restoresPlayback: Bool = true
     ) {
         guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
+        let preservesConcurrentSubtitleEdits =
+            detectProgressiveClipAnalysisConcurrentSubtitleEdit()
+        let subtitlesAtCancellation = subtitles
         let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
         let candidatesBefore = progressiveClipAnalysisCutBoundaryCandidatesBefore
             ?? timelineCutBoundaryCandidates
         progressiveClipAnalysisEditSnapshot = nil
         progressiveClipAnalysisSubtitlesBefore = nil
         progressiveClipAnalysisCutBoundaryCandidatesBefore = nil
+        progressiveClipAnalysisExpectedSubtitleRevision = nil
+        progressiveClipAnalysisHasConcurrentSubtitleEdits = false
         let didChange = snapshot != currentNLETimelineEditSnapshot()
-            || subtitlesBefore != subtitles
+            || (!preservesConcurrentSubtitleEdits && subtitlesBefore != subtitles)
             || candidatesBefore != timelineCutBoundaryCandidates
         if didChange {
             restoreNLETimelineEditSnapshot(
@@ -251,7 +284,12 @@ extension ContentViewModel {
                 reason: "clip_analysis_batch_cancelled",
                 restoresPlayback: restoresPlayback
             )
-            subtitles = subtitlesBefore
+            let restoredSubtitles = preservesConcurrentSubtitleEdits
+                ? subtitlesAtCancellation
+                : subtitlesBefore
+            if subtitles != restoredSubtitles {
+                subtitles = restoredSubtitles
+            }
             timelineCutBoundaryCandidates = candidatesBefore
             refreshSubtitleUnsavedChanges()
             refreshCutBoundaryUnsavedChanges()
@@ -262,9 +300,22 @@ extension ContentViewModel {
                 "reason": .string(reason),
                 "rolled_back": .bool(didChange),
                 "playback_restored": .bool(didChange && restoresPlayback),
+                "concurrent_subtitle_edits_preserved": .bool(
+                    preservesConcurrentSubtitleEdits
+                ),
                 "status": .string("cancelled")
             ]
         )
+    }
+
+    @discardableResult
+    func detectProgressiveClipAnalysisConcurrentSubtitleEdit() -> Bool {
+        guard progressiveClipAnalysisEditSnapshot != nil else { return false }
+        if let expectedRevision = progressiveClipAnalysisExpectedSubtitleRevision,
+           expectedRevision != subtitleSourceRevision {
+            progressiveClipAnalysisHasConcurrentSubtitleEdits = true
+        }
+        return progressiveClipAnalysisHasConcurrentSubtitleEdits
     }
 
     /// vad-fresh-reset (owner "새로 시작하면 다시 첨부터"): collapse every video clip

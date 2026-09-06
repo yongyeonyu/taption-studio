@@ -39,16 +39,19 @@ struct SubtitleProofreadingCoordinatorTests {
                 in: text
             )
         )
+        let protectedTextRect = CGRect(x: 8, y: 20, width: 240, height: 52)
         coordinator.begin(
             SubtitleProofreadingRequest(
                 segmentID: UUID(),
                 sourceText: text,
                 sourceRevision: 7,
                 wordRange: range,
-                anchorScreenRect: CGRect(x: 20, y: 30, width: 40, height: 20)
+                anchorScreenRect: CGRect(x: 20, y: 30, width: 40, height: 20),
+                protectedTextScreenRect: protectedTextRect
             )
         )
         #expect(coordinator.session?.wordSuggestions.contains("돼요") == true)
+        #expect(coordinator.session?.protectedTextScreenRect == protectedTextRect)
         #expect(coordinator.wordReplacement("돼요")?.1 == "이렇게 하면 돼요")
 
         coordinator.invalidate(sourceRevision: 8)
@@ -278,6 +281,9 @@ struct SubtitleProofreadingCoordinatorTests {
         #expect(rowComponents.components(separatedBy: "SubtitleProofreadingRequest(").count >= 2)
         #expect(multiline.contains("onDoubleTapSelection?("))
         #expect(multiline.contains("validating: textView.selectedRange"))
+        #expect(multiline.contains("textView.convert(textView.bounds, to: nil)"))
+        #expect(rowComponents.contains("protectedTextScreenRect: globalFrame"))
+        #expect(panel.contains("protectedTextScreenRect: session.protectedTextScreenRect"))
         #expect(row.contains("applyTapIntent("))
         #expect(row.contains("onRequestProofreading"))
         #expect(row.contains("SubtitleProofreadingPendingCommitCancellation.name"))
@@ -353,6 +359,11 @@ struct SubtitleProofreadingCoordinatorTests {
         )
 
         #expect(popup.contains("SettingsPopupCard"))
+        #expect(
+            popup.contains(
+                ".fill(editorInterfaceSettings.palette.floatingPopupSurface)"
+            )
+        )
         #expect(popup.contains("ScrollView(.vertical)"))
         #expect(popup.contains("maximumHeight"))
         #expect(popup.contains(".taptionPopupTextStyle("))
@@ -403,6 +414,51 @@ struct SubtitleProofreadingCoordinatorTests {
         #expect(regular.y + regular.maximumHeight
             <= regularPanel.height - 8)
         #expect(regularPanel.minY + regular.y >= regularAnchor.maxY)
+    }
+
+    @Test func regularPopupDoesNotCoverTheCompleteSubtitleTextRect() {
+        let panel = CGRect(x: 40, y: 100, width: 600, height: 400)
+        let protectedText = CGRect(x: 100, y: 370, width: 480, height: 80)
+        let anchor = CGRect(x: 240, y: 410, width: 60, height: 24)
+        let placement = SubtitleProofreadingPopupPlacement.resolve(
+            panelFrame: panel,
+            anchorScreenRect: anchor,
+            protectedTextScreenRect: protectedText,
+            placesAboveOnCompactWidth: false
+        )
+        let popup = CGRect(
+            x: panel.minX + placement.x,
+            y: panel.minY + placement.y,
+            width: placement.width,
+            height: placement.maximumHeight
+        )
+
+        #expect(!popup.intersects(protectedText))
+        #expect(
+            popup.maxY
+                <= protectedText.minY - TaptionDesignMetrics.compactSpacing
+        )
+
+        let topText = CGRect(x: 100, y: 125, width: 480, height: 80)
+        let topAnchor = CGRect(x: 240, y: 145, width: 60, height: 24)
+        let below = SubtitleProofreadingPopupPlacement.resolve(
+            panelFrame: panel,
+            anchorScreenRect: topAnchor,
+            protectedTextScreenRect: topText,
+            placesAboveOnCompactWidth: false
+        )
+        let belowPopup = CGRect(
+            x: panel.minX + below.x,
+            y: panel.minY + below.y,
+            width: below.width,
+            height: below.maximumHeight
+        )
+
+        #expect(!belowPopup.intersects(topText))
+        #expect(
+            belowPopup.minY
+                >= topText.maxY + TaptionDesignMetrics.compactSpacing
+        )
     }
 
     private func request(

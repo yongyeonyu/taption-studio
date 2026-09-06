@@ -478,6 +478,44 @@ struct AutoCaptionMergedMenuTests {
         #expect(canvas.contains("onStopRun: onStopCombinedAutoCaptionRun"))
     }
 
+    @Test func backgroundStartsDismissTheModalBeforeForegroundEditingContinues() throws {
+        let canvas = try sourceFile(Self.canvasPopupsPath)
+        let content = try sourceFile("Taption/ContentView.swift")
+        let combined = try sourceSlice(
+            canvas,
+            from: "onStartCombinedRun: { settings, authorization in",
+            to: "onStopRun: onStopCombinedAutoCaptionRun"
+        )
+        let translation = try sourceSlice(
+            canvas,
+            from: "onStartTranslation: {",
+            to: "onCancelTranslation: onCancelSubtitleTranslation"
+        )
+
+        #expect(combined.contains("onStartCombinedAutoCaptionRun(authorization)"))
+        #expect(combined.contains("dismissAutoCaptionMenu()"))
+        #expect(translation.contains("onStartSubtitleTranslation()"))
+        #expect(translation.contains("dismissAutoCaptionMenu()"))
+        let sourceRevisionObserver = try sourceSlice(
+            content,
+            from: ".onChange(of: model.subtitleSourceRevision)",
+            to: ".onChange(of: model.nleRuntimeMediaRevision)"
+        )
+        #expect(!sourceRevisionObserver.contains(
+            "subtitleTranslationCoordinator.cancel(reason: .staleSource)"
+        ))
+    }
+
+    @Test func progressiveAutoCaptionRebasesAfterForegroundSubtitleRevisionChanges() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
+        )
+        #expect(source.contains("let sourceRevisionAtPrepare = subtitleSourceRevision"))
+        #expect(source.contains("sourceRevisionAtPrepare != subtitleSourceRevision"))
+        #expect(source.contains("whisper_progressive_snapshot_prepare_retried"))
+        #expect(source.contains("\"status\": .string(\"rebasing\")"))
+    }
+
     // MARK: - 5. Settings relocation
 
     @Test func vadAndSpeakerSettingsLeftSettingsForTheirTabs() throws {

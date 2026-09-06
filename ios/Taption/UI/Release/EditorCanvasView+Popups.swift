@@ -1654,6 +1654,7 @@ extension EditorCanvasView {
                         onApplyEditorInterfaceSettings(settings)
                         onResetNLETimelineForFreshVAD()
                         onStartCombinedAutoCaptionRun(authorization)
+                        dismissAutoCaptionMenu()
                     },
                     onStopRun: onStopCombinedAutoCaptionRun,
                     onChangePrecision: onChangeClipAnalysisPrecision,
@@ -1704,7 +1705,10 @@ extension EditorCanvasView {
                     onAddTranslationTarget: onAddSubtitleTranslationTarget,
                     onRemoveTranslationTarget: onRemoveSubtitleTranslationTarget,
                     onSelectTranslationTrack: onSelectSubtitleTranslationTrack,
-                    onStartTranslation: onStartSubtitleTranslation,
+                    onStartTranslation: {
+                        onStartSubtitleTranslation()
+                        dismissAutoCaptionMenu()
+                    },
                     onCancelTranslation: onCancelSubtitleTranslation,
                     onExportTranslationSRT: onExportSubtitleTranslationSRT,
                     onSelectTranslationProvider: onSelectTranslationProvider,

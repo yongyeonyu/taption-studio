@@ -331,6 +331,86 @@ struct ContentViewModelSubtitleTranslationTests {
         #expect(!model.installSubtitleTranslationRunResult(stale))
     }
 
+    @Test func inFlightTranslationRebasesOntoConcurrentTimingAndSpeakerEdits() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "원문",
+            speaker: "00"
+        )
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let requestRevision = model.subtitleSourceRevision
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: requestRevision,
+            sourceLanguage: .init(languageTag: "ko", origin: .importMetadata),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+
+        let foregroundEdit = source
+            .updatingTiming(start: 0.25, end: 1.25)
+            .updatingSpeaker("01")
+        model.subtitles = [foregroundEdit]
+
+        #expect(model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: requestRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        let active = try #require(model.subtitleTranslationState.activeTrack)
+        #expect(active.sourceRevision == model.subtitleSourceRevision)
+        #expect(active.cues.first?.sourceSegment == foregroundEdit)
+        #expect(model.activeSubtitleTranslationSegments()?.first?.text == "Translation")
+        #expect(model.subtitles == [foregroundEdit])
+    }
+
+    @Test func inFlightTranslationRejectsConcurrentTextEditWithoutOverwritingIt() throws {
+        let model = ContentViewModel(previewMode: false)
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")
+        model.subtitles = [source]
+        model.setSubtitleTranslationEnabled(true)
+        #expect(model.addSubtitleTranslationTarget("en"))
+        let requestRevision = model.subtitleSourceRevision
+        let track = try #require(SubtitleTranslationTrackBuilder.build(
+            sourceSegments: [source],
+            sourceRevision: requestRevision,
+            sourceLanguage: .init(languageTag: "ko", origin: .importMetadata),
+            targetLanguageTag: "en",
+            providerID: .apple,
+            outputStyle: .translatedOnly,
+            responses: [
+                .init(
+                    clientIdentifier: source.id.uuidString,
+                    translatedText: "Translation"
+                )
+            ]
+        ))
+        let foregroundEdit = source.updatingText("사용자 수정")
+        model.subtitles = [foregroundEdit]
+
+        #expect(!model.installSubtitleTranslationRunResult(.init(
+            generationID: UUID(),
+            sourceRevision: requestRevision,
+            tracks: [track],
+            failures: [:]
+        )))
+        #expect(model.subtitleTranslationState.tracks.isEmpty)
+        #expect(model.subtitles == [foregroundEdit])
+    }
+
     @Test func filenameUsesSelectedAppLanguageAndPreservesMediaStem() throws {
         let model = ContentViewModel(previewMode: false)
         let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "원문")

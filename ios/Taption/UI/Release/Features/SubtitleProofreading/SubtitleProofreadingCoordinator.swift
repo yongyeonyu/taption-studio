@@ -8,7 +8,26 @@ nonisolated struct SubtitleProofreadingRequest: Equatable {
     let sourceRevision: Int
     let wordRange: NSRange
     let anchorScreenRect: CGRect
-    var seedWordSuggestions: [String] = []
+    let protectedTextScreenRect: CGRect
+    var seedWordSuggestions: [String]
+
+    init(
+        segmentID: UUID,
+        sourceText: String,
+        sourceRevision: Int,
+        wordRange: NSRange,
+        anchorScreenRect: CGRect,
+        protectedTextScreenRect: CGRect? = nil,
+        seedWordSuggestions: [String] = []
+    ) {
+        self.segmentID = segmentID
+        self.sourceText = sourceText
+        self.sourceRevision = sourceRevision
+        self.wordRange = wordRange
+        self.anchorScreenRect = anchorScreenRect
+        self.protectedTextScreenRect = protectedTextScreenRect ?? anchorScreenRect
+        self.seedWordSuggestions = seedWordSuggestions
+    }
 }
 
 nonisolated struct SubtitleProofreadingSession: Equatable, Identifiable {
@@ -18,6 +37,7 @@ nonisolated struct SubtitleProofreadingSession: Equatable, Identifiable {
     let sourceRevision: Int
     let wordRange: NSRange
     let anchorScreenRect: CGRect
+    let protectedTextScreenRect: CGRect
     let language: String?
     var wordSuggestions: [String]
     var sentenceSuggestions: [String]
@@ -80,6 +100,7 @@ final class SubtitleProofreadingCoordinator: ObservableObject {
             sourceRevision: request.sourceRevision,
             wordRange: request.wordRange,
             anchorScreenRect: request.anchorScreenRect,
+            protectedTextScreenRect: request.protectedTextScreenRect,
             language: language,
             wordSuggestions: wordSuggestions,
             sentenceSuggestions: [],
@@ -307,7 +328,8 @@ enum SubtitleProofreadingTextHitLayout {
             sourceText: sourceText,
             sourceRevision: sourceRevision,
             wordRange: wordRange,
-            anchorScreenRect: view.convert(localAnchor, to: nil)
+            anchorScreenRect: view.convert(localAnchor, to: nil),
+            protectedTextScreenRect: view.convert(view.bounds, to: nil)
         )
     }
 

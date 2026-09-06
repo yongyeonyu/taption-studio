@@ -3096,6 +3096,76 @@ extension ContentViewModelTests {
         #expect(model.fallbackFinalCutProjectExportVideo != nil)
     }
 
+    @Test func progressiveCutBatchKeepsForegroundSubtitleEditAndUndoSeparatesCuts() async {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Concurrent edit.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let source = SubtitleSegment(
+            index: 1,
+            start: 1.8,
+            end: 2.2,
+            text: "Draft"
+        )
+        model.subtitles = [source]
+        model.subtitleAutoSnapToCutEnabled = true
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        model.updateSubtitleText(for: source.id, to: "Owner edit")
+        let result = model.applyProgressiveClipAnalysisBoundary(60)
+
+        #expect(result.splitCount == 1)
+        #expect(!result.didPublishSubtitleAlignment)
+        #expect(model.nleTimelineClips.count == 2)
+        #expect(model.subtitles.first?.text == "Owner edit")
+        #expect(model.subtitles.first?.start == 1.8)
+        #expect(model.subtitles.first?.end == 2.2)
+
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 60)
+        await model.nleClipEditProjectionCacheHydrationTask?.value
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(model.subtitles.first?.text == "Owner edit")
+        #expect(model.subtitles.first?.start == 1.8)
+        #expect(model.subtitles.first?.end == 2.2)
+    }
+
+    @Test func progressiveCutCancellationDoesNotRestoreOverForegroundSubtitleEdit() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Concurrent cancellation.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let source = SubtitleSegment(
+            index: 1,
+            start: 1.8,
+            end: 2.2,
+            text: "Draft"
+        )
+        model.subtitles = [source]
+        model.subtitleAutoSnapToCutEnabled = true
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        model.updateSubtitleText(for: source.id, to: "Owner edit")
+        _ = model.applyProgressiveClipAnalysisBoundary(60)
+        model.cancelProgressiveClipAnalysisEditBatch(
+            reason: "unit_test",
+            restoresPlayback: false
+        )
+
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(model.subtitles.first?.text == "Owner edit")
+        #expect(model.subtitles.first?.start == 1.8)
+        #expect(model.subtitles.first?.end == 2.2)
+    }
+
     @Test func cutSnapPreservesShortCaptionsAndRevertsOnlyTheConflictingEdge() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

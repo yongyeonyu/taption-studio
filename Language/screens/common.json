@@ -2115,19 +2115,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "sttSTT2CrossValidationPerformanceTierReason",
-      "source": "STT2 cross-validation requires a high-performance iPad.",
-      "eng": "STT2 cross-validation requires a high-performance iPad.",
-      "kor": "STT2 교차 검증은 고성능 iPad에서만 실행됩니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "sttSTT2CrossValidationPhoneUnavailableReason",
       "source": "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available.",
       "eng": "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available.",

@@ -47,9 +47,8 @@ nonisolated enum WhisperRecognitionSTT2LaneHandoffPolicy {
 
 /// Device gate for the internal STT2 lane. Public builds remain fail-closed.
 /// iPhone may run only the bounded selective lane. Full-track comparison is an
-/// explicit high-quality option for a high-tier iPad with a nominal
-/// thermal/memory state. Battery state is observational only and never changes
-/// this decision.
+/// explicit high-quality option for an iPad with a nominal thermal/memory
+/// state. Battery state is observational only and never changes this decision.
 nonisolated enum WhisperRecognitionSTT2ExecutionPolicy {
     static let minimumPhysicalMemoryBytes: UInt64 = 7_000_000_000
 
@@ -90,9 +89,6 @@ nonisolated enum WhisperRecognitionSTT2ExecutionPolicy {
 
         guard profile.idiom == .pad else {
             return .init(mode: .off, reason: "unsupported_idiom")
-        }
-        guard profile.performanceTier == .high else {
-            return .init(mode: .off, reason: "ipad_high_tier_gate")
         }
         guard profile.physicalMemoryBytes >= minimumPhysicalMemoryBytes else {
             return .init(mode: .off, reason: "ipad_memory_gate")

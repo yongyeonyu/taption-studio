@@ -1046,9 +1046,6 @@ struct ContentView: View {
                 cancelNLEClipReorderModeIfNeeded()
             }
             .onChange(of: model.subtitleSourceRevision) { _, currentRevision in
-                if subtitleTranslationCoordinator.presentation.isRunning {
-                    subtitleTranslationCoordinator.cancel(reason: .staleSource)
-                }
                 guard clipReorderModeCoordinator.presentation.isActive,
                       let expectedRevision =
                         clipReorderModeCoordinator.expectedSubtitleSourceRevision,

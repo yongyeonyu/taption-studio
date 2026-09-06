@@ -669,6 +669,9 @@ actor WhisperKitRecognitionRuntime {
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
+                                        audioExtractionRoute: item.audioResult.extractionRoute,
+                                        audioExtractionAttemptCount: item.audioResult.extractionAttemptCount,
+                                        audioExtractionRecoveredFailure: item.audioResult.recoveredFailure,
                                         clipAudioCacheElapsed: clipAudioCacheElapsed,
                                         usesClipAudioCache: true,
                                         vadElapsed: vadElapsed,
@@ -821,6 +824,9 @@ actor WhisperKitRecognitionRuntime {
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
+                                audioExtractionRoute: audioResult.extractionRoute,
+                                audioExtractionAttemptCount: audioResult.extractionAttemptCount,
+                                audioExtractionRecoveredFailure: audioResult.recoveredFailure,
                                 clipAudioCacheElapsed: clipAudioCacheElapsed,
                                 usesClipAudioCache: true,
                                 vadElapsed: vadElapsed,
@@ -977,6 +983,9 @@ actor WhisperKitRecognitionRuntime {
                 isFinalDecodeWindow: isFinalDecodeWindow,
                 startedAt: windowStartedAt,
                 extractionElapsed: extractionElapsed,
+                audioExtractionRoute: audioResult.extractionRoute,
+                audioExtractionAttemptCount: audioResult.extractionAttemptCount,
+                audioExtractionRecoveredFailure: audioResult.recoveredFailure,
                 governorState: governorState,
                 governorDecision: governorDecision,
                 promptContextCharacterCount: carriedContextText?.count ?? 0,
@@ -1569,6 +1578,9 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         let isFinalDecodeWindow: Bool
         let startedAt: TimeInterval
         let extractionElapsed: TimeInterval
+        let audioExtractionRoute: WhisperRecognitionAudioExtractionRoute
+        let audioExtractionAttemptCount: Int
+        let audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure?
         let governorState: WhisperRecognitionResourceGovernorState
         let governorDecision: WhisperRecognitionResourceGovernorDecision
         let promptContextCharacterCount: Int
@@ -1662,6 +1674,9 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
         isFinalDecodeWindow: Bool,
         startedAt: TimeInterval,
         extractionElapsed: TimeInterval,
+        audioExtractionRoute: WhisperRecognitionAudioExtractionRoute = .assetReaderWriter,
+        audioExtractionAttemptCount: Int = 1,
+        audioExtractionRecoveredFailure: WhisperRecognitionAudioExtractionFailure? = nil,
         governorState: WhisperRecognitionResourceGovernorState,
         governorDecision: WhisperRecognitionResourceGovernorDecision,
         promptContextCharacterCount: Int,
@@ -1673,6 +1688,9 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
             isFinalDecodeWindow: isFinalDecodeWindow,
             startedAt: startedAt,
             extractionElapsed: extractionElapsed,
+            audioExtractionRoute: audioExtractionRoute,
+            audioExtractionAttemptCount: audioExtractionAttemptCount,
+            audioExtractionRecoveredFailure: audioExtractionRecoveredFailure,
             governorState: governorState,
             governorDecision: governorDecision,
             promptContextCharacterCount: promptContextCharacterCount,
@@ -1987,6 +2005,9 @@ final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
                     audioPreprocessingMetrics: audioPreprocessingMetrics,
                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                         audioExtractionElapsed: context.extractionElapsed,
+                        audioExtractionRoute: context.audioExtractionRoute,
+                        audioExtractionAttemptCount: context.audioExtractionAttemptCount,
+                        audioExtractionRecoveredFailure: context.audioExtractionRecoveredFailure,
                         clipAudioCacheElapsed: clipAudioCacheElapsed,
                         usesClipAudioCache: true,
                         vadElapsed: vadElapsed,

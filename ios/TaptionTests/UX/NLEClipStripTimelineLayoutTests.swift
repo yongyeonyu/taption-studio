@@ -2017,7 +2017,9 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(cancellation.contains("restoreNLETimelineEditSnapshot("))
-        #expect(cancellation.contains("subtitles = subtitlesBefore"))
+        #expect(cancellation.contains("detectProgressiveClipAnalysisConcurrentSubtitleEdit()"))
+        #expect(cancellation.contains("subtitlesAtCancellation"))
+        #expect(cancellation.contains("subtitles = restoredSubtitles"))
         #expect(cancellation.contains("timelineCutBoundaryCandidates = candidatesBefore"))
         #expect(cancellation.contains(#""rolled_back": .bool(didChange)"#))
         let restore = try #require(

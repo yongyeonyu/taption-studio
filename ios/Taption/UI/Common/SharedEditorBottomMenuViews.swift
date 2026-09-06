@@ -1110,15 +1110,12 @@ struct STTRecognitionPopupView: View {
         )
     }
 
-    /// The refusal reasons name the renamed control (owner 2026-08-04 item 3);
-    /// the resource gates themselves are unchanged.
+    /// The refusal reasons name the renamed control (owner 2026-08-04 item 3).
+    /// Performance tier is intentionally not a cross-validation gate.
     private var fullSTT2UnavailableReason: String? {
         let profile = DeviceResourceManager.currentProfile()
         if profile.idiom == .phone {
             return AppUIStrings.sttSTT2CrossValidationPhoneUnavailableReason
-        }
-        if profile.performanceTier != .high {
-            return AppUIStrings.sttSTT2CrossValidationPerformanceTierReason
         }
         if profile.physicalMemoryBytes < WhisperRecognitionSTT2ExecutionPolicy.minimumPhysicalMemoryBytes {
             return AppUIStrings.sttSTT2CrossValidationMemoryReason

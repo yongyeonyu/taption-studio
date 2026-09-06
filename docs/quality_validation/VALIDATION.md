@@ -82,6 +82,17 @@ on every device surface touched by a change. Advanced iPad-only presentation
 does not require duplicating its exact layout on iPhone, but opening, editing,
 saving and exporting the same project may not lose hidden data.
 
+## Concurrent analysis and editing gate
+
+For every analysis job that can overlap playback or subtitle editing, exercise
+dispatch, progress, completion, cancellation and failure while the user edits
+text and timing and continues playback. Require current project/media identity,
+stable-ID and revision checks at publication; a conflicting late result is
+rebased only when its source text remains valid or is rejected without
+overwriting the foreground edit. Analysis Undo/cancellation may revert only
+analysis-owned mutations, and save/reopen must retain both the accepted result
+and every foreground edit. Record each job and the editor path separately.
+
 ## Current performance gates
 
 Recheck the named source constant before reporting a changed value.

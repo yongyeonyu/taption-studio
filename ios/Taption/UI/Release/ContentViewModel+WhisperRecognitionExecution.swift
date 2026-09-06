@@ -1388,6 +1388,9 @@ extension ContentViewModel {
             )
             guard isCurrentWhisperRecognitionRequest(requestID) else { return }
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
+            let preservedPublishedRowCount = subtitles.filter {
+                $0.source == Self.whisperProgressiveRecognitionSourceLabel && !$0.isGap
+            }.count
             var fields: [String: AutomationLogValue] = [
                 "analysis_run_id": .string(requestID.uuidString),
                 "model_id": .string(modelID.rawValue),
@@ -1395,8 +1398,42 @@ extension ContentViewModel {
                 "model_install_checksum_source": .string(failureInstallChecksum.source),
                 "error": .string(String(describing: error)),
                 "removed_temporary_row_count": .int(removedTemporaryRows),
+                "preserved_published_row_count": .int(preservedPublishedRowCount),
+                "partial_result_preserved": .bool(preservedPublishedRowCount > 0),
                 "status": .string("failed")
             ]
+            if let extractionError = error as? WhisperRecognitionAudioExtractionError,
+               case .exportFailed(let failure) = extractionError {
+                fields["audio_extraction_failure_stage"] = .string(failure.stage.rawValue)
+                fields["audio_extraction_route"] = .string(failure.route.rawValue)
+                fields["audio_extraction_source_start_sec"] = .double(failure.sourceStartTime)
+                fields["audio_extraction_attempt_count"] = .int(failure.attemptCount)
+                fields["audio_extraction_retryable"] = .bool(failure.isRetryable)
+                fields["audio_extraction_retry_exhausted"] = .bool(
+                    failure.isRetryable && failure.attemptCount > 1
+                )
+                if let duration = failure.requestedDuration {
+                    fields["audio_extraction_requested_duration_sec"] = .double(duration)
+                }
+                if let status = failure.readerStatusRawValue {
+                    fields["audio_extraction_reader_status"] = .int(status)
+                }
+                if let status = failure.writerStatusRawValue {
+                    fields["audio_extraction_writer_status"] = .int(status)
+                }
+                if let domain = failure.errorDomain {
+                    fields["audio_extraction_error_domain"] = .string(domain)
+                }
+                if let code = failure.errorCode {
+                    fields["audio_extraction_error_code"] = .int(code)
+                }
+                if let domain = failure.underlyingErrorDomain {
+                    fields["audio_extraction_underlying_error_domain"] = .string(domain)
+                }
+                if let code = failure.underlyingErrorCode {
+                    fields["audio_extraction_underlying_error_code"] = .int(code)
+                }
+            }
             fields.merge(Self.whisperMenuEnsembleFields(stt1: .failed, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(

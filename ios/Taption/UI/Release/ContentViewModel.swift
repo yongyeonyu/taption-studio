@@ -766,6 +766,8 @@ final class ContentViewModel: ObservableObject {
     var progressiveClipAnalysisEditSnapshot: NLETimelineEditSnapshot?
     var progressiveClipAnalysisSubtitlesBefore: [SubtitleSegment]?
     var progressiveClipAnalysisCutBoundaryCandidatesBefore: TimelineCutBoundaryCandidateStore?
+    var progressiveClipAnalysisExpectedSubtitleRevision: Int?
+    var progressiveClipAnalysisHasConcurrentSubtitleEdits = false
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 

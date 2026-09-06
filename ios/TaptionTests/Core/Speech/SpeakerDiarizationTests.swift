@@ -535,6 +535,59 @@ struct SpeakerDiarizationTests {
         #expect(result.subtitles.map(\.end) == [0.9, 1.3])
     }
 
+    @Test func concurrentTextEditKeepsTextAndStillAcceptsSpeakerAssignment() {
+        let source = SubtitleSegment(index: 1, start: 0, end: 1, text: "Draft")
+        let edited = source.updatingText("Owner edit")
+        let assignment = SpeakerDiarizationAssignment(
+            segmentID: source.id,
+            speakerID: "01"
+        )
+
+        let applicable = SpeakerDiarizationSubtitleAssembler
+            .assignmentsPreservingConcurrentEdits(
+                [assignment],
+                sourceSubtitles: [source],
+                currentSubtitles: [edited]
+            )
+        let result = SpeakerDiarizationSubtitleAssembler.apply(
+            assignments: applicable,
+            to: [edited]
+        )
+
+        #expect(applicable == [assignment])
+        #expect(result.subtitles.first?.text == "Owner edit")
+        #expect(result.subtitles.first?.speaker == "01")
+    }
+
+    @Test func concurrentTimingOrSpeakerEditRejectsStaleSpeakerAssignment() {
+        let source = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Draft",
+            speaker: "00"
+        )
+        let assignment = SpeakerDiarizationAssignment(
+            segmentID: source.id,
+            speakerID: "01"
+        )
+        let retimed = source.updatingTiming(start: 0.25, end: 1.25)
+        let manuallyAttributed = source.updatingSpeaker("02")
+
+        #expect(SpeakerDiarizationSubtitleAssembler
+            .assignmentsPreservingConcurrentEdits(
+                [assignment],
+                sourceSubtitles: [source],
+                currentSubtitles: [retimed]
+            ).isEmpty)
+        #expect(SpeakerDiarizationSubtitleAssembler
+            .assignmentsPreservingConcurrentEdits(
+                [assignment],
+                sourceSubtitles: [source],
+                currentSubtitles: [manuallyAttributed]
+            ).isEmpty)
+    }
+
     /// A caption the author already wrote as two dialogue lines keeps its exact
     /// text and gains only the per-line attribution — but only for speakers the
     /// run actually measured.

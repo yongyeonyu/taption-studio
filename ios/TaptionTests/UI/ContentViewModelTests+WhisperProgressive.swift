@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
+import TaptionSpeechRuntimeKit
 import UniformTypeIdentifiers
 import Testing
 @testable import Taption
@@ -897,6 +898,34 @@ extension ContentViewModelTests {
         #expect(cleanup?["status"] == .string("cleaned"))
     }
 
+    @Test func whisperProgressiveCleanupPreservesStableRowsAfterExtractionFailure() {
+        let model = ContentViewModel(previewMode: false)
+        let stableID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: stableID,
+                start: 0,
+                end: 2,
+                text: "published before extraction failure",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 2,
+                end: 4,
+                text: "unfinished window",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        _ = model.cleanupWhisperProgressiveTemporaryRows(reason: "failed")
+
+        #expect(model.subtitles.map(\.id) == [stableID])
+        #expect(model.subtitles[0].text == "published before extraction failure")
+    }
+
     @Test func whisperProgressiveCleanupDefersWhileBoundaryDragIsActive() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1400,8 +1429,20 @@ extension ContentViewModelTests {
     }
 
     @Test func whisperProgressiveRuntimeFieldsExposeFastProofBreakdown() {
+        let recoveredFailure = WhisperRecognitionAudioExtractionFailure(
+            stage: .readerCompletion,
+            route: .assetReaderWriter,
+            sourceStartTime: 180,
+            requestedDuration: 8,
+            attemptCount: 1,
+            errorDomain: AVFoundationErrorDomain,
+            errorCode: -11_847
+        )
         let metrics = WhisperRecognitionProgressiveRuntimeMetrics(
             audioExtractionElapsed: 0.4,
+            audioExtractionRoute: .canonicalPCMWindow,
+            audioExtractionAttemptCount: 2,
+            audioExtractionRecoveredFailure: recoveredFailure,
             clipAudioCacheElapsed: 0.7,
             usesClipAudioCache: true,
             transcriptionElapsed: 1.5,
@@ -1412,6 +1453,11 @@ extension ContentViewModelTests {
         let fields = ContentViewModel.whisperProgressiveRuntimeFields(metrics)
 
         #expect(fields["runtime_audio_extraction_elapsed_sec"] == .double(0.4))
+        #expect(fields["runtime_audio_extraction_route"] == .string("canonical_pcm_window"))
+        #expect(fields["runtime_audio_extraction_attempt_count"] == .int(2))
+        #expect(fields["runtime_audio_extraction_recovered"] == .bool(true))
+        #expect(fields["runtime_audio_extraction_recovered_stage"] == .string("reader_completion"))
+        #expect(fields["runtime_audio_extraction_recovered_error_code"] == .int(-11_847))
         #expect(fields["runtime_clip_audio_cache_elapsed_sec"] == .double(0.7))
         #expect(fields["runtime_clip_audio_cache_used"] == .bool(true))
         #expect(fields["runtime_vad_elapsed_sec"] == .double(0))

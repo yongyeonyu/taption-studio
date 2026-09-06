@@ -299,7 +299,7 @@ extension ContentViewModel {
             projectURL: loadedAISSProjectURL
         )
         let owner = WeakSpeakerDiarizationOwner(self)
-        speakerDiarizationTask = Task.detached(priority: .userInitiated) {
+        speakerDiarizationTask = Task.detached(priority: .utility) {
             do {
                 let audio = try await SpeakerDiarizationAudioExtractor.load(
                     from: request.asset,
@@ -362,13 +362,13 @@ extension ContentViewModel {
                     guard let model = owner.value,
                           model.speakerDiarizationRequestID == requestID,
                           model.photoLibraryVideoLoadRequestID == mediaRequestID,
-                          model.videoState.totalFrames == totalFrames,
-                          model.speakerDiarizationSourceSubtitles() == request.subtitles else {
+                          model.videoState.totalFrames == totalFrames else {
                         owner.value?.finishStaleSpeakerDiarization(requestID: requestID)
                         return
                     }
                     model.applySpeakerDiarizationResult(
                         result,
+                        sourceSubtitles: request.subtitles,
                         sourceName: sourceName,
                         requestID: requestID
                     )
@@ -502,6 +502,7 @@ extension ContentViewModel {
 
     private func applySpeakerDiarizationResult(
         _ result: SpeakerDiarizationAnalysisResult,
+        sourceSubtitles: [SubtitleSegment],
         sourceName: String,
         requestID: UUID
     ) {
@@ -545,8 +546,14 @@ extension ContentViewModel {
             finishSpeakerDiarizationContinuedAnalysis(success: true)
             return
         }
+        let applicableAssignments = SpeakerDiarizationSubtitleAssembler
+            .assignmentsPreservingConcurrentEdits(
+                result.assignments,
+                sourceSubtitles: sourceSubtitles,
+                currentSubtitles: before
+            )
         let assembly = SpeakerDiarizationSubtitleAssembler.apply(
-            assignments: result.assignments,
+            assignments: applicableAssignments,
             to: before
         )
         // The analysis ran either way, so the voices it heard are worth
@@ -619,6 +626,10 @@ extension ContentViewModel {
                     && !result.learnedObservations.isEmpty
             ),
             "analyzed_subtitle_count": .int(result.analyzedSegmentCount),
+            "applicable_assignment_count": .int(applicableAssignments.count),
+            "concurrent_edit_skipped_assignment_count": .int(
+                max(0, result.assignments.count - applicableAssignments.count)
+            ),
             "analysis_window_count": .int(result.analyzedWindowCount),
             "subtitle_window_count": .int(result.subtitleWindowCount),
             "speech_window_count": .int(result.speechWindowCount),

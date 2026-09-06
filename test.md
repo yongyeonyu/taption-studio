@@ -31,393 +31,59 @@ screenshot alone.
   console logs. Generated subtitle count, stage terminal state and the final
   top notification must all report success; cancellation and replacement-run
   behavior remain separate observations.
+- [ ] `AF9R6M2Q4V` — Install and read back an exact candidate containing the
+  Auto Caption audio-window recovery fix, then rerun the reported
+  1,269.1679-second NLE source while Cut Analysis, foreground subtitle editing,
+  playback, background/foreground transitions and thermal changes are active.
+  Require `canonical_pcm_window` extraction, a successful terminal state and
+  preserved published captions; if extraction still fails, bind the structured
+  stage, route, attempt, reader/writer status and underlying domain/code to the
+  current-session app and console logs.
+
+- [ ] `RL9T6M2Q4V` — After build `00.02.01 (203)` is processed and visible in
+  the Internal-group API and browser UI, install that exact build through the
+  TestFlight client on iPhone and iPad and record each install, version/build
+  readback and launch separately. Developer-signed installs from this delivery
+  cycle do not close either TestFlight-client lane.
 
 ## Admission and evidence rules
 
-- `QE9A4M2Q7V` Simulator 대체 실행은 clean baseline source
-  `ee74f80321aedce197b8f6be6c40da21a1e35466`, `00.01.98 (200)`에서
-  전체 단위 테스트 `7,319 PASS / 2 SKIP / 0 FAIL`을 확인했다. 전용 iPad
-  Air 11-inch (M4), iOS 26.5 Simulator의 canonical XCUITest는
-  `28 PASS / 67 FAIL / 6 SKIP`이므로 전체 lane은 FAIL이다. 키보드 프레임
-  보정과 해당 UI 테스트 정지·탭 경로를 수정한 working tree의 집중 회귀는
-  레이아웃 `17 / 17`, 실제 좌표 탭·다중 자막 이동·키보드 유지 `1 / 1`
-  PASS다. 전체 결과와 분류는
-  `ios/Reports/QE9A4M2Q7V/simulator-00.01.98-200-r2/summary.md`에 있다.
-  이 Simulator 결과는 아래 실기기·TestFlight·대표자 터치·VoiceOver·출력
-  픽셀·thermal 게이트를 닫지 않는다.
-- `QF9S5M2K7R` ran the focused physical-XCTest matrix on the connected iPad Pro
-  12.9-inch (6th generation), iPadOS `26.6.1 (23G83)`, using the Debug test host
-  `com.taption.studio.tests` `00.01.99 (201)`. Touch keyboard/L-handle,
-  multitouch pinch, two-finger slice replay, STT prewarm/drag and the final
-  video-analysis VAD/Cut/persistence/rerun path each have a named `1 / 1 PASS`
-  result. The final video-analysis run took `447.147 s`, read back clip counts
-  `VAD 2 -> 1`, `+10 = 63`, `-10 = 4`, rerun `4`, and logged thermal `0`, memory
-  pressure `normal`, zero crash/fatal/memory-warning events. The real
-  Files/Downloads picker remains an unmet fixture prerequisite because no
-  matching video exists in iPad Downloads. The test host has no iCloud
-  entitlement, so its exact unavailable-state UI is verified but shipping-app
-  iCloud upload remains open. Full evidence and boundaries are in
-  `ios/Reports/QF9S5M2K7R/PHYSICAL_IPAD_XCTEST_SUMMARY.md`. This does not prove
-  TestFlight-client installation, owner-finger observation, VoiceOver or output
-  pixels.
-- `QE9A4M2Q7V` installed the clean Debug test app for `00.01.97 (199)` on the
-  connected 12.9-inch iPad Pro without uninstalling or replacing its data
-  container. The app embedded source `ee61c61d4a52ac8f12e6020464c258fcde672e32`
-  and executable SHA-256
-  `71a32a811b05d1a2078069f1e3b050b7f461b6dd2b0742cbff59f203ada0a5b8`.
-  Its 25-plan in-app console run classified `18 PASS`, `6 intentional SKIP`
-  and one unmet Photos-permission precondition; the latter executed no export
-  assertion and is not a product failure. Current-session device logs prove
-  the Small Whisper recognition and cut analysis started concurrently, both
-  reached terminal states, thermal state stayed nominal, all 12 playback
-  samples reported zero dropped frames and no crash/fatal event was logged.
-  Focused physical-device tests initially exposed nine host-path source
-  inspections; after classifying those checks as host-only, the iPad result is
-  `10 PASS / 9 SKIP / 0 FAIL` and the matching iPad Simulator source-inspection
-  result is `19 / 19 PASS`. Three physical XCUITest attempts executed zero
-  tests because the iPad timed out enabling UI automation, despite a connected,
-  unlocked device and valid runner install. This remains an unmet device
-  prerequisite until Settings > Developer > Enable UI Automation is on, not an
-  app verdict. The final direct developer app readback is `00.01.97 (199)` with
-  embedded source `cbc31733040d84b95b6433b1fd0f1f0bd6f4433d`; launch and editor
-  screen logging pass with nominal thermal and memory pressure. Evidence is
-  under `ios/Reports/QE9A4M2Q7V/ipad-instrumented-00.01.97-199-r5-clean/`.
-  Direct developer installation does not prove TestFlight-client installation,
-  and no mixed physical row is closed by these partial results.
-- `GC9D6F2K8R` is source-complete in clean main commit
-  `bf478ffd90ae7ac53865f472b56ac6807ae4f95f`, candidate `00.02.00 (202)`.
-  Its focused Simulator contract, absolute-position drag and pinch regression
-  passed `79 / 79`, `1 / 1` and `1 / 1`. The app-code-identical 202 Debug test
-  host was independently installed/read back on the connected iPad and its
-  25-plan console run produced `18 PASS / 6 SKIP / 1 unmet prerequisite`.
-  Current-session log `EB8CB9EE-B40F-4545-B0C7-4D4326D4A469` contains two
-  completed Small/Large runs where Whisper and Cut Analysis overlap on the
-  requested `automatic_concurrent` route with nominal thermal; it does not
-  contain the 80-percent fallback marker. Evidence is under
-  `ios/Reports/QE9A4M2Q7V/ipad-instrumented-00.02.00-202-r2/` and
-  `ios/Reports/AllTaptionTests/QE9A4M2Q7V-ipad-console-00.02.00-202-r2/`.
-  A later test-tooling-only fix is clean/pushed at
-  `25205b4234516080c4ea576d18ea520be2ca60ae`; its 202 Debug products embed that
-  SHA, pass strict deep code-sign verification, and the iPad reads back
-  `com.taption.studio` `00.02.00 (202)` as a developer build. Physical XCUITest
-  attempt r6 installed the runner but executed `0` requested tests because the
-  iPad timed out enabling UI Automation. This is a device prerequisite and not
-  a product verdict. Evidence is under
-  `ios/Reports/GC9D6F2K8R/ipad-physical-xcui-00.02.00-202-r6/`.
-- Admit one exact app version, build and embedded source SHA for each cycle.
-- `FIN0902A01` built a signed Release app from clean app-source commit
-  `df35efb2ffd6772d6e052383489e7c026e4c7d36`; the app embeds that exact SHA and
-  `00.01.84 (186)`, executable SHA-256 is
-  `d023905bda061c57ed38f938d578a6cdc5282fcee29cf3942e20c4d963644c8e`, and
-  strict deep code-sign verification passes. The same app installed on the
-  connected 12.9-inch iPad Pro, independently read back as
-  `com.taption.studio` `00.01.84 (186)` with `builtByDeveloper=true`, and
-  relaunched at PID `11880`. Build evidence is
-  `ios/Reports/GOAL0902C1/release-build-r1.xcresult`; install, readback and
-  launch evidence is under `ios/Reports/GOAL0902C1/ipad-device/`. Installed-app
-  metadata does not independently expose the embedded SHA or executable hash.
-  This closes only iPad install/readback/launch;
-  actual background behavior, current-session logs, owner-finger, rendered,
-  output, performance, thermal, VoiceOver and compact-iPhone gates remain open.
-- Record these evidence classes separately: TestFlight-client visibility;
-  installation plus version/build/embedded-SHA readback; launch; current-session
-  app log; console log; direct visible touch/render behavior; export/performance;
-  and iPad versus iPhone results.
-- The owner has re-approved XCUITest for automatable physical-device gates.
-  Keep owner-finger, visual, VoiceOver, output-pixel, thermal and sustained-motion
-  observations separate; an XCUITest result does not close those gates.
-- `MG260903A1` admitted the current direct-device candidate for installation
-  evidence: source `81963a4e3fe98de001a966d1b0ca70c34565751c`, version
-  `00.01.90`, build `192`, signed Release executable SHA-256
-  `cb0e380c79abf4a52d121f07e60ba89395d8f6b0db1b1502b084f1b16449efc0`.
-  Independent install, bundle/version/build readback and launch pass on the
-  12.9-inch iPad Pro and iPhone 14 Pro. Raw evidence is under
-  `handoff/00.01.90-192-20260902T172444Z-MG260903A1-IPAD/` and
-  `handoff/00.01.90-192-20260902T173441Z-MG260903A1-IPHONE/`. This closes only
-  the candidate installation/readback/launch evidence class; no physical gate
-  row is deleted because owner-finger, rendered, output, current-session log,
-  sustained, thermal and feature-specific behavior remain open.
-- `MG260903A1-console` attempted the in-app console lane at 2026-09-03 17:46
-  KST against that exact installed Release candidate with
-  `TAPTION_TEST_CONSOLE_AUTORUN=all`. The source guard makes this autorun
-  DEBUG-only, so the app launched but the run-store remained at `2 -> 2`
-  after 280 seconds; the lane was stopped and classified as an unmet
-  Release/DEBUG harness precondition, not a product result. No physical row is
-  closed by this attempt. Raw launcher/poll output is in
-  `/private/tmp/MG260903A1-console/`.
-- `MG260903A1-package-r2` revalidated the source-only suites on 2026-09-03:
-  `TaptionCoreEngine 235/235`, `TaptionCutAnalysisKit 133/133`,
-  `TaptionThemeKit 25/25`, `TaptionSubtitlePolicy 37/37`,
-  `TaptionSpeechPolicy 10/10`, `TaptionProjectFormatKit 6/6`,
-  `TaptionVideoOutputKit 16/16`, `TaptionVADRuntime 5/5`,
-  `TaptionBottomMenuKit 9/9`, `TaptionAvatarPolicy 9/9` and
-  `TaptionSpeechServerCore 6/6`. `TaptionDav1d`, `TaptionWebMCodecs` and
-  `TaptionCutAnalysisRuntime` are binary-only package manifests without a
-  buildable SwiftPM target, so they produced no test result; this is not a
-  product PASS or FAIL. These source prerequisites do not close any physical
-  row.
-- `MG260903A1-device-r2` read back and launched `com.taption.studio` `00.01.90
-  (192)` on both devices again at 2026-09-03 03:00 KST. The launch-bound
-  sessions are iPhone `87485EE3-75D7-4265-923B-1143041122C3` and iPad
-  `0D1FE8E2-2A94-4C03-B325-72D3109B9B1D`; each log contains `app_launched`
-  and `screen_viewed`=`editor`. Stable copies are under
-  `ios/Reports/MG260903A1/device-logs/iphone/` and
-  `ios/Reports/MG260903A1/device-logs/ipad/`. This is current generic
-  app-log evidence only and does not close feature-run console, touch, render
-  or performance rows.
-- `DF26FTIP01` is the owner-authorized distribution cycle for the unchanged
-  `00.01.90 (192)` candidate from source
-  `81963a4e3fe98de001a966d1b0ca70c34565751c`. Archive/export and strict
-  code-sign verification passed; the archive executable SHA-256 is
-  `9ebe27fa1768757aa68246cf2a151b0a23488b1b82ab699d208ebe9345c580af`.
-  Apple readback is `VALID`, `INTERNAL_ONLY`, `IS-ON-APP-STORE-CONNECT=true`
-  for Apple ID `6797375445`, build `00.01.90 (192)`, Delivery UUID
-  `a251f33b-ad31-4a3b-b6b1-e629a51adfa0`. API readback shows the build in the
-  `Internal` group and one group tester. Direct archive-app installation,
-  independent version/build readback and launch pass on both the iPad Pro
-  12.9-inch (6th generation) and iPhone 14 Pro; raw evidence is under
-  `ios/Reports/DF26FTIP01/` and the matching `handoff/` summaries. The iPhone
-  TestFlight client displayed the build but returned to `설치` after its
-  confirmation because the developer-signed app was already present; the iPad
-  TestFlight client was not UI-automated. TestFlight-client installation is
-  therefore unverified and is not merged with the direct-device PASS.
-- After a device failure, do not edit source, bump the version, rebuild or upload
-  until the failure is reproduced and classified on the same candidate.
-- A missing fixture, locked or disconnected device, unavailable translation
-  runtime or owner-only interaction is an unmet precondition, not a product
-  verdict.
-- `MV8H4Q2T7P` moved the physical-device gates below out of `temp.md`. Source,
-  package, Simulator and generic-build work remains owned by `temp.md` until it
-  reaches admission; moving a gate here does not assert that its source is
-  complete.
-- Audit refreshed on 2026-09-02 found no fully closed physical-verification row
-  to delete: all 55 rows remain unchecked and each still has an open device, rendered,
-  output, log, owner-finger or runtime condition. Source/focused-test PASS
-  paragraphs are retained as prerequisite evidence and do not close a mixed
-  physical gate; rows will be removed only after every condition in that row is
-  independently confirmed.
-- `GA8R4N2Q7V` moved the remaining owner-finger, sustained-motion,
-  output-pixel, VoiceOver-reading-order and thermal clauses below. Their source,
-  package, Simulator and generic-build prerequisites remain in `temp.md`.
-- `20260828-190737-current-main-log-6e803cd36` is the newest connected-iPad
-  app-container capture. `devicectl` read back `com.taption.studio` version
-  `00.01.73` build `175`; the stable input and automation logs are
-  `ios/Reports/DeviceLog/20260828-190737-current-main-log-6e803cd36-input.jsonl`
-  and
-  `ios/Reports/DeviceLog/20260828-190737-current-main-log-6e803cd36-latest.jsonl`.
-  This session predates the current main source candidate and is diagnostic
-  evidence only, not a current-candidate install or product PASS.
-- `UR2F8K7M4P` built a clean Debug candidate from main
-  `f6ada28fde03bc7aece7299acbd252aaaef71fbb`; the build log records
-  `** TEST BUILD SUCCEEDED **` and its embedded provenance is the same full
-  SHA. The candidate installed, read back as `com.taption.studio` version
-  `00.01.73` build `175`, and launched on the connected iPad. The focused
-  `EditorMultiFingerUndoRedoGesturePolicyTests` passed 6 / 6 and
-  `ClipReorderModeCoordinatorTests` passed 48 / 49; the single failure is a
-  source-introspection test trying to read the Mac checkout from the device.
-  The clean-candidate physical UI retry still failed at the `screen.editor`
-  precondition even though the same-session app log recorded `screen_viewed`
-  `editor` and `fixture_preload_resolved`; it is unclassified harness/UI-tree
-  evidence, not a product PASS or FAIL. Logs, result bundles and copied
-  device logs are under `ios/Reports/UR2F8K7M4P/`. No row is closed by this
-  session because owner-finger, rendered, output, console and device-parity
-  conditions remain unmet.
-- `UR2F8K7M4P` reproduced and corrected the beta assertion that incorrectly
-  required committed dissolve resizing to preserve subtitle timing values;
-  the contract requires subtitle IDs to remain stable while timing is
-  reprojected. Commit `3d3baee9de9374f259622b2c135e17d6b8342fc4` built with
-  `** TEST BUILD SUCCEEDED **`, embedded that SHA, installed and read back as
-  `com.taption.studio` version `00.01.73` build `175` on the connected iPad.
-  The clean-candidate `nle_clip_editing_assertions` rerun completed with
-  `workflow_failure_count=0`, `failures=[]` and `completed_status=ok` in
-  `ios/Reports/UR2F8K7M4P/nle-clip-editing-r3/`. This is runtime/source
-  prerequisite evidence only; all 49 mixed physical rows remain open because
-  owner-finger, rendered, output, console and device-parity conditions are not
-  independently complete.
-- The same clean candidate was installed and read back on the paired iPhone 14
-  Pro (`iPhone15,2`) and its `nle_clip_editing_assertions` run completed with
-  `workflow_failure_count=0`, `failures=[]` and `completed_status=ok`; the
-  paired iPhone log and result are under
-  `ios/Reports/UR2F8K7M4P/nle-clip-editing-iphone-r1/`. The iPhone Clip Edit
-  XCUITest did not reach the app flow because XCTest timed out enabling
-  automation mode, so it is unclassified harness evidence. Both-device policy
-  coverage passed `EditorMultiFingerUndoRedoGesturePolicyTests` 6 / 6; this
-  still does not close owner-finger, rendered, output, console or full matrix
-  rows.
-- A clean-build iPhone UI-test retry using the iPhone destination and
-  `-parallel-testing-enabled NO` again stopped before app-flow execution with
-  XCTest `Timed out while enabling automation mode`; the result bundle and log
-  are `ios/Reports/UR2F8K7M4P/clip-reorder-ui-iphone-r2.xcresult` and
-  `ios/Reports/UR2F8K7M4P/clip-reorder-ui-iphone-r2.log`. This repeated
-  automation-infrastructure failure is not a product verdict and does not
-  replace owner-finger or rendered-touch evidence.
-- The XCUITest host is Xcode `26.6` (`17F113`), while its local iPhoneOS
-  DeviceSupport inventory stops at iOS `16.4`; both physical targets report
-  iOS `26.x`. The repeated physical UI-run timeout therefore remains an
-  environment limitation to resolve before using XCUITest as row-closing
-  evidence, not a reason to delete any mixed physical row.
-- A full current-candidate iPhone run executed `6,678` app tests in `497`
-  suites and reported `712` issues. `642` source-path issues are tests that
-  attempt to read the Mac checkout from the device; `109` expectation issues
-  remain for separate diagnosis, including the six shared-cache concurrency
-  cases in `VideoPreviewProxyCacheTests`. Clip Edit coordinator coverage was
-  `48 / 49` with its one source-path issue, Clip Transition had seven
-  source-path issues, and `EditorMultiFingerUndoRedoGesturePolicyTests` passed
-  `6 / 6` on both iPhone and iPad. The complete log and result bundle are
-  `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.log` and
-  `ios/Reports/UR2F8K7M4P/all-taption-tests-iphone-r1.xcresult`; these results
-  classify automated coverage but do not close any mixed physical row.
-- Follow-up isolation classified two full-suite signals separately: the iPad
-  `TimelineCacheTimingSpliceTests` rerun passed `48 / 48`, so its full-suite
-  `15.428 ms` p95 failure was load-sensitive rather than a reproducible
-  isolated timing failure. `VideoPreviewProxyCacheTests` remained `6` failures
-  of `18` on both iPad and iPhone; a single shared-store test passes in
-  isolation, while the full cache suite still reproduces cancellation and
-  missing-staged-file expectations. The iPhone `VoiceScriptAuthoringStateTests`
-  rerun reached all `11` tests but retained two archive-storage expectations;
-  the iPad attempt instead hit a LaunchServices app-open mismatch. These
-  unresolved runtime/test-environment findings are retained as open evidence,
-  not used to delete any physical-verification row.
-- `GA8R4N2Q7V-real-touch-dafe67373-r2` ran on the physical iPad with 19
-  requested selectors: 3 passed and 16 failed (`xcodebuild` exit 65). The
-  failures remain unclassified between fixture, diagnostic-harness and product
-  behavior; no affected physical gate is closed by this run.
-- `GA8R4N2Q7V-debug-discriminator-dafe67373-r3` ran six physical iPad
-  selectors in Debug: Playback Motion and L-handle passed; Cut Boundary,
-  Scrub and the two playback-button checks failed. Debug-only sentinel recovery
-  is evidence for harness/configuration separation, not a Release or product
-  PASS; all owner-finger and visual gates remain open.
-- `GA8R4N2Q7V-ipad-diagnostic-harness-r4` reran the two playback-button
-  selectors after the physical diagnostics-root fix. Both executed and failed;
-  the app log recorded `video_loaded(is_player_ready=true)` but no playback
-  toggle, while XCTest reported an invalid hit point. The runner records
-  `product_verdict=unclassified` until the UI hit path and fixture behavior are
-  separately classified. The same-session app log is
-  `ios/Reports/GA8R4N2Q7V-ipad-diagnostic-harness-r4/20260828-152941-GA8R4N2Q7V-ipad-diagnostic-harness-r4-latest.jsonl`.
-- `GA8R4N2Q7V-ipad-diagnostic-harness-r5` reran the physical Debug L-handle
-  selector with the corrected diagnostics ownership and passed 1 / 1. This
-  closes neither the owner-finger/visual gate nor the unrelated playback
-  checks; its current-session app log is
-  `ios/Reports/GA8R4N2Q7V-ipad-diagnostic-harness-r5/20260828-153153-GA8R4N2Q7V-ipad-diagnostic-harness-r5-latest.jsonl`.
-- `GA8R4N2Q7V-timeline-cache-r1` ran the focused physical-device cache suites
-  `TimelineCacheTimingEditRebuildPinTests` and `TimelineCacheTimingSpliceTests`.
-  All 61 tests passed in 0.640 s on the connected iPad; the result bundle is
-  `ios/Reports/GA8R4N2Q7V-timeline-cache-r1/timeline-cache.xcresult`. This
-  closes the incremental cache correctness contract only; it does not close
-  any owner-finger, rendered-motion or export gate.
-- `timeline-cache-focused-ipad-r1` reran the same two cache suites against
-  current `main` `6642a1c3f723faec2ab4ad2dcf06830e482034ed` (version
-  `00.01.73`, build `175`) on the connected iPad. All 61 tests passed in
-  `0.581 s`; the preserved log and result bundle are under
-  `ios/Reports/TimelineCacheTimingFocused-iPad-r1/`. This is source/cache
-  correctness evidence only and does not close owner-finger, rendered-motion,
-  export or compact-iPhone gates.
-- `taption-storage-focused-ipad-r1` ran
-  `TaptionTemporaryWorkspaceTests` and `SubtitleAutosaveBackupStoreTests` on
-  the connected iPad. The autosave suite passed; the temporary-workspace
-  suite recorded two issues in the concurrent full run, both in
-  `coldLaunchE5RTPurgePreservesPartialRemovalAndReportsFailure`. That selector
-  passed when rerun in isolation (`xcodebuild` exit 0), so the full-suite
-  result remains concurrency-sensitive and unclassified rather than PASS.
-  The initial and isolated result bundles and logs are preserved under
-  `ios/Reports/StorageFocused-iPad-r1/`; device diagnostics collection also
-  failed. This does not close the `TC9M4Q2K7P`/`CS9D4M2Q7P` physical gate.
-- `GA8R4N2Q7V-release-06dc7a8-r1` built a signed Release app from main
-  `06dc7a8c4a870eeb800b40631e8a63e64b67598e` with version `00.01.73` and
-  build `175`; `codesign --verify --deep --strict` passed. The app installed,
-  launched and read back as `com.taption.studio` `00.01.73 (175)` on both the
-  connected iPad and iPhone. Provenance, install/launch/readback logs and the
-  current automation/input log copies are under
-  `ios/Reports/GA8R4N2Q7V-release-06dc7a8-r1/`. This is a direct-device
-  diagnostic build, not a TestFlight admission; physical touch/export and the
-  unresolved `TF8M4Q2K7P` release gate remain open.
-- `GA8R4N2Q7V-focused-ui-r1` ran 174 focused contract tests on the connected
-  iPad: 152 passed and 22 failed because source-introspection tests attempted
-  to read the Mac checkout from the device (including a missing bundled
-  `ThirdPartyNotices` path). The result is not a product verdict and does not
-  replace the required Simulator/source-contract run; the preserved bundle is
-  `ios/Reports/GA8R4N2Q7V-focused-ui-r1/focused-ui.xcresult`.
-- `SC8T5M2Q7N-focused-ipad-r10` ran the focused proofreading coordinator and
-  scan suites on the connected iPad: 17 / 21 tests passed. The four failures
-  were source-introspection checks that attempted to read Mac-checkout Swift
-  paths from the device sandbox; they are not product behavior failures. The
-  complete session log is `ios/Reports/SC8T5M2Q7N-focused-ipad-r10.log`.
-  This supports the source contract only and does not close the Apple
-  Intelligence, rendered-touch or compact-iPhone gates below.
-- `PB8T4M2Q9V-focused-ipad-r1` attempted the three focused Auto Caption/VAD
-  suites on the connected iPad, but the session ended after build output with
-  no test-completion summary; it is `unclassified`, not a product PASS/FAIL.
-  The preserved log is `ios/Reports/PB8T4M2Q9V-focused-ipad-r1.log`.
-- `PB8T4M2Q9V-real-r2` executed two physical-iPad UI selectors for the VAD and
-  analysis/storage surface. Both tests failed before their target interaction
-  (`Missing editor screen` and `Missing video filename label`); xcodebuild
-  exited 65, so the runner records `product_verdict=unclassified`. This is
-  harness/fixture evidence only and does not close the PB gate. The connected
-  iPad, preflight, result bundle and full log are preserved under
-  `ios/Reports/PB8T4M2Q9V-real-r2/`.
-- `GA8R4Q2K7V-real-touch-r6` started the 65-selector physical iPad lane on
-  main `89e2bd5aa838d5a857a762d508ac77588f33ef5b`, but produced no per-test
-  completion events for 15 minutes while the iPad test runner remained active.
-  The run was interrupted and is recorded as `product_verdict=unclassified`;
-  its incomplete result bundle and stable current-session iPad logs are kept
-  under `ios/Reports/GA8R4Q2K7V-real-touch-r6/`. Host Automation Mode was
-  disabled with authentication bypass unavailable, and the disconnected
-  iPhone copy is not an iPhone result.
-- `HelpPhysical-iPad-r1` attempted the physical iPad selector
-  `TaptionUITests.testHelpButtonOpensHelpScreen` against the current Debug
-  candidate. The app launched, but neither the `Help` button nor the
-  `button.phone.tab.more` fallback appeared; XCTest exited 65 and
-  `devicectl diagnose` also failed. This is unclassified harness/app-state
-  evidence, not a Help product verdict and does not close the Help physical
-  gate. The result bundle and full log are preserved under
-  `ios/Reports/HelpPhysical-iPad-r1/`; no Release or TestFlight claim is made.
-- `D3Focused-iPad-r1` attempted the three D3 projection/acknowledgement
-  selectors on the connected iPad. The Debug test target compiled, but
-  CodeSign failed with an internal signing error before tests ran; `xcodebuild`
-  exited 65 and the run is unclassified. The result bundle and build log are
-  preserved under `ios/Reports/D3Focused-iPad-r1/`; no D3 PASS or retained
-  layer/pixel acknowledgement is inferred.
-- The diagnostics-root and verdict corrections are committed at
-  `4ce25a418` on `main`; this is harness evidence only and does not create a
-  new release candidate.
-- `TF8M4Q2K7P` candidate admission and delivery are complete for exact source
-  `a75799ac480ec248a2e17e2ddcb5016cf164fd9f`, version `00.01.78`, build `180`.
-  The Distribution-signed IPA uploaded as delivery/build ID
-  `15e6e9ae-8f3d-4781-8d4d-9a2cebb0e1f0`; App Store Connect API readback is
-  `VALID`, `INTERNAL_ONLY`, not expired, present in the Internal group with one
-  tester. The same candidate installed, read back and launched on the wired
-  iPad. Authenticated browser UI readback and all owner-finger, rendered,
-  output, thermal and cross-device clauses remain open. The earlier exact-SHA
-  Debug run `TG8R4N2Q7V-ipad-alpha-811d5d97f-r3` remains harness evidence only;
-  physical closeout of the admitted Release build must still reuse the export
-  matrix below.
+- Bind every run to one exact app version, build and embedded source SHA.
+- Record TestFlight-client visibility, installation/readback, launch,
+  current-session app log, console log, direct touch/render, output/performance
+  and each device as separate evidence classes. A developer-signed install is
+  never TestFlight-client installation evidence.
+- Physical XCUITest is owner-approved for automatable gates. Owner-finger feel,
+  visual pixels, VoiceOver, Dynamic Type, audio quality, output readback,
+  sustained performance and thermal behavior remain separate observations.
+- A zero-test run, unavailable fixture/account/runtime, denied permission,
+  locked device or disabled UI Automation is an unmet prerequisite, not a
+  product PASS or FAIL.
+- After a device failure, reproduce and classify it on the same candidate before
+  changing source, bumping a version, rebuilding or uploading.
+- Completed and superseded run details belong in `ios/Reports/`, `handoff/` and
+  Git. Keep this file limited to the unchecked outcomes below.
 
 ## Candidate 172 cold-timeline performance blocker
 
-- [ ] `RC8Q4N2V7P` Re-run the 1,000-subtitle forced-cold timeline profile after
-  the source blocker recorded in `temp.md` is fixed. Exact source candidate
-  `b6a9494898137c0e4d31d19b608518004dd62e15`, version `00.01.71`, build
-  `172`, was installed as a clean-provenance Debug build on the 12.9-inch iPad
-  Pro and reproduced the failure across 24 runs: p50 `6.372 ms`, p95
-  `6.851 ms`, max `7.410 ms` against the `4.167 ms` budget, while thermal state
-  remained nominal. Preserve that failed baseline under
-  `ios/Reports/BetaDeviceTest/RC8Q4N2V7P-ipad-1000-cold-b6a949489/`; do not
-  upload build 172 or replace the physical evidence with Simulator timing.
-  After an admitted fix, require the same subtitle/clip counts, 24 stage
-  samples, p50/p95/max/count, nominal thermal state, exact version/build/SHA
-  readback, save/reopen frame truth, and separate owner-visible motion proof.
+- [ ] `RC8Q4N2V7P` On the next admitted candidate containing the
+  cold-timeline fix, rerun the 1,000-subtitle profile with the same subtitle and
+  clip counts and 24 stage samples. Require p50/p95/max/count, p95 and max at or
+  below `4.167 ms`, nominal thermal state, exact version/build/SHA readback,
+  save/reopen frame truth and separate owner-visible motion proof. Compare with
+  the preserved build-172 failure under
+  `ios/Reports/BetaDeviceTest/RC8Q4N2V7P-ipad-1000-cold-b6a949489/`;
+  do not re-upload build 172 or replace physical timing with Simulator timing.
 
 ## Candidate 173 fixed-center D3 performance blocker
 
-- [ ] `D3R38R4N2Q` After a separately approved measurement/repair owner is
-  admitted, rerun the reduced 0 / 50 / 100 in/out diagnosis and the full
-  44-scale physical sweep on the exact candidate. Debug SHA
-  `783980180148f8c28342fcc15fc76ee1cb116b7f` passed fixed-center geometry and
-  content projection but failed the release performance budget at all 44
-  scales in `TG8R4N2Q7V-full-783980180-r1`. The alpha-harness-only SHA
-  `811d5d97f278a0eb83f628d1c5bd0f1f61f27005` has not rerun D3. Keep
-  model projection, retained-layer offset readback, visible pixels, compositor
-  acknowledgement, actual touch and player timebase as separate evidence.
+- [ ] `D3R38R4N2Q` After the measurement/repair owner is admitted,
+  rerun the reduced 0 / 50 / 100 in/out diagnosis and full 44-scale physical
+  sweep on one exact candidate. Require the release performance budget,
+  fixed-center model projection, retained-layer offset readback, visible pixels,
+  compositor acknowledgement, actual touch and player timebase. Compare against
+  preserved baseline `TG8R4N2Q7V-full-783980180-r1`; alpha-harness or
+  zero-test attempts do not close the gate.
 
 ## Candidate 168 and PV-007
 
@@ -447,12 +113,8 @@ screenshot alone.
 
 ## Clip Edit NLE project-cache and 240 Hz matrix
 
-- [ ] `CN8L4E2Q7V` Validate the first explicitly admitted candidate containing
-  the source-complete Clip Edit projection-cache pipeline. Build `00.01.69
-  (170)`, source `0b0f080d107ef38d17fa625a9170dbc3bdddf457`, remains the
-  pre-fix iPad baseline: its bound session contained `234` video clips and `505`
-  subtitles, with repeated composition work of about `415-864 ms` and one
-  player-ready interval near `1.3 s`. It is not post-fix device proof.
+- [ ] `CN8L4E2Q7V` Validate the first explicitly admitted candidate
+  containing the source-complete Clip Edit projection-cache pipeline.
 
   - TestFlight visibility: record the admitted build's client visibility on the
     12.9-inch iPad Pro and compact-width iPhone separately.
@@ -482,30 +144,6 @@ screenshot alone.
     behavior, frame results, memory and thermal state independently. Simulator
     and generic-build PASS do not close either physical lane.
 
-  Source/Simulator admission is complete: TaptionCoreEngine Clip Edit tests are
-  `12/12` PASS and the full package is `205/205` PASS; hosted Simulator tests are
-  `44/44` PASS at
-  `ios/Reports/CN8L4E2Q7V-simulator/focused-tests-r6.xcresult`, including
-  `300` clips / `1,000` subtitles with input p95/max `0.147/0.167 ms` and
-  display-work p95/max `0.186/0.205 ms`; generic iOS build-for-testing is PASS.
-  Direct Simulator launch of `com.taption.studio` also succeeded, with settled
-  render and console evidence under `ios/Reports/CN8L4E2Q7V-simulator/`. These
-  facts admit, but do not replace, the post-fix physical matrix above.
-
-  Partial post-fix iPad admission is complete for `00.01.70 (171)`, source
-  `b4ca3004422529290bfe7959cc32843cf2bb41dc`, on the 12.9-inch iPad Pro
-  (6th generation), iPadOS `26.6 (23G71)`. The serialized Release build and
-  development signature pass; install, independent bundle/version/build
-  readback, launch and running PID `20488` pass. The current app session
-  `EE73A7B1-8F39-49EA-88B6-91420A36EC64` is captured under
-  `handoff/00.01.70-171-20260825T165853Z/`. Automatic project restoration
-  emitted one frame-sync failure with an open seek-settle window at
-  `2026-08-25T17:12:08.768Z`, recovered to `pass` about `0.4 s` later and
-  remained aligned in the later sample. Console capture, post-fix cache
-  creation/hydration, owner-finger Clip Edit behavior, sustained drag metrics,
-  frame-truth and every compact-iPhone result remain unproved, so this item
-  stays open. XCUITest was not run.
-
 ## Fixed-build project recovery
 
 - [ ] `AV8I4Q2K7M` Install and read back a candidate containing the completed
@@ -516,55 +154,30 @@ screenshot alone.
   fixed-build runtime log. Keep TestFlight visibility, install/readback, launch,
   log and direct AV1 playback observations separate.
 
-  Source admission proof already recorded in `temp.md` before this move was
-  `16/16` focused recovery tests, `39/39` AV1 route/integration tests and a
-  generic iOS build-for-testing PASS.
-
 ## Auto Caption physical matrix
 
-- [ ] `BGA0902A01` Candidate `00.01.85 (187)`, app-source commit
-  `663ed83a9b3e9d619a2f157fb6f3c7fe284b10eb`, containing the admitted `1.3.3`
-  runtime was built as a signed Release, installed on the connected 12.9-inch
-  iPad Pro, independently read back as `com.taption.studio` `00.01.85 (187)`,
-  and launched. The final delivered executable SHA-256 is
-  `f700b389c42f634d1f90245bcda0fda488ffdac7fdcedbe2b24f14fa81ea05de`;
-  this is build-side evidence because installed-app metadata does not expose an
-  independent device-side executable hash. Two Cut Analysis XCUITest attempts
-  stopped before product test execution at `Timed out while enabling automation
-  mode`; the host helper requires interactive administrator authorization to
-  force the prerequisite. Keep the item open and, after restoring the physical
-  XCUITest prerequisite, run STT, VAD,
-  Cut Analysis, speaker recognition and automatic translation as five
-  separately attributable background sessions. Start each operation in
-  foreground, move the app to background before completion, wait for an exact
-  terminal state, return to foreground and read back the published result plus
-  save/reopen persistence where applicable. Bind the app JSONL, current console
-  log, installed bundle/version/build and source-candidate provenance to every
-  run. Require the fail-closed evaluators to distinguish user cancellation,
-  background expiration and component failure; require Cut Analysis and speaker
-  diarization to use their CPU-safe background routes; reject stale generation,
-  duplicate completion, partial publication and foreground return before the
-  claimed background completion. Source tests, Simulator XCTest and app launch
-  do not close these five physical continuation lanes.
+- [ ] `CE9R6M2Q4V` On an exact installed candidate, start Auto Caption, Cut
+  Analysis, speaker recognition, translation and VAD individually, then keep
+  playback and seeking active while editing subtitle text and timing. Require
+  the popup to stop intercepting editor input after dispatch, immediate visible
+  edit publication, no edited-field overwrite from late or out-of-order job
+  completion, per-subtitle conflict rejection, independent cancellation and
+  failure handling, one-step analysis Undo that preserves foreground edits,
+  save/reopen fidelity, current-session app and console logs, p50/p95/max/count,
+  thermal and VoiceOver evidence on iPad; verify compact iPhone separately.
 
-  On prior candidate `00.01.83 (185)`, the VAD product proof completed twice
-  (`2.2705 s`, 6 speech regions; `4.6525 s`, 151 speech regions), but XCUITest
-  never observed the transient `vad_background_started` value and therefore
-  could not press Home. The final-candidate retest must exercise the corrected
-  schedule -> started-state -> observation-window order; these foreground
-  completions do not count as background continuation PASS. The prior
-  TestFlight `00.01.83 (185)` Cut Analysis run progressed after Home and then
-  iPadOS killed the process: the preserved `cpu_resource_fatal` report records
-  48 CPU seconds over 54 seconds, an 89% average exceeding the 80% background
-  limit. Its heaviest sampled stack is Vision, while thermal pressure and free
-  disk remained normal. This classifies the old run as a product background-CPU
-  failure, not successful suspension; the next admitted-runtime candidate lane
-  remains open until its actual version/build is read back and it completes the
-  same case. Evidence is
-  `ios/Reports/BGA0902A01/system-crash-logs/Taption.cpu_resource_fatal-2026-09-02-132249.ips`.
-  The prior STT proof did not start because the selected Small Multilingual
-  Whisper model was not installed (`needs_installed_whisper_model`); the
-  overlapping XCUITest run is excluded from final background evidence.
+- [ ] `BGA0902A01` On an admitted candidate containing the `1.3.3`
+  runtime, restore the physical-XCUITest prerequisite and run STT, VAD, Cut
+  Analysis, speaker recognition and automatic translation as five separately
+  attributable background sessions. Start each operation in foreground, move
+  the app to background before completion, wait for an exact terminal state,
+  return to foreground and read back the published result plus save/reopen
+  persistence where applicable. Bind app JSONL, current console log,
+  version/build and source provenance to every run. Distinguish cancellation,
+  background expiration and component failure; require CPU-safe background
+  routes, reject stale or duplicate completion and partial publication, and
+  satisfy required model, media and permission prerequisites before assigning a
+  product verdict.
 
 - [ ] `BG29L6Q8R4` On an exact installed candidate, select Large Multilingual
   as STT1 and Large V3 Turbo as STT2, start Auto Caption on representative
@@ -579,18 +192,6 @@ screenshot alone.
 - [ ] `BA8K4M2Q7W`, `VAD18MID50`, `VAD18DLMID`, `AC18LOGBUG`,
   `AC18POWER0`, `AC18CUTZER` Run one admitted-candidate Auto Caption matrix on
   physical iPad and compact iPhone.
-
-  Current partial evidence for `CN8L4E2Q7V`: on iPad Pro 12.9-inch (6th
-  generation), installed `00.01.69 (170)` from source
-  `0b0f080d107ef38d17fa625a9170dbc3bdddf457`, the owner observed one combined
-  Auto Caption run finish normally. The bound app log at
-  `ios/Reports/CN8L4E2Q7V-20260825T150628Z/20260826-000628-CN8L4E2Q7V-ipad170-latest.jsonl`
-  records run `3EFE4404-3CD2-4D6A-94D1-2864DF978628`: VAD `ok` in `1,070 ms`,
-  Auto Caption `ok` in `227,813 ms` with `59` subtitles and both STT stages
-  complete, Cut Analysis `ok` in `172,004 ms`, and terminal status `ok` with
-  `3` completed / `0` failed stages. This closes only that one charging-iPad
-  app-log/owner-observation lane; there is no bound console log, compact-iPhone
-  result or remaining power/VAD/language/restart matrix proof.
 
   - Power: prove STT2 Cross-validation starts on battery without a battery
     prompt, while standalone, combined and automatic Cut Analysis refuse on
@@ -622,13 +223,6 @@ screenshot alone.
   - With the representative large subtitle document, measure reconciliation
     p50/p95/max and dropped-frame/thermal impact of duplicate-ID validation;
     reject any regression outside the 240 Hz interaction budget.
-  - Exact candidate `a75799ac480ec248a2e17e2ddcb5016cf164fd9f` installed and
-    read back as `com.taption.studio` `00.01.78 (180)` on the wired iPad and
-    launched successfully. Built-app provenance matches the same SHA and Cut
-    Analysis remains `1.2.0`. Actual input/render observation, current-session
-    logs bound to each flow and post-run `.ips` inventory remain separate open
-    gates; the current `19/19` focused XCTest and arm64 Release Simulator build
-    PASS are source evidence only.
 
 - [ ] `OV31PHY001` On the exact `00.01.78 (180)` candidate, verify the
   edit-mode subtitle preview during fast playback and timeline search.
@@ -643,10 +237,6 @@ screenshot alone.
   - Record subtitle-refresh p50/p95/max/count against the 240 Hz `4.167 ms`
     interaction budget, plus dropped-frame and thermal state, a screen
     recording, current app/console logs and exact install identity.
-  - The exact candidate is installed/read back and launched on the wired iPad;
-    the current live-cue policy and synchronous callback set is `4 / 4` PASS on
-    Simulator. Neither fact proves the x2/faster rendered behavior or 240 Hz
-    measurements, so this row remains open.
 
 - [ ] `LOG6P4N8Q2`, `LE9K4M2Q7V`, `ST18RIPBLK`, `ST18BOUND0`,
   `CR8M4Q2K7N`, `MV19K2Q7R4`, `CA9R2M7K4Q`, `SE8M3Q7K2R` On one admitted
@@ -674,9 +264,6 @@ screenshot alone.
     MOV and subtitle-plus-video output, including dismissal, save/apply,
     localized status, progress, cancellation, error behavior and final files.
 
-  The repaired retained-timeline, context-equatability and source-contract lane
-  was `165/165` PASS before this move; that source result is not device proof.
-
 ## Source-frozen TP8 and current-tree render pass
 
 - [ ] `SF8K4M2Q7P`, `SD8K4M2Q7P`, `AD8K4M2Q7P`, `IS8K4M2Q7P`,
@@ -701,12 +288,6 @@ screenshot alone.
     one-step slider endpoint controls, pan-invariant subtitle arrows and
     zoom-invariant subtitle fills during a continuous `100% -> 0% -> 100%`
     pinch. Preserve exact hit targets and record screen evidence.
-
-  TP8 source was frozen at `167e30c28`; its generic iOS build-for-testing,
-  localization and JSON checks passed. The current-tree render audit was
-  `189/189` PASS in
-  `ios/Reports/QE9M4Q2K7P-source-complete-audit-r4.xcresult`. These records
-  admit the physical pass but do not replace it.
 
 ## Storage, fixture and Cut Analysis physical matrix
 
@@ -736,9 +317,6 @@ screenshot alone.
   inventory prerequisite is complete, also prove every shipping component
   appears exactly once, nonshipping build/test tools remain in their labelled
   subsections, and installed-candidate values remain selectable and readable.
-  The current source prerequisite contains `31` reconciled catalog entries,
-  `TaptionProjectFormatKit 01.00.00` and `TaptionVADRuntime 01.00.00`; this is
-  not installed-candidate render or accessibility evidence.
 
 - [ ] `CO9P4M2Q7X`, `AR9M4Q2K7P` After corpus admission and source/runtime
   parity pass, run the physical-iPad Cut Analysis lane with representative
@@ -836,25 +414,6 @@ screenshot alone.
   Preserve current-session app/console logs and prove that no new Taption
   `.ips` appears. Keep XCUITest accessibility/control results separate from
   owner-finger visual, VoiceOver, Dynamic Type and hand-feel observations.
-  - Recorded Debug automation subgates: clean app-source main
-    `9029278b5c28297ac22a7276f25d23534e630e3a`, installed
-    `com.taption.studio` `00.01.72 (174)` on the crash-origin iPad and compact
-    iPhone, and exact Speaker XCUITest `1 / 1` PASS on each. Crash inventories
-    stayed `34 -> 34` on iPad and `0 -> 0` on iPhone; current-session automation
-    logs were collected from both. Test-only commit `a1f2ca07b` keeps the
-    outside-dismiss tap relative to the popup instead of Dynamic Island system
-    chrome. The installed-app service exposed bundle/version/build but not the
-    embedded provenance file; the matching installed build product records the
-    clean app-source SHA. Keep this item open for signed Release, independent
-    embedded-SHA readback and the manual visual/accessibility gates above.
-  - Recorded signed Release automation subgates: app-source main
-    `26f608ad7d7ee8289d515f07b192048678616610`, installed
-    `com.taption.studio` `00.01.73 (175)` on the same iPad and compact iPhone,
-    and exact Speaker XCUITest `1 / 1` PASS on each in
-    `RG8R4M2Q7V-speaker-release-26f608ad7-ipad-r1` and
-    `RG8R4M2Q7V-speaker-release-26f608ad7-iphone-r1`. The build products contain
-    matching provenance; independent installed-bundle SHA readback, Cancel,
-    owner-finger visual, VoiceOver and Dynamic Type remain open.
 
 - [ ] `SD8C4R2N7V` On the exact installed candidate, run the canonical
   `TEST_PLAN=speaker_diarization` beta-device console plan separately on the
@@ -938,18 +497,10 @@ screenshot alone.
   scrub and shuttle must still flip with the setting. Verify tap/marker and
   two-finger pinch remain distinct, and record exact finger/start/end frames,
   synchronized surfaces, owner-finger observation and current-session console
-  logs. Focused Simulator prerequisites passed `79 / 79`, absolute-position
-  drag `1 / 1` and pinch regression `1 / 1` under
-  `ios/Reports/Focused/20260906T035940Z-GC9D6F2K8R-unit-r3/`,
-  `ios/Reports/Focused/20260906T040053Z-GC9D6F2K8R-xcui/` and
-  `ios/Reports/Focused/20260906T040243Z-GC9D6F2K8R-pinch-regression/`.
-  The earlier direction prerequisite passed `35 / 35` under
-  `ios/Reports/Focused/20260829T084341Z-SE29F6P8Q4-GC29D6R8P4-r2/`; none of
-  these Simulator runs is physical-touch evidence. The current physical r6
-  attempt built, signed and installed the requested runner but executed zero
-  tests because the iPad timed out enabling UI Automation, so this row remains
-  open pending Settings > Developer > Enable UI Automation and owner-finger
-  observation.
+  logs.
+  Enable Settings > Developer > Enable UI Automation before retrying physical
+  XCUITest; the latest attempt executed zero product tests. Owner-finger
+  observation remains required.
 
 - [ ] `SE29F6P8Q4` On an admitted physical iPad in landscape Subtitle Edit
   mode, verify the marked lower-left region shows one previous subtitle, the
@@ -959,9 +510,7 @@ screenshot alone.
   and keyboard must remain, the caret must stay hidden while playing, and stop
   or natural end must restore it to the subtitle under the committed stop
   frame. Repeat at the first and last subtitle and capture rendered pixels,
-  owner-finger behavior and same-session console logs. The focused Simulator
-  prerequisite passed 35 / 35 in the report above; it does not prove physical
-  playback, keyboard or touch behavior.
+  owner-finger behavior and same-session console logs.
 
 - [ ] `DT8R4M2Q7V`, `DH8R4M2Q7V` On the same hard-cut fixture and exact signed
   candidate, verify with owner-finger input that opening Clip Transition and
@@ -1034,14 +583,16 @@ screenshot alone.
   verify the honest unavailable state while deterministic/dictionary word
   correction continues when it is unavailable.
 
-- [ ] `PW8R4M2Q7V` On one exact installed candidate and current-session console,
-  finish Auto Caption on physical iPad and compact iPhone, then verify only the
-  finalized non-gap cues receive exact destructive-red word waves in both the
-  normal row and active editor. Owner-finger tap a marked glyph once to open its
-  suggestions; prove unmarked single tap, unmarked double tap, row selection and
-  ordinary editing remain unchanged. Apply one word candidate and record one
-  Undo plus save/reopen text and timing truth; Cancel/outside dismissal remains
-  zero-mutation. Confirm player, Clip Edit, SRT and video output contain no
+- [ ] `PW8R4M2Q7V`, `CP9D6F2K8R` On one exact installed candidate and
+  current-session console, finish Auto Caption on physical iPad and compact
+  iPhone, then verify only the finalized non-gap cues receive exact destructive-
+  red word waves in both the normal row and active editor. Owner-finger tap a
+  marked glyph once to open its suggestions; prove the popup never covers the
+  complete subtitle text rectangle and uses the current theme's fully opaque
+  popup surface. Prove unmarked single tap, unmarked double tap, row selection
+  and ordinary editing remain unchanged. Apply one word candidate and record
+  one Undo plus save/reopen text and timing truth; Cancel/outside dismissal
+  remains zero-mutation. Confirm player, Clip Edit, SRT and video output contain no
   proofreading chrome, memory-only findings do not persist, Apple Intelligence
   available/unavailable states remain honest, and no local-LLM UI or execution
   appears before `AI8R4M2Q7V` admission. The scan scope is only the finalized
@@ -1081,38 +632,6 @@ screenshot alone.
   live surfaces immediately without changing canonical subtitle text. Record
   install/readback, render completion, output-file text and pixels, frame/FPS
   parity, save/reopen and current-session logs as separate facts.
-
-  **Source-focused evidence (`2026-08-28`).** The current TL source and focused
-  test diff compiles in the generic iOS `build-for-testing` run; the preserved
-  log is `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-build-r4.log` and
-  ends with `** TEST BUILD SUCCEEDED **`. A named-test iPad attempt using the
-  unsigned generic bundle stopped before test execution at installation with
-  `MIInstallerErrorDomain Code 13 (0xe800801c, No code signature found)`;
-  its log and result bundle are
-  `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-iPad-r1.log` and
-  `TLFocused-iPad-r1.xcresult`. This is harness/unclassified evidence, not a
-  focused-test PASS. No Simulator destination is available, so rendered and
-  physical parity remain open.
-
-  A signed focused-bundle retry also stopped before test execution because the
-  local volume exhausted its free space; the preserved log is
-  `ios/Reports/TL8R4M2Q7V-focused-ipad-r1/TLFocused-signed-r3.log`. A later
-  retry using a mounted work volume was manually stopped during package
-  compilation after prolonged network-file I/O and produced no test bundle;
-  it is not build, install or test evidence.
-
-  **Current source/simulator evidence (`2026-08-30`).** The focused translation
-  suites now run on the same source candidate with exact selectors and the
-  trailing `()` preserved: `TL30FOCT02` on the existing iPhone 16 Pro
-  Simulator, `TL30IPAD01` on a regular iPad Pro 12.9-inch (6th generation)
-  Simulator, and `TL30IPH001` on a compact iPhone SE (3rd generation)
-  Simulator. Each result is `87 passed / 0 failed / 0 skipped`, with
-  `executed_unit_count=87` in its zero-execution gate. The generic arm64
-  simulator build and current-main Release device build also pass. These runs
-  close the source and simulator checks; they do not replace the named-cue
-  physical iPad comparison of player/Clip Edit/video pixels, output text,
-  frame/FPS parity, save/reopen and current-session logs above, which remains
-  open.
 
 ## Clip trim and Clip Edit owner-finger matrix
 
@@ -1212,9 +731,7 @@ screenshot alone.
     build-143 `551,936 ms` baseline and the build-148 heat report.
   - Force hardware unavailability once and prove the localized notice appears
     before any encode or output-file creation.
-  - `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R` have a passing cue-exact Debug
-    hardware baseline on `811d5d97f278a0eb83f628d1c5bd0f1f61f27005`, but
-    may consume this Release matrix only after a new candidate is explicitly
-    admitted. On that exact signed build also complete independent
-    bundle/version/build/SHA readback, launch, current-session app and console
-    logs, direct touch and non-empty subtitle-only alpha MOV readback.
+  - `TF8M4Q2K7P`, `SV9E4M2Q7K`, `TF9K4M2Q8R`: on the admitted
+    Release candidate, complete independent bundle/version/build/SHA readback,
+    launch, current-session app and console logs, direct touch and non-empty
+    subtitle-only alpha MOV readback.

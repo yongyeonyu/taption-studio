@@ -29,6 +29,11 @@ stage of a complete production workflow:
   compatibility claims require evidence from the receiving tool.
 - **Evidence backed:** source, tests, build, install/readback, physical behavior
   and distribution state are reported separately.
+- **Concurrent analysis:** Auto Caption, Cut Analysis, speaker recognition,
+  translation and VAD may run while playback and foreground subtitle editing
+  continue. Foreground edits remain authoritative; background results merge by
+  current project identity, stable IDs and source revisions and may never roll
+  back or overwrite a conflicting user edit.
 - **Shared product meaning:** iPad and iPhone use the same project schema,
   frame/edit semantics and export meaning. Layout, resource policy and exposed
   editing surfaces may differ when project interoperability is lossless.

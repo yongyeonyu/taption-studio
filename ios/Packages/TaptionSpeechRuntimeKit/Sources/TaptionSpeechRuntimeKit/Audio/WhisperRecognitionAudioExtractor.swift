@@ -186,6 +186,96 @@ public struct WhisperRecognitionAudioAssetExtractionRequest: @unchecked Sendable
     }
 }
 
+public enum WhisperRecognitionAudioExtractionRoute: String, Equatable, Sendable {
+    case assetReaderWriter = "asset_reader_writer"
+    case canonicalPCMWindow = "canonical_pcm_window"
+}
+
+public enum WhisperRecognitionAudioExtractionStage: String, Equatable, Sendable {
+    case outputDirectory = "output_directory"
+    case audioTrackLoad = "audio_track_load"
+    case readerCreation = "reader_creation"
+    case readerOutputAdmission = "reader_output_admission"
+    case writerCreation = "writer_creation"
+    case writerInputAdmission = "writer_input_admission"
+    case writerStart = "writer_start"
+    case readerStart = "reader_start"
+    case sampleAppend = "sample_append"
+    case readerCompletion = "reader_completion"
+    case writerCompletion = "writer_completion"
+    case audioFileOpen = "audio_file_open"
+    case audioFileRange = "audio_file_range"
+    case audioFileBufferAllocation = "audio_file_buffer_allocation"
+    case audioFileRead = "audio_file_read"
+    case audioFileWrite = "audio_file_write"
+    case preprocessingMeasure = "preprocessing_measure"
+    case preprocessingWrite = "preprocessing_write"
+}
+
+public struct WhisperRecognitionAudioExtractionFailure: Equatable, Sendable {
+    public let stage: WhisperRecognitionAudioExtractionStage
+    public let route: WhisperRecognitionAudioExtractionRoute
+    public let sourceStartTime: TimeInterval
+    public let requestedDuration: TimeInterval?
+    public let attemptCount: Int
+    public let readerStatusRawValue: Int?
+    public let writerStatusRawValue: Int?
+    public let errorDomain: String?
+    public let errorCode: Int?
+    public let underlyingErrorDomain: String?
+    public let underlyingErrorCode: Int?
+
+    public init(
+        stage: WhisperRecognitionAudioExtractionStage,
+        route: WhisperRecognitionAudioExtractionRoute,
+        sourceStartTime: TimeInterval,
+        requestedDuration: TimeInterval?,
+        attemptCount: Int,
+        readerStatusRawValue: Int? = nil,
+        writerStatusRawValue: Int? = nil,
+        errorDomain: String? = nil,
+        errorCode: Int? = nil,
+        underlyingErrorDomain: String? = nil,
+        underlyingErrorCode: Int? = nil
+    ) {
+        self.stage = stage
+        self.route = route
+        self.sourceStartTime = max(0, sourceStartTime)
+        self.requestedDuration = requestedDuration
+        self.attemptCount = max(1, attemptCount)
+        self.readerStatusRawValue = readerStatusRawValue
+        self.writerStatusRawValue = writerStatusRawValue
+        self.errorDomain = errorDomain
+        self.errorCode = errorCode
+        self.underlyingErrorDomain = underlyingErrorDomain
+        self.underlyingErrorCode = underlyingErrorCode
+    }
+
+    public var isRetryable: Bool {
+        let transientCodes: Set<Int> = [-11_818, -11_819, -11_839, -11_840, -11_847]
+        if errorDomain == AVFoundationErrorDomain,
+           errorCode.map(transientCodes.contains) == true {
+            return true
+        }
+        if underlyingErrorDomain == AVFoundationErrorDomain,
+           underlyingErrorCode.map(transientCodes.contains) == true {
+            return true
+        }
+        guard errorDomain == nil,
+              underlyingErrorDomain == nil,
+              route == .assetReaderWriter
+        else {
+            return false
+        }
+        switch stage {
+        case .writerStart, .readerStart, .sampleAppend, .readerCompletion, .writerCompletion:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 public struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
     public let sourceMediaURL: URL
     public let rawAudioURL: URL
@@ -196,6 +286,9 @@ public struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
     public let outputSampleRate: Int
     public let channelCount: Int
     public let preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics
+    public let extractionRoute: WhisperRecognitionAudioExtractionRoute
+    public let extractionAttemptCount: Int
+    public let recoveredFailure: WhisperRecognitionAudioExtractionFailure?
 
     public var temporaryAudioURLs: [URL] {
         if rawAudioURL == audioURL {
@@ -213,7 +306,10 @@ public struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
         outputFileType: String,
         outputSampleRate: Int,
         channelCount: Int,
-        preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics
+        preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics,
+        extractionRoute: WhisperRecognitionAudioExtractionRoute = .assetReaderWriter,
+        extractionAttemptCount: Int = 1,
+        recoveredFailure: WhisperRecognitionAudioExtractionFailure? = nil
     ) {
         self.sourceMediaURL = sourceMediaURL
         self.rawAudioURL = rawAudioURL
@@ -224,6 +320,31 @@ public struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
         self.outputSampleRate = outputSampleRate
         self.channelCount = channelCount
         self.preprocessingMetrics = preprocessingMetrics
+        self.extractionRoute = extractionRoute
+        self.extractionAttemptCount = max(1, extractionAttemptCount)
+        self.recoveredFailure = recoveredFailure
+    }
+}
+
+private extension WhisperRecognitionAudioExtractionResult {
+    func withRetryMetadata(
+        attemptCount: Int,
+        recoveredFailure: WhisperRecognitionAudioExtractionFailure?
+    ) -> Self {
+        Self(
+            sourceMediaURL: sourceMediaURL,
+            rawAudioURL: rawAudioURL,
+            audioURL: audioURL,
+            sourceStartTime: sourceStartTime,
+            requestedDuration: requestedDuration,
+            outputFileType: outputFileType,
+            outputSampleRate: outputSampleRate,
+            channelCount: channelCount,
+            preprocessingMetrics: preprocessingMetrics,
+            extractionRoute: extractionRoute,
+            extractionAttemptCount: attemptCount,
+            recoveredFailure: recoveredFailure
+        )
     }
 }
 
@@ -235,63 +356,401 @@ public actor WhisperRecognitionMediaAudioExtractor {
     public func extractAudio(
         request: WhisperRecognitionAudioExtractionRequest
     ) async throws -> WhisperRecognitionAudioExtractionResult {
-        try await extractAudio(
-            asset: AVURLAsset(url: request.sourceMediaURL),
-            sourceMediaURL: request.sourceMediaURL,
-            outputDirectory: request.outputDirectory,
-            maximumDuration: request.maximumDuration,
+        try prepareOutputDirectory(
+            request.outputDirectory,
+            route: request.sourceMediaURL.pathExtension.lowercased() == "caf"
+                ? .canonicalPCMWindow
+                : .assetReaderWriter,
             startTime: request.startTime,
-            preprocessingMode: request.preprocessingMode,
-            preprocessingSettings: request.preprocessingSettings
+            maximumDuration: request.maximumDuration
         )
+        return try await extractWithBoundedRetry { attempt in
+            if let result = try self.extractCanonicalPCMWindowIfAvailable(
+                sourceMediaURL: request.sourceMediaURL,
+                outputDirectory: request.outputDirectory,
+                maximumDuration: request.maximumDuration,
+                startTime: request.startTime,
+                preprocessingMode: request.preprocessingMode,
+                preprocessingSettings: request.preprocessingSettings,
+                attempt: attempt
+            ) {
+                return result
+            }
+            return try await self.extractAudioUsingAssetReader(
+                asset: AVURLAsset(url: request.sourceMediaURL),
+                sourceMediaURL: request.sourceMediaURL,
+                outputDirectory: request.outputDirectory,
+                maximumDuration: request.maximumDuration,
+                startTime: request.startTime,
+                preprocessingMode: request.preprocessingMode,
+                preprocessingSettings: request.preprocessingSettings,
+                attempt: attempt
+            )
+        }
     }
 
     public func extractAudio(
         request: WhisperRecognitionAudioAssetExtractionRequest
     ) async throws -> WhisperRecognitionAudioExtractionResult {
-        try await extractAudio(
-            asset: request.sourceAsset,
-            sourceMediaURL: request.sourceMediaURL,
-            outputDirectory: request.outputDirectory,
-            maximumDuration: request.maximumDuration,
+        try prepareOutputDirectory(
+            request.outputDirectory,
+            route: .assetReaderWriter,
             startTime: request.startTime,
-            preprocessingMode: request.preprocessingMode,
-            preprocessingSettings: request.preprocessingSettings
+            maximumDuration: request.maximumDuration
         )
+        return try await extractWithBoundedRetry { attempt in
+            try await self.extractAudioUsingAssetReader(
+                asset: request.sourceAsset,
+                sourceMediaURL: request.sourceMediaURL,
+                outputDirectory: request.outputDirectory,
+                maximumDuration: request.maximumDuration,
+                startTime: request.startTime,
+                preprocessingMode: request.preprocessingMode,
+                preprocessingSettings: request.preprocessingSettings,
+                attempt: attempt
+            )
+        }
     }
 
-    private func extractAudio(
+    private func extractWithBoundedRetry(
+        operation: (Int) async throws -> WhisperRecognitionAudioExtractionResult
+    ) async throws -> WhisperRecognitionAudioExtractionResult {
+        var recoveredFailure: WhisperRecognitionAudioExtractionFailure?
+        for attempt in 1...2 {
+            try Task.checkCancellation()
+            do {
+                let result = try await operation(attempt)
+                return result.withRetryMetadata(
+                    attemptCount: attempt,
+                    recoveredFailure: recoveredFailure
+                )
+            } catch let error as CancellationError {
+                throw error
+            } catch let error as WhisperRecognitionAudioExtractionError {
+                guard case .exportFailed(let failure) = error,
+                      attempt == 1,
+                      failure.isRetryable
+                else {
+                    throw error
+                }
+                recoveredFailure = failure
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+        preconditionFailure("Bounded extraction retry exhausted without a terminal result")
+    }
+
+    private func prepareOutputDirectory(
+        _ outputDirectory: URL,
+        route: WhisperRecognitionAudioExtractionRoute,
+        startTime: TimeInterval,
+        maximumDuration: TimeInterval?
+    ) throws {
+        do {
+            try FileManager.default.createDirectory(
+                at: outputDirectory,
+                withIntermediateDirectories: true
+            )
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .outputDirectory,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: 1,
+                    error: error
+                )
+            )
+        }
+    }
+
+    private func extractCanonicalPCMWindowIfAvailable(
+        sourceMediaURL: URL,
+        outputDirectory: URL,
+        maximumDuration: TimeInterval?,
+        startTime: TimeInterval,
+        preprocessingMode: WhisperAudioPreprocessingMode,
+        preprocessingSettings: WhisperAudioPreprocessingSettings,
+        attempt: Int
+    ) throws -> WhisperRecognitionAudioExtractionResult? {
+        guard sourceMediaURL.isFileURL,
+              sourceMediaURL.pathExtension.lowercased() == "caf"
+        else {
+            return nil
+        }
+
+        let route = WhisperRecognitionAudioExtractionRoute.canonicalPCMWindow
+        let inputFile: AVAudioFile
+        do {
+            inputFile = try AVAudioFile(forReading: sourceMediaURL)
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioFileOpen,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
+        }
+        let format = inputFile.processingFormat
+        guard abs(format.sampleRate - 16_000) < 0.5,
+              format.channelCount == 1
+        else {
+            return nil
+        }
+
+        let outputURL = outputDirectory.appendingPathComponent(
+            "WhisperRecognition-\(UUID().uuidString).caf"
+        )
+        do {
+            try writeCanonicalPCMWindow(
+                inputFile: inputFile,
+                outputURL: outputURL,
+                maximumDuration: maximumDuration,
+                startTime: startTime,
+                attempt: attempt
+            )
+            let plan = WhisperAudioPreprocessor.plan(
+                mode: preprocessingMode,
+                settings: preprocessingSettings
+            )
+            let processedAudioResult = try preprocessedAudio(
+                rawAudioURL: outputURL,
+                outputDirectory: outputDirectory,
+                plan: plan,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt
+            )
+            return WhisperRecognitionAudioExtractionResult(
+                sourceMediaURL: sourceMediaURL,
+                rawAudioURL: outputURL,
+                audioURL: processedAudioResult.audioURL,
+                sourceStartTime: startTime,
+                requestedDuration: maximumDuration,
+                outputFileType: "caf",
+                outputSampleRate: 16_000,
+                channelCount: 1,
+                preprocessingMetrics: processedAudioResult.metrics,
+                extractionRoute: route
+            )
+        } catch {
+            removeTemporaryFile(at: outputURL)
+            throw error
+        }
+    }
+
+    private func writeCanonicalPCMWindow(
+        inputFile: AVAudioFile,
+        outputURL: URL,
+        maximumDuration: TimeInterval?,
+        startTime: TimeInterval,
+        attempt: Int
+    ) throws {
+        let route = WhisperRecognitionAudioExtractionRoute.canonicalPCMWindow
+        let sampleRate = inputFile.processingFormat.sampleRate
+        let startFrameValue = startTime * sampleRate
+        let requestedFrameValue = maximumDuration.map { $0 * sampleRate }
+        guard startTime.isFinite,
+              startTime >= 0,
+              startFrameValue.isFinite,
+              startFrameValue < Double(Int64.max),
+              maximumDuration.map({ $0.isFinite && $0 > 0 }) ?? true,
+              requestedFrameValue.map({ $0.isFinite && $0 < Double(Int64.max) }) ?? true
+        else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioFileRange,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt
+                )
+            )
+        }
+        let startFrame = AVAudioFramePosition(startFrameValue.rounded(.down))
+        let availableFrameCount = max(0, inputFile.length - startFrame)
+        let requestedFrameCount = requestedFrameValue.map {
+            AVAudioFramePosition($0.rounded(.up))
+        } ?? availableFrameCount
+        let frameCount = min(availableFrameCount, requestedFrameCount)
+        guard startFrame >= 0,
+              startFrame < inputFile.length,
+              frameCount > 0
+        else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioFileRange,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt
+                )
+            )
+        }
+
+        let outputFile: AVAudioFile
+        do {
+            outputFile = try AVAudioFile(
+                forWriting: outputURL,
+                settings: recognitionPCMSettings(),
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioFileOpen,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
+        }
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: inputFile.processingFormat,
+            frameCapacity: Self.audioProcessingChunkFrameCount
+        ) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioFileBufferAllocation,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt
+                )
+            )
+        }
+
+        inputFile.framePosition = startFrame
+        var remainingFrameCount = frameCount
+        while remainingFrameCount > 0 {
+            try Task.checkCancellation()
+            let chunkFrameCount = AVAudioFrameCount(
+                min(
+                    AVAudioFramePosition(Self.audioProcessingChunkFrameCount),
+                    remainingFrameCount
+                )
+            )
+            do {
+                try inputFile.read(into: buffer, frameCount: chunkFrameCount)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .audioFileRead,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        error: error
+                    )
+                )
+            }
+            guard buffer.frameLength > 0 else {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .audioFileRead,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt
+                    )
+                )
+            }
+            do {
+                try outputFile.write(from: buffer)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .audioFileWrite,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        error: error
+                    )
+                )
+            }
+            remainingFrameCount -= AVAudioFramePosition(buffer.frameLength)
+        }
+    }
+
+    private func extractAudioUsingAssetReader(
         asset: AVAsset,
         sourceMediaURL: URL,
         outputDirectory: URL,
         maximumDuration: TimeInterval?,
         startTime: TimeInterval,
         preprocessingMode: WhisperAudioPreprocessingMode,
-        preprocessingSettings: WhisperAudioPreprocessingSettings
+        preprocessingSettings: WhisperAudioPreprocessingSettings,
+        attempt: Int
     ) async throws -> WhisperRecognitionAudioExtractionResult {
-        try FileManager.default.createDirectory(
-            at: outputDirectory,
-            withIntermediateDirectories: true
-        )
+        let route = WhisperRecognitionAudioExtractionRoute.assetReaderWriter
         let outputURL = outputDirectory.appendingPathComponent(
             "WhisperRecognition-\(UUID().uuidString).caf"
         )
-        if FileManager.default.fileExists(atPath: outputURL.path) {
-            try FileManager.default.removeItem(at: outputURL)
+        let audioTracks: [AVAssetTrack]
+        do {
+            audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .audioTrackLoad,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
         }
-
-        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         guard let audioTrack = audioTracks.first else {
             throw WhisperRecognitionAudioExtractionError.noAudioTrack
         }
-        let reader = try AVAssetReader(asset: asset)
+        let reader: AVAssetReader
+        do {
+            reader = try AVAssetReader(asset: asset)
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .readerCreation,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
+        }
         if let maximumDuration {
             reader.timeRange = CMTimeRange(
                 start: Self.cmTime(seconds: startTime),
                 duration: Self.cmTime(seconds: maximumDuration)
             )
         } else if startTime > 0 {
-            let duration = try await asset.load(.duration)
+            let duration: CMTime
+            do {
+                duration = try await asset.load(.duration)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .audioTrackLoad,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        reader: reader,
+                        error: error
+                    )
+                )
+            }
             reader.timeRange = CMTimeRange(
                 start: Self.cmTime(seconds: startTime),
                 end: duration
@@ -312,71 +771,191 @@ public actor WhisperRecognitionMediaAudioExtractor {
         )
         readerOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(readerOutput) else {
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .readerOutputAdmission,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    reader: reader
+                )
+            )
         }
         reader.add(readerOutput)
 
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .caf)
+        let writer: AVAssetWriter
+        do {
+            writer = try AVAssetWriter(outputURL: outputURL, fileType: .caf)
+        } catch {
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .writerCreation,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    reader: reader,
+                    error: error
+                )
+            )
+        }
         let writerInput = AVAssetWriterInput(
             mediaType: .audio,
             outputSettings: pcmSettings
         )
         writerInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(writerInput) else {
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            let failure = extractionFailure(
+                stage: .writerInputAdmission,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt,
+                reader: reader,
+                writer: writer
+            )
+            writer.cancelWriting()
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                failure
+            )
         }
         writer.add(writerInput)
 
-        guard writer.startWriting(), reader.startReading() else {
+        guard writer.startWriting() else {
+            let failure = extractionFailure(
+                stage: .writerStart,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt,
+                reader: reader,
+                writer: writer
+            )
+            writer.cancelWriting()
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                failure
+            )
+        }
+        guard reader.startReading() else {
+            let failure = extractionFailure(
+                stage: .readerStart,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt,
+                reader: reader,
+                writer: writer
+            )
+            writer.cancelWriting()
             reader.cancelReading()
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                failure
+            )
         }
         writer.startSession(atSourceTime: .zero)
 
-        var didReadAllSamples = false
-        while reader.status == .reading, !didReadAllSamples {
-            if writerInput.isReadyForMoreMediaData {
-                guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
-                    didReadAllSamples = true
-                    break
+        do {
+            var didReadAllSamples = false
+            while reader.status == .reading, !didReadAllSamples {
+                try Task.checkCancellation()
+                if writerInput.isReadyForMoreMediaData {
+                    guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
+                        didReadAllSamples = true
+                        break
+                    }
+                    guard writerInput.append(sampleBuffer) else {
+                        let failure = extractionFailure(
+                            stage: .sampleAppend,
+                            route: route,
+                            startTime: startTime,
+                            maximumDuration: maximumDuration,
+                            attempt: attempt,
+                            reader: reader,
+                            writer: writer
+                        )
+                        throw WhisperRecognitionAudioExtractionError.exportFailed(
+                            failure
+                        )
+                    }
+                } else {
+                    try await Task.sleep(nanoseconds: 1_000_000)
                 }
-                guard writerInput.append(sampleBuffer) else {
-                    reader.cancelReading()
-                    throw WhisperRecognitionAudioExtractionError.exportFailed
-                }
-            } else {
-                try await Task.sleep(nanoseconds: 1_000_000)
             }
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            removeTemporaryFile(at: outputURL)
+            throw error
         }
 
         guard reader.status == .completed || reader.status == .reading else {
+            let failure = extractionFailure(
+                stage: .readerCompletion,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt,
+                reader: reader,
+                writer: writer
+            )
             writer.cancelWriting()
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                failure
+            )
         }
         writerInput.markAsFinished()
         guard await finishWriting(writer) else {
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            let failure = extractionFailure(
+                stage: .writerCompletion,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt,
+                reader: reader,
+                writer: writer
+            )
+            removeTemporaryFile(at: outputURL)
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                failure
+            )
         }
-        let plan = WhisperAudioPreprocessor.plan(
-            mode: preprocessingMode,
-            settings: preprocessingSettings
-        )
-        let preprocessedAudio = try preprocessedAudio(
-            rawAudioURL: outputURL,
-            outputDirectory: outputDirectory,
-            plan: plan
-        )
+        let processedAudioResult: (audioURL: URL, metrics: WhisperRecognitionAudioProcessingMetrics)
+        do {
+            let plan = WhisperAudioPreprocessor.plan(
+                mode: preprocessingMode,
+                settings: preprocessingSettings
+            )
+            processedAudioResult = try preprocessedAudio(
+                rawAudioURL: outputURL,
+                outputDirectory: outputDirectory,
+                plan: plan,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt
+            )
+        } catch {
+            removeTemporaryFile(at: outputURL)
+            throw error
+        }
 
         return WhisperRecognitionAudioExtractionResult(
             sourceMediaURL: sourceMediaURL,
             rawAudioURL: outputURL,
-            audioURL: preprocessedAudio.audioURL,
+            audioURL: processedAudioResult.audioURL,
             sourceStartTime: startTime,
             requestedDuration: maximumDuration,
             outputFileType: "caf",
             outputSampleRate: 16_000,
             channelCount: 1,
-            preprocessingMetrics: preprocessedAudio.metrics
+            preprocessingMetrics: processedAudioResult.metrics,
+            extractionRoute: route
         )
     }
 
@@ -397,9 +976,19 @@ public actor WhisperRecognitionMediaAudioExtractor {
     private func preprocessedAudio(
         rawAudioURL: URL,
         outputDirectory: URL,
-        plan: WhisperAudioPreprocessingPlan
+        plan: WhisperAudioPreprocessingPlan,
+        route: WhisperRecognitionAudioExtractionRoute,
+        startTime: TimeInterval,
+        maximumDuration: TimeInterval?,
+        attempt: Int
     ) throws -> (audioURL: URL, metrics: WhisperRecognitionAudioProcessingMetrics) {
-        let inputMetrics = try measureSamples(at: rawAudioURL)
+        let inputMetrics = try measureSamples(
+            at: rawAudioURL,
+            route: route,
+            startTime: startTime,
+            maximumDuration: maximumDuration,
+            attempt: attempt
+        )
         let threshold = denoiseThreshold(for: inputMetrics.rms, settings: plan.settings)
         let clearVoiceGain = clearVoiceGain(
             inputRMS: inputMetrics.rms,
@@ -429,14 +1018,24 @@ public actor WhisperRecognitionMediaAudioExtractor {
             try FileManager.default.removeItem(at: processedURL)
         }
 
-        let outputMetrics = try writeProcessedAudio(
-            from: rawAudioURL,
-            to: processedURL,
-            mode: plan.mode,
-            settings: plan.settings,
-            denoiseThreshold: threshold,
-            gain: clearVoiceGain
-        )
+        let outputMetrics: WhisperRecognitionSampleMetrics
+        do {
+            outputMetrics = try writeProcessedAudio(
+                from: rawAudioURL,
+                to: processedURL,
+                mode: plan.mode,
+                settings: plan.settings,
+                denoiseThreshold: threshold,
+                gain: clearVoiceGain,
+                route: route,
+                startTime: startTime,
+                maximumDuration: maximumDuration,
+                attempt: attempt
+            )
+        } catch {
+            removeTemporaryFile(at: processedURL)
+            throw error
+        }
         let metrics = audioProcessingMetrics(
             mode: plan.mode,
             settings: plan.settings,
@@ -449,13 +1048,41 @@ public actor WhisperRecognitionMediaAudioExtractor {
         return (processedURL, metrics)
     }
 
-    private func measureSamples(at url: URL) throws -> WhisperRecognitionSampleMetrics {
-        let file = try AVAudioFile(forReading: url)
+    private func measureSamples(
+        at url: URL,
+        route: WhisperRecognitionAudioExtractionRoute,
+        startTime: TimeInterval,
+        maximumDuration: TimeInterval?,
+        attempt: Int
+    ) throws -> WhisperRecognitionSampleMetrics {
+        let file: AVAudioFile
+        do {
+            file = try AVAudioFile(forReading: url)
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .preprocessingMeasure,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
+        }
         guard let buffer = AVAudioPCMBuffer(
             pcmFormat: file.processingFormat,
             frameCapacity: Self.audioProcessingChunkFrameCount
         ) else {
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .preprocessingMeasure,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt
+                )
+            )
         }
 
         var sumSquares = 0.0
@@ -466,7 +1093,20 @@ public actor WhisperRecognitionMediaAudioExtractor {
             let frameCount = AVAudioFrameCount(
                 min(AVAudioFramePosition(Self.audioProcessingChunkFrameCount), remaining)
             )
-            try file.read(into: buffer, frameCount: frameCount)
+            do {
+                try file.read(into: buffer, frameCount: frameCount)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .preprocessingMeasure,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        error: error
+                    )
+                )
+            }
             accumulateSamples(
                 in: buffer,
                 sumSquares: &sumSquares,
@@ -483,20 +1123,47 @@ public actor WhisperRecognitionMediaAudioExtractor {
         mode: WhisperAudioPreprocessingMode,
         settings: WhisperAudioPreprocessingSettings,
         denoiseThreshold: Double,
-        gain: Double
+        gain: Double,
+        route: WhisperRecognitionAudioExtractionRoute,
+        startTime: TimeInterval,
+        maximumDuration: TimeInterval?,
+        attempt: Int
     ) throws -> WhisperRecognitionSampleMetrics {
-        let inputFile = try AVAudioFile(forReading: inputURL)
-        let outputFile = try AVAudioFile(
-            forWriting: outputURL,
-            settings: recognitionPCMSettings(),
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
-        )
+        let inputFile: AVAudioFile
+        let outputFile: AVAudioFile
+        do {
+            inputFile = try AVAudioFile(forReading: inputURL)
+            outputFile = try AVAudioFile(
+                forWriting: outputURL,
+                settings: recognitionPCMSettings(),
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+        } catch {
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .preprocessingWrite,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt,
+                    error: error
+                )
+            )
+        }
         guard let buffer = AVAudioPCMBuffer(
             pcmFormat: inputFile.processingFormat,
             frameCapacity: Self.audioProcessingChunkFrameCount
         ) else {
-            throw WhisperRecognitionAudioExtractionError.exportFailed
+            throw WhisperRecognitionAudioExtractionError.exportFailed(
+                extractionFailure(
+                    stage: .preprocessingWrite,
+                    route: route,
+                    startTime: startTime,
+                    maximumDuration: maximumDuration,
+                    attempt: attempt
+                )
+            )
         }
 
         let ceiling = amplitude(fromDBFS: settings.peakCeilingDBFS)
@@ -508,7 +1175,20 @@ public actor WhisperRecognitionMediaAudioExtractor {
             let frameCount = AVAudioFrameCount(
                 min(AVAudioFramePosition(Self.audioProcessingChunkFrameCount), remaining)
             )
-            try inputFile.read(into: buffer, frameCount: frameCount)
+            do {
+                try inputFile.read(into: buffer, frameCount: frameCount)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .preprocessingWrite,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        error: error
+                    )
+                )
+            }
             processSamples(
                 in: buffer,
                 mode: mode,
@@ -523,7 +1203,20 @@ public actor WhisperRecognitionMediaAudioExtractor {
                 peak: &peak,
                 sampleCount: &sampleCount
             )
-            try outputFile.write(from: buffer)
+            do {
+                try outputFile.write(from: buffer)
+            } catch {
+                throw WhisperRecognitionAudioExtractionError.exportFailed(
+                    extractionFailure(
+                        stage: .preprocessingWrite,
+                        route: route,
+                        startTime: startTime,
+                        maximumDuration: maximumDuration,
+                        attempt: attempt,
+                        error: error
+                    )
+                )
+            }
         }
         return sampleMetrics(sumSquares: sumSquares, peak: peak, sampleCount: sampleCount)
     }
@@ -656,6 +1349,46 @@ public actor WhisperRecognitionMediaAudioExtractor {
         return 20 * log10(gain)
     }
 
+    private func extractionFailure(
+        stage: WhisperRecognitionAudioExtractionStage,
+        route: WhisperRecognitionAudioExtractionRoute,
+        startTime: TimeInterval,
+        maximumDuration: TimeInterval?,
+        attempt: Int,
+        reader: AVAssetReader? = nil,
+        writer: AVAssetWriter? = nil,
+        error: Error? = nil
+    ) -> WhisperRecognitionAudioExtractionFailure {
+        let stateError: Error?
+        switch stage {
+        case .writerCreation, .writerInputAdmission, .writerStart,
+             .sampleAppend, .writerCompletion:
+            stateError = writer?.error ?? reader?.error
+        default:
+            stateError = reader?.error ?? writer?.error
+        }
+        let nsError = (error ?? stateError).map { $0 as NSError }
+        let underlyingError = nsError?.userInfo[NSUnderlyingErrorKey] as? NSError
+        return WhisperRecognitionAudioExtractionFailure(
+            stage: stage,
+            route: route,
+            sourceStartTime: startTime,
+            requestedDuration: maximumDuration,
+            attemptCount: attempt,
+            readerStatusRawValue: reader.map { $0.status.rawValue },
+            writerStatusRawValue: writer.map { $0.status.rawValue },
+            errorDomain: nsError?.domain,
+            errorCode: nsError?.code,
+            underlyingErrorDomain: underlyingError?.domain,
+            underlyingErrorCode: underlyingError?.code
+        )
+    }
+
+    private func removeTemporaryFile(at url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     private func recognitionPCMSettings() -> [String: Any] {
         [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -677,7 +1410,41 @@ nonisolated private struct WhisperRecognitionAssetWriterBox: @unchecked Sendable
     }
 }
 
-public enum WhisperRecognitionAudioExtractionError: Error, Equatable, Sendable {
+public enum WhisperRecognitionAudioExtractionError:
+    Error, Equatable, Sendable, CustomStringConvertible
+{
     case noAudioTrack
-    case exportFailed
+    case exportFailed(WhisperRecognitionAudioExtractionFailure)
+
+    public var description: String {
+        switch self {
+        case .noAudioTrack:
+            return "noAudioTrack"
+        case .exportFailed(let failure):
+            var fields = [
+                "stage=\(failure.stage.rawValue)",
+                "route=\(failure.route.rawValue)",
+                "attempt=\(failure.attemptCount)"
+            ]
+            if let readerStatus = failure.readerStatusRawValue {
+                fields.append("reader_status=\(readerStatus)")
+            }
+            if let writerStatus = failure.writerStatusRawValue {
+                fields.append("writer_status=\(writerStatus)")
+            }
+            if let domain = failure.errorDomain {
+                fields.append("error_domain=\(domain)")
+            }
+            if let code = failure.errorCode {
+                fields.append("error_code=\(code)")
+            }
+            if let domain = failure.underlyingErrorDomain {
+                fields.append("underlying_error_domain=\(domain)")
+            }
+            if let code = failure.underlyingErrorCode {
+                fields.append("underlying_error_code=\(code)")
+            }
+            return "exportFailed(\(fields.joined(separator: ",")))"
+        }
+    }
 }

@@ -9,40 +9,50 @@ nonisolated struct SubtitleProofreadingPopupPlacement: Equatable {
     static func resolve(
         panelFrame: CGRect,
         anchorScreenRect: CGRect,
+        protectedTextScreenRect: CGRect? = nil,
         placesAboveOnCompactWidth: Bool
     ) -> Self {
         let anchor = anchorScreenRect.offsetBy(
             dx: -panelFrame.minX,
             dy: -panelFrame.minY
         )
+        let protectedScreenRect: CGRect
+        if let protectedTextScreenRect,
+           protectedTextScreenRect.width > 0,
+           protectedTextScreenRect.height > 0 {
+            protectedScreenRect = protectedTextScreenRect.union(anchorScreenRect)
+        } else {
+            protectedScreenRect = anchorScreenRect
+        }
+        let protectedText = protectedScreenRect.offsetBy(
+            dx: -panelFrame.minX,
+            dy: -panelFrame.minY
+        )
         let width = min(320, max(160, panelFrame.width - 16))
         let spacing = TaptionDesignMetrics.compactSpacing
-        let maximumHeight: CGFloat
-        if placesAboveOnCompactWidth {
-            maximumHeight = min(
-                320,
-                max(120, anchorScreenRect.minY - 8 - spacing)
-            )
-        } else {
-            maximumHeight = min(320, max(120, panelFrame.height - 16))
-        }
+        let topLimit = placesAboveOnCompactWidth ? 8 - panelFrame.minY : 8
+        let bottomLimit = panelFrame.height - 8
+        let availableAbove = max(
+            0,
+            protectedText.minY - spacing - topLimit
+        )
+        let availableBelow = max(
+            0,
+            bottomLimit - protectedText.maxY - spacing
+        )
+        let placesAbove = placesAboveOnCompactWidth
+            || availableAbove > availableBelow
+        let maximumHeight = min(
+            320,
+            max(1, placesAbove ? availableAbove : availableBelow)
+        )
         let x = min(
             max(8, anchor.midX - width / 2),
             max(8, panelFrame.width - width - 8)
         )
-        let y: CGFloat
-        if placesAboveOnCompactWidth {
-            let globalTopLimit = 8 - panelFrame.minY
-            y = max(
-                globalTopLimit,
-                anchor.minY - maximumHeight - spacing
-            )
-        } else {
-            y = min(
-                max(8, anchor.maxY + spacing),
-                max(8, panelFrame.height - maximumHeight - 8)
-            )
-        }
+        let y = placesAbove
+            ? protectedText.minY - spacing - maximumHeight
+            : protectedText.maxY + spacing
         return Self(
             width: width,
             maximumHeight: maximumHeight,
@@ -130,6 +140,13 @@ struct SubtitleProofreadingPopupView: View {
         .frame(
             minHeight: fillsMaximumHeight ? maximumHeight : nil,
             maxHeight: maximumHeight
+        )
+        .background(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .fill(editorInterfaceSettings.palette.floatingPopupSurface)
         )
         .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
         .accessibilityElement(children: .contain)

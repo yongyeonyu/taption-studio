@@ -81,8 +81,20 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
         #expect(internalDecision.reason == "iphone_full_comparison_disabled_selective_only")
     }
 
-    @Test func fullComparisonRequiresHighTierNominalIPadButNotExternalPower() {
+    @Test func fullComparisonIgnoresPerformanceTierButRequiresNominalThermalState() {
         let eligible = profile(idiom: .pad, memory: 12_000_000_000, thermal: .nominal)
+        let mediumTier = profile(
+            idiom: .pad,
+            memory: 8_000_000_000,
+            thermal: .nominal,
+            activeProcessorCount: 4
+        )
+        let lowTier = profile(
+            idiom: .pad,
+            memory: 8_000_000_000,
+            thermal: .nominal,
+            activeProcessorCount: 3
+        )
         let warm = profile(idiom: .pad, memory: 12_000_000_000, thermal: .fair)
 
         let allowed = WhisperRecognitionSTT2ExecutionPolicy.decision(
@@ -99,6 +111,20 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
             profile: eligible,
             memoryPressureStage: "normal"
         )
+        let allowedOnMediumTier = WhisperRecognitionSTT2ExecutionPolicy.decision(
+            stt2Enabled: true,
+            fullComparisonRequested: true,
+            internalBuild: true,
+            profile: mediumTier,
+            memoryPressureStage: "normal"
+        )
+        let allowedOnLowTier = WhisperRecognitionSTT2ExecutionPolicy.decision(
+            stt2Enabled: true,
+            fullComparisonRequested: true,
+            internalBuild: true,
+            profile: lowTier,
+            memoryPressureStage: "normal"
+        )
         let thermal = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: true,
             fullComparisonRequested: false,
@@ -109,6 +135,12 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
 
         #expect(allowed.mode == .fullComparison)
         #expect(sameDecisionOnBattery == allowed)
+        #expect(mediumTier.performanceTier == .medium)
+        #expect(allowedOnMediumTier.mode == .fullComparison)
+        #expect(allowedOnMediumTier.reason == "eligible_ipad_full_comparison")
+        #expect(lowTier.performanceTier == .low)
+        #expect(allowedOnLowTier.mode == .fullComparison)
+        #expect(allowedOnLowTier.reason == "eligible_ipad_full_comparison")
         #expect(thermal.reason == "ipad_nominal_thermal_gate")
     }
 
@@ -316,13 +348,14 @@ struct WhisperRecognitionSelectiveSTT2PolicyTests {
     private func profile(
         idiom: UIUserInterfaceIdiom,
         memory: UInt64,
-        thermal: ProcessInfo.ThermalState
+        thermal: ProcessInfo.ThermalState,
+        activeProcessorCount: Int = 8
     ) -> DeviceResourceProfile {
         DeviceResourceManager.currentProfile(
             processInfo: WhisperStubProcessInfo(
                 physicalMemory: memory,
                 processorCount: 10,
-                activeProcessorCount: 8,
+                activeProcessorCount: activeProcessorCount,
                 lowPowerModeEnabled: false,
                 thermalState: thermal
             ),

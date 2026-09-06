@@ -1565,6 +1565,7 @@ struct SubtitleEditorPanelView: View {
             let placement = SubtitleProofreadingPopupPlacement.resolve(
                 panelFrame: panelFrame,
                 anchorScreenRect: session.anchorScreenRect,
+                protectedTextScreenRect: session.protectedTextScreenRect,
                 placesAboveOnCompactWidth: horizontalSizeClass == .compact
             )
             ZStack(alignment: .topLeading) {

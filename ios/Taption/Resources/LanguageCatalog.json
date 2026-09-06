@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "7418943b7f72a38ec7ff26f6",
+  "signature": "c51dcdb921a91239e7efcc11",
   "languageFields": [
     "eng",
     "kor",
@@ -2265,20 +2265,6 @@
       "source": "STT2 cross-validation requires at least 7 GB of physical memory.",
       "eng": "STT2 cross-validation requires at least 7 GB of physical memory.",
       "kor": "STT2 교차 검증에는 최소 7GB의 물리 메모리가 필요합니다.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "screen": "common"
-    },
-    {
-      "variable": "sttSTT2CrossValidationPerformanceTierReason",
-      "source": "STT2 cross-validation requires a high-performance iPad.",
-      "eng": "STT2 cross-validation requires a high-performance iPad.",
-      "kor": "STT2 교차 검증은 고성능 iPad에서만 실행됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
