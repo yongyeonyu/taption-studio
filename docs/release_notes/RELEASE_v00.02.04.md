@@ -29,7 +29,8 @@
 
 ## Evidence status
 
-- Candidate app-source SHA: pending final validation and commit.
+- Frozen app-source candidate: `f8230173b6521530070579cd4cbed6f382dd9338`
+  (`TF7I9P2D4V`). Later evidence-only commits are not new app candidates.
 - Focused cut/alignment Simulator tests: 49 executed, 49 passed, zero failed or
   skipped (`ios/Reports/TF7I9P2D4V/cut-alignment-focused-r2.xcresult`).
 - Final integrated Simulator validation: 62 executed, 62 passed, zero failed or
@@ -43,12 +44,27 @@
   and 94.1% recall as sealed all-level analysis, with median runtime reduced
   from 13.237 seconds to 12.512 seconds (5.477%). Physical XCTest: 7/7 passed
   (`ios/Reports/CUT907C001/summary.md`).
-- Exact-source device build/install/readback, archive provenance and
-  distribution readback are pending below.
+- Exact-source Release build, strict signature verification and embedded
+  provenance all pass. Developer-direct iPad installation/readback/launch also
+  pass for `com.taption.studio / 00.02.04 / 206`; launch PID is `6035` and the
+  current-session `app_launched` identity matches.
+- Archive and exported IPA preserve `00.02.04 (206)` and the exact candidate
+  provenance. Archive executable SHA-256 is
+  `747b215e78d8a6f6ca0ba5ff61208b9d0d51ea24027b02293aeb5f90ec46fbd7`;
+  IPA SHA-256 is
+  `646bbaa0158805746dfb1e2f82df6ea0ada8af256c5b19cf8edfa5f186f9b8f4`.
 
 ## Distribution gate
 
-- App Store Connect upload, processing, Internal-group attachment and browser
-  tester visibility are authorized for this candidate but not yet proved.
-- Developer-direct iPad installation and TestFlight-client installation remain
-  separate gates.
+- Upload and processing: PASS. Delivery/build ID
+  `afd26798-c27b-49df-ac58-081ab22dac43`, Apple ID `6797375445`, `VALID`,
+  `INTERNAL_ONLY`, `IN_BETA_TESTING`, and present on App Store Connect.
+- Internal group `bd60bcb3-e583-4915-b605-6b1deb16712b`: build 206 attached,
+  `hasAccessToAllBuilds=true`, one tester. Browser UI shows
+  `00.02.04 (206) / 내부 / 테스트 중` on both the iOS build list and group
+  build tab.
+- The tester screen still reports installed build `00.01.90 (192)`.
+  Developer-direct iPad installation is PASS; TestFlight-client download,
+  installation, readback and launch of build 206 remain unproved.
+- Full evidence: `ios/Reports/TF7I9P2D4V/` and
+  `handoff/00.02.04-206-20260906T170833Z-TF7I9P2D4V/`.
