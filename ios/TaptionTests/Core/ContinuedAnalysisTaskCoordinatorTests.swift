@@ -60,6 +60,27 @@ struct ContinuedAnalysisTaskCoordinatorTests {
         #expect(!requestConfiguration.contains("request.strategy = .queue"))
     }
 
+    @Test func staleSystemTaskCannotAttachToOrExpireAnotherAnalysisSession() throws {
+        let source = try coordinatorSource()
+        let attachStart = try #require(
+            source.range(of: "    private func attach(_ task: BGTask)")?.lowerBound
+        )
+        let fallbackStart = try #require(
+            source[attachStart...].range(of: "    private func beginFallbackBackgroundTask")?.lowerBound
+        )
+        let attachSource = source[attachStart..<fallbackStart]
+
+        #expect(attachSource.contains("guard sessionIdentifier == task.identifier, isActive else"))
+        #expect(attachSource.contains("continued_analysis_stale_task_ignored"))
+        #expect(
+            attachSource.contains(
+                "guard coordinator.sessionIdentifier == task.identifier,\n                      coordinator.continuedTask === task else"
+            )
+        )
+        #expect(attachSource.contains("continued_analysis_stale_expiration_ignored"))
+        #expect(attachSource.contains("task.setTaskCompleted(success: true)"))
+    }
+
     @Test func physicalVADProofPublishesStartedAfterSchedulingWithAnObservationWindow() throws {
         let source = try String(contentsOf: Self.videoAnalysisRunnerURL, encoding: .utf8)
         let proofStart = try #require(

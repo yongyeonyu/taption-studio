@@ -238,11 +238,36 @@ final class ContinuedAnalysisTaskCoordinator {
             task.setTaskCompleted(success: false)
             return
         }
+        guard sessionIdentifier == task.identifier, isActive else {
+            AutomationLogger.shared.log(
+                "continued_analysis_stale_task_ignored",
+                fields: [
+                    "identifier": .string(task.identifier),
+                    "active_identifier": .string(sessionIdentifier ?? ""),
+                    "status": .string("completed_without_attachment")
+                ]
+            )
+            task.setTaskCompleted(success: true)
+            return
+        }
         continuedTask = task
         task.progress.totalUnitCount = 1_000
         task.expirationHandler = {
             Task { @MainActor in
                 let coordinator = ContinuedAnalysisTaskCoordinator.shared
+                guard coordinator.sessionIdentifier == task.identifier,
+                      coordinator.continuedTask === task else {
+                    AutomationLogger.shared.log(
+                        "continued_analysis_stale_expiration_ignored",
+                        fields: [
+                            "identifier": .string(task.identifier),
+                            "active_identifier": .string(coordinator.sessionIdentifier ?? ""),
+                            "status": .string("ignored")
+                        ]
+                    )
+                    task.setTaskCompleted(success: true)
+                    return
+                }
                 let applicationState = UIApplication.shared.applicationState
                 let disposition = ContinuedAnalysisExpirationDisposition.resolve(
                     applicationIsBackgrounded: applicationState == .background
