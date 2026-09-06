@@ -35,7 +35,7 @@
 #   REQUEST_FROM_APP    1 = pull the in-app selection saved from the Taption Tests
 #                       tiles (Documents/TaptionTests/real-touch-requested.json)
 #                       and run exactly those. TESTS overrides this.
-#   APP_BUNDLE_ID       app hosting the console        (default com.taption.studio)
+#   APP_BUNDLE_ID       app hosting the console        (default com.taption.studio.tests)
 #   RUNNER_BUNDLE_ID    xctrunner to remove after      (default com.taption.studioUITests)
 #   CONSOLE_AUTORUN     autorun selector               (default all)
 #   CONSOLE_TIMEOUT     max seconds to wait for autorun (default 1800)
@@ -54,7 +54,7 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_ID="${RUN_ID:-${TS}-all-taption-tests}"
 REPORT_ROOT="${REPORT_ROOT:-$ROOT_DIR/Reports/AllTaptionTests/$RUN_ID}"
 LANES="${LANES:-both}"
-APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.taption.studio}"
+APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.taption.studio.tests}"
 RUNNER_BUNDLE_ID="${RUNNER_BUNDLE_ID:-com.taption.studioUITests}"
 CONSOLE_AUTORUN="${CONSOLE_AUTORUN:-all}"
 CONSOLE_TIMEOUT="${CONSOLE_TIMEOUT:-1800}"

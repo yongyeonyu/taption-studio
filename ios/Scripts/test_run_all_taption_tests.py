@@ -15,6 +15,10 @@ class RunAllTaptionTestsContractTests(unittest.TestCase):
     def test_console_lane_waits_for_catalog_delta_not_stable_poll_count(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
 
+        self.assertIn(
+            'APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.taption.studio.tests}"',
+            source,
+        )
         self.assertIn("expected_new_runs=$expected_runs", source)
         self.assertIn("target_count=$((baseline_count + expected_runs))", source)
         self.assertIn("(( count >= target_count )) && break", source)
