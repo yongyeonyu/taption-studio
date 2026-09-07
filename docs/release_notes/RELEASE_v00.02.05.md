@@ -24,17 +24,26 @@
 
 ## Evidence status
 
-- Candidate source: `b4142f9e06d4a9e7beb29c2b7c7b75b37d4a4188` before the
-  release commit.
+- Candidate source: `1b22526d126ac882134773fc90fb5f4e9295a5b0`.
 - Clip Edit simulator capture: 1 executed, 1 passed, zero failed or skipped;
   scrollbar and touch-lane motion were captured with the real 10-clip fixture.
 - Focused scroll mapping tests: 2 executed, 2 passed, zero failed or skipped.
 - Pixel comparison: touch-lane opposite-direction steps reduced from 9/10 to
   0/0; maximum thumb jump reduced from 61 px to 10 px.
-- Physical iPad touch proof, archive, upload and TestFlight readback are pending
-  for this candidate.
+- Archive: PASS (`Taption-00.02.05-207.xcarchive`).
+- Export: PASS (`Taption.ipa`, App Store distribution export).
+- TestFlight upload/processing: PASS; Delivery UUID
+  `26944c0e-390f-4f31-a166-319c4def7ec2`, Apple ID `6797375445`, `VALID`,
+  `INTERNAL_ONLY`, `IS-ON-APP-STORE-CONNECT=true`.
+- Internal group API readback: PASS; group `bd60bcb3-e583-4915-b605-6b1deb16712b`,
+  `hasAccessToAllBuilds=true`, build 207 present and valid, tester count 1.
+- App Store Connect browser UI readback: pending re-authentication; no browser
+  visibility claim is made from the stale session.
+- Physical iPad touch proof and TestFlight-client installation/readback/launch
+  remain pending.
 
 ## Distribution gate
 
-- Archive, upload, processing, Internal group attachment, tester visibility,
-  device installation and launch are pending for build 207.
+- Archive, export, upload, processing and Internal group API attachment are
+  complete for build 207. Browser UI visibility, device installation/readback,
+  and physical launch/touch proof remain separate pending gates.
