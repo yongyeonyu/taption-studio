@@ -602,7 +602,7 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(!laneSource.contains(".fill("))
         #expect(!laneSource.contains(".stroke("))
         #expect(laneSource.contains(".contentShape(Rectangle())"))
-        #expect(laneSource.contains("DragGesture(minimumDistance: 0)"))
+        #expect(laneSource.contains("DragGesture(minimumDistance: 0, coordinateSpace: .global)"))
         #expect(laneSource.contains("ClipEditPanAxisPolicy.lockedAxis("))
         #expect(laneSource.contains("ClipEditPanEvent("))
         #expect(laneSource.contains("onHorizontalPan(nil)"))

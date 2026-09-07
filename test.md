@@ -7,6 +7,14 @@ screenshot alone.
 
 ## Current source-complete device gates
 
+- [ ] `CLP907H003` — On an iPad candidate containing the fixed global-coordinate
+  Clip Edit lower pan lane, compare footer-scrollbar and lower-lane forward/back
+  drags using real video with enough clips to overflow the viewport. Require no
+  alternating old/new positions, no release jump, and a usable next gesture
+  after cancellation; cover portrait and landscape. Simulator A/B removed the
+  reproduced oscillation (`ios/Reports/CLP907H003/summary.md`); the patched source
+  has not yet been installed on a physical device or uploaded to TestFlight.
+
 - [ ] `SGTR907A01` — On iPad with the original restored subtitle project,
   change a subtitle boundary beyond the snap/no-op range and release. Require
   the new length to remain, with text/UUID preservation and single-step

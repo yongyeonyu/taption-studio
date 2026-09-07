@@ -516,7 +516,7 @@ private struct ClipEditHorizontalPanLane: View {
         Color.clear
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
                     .updating($isPanGestureActive) { _, active, _ in
                         active = true
                     }
@@ -534,7 +534,16 @@ private struct ClipEditHorizontalPanLane: View {
                             )
                         )
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
+                        if panAxis == .horizontal {
+                            onHorizontalPan(
+                                ClipEditPanEvent(
+                                    translation: value.translation,
+                                    startLocation: value.startLocation,
+                                    location: value.location
+                                )
+                            )
+                        }
                         resetPanState()
                     }
             )
