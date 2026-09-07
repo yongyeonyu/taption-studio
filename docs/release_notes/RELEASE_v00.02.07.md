@@ -4,7 +4,7 @@
 - Document version: `00.02.07-ios`
 - App build number: `209`
 - Candidate scope: owner-requested Internal TestFlight editor checkpoint, not a stable public release or completion of the full integration batch.
-- Candidate source: the commit introducing this complete version set; exact archive provenance is recorded under `ios/Reports/RFR908A001/`.
+- Candidate source: `76b853dd0215e6d3e02860f8e0ef911a76087d03`; subsequent documentation-only commits are not the app source. Exact archive provenance is recorded under `ios/Reports/RFR908A001/`.
 
 ## Changes
 
@@ -18,7 +18,11 @@
 - Pre-cut focused simulator tests: 165 executed, 165 passed, 0 failed, 0 skipped; xcodebuild exit 0 (`ios/Reports/RFR908A001/review-fixed.xcresult`).
 - Cut review-source XCTest: 13 executed, 13 passed, 0 failed; exit 0. This source is not the app's linked sealed runtime.
 - Candidate version checkpoint: 1 executed, 1 passed, 0 failed, 0 skipped; xcodebuild exit 0 (`ios/Reports/RFR908A001/candidate-checkpoint.xcresult`).
-- Archive/signing/export, upload, processing, Internal group/build/tester visibility, iPad TestFlight-client installation/readback and launch: pending separate evidence.
+- Clean-source Release archive, embedded candidate SHA, strict/deep codesign verification and Internal-only IPA export: PASS. Archive executable SHA-256: `1ff0fcd666a31dec0945831d297c836f8619a1a5f90307c50cf2cbef9d5f6ab5`.
+- Upload and Apple processing: PASS, delivery/build UUID `69cd0e80-d14b-4813-963c-ec06591079b0`, `VALID / INTERNAL_ONLY / IN_BETA_TESTING / IS-ON-APP-STORE-CONNECT=true`.
+- Internal group `bd60bcb3-e583-4915-b605-6b1deb16712b` automatically includes 209; API and browser build-row readback PASS. The group tester screen is visible with one tester; its installed-version field still shows 207.
+- Physical iPad readback: `com.taption.studio / 00.02.07 / 209`; launch PASS (PID 7404). The install/download action was not observed and `builtByDeveloper=true` is reported by CoreDevice, so TestFlight-client installation origin remains unproved. No developer install command was used in this cycle.
+- Independent device-side embedded SHA/executable hash and current-session runtime behavior remain unproved. The copied app log was empty; it does not establish warning-free execution.
 - Physical touch/render, full 240 Hz synchronization, thermal and VoiceOver: unproved; see `test.md`.
 
 ## Known unfinished work

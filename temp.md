@@ -4,8 +4,6 @@
 
 ## 승인된 통합 구현
 
-- `RFR908A001` — 전체 실행: 현재 편집 변경의 리팩토링·라이브러리/팩토리 적합성 검토, 다방면 리뷰 및 수정, main 통합 커밋·push, TestFlight Internal 배포와 iPad 클라이언트 다운로드, 다음 작업 프롬프트 작성. 원인: 탐색·스크롤 계산과 UI 연결이 혼재하고 미봉인 컷 후보가 앱 수정과 함께 존재한다. 해결: 기존 정책 소유자로 계산을 모으고 리뷰·집중 테스트를 먼저 통과시킨다. 별도 패키지/팩토리는 실제 재사용·생성 분기가 있을 때만 도입한다. 허용 경로는 현재 dirty 경로, 기존 ClipReorder 소유자/집중 테스트, 개발 문서 및 새 후보 버전 네 소유자이다. 미완료 컷 후보는 앱 봉인 런타임과 구분하며 전체 동기화·컷 수정 완료로 표시하지 않는다. Git과 업로드는 이번 요청으로 승인되었다.
-
 - `INT908A001` — 남은 전체 동기화·컷 수정·실기기 검증 계속 진행 승인. 우선순위: (1) 선택/탐색의 중복 seek와 세션 표시 연결 (2) 실제 영상 컷 오검출 및 보수적 자막 복구 (3) 집중 테스트 후 새 후보 실기기 검증. 원인: 208은 부분 구현 checkpoint이며 display-tick/lift-only 경로와 컷 runtime이 남아 있음. 해결: 기존 허용 소유자 안에서 입력 프레임/세션 revision을 단일화하고 원본을 보존해 검증. 타임라인 변경은 주 담당 한 명, 컷 근거/검증 검토는 읽기 전용 Luna 병렬 작업.
   - 추가 범위 승인 완료: `UI/Release/EditorCanvasView.swift`, `EditorCanvasView+Actions.swift`, `EditorCanvasView+TimelineContextFactory.swift`, `EditorCanvasView+TimelinePanelWidgets.swift`, `Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `SubtitleEditorPanelView.swift` 및 해당 집중 테스트. 바깥 화면의 선택 콜백이 클립 시작 seek를 실행한 뒤 scrub target seek를 다시 실행하며, 새 retained 자막 행의 실제 터치/접근성은 기존 SwiftUI 행에 남는다. 기존 일반·가로 화면 콜백과 행 소유자를 함께 연결한다.
   - 추가 연결부 승인 대기: `UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift`의 `SubtitleEditorPanelView` 생성부가 실제 자막 행을 전달한다. 준비된 세션 행과 원본 ID/시점 매핑을 이 경로로 전달해야 표시·터치·접근성 대상을 일치시킬 수 있다. 기존 승인 목록에는 없는 파일이므로 아직 수정하지 않았다. 세션 중 편집 기능을 임의로 끄는 우회는 적용하지 않는다.

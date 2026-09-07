@@ -7,9 +7,11 @@ screenshot alone.
 
 ## Approved integration verification gates
 
-- [ ] `RFR908A001` — New Internal checkpoint: archive/export/upload acceptance,
-  Apple processing validity, Internal group build and tester visibility, then
-  physical iPad TestFlight-client download, installed identity and launch.
+- [ ] `RFR908A001` — Independently establish TestFlight-client installation
+  origin and device-side embedded source/hash. Archive/export/upload,
+  processing and Internal build/tester visibility are proved in the active
+  release note. iPad version readback and launch passed, but the download action
+  was not observed and the tester screen still reports the older install.
   Developer direct installation is not a substitute. Verify stopped scrub
   centering, stable playback selection and rapid alternating input separately;
   focused tests do not establish physical motion or the 240 Hz budget.
@@ -23,8 +25,9 @@ output remain in `temp.md` and cannot be closed by installation.
 
 - [ ] `DEP908A001` — Independently read the installed device-side embedded
   source SHA/executable hash; built-bundle provenance and installed version
-  readback are separate evidence. Developer installation/launch results are in
-  the active release note; physical interaction and TestFlight remain unproved.
+  readback are separate evidence. Historical developer installation/launch
+  results are in `handoff/00.02.06-208-20260907T160929Z-DEP908A001/summary.md`;
+  physical interaction and TestFlight origin remain unproved.
 
 The related implementation remains open in `temp.md`; these checks require the
 finished candidate and are not evidence that its source is complete.
@@ -64,8 +67,8 @@ finished candidate and are not evidence that its source is complete.
   drags using real video with enough clips to overflow the viewport. Require no
   alternating old/new positions, no release jump, and a usable next gesture
   after cancellation; cover portrait and landscape. Simulator A/B removed the
-  reproduced oscillation (`ios/Reports/CLP907H003/summary.md`); the patched source
-  has not yet been installed on a physical device or uploaded to TestFlight.
+  reproduced oscillation (`ios/Reports/CLP907H003/summary.md`); candidate install
+  and distribution evidence do not close the physical-motion gate.
 
 - [ ] `SGTR907A01` — On iPad with the original restored subtitle project,
   change a subtitle boundary beyond the snap/no-op range and release. Require
