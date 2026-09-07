@@ -14,6 +14,11 @@ launch evidence belong in the device handoff. TestFlight upload is outside this
 cycle. Unfinished production synchronization, detector correction and recovery
 output remain in `temp.md` and cannot be closed by installation.
 
+- [ ] `DEP908A001` — Independently read the installed device-side embedded
+  source SHA/executable hash; built-bundle provenance and installed version
+  readback are separate evidence. Developer installation/launch results are in
+  the active release note; physical interaction and TestFlight remain unproved.
+
 The related implementation remains open in `temp.md`; these checks require the
 finished candidate and are not evidence that its source is complete.
 
