@@ -17,6 +17,7 @@ enum ClipReorderSubtitleAuthority: Equatable {
 nonisolated struct ClipEditSubtitlePreviewRow: Equatable, Sendable {
     let text: String
     let startsNewGroup: Bool
+    var subtitleID: UUID? = nil
 }
 
 nonisolated struct ClipReorderClipFocusPlan: Equatable, Sendable {
@@ -160,7 +161,8 @@ nonisolated enum ClipEditSubtitlePreviewPolicy {
                     output[clip.id, default: []].append(
                         ClipEditSubtitlePreviewRow(
                             text: subtitle.text,
-                            startsNewGroup: startsNewGroup
+                            startsNewGroup: startsNewGroup,
+                            subtitleID: subtitle.id
                         )
                     )
                     previousSubtitleByClipID[clip.id] = subtitle
@@ -272,6 +274,7 @@ final class ClipReorderDocumentPreviewScheduler: SceneDisplayRefreshClient {
 @MainActor
 final class ClipReorderModeCoordinator: ObservableObject {
     @Published private(set) var presentation: ClipReorderModePresentation = .idle
+    @Published private(set) var navigationRevision: UInt64 = 0
 
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
     private(set) var expectedTimelineRevision: Int?
@@ -281,6 +284,29 @@ final class ClipReorderModeCoordinator: ObservableObject {
     private var thumbnailsByID: [String: ClipReorderThumbnailDescriptor] = [:]
     private let documentPreviewScheduler: ClipReorderDocumentPreviewScheduler
     private let presentationLatencyRecorder = ClipReorderLatencyRecorder()
+    private var selectionSubscription: AnyCancellable?
+    private var frameSubscription: AnyCancellable?
+
+    /// Observe navigation without seeking back into its source. Combine delivers
+    /// the new selection inside the model's input callback, not on a later tick.
+    func followSelection(from model: ContentViewModel) {
+        selectionSubscription = model.$selectedNLEClipID
+            .compactMap { $0 }
+            .sink { [weak self] clipID in
+                guard let self, self.presentation.draggedClipID == nil else { return }
+                _ = self.select(clipID: clipID)
+            }
+        frameSubscription = model.$videoState
+            .map(\.currentFrame)
+            .removeDuplicates()
+            .sink { [weak self, weak model] frame in
+                guard let self, let model,
+                      self.presentation.draggedClipID == nil,
+                      let clipID = model.syncedNLEClipID(at: frame),
+                      self.presentation.activeClipID != clipID else { return }
+                _ = self.select(clipID: clipID)
+            }
+    }
 
     init(
         documentPreviewScheduler: ClipReorderDocumentPreviewScheduler? = nil
@@ -296,7 +322,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
         preferredClipID: String?,
         resolvedSourceURLByClipID: [String: URL] = [:],
         projectionCache: NLEClipEditSessionEngineAdapter.ProjectionCache? = nil,
-        presentationSubtitles: [SubtitleSegment]? = nil
+        presentationSubtitles: [SubtitleSegment]? = nil,
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil
     ) -> Bool {
         guard !presentation.isActive else { return false }
         presentationLatencyRecorder.begin()
@@ -318,7 +345,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
             transitionDetails: documentSnapshot.timeline.nleClipTransitionDetails,
             selectedClipID: preferredClipID,
             timelineFPS: documentSnapshot.timeline.nleTimelinePrimaryFPS,
-            projectionCache: projectionCache
+            projectionCache: projectionCache,
+            speechTimelineAnalysis: speechTimelineAnalysis,
+            vadSpeechRanges: documentSnapshot.timeline.waveformSpeechRanges
         ), snapshot.canReorder else {
             return false
         }
@@ -363,6 +392,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
               current.orderedClipIDs.contains(clipID) else {
             return false
         }
+        navigationRevision &+= 1
         guard current.selectedClipID != clipID else { return true }
         guard policySnapshot?.select(clipID: clipID) == true,
               let snapshot = policySnapshot else {
@@ -510,6 +540,8 @@ final class ClipReorderModeCoordinator: ObservableObject {
     }
 
     func finish() {
+        selectionSubscription = nil
+        frameSubscription = nil
         documentPreviewScheduler.cancel()
         documentSnapshot = nil
         expectedTimelineRevision = nil

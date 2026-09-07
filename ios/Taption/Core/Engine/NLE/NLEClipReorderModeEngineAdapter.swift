@@ -76,9 +76,21 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         let transitionDetailCount: Int
     }
 
+    private nonisolated struct PrecomputedSubtitleFragments: Sendable {
+        let textBySegmentID: [UUID: String]
+        let sourceSubtitleIDs: Set<UUID>
+
+        static let empty = PrecomputedSubtitleFragments(
+            textBySegmentID: [:],
+            sourceSubtitleIDs: []
+        )
+    }
+
     nonisolated struct PreviewPlan: Equatable, Sendable {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
+        let subtitleReconciliationMetrics:
+            NLESubtitleTrimSync.ClipEditSubtitleReconciliationMetrics
         let transitions: [NLEClipTransition]
         let transitionDetails: [NLEClipTransitionDetails]
         let selectedClipID: String?
@@ -94,6 +106,9 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         fileprivate let sourceVideoClipIDs: [String]
         fileprivate let sourceSubtitlesByID: [UUID: SubtitleSegment]
         fileprivate let timelineFPS: Double
+        fileprivate let vadSpeechRanges: [WaveformSpeechRange]
+        fileprivate let preSplitTextBySegmentID: [UUID: String]
+        fileprivate let preservedSplitSourceSubtitleIDs: Set<UUID>
 
         var orderedClipIDs: [String] { packaged.orderedClipIDs }
         var sourceClipIDs: [String] { sourceVideoClipIDs }
@@ -143,8 +158,11 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             case .failure:
                 return nil
             case .success(let updated):
+                var candidate = self
+                candidate.packaged = updated
+                guard let preview = candidate.previewPlan() else { return nil }
                 packaged = updated
-                return previewPlan()
+                return preview
             }
         }
 
@@ -166,20 +184,54 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             }
             var relocated: [SubtitleSegment] = []
             relocated.reserveCapacity(plan.subtitles.count)
+            var sourceSubtitleIDBySegmentID: [UUID: UUID] = [:]
+            sourceSubtitleIDBySegmentID.reserveCapacity(plan.subtitles.count)
+            var pieceIDsBySourceSubtitleID: [UUID: [UUID]] = [:]
+            for slice in plan.subtitles {
+                pieceIDsBySourceSubtitleID[slice.sourceSubtitleID, default: []].append(slice.id)
+            }
+            let trustedSourceSubtitleIDs = Set<UUID>(
+                pieceIDsBySourceSubtitleID.compactMap { sourceID, pieceIDs in
+                    guard preservedSplitSourceSubtitleIDs.contains(sourceID),
+                          pieceIDs.allSatisfy({ preSplitTextBySegmentID[$0] != nil }) else {
+                        return nil
+                    }
+                    return sourceID
+                }
+            )
             for (index, slice) in plan.subtitles.enumerated() {
                 guard let source = sourceSubtitlesByID[slice.sourceSubtitleID] else {
                     return nil
                 }
-                relocated.append(source.relocatingForClipReorder(
+                let relocatedSubtitle = source.relocatingForClipReorder(
                     id: slice.id,
                     index: index,
                     start: FrameClockSync.time(for: slice.startFrame, fps: timelineFPS),
                     end: FrameClockSync.time(for: slice.endFrame, fps: timelineFPS)
-                ))
+                )
+                if trustedSourceSubtitleIDs.contains(slice.sourceSubtitleID),
+                   let text = preSplitTextBySegmentID[slice.id] {
+                    relocated.append(relocatedSubtitle.updatingText(text))
+                } else {
+                    relocated.append(relocatedSubtitle)
+                }
+                sourceSubtitleIDBySegmentID[slice.id] = slice.sourceSubtitleID
+            }
+            let reconciliation = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+                subtitles: relocated,
+                sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID,
+                wordTimingsBySourceSubtitleID: [:],
+                vadSpeechRanges: vadSpeechRanges,
+                preservedSplitSourceSubtitleIDs: trustedSourceSubtitleIDs,
+                fps: timelineFPS
+            )
+            guard reconciliation.isSafeToCommit else {
+                return nil
             }
             return PreviewPlan(
                 clips: clips,
-                subtitles: relocated,
+                subtitles: reconciliation.subtitles,
+                subtitleReconciliationMetrics: reconciliation.metrics,
                 transitions: plan.transitions,
                 transitionDetails: plan.transitionDetails,
                 selectedClipID: plan.selectedClipID,
@@ -198,7 +250,9 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         transitionDetails: [NLEClipTransitionDetails] = [],
         selectedClipID: String?,
         timelineFPS: Double,
-        projectionCache: ProjectionCache? = nil
+        projectionCache: ProjectionCache? = nil,
+        speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+        vadSpeechRanges: [WaveformSpeechRange] = []
     ) -> Snapshot? {
         let fps = FrameClockSync.normalizeFPS(timelineFPS)
         let realSubtitles = subtitles.filter { !$0.isGap }
@@ -228,17 +282,34 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
         ) else {
             return nil
         }
+        let sourceSubtitlesByID = Dictionary(
+            uniqueKeysWithValues: realSubtitles.map { ($0.id, $0) }
+        )
+        let sourceVideoClipIDs = packagedClips
+            .filter(\.isVideo)
+            .sorted(by: packageTimelineOrder)
+            .map(\.id)
+        let preSplit = NLEClipEditSessionEngineAdapter.precomputedSubtitleFragments(
+            packagedClips: packagedClips,
+            packagedSubtitles: packagedSubtitles,
+            transitions: transitions,
+            transitionDetails: transitionDetails,
+            projectionCache: projectionCache,
+            sourceVideoClipIDs: sourceVideoClipIDs,
+            sourceSubtitlesByID: sourceSubtitlesByID,
+            speechTimelineAnalysis: speechTimelineAnalysis,
+            vadSpeechRanges: vadSpeechRanges,
+            fps: fps
+        )
         return Snapshot(
             packaged: packaged,
             sourceClips: clips,
-            sourceVideoClipIDs: packagedClips
-                .filter(\.isVideo)
-                .sorted(by: packageTimelineOrder)
-                .map(\.id),
-            sourceSubtitlesByID: Dictionary(
-                uniqueKeysWithValues: realSubtitles.map { ($0.id, $0) }
-            ),
-            timelineFPS: fps
+            sourceVideoClipIDs: sourceVideoClipIDs,
+            sourceSubtitlesByID: sourceSubtitlesByID,
+            timelineFPS: fps,
+            vadSpeechRanges: vadSpeechRanges,
+            preSplitTextBySegmentID: preSplit.textBySegmentID,
+            preservedSplitSourceSubtitleIDs: preSplit.sourceSubtitleIDs
         )
     }
 
@@ -284,6 +355,103 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             subtitlePieceCount: projectionCache.subtitlePieceCount,
             transitionCount: projectionCache.transitionCount,
             transitionDetailCount: projectionCache.transitionDetailCount
+        )
+    }
+
+    private static func precomputedSubtitleFragments(
+        packagedClips: [NLETimelineClip],
+        packagedSubtitles: [NLEClipEditSubtitleSlice],
+        transitions: [NLEClipTransition],
+        transitionDetails: [NLEClipTransitionDetails],
+        projectionCache: ProjectionCache?,
+        sourceVideoClipIDs: [String],
+        sourceSubtitlesByID: [UUID: SubtitleSegment],
+        speechTimelineAnalysis: SpeechTimelineAnalysis?,
+        vadSpeechRanges: [WaveformSpeechRange],
+        fps: Double
+    ) -> PrecomputedSubtitleFragments {
+        let cache = projectionCache?.matches(
+            clips: packagedClips,
+            subtitles: packagedSubtitles,
+            transitions: transitions,
+            transitionDetails: transitionDetails,
+            timelineFPS: fps
+        ) == true
+            ? projectionCache
+            : ProjectionCache(
+                clips: packagedClips,
+                subtitles: packagedSubtitles,
+                transitions: transitions,
+                transitionDetails: transitionDetails,
+                timelineFPS: fps
+            )
+        guard let cache,
+              case let .success(materialized) = cache.materialize(
+                  orderedClipIDs: sourceVideoClipIDs
+              ) else {
+            return .empty
+        }
+        var evidenceSubtitles: [SubtitleSegment] = []
+        evidenceSubtitles.reserveCapacity(materialized.subtitles.count)
+        var sourceSubtitleIDBySegmentID: [UUID: UUID] = [:]
+        sourceSubtitleIDBySegmentID.reserveCapacity(materialized.subtitles.count)
+        for (index, slice) in materialized.subtitles.enumerated() {
+            guard let source = sourceSubtitlesByID[slice.sourceSubtitleID] else {
+                return .empty
+            }
+            let subtitle = source.relocatingForClipReorder(
+                id: slice.id,
+                index: index + 1,
+                start: FrameClockSync.time(for: slice.startFrame, fps: fps),
+                end: FrameClockSync.time(for: slice.endFrame, fps: fps)
+            )
+            evidenceSubtitles.append(subtitle)
+            sourceSubtitleIDBySegmentID[slice.id] = slice.sourceSubtitleID
+        }
+        let wordTimings = speechTimelineAnalysis.map {
+            NLESubtitleTrimSync.wordTimingsBySubtitleID(from: $0)
+        } ?? [:]
+        let evidence = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: evidenceSubtitles,
+            sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID,
+            wordTimingsBySourceSubtitleID: wordTimings,
+            vadSpeechRanges: vadSpeechRanges,
+            fps: fps
+        )
+        guard evidence.isSafeToCommit else { return .empty }
+        var inputCountsBySourceID: [UUID: Int] = [:]
+        for sourceID in sourceSubtitleIDBySegmentID.values {
+            inputCountsBySourceID[sourceID, default: 0] += 1
+        }
+        var outputCountsBySourceID: [UUID: Int] = [:]
+        for subtitle in evidence.subtitles {
+            if let sourceID = sourceSubtitleIDBySegmentID[subtitle.id] {
+                outputCountsBySourceID[sourceID, default: 0] += 1
+            }
+        }
+        let trustedSourceIDs = Set<UUID>(
+            inputCountsBySourceID.compactMap { sourceID, inputCount -> UUID? in
+                guard inputCount > 1,
+                      outputCountsBySourceID[sourceID] == inputCount else {
+                    return nil
+                }
+                return sourceID
+            }
+        )
+        let textBySegmentID = evidence.subtitles.reduce(into: [UUID: String]()) {
+            guard let sourceID = sourceSubtitleIDBySegmentID[$1.id],
+                  trustedSourceIDs.contains(sourceID) else { return }
+            $0[$1.id] = $1.text
+        }
+        let trustedPieceCount = materialized.subtitles.reduce(into: 0) { count, slice in
+            if trustedSourceIDs.contains(slice.sourceSubtitleID) { count += 1 }
+        }
+        guard textBySegmentID.count == trustedPieceCount else {
+            return .empty
+        }
+        return PrecomputedSubtitleFragments(
+            textBySegmentID: textBySegmentID,
+            sourceSubtitleIDs: trustedSourceIDs
         )
     }
 

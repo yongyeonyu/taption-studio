@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import UIKit
 @testable import Taption
 
 /// Presentation contract, drawable-lifetime accounting and diagnostics gating
@@ -11,6 +12,113 @@ import XCTest
 /// can only happen when submissions stop, which is what `nextDrawable()` does on
 /// the main actor once the drawable pool stops recycling.
 final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
+    @MainActor
+    func testRetainedClipWaveformMovesInlineWithoutPreparingPathsAgainAndCancels() throws {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        let baseline = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source, clips: source,
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform"))
+        let swapped = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source,
+            clips: [.init(id: "b", startFrame: 0, endFrame: 30),
+                    .init(id: "a", startFrame: 30, endFrame: 90)],
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform"))
+        let cache = WaveformLowResolutionCache.build(peaks: Array(repeating: 0.5, count: 90),
+            duration: 3, fps: 30, sourceID: "clip-edit-waveform", maxLevels: 4)
+        let config = TimelineWaveformGPUSceneConfiguration(waveformRevision: 1, styleRevision: 1,
+            cache: cache, speechRanges: [], topY: 0, height: 80, displayScale: 2,
+            waveformFloor: 0, waveformHeightScale: 1, waveformColumnWidthMultiplier: 1,
+            backgroundColor: .black, inactiveWaveformColor: .cyan, activeWaveformColor: .blue,
+            speechFillColor: .red, speechStrokeColor: .red, whiteModeEnabled: false,
+            followsPlayheadClipHighlightDuringPlayback: true)
+        let host = TimelineClipEditWaveformUIView(frame: CGRect(x: 0, y: 0, width: 900, height: 80))
+        host.configure(config, settings: EditorInterfaceSettings())
+        host.applyFrame(TimelineFrameInput(playheadTime: 0, playheadFrame: 0,
+            contentOffsetX: 0, contentWidth: 900, viewportWidth: 900, isPlaying: false))
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(broker)
+        XCTAssertTrue(broker.publishLive(phase: .changed, frameRanges: [:],
+                                         clipEditFrameMap: baseline).allMountedConsumersApplied)
+        XCTAssertFalse(host.isHidden)
+        let paths = host.pathPreparationCount
+        let firstLayer = try XCTUnwrap(host.layer.sublayers?.first)
+        XCTAssertEqual(firstLayer.frame.minX, 0)
+        let wrongCache = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source, clips: source,
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "different-project"))
+        XCTAssertFalse(broker.publishLive(phase: .changed, frameRanges: [:],
+                                          clipEditFrameMap: wrongCache).allMountedConsumersApplied)
+        XCTAssertEqual(firstLayer.frame.minX, 0)
+        XCTAssertEqual(host.pathPreparationCount, paths)
+        for _ in 0..<240 {
+            XCTAssertTrue(broker.publishLive(phase: .changed, frameRanges: [:],
+                                             clipEditFrameMap: swapped).allMountedConsumersApplied)
+            XCTAssertEqual(firstLayer.frame.minX, 300)
+            XCTAssertEqual(host.pathPreparationCount, paths)
+        }
+        host.applyFrame(TimelineFrameInput(playheadTime: 0, playheadFrame: 0,
+            contentOffsetX: -150, contentWidth: 900, viewportWidth: 300, isPlaying: false))
+        XCTAssertEqual(firstLayer.frame.minX, 150)
+        XCTAssertEqual(firstLayer.frame.width, 600, "A partial viewport clips; it never compresses the full source path")
+        XCTAssertEqual(host.pathPreparationCount, paths)
+        _ = broker.publishLive(phase: .cancelled, frameRanges: [:])
+        XCTAssertTrue(host.isHidden)
+        XCTAssertTrue(host.layer.sublayers?.isEmpty ?? true)
+        host.bind(nil)
+    }
+
+    func testClipPermutationUsesCanonicalCacheFramesAndOwnsSeamsOnce() throws {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        let destination = [TimelineSnapshot.Clip(id: "b", startFrame: 0, endFrame: 30),
+                           TimelineSnapshot.Clip(id: "a", startFrame: 30, endFrame: 90)]
+        let map = try XCTUnwrap(TimelineClipEditFrameMap(
+            sourceClips: source, clips: destination, sourceTotalFrames: 90, totalFrames: 90))
+        XCTAssertEqual(map.sourceFrame(at: 0), 60)
+        XCTAssertEqual(map.sourceFrame(at: 29), 89)
+        XCTAssertEqual(map.sourceFrame(at: 30), 0)
+        XCTAssertEqual(map.sourceFrame(at: 89), 59)
+        XCTAssertNil(map.sourceFrame(at: 90))
+        let slices = map.visibleSlices(contentOffsetX: -150, contentWidth: 900, viewportWidth: 300)
+        XCTAssertEqual(slices.map(\.clipID), ["b", "a"])
+        XCTAssertEqual(slices.map(\.sourceFrames), [75.0..<90.0, 0.0..<15.0])
+        XCTAssertEqual(slices.map(\.destinationX), [CGFloat(0)..<150, CGFloat(150)..<300])
+        for slice in slices {
+            XCTAssertEqual(slice.sourceContentOffsetX
+                + CGFloat(slice.sourceFrames.lowerBound) / 90 * slice.sourceContentWidth,
+                slice.destinationX.lowerBound, accuracy: 0.000001)
+        }
+    }
+
+    func testClipFrameMapRejectsRetimeDuplicateAndOverlappingDestinations() {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        for clips in [
+            [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 59)],
+            [source[0], source[0]],
+            [source[0], TimelineSnapshot.Clip(id: "b", startFrame: 59, endFrame: 89)],
+            [TimelineSnapshot.Clip(id: "unknown", startFrame: 0, endFrame: 60)]
+        ] {
+            XCTAssertNil(TimelineClipEditFrameMap(sourceClips: source, clips: clips,
+                                                  sourceTotalFrames: 90, totalFrames: 90))
+        }
+    }
+
+    func testClipFrameMapLeavesGapsSilentAndSupportsDeletedClipWithoutStretching() throws {
+        let source = [TimelineSnapshot.Clip(id: "a", startFrame: 10, endFrame: 60),
+                      TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
+        let map = try XCTUnwrap(TimelineClipEditFrameMap(
+            sourceClips: source,
+            clips: [.init(id: "b", startFrame: 10, endFrame: 40)],
+            sourceTotalFrames: 90, totalFrames: 50))
+        XCTAssertNil(map.sourceFrame(at: 9))
+        XCTAssertEqual(map.sourceFrame(at: 10), 60)
+        XCTAssertNil(map.sourceFrame(at: 40))
+        let slice = try XCTUnwrap(map.visibleSlices(
+            contentOffsetX: 0, contentWidth: 500, viewportWidth: 500).first)
+        XCTAssertEqual(slice.sourceFrames, 60.0..<90.0)
+        XCTAssertEqual(slice.destinationX, CGFloat(100)..<400)
+        XCTAssertEqual(slice.sourceContentWidth, 900)
+    }
+
     // MARK: - Present mode A/B switch
 
     func testPresentModeDefaultsToImmediateAfterModeAFailedItsDrawableGate() {

@@ -7,6 +7,36 @@ import UIKit
 
 struct ClipReorderModeCoordinatorTests {
     @MainActor
+    @Test func externalSelectionAndPlayheadFollowWithoutSeekingBack() {
+        let clips = (0..<3).map {
+            Self.clip(id: "clip_\($0)", order: $0, sourceSize: CGSize(width: 16, height: 9))
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_0"
+        ))
+        coordinator.followSelection(from: model)
+        let initialFrame = model.videoState.currentFrame
+        model.selectedNLEClipID = "clip_2"
+        #expect(coordinator.presentation.activeClipID == "clip_2")
+        #expect(model.videoState.currentFrame == initialFrame)
+        model.videoState.currentFrame = clips[1].timelineStartFrame
+        #expect(coordinator.presentation.activeClipID == "clip_1")
+        #expect(model.videoState.currentFrame == clips[1].timelineStartFrame)
+        let navigationRevision = coordinator.navigationRevision
+        model.videoState.currentFrame += 1
+        #expect(coordinator.navigationRevision == navigationRevision)
+        coordinator.finish()
+        model.selectedNLEClipID = "clip_0"
+        #expect(coordinator.presentation == .idle)
+    }
+
+    @MainActor
     private final class SubtitlePreviewProbe:
         SubtitleTimelineCommittedPresentationConsumer {
         private(set) var committedPackets: [
@@ -320,7 +350,7 @@ struct ClipReorderModeCoordinatorTests {
             preferredClipID: "clip_0"
         ))
         var publicationCount = 0
-        let cancellable = coordinator.objectWillChange.sink {
+        let cancellable = coordinator.$presentation.dropFirst().sink { _ in
             publicationCount += 1
         }
 
@@ -766,7 +796,7 @@ struct ClipReorderModeCoordinatorTests {
         #expect(shortSize.height <= 20)
     }
 
-    @Test func clipEditSubtitleViewportUsesNaturalHeightAndSemanticGroupSpacing() {
+    @Test func clipEditSubtitleViewportFillsAvailableHeightAndKeepsSemanticGroupSpacing() {
         #expect(ClipEditSubtitleViewportLayoutPolicy.rowHeight == 20)
         #expect(
             ClipEditSubtitleViewportLayoutPolicy.rowSpacing
@@ -788,7 +818,7 @@ struct ClipReorderModeCoordinatorTests {
             ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
                 for: rows,
                 availableHeight: 100
-            ) == 66
+            ) == 100
         )
         #expect(
             ClipEditSubtitleViewportLayoutPolicy.viewportHeight(
@@ -1169,9 +1199,9 @@ struct ClipReorderModeCoordinatorTests {
             clips: [clip],
             subtitles: subtitles
         )[clip.id] == [
-            ClipEditSubtitlePreviewRow(text: "First", startsNewGroup: false),
-            ClipEditSubtitlePreviewRow(text: "Second", startsNewGroup: false),
-            ClipEditSubtitlePreviewRow(text: "Third", startsNewGroup: true)
+            ClipEditSubtitlePreviewRow(text: "First", startsNewGroup: false, subtitleID: subtitles[0].id),
+            ClipEditSubtitlePreviewRow(text: "Second", startsNewGroup: false, subtitleID: subtitles[1].id),
+            ClipEditSubtitlePreviewRow(text: "Third", startsNewGroup: true, subtitleID: subtitles[2].id)
         ])
     }
 

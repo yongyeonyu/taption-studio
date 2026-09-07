@@ -2889,8 +2889,12 @@
 "Clip scissors selected." = "Clip scissors selected.";
 "clipReorderModeButtonTitle" = "Clip Edit";
 "Clip Edit" = "Clip Edit";
-"clipReorderModeHint" = "Tap to select. Press and hold, then drag to reorder, or delete the selected clip.";
-"Select, hold, drag, or delete clips." = "Tap to select. Press and hold, then drag to reorder, or delete the selected clip.";
+"clipReorderModeHint" = "Tap to select. Arrows navigate clips; enable Move to reorder with arrows. Press and hold, then drag to reorder at any time.";
+"Select, hold, drag, or delete clips." = "Tap to select. Arrows navigate clips; enable Move to reorder with arrows. Press and hold, then drag to reorder at any time.";
+"clipReorderPreviousTitle" = "Previous clip";
+"Previous clip" = "Previous clip";
+"clipReorderNextTitle" = "Next clip";
+"Next clip" = "Next clip";
 "clipReorderMoveLeftTitle" = "Move selected clip left";
 "Move selected clip left" = "Move selected clip left";
 "clipReorderMoveRightTitle" = "Move selected clip right";

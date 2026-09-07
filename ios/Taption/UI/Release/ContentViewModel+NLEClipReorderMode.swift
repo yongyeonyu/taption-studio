@@ -545,7 +545,9 @@ extension ContentViewModel {
             return NLESubtitleTrimSync.ClipReorderPlan(
                 previousClips: snapshot.timeline.nleTimelineClips,
                 subtitles: sourceSubtitles,
-                fps: snapshot.timeline.nleTimelinePrimaryFPS
+                fps: snapshot.timeline.nleTimelinePrimaryFPS,
+                speechTimelineAnalysis: transcriptStore.snapshot.analysis,
+                vadSpeechRanges: snapshot.timeline.waveformSpeechRanges
             )
         }
         nleClipReorderSpeechPreviewPlan = snapshot.flatMap {
@@ -704,10 +706,10 @@ extension ContentViewModel {
         let reorderedSubtitlesArePreparedInTimelineOrder: Bool
         switch snapshot.subtitleAuthority {
         case .sourceStructure:
-            if let previewPlan = nleClipReorderSubtitlePreviewPlan,
-               let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
-                   updatedClips: reordered
-               ) {
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
+                guard let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
+                    updatedClips: reordered
+                ) else { return false }
                 reorderedSubtitles = planned.subtitles
                 reorderedSubtitlesArePreparedInTimelineOrder = true
             } else if let projected = sourceStructuredSubtitlesForNLEClipReorder(
@@ -726,10 +728,10 @@ extension ContentViewModel {
             ) else {
                 return false
             }
-            if let previewPlan = nleClipReorderSubtitlePreviewPlan,
-               let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
-                   updatedClips: reordered
-               ) {
+            if let previewPlan = nleClipReorderSubtitlePreviewPlan {
+                guard let planned = previewPlan.recomputedPreviewForValidatedClipReorder(
+                    updatedClips: reordered
+                ) else { return false }
                 reorderedSubtitles = planned.subtitles
                 reorderedSubtitlesArePreparedInTimelineOrder = true
             } else {

@@ -89,6 +89,9 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
 
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
         let _ = logKeyboardLifecycleFunction()
+        if uiView.isEditingText != isEditing || uiView.isPlaying != isPlaying {
+            uiView.stopRepeatForLifecycleChange()
+        }
         uiView.isEditingText = isEditing
         uiView.isPlaying = isPlaying
         uiView.shortcutLocalization = appUILocalization
@@ -542,11 +545,14 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func spacebarPressed() {
+        // A playback toggle terminates any held directional repeat before the
+        // model callback runs. Otherwise a stale timer can seek again after
+        // the user has already switched playback state.
+        stopRepeat()
         publishHardwareKeyboardActivity(source: "space_key_command")
         logFirstResponderProbe(trigger: "space_key_command")
         logKeyboardInput(keyName: "space", keyCode: nil, modifiers: [], phase: "pressed")
         guard !isEditingText else {
-            stopRepeat()
             return
         }
         onPlayPause?()
@@ -597,6 +603,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
         arrowRepeatTickCount = 0
         repeatTimer?.invalidate()
         repeatTimer = nil
+    }
+
+    func stopRepeatForLifecycleChange() {
+        stopRepeat()
     }
 
     private func resetDownArrowChordCandidate() {

@@ -1,4 +1,93 @@
 import Foundation
+import CoreGraphics
+
+/// A clip permutation in the domain of the retained, pre-edit waveform cache.
+/// Source media offsets are deliberately not used as cache offsets: a cache
+/// may already contain several media sources on the canonical project spine.
+nonisolated struct TimelineClipEditFrameMap: Equatable, Sendable {
+    struct Span: Equatable, Sendable {
+        let clipID: String
+        let source: Range<Int>
+        let destination: Range<Int>
+    }
+
+    struct Slice: Equatable, Sendable {
+        let clipID: String
+        let sourceFrames: Range<Double>
+        let destinationX: Range<CGFloat>
+        let sourceContentOffsetX: CGFloat
+        let sourceContentWidth: CGFloat
+        let sourceClipFrames: Range<Int>
+        let destinationClipFrames: Range<Int>
+    }
+
+    let sourceTotalFrames: Int
+    let totalFrames: Int
+    let spans: [Span]
+    let sourceWaveformID: String?
+
+    init?(sourceClips: [TimelineSnapshot.Clip], clips: [TimelineSnapshot.Clip],
+          sourceTotalFrames: Int, totalFrames: Int, sourceWaveformID: String? = nil) {
+        guard sourceTotalFrames > 0, totalFrames > 0,
+              Set(sourceClips.map(\.id)).count == sourceClips.count,
+              Set(clips.map(\.id)).count == clips.count,
+              sourceClips.allSatisfy({ $0.startFrame >= 0 && $0.endFrame > $0.startFrame
+                  && $0.endFrame <= sourceTotalFrames }),
+              zip(sourceClips, sourceClips.dropFirst()).allSatisfy({ $0.0.endFrame <= $0.1.startFrame })
+        else { return nil }
+        let sourceByID = Dictionary(uniqueKeysWithValues: sourceClips.map { ($0.id, $0) })
+        var spans: [Span] = []
+        var previousEnd = 0
+        for clip in clips {
+            guard let source = sourceByID[clip.id],
+                  source.startFrame >= 0, source.endFrame <= sourceTotalFrames,
+                  source.endFrame > source.startFrame,
+                  clip.startFrame >= previousEnd, clip.endFrame <= totalFrames,
+                  clip.endFrame > clip.startFrame,
+                  source.endFrame - source.startFrame == clip.endFrame - clip.startFrame
+            else { return nil }
+            spans.append(Span(clipID: clip.id,
+                              source: source.startFrame..<source.endFrame,
+                              destination: clip.startFrame..<clip.endFrame))
+            previousEnd = clip.endFrame
+        }
+        self.sourceTotalFrames = sourceTotalFrames
+        self.totalFrames = totalFrames
+        self.spans = spans
+        self.sourceWaveformID = sourceWaveformID
+    }
+
+    func sourceFrame(at frame: Int) -> Int? {
+        guard let span = spans.first(where: { $0.destination.contains(frame) }) else { return nil }
+        return span.source.lowerBound + (frame - span.destination.lowerBound)
+    }
+
+    /// The retained waveform's frame-to-pixel projection is independent of
+    /// the renderer underneath. Half-open bounds give each seam one owner.
+    func visibleSlices(contentOffsetX: CGFloat, contentWidth: CGFloat,
+                       viewportWidth: CGFloat) -> [Slice] {
+        guard contentOffsetX.isFinite, contentWidth.isFinite, viewportWidth.isFinite,
+              contentWidth > 0, viewportWidth > 0 else { return [] }
+        let pixelsPerFrame = contentWidth / CGFloat(totalFrames)
+        return spans.compactMap { span in
+            let startX = contentOffsetX + CGFloat(span.destination.lowerBound) * pixelsPerFrame
+            let endX = contentOffsetX + CGFloat(span.destination.upperBound) * pixelsPerFrame
+            let left = max(0, startX)
+            let right = min(viewportWidth, endX)
+            guard right > left else { return nil }
+            let sourceStart = Double(span.source.lowerBound) + Double((left - startX) / pixelsPerFrame)
+            let sourceEnd = Double(span.source.lowerBound) + Double((right - startX) / pixelsPerFrame)
+            return Slice(clipID: span.clipID,
+                         sourceFrames: sourceStart..<sourceEnd,
+                         destinationX: left..<right,
+                         sourceContentOffsetX: contentOffsetX
+                            + CGFloat(span.destination.lowerBound - span.source.lowerBound) * pixelsPerFrame,
+                         sourceContentWidth: CGFloat(sourceTotalFrames) * pixelsPerFrame,
+                         sourceClipFrames: span.source,
+                         destinationClipFrames: span.destination)
+        }
+    }
+}
 
 /// Post-cache subtitle document handed directly to the retained subtitle lane.
 ///
@@ -51,6 +140,16 @@ struct SubtitleTimelineCommittedPresentationReceipt {
 nonisolated enum SubtitleTimelineLiveBoundaryEdge: String, Equatable, Sendable {
     case start
     case end
+}
+
+/// Prepared once at Clip Edit entry. This is presentation-only topology:
+/// split word IDs may differ from the canonical document, which is untouched
+/// until Confirm. Subsequent packets reuse these rows and change frames only.
+struct SubtitleTimelineClipEditTopology {
+    let id: UUID
+    let canonicalRevision: Int
+    let snapshot: TimelineSnapshot
+    let subtitles: [SubtitleSegment]
 }
 
 /// One input-callback subtitle preview handed directly to the retained lane.
@@ -128,6 +227,8 @@ struct SubtitleTimelineLivePresentationPacket {
     /// is crossed, its canonical pixels stay suppressed until release/cancel.
     let wholeSegmentMoveReplacementSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
+    var clipEditTopology: SubtitleTimelineClipEditTopology? = nil
+    var clipEditFrameMap: TimelineClipEditFrameMap? = nil
 
     var effectiveFrameRangeCount: Int {
         orderedFrameRangeTopologyID == nil
@@ -142,6 +243,31 @@ struct SubtitleTimelineLivePresentationPacket {
             return nil
         }
         return orderedFrameRanges[offset]
+    }
+
+    var hasValidClipEditTopology: Bool {
+        guard phase != .cancelled, let topology = clipEditTopology else { return true }
+        let count = topology.subtitles.count
+        guard replacesAllFrameRanges, orderedFrameRangeTopologyID == topology.id,
+              orderedFrameRangeSegmentIDs == topology.snapshot.segments.map(\.id),
+              orderedFrameRangeSegmentIDs == topology.subtitles.map(\.id),
+              Set(orderedFrameRangeSegmentIDs).count == count,
+              orderedFrameRanges.count == count,
+              presentationOrderRowOffsets.count == count,
+              Set(presentationOrderRowOffsets) == Set(0..<count),
+              presentationPrefixMaximumEndFrames.count == count else { return false }
+        var previousStart = -1
+        var maximumEnd = 0
+        for (index, rowOffset) in presentationOrderRowOffsets.enumerated() {
+            let range = orderedFrameRanges[rowOffset]
+            guard range.startFrame >= previousStart, range.startFrame >= 0,
+                  range.endFrame > range.startFrame,
+                  range.endFrame <= topology.snapshot.totalFrames else { return false }
+            previousStart = range.startFrame
+            maximumEnd = max(maximumEnd, range.endFrame)
+            guard presentationPrefixMaximumEndFrames[index] == maximumEnd else { return false }
+        }
+        return clipEditFrameMap == nil || clipEditFrameMap?.totalFrames == topology.snapshot.totalFrames
     }
 }
 
@@ -423,7 +549,9 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         mergePreviewSegmentIDs: Set<UUID> = [],
         sharpSegmentIDs: Set<UUID> = [],
         dimmedSegmentIDs: Set<UUID> = [],
-        wholeSegmentMoveReplacementSegmentIDs: Set<UUID> = []
+        wholeSegmentMoveReplacementSegmentIDs: Set<UUID> = [],
+        clipEditTopology: SubtitleTimelineClipEditTopology? = nil,
+        clipEditFrameMap: TimelineClipEditFrameMap? = nil
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
         liveGeneration = liveGeneration == UInt64.max
@@ -454,13 +582,25 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             dimmedSegmentIDs: dimmedSegmentIDs,
             wholeSegmentMoveReplacementSegmentIDs:
                 wholeSegmentMoveReplacementSegmentIDs,
-            createdUptime: startedAt
+            createdUptime: startedAt,
+            clipEditTopology: clipEditTopology,
+            clipEditFrameMap: clipEditFrameMap
         )
-        latestActiveLivePacket = packet.phase == .cancelled ? nil : packet
         removeReleasedConsumers()
         let liveConsumers = consumers.compactMap { _, weakConsumer in
             weakConsumer.value
         }
+        let previousMap = latestActiveLivePacket?.clipEditFrameMap
+        let mapDomainMatches = previousMap == nil || packet.clipEditFrameMap == nil
+            || (previousMap?.sourceWaveformID == packet.clipEditFrameMap?.sourceWaveformID
+                && previousMap?.sourceTotalFrames == packet.clipEditFrameMap?.sourceTotalFrames)
+        guard packet.hasValidClipEditTopology, mapDomainMatches else {
+            return PublishSummary(liveGeneration: liveGeneration,
+                consumerCount: liveConsumers.count, appliedConsumerCount: 0,
+                maximumConsumerMilliseconds: 0,
+                elapsedMilliseconds: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+        }
+        latestActiveLivePacket = packet.phase == .cancelled ? nil : packet
         var appliedConsumerCount = 0
         var maximumConsumerMilliseconds = 0.0
         var receipts: [SubtitleTimelineLivePresentationReceipt] = []

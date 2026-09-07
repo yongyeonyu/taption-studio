@@ -95,98 +95,6 @@ extension SubtitleFrameTrackView {
         return isTouchWidgetPopupPresented ? .popupPresented : .idle
     }
 
-    func beginBodySubtitleDrag(
-        segmentID: UUID,
-        contentX: CGFloat,
-        layout: TimelineViewportLayout,
-        totalFrames: Int
-    ) {
-        gestureManager.beginSegmentLongPressMerge(
-            segmentID: segmentID,
-            subtitles: context.subtitles,
-            videoState: context.videoState,
-            inputRoute: "body_drag",
-            dragScreenX: contentX,
-            contentWidth: layout.contentWidth,
-            totalFrames: totalFrames,
-            contentOffsetX: layout.contentOffsetX,
-            pinsMidpointToPlayhead: false
-        )
-    }
-
-    func updateBodySubtitleDrag(
-        contentX: CGFloat,
-        layout: TimelineViewportLayout,
-        totalFrames: Int
-    ) -> Bool {
-        guard let selection = gestureManager.activeSegmentLongPressSelectionAction,
-              let segmentID = gestureManager.dragSegmentID(
-                  from: gestureManager.activeSegmentMoveDragKey
-              ),
-              segmentID == selection.anchorSegmentID,
-              let initialScreenX = gestureManager.segmentMoveInitialDragScreenX
-        else {
-            return false
-        }
-        let translationX = contentX + layout.contentOffsetX - initialScreenX
-        let targetFrame = SubtitleSegmentDragPreviewPolicy
-            .wholeSegmentMoveTargetStartFrame(
-                originalStartFrame: selection.startFrame,
-                translationX: translationX,
-                totalFrames: totalFrames,
-                contentWidth: layout.contentWidth
-            )
-        _ = gestureManager.updateSegmentLongPressMerge(
-            segmentID: segmentID,
-            translationX: translationX,
-            targetFrame: targetFrame,
-            subtitles: context.subtitles,
-            videoState: context.videoState,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
-            contentWidth: layout.contentWidth,
-            contentOffsetX: layout.contentOffsetX
-        )
-        return true
-    }
-
-    func finishBodySubtitleDrag(
-        contentX: CGFloat,
-        layout: TimelineViewportLayout,
-        totalFrames: Int
-    ) -> Bool {
-        guard let selection = gestureManager.activeSegmentLongPressSelectionAction,
-              let segmentID = gestureManager.dragSegmentID(
-                  from: gestureManager.activeSegmentMoveDragKey
-              ),
-              segmentID == selection.anchorSegmentID,
-              let initialScreenX = gestureManager.segmentMoveInitialDragScreenX
-        else {
-            return false
-        }
-        let translationX = contentX + layout.contentOffsetX - initialScreenX
-        let targetFrame = SubtitleSegmentDragPreviewPolicy
-            .wholeSegmentMoveTargetStartFrame(
-                originalStartFrame: selection.startFrame,
-                translationX: translationX,
-                totalFrames: totalFrames,
-                contentWidth: layout.contentWidth
-            )
-        gestureManager.finishSegmentLongPressMerge(
-            segmentID: segmentID,
-            translationX: translationX,
-            targetFrame: targetFrame,
-            subtitles: context.subtitles,
-            videoState: context.videoState,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
-            contentWidth: layout.contentWidth,
-            contentOffsetX: layout.contentOffsetX
-        )
-        return true
-    }
 
     func interactiveBlockView(
         blockLayout: VisibleBlockLayout,
@@ -301,8 +209,8 @@ extension SubtitleFrameTrackView {
             drawsCanvasChrome: false,
             isInteractionLocked:
                 !subtitleTrackInteractionState.allowsSubtitleTrackGestures,
-            allowsBodyDrag: allowsSubtitleSegmentMovement && !block.segment.isGap,
-            allowsSurfacePan: true,
+            allowsBodyDrag: false,
+            allowsSurfacePan: false,
             usesLiveMovePreview: true,
             allowsLongPressMerge:
                 allowsSubtitleSegmentMovement && !block.segment.isGap,
@@ -355,20 +263,8 @@ extension SubtitleFrameTrackView {
             onCancelLongPressMerge: {
                 gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
             },
-            onBeginSurfacePan: { location in
-                beginSubtitleEditModeSegmentPan(
-                    at: location,
-                    totalFrames: totalFrames
-                )
-            },
-            onUpdateSurfacePan: { location, finished in
-                updateSubtitleEditModeSegmentPan(
-                    at: location,
-                    finished: finished,
-                    layout: layout,
-                    totalFrames: totalFrames
-                )
-            }
+            onBeginSurfacePan: { _ in },
+            onUpdateSurfacePan: { _, _ in }
         )
         .equatable()
         .frame(width: displayWidth, height: segmentBlockHeight)

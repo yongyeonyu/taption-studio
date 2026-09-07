@@ -36,6 +36,39 @@ struct NLESubtitleTrimSyncTests {
         )
     }
 
+    private func speechAnalysis(
+        for subtitle: SubtitleSegment,
+        words: [SubtitleWordTiming]
+    ) -> SpeechTimelineAnalysis? {
+        let totalCanonicalFrames = max(
+            60,
+            words.map { Int(ceil($0.end * fps)) }.max() ?? 0
+        )
+        return SpeechTimelineAnalysisBuilder.make(
+            recognitionJobID: UUID(),
+            wordTimings: words,
+            vadSpeechRanges: [RecognitionTimeRange(
+                start: t(0),
+                end: t(totalCanonicalFrames)
+            )],
+            vadStatus: "complete",
+            subtitleCues: [subtitle],
+            canonicalFPS: fps,
+            totalCanonicalFrames: totalCanonicalFrames,
+            sourceFrameMaps: [],
+            provenances: [
+                SpeechAnalysisProvenance(
+                    purpose: "word_boundary",
+                    strategyID: "test_word_boundary",
+                    strategyVersion: "1",
+                    generatedByCommitSHA: "test",
+                    components: [],
+                    parameters: []
+                )
+            ]
+        )
+    }
+
     @Test func rippleShiftMovesSubtitleWithItsSource() {
         // Clip A [0,100)/src[0,100), clip B [100,200)/src[100,200); subtitle at
         // sequence [110,120) lives in clip B (source [110,120)). Trimming clip A
@@ -86,6 +119,291 @@ struct NLESubtitleTrimSyncTests {
         #expect(abs(result[1].end - t(60)) < 0.001)
         #expect(result[0].id != result[1].id) // split → distinct ids
         #expect(result[0].index == 1 && result[1].index == 2) // renumbered
+    }
+
+    @Test func clipEditWithoutWordEvidencePreservesOneOriginalSentence() {
+        let sourceID = UUID()
+        let firstID = UUID()
+        let secondID = UUID()
+        let pieces = [
+            SubtitleSegment(
+                id: firstID,
+                index: 1,
+                start: t(0),
+                end: t(30),
+                text: "hello world"
+            ),
+            SubtitleSegment(
+                id: secondID,
+                index: 2,
+                start: t(30),
+                end: t(60),
+                text: "hello world"
+            )
+        ]
+
+        let result = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: pieces,
+            sourceSubtitleIDBySegmentID: [
+                firstID: sourceID,
+                secondID: sourceID
+            ],
+            fps: fps
+        )
+
+        #expect(result.isSafeToCommit)
+        #expect(result.subtitles.count == 1)
+        #expect(result.subtitles[0].text == "hello world")
+        #expect(result.subtitles[0].id == firstID)
+        #expect(abs(result.subtitles[0].start - t(0)) < 0.001)
+        #expect(abs(result.subtitles[0].end - t(60)) < 0.001)
+        #expect(result.metrics.mergedUncertainPieceCount == 1)
+        #expect(result.metrics.missingWordTimingSourceCount == 1)
+    }
+
+    @Test func clipEditUsesTrustedWordsWithoutDuplicatingSentence() {
+        let sourceID = UUID()
+        let firstID = UUID()
+        let secondID = UUID()
+        let pieces = [
+            SubtitleSegment(
+                id: firstID,
+                index: 1,
+                start: t(0),
+                end: t(30),
+                text: "hello world"
+            ),
+            SubtitleSegment(
+                id: secondID,
+                index: 2,
+                start: t(30),
+                end: t(60),
+                text: "hello world"
+            )
+        ]
+        let words = [
+            SubtitleWordTiming(
+                text: "hello",
+                provenanceStrategyID: "dtw",
+                start: t(0),
+                end: t(15),
+                probability: 0.95
+            ),
+            SubtitleWordTiming(
+                text: " world",
+                provenanceStrategyID: "dtw",
+                start: t(15),
+                end: t(60),
+                probability: 0.95
+            )
+        ]
+
+        let result = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: pieces,
+            sourceSubtitleIDBySegmentID: [
+                firstID: sourceID,
+                secondID: sourceID
+            ],
+            wordTimingsBySourceSubtitleID: [sourceID: words],
+            vadSpeechRanges: [WaveformSpeechRange(start: t(0), end: t(60))],
+            fps: fps
+        )
+
+        #expect(result.isSafeToCommit)
+        #expect(result.subtitles.count == 2)
+        #expect(result.subtitles.map(\.text) == ["hello", "world"])
+        #expect(result.metrics.acceptedWordSplitCount == 1)
+        #expect(result.metrics.mergedUncertainPieceCount == 0)
+        #expect(result.metrics.vadObservedBoundaryCount == 1)
+    }
+
+    @Test func clipEditRejectsLowConfidenceWordEvidence() {
+        let sourceID = UUID()
+        let firstID = UUID()
+        let secondID = UUID()
+        let pieces = [
+            SubtitleSegment(id: firstID, index: 1, start: t(0), end: t(30), text: "hello world"),
+            SubtitleSegment(id: secondID, index: 2, start: t(30), end: t(60), text: "hello world")
+        ]
+        let result = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: pieces,
+            sourceSubtitleIDBySegmentID: [firstID: sourceID, secondID: sourceID],
+            wordTimingsBySourceSubtitleID: [sourceID: [
+                SubtitleWordTiming(
+                    text: "hello world",
+                    provenanceStrategyID: "dtw",
+                    start: t(0),
+                    end: t(60),
+                    probability: 0.2
+                )
+            ]],
+            fps: fps
+        )
+
+        #expect(result.subtitles.count == 1)
+        #expect(result.subtitles[0].text == "hello world")
+        #expect(result.metrics.rejectedWordTimingSourceCount == 1)
+    }
+
+    @Test func clipEditPreservesRealRepeatWithDistinctSourceIDs() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let pieces = [
+            SubtitleSegment(id: firstID, index: 1, start: t(0), end: t(30), text: "yes"),
+            SubtitleSegment(id: secondID, index: 2, start: t(30), end: t(60), text: "yes")
+        ]
+
+        let result = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: pieces,
+            sourceSubtitleIDBySegmentID: [firstID: firstID, secondID: secondID],
+            fps: fps
+        )
+
+        #expect(result.subtitles.count == 2)
+        #expect(result.subtitles.map(\.text) == ["yes", "yes"])
+        #expect(result.metrics.mergedUncertainPieceCount == 0)
+    }
+
+    @Test func clipEditRejectsNonContiguousSourcePiecesForReview() {
+        let sourceID = UUID()
+        let firstID = UUID()
+        let gapID = UUID()
+        let secondID = UUID()
+        let pieces = [
+            SubtitleSegment(id: firstID, index: 1, start: t(0), end: t(30), text: "sentence"),
+            SubtitleSegment(id: gapID, index: 2, start: t(30), end: t(40), text: "other"),
+            SubtitleSegment(id: secondID, index: 3, start: t(40), end: t(60), text: "sentence")
+        ]
+
+        let result = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+            subtitles: pieces,
+            sourceSubtitleIDBySegmentID: [
+                firstID: sourceID,
+                secondID: sourceID
+            ],
+            fps: fps
+        )
+
+        #expect(!result.isSafeToCommit)
+        #expect(result.subtitles == pieces)
+        #expect(result.metrics.unsafeNonContiguousSourceCount == 1)
+        #expect(result.metrics.requiresReview)
+    }
+
+    @Test func clipReorderCarriesPrecomputedWordFragmentsAcrossReorder() throws {
+        let previous = [
+            clip("A1", tl: 0, src: 0, frames: 30),
+            clip("A2", tl: 30, src: 30, frames: 30)
+        ]
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: t(0),
+            end: t(60),
+            text: "first second"
+        )
+        let analysis = try #require(speechAnalysis(
+            for: subtitle,
+            words: [
+                SubtitleWordTiming(
+                    text: "first",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(0),
+                    end: t(30),
+                    probability: 0.95
+                ),
+                SubtitleWordTiming(
+                    text: " second",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(30),
+                    end: t(60),
+                    probability: 0.95
+                )
+            ]
+        ))
+
+        let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: previous,
+            subtitles: [subtitle],
+            fps: fps,
+            speechTimelineAnalysis: analysis,
+            vadSpeechRanges: [WaveformSpeechRange(start: t(0), end: t(60))]
+        ))
+        let reordered = [
+            clip("A2", tl: 0, src: 30, frames: 30),
+            clip("A1", tl: 30, src: 0, frames: 30)
+        ]
+        let result = try #require(plan.recomputedPreview(updatedClips: reordered))
+
+        #expect(result.subtitles.map(\.text) == ["second", "first"])
+        #expect(result.subtitles.count == 2)
+        #expect(result.subtitles.map(\.text).joined(separator: " ") == "second first")
+    }
+
+    @Test func adapterPreviewUsesStableWordFragmentsAfterReorder() throws {
+        let clips = [
+            clip("A1", tl: 0, src: 0, frames: 30),
+            clip("A2", tl: 30, src: 30, frames: 30)
+        ]
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: t(0),
+            end: t(60),
+            text: "first second"
+        )
+        let analysis = try #require(speechAnalysis(
+            for: subtitle,
+            words: [
+                SubtitleWordTiming(
+                    text: "first",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(0),
+                    end: t(30),
+                    probability: 0.95
+                ),
+                SubtitleWordTiming(
+                    text: " second",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(30),
+                    end: t(60),
+                    probability: 0.95
+                )
+            ]
+        ))
+        var snapshot = try #require(NLEClipEditSessionEngineAdapter.begin(
+            clips: clips,
+            subtitles: [subtitle],
+            transitions: [],
+            selectedClipID: "A1",
+            timelineFPS: fps,
+            speechTimelineAnalysis: analysis,
+            vadSpeechRanges: [WaveformSpeechRange(start: t(0), end: t(60))]
+        ))
+        #expect(snapshot.move(clipID: "A1", to: 1) == true)
+        let preview = try #require(snapshot.previewPlan())
+
+        #expect(preview.subtitles.map(\.text) == ["second", "first"])
+        #expect(preview.subtitles.map(\.text).joined(separator: " ") == "second first")
+    }
+
+    @Test func adapterStageDeleteRejectDoesNotMutateRevision() throws {
+        let clips = [
+            clip("A", tl: 0, src: 0, frames: 60),
+            clip("B", tl: 90, src: 60, frames: 60),
+            clip("C", tl: 180, src: 120, frames: 60)
+        ]
+        let subtitle = SubtitleSegment(index: 1, start: t(0), end: t(240), text: "sentence")
+        let gapSubtitle = SubtitleSegment(index: 2, start: t(70), end: t(80), text: "gap")
+        var snapshot = try #require(NLEClipEditSessionEngineAdapter.begin(
+            clips: clips,
+            subtitles: [subtitle, gapSubtitle],
+            transitions: [],
+            selectedClipID: "B",
+            timelineFPS: fps
+        ))
+        let originalRevision = snapshot.revision
+
+        #expect(snapshot.stageDeleteSelected() == nil)
+        #expect(snapshot.revision == originalRevision)
     }
 
     @Test func clipReorderCarriesSubtitlesWithTheirClips() {
@@ -363,12 +681,33 @@ struct NLESubtitleTrimSyncTests {
             index: 1,
             start: t(90),
             end: t(110),
-            text: "split"
+            text: "left right"
         )
+        let analysis = try #require(speechAnalysis(
+            for: source,
+            words: [
+                SubtitleWordTiming(
+                    text: "left",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(90),
+                    end: t(100),
+                    probability: 0.95
+                ),
+                SubtitleWordTiming(
+                    text: " right",
+                    provenanceStrategyID: "test_word_boundary",
+                    start: t(100),
+                    end: t(110),
+                    probability: 0.95
+                )
+            ]
+        ))
         let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
             previousClips: previous,
             subtitles: [source],
-            fps: fps
+            fps: fps,
+            speechTimelineAnalysis: analysis,
+            vadSpeechRanges: [WaveformSpeechRange(start: t(90), end: t(110))]
         ))
 
         let first = try #require(plan.recomputedSubtitles(updatedClips: updated))

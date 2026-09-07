@@ -1178,6 +1178,10 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var subtitlePresentationIsActive = true
     private var lastLivePresentationGeneration: UInt64 = 0
     private var isWholeSegmentMovePresentationActive = false
+    private var clipEditTopology: SubtitleTimelineClipEditTopology?
+    private var clipEditRowsByID: [UUID: SubtitleSegment] = [:]
+    private var clipEditPresentationsByID: [UUID: SubtitleEditorScrubTranscriptRowPresentation] = [:]
+    private var clipEditRangesByID: [UUID: SubtitleBoundaryFrameRange] = [:]
     private var rowHeights: [CGFloat] = []
     private var rowMidpointOffsets: [CGFloat] = []
     private var rowHeightSum: CGFloat = 0
@@ -1395,10 +1399,28 @@ final class SubtitleEditorScrubTranscriptHostView:
             pendingHandoffHide?.cancel()
             pendingHandoffHide = nil
             self.layoutKey = layoutKey
-            installFullPresentations(
-                subtitles: subtitles,
-                recordsStaticRebuild: true
-            )
+            if !sourceChanged, clipEditTopology != nil {
+                // Layout/style reconciliation may prepare the session rows
+                // again, but must not restore the saved document over them.
+                clipEditPresentationsByID = Dictionary(uniqueKeysWithValues:
+                    clipEditRowsByID.values.map { subtitle in
+                        var row = rowPresentation(subtitle)
+                        row.isGap = subtitle.isGap
+                        row.panelBackgroundColor = panelBackground
+                        return (subtitle.id, row)
+                    })
+                installPresentationRows(
+                    presentations.compactMap { clipEditPresentationsByID[$0.id] },
+                    panelBackground: panelBackground,
+                    focusedID: activeSubtitleID
+                )
+            } else {
+                clearClipEditPresentation()
+                installFullPresentations(
+                    subtitles: subtitles,
+                    recordsStaticRebuild: true
+                )
+            }
             if sourceChanged {
                 isScrubDriveActive = false
                 isPlaybackDriveActive = false
@@ -1554,7 +1576,9 @@ final class SubtitleEditorScrubTranscriptHostView:
             }
         )
         let fps = FrameClockSync.normalizeFPS(packet.snapshot.fps)
-        let nextSubtitles = canonicalSubtitles.compactMap { segment -> SubtitleSegment? in
+        let sourceSubtitles = clipEditTopology != nil
+            ? Array(clipEditRowsByID.values) : canonicalSubtitles
+        let nextSubtitles = sourceSubtitles.compactMap { segment -> SubtitleSegment? in
             guard let snapshot = snapshotByID[segment.id] else { return nil }
             return segment.relocatingForClipReorder(
                 id: segment.id,
@@ -1573,6 +1597,7 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
         canonicalSubtitles = nextSubtitles
         canonicalPresentations = nextPresentations
+        clearClipEditPresentation()
         lastLivePresentationGeneration = 0
         isWholeSegmentMovePresentationActive = false
         installPresentationRows(
@@ -1606,12 +1631,18 @@ final class SubtitleEditorScrubTranscriptHostView:
         }
         lastLivePresentationGeneration = packet.generation
         if packet.phase == .cancelled {
+            clearClipEditPresentation()
             isWholeSegmentMovePresentationActive = false
             installPresentationRows(
                 canonicalPresentations,
                 panelBackground: canonicalPanelBackground,
                 focusedID: packet.selectedSegmentID
             )
+        } else if packet.clipEditTopology != nil {
+            let applied = applyClipEditPresentation(packet)
+            return .init(applied: applied, generation: packet.generation,
+                         elapsedMilliseconds: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000,
+                         visibleNodeCount: collectionView.visibleCells.count)
         } else if packet.visualKind.isWholeSegmentMove {
             isWholeSegmentMovePresentationActive = true
             applyWholeSegmentMovePresentation(packet)
@@ -1625,6 +1656,91 @@ final class SubtitleEditorScrubTranscriptHostView:
             ) * 1_000,
             visibleNodeCount: collectionView.visibleCells.count
         )
+    }
+
+    private func clearClipEditPresentation() {
+        clipEditTopology = nil
+        clipEditRowsByID.removeAll(keepingCapacity: true)
+        clipEditPresentationsByID.removeAll(keepingCapacity: true)
+        clipEditRangesByID.removeAll(keepingCapacity: true)
+    }
+
+    private func applyClipEditPresentation(_ packet: SubtitleTimelineLivePresentationPacket) -> Bool {
+        guard let topology = packet.clipEditTopology, let rowPresentationProvider,
+              packet.orderedFrameRangeTopologyID == topology.id,
+              packet.orderedFrameRangeSegmentIDs.count == topology.subtitles.count,
+              packet.orderedFrameRanges.count == topology.subtitles.count,
+              packet.presentationOrderRowOffsets.count == topology.subtitles.count,
+              Set(packet.presentationOrderRowOffsets) == Set(topology.subtitles.indices),
+              packet.orderedFrameRangeSegmentIDs == topology.snapshot.segments.map(\.id) else {
+            return false
+        }
+        if clipEditTopology?.id != topology.id {
+            guard Set(topology.subtitles.map(\.id)).count == topology.subtitles.count else { return false }
+            clipEditTopology = topology
+            clipEditRowsByID = Dictionary(uniqueKeysWithValues: topology.subtitles.map { ($0.id, $0) })
+            clipEditPresentationsByID = Dictionary(uniqueKeysWithValues: topology.subtitles.map { subtitle in
+                var row = rowPresentationProvider(subtitle)
+                row.isGap = subtitle.isGap
+                row.panelBackgroundColor = canonicalPanelBackground
+                return (subtitle.id, row)
+            })
+            clipEditRangesByID = [:]
+            installPresentationRows(
+                topology.subtitles.compactMap { clipEditPresentationsByID[$0.id] },
+                panelBackground: canonicalPanelBackground, focusedID: packet.selectedSegmentID
+            )
+        }
+        for (offset, id) in packet.orderedFrameRangeSegmentIDs.enumerated() {
+            let range = packet.orderedFrameRanges[offset]
+            guard clipEditRangesByID[id] != range, let original = clipEditRowsByID[id] else { continue }
+            let subtitle = original.relocatingForClipReorder(
+                id: id, index: original.index,
+                start: SubtitleTimeEditing.signedTime(for: range.startFrame, fps: topology.snapshot.fps),
+                end: SubtitleTimeEditing.signedTime(for: range.endFrame, fps: topology.snapshot.fps)
+            )
+            var row = rowPresentationProvider(subtitle)
+            row.isGap = subtitle.isGap
+            row.panelBackgroundColor = canonicalPanelBackground
+            clipEditRowsByID[id] = subtitle
+            clipEditPresentationsByID[id] = row
+            clipEditRangesByID[id] = range
+        }
+        let orderedIDs = packet.presentationOrderRowOffsets.map { packet.orderedFrameRangeSegmentIDs[$0] }
+        let previousIndices = indexByID
+        var moves: [(Int, Int)] = []
+        var height: CGFloat = 0
+        for (index, id) in orderedIDs.enumerated() {
+            guard let row = clipEditPresentationsByID[id], let oldIndex = previousIndices[id] else { return false }
+            if oldIndex != index { moves.append((oldIndex, index)) }
+            presentations[index] = row
+            rowHeights[index] = max(1, row.rowHeight)
+            rowMidpointOffsets[index] = height + rowHeights[index] / 2
+            height += rowHeights[index]
+            indexByID[id] = index
+        }
+        rowHeightSum = height
+        activeSubtitleID = packet.selectedSegmentID
+        UIView.performWithoutAnimation {
+            if !moves.isEmpty {
+                collectionView.performBatchUpdates {
+                    for (from, to) in moves {
+                        collectionView.moveItem(at: IndexPath(item: from, section: 0),
+                                                to: IndexPath(item: to, section: 0))
+                    }
+                }
+                flowLayout.invalidateLayout()
+                collectionView.layoutIfNeeded()
+            }
+            for case let cell as SubtitleEditorScrubTranscriptCell in collectionView.visibleCells {
+                guard let index = collectionView.indexPath(for: cell)?.item,
+                      presentations.indices.contains(index) else { continue }
+                let row = presentations[index]
+                cell.configure(presentation: row, selected: row.id == activeSubtitleID)
+            }
+        }
+        updateExposureMask()
+        return true
     }
 
     private func applyWholeSegmentMovePresentation(

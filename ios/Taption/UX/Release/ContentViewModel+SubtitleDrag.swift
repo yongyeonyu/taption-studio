@@ -1646,6 +1646,81 @@ extension ContentViewModel {
 }
 
 nonisolated enum SubtitleSeamAlignment {
+    /// Aligns a leading silence to the playhead and ripples its complete
+    /// following suffix. Persisted silence rows in that suffix move with the
+    /// real cues, so no row is left behind at the old frame.
+    static func leadingSilenceRippleRows(
+        in source: [SubtitleSegment],
+        gap: SilenceGapPlayheadPolicy.Resolution,
+        playheadFrame: Int,
+        fps: Double
+    ) -> [SubtitleSegment]? {
+        guard let followingSubtitleID = gap.followingSubtitleID,
+              let followingOffset = source.firstIndex(where: {
+                  $0.id == followingSubtitleID && !$0.isGap
+              }),
+              let delta = SilenceGapPlayheadPolicy.leadingGapRippleDelta(
+                  gapStartFrame: gap.gapStartFrame,
+                  gapEndFrame: gap.gapEndFrame,
+                  playheadFrame: playheadFrame
+              ) else {
+            return nil
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        // A persisted silence can sit between the projected leading gap and
+        // the first real cue. Move that row with the suffix too; otherwise
+        // the first cue would move across a stale gap and create an overlap.
+        let persistedGapOffset = source.firstIndex(where: {
+            $0.id == gap.gapSegmentID && $0.isGap
+        })
+        let suffixStart = persistedGapOffset.map { $0 + 1 }
+            ?? source.firstIndex(where: { segment in
+                FrameClockSync.segmentFrameRange(
+                    for: segment,
+                    fps: normalizedFPS
+                ).lowerBound >= gap.gapEndFrame
+            })
+            ?? followingOffset
+        var adjusted = source
+        for offset in suffixStart..<source.count {
+            let segment = source[offset]
+            let range = FrameClockSync.segmentFrameRange(
+                for: segment,
+                fps: normalizedFPS
+            )
+            let (startFrame, startOverflow) = range.lowerBound
+                .addingReportingOverflow(delta)
+            let (endFrame, endOverflow) = range.upperBound
+                .addingReportingOverflow(delta)
+            guard !startOverflow,
+                  !endOverflow,
+                  startFrame >= 0,
+                  endFrame > startFrame else {
+                return nil
+            }
+            adjusted[offset] = segment.updatingTiming(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                fps: normalizedFPS
+            )
+        }
+
+        if let persistedGapOffset {
+            if playheadFrame == gap.gapStartFrame {
+                adjusted.remove(at: persistedGapOffset)
+            } else {
+                adjusted[persistedGapOffset] = source[persistedGapOffset].updatingTiming(
+                    startFrame: gap.gapStartFrame,
+                    endFrame: playheadFrame,
+                    fps: normalizedFPS
+                )
+            }
+        }
+
+        return adjusted == source ? nil : adjusted
+    }
+
     static func alignedRows(
         in source: [SubtitleSegment],
         leftSegmentID: UUID,
@@ -1720,10 +1795,11 @@ private extension ContentViewModel {
     /// Owner (2026-07-29): "[자막][무음][자막] 인 경우 무음세그먼트에서 `I` 아이콘을
     /// 누르면 양쪽 자막이 현재 플레이해드에 맞춰지게 수정".
     ///
-    /// IMPORTANT!! Timing alignment changes visible timeline truth, and this
-    /// branch changes TWO captions at once, so it must stay a single commit:
-    /// one `subtitles` assignment plus one `registerSubtitleEdit`, or undo
-    /// would need two presses to restore the pair.
+    /// IMPORTANT!! Timing alignment changes visible timeline truth, and the
+    /// silence paths may change multiple rows at once, so each path must stay
+    /// a single commit: one `subtitles` assignment plus one
+    /// `registerSubtitleEdit`, or Undo would need multiple presses to restore
+    /// the edit.
     ///
     /// The silence is resolved through `SilenceGapPlayheadPolicy` — the same
     /// projected rows and gap-inclusive frame projection that publish the
@@ -1733,9 +1809,9 @@ private extension ContentViewModel {
     /// by a split/delete. Highlighted silence and aligned silence are now the
     /// same row by construction.
     ///
-    /// One-sided silence (before the first caption / after the last) is
-    /// deliberately NOT bridged: with only one neighbour there is no pair to
-    /// close, so it falls through to the existing nearest-edge alignment.
+    /// Leading silence ripples the complete following caption suffix to the
+    /// playhead. Trailing silence remains one-sided: with no following caption
+    /// there is no suffix to align, so it falls through to nearest-edge logic.
     func applyTabTimingSilenceBridgeIfNeeded(
         source: String,
         playheadFrame: Int,
@@ -1744,21 +1820,66 @@ private extension ContentViewModel {
         guard let gap = silenceGapAtPlayhead(
             using: timelineDerivedState(),
             playheadFrame: playheadFrame
-        ),
-        gap.bridgesTwoSubtitles,
-        let leftSegmentID = gap.precedingSubtitleID,
-        let rightSegmentID = gap.followingSubtitleID,
-        // Fail closed: only retime when the playhead provably grows BOTH
-        // captions, so this branch can never author a zero-length caption.
-        SilenceGapPlayheadPolicy.alignmentGrowsBothCaptions(
-            leftEndFrame: gap.gapStartFrame,
-            rightStartFrame: gap.gapEndFrame,
-            playheadFrame: playheadFrame
         ) else {
             return false
         }
 
         let before = subtitles
+        if gap.precedingSubtitleID == nil,
+           let followingSubtitleID = gap.followingSubtitleID,
+           let adjusted = SubtitleSeamAlignment.leadingSilenceRippleRows(
+               in: before,
+               gap: gap,
+               playheadFrame: playheadFrame,
+               fps: fps
+           ) {
+            subtitles = preservingSubtitlePersistentIndices(adjusted, basedOn: before)
+            selectedSubtitleID = followingSubtitleID
+            registerSubtitleEdit(before: before)
+            statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+            logAutomation(
+                "subtitle_tab_timing_requested",
+                fields: [
+                    "source": .string(source),
+                    "target_segment_id": .string(followingSubtitleID.uuidString),
+                    "target_edge": .string(SubtitleBoundaryEdge.start.rawValue),
+                    "target_behavior": .string(SubtitleBoundaryDragBehavior.singleEdgeMove.rawValue),
+                    "target_reason": .string("leading_silence_ripple"),
+                    "playhead_frame": .int(playheadFrame),
+                    "distance_frames": .int(gap.gapEndFrame - playheadFrame)
+                ]
+            )
+            logAutomation(
+                "subtitle_tab_timing_leading_silence_ripple_applied",
+                fields: [
+                    "source": .string(source),
+                    "gap_segment_id": .string(gap.gapSegmentID.uuidString),
+                    "gap_start_frame": .int(gap.gapStartFrame),
+                    "gap_end_frame": .int(gap.gapEndFrame),
+                    "playhead_frame": .int(playheadFrame),
+                    "ripple_delta_frames": .int(playheadFrame - gap.gapEndFrame),
+                    "following_segment_id": .string(followingSubtitleID.uuidString),
+                    "before_count": .int(before.count),
+                    "after_count": .int(adjusted.count),
+                    "status": .string("ok")
+                ]
+            )
+            return true
+        }
+
+        guard gap.bridgesTwoSubtitles,
+              let leftSegmentID = gap.precedingSubtitleID,
+              let rightSegmentID = gap.followingSubtitleID,
+              // Fail closed: only retime when the playhead provably grows BOTH
+              // captions, so this branch can never author a zero-length caption.
+              SilenceGapPlayheadPolicy.alignmentGrowsBothCaptions(
+                  leftEndFrame: gap.gapStartFrame,
+                  rightStartFrame: gap.gapEndFrame,
+                  playheadFrame: playheadFrame
+              ) else {
+            return false
+        }
+
         guard let leftOffset = before.firstIndex(where: { $0.id == leftSegmentID }),
               let rightOffset = before.firstIndex(where: { $0.id == rightSegmentID }),
               leftOffset < rightOffset else {

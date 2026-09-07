@@ -34,9 +34,9 @@ nonisolated enum SilenceGapPlayheadPolicy {
         let precedingSubtitleID: UUID?
         let followingSubtitleID: UUID?
 
-        /// `[자막][무음][자막]` — the owner's case. Only this shape gets the
-        /// paired alignment; a one-sided silence keeps the existing
-        /// nearest-edge behaviour.
+        /// `[자막][무음][자막]` — the paired-alignment case. A leading
+        /// one-sided silence has its own ripple alignment; a trailing silence
+        /// keeps the nearest-edge behaviour.
         var bridgesTwoSubtitles: Bool {
             precedingSubtitleID != nil && followingSubtitleID != nil
         }
@@ -96,5 +96,22 @@ nonisolated enum SilenceGapPlayheadPolicy {
         playheadFrame: Int
     ) -> Bool {
         playheadFrame >= leftEndFrame && playheadFrame < rightStartFrame
+    }
+
+    /// Returns the leading silence's ripple delta when `I` is pressed inside
+    /// that row. The leading outer edge remains at frame zero and every
+    /// following cue moves by this same delta, preserving each duration.
+    static func leadingGapRippleDelta(
+        gapStartFrame: Int,
+        gapEndFrame: Int,
+        playheadFrame: Int
+    ) -> Int? {
+        guard gapStartFrame == 0,
+              playheadFrame >= gapStartFrame,
+              playheadFrame < gapEndFrame else {
+            return nil
+        }
+        let delta = playheadFrame - gapEndFrame
+        return delta < 0 ? delta : nil
     }
 }

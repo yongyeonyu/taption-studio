@@ -1767,7 +1767,17 @@ struct ContentView: View {
                 model.selectSubtitle(segmentID)
             },
             onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
-                model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: preferredFrame)
+                let targetFrame = preferredFrame ?? (isClipReorderModeActive
+                    ? model.subtitle(for: segmentID).map {
+                        FrameClockSync.frame(for: $0.start, fps: model.videoState.normalizedFPS)
+                    }
+                    : nil)
+                model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: targetFrame)
+                if isClipReorderModeActive,
+                   let frame = targetFrame,
+                   let clipID = model.syncedNLEClipID(at: frame) {
+                    _ = clipReorderModeCoordinator.select(clipID: clipID)
+                }
             },
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
@@ -1893,7 +1903,8 @@ struct ContentView: View {
                     preferredClipID: preferredClipID,
                     resolvedSourceURLByClipID: model.nleClipReorderResolvedSourceURLByClipID(),
                     projectionCache: model.nleClipEditProjectionCache,
-                    presentationSubtitles: presentedTimelineSubtitles
+                    presentationSubtitles: presentedTimelineSubtitles,
+                    speechTimelineAnalysis: model.transcriptStore.snapshot.analysis
                 )
                 if didBegin {
                     model.recordNLEClipEditProjectionCacheUse(
@@ -1906,6 +1917,7 @@ struct ContentView: View {
                     if let snapshot = clipReorderModeCoordinator.documentSnapshot {
                         model.beginNLEClipReorderPreviewSession(from: snapshot)
                     }
+                    clipReorderModeCoordinator.followSelection(from: model)
                 }
             },
             onWillPresentPopup: {
@@ -2057,7 +2069,13 @@ struct ContentView: View {
             onSeekZero: { model.seekZero() },
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
-            onSeekToFrame: { frame in model.jumpToFrame(frame) },
+            onSeekToFrame: { frame in
+                model.jumpToFrame(frame)
+                if isClipReorderModeActive,
+                   let clipID = model.syncedNLEClipID(at: frame) {
+                    _ = clipReorderModeCoordinator.select(clipID: clipID)
+                }
+            },
             projectDisplayName: model.savedProjectDisplayName,
             onUpdateVideoCanvasDisplaySettings: { settings in
                 model.updateVideoCanvasDisplaySettings(settings)
@@ -2073,6 +2091,9 @@ struct ContentView: View {
             },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
+                if isClipReorderModeActive {
+                    _ = clipReorderModeCoordinator.select(clipID: clipID)
+                }
             },
             onClearNLEClipSelection: {
                 model.clearSelectedNLEClip()
@@ -2338,6 +2359,7 @@ struct ContentView: View {
             isAppModalInputBlocked: isHelpPresented
         )
         .environmentObject(clipReorderModeCoordinator)
+        .environment(\.clipEditPresentationCoordinator, model.committedSubtitlePresentationCoordinator)
         // iPad Home intentionally retains the editor-shaped shell. Replace
         // the editor subtree at the Home boundary so retained GPU/UIKit
         // surfaces, selections and popup drafts cannot display the prior

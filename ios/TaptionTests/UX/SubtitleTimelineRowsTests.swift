@@ -1191,6 +1191,70 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 45...75)
     }
 
+    @Test func leadingSilenceShrinkKeepsFollowingRowsAndExposesRemainingSilence() {
+        let leading = SubtitleTimelineRows.silenceSegment(
+            startFrame: 0,
+            endFrame: 150,
+            fps: 30,
+            index: 1
+        )
+        let first = SubtitleSegment(index: 2, start: 5, end: 6, text: "A")
+        let second = SubtitleSegment(index: 3, start: 7, end: 8, text: "B")
+
+        let adjusted = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [leading, first, second],
+            segmentID: leading.id,
+            edge: .end,
+            targetFrame: 90,
+            fps: 30,
+            totalFrames: 300,
+            behavior: .singleEdge,
+            enableMagnetSnapping: false
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[0], fps: 30) == 0...90)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[1], fps: 30) == 150...180)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 210...240)
+        let projected = SubtitleTimelineRows.rows(
+            for: adjusted,
+            duration: 10,
+            fps: 30,
+            includeLeading: true,
+            includeTrailing: false
+        )
+        #expect(
+            projected.contains {
+                $0.isGap && $0.start == 3.0 && $0.end == 5.0
+            }
+        )
+    }
+
+    @Test func leadingSilenceExpansionRipplesFollowingRowsWithoutOverlap() {
+        let leading = SubtitleTimelineRows.silenceSegment(
+            startFrame: 0,
+            endFrame: 150,
+            fps: 30,
+            index: 1
+        )
+        let first = SubtitleSegment(index: 2, start: 5, end: 6, text: "A")
+        let second = SubtitleSegment(index: 3, start: 7, end: 8, text: "B")
+
+        let adjusted = SubtitleBoundaryAdjustment.adjustedRows(
+            from: [leading, first, second],
+            segmentID: leading.id,
+            edge: .end,
+            targetFrame: 210,
+            fps: 30,
+            totalFrames: 360,
+            behavior: .singleEdge,
+            enableMagnetSnapping: false
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[0], fps: 30) == 0...210)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[1], fps: 30) == 210...240)
+        #expect(FrameClockSync.segmentFrameRange(for: adjusted[2], fps: 30) == 270...300)
+    }
+
     @Test func silenceLeftRippleKeepsLeadingSilenceOuterEdgeAtZero() {
         let leading = SubtitleTimelineRows.silenceSegment(
             startFrame: 0,

@@ -293,8 +293,7 @@ struct WaveformPanelView: View {
                     }()
                 let waveformGPUSceneConfiguration:
                     TimelineWaveformGPUSceneConfiguration? = {
-                        guard !cache.isEmpty,
-                              TimelineWaveformGPUScenePolicy.isEnabled else {
+                        guard !cache.isEmpty else {
                             return nil
                         }
                         let traits = UITraitCollection.current

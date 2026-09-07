@@ -4,6 +4,17 @@ import UIKit
 import QuartzCore
 import TaptionCoreEngine
 
+private struct ClipEditPresentationCoordinatorKey: EnvironmentKey {
+    static let defaultValue: SubtitleTimelineCommittedPresentationCoordinator? = nil
+}
+
+extension EnvironmentValues {
+    var clipEditPresentationCoordinator: SubtitleTimelineCommittedPresentationCoordinator? {
+        get { self[ClipEditPresentationCoordinatorKey.self] }
+        set { self[ClipEditPresentationCoordinatorKey.self] = newValue }
+    }
+}
+
 /// The one scalar frame ↔ content-space mapping shared by every timeline lane.
 ///
 /// The mapping is linear and therefore needs only two scales. It never
@@ -1127,6 +1138,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         TimelineRetainedPageResolutionOwner
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.clipEditPresentationCoordinator) private var clipEditPresentationCoordinator
 
     init(
         videoState: VideoPresentationState,
@@ -1650,6 +1662,28 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .offset(y: spineWaveformSurface.topY)
                     .allowsHitTesting(false)
                     .zIndex(1)
+                }
+
+                if let spineWaveformSurface {
+                    TimelineClipEditWaveformHostView(
+                        renderClock: spineRenderClock,
+                        configuration: spineWaveformSurface,
+                        settings: editorInterfaceSettings,
+                        frameInput: TimelineFrameInput(
+                            playheadTime: videoState.currentTime,
+                            playheadFrame: FrameClockSync.clampedFrame(Int(renderFrame.rounded()),
+                                                                      totalFrames: max(1, totalFrames)),
+                            contentOffsetX: layout.contentOffsetX,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isPlaying: isInterpolatingPlayback
+                        ),
+                        coordinator: committedSubtitlePresentationCoordinator ?? clipEditPresentationCoordinator
+                    )
+                    .frame(width: laneViewportWidth, height: max(1, spineWaveformSurface.height))
+                    .offset(y: spineWaveformSurface.topY)
+                    .allowsHitTesting(false)
+                    .zIndex(1.5)
                 }
 
                 if TimelineRenderSpinePolicy.isEnabled,

@@ -81,6 +81,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     ClipReorderTouchpadView(
                         filmstripTopInset: controlColumnLayout.specialAreaFrame.minY,
                         onSelect: callbacks.onSelectNLEClipReorderThumbnail,
+                        onSelectSubtitle: { callbacks.onSelectSubtitleSegment($0, nil) },
                         onMove: callbacks.onMoveNLEClipReorderThumbnail,
                         onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
                         onReset: callbacks.onResetNLEClipReorderMode,

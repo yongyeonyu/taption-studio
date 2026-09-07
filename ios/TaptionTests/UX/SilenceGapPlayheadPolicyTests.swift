@@ -152,6 +152,62 @@ struct SilenceGapPlayheadPolicyTests {
         )
     }
 
+    @Test func leadingGapRippleDeltaEndsAtPlayhead() {
+        #expect(
+            SilenceGapPlayheadPolicy.leadingGapRippleDelta(
+                gapStartFrame: 0,
+                gapEndFrame: 5,
+                playheadFrame: 3
+            ) == -2
+        )
+    }
+
+    @Test func leadingGapRippleDeltaAdmitsZeroAndRejectsFollowingEdge() {
+        #expect(
+            SilenceGapPlayheadPolicy.leadingGapRippleDelta(
+                gapStartFrame: 0,
+                gapEndFrame: 5,
+                playheadFrame: 0
+            ) == -5
+        )
+        #expect(
+            SilenceGapPlayheadPolicy.leadingGapRippleDelta(
+                gapStartFrame: 0,
+                gapEndFrame: 5,
+                playheadFrame: 5
+            ) == nil
+        )
+        #expect(
+            SilenceGapPlayheadPolicy.leadingGapRippleDelta(
+                gapStartFrame: 1,
+                gapEndFrame: 5,
+                playheadFrame: 3
+            ) == nil
+        )
+    }
+
+    @Test func leadingSilenceAtZeroRemovesOnlyTheCollapsedGap() throws {
+        let gap = SubtitleSegment(index: 1, start: 0, end: 2, text: "", isGap: true)
+        let cue = SubtitleSegment(index: 2, start: 2, end: 3, text: "First")
+        let result = try #require(SubtitleSeamAlignment.leadingSilenceRippleRows(
+            in: [gap, cue],
+            gap: .init(
+                gapSegmentID: gap.id,
+                gapStartFrame: 0,
+                gapEndFrame: 60,
+                precedingSubtitleID: nil,
+                followingSubtitleID: cue.id
+            ),
+            playheadFrame: 0,
+            fps: 30
+        ))
+        #expect(result.count == 1)
+        #expect(result[0].id == cue.id)
+        #expect(result[0].text == cue.text)
+        #expect(result[0].start == 0)
+        #expect(result[0].end == 1)
+    }
+
     /// The owner asked for a HIGHLIGHT, not for editable silence: a gap row tap
     /// still selects and never begins text editing, in either mode and even
     /// while an editing session holds the software keyboard.

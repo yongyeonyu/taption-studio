@@ -16,6 +16,416 @@ import Foundation
 /// Gap rows and subtitles not owned by any previous clip (e.g. sitting in a gap)
 /// are left untouched — they are timeline structure, not source-anchored content.
 nonisolated enum NLESubtitleTrimSync {
+    /// Diagnostic accounting for the Clip Edit subtitle materialization seam.
+    /// A piece is never silently dropped: an uncertain contiguous split is
+    /// collapsed to its source row, while a non-contiguous source row rejects
+    /// the preview so the prior document remains visible and recoverable.
+    nonisolated struct ClipEditSubtitleReconciliationMetrics: Equatable, Sendable {
+        let inputPieceCount: Int
+        let outputSubtitleCount: Int
+        let mergedUncertainPieceCount: Int
+        let acceptedWordSplitCount: Int
+        let missingWordTimingSourceCount: Int
+        let rejectedWordTimingSourceCount: Int
+        let unsafeNonContiguousSourceCount: Int
+        let vadObservedBoundaryCount: Int
+
+        var requiresReview: Bool {
+            missingWordTimingSourceCount > 0
+                || rejectedWordTimingSourceCount > 0
+                || unsafeNonContiguousSourceCount > 0
+        }
+    }
+
+    nonisolated struct ClipEditSubtitleReconciliationResult: Equatable, Sendable {
+        let subtitles: [SubtitleSegment]
+        let metrics: ClipEditSubtitleReconciliationMetrics
+        let isSafeToCommit: Bool
+    }
+
+    /// Reconciles frame-only Clip Edit pieces before the app reattaches the
+    /// source subtitle text. The package deliberately carries only
+    /// `sourceSubtitleID`; without this seam every piece receives the complete
+    /// sentence and a cut inside one caption becomes a full-text duplicate.
+    ///
+    /// Only contiguous pieces from one source row may be collapsed. Distinct
+    /// source IDs remain distinct, so real repeated speech and manual repeats
+    /// survive. A trusted acoustic word record can split the text once per
+    /// piece; VAD is observed for diagnostics only and never authorizes text
+    /// segmentation.
+    nonisolated static func reconcileClipEditSubtitlePieces(
+        subtitles: [SubtitleSegment],
+        sourceSubtitleIDBySegmentID: [UUID: UUID],
+        wordTimingsBySourceSubtitleID: [UUID: [SubtitleWordTiming]] = [:],
+        vadSpeechRanges: [WaveformSpeechRange] = [],
+        preservedSplitSourceSubtitleIDs: Set<UUID> = [],
+        fps: Double
+    ) -> ClipEditSubtitleReconciliationResult {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+
+        @inline(__always)
+        func frame(for time: TimeInterval) -> Int {
+            FrameClockSync.frame(for: time, fps: normalizedFPS, mode: .nearest)
+        }
+
+        let frameRanges = subtitles.map { subtitle in
+            let start = max(0, frame(for: subtitle.start))
+            return start...max(start + 1, frame(for: subtitle.end))
+        }
+        let sourceIDs = subtitles.map { sourceSubtitleIDBySegmentID[$0.id] }
+        var positionsBySourceID: [UUID: [Int]] = [:]
+        for (index, sourceID) in sourceIDs.enumerated() {
+            if let sourceID {
+                positionsBySourceID[sourceID, default: []].append(index)
+            }
+        }
+
+        let unsafeSourceIDs = Set<UUID>(
+            positionsBySourceID.compactMap { sourceID, positions -> UUID? in
+                guard positions.count > 1,
+                      !preservedSplitSourceSubtitleIDs.contains(sourceID) else {
+                    return nil
+                }
+                let isOneTimelineRun = zip(positions, positions.dropFirst()).allSatisfy {
+                    $0 + 1 == $1
+                        && frameRanges[$0].upperBound == frameRanges[$1].lowerBound
+                }
+                return isOneTimelineRun ? nil : sourceID
+            }
+        )
+        if !unsafeSourceIDs.isEmpty {
+            let metrics = ClipEditSubtitleReconciliationMetrics(
+                inputPieceCount: subtitles.count,
+                outputSubtitleCount: subtitles.count,
+                mergedUncertainPieceCount: 0,
+                acceptedWordSplitCount: 0,
+                missingWordTimingSourceCount: 0,
+                rejectedWordTimingSourceCount: 0,
+                unsafeNonContiguousSourceCount: unsafeSourceIDs.count,
+                vadObservedBoundaryCount: 0
+            )
+            return ClipEditSubtitleReconciliationResult(
+                subtitles: subtitles,
+                metrics: metrics,
+                isSafeToCommit: false
+            )
+        }
+
+        var output: [SubtitleSegment] = []
+        output.reserveCapacity(subtitles.count)
+        var mergedUncertainPieceCount = 0
+        var acceptedWordSplitCount = 0
+        var missingWordTimingSourceCount = 0
+        var rejectedWordTimingSourceCount = 0
+        var vadObservedBoundaryCount = 0
+
+        func append(_ subtitle: SubtitleSegment) {
+            let expectedIndex = output.count + 1
+            output.append(
+                subtitle.index == expectedIndex
+                    ? subtitle
+                    : subtitle.updatingIndex(expectedIndex)
+            )
+        }
+
+        var cursor = 0
+        while cursor < subtitles.count {
+            guard let sourceID = sourceIDs[cursor], !subtitles[cursor].isGap else {
+                append(subtitles[cursor])
+                cursor += 1
+                continue
+            }
+
+            let runStart = cursor
+            var runEnd = cursor + 1
+            while runEnd < subtitles.count,
+                  sourceIDs[runEnd] == sourceID,
+                  !subtitles[runEnd].isGap,
+                  frameRanges[runEnd - 1].upperBound == frameRanges[runEnd].lowerBound {
+                runEnd += 1
+            }
+            let run = Array(runStart..<runEnd)
+            guard run.count > 1 else {
+                append(subtitles[cursor])
+                cursor = runEnd
+                continue
+            }
+
+            let sourceSubtitle = subtitles[runStart]
+            let preservesSourceTextAndMetadata = run.allSatisfy { index in
+                let piece = subtitles[index]
+                return piece.text == sourceSubtitle.text
+                    && piece.speaker == sourceSubtitle.speaker
+                    && piece.speakerLineAssignments == sourceSubtitle.speakerLineAssignments
+                    && piece.speakerAvatarLinePerformances
+                        == sourceSubtitle.speakerAvatarLinePerformances
+                    && piece.source == sourceSubtitle.source
+            }
+            guard preservesSourceTextAndMetadata else {
+                // A same-lineage text mutation is a user edit, not a decoder
+                // repeat. Keep every row and do not infer a new sentence split.
+                for index in run { append(subtitles[index]) }
+                cursor = runEnd
+                continue
+            }
+
+            if preservedSplitSourceSubtitleIDs.contains(sourceID) {
+                for index in run { append(subtitles[index]) }
+                acceptedWordSplitCount += run.count - 1
+                cursor = runEnd
+                continue
+            }
+
+            let seams = run.dropLast().map { index in frameRanges[index].upperBound }
+            let wordTimings = wordTimingsBySourceSubtitleID[sourceID] ?? []
+            let trustedTexts = trustedWordSplitTexts(
+                subtitle: sourceSubtitle,
+                pieceIndices: run,
+                frameRanges: frameRanges,
+                wordTimings: wordTimings,
+                vadSpeechRanges: vadSpeechRanges,
+                fps: normalizedFPS
+            )
+            if let trustedTexts {
+                for (offset, index) in run.enumerated() {
+                    append(subtitles[index].updatingText(trustedTexts[offset]))
+                }
+                acceptedWordSplitCount += seams.count
+            } else {
+                let hasWordEvidence = !wordTimings.isEmpty
+                if hasWordEvidence {
+                    rejectedWordTimingSourceCount += 1
+                } else {
+                    missingWordTimingSourceCount += 1
+                }
+                let merged = sourceSubtitle.relocatingForClipReorder(
+                    id: sourceSubtitle.id,
+                    index: output.count + 1,
+                    start: sourceSubtitle.start,
+                    end: subtitles[runEnd - 1].end
+                )
+                append(merged)
+                mergedUncertainPieceCount += run.count - 1
+            }
+
+            for seam in seams {
+                let seamTime = FrameClockSync.time(for: seam, fps: normalizedFPS)
+                if vadSpeechRanges.contains(where: { $0.start <= seamTime && seamTime < $0.end }) {
+                    vadObservedBoundaryCount += 1
+                }
+            }
+            cursor = runEnd
+        }
+
+        let metrics = ClipEditSubtitleReconciliationMetrics(
+            inputPieceCount: subtitles.count,
+            outputSubtitleCount: output.count,
+            mergedUncertainPieceCount: mergedUncertainPieceCount,
+            acceptedWordSplitCount: acceptedWordSplitCount,
+            missingWordTimingSourceCount: missingWordTimingSourceCount,
+            rejectedWordTimingSourceCount: rejectedWordTimingSourceCount,
+            unsafeNonContiguousSourceCount: 0,
+            vadObservedBoundaryCount: vadObservedBoundaryCount
+        )
+        return ClipEditSubtitleReconciliationResult(
+            subtitles: output,
+            metrics: metrics,
+            isSafeToCommit: true
+        )
+    }
+
+    /// Converts the reopen-safe speech asset into the word evidence consumed by
+    /// Clip Edit. Only acoustically aligned word units are eligible; estimated
+    /// grapheme/VAD units never become text split authority.
+    nonisolated static func wordTimingsBySubtitleID(
+        from analysis: SpeechTimelineAnalysis
+    ) -> [UUID: [SubtitleWordTiming]] {
+        let fps = analysis.canonicalFrameRate.framesPerSecond
+        guard fps.isFinite, fps > 0 else { return [:] }
+        let strategyByProvenanceID = Dictionary(
+            uniqueKeysWithValues: analysis.provenanceTable.map {
+                ($0.id, $0.provenance.strategyID)
+            }
+        )
+        var result: [UUID: [SubtitleWordTiming]] = [:]
+        for unit in analysis.units where unit.kind == .word {
+            guard unit.timingQuality == .alignedAcoustic,
+                  let parentID = unit.parentID,
+                  parentID.hasPrefix("cue:"),
+                  let subtitleID = UUID(uuidString: String(parentID.dropFirst(4))),
+                  unit.canonicalFrameRange.end > unit.canonicalFrameRange.start else {
+                continue
+            }
+            let range = unit.canonicalFrameRange
+            result[subtitleID, default: []].append(
+                SubtitleWordTiming(
+                    text: unit.text,
+                    tokenIDs: unit.tokenIDs,
+                    provenanceStrategyID: unit.provenanceID.flatMap {
+                        strategyByProvenanceID[$0]
+                    },
+                    start: FrameClockSync.time(for: range.start, fps: fps),
+                    end: FrameClockSync.time(for: range.end, fps: fps),
+                    probability: unit.confidence ?? 0
+                )
+            )
+        }
+        for sourceID in Array(result.keys) {
+            result[sourceID]?.sort {
+                if $0.start != $1.start { return $0.start < $1.start }
+                return $0.end < $1.end
+            }
+        }
+        return result
+    }
+
+    private nonisolated static func trustedWordSplitTexts(
+        subtitle: SubtitleSegment,
+        pieceIndices: [Int],
+        frameRanges: [ClosedRange<Int>],
+        wordTimings: [SubtitleWordTiming],
+        vadSpeechRanges: [WaveformSpeechRange],
+        fps: Double
+    ) -> [String]? {
+        guard wordTimings.count >= pieceIndices.count,
+              wordTimings.allSatisfy({ timing in
+                  timing.start.isFinite
+                      && timing.end.isFinite
+                      && timing.end > timing.start
+                      && timing.probability >= SubtitleTimingPolicy.shippingDefault
+                          .wordBoundaryMinimumProbability
+                      && timing.provenanceStrategyID != nil
+              }) else {
+            return nil
+        }
+        let words = wordTimings.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            return $0.end < $1.end
+        }
+        let subtitleStartFrame = frameRanges[pieceIndices.first!].lowerBound
+        let subtitleEndFrame = frameRanges[pieceIndices.last!].upperBound
+        let wordFrames = words.map { timing in
+            (
+                start: FrameClockSync.frame(for: timing.start, fps: fps, mode: .nearest),
+                end: FrameClockSync.frame(for: timing.end, fps: fps, mode: .nearest)
+            )
+        }
+        guard wordFrames.allSatisfy({ word in
+                  word.end > word.start
+                      && word.end > subtitleStartFrame
+                      && word.start < subtitleEndFrame
+              }),
+              zip(wordFrames, wordFrames.dropFirst()).allSatisfy({ pair in
+                  pair.0.end > pair.0.start
+                      && pair.0.start <= pair.1.start
+                      && pair.0.end <= pair.1.end
+              }) else {
+            return nil
+        }
+
+        if !vadSpeechRanges.isEmpty {
+            guard words.allSatisfy({ timing in
+                vadSpeechRanges.contains { range in
+                    max(timing.start, range.start) < min(timing.end, range.end)
+                }
+            }) else {
+                return nil
+            }
+        }
+
+        let normalizedText = subtitle.text
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let recognizedText = words.map(\.text)
+            .joined()
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard normalizedText == recognizedText else { return nil }
+
+        var owners: [Int] = []
+        owners.reserveCapacity(words.count)
+        for word in wordFrames {
+            let owner = pieceIndices.indices.max { lhs, rhs in
+                let lhsOverlap = overlap(word, with: frameRanges[pieceIndices[lhs]])
+                let rhsOverlap = overlap(word, with: frameRanges[pieceIndices[rhs]])
+                if lhsOverlap != rhsOverlap { return lhsOverlap < rhsOverlap }
+                return lhs > rhs
+            }
+            guard let owner,
+                  overlap(word, with: frameRanges[pieceIndices[owner]]) > 0 else {
+                return nil
+            }
+            owners.append(owner)
+        }
+        guard owners == owners.sorted(),
+              Set(owners) == Set(pieceIndices.indices) else {
+            return nil
+        }
+        var wordCounts: [Int] = []
+        for seamIndex in pieceIndices.indices.dropLast() {
+            guard let firstWordAfterSeam = owners.firstIndex(where: { $0 > seamIndex }) else {
+                return nil
+            }
+            wordCounts.append(
+                words.prefix(firstWordAfterSeam).reduce(0) {
+                    $0 + $1.text.filter { !$0.isWhitespace }.count
+                }
+            )
+        }
+        return splitText(
+            subtitle.text,
+            compactCharacterCounts: wordCounts
+        )
+    }
+
+    private nonisolated static func overlap(
+        _ word: (start: Int, end: Int),
+        with piece: ClosedRange<Int>
+    ) -> Int {
+        max(0, min(word.end, piece.upperBound) - max(word.start, piece.lowerBound))
+    }
+
+    private nonisolated static func splitText(
+        _ text: String,
+        compactCharacterCounts: [Int]
+    ) -> [String]? {
+        guard !compactCharacterCounts.isEmpty,
+              compactCharacterCounts.allSatisfy({ $0 > 0 }),
+              compactCharacterCounts == compactCharacterCounts.sorted() else {
+            return nil
+        }
+        let characters = Array(text)
+        let totalCompactCount = characters.reduce(0) {
+            $0 + ($1.isWhitespace ? 0 : 1)
+        }
+        guard compactCharacterCounts.allSatisfy({ $0 < totalCompactCount }) else {
+            return nil
+        }
+        var pieces: [String] = []
+        var start = 0
+        var compactCount = 0
+        for target in compactCharacterCounts {
+            var end = start
+            while end < characters.count, compactCount < target {
+                if !characters[end].isWhitespace { compactCount += 1 }
+                end += 1
+            }
+            while end < characters.count, characters[end].isWhitespace { end += 1 }
+            let piece = String(characters[start..<end])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !piece.isEmpty else { return nil }
+            pieces.append(piece)
+            start = end
+        }
+        let tail = String(characters[start...])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tail.isEmpty else { return nil }
+        pieces.append(tail)
+        return pieces
+    }
+
     /// Precomputes subtitle-to-source ownership once at clip-reorder entry.
     /// Every live order then performs direct clip-ID bucket placement plus a
     /// linear gap merge, instead of rebuilding interval indexes, recovering
@@ -24,11 +434,14 @@ nonisolated enum NLESubtitleTrimSync {
         struct PreviewResult: Sendable {
             let subtitles: [SubtitleSegment]
             let frameRanges: [ClosedRange<Int>]
+            let subtitleReconciliationMetrics: ClipEditSubtitleReconciliationMetrics
         }
 
         private struct SourcePiece: Sendable {
             let id: UUID
             let ownerClipID: String
+            let timelineStartFrame: Int
+            let timelineEndFrame: Int
             let sourceStartFrame: Int
             let sourceEndFrame: Int
         }
@@ -65,20 +478,31 @@ nonisolated enum NLESubtitleTrimSync {
         private let passthroughPlacements: [PreparedPlacement]
         private let supportsOrderedBucketPlacement: Bool
         private let hasSourceOwnedRows: Bool
+        private let wordTimingsBySourceSubtitleID: [UUID: [SubtitleWordTiming]]
+        private let vadSpeechRanges: [WaveformSpeechRange]
+        private let preservedSplitSourceSubtitleIDs: Set<UUID>
+        private let preSplitTextByPieceID: [UUID: String]
         private let frameRateNumerator: Double
         private let frameRateDenominator: Double
 
         init?(
             previousClips: [AISSProjectMappedClip],
             subtitles: [SubtitleSegment],
-            fps: Double
+            fps: Double,
+            speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
+            vadSpeechRanges: [WaveformSpeechRange] = []
         ) {
             let rate = FrameTimeQuantizer.rate(for: fps)
             let numerator = Double(rate.numerator)
             let denominator = Double(rate.denominator)
+            let wordEvidenceBySourceID = speechTimelineAnalysis.map {
+                NLESubtitleTrimSync.wordTimingsBySubtitleID(from: $0)
+            } ?? [:]
             frameRateNumerator = numerator
             frameRateDenominator = denominator
             previousClipCount = previousClips.count
+            wordTimingsBySourceSubtitleID = wordEvidenceBySourceID
+            self.vadSpeechRanges = vadSpeechRanges
             let clipsByID = Dictionary(
                 previousClips.map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first }
@@ -96,6 +520,12 @@ nonisolated enum NLESubtitleTrimSync {
                 )
             }
 
+            @inline(__always)
+            func time(for frame: Int) -> TimeInterval {
+                guard frame > 0 else { return 0 }
+                return Double(frame) * denominator / numerator
+            }
+
             let previousTimelineIndex = TimelineClipIntervalIndex(clips: previousClips)
             var rows: [PreparedRow] = []
             rows.reserveCapacity(subtitles.count)
@@ -107,6 +537,9 @@ nonisolated enum NLESubtitleTrimSync {
             var passthrough: [PreparedPlacement] = []
             var preparedSourceFrameRanges: [ClosedRange<Int>] = []
             preparedSourceFrameRanges.reserveCapacity(subtitles.count)
+            var preservedSplitSourceSubtitleIDs = Set<UUID>()
+            var preSplitTextByPieceID: [UUID: String] = [:]
+            let resolvedVADSpeechRanges = vadSpeechRanges
             var sourceOrder = 0
 
             for subtitle in subtitles {
@@ -160,6 +593,8 @@ nonisolated enum NLESubtitleTrimSync {
                     pieces.append(SourcePiece(
                         id: subtitle.id,
                         ownerClipID: previous.id,
+                        timelineStartFrame: overlapStartFrame,
+                        timelineEndFrame: overlapEndFrame,
                         sourceStartFrame: sourceStartFrame,
                         sourceEndFrame: sourceStartFrame
                             + (overlapEndFrame - overlapStartFrame)
@@ -170,17 +605,64 @@ nonisolated enum NLESubtitleTrimSync {
                         SourcePiece(
                             id: UUID(),
                             ownerClipID: piece.ownerClipID,
+                            timelineStartFrame: piece.timelineStartFrame,
+                            timelineEndFrame: piece.timelineEndFrame,
                             sourceStartFrame: piece.sourceStartFrame,
                             sourceEndFrame: piece.sourceEndFrame
                         )
                     }
                     : pieces
                 rows.append(.sourceOwned(subtitle, stablePieces))
+                let preSplitTexts: [UUID: String] = {
+                    guard stablePieces.count > 1,
+                          let wordTimings = wordEvidenceBySourceID[subtitle.id],
+                          !wordTimings.isEmpty else {
+                        return [:]
+                    }
+                    let evidencePieces = stablePieces.map { piece in
+                        SubtitleSegment(
+                            id: piece.id,
+                            index: 1,
+                            start: time(for: piece.timelineStartFrame),
+                            end: time(for: piece.timelineEndFrame),
+                            text: subtitle.text,
+                            speaker: subtitle.speaker,
+                            speakerLineAssignments: subtitle.speakerLineAssignments,
+                            speakerAvatarLinePerformances: subtitle.speakerAvatarLinePerformances,
+                            source: subtitle.source
+                        )
+                    }
+                    let evidence = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+                        subtitles: evidencePieces,
+                        sourceSubtitleIDBySegmentID: Dictionary(
+                            uniqueKeysWithValues: evidencePieces.map {
+                                ($0.id, subtitle.id)
+                            }
+                        ),
+                        wordTimingsBySourceSubtitleID: [subtitle.id: wordTimings],
+                        vadSpeechRanges: resolvedVADSpeechRanges,
+                        fps: numerator / denominator
+                    )
+                    guard evidence.isSafeToCommit,
+                          evidence.subtitles.count == stablePieces.count,
+                          evidence.metrics.acceptedWordSplitCount == stablePieces.count - 1 else {
+                        return [:]
+                    }
+                    return Dictionary(
+                        uniqueKeysWithValues: evidence.subtitles.map { ($0.id, $0.text) }
+                    )
+                }()
+                if preSplitTexts.count == stablePieces.count {
+                    preservedSplitSourceSubtitleIDs.insert(subtitle.id)
+                    preSplitTextByPieceID.merge(preSplitTexts) { _, latest in latest }
+                }
                 for piece in stablePieces {
                     ownedTemplates[piece.ownerClipID, default: []].append(
                         OwnedPlacementTemplate(
                             id: piece.id,
-                            subtitle: subtitle,
+                            subtitle: preSplitTexts[piece.id].map {
+                                subtitle.updatingText($0)
+                            } ?? subtitle,
                             sourceStartFrame: piece.sourceStartFrame,
                             sourceEndFrame: piece.sourceEndFrame,
                             sourceOrder: sourceOrder
@@ -219,6 +701,8 @@ nonisolated enum NLESubtitleTrimSync {
                 $0.timelineEndFrame <= $1.timelineStartFrame
             }
             hasSourceOwnedRows = containsSourceOwnedRow
+            self.preservedSplitSourceSubtitleIDs = preservedSplitSourceSubtitleIDs
+            self.preSplitTextByPieceID = preSplitTextByPieceID
         }
 
         func recomputedSubtitles(
@@ -288,7 +772,17 @@ nonisolated enum NLESubtitleTrimSync {
             guard hasSourceOwnedRows else {
                 return PreviewResult(
                     subtitles: sourceRows,
-                    frameRanges: sourceFrameRanges
+                    frameRanges: sourceFrameRanges,
+                    subtitleReconciliationMetrics: ClipEditSubtitleReconciliationMetrics(
+                        inputPieceCount: sourceRows.count,
+                        outputSubtitleCount: sourceRows.count,
+                        mergedUncertainPieceCount: 0,
+                        acceptedWordSplitCount: 0,
+                        missingWordTimingSourceCount: 0,
+                        rejectedWordTimingSourceCount: 0,
+                        unsafeNonContiguousSourceCount: 0,
+                        vadObservedBoundaryCount: 0
+                    )
                 )
             }
 
@@ -429,9 +923,12 @@ nonisolated enum NLESubtitleTrimSync {
                                 + (visibleStart - updatedClip.sourceStartFrame)
                             let timelineEndFrame = timelineStartFrame
                                 + (visibleEnd - visibleStart)
+                            let pieceSubtitle = preSplitTextByPieceID[piece.id].map {
+                                subtitle.updatingText($0)
+                            } ?? subtitle
                             placements.append(PreparedPlacement(
                                 id: piece.id,
-                                subtitle: subtitle,
+                                subtitle: pieceSubtitle,
                                 start: time(for: timelineStartFrame),
                                 end: time(for: timelineEndFrame),
                                 startFrame: timelineStartFrame,
@@ -455,34 +952,43 @@ nonisolated enum NLESubtitleTrimSync {
             }
             var result: [SubtitleSegment] = []
             result.reserveCapacity(placements.count)
-            var resultFrameRanges: [ClosedRange<Int>] = []
-            resultFrameRanges.reserveCapacity(placements.count)
+            var sourceSubtitleIDBySegmentID: [UUID: UUID] = [:]
+            sourceSubtitleIDBySegmentID.reserveCapacity(placements.count)
             for (offset, placement) in placements.enumerated() {
                 let index = offset + 1
                 let subtitle = placement.subtitle
-                resultFrameRanges.append(
-                    placement.startFrame...max(
-                        placement.startFrame + 1,
-                        placement.endFrame
-                    )
-                )
                 if placement.id == subtitle.id,
                    index == subtitle.index,
                    placement.start == subtitle.start,
                    placement.end == subtitle.end {
                     result.append(subtitle)
-                    continue
+                } else {
+                    result.append(subtitle.relocatingForClipReorder(
+                        id: placement.id,
+                        index: index,
+                        start: placement.start,
+                        end: placement.end
+                    ))
                 }
-                result.append(subtitle.relocatingForClipReorder(
-                    id: placement.id,
-                    index: index,
-                    start: placement.start,
-                    end: placement.end
-                ))
+                sourceSubtitleIDBySegmentID[placement.id] = subtitle.id
+            }
+            let reconciliation = NLESubtitleTrimSync.reconcileClipEditSubtitlePieces(
+                subtitles: result,
+                sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID,
+                wordTimingsBySourceSubtitleID: [:],
+                vadSpeechRanges: vadSpeechRanges,
+                preservedSplitSourceSubtitleIDs: preservedSplitSourceSubtitleIDs,
+                fps: frameRateNumerator / frameRateDenominator
+            )
+            guard reconciliation.isSafeToCommit else { return nil }
+            let resultFrameRanges = reconciliation.subtitles.map { subtitle in
+                let startFrame = frame(for: subtitle.start)
+                return startFrame...max(startFrame + 1, frame(for: subtitle.end))
             }
             return PreviewResult(
-                subtitles: result,
-                frameRanges: resultFrameRanges
+                subtitles: reconciliation.subtitles,
+                frameRanges: resultFrameRanges,
+                subtitleReconciliationMetrics: reconciliation.metrics
             )
         }
     }

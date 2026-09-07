@@ -11,6 +11,52 @@ import UIKit
 /// live while glyph and arrow transforms remain fixed in screen space.
 @MainActor
 struct TimelineSegmentSurfaceHostTests {
+    @Test func clipEditTopologyShowsSplitIDsAndSurvivesStaleReconciliationUntilCancel() {
+        let original = SubtitleSegment(index: 1, start: 0, end: 2, text: "one two")
+        let split = [SubtitleSegment(index: 1, start: 0, end: 1, text: "one"),
+                     SubtitleSegment(index: 2, start: 1, end: 2, text: "two")]
+        let canonical = TimelineSnapshot.build(documentVersion: 1, subtitles: [original],
+                                               clips: [], totalFrames: 120, fps: 30)
+        let topology = SubtitleTimelineClipEditTopology(
+            id: UUID(), canonicalRevision: 1,
+            snapshot: .build(documentVersion: 1, subtitles: split, clips: [], totalFrames: 120, fps: 30),
+            subtitles: split)
+        let host = TimelineSegmentSurfaceHostUIView(frame: CGRect(x: 0, y: 0, width: 800, height: 80))
+        host.configure(config(subtitleFill: .systemBlue))
+        let input = TimelineFrameInput(playheadTime: 0, playheadFrame: 0,
+                                       contentOffsetX: 400, contentWidth: 800,
+                                       viewportWidth: 800, isPlaying: false)
+        host.applyFrame(snapshot: canonical, frameInput: input,
+                        committedSubtitleRevision: 1, canonicalSubtitleRevision: 1)
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(broker)
+        let rejected = broker.publishLive(
+            phase: .changed, replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topology.id,
+            orderedFrameRangeSegmentIDs: split.map(\.id),
+            orderedFrameRanges: [.init(startFrame: 30, endFrame: 60)],
+            frameRanges: [:], clipEditTopology: topology)
+        #expect(!rejected.allMountedConsumersApplied)
+        #expect(host.frameRangeForTesting(segmentID: original.id) == .init(startFrame: 0, endFrame: 60))
+        #expect(host.frameRangeForTesting(segmentID: split[0].id) == nil)
+        let result = broker.publishLive(
+            phase: .changed, replacesAllFrameRanges: true,
+            orderedFrameRangeTopologyID: topology.id,
+            orderedFrameRangeSegmentIDs: split.map(\.id),
+            orderedFrameRanges: [.init(startFrame: 30, endFrame: 60), .init(startFrame: 0, endFrame: 30)],
+            presentationOrderRowOffsets: [1, 0], presentationPrefixMaximumEndFrames: [30, 60],
+            presentationSubtitleFrameRuns: [0...60], frameRanges: [:], clipEditTopology: topology)
+        #expect(result.allMountedConsumersApplied)
+        #expect(host.frameRangeForTesting(segmentID: split[0].id) == .init(startFrame: 30, endFrame: 60))
+        host.applyFrame(snapshot: canonical, frameInput: input,
+                        committedSubtitleRevision: 1, canonicalSubtitleRevision: 1)
+        #expect(host.frameRangeForTesting(segmentID: split[0].id) == .init(startFrame: 30, endFrame: 60))
+        _ = broker.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(host.frameRangeForTesting(segmentID: original.id) == .init(startFrame: 0, endFrame: 60))
+        #expect(host.frameRangeForTesting(segmentID: split[0].id) == nil)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     @MainActor
     private final class RetainedSurfaceProbe:
         TimelinePinchRetainedSurfaceParticipant {

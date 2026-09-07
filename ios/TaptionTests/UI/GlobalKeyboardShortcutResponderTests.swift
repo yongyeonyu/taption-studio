@@ -910,6 +910,216 @@ struct GlobalKeyboardShortcutResponderTests {
         )
     }
 
+    @Test func touchFrameStepHoldRequiresTheCurrentSinglePress() {
+        #expect(VideoTransportHoldLifecyclePolicy.acceptsContact(isPressActive: false))
+        #expect(!VideoTransportHoldLifecyclePolicy.acceptsContact(isPressActive: true))
+
+        let admitted = VideoTransportHoldLifecyclePolicy.canStartFastScan(
+            isEnabled: true,
+            hasLongPressAction: true,
+            isPressActive: true,
+            hasActivePressToken: true,
+            hasRepeatTask: false
+        )
+        #expect(admitted)
+        #expect(
+            !VideoTransportHoldLifecyclePolicy.canStartFastScan(
+                isEnabled: true,
+                hasLongPressAction: true,
+                isPressActive: true,
+                hasActivePressToken: true,
+                hasRepeatTask: false,
+                hasSingleNativeTouch: false
+            )
+        )
+
+        // A release/cancel or a late recognizer callback has no active press.
+        #expect(
+            !VideoTransportHoldLifecyclePolicy.canStartFastScan(
+                isEnabled: true,
+                hasLongPressAction: true,
+                isPressActive: false,
+                hasActivePressToken: false,
+                hasRepeatTask: false
+            )
+        )
+        // A competing touch cannot replace the already admitted press.
+        #expect(
+            !VideoTransportHoldLifecyclePolicy.canStartFastScan(
+                isEnabled: true,
+                hasLongPressAction: true,
+                isPressActive: true,
+                hasActivePressToken: false,
+                hasRepeatTask: false
+            )
+        )
+        #expect(
+            !VideoTransportHoldLifecyclePolicy.canStartFastScan(
+                isEnabled: true,
+                hasLongPressAction: true,
+                isPressActive: true,
+                hasActivePressToken: true,
+                hasRepeatTask: true
+            )
+        )
+    }
+
+    @Test func touchFrameStepHoldStopsWhenReleaseCancelsOrReplacesItsPress() {
+        let firstPress = "first"
+        let secondPress = "second"
+        var dispatchedSteps = 0
+
+        func dispatchStep(
+            activePressToken: String?,
+            candidatePressToken: String?,
+            isPressActive: Bool
+        ) {
+            guard VideoTransportHoldLifecyclePolicy.ownsPress(
+                activePressToken: activePressToken,
+                candidatePressToken: candidatePressToken,
+                isPressActive: isPressActive
+            ) else { return }
+            dispatchedSteps += 1
+        }
+
+        dispatchStep(
+            activePressToken: firstPress,
+            candidatePressToken: firstPress,
+            isPressActive: true
+        )
+        // A cancelled/released gesture cannot run another repeat tick.
+        dispatchStep(
+            activePressToken: firstPress,
+            candidatePressToken: firstPress,
+            isPressActive: false
+        )
+        // A new contact cannot revive the old task's captured token.
+        dispatchStep(
+            activePressToken: secondPress,
+            candidatePressToken: firstPress,
+            isPressActive: true
+        )
+        dispatchStep(
+            activePressToken: secondPress,
+            candidatePressToken: secondPress,
+            isPressActive: true
+        )
+        #expect(dispatchedSteps == 2)
+    }
+
+    @Test func nativeTouchLifecycleRejectsASecondIdentityAndCancelsRepeat() {
+        final class TouchProbe {}
+        let firstProbe = TouchProbe()
+        let secondProbe = TouchProbe()
+        let firstTouchID = ObjectIdentifier(firstProbe)
+        let secondTouchID = ObjectIdentifier(secondProbe)
+
+        var activeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+            phase: .began,
+            currentTouchIDs: [],
+            eventTouchIDs: [firstTouchID]
+        )
+        #expect(activeTouchIDs == [firstTouchID])
+        #expect(
+            !VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: .began,
+                currentTouchIDs: [],
+                eventTouchIDs: [firstTouchID],
+                activeTouchCount: 1
+            )
+        )
+
+        let secondTouchEvent: Set<ObjectIdentifier> = [firstTouchID, secondTouchID]
+        #expect(
+            VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: .multitouch,
+                currentTouchIDs: activeTouchIDs,
+                eventTouchIDs: secondTouchEvent,
+                activeTouchCount: 2
+            )
+        )
+        activeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+            phase: .multitouch,
+            currentTouchIDs: activeTouchIDs,
+            eventTouchIDs: secondTouchEvent
+        )
+        #expect(activeTouchIDs.isEmpty)
+    }
+
+    @Test func nativeTouchLifecycleStopsOnLiftAndSystemCancellation() {
+        final class TouchProbe {}
+        let firstProbe = TouchProbe()
+        let firstTouchID = ObjectIdentifier(firstProbe)
+        let firstTouch: Set<ObjectIdentifier> = [firstTouchID]
+
+        var activeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+            phase: .began,
+            currentTouchIDs: [],
+            eventTouchIDs: firstTouch
+        )
+        #expect(
+            VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: .ended,
+                currentTouchIDs: activeTouchIDs,
+                eventTouchIDs: firstTouch,
+                activeTouchCount: 0
+            )
+        )
+        activeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+            phase: .ended,
+            currentTouchIDs: activeTouchIDs,
+            eventTouchIDs: firstTouch
+        )
+        #expect(activeTouchIDs.isEmpty)
+
+        activeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+            phase: .began,
+            currentTouchIDs: [],
+            eventTouchIDs: firstTouch
+        )
+        #expect(
+            VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: .cancelled,
+                currentTouchIDs: activeTouchIDs,
+                eventTouchIDs: firstTouch,
+                activeTouchCount: 0
+            )
+        )
+        #expect(
+            VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+                phase: .cancelled,
+                currentTouchIDs: activeTouchIDs,
+                eventTouchIDs: firstTouch
+            ).isEmpty
+        )
+    }
+
+    @Test func keyboardPlaybackToggleStopsHeldArrowRepeatBeforeCallback() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var repeatKeySeenByPlaybackToggle: UIKeyboardHIDUsage?
+        responder.onPlayPause = {
+            repeatKeySeenByPlaybackToggle = responder.activeShortcutRepeatKeyForTesting
+        }
+
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: []
+            ) == .handled("step_frame_right")
+        )
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+
+        // The playback state may already be true when another play request
+        // arrives; the callback must still see the repeat stopped.
+        responder.isPlaying = true
+        responder.triggerSpacebarShortcutForTesting()
+
+        #expect(repeatKeySeenByPlaybackToggle == nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        responder.tearDownForDismantle()
+    }
+
     @Test func escapeArrowChordRoutesPlaybackJumpsWhileSoloEscapeStillCancels() {
         let responder = GlobalKeyboardShortcutResponder()
         var escapeCount = 0

@@ -1,6 +1,219 @@
 import Combine
 import SwiftUI
 import os
+import UIKit
+
+/// The existing Canvas remains the ordinary renderer. Clip Edit installs this
+/// already-mounted opaque layer above it (and Metal), so an input can move
+/// retained source paths before SwiftUI reconciles either underlying surface.
+@MainActor
+struct TimelineClipEditWaveformHostView: UIViewRepresentable {
+    let renderClock: TimelineRenderClock
+    let configuration: TimelineWaveformGPUSceneConfiguration
+    let settings: EditorInterfaceSettings
+    let frameInput: TimelineFrameInput
+    let coordinator: SubtitleTimelineCommittedPresentationCoordinator?
+
+    func makeUIView(context: Context) -> TimelineClipEditWaveformUIView {
+        let view = TimelineClipEditWaveformUIView()
+        view.configure(configuration, settings: settings)
+        view.applyFrame(frameInput)
+        view.bind(coordinator)
+        renderClock.setContentTranslationConsumer(owner: view) { [weak view] _, input in
+            view?.applyFrame(input)
+        }
+        view.onDismantle = { [renderClock, weak view] in
+            guard let view else { return }
+            view.bind(nil)
+            renderClock.removeContentTranslationConsumer(owner: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ view: TimelineClipEditWaveformUIView, context: Context) {
+        view.configure(configuration, settings: settings)
+        view.applyFrame(frameInput)
+        view.bind(coordinator)
+    }
+
+    static func dismantleUIView(_ view: TimelineClipEditWaveformUIView, coordinator: ()) {
+        view.onDismantle?()
+    }
+}
+
+@MainActor
+final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPresentationConsumer {
+    private struct Node {
+        let source: Range<Int>
+        let width: CGFloat
+        let container: CALayer
+        let waveform: CAShapeLayer
+    }
+
+    var onDismantle: (() -> Void)?
+    private weak var coordinator: SubtitleTimelineCommittedPresentationCoordinator?
+    private var configuration: TimelineWaveformGPUSceneConfiguration?
+    private var settings: EditorInterfaceSettings?
+    private var frameInput: TimelineFrameInput?
+    private var frameMap: TimelineClipEditFrameMap?
+    private var nodes: [String: Node] = [:]
+    private var generation: UInt64 = 0
+    private let columnCache = WaveformColumnRenderCache()
+    private let pathCache = WaveformColumnPathCache()
+    private(set) var pathPreparationCount = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isHidden = true
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        clipsToBounds = true
+        isOpaque = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func bind(_ coordinator: SubtitleTimelineCommittedPresentationCoordinator?) {
+        guard self.coordinator !== coordinator else { return }
+        self.coordinator?.unregister(self)
+        self.coordinator = coordinator
+        coordinator?.register(self)
+    }
+
+    func configure(_ configuration: TimelineWaveformGPUSceneConfiguration,
+                   settings: EditorInterfaceSettings) {
+        // The source cache is immutable for a live permutation. A late cache
+        // replacement must not be interpreted in the old source frame domain.
+        guard frameMap == nil else { return }
+        self.configuration = configuration
+        self.settings = settings
+        backgroundColor = configuration.backgroundColor
+    }
+
+    func applyFrame(_ input: TimelineFrameInput) {
+        frameInput = input
+        render()
+    }
+
+    func applyCommittedSubtitlePresentation(_ packet: SubtitleTimelineCommittedPresentationPacket)
+        -> SubtitleTimelineCommittedPresentationReceipt {
+        // Subtitle publication does not prove that replacement waveform peaks
+        // are resident. The session's explicit cancellation/end packet owns
+        // restoration; never expose stale underlying peaks on a text commit.
+        .init(applied: true, revision: packet.revision,
+              elapsedMilliseconds: 0, visibleNodeCount: nodes.count)
+    }
+
+    func applyLiveSubtitlePresentation(_ packet: SubtitleTimelineLivePresentationPacket)
+        -> SubtitleTimelineLivePresentationReceipt {
+        let start = ProcessInfo.processInfo.systemUptime
+        var applied = packet.generation >= generation
+        if applied, packet.phase == .cancelled {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            isHidden = true
+            for node in nodes.values { node.container.removeFromSuperlayer() }
+            nodes.removeAll(keepingCapacity: true)
+            frameMap = nil
+            CATransaction.commit()
+        } else if applied, let map = packet.clipEditFrameMap {
+            if frameMap == nil { applied = prepare(map) }
+            if applied {
+                applied = map.sourceWaveformID == configuration?.cache.descriptor.sourceID
+                    && (frameMap == nil || frameMap?.sourceTotalFrames == map.sourceTotalFrames)
+                    && map.spans.allSatisfy { nodes[$0.clipID]?.source == $0.source }
+            }
+            if applied {
+                frameMap = map
+                render()
+            }
+        }
+        if applied { generation = packet.generation }
+        return .init(applied: applied, generation: packet.generation,
+                     elapsedMilliseconds: (ProcessInfo.processInfo.systemUptime - start) * 1_000,
+                     visibleNodeCount: nodes.count)
+    }
+
+    private func prepare(_ map: TimelineClipEditFrameMap) -> Bool {
+        guard let configuration, let settings, let input = frameInput,
+              input.contentWidth.isFinite, input.contentWidth > 0,
+              configuration.height.isFinite, configuration.height > 0,
+              !configuration.cache.isEmpty,
+              map.sourceWaveformID == configuration.cache.descriptor.sourceID else { return false }
+        let fps = configuration.cache.descriptor.fps
+        guard fps.isFinite, fps > 0 else { return false }
+        for span in map.spans {
+            let width = CGFloat(span.source.count) / CGFloat(map.totalFrames) * input.contentWidth
+            let sampleCount = min(
+                max(1, Int(ceil(Double(configuration.cache.descriptor.sourcePeakCount)
+                    * Double(span.source.count) / Double(map.sourceTotalFrames)))),
+                DetailedWaveformLayout.highResolutionColumnCount(width: width,
+                                                                 displayScale: configuration.displayScale)
+            )
+            let start = FrameClockSync.time(for: span.source.lowerBound, fps: fps)
+            let end = FrameClockSync.time(for: span.source.upperBound, fps: fps)
+            let signature = WaveformColumnRenderSignature(cache: configuration.cache,
+                width: sampleCount, visibleStart: start, visibleEnd: end, maxHeight: 14)
+            let columns = columnCache.columns(cache: configuration.cache, width: sampleCount,
+                visibleStart: start, visibleEnd: end, maxHeight: 14, signature: signature)
+            let rect = DetailedWaveformLayout.drawingRect(
+                in: CGRect(x: 0, y: 0, width: width, height: configuration.height))
+            let container = CALayer()
+            container.anchorPoint = .zero
+            container.masksToBounds = true
+            container.bounds = CGRect(x: 0, y: 0, width: width, height: configuration.height)
+            let speech = CAShapeLayer()
+            let speechPath = CGMutablePath()
+            for slice in WaveformSpeechOverlayLayout.slices(speechRanges: configuration.speechRanges,
+                                                            visibleStart: start, visibleEnd: end) {
+                speechPath.addRect(CGRect(x: rect.width * slice.leadingFraction,
+                    y: rect.minY + 1, width: max(1, ceil(rect.width * slice.widthFraction)),
+                    height: max(0, rect.height - 2)))
+            }
+            speech.path = speechPath
+            speech.fillColor = configuration.speechFillColor.cgColor
+            speech.strokeColor = configuration.speechStrokeColor.cgColor
+            speech.lineWidth = 0.8
+            container.addSublayer(speech)
+            let waveform = CAShapeLayer()
+            waveform.path = pathCache.path(columns: columns, renderSignature: signature, rect: rect,
+                displayScale: configuration.displayScale, settings: settings).cgPath
+            container.addSublayer(waveform)
+            layer.addSublayer(container)
+            nodes[span.clipID] = Node(source: span.source, width: width,
+                                      container: container, waveform: waveform)
+            pathPreparationCount += 1
+        }
+        return true
+    }
+
+    private func render() {
+        guard let map = frameMap, let input = frameInput, let configuration else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for node in nodes.values { node.container.isHidden = true }
+        for slice in map.visibleSlices(contentOffsetX: input.contentOffsetX,
+                                       contentWidth: input.contentWidth,
+                                       viewportWidth: input.viewportWidth) {
+            guard let node = nodes[slice.clipID] else { continue }
+            let x = slice.sourceContentOffsetX + CGFloat(slice.sourceClipFrames.lowerBound)
+                / CGFloat(map.sourceTotalFrames) * slice.sourceContentWidth
+            let width = CGFloat(slice.sourceClipFrames.count)
+                / CGFloat(map.sourceTotalFrames) * slice.sourceContentWidth
+            node.container.isHidden = false
+            node.container.position = CGPoint(x: x, y: 0)
+            node.container.setAffineTransform(CGAffineTransform(scaleX: width / node.width, y: 1))
+            let active = configuration.followsPlayheadClipHighlightDuringPlayback
+                && slice.destinationClipFrames.contains(input.playheadFrame)
+            let color = active ? configuration.activeWaveformColor : configuration.inactiveWaveformColor
+            node.waveform.fillColor = color.withAlphaComponent(
+                TimelineWaveformVisualStylePolicy.opacity(isPlayheadClip: active,
+                    whiteModeEnabled: configuration.whiteModeEnabled)).cgColor
+        }
+        isHidden = false
+        CATransaction.commit()
+    }
+}
 
 nonisolated enum DetailedWaveformLayout {
     static let verticalInsetRatio: CGFloat = 0.05

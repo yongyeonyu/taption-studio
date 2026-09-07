@@ -1736,47 +1736,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     editingSubtitleID: context.editingSubtitleID
                 )
             ZStack(alignment: .topLeading) {
-                // Keep truly empty subtitle-lane space navigable too. Segment
-                // bodies use the UIKit/SwiftUI arbitration above; this
-                // background receives only touches that did not begin on an
-                // interactive subtitle, gap, diamond or boundary handle.
-                Rectangle()
-                    .fill(Color.clear)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(
-                            minimumDistance: 10,
-                            coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
-                        )
-                        .onChanged { value in
-                            if editModeSegmentPanAnchor == nil {
-                                beginSubtitleEditModeSegmentPan(
-                                    at: value.startLocation,
-                                    totalFrames: totalFrames
-                                )
-                            }
-                            updateSubtitleEditModeSegmentPan(
-                                at: value.location,
-                                finished: false,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        }
-                        .onEnded { value in
-                            if editModeSegmentPanAnchor == nil {
-                                beginSubtitleEditModeSegmentPan(
-                                    at: value.startLocation,
-                                    totalFrames: totalFrames
-                                )
-                            }
-                            updateSubtitleEditModeSegmentPan(
-                                at: value.location,
-                                finished: true,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        }
-                    )
+                // Ordinary pan belongs to the clip canvas. Subtitle handles
+                // and qualified long presses retain their editing ownership.
                 if !densityStripBars.isEmpty {
                     SubtitleFrameTrackDensityStripLayer(
                         bars: densityStripBars,
@@ -2095,53 +2056,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             }
                             gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
                         },
-                        onPanBegan: { contentX in
-                            guard allowsSubtitleSegmentMovement,
-                                  let hit = hitTestLayout(contentX),
-                                  !hit.layout.block.segment.isGap else {
-                                beginSubtitleEditModeSegmentPan(
-                                    at: CGPoint(x: contentX, y: segmentCenterY),
-                                    totalFrames: totalFrames
-                                )
-                                return
-                            }
-                            beginBodySubtitleDrag(
-                                segmentID: hit.layout.block.segment.id,
-                                contentX: contentX,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        },
-                        onPanChanged: { contentX in
-                            guard updateBodySubtitleDrag(
-                                contentX: contentX,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            ) else {
-                                updateSubtitleEditModeSegmentPan(
-                                    at: CGPoint(x: contentX, y: segmentCenterY),
-                                    finished: false,
-                                    layout: layout,
-                                    totalFrames: totalFrames
-                                )
-                                return
-                            }
-                        },
-                        onPanEnded: { contentX in
-                            guard finishBodySubtitleDrag(
-                                contentX: contentX,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            ) else {
-                                updateSubtitleEditModeSegmentPan(
-                                    at: CGPoint(x: contentX, y: segmentCenterY),
-                                    finished: true,
-                                    layout: layout,
-                                    totalFrames: totalFrames
-                                )
-                                return
-                            }
-                        }
+                        onPanBegan: nil,
+                        onPanChanged: nil,
+                        onPanEnded: nil
                     )
                     .frame(width: layout.contentWidth, height: segmentBlockHeight)
                     .position(x: layout.contentWidth / 2, y: segmentCenterY)
@@ -2964,28 +2881,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             )?.block.segment else { return }
                             callbacks.onAddSubtitleFromSilenceSegment(segment)
                         },
-                        onPanBegan: { location in
-                            beginSubtitleEditModeSegmentPan(
-                                at: location,
-                                totalFrames: totalFrames
-                            )
-                        },
-                        onPanChanged: { location in
-                            updateSubtitleEditModeSegmentPan(
-                                at: location,
-                                finished: false,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        },
-                        onPanEnded: { location in
-                            updateSubtitleEditModeSegmentPan(
-                                at: location,
-                                finished: true,
-                                layout: layout,
-                                totalFrames: totalFrames
-                            )
-                        },
+                        onPanBegan: { _ in },
+                        onPanChanged: { _ in },
+                        onPanEnded: { _ in },
                         onMoveBegan: { target, location in
                             guard allowsSubtitleSegmentMovement else { return }
                             gestureManager.beginSegmentLongPressMerge(

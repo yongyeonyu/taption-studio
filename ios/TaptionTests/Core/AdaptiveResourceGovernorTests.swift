@@ -487,6 +487,68 @@ struct AdaptiveResourceGovernorTests {
         )
     }
 
+    @Test func thermalCheckpointPacingOnlySlowsSeriousAndCriticalAnalysis() {
+        let nominal = BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+            for: .nominal
+        )
+        let fair = BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+            for: .fair
+        )
+        let serious = BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+            for: .serious
+        )
+        let critical = BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+            for: .critical
+        )
+
+        #expect(nominal == 0)
+        #expect(fair == 0)
+        #expect(serious > BackgroundAnalysisCheckpointPolicy.pollNanoseconds)
+        #expect(critical > serious)
+    }
+
+    @Test func thermalCheckpointPacingFollowsRetainedRecoverySeverity() {
+        let sampledNominal = signals(thermal: .nominal)
+        let retainedCritical = AdaptiveResourceRecoveryPolicy.effectiveSignals(
+            sampled: sampledNominal,
+            appliedLevel: .critical
+        )
+        let retainedWarning = AdaptiveResourceRecoveryPolicy.effectiveSignals(
+            sampled: sampledNominal,
+            appliedLevel: .warning
+        )
+
+        #expect(retainedCritical.thermalState == .serious)
+        #expect(
+            BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+                for: retainedCritical.thermalState
+            ) == BackgroundAnalysisCheckpointPolicy.seriousThermalDelayNanoseconds
+        )
+        #expect(retainedWarning.thermalState == .fair)
+        #expect(
+            BackgroundAnalysisCheckpointPolicy.thermalDelayNanoseconds(
+                for: retainedWarning.thermalState
+            ) == 0
+        )
+    }
+
+    @Test func thermalCheckpointCancellationStopsTheDelay() async {
+        let task = Task {
+            do {
+                try await BackgroundAnalysisCheckpointPolicy.checkpoint(
+                    thermalState: .critical
+                )
+                return false
+            } catch {
+                return Task.isCancelled
+            }
+        }
+
+        await Task.yield()
+        task.cancel()
+        #expect(await task.value)
+    }
+
     @Test func dualCoreDeviceKeepsMinimumBurstWidthAndInteractionFloor() {
         let idle = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 2))
         #expect(idle.analysisWorkerCount == 2)

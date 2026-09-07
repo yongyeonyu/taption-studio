@@ -809,6 +809,29 @@ struct AutoCaptionMergedMenuTests {
 }
 
 struct AutoCaptionMenuRunTimingPolicyTests {
+    @Test func parallelCaptionAndCutUseCriticalPathAndNeverExpireToZero() {
+        let generation = UUID()
+        var state = AutoCaptionMenuRunTimingState.started(
+            generationID: generation, plannedStages: [.autoCaption, .cutAnalysis], uptime: 0
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &state, generationID: generation, stage: .autoCaption, uptime: 0
+        )
+        for (time, progress) in [(0.0, 0.1), (2.0, 0.3)] {
+            AutoCaptionMenuRunTimingPolicy.recordProgress(
+                in: &state, generationID: generation, stage: .autoCaption,
+                progress: progress, cutAnalysisRemainingUpperSeconds: 20,
+                concurrentCutAnalysisStarted: true, uptime: time
+            )
+        }
+        #expect(state.estimatedRemainingSeconds == 20) // max(STT 7, cut 20), not 27
+        #expect(state.projectedRemainingSeconds(at: 23) == nil)
+        AutoCaptionMenuRunTimingPolicy.recordRunTerminal(
+            in: &state, generationID: generation, uptime: 24
+        )
+        #expect(state.projectedRemainingSeconds(at: 25) == 0)
+    }
+
     @Test func estimateWaitsForStableFiniteProgressAndRejectsStaleGenerations() {
         let generationID = UUID()
         let staleGenerationID = UUID()
@@ -859,7 +882,7 @@ struct AutoCaptionMenuRunTimingPolicyTests {
             uptime: 104
         )
         let stableEstimate = state.estimatedRemainingSeconds
-        #expect(stableEstimate != nil)
+        #expect(stableEstimate == nil) // Future STT has no measured rate yet.
         AutoCaptionMenuRunTimingPolicy.recordProgress(
             in: &state,
             generationID: staleGenerationID,
@@ -901,7 +924,7 @@ struct AutoCaptionMenuRunTimingPolicyTests {
             cutAnalysisRemainingUpperSeconds: nil,
             uptime: 13
         )
-        #expect(state.estimatedRemainingSeconds != nil)
+        #expect(state.estimatedRemainingSeconds == nil)
 
         AutoCaptionMenuRunTimingPolicy.recordStageTerminal(
             in: &state,
@@ -923,7 +946,7 @@ struct AutoCaptionMenuRunTimingPolicyTests {
         #expect(state.progressSamples.map(\.stage) == [.vad, .vad])
     }
 
-    @Test func cutUpperETAFeedsTheCompletePlanWithoutUsingEqualStageWeights() {
+    @Test func unknownFutureStageDoesNotBorrowTheCutDuration() {
         let generationID = UUID()
         var state = AutoCaptionMenuRunTimingState.started(
             generationID: generationID,
@@ -945,8 +968,8 @@ struct AutoCaptionMenuRunTimingPolicyTests {
             uptime: 5
         )
 
-        #expect(state.estimatedRemainingSeconds == 45)
-        #expect(state.estimateUpdatedAt == 5)
+        #expect(state.estimatedRemainingSeconds == nil)
+        #expect(state.estimateUpdatedAt == nil)
     }
 
     @Test func laterRateSamplesAreSmoothedAndProjectedBetweenTicks() throws {

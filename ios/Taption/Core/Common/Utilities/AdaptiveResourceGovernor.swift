@@ -202,10 +202,37 @@ nonisolated enum BackgroundAnalysisCheckpointPolicy {
     /// Fits inside the 4.167 ms synchronous-work budget while avoiding a spin.
     static let pollNanoseconds: UInt64 = 4_000_000
     static let pollSeconds: TimeInterval = 0.004
+    /// Thermal pacing applies only to non-real-time checkpointed work. The
+    /// effective signal is used below so the governor's existing ten-second
+    /// recovery hysteresis also governs the return to full analysis speed.
+    static let seriousThermalDelayNanoseconds: UInt64 = 100_000_000
+    static let criticalThermalDelayNanoseconds: UInt64 = 250_000_000
 
-    static func checkpoint() async throws {
+    static func thermalDelayNanoseconds(
+        for thermalState: ProcessInfo.ThermalState
+    ) -> UInt64 {
+        switch thermalState {
+        case .serious:
+            return seriousThermalDelayNanoseconds
+        case .critical:
+            return criticalThermalDelayNanoseconds
+        default:
+            return 0
+        }
+    }
+
+    static func checkpoint(
+        thermalState: ProcessInfo.ThermalState? = nil
+    ) async throws {
         try Task.checkCancellation()
         await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+        try Task.checkCancellation()
+        let thermalState = thermalState
+            ?? AdaptiveResourceGovernor.shared.currentEffectiveSignals.thermalState
+        let thermalDelay = thermalDelayNanoseconds(for: thermalState)
+        if thermalDelay > 0 {
+            try await Task.sleep(nanoseconds: thermalDelay)
+        }
         await Task.yield()
         try Task.checkCancellation()
     }

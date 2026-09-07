@@ -473,6 +473,9 @@ struct NLEClipStripView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
+    @State private var bodyPanAnchor: SubtitleEditModeSegmentPan.Anchor?
+    @State private var bodyPanLastFrame: Int?
+    @GestureState private var bodyPanIsActive = false
     @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var trimSnapCandidateSession = NLEClipTrimSnapCandidateSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
@@ -882,6 +885,11 @@ struct NLEClipStripView: View {
                 including: .all
             )
             .accessibilityLabel(block.displayName)
+            .simultaneousGesture(clipBodyPanGesture)
+            .onChange(of: bodyPanIsActive) { _, active in
+                if !active { finishClipBodyPan() }
+            }
+            .onDisappear { finishClipBodyPan() }
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
@@ -929,6 +937,51 @@ struct NLEClipStripView: View {
                     visualWidth: visualWidth
                 )
             }
+    }
+
+    private var clipBodyPanGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .updating($bodyPanIsActive) { _, active, _ in active = true }
+            .onChanged { value in
+                if bodyPanAnchor == nil {
+                    bodyPanAnchor = .init(frame: currentFrame, x: value.startLocation.x)
+                    viewportState.releasePlaybackFollow()
+                }
+                updateClipBodyPan(locationX: value.location.x, finished: false)
+            }
+            .onEnded { value in
+                updateClipBodyPan(locationX: value.location.x, finished: true)
+                bodyPanAnchor = nil
+                bodyPanLastFrame = nil
+            }
+    }
+
+    private func updateClipBodyPan(locationX: CGFloat, finished: Bool) {
+        guard let bodyPanAnchor else { return }
+        let targetFrame = SubtitleEditModeSegmentPan.targetFrame(
+            anchor: bodyPanAnchor,
+            locationX: locationX,
+            viewportWidth: layout.viewportWidth,
+            zoomScale: Double(layout.contentWidth / max(1, layout.viewportWidth)),
+            totalFrames: max(1, totalFrames),
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity,
+            horizontalMultiplier: SubtitleEditModeSegmentPan.fixedHorizontalMultiplier
+        )
+        viewportState.centerOnFrame(
+            targetFrame,
+            totalFrames: max(1, totalFrames),
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth
+        )
+        bodyPanLastFrame = targetFrame
+        onEdgeAutoScrollFrameNudge(targetFrame, finished)
+    }
+
+    private func finishClipBodyPan() {
+        guard bodyPanAnchor != nil else { return }
+        if let bodyPanLastFrame { onEdgeAutoScrollFrameNudge(bodyPanLastFrame, true) }
+        bodyPanAnchor = nil
+        bodyPanLastFrame = nil
     }
 
     private func handleClipBodyTap(

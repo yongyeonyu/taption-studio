@@ -16,6 +16,16 @@ import Photos
 import QuartzCore
 import UIKit
 
+extension Notification.Name {
+    /// Posted for every explicit playback intent, including a redundant play
+    /// request whose published `isPlaying` value is already true. Transport
+    /// holds consume this synchronously so a state-observer delay cannot leave
+    /// a frame-step repeat task alive.
+    static let taptionPlaybackInteractionRequested = Notification.Name(
+        "taption.playback_interaction_requested"
+    )
+}
+
 struct PlaybackBoundaryNavigationCache {
     let subtitleRevision: Int
     let fps: Double
@@ -1607,6 +1617,18 @@ extension ContentViewModel {
         // disarmed.
         MainActorStallProbe.shared.beginScope("playback_state_transition")
         defer { MainActorStallProbe.shared.endScope("playback_state_transition") }
+        // `onChange(of: playbackState)` is intentionally a state observer and
+        // does not run for a redundant play request. Publish the intent before
+        // the controller/state work so an active transport hold is cancelled
+        // even when the requested state equals the current state. Paused frame
+        // stepping calls this sink with `false` and must not cancel its own
+        // repeat; a live playback request always ends frame stepping.
+        if playing || isPlaying != playing {
+            NotificationCenter.default.post(
+                name: .taptionPlaybackInteractionRequested,
+                object: nil
+            )
+        }
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
         if playing {

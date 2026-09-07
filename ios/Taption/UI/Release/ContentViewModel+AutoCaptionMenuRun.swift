@@ -121,7 +121,11 @@ nonisolated struct AutoCaptionMenuRunTimingState: Equatable, Sendable {
               estimatedRemainingSeconds.isFinite,
               estimateUpdatedAt.isFinite,
               uptime.isFinite else { return nil }
-        return max(0, estimatedRemainingSeconds - max(0, uptime - estimateUpdatedAt))
+        if runTerminalAt != nil { return 0 }
+        let remaining = estimatedRemainingSeconds - max(0, uptime - estimateUpdatedAt)
+        // An exhausted estimate is not completion. Unknown/overdue work uses
+        // the existing localized calculating state until a fresh rate arrives.
+        return remaining > 0 ? remaining : nil
     }
 }
 
@@ -161,6 +165,8 @@ nonisolated enum AutoCaptionMenuRunTimingPolicy {
         stage: AutoCaptionMenuRunStage,
         progress: Double?,
         cutAnalysisRemainingUpperSeconds: TimeInterval?,
+        concurrentCutAnalysisStarted: Bool = false,
+        concurrentCutAnalysisCompleted: Bool = false,
         uptime: TimeInterval
     ) {
         guard state.generationID == generationID,
@@ -192,15 +198,14 @@ nonisolated enum AutoCaptionMenuRunTimingPolicy {
         }
 
         let cutRemaining = cutAnalysisRemainingUpperSeconds.flatMap { value -> TimeInterval? in
-            guard stage == .cutAnalysis,
-                  value.isFinite,
+            guard value.isFinite,
                   value > 0 else { return nil }
             return value
         }
         guard appendedProgressSample || cutRemaining != nil else { return }
 
         let activeRemaining: TimeInterval
-        if let cutRemaining {
+        if stage == .cutAnalysis, let cutRemaining {
             activeRemaining = cutRemaining
         } else {
             let samples = state.progressSamples.filter { $0.stage == stage }
@@ -217,28 +222,33 @@ nonisolated enum AutoCaptionMenuRunTimingPolicy {
             activeRemaining = (1 - latest.progress) / rate
         }
         guard activeRemaining.isFinite, activeRemaining >= 0,
-              let activeTiming = state.stageTimings.last(where: {
+              state.stageTimings.contains(where: {
                   $0.stage == stage && $0.terminalAt == nil
               }) else { return }
 
-        let activeElapsed = max(0, uptime - activeTiming.startedAt)
-        let completedStageDurations = state.stageTimings.compactMap { timing -> TimeInterval? in
-            guard let terminalAt = timing.terminalAt else { return nil }
-            return max(0, terminalAt - timing.startedAt)
+        let unfinishedLaterStages = state.plannedStages.drop {
+            $0 != stage
+        }.dropFirst().filter { later in
+            !state.stageTimings.contains { $0.stage == later && $0.terminalAt != nil }
         }
-        let futureStageCount: Int
-        if let activeIndex = state.plannedStages.firstIndex(of: stage) {
-            futureStageCount = max(0, state.plannedStages.count - activeIndex - 1)
-        } else {
-            futureStageCount = 0
+        var rawEstimate = activeRemaining
+        for later in unfinishedLaterStages {
+            // Only this pair actually overlaps. VAD/translation/speaker work
+            // must not inherit a duration guessed from an unrelated algorithm.
+            guard stage == .autoCaption, later == .cutAnalysis else {
+                state.estimatedRemainingSeconds = nil
+                state.estimateUpdatedAt = nil
+                return
+            }
+            if concurrentCutAnalysisCompleted { continue }
+            guard concurrentCutAnalysisStarted, let cutRemaining else {
+                state.estimatedRemainingSeconds = nil
+                state.estimateUpdatedAt = nil
+                return
+            }
+            rawEstimate = max(rawEstimate, cutRemaining)
         }
-        let conservativeFutureStageBudget = max(
-            activeElapsed + activeRemaining,
-            completedStageDurations.max() ?? 0
-        )
-        let rawEstimate = activeRemaining
-            + (conservativeFutureStageBudget * Double(futureStageCount))
-        guard rawEstimate.isFinite, rawEstimate >= 0 else { return }
+        guard rawEstimate.isFinite, rawEstimate > 0 else { return }
 
         let smoothedEstimate: TimeInterval
         if let projectedPrevious = state.projectedRemainingSeconds(at: uptime) {
@@ -1042,9 +1052,11 @@ extension ContentViewModel {
             generationID: generationID,
             stage: activeStage,
             progress: progress,
-            cutAnalysisRemainingUpperSeconds: activeStage == .cutAnalysis
-                ? clipAnalysisProgressDetail?.estimatedRemainingUpperSeconds
-                : nil,
+            cutAnalysisRemainingUpperSeconds: clipAnalysisProgressDetail?.estimatedRemainingUpperSeconds,
+            concurrentCutAnalysisStarted: combinedAutoCaptionConcurrentCutAnalysisTask != nil,
+            concurrentCutAnalysisCompleted: combinedAutoCaptionConcurrentCutAnalysisRequestID != nil
+                && combinedAutoCaptionConcurrentCutAnalysisRequestID == cutBoundaryDetectionRequestID
+                && (clipAnalysisProgress ?? 0) >= 1,
             uptime: uptime
         )
     }

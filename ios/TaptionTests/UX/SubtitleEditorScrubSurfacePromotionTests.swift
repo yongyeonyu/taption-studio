@@ -10,6 +10,39 @@ import UIKit
 /// surface) and the 240Hz resting budget: a resting reconfigure must reuse the
 /// row-presentation packets instead of rebuilding them per frame.
 struct SubtitleEditorScrubSurfacePromotionTests {
+    @MainActor
+    @Test func clipEditSplitTopologyReordersWithoutRebuildingUnchangedTextAndCancels() {
+        let fixture = HostFixture(subtitleCount: 1)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 176)
+        fixture.configure(revision: 1)
+        fixture.host.layoutIfNeeded()
+        let split = [SubtitleSegment(index: 1, start: 0, end: 1, text: "one"),
+                     SubtitleSegment(index: 2, start: 1, end: 2, text: "two")]
+        let topology = SubtitleTimelineClipEditTopology(
+            id: UUID(), canonicalRevision: 1,
+            snapshot: .build(documentVersion: 1, subtitles: split, clips: [], totalFrames: 60, fps: 30),
+            subtitles: split)
+        let broker = SubtitleTimelineCommittedPresentationCoordinator()
+        fixture.host.setSubtitlePresentationCoordinator(broker)
+        func publish() -> SubtitleTimelineCommittedPresentationCoordinator.PublishSummary {
+            broker.publishLive(
+                phase: .changed, replacesAllFrameRanges: true,
+                orderedFrameRangeTopologyID: topology.id,
+                orderedFrameRangeSegmentIDs: split.map(\.id),
+                orderedFrameRanges: [.init(startFrame: 30, endFrame: 60), .init(startFrame: 0, endFrame: 30)],
+                presentationOrderRowOffsets: [1, 0], presentationPrefixMaximumEndFrames: [30, 60],
+                presentationSubtitleFrameRuns: [0...60], frameRanges: [:], clipEditTopology: topology)
+        }
+        #expect(publish().allMountedConsumersApplied)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == [split[1].id, split[0].id])
+        let builds = fixture.builtPacketCount
+        #expect(publish().allMountedConsumersApplied)
+        #expect(fixture.builtPacketCount == builds)
+        _ = broker.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(fixture.host.renderedSubtitleIDsForTesting == fixture.segments.map(\.id))
+        fixture.host.setSubtitlePresentationCoordinator(nil)
+    }
+
     @Test func KillSwitchDefaultsToPromotedAndZeroDisables() {
         #expect(SubtitleEditorScrubSurfacePromotionPolicy.isPromoted(environment: [:]))
         #expect(

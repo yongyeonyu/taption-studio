@@ -1103,6 +1103,7 @@ struct SubtitleSegmentsPanelView: View {
         ClipReorderTouchpadView(
             filmstripTopInset: 0,
             onSelect: callbacks.onSelectNLEClipReorderThumbnail,
+            onSelectSubtitle: { callbacks.onSelectSubtitleSegment($0, nil) },
             onMove: callbacks.onMoveNLEClipReorderThumbnail,
             onDragEnded: callbacks.onEndNLEClipReorderThumbnailDrag,
             onReset: callbacks.onResetNLEClipReorderMode,

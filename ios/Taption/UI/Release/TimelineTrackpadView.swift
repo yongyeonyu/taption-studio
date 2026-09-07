@@ -437,7 +437,10 @@ struct TimelineTrackpadView: View {
             }
             .overlay {
                 if showsBorder {
-                    Rectangle()
+                    RoundedRectangle(
+                        cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
                 }
             }

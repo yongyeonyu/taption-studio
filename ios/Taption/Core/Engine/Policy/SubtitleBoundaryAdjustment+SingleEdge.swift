@@ -102,6 +102,31 @@ extension SubtitleBoundaryAdjustment {
             }
 
         case .end:
+            // Shrinking the leading silence is a local trim: keep the first
+            // real cue at its original frame so the newly exposed remainder
+            // stays visible as silence. Expansion still uses the ripple path
+            // below, which prevents the gap from overlapping that cue.
+            let hasAdjacentNextGap = index + 1 < rows.count
+                && rows[index + 1].isGap
+                && ranges[rows[index + 1].id]?.startFrame == currentRange.endFrame
+            if currentRange.startFrame == 0,
+               !hasAdjacentNextGap,
+               targetFrame > currentRange.startFrame,
+               targetFrame < currentRange.endFrame {
+                assignSilenceRange(
+                    segmentID: rows[index].id,
+                    startFrame: currentRange.startFrame,
+                    endFrame: targetFrame,
+                    delta: &delta
+                )
+                return ResolvedFrameAdjustment(
+                    rows: rows,
+                    baseRanges: ranges,
+                    changedRanges: delta.changedRanges,
+                    deletedIDs: delta.deletedIDs,
+                    didAdjust: delta.didAdjust
+                )
+            }
             if index + 1 < rows.count,
                rows[index + 1].isGap,
                let nextRange = ranges[rows[index + 1].id],

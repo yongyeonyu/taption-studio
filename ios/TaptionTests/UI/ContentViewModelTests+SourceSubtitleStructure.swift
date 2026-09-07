@@ -1081,6 +1081,149 @@ struct ContentViewModelSourceSubtitleStructureTests {
     }
 
     @Test
+    func timePopupApplyShortensFirstCueAndReopensRemainingSilence() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 150,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 150,
+            endFrame: 180,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<360, source: 0..<360)],
+            entries: [first, second]
+        )
+        let before = model.subtitles
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: 0,
+            endFrame: 90
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 1,
+            undoEntries: 1,
+            saveRequests: 1
+        )
+        #expect(Self.frameRange(of: try #require(
+            model.subtitles.first { $0.id == first.id }
+        )) == 0..<90)
+        #expect(Self.frameRange(of: try #require(
+            model.subtitles.first { $0.id == second.id }
+        )) == 150..<180)
+        #expect(
+            model.timelineSubtitles.contains {
+                $0.isGap && Self.frameRange(of: $0) == 90..<150
+            }
+        )
+        let persistedFrames = ContentViewModel.timelineSubtitleFrameRecords(
+            from: model.subtitles,
+            fps: Self.fps
+        )
+        let reopenedSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: persistedFrames,
+            fps: Self.fps
+        )
+        #expect(reopenedSubtitles == model.subtitles)
+        let reopenedRows = SubtitleTimelineRows.rows(
+            for: reopenedSubtitles,
+            duration: 12,
+            fps: Self.fps,
+            includeLeading: true,
+            includeTrailing: false
+        )
+        #expect(
+            reopenedRows.contains {
+                $0.isGap && Self.frameRange(of: $0) == 90..<150
+            }
+        )
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(model.nleSourceSubtitleStore.overlays[Self.sourceKey]?.isEmpty ?? true)
+    }
+
+    @Test
+    func leadingSilenceBoundaryTrimKeepsRemainderAcrossSourceSidecarReopen() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 150,
+            endFrame: 180,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 210,
+            endFrame: 240,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<360, source: 0..<360)],
+            entries: [first, second]
+        )
+        let before = model.subtitles
+        let leadingGap = try #require(model.timelineSubtitles.first { segment in
+            segment.isGap && Self.frameRange(of: segment) == 0..<150
+        })
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: leadingGap.id,
+            edge: .end,
+            behavior: .singleEdge
+        )
+        model.finishSubtitleBoundaryDrag(
+            segmentID: leadingGap.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 90
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 1,
+            undoEntries: 1,
+            saveRequests: 1
+        )
+        #expect(model.subtitles.contains {
+            $0.id == leadingGap.id && Self.frameRange(of: $0) == 0..<90
+        })
+        #expect(model.timelineSubtitles.contains {
+            $0.isGap && Self.frameRange(of: $0) == 90..<150
+        })
+        let persistedFrames = ContentViewModel.timelineSubtitleFrameRecords(
+            from: model.subtitles,
+            fps: Self.fps
+        )
+        let reopenedSubtitles = TimelineFrameSidecarIndexBuilder.subtitleSegments(
+            from: persistedFrames,
+            fps: Self.fps
+        )
+        #expect(reopenedSubtitles == model.subtitles)
+        let reopenedRows = SubtitleTimelineRows.rows(
+            for: reopenedSubtitles,
+            duration: 12,
+            fps: Self.fps,
+            includeLeading: true,
+            includeTrailing: false
+        )
+        #expect(reopenedRows.contains {
+            $0.isGap && Self.frameRange(of: $0) == 90..<150
+        })
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+    }
+
+    @Test
     func undoRestoresExactPreEditProjectionAndOverlay() throws {
         let entry = NLESourceSubtitleEntry(
             startFrame: 100,

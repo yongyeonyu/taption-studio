@@ -427,6 +427,24 @@ A net-new feature is not ready to merge until:
 
 ## Clip Edit touch-widget mode boundary
 
+The approved synchronization revision (`SYN907K001`, `CLP907K005`) is tracked
+in `temp.md` until implemented. Its target replaces the display-tick/lift-only
+split below: the existing coordinator accepts an input source and exact project
+frame, and publishes one revision to all mounted editor surfaces before the
+input returns. Stable clip IDs and source-owned subtitle words/VAD remain the
+prepared ownership data; only affected ranges are reprojected. Navigation never
+implicitly reorders. A session-local Move toggle admits arrow-button reorder;
+confirm remains the only durable document/Undo/save transaction. Missing word
+alignment must preserve original text rather than clone it across preview slices.
+
+The prepared Clip Edit waveform API uses `TimelineClipEditFrameMap` for the
+canonical-cache source domain and destination frame spans. A single retained
+host in `DetailedWaveformView.swift`, mounted above the ordinary GPU/Canvas
+waveform band by `TimelineViewportCanvas.swift`, owns transient pixels. It does
+not write project data or decode media. Session-entry preparation, cache
+provenance, production publication and the confirm/cache-ready handoff must be
+completed before activation; their pending scope is owned by `temp.md`.
+
 - `UI/Release/Features/ClipReorderMode/` owns the SwiftUI presentation for one
   transient Clip Edit session: thumbnails, one tap-or-qualified-lift gesture
   lifecycle, scrolling subtitle rows, lower horizontal touchpad lane, footer,

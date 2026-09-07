@@ -5,7 +5,47 @@ moved from `temp.md`. An unchecked item is not a product failure and does not
 become PASS from source tests, a generic build, upload, processing or a static
 screenshot alone.
 
-## Current source-complete device gates
+## Approved integration verification gates
+
+`DEP908A001` requests a developer checkpoint installation of the current partial
+implementation, not completion of the entire batch. The active release note
+owns its candidate label; exact commit, signed build, install, readback and
+launch evidence belong in the device handoff. TestFlight upload is outside this
+cycle. Unfinished production synchronization, detector correction and recovery
+output remain in `temp.md` and cannot be closed by installation.
+
+The related implementation remains open in `temp.md`; these checks require the
+finished candidate and are not evidence that its source is complete.
+
+- [ ] `SYN907K001` — First silence I (including frame zero), ordinary shrink
+  with a separate remaining silence, adjacent persisted gaps, Undo/Redo and
+  save/reopen. Check subtitle-canvas pan removal without losing boundary or
+  qualified long-press editing, relocated clip-canvas pan, native vertical
+  subtitle browsing, tap-only navigation and portrait/landscape layout.
+- [ ] `CLP907K005` — Card/subtitle/editor/player/all-canvas bidirectional
+  exact-frame navigation, centered card, rapid alternating selections, default
+  previous/next and entry-reset Move toggle, hold reorder, one-confirm save/Undo
+  and cancellation. Record full callback-to-all-surface state for at least 240
+  samples per operation: maximum 4.167 ms and zero overruns are the target,
+  not a current result. Measure visible display and decoder latency separately.
+  Include partial-viewport clips, gaps, source-cache identity, VAD placement,
+  normal/confirm/cancel restoration and GPU-disabled fallback; path reuse in a
+  synthetic renderer test does not prove physical pixels or the complete budget.
+- [ ] `DUP907K002` — Compare original video frames around suspected cuts;
+  retain true cuts and repeated speech. Verify each aligned word is owned once,
+  VAD supports speech alignment without confirming visual cuts, uncertain text
+  remains reviewable, and only a separate recovered project changes. Verify
+  combined STT/cut ETA under either completion order and unknown estimates.
+- [ ] `PLY907K003` — Touch/keyboard hold, additional contacts, cancellation,
+  focus/mode/scene changes and redundant play/pause requests must leave no
+  repeat running and allow normal use without restarting the app. Pure press
+  policy tests do not prove UIKit multitouch cancellation.
+- [ ] `THM907K004` — Repeat editing/navigation under nominal and sustained
+  elevated thermal states; verify background analysis pacing, cancellation and
+  staged recovery without starving foreground playback or editing. Record
+  actual thermal state and full input latency separately from worker counts.
+
+## Earlier source-complete device gates
 
 - [ ] `CLP907H003` — On an iPad candidate containing the fixed global-coordinate
   Clip Edit lower pan lane, compare footer-scrollbar and lower-lane forward/back

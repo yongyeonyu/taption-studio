@@ -1220,28 +1220,169 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 3.0)
     }
 
-    /// A silence with only one neighbour (document head / tail) is NOT bridged:
-    /// there is no pair to close, so the existing nearest-edge alignment stays.
-    @Test func tabTimingInsideLeadingSilenceKeepsSingleEdgeAlignment() {
+    /// A leading silence has one real neighbour, so `I` moves that complete
+    /// suffix by the amount removed from the silence and keeps every cue's
+    /// duration unchanged.
+    @Test func tabTimingInsideLeadingSilenceRipplesFollowingSubtitles() {
         let model = ContentViewModel(previewMode: false)
-        let only = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Only")
-        model.subtitles = [only]
+        let first = SubtitleSegment(index: 1, start: 5.0, end: 6.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 7.0, end: 8.0, text: "Second")
+        model.subtitles = [first, second]
         model.videoState = VideoPresentationState(
-            currentTime: 1.7,
-            duration: 5,
-            currentFrame: 51,
-            totalFrames: 150,
+            currentTime: 3.0,
+            duration: 10,
+            currentFrame: 90,
+            totalFrames: 300,
             fps: 30,
             resolution: .zero,
-            sourceName: "tab-leading-gap.mp4"
+            sourceName: "tab-leading-gap-ripple.mp4"
         )
 
         let proposal = model.handleTabShortcutPressed(source: "unit_test")
 
         #expect(proposal == nil)
-        #expect(model.subtitles.count == 1)
-        #expect(model.subtitles.first(where: { $0.id == only.id })?.start == 1.7)
-        #expect(model.subtitles.first(where: { $0.id == only.id })?.end == 3.0)
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.start == 3.0)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 4.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 5.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.end == 6.0)
+        #expect(
+            model.timelineSubtitles.first {
+                $0.isGap && $0.start == 0.0 && $0.end == 3.0
+            } != nil
+        )
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.canUndoSubtitleEdit)
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
+    }
+
+    @Test func tabTimingInsideLeadingSilenceRipplesAdjacentPersistentSilence() throws {
+        let model = ContentViewModel(previewMode: false)
+        let leadingGap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 0,
+            endFrame: 150,
+            fps: 30,
+            index: 1
+        )
+        let adjacentGap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 150,
+            endFrame: 210,
+            fps: 30,
+            index: 2
+        )
+        let first = SubtitleSegment(index: 3, start: 7.0, end: 8.0, text: "First")
+        let middleGap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 240,
+            endFrame: 270,
+            fps: 30,
+            index: 4
+        )
+        let second = SubtitleSegment(index: 5, start: 9.0, end: 10.0, text: "Second")
+        model.subtitles = [leadingGap, adjacentGap, first, middleGap, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 3.0,
+            duration: 12,
+            currentFrame: 90,
+            totalFrames: 360,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-adjacent-leading-gap-ripple.mp4"
+        )
+
+        let before = model.subtitles
+        #expect(model.handleTabShortcutPressed(source: "unit_test") == nil)
+        #expect(model.subtitles.map(\.id) == before.map(\.id))
+        #expect(FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first { $0.id == leadingGap.id }),
+            fps: 30
+        ) == 0...90)
+        #expect(FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first { $0.id == adjacentGap.id }),
+            fps: 30
+        ) == 90...150)
+        #expect(FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first { $0.id == first.id }),
+            fps: 30
+        ) == 150...180)
+        #expect(FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first { $0.id == middleGap.id }),
+            fps: 30
+        ) == 180...210)
+        #expect(FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first { $0.id == second.id }),
+            fps: 30
+        ) == 210...240)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+    }
+
+    @Test func tabTimingInsidePersistedLeadingSilencePreservesGapIdentity() {
+        let model = ContentViewModel(previewMode: false)
+        let leadingGap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 0,
+            endFrame: 150,
+            fps: 30,
+            index: 1
+        )
+        let first = SubtitleSegment(index: 2, start: 5.0, end: 6.0, text: "First")
+        let second = SubtitleSegment(index: 3, start: 7.0, end: 8.0, text: "Second")
+        model.subtitles = [leadingGap, first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 3.0,
+            duration: 10,
+            currentFrame: 90,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-persisted-leading-gap-ripple.mp4"
+        )
+
+        #expect(model.handleTabShortcutPressed(source: "unit_test") == nil)
+        let resolvedGap = model.subtitles.first(where: { $0.id == leadingGap.id })
+        #expect(resolvedGap?.isGap == true)
+        #expect(resolvedGap?.start == 0.0)
+        #expect(resolvedGap?.end == 3.0)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.start == 3.0)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 4.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 5.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.end == 6.0)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [leadingGap, first, second])
+    }
+
+    @Test func ordinarySubtitleShrinkLeavesRemainingSilenceAndFollowingCueFixed() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 5.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 5.0, end: 6.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 0.0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "ordinary-silence-shrink.mp4"
+        )
+
+        model.updateSubtitleTimingFrames(
+            for: first.id,
+            startFrame: 0,
+            endFrame: 90
+        )
+
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 3.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 5.0)
+        #expect(
+            model.timelineSubtitles.first {
+                $0.isGap && $0.start == 3.0 && $0.end == 5.0
+            } != nil
+        )
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == [first, second])
     }
 
     /// Regression guard: a playhead INSIDE a caption keeps the pre-owner

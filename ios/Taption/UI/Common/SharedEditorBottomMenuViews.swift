@@ -2089,6 +2089,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.left",
                 accessibilityID: "button.video.prevFrame",
                 isEnabled: isVideoLoaded,
+                playbackState: isPlaying,
                 inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
@@ -2148,6 +2149,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: isPlaying ? "pause.fill" : "play.fill",
                 accessibilityID: "button.video.playPause",
                 isEnabled: isVideoLoaded,
+                playbackState: isPlaying,
                 accentColor: playbackSearchModeAccent,
                 filledAccentInkColor: isPlaying
                     ? editorInterfaceSettings.palette.playbackStopInk
@@ -2218,6 +2220,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.right",
                 accessibilityID: "button.video.nextFrame",
                 isEnabled: isVideoLoaded,
+                playbackState: isPlaying,
                 inactiveIconColor: editorInterfaceSettings.palette.playbackStepInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
@@ -2238,6 +2241,15 @@ struct FooterVideoTransportControlsView: View {
                 action: onJumpForward
             )
         }
+        .gesture(
+            VideoTransportTouchLifecycleGesture { phase, _, _ in
+                guard phase == .multitouch || phase == .cancelled else { return }
+                NotificationCenter.default.post(
+                    name: .taptionVideoTransportMultitouchCancelled,
+                    object: nil
+                )
+            }
+        )
         .padding(
             .horizontal,
             PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
@@ -2457,6 +2469,204 @@ nonisolated enum VideoTransportHoldAccelerationPolicy {
     }
 }
 
+private extension Notification.Name {
+    static let taptionVideoTransportMultitouchCancelled = Notification.Name(
+        "taption.videoTransport.multitouchCancelled"
+    )
+}
+
+/// Fast scan is valid only while the press that qualified the hold is still
+/// active. Keep the admission rule UI-free so late recognizer callbacks and
+/// competing touches have a deterministic regression boundary.
+nonisolated enum VideoTransportHoldLifecyclePolicy {
+    static func acceptsContact(isPressActive: Bool) -> Bool {
+        !isPressActive
+    }
+
+    static func ownsPress(
+        activePressToken: String?,
+        candidatePressToken: String?,
+        isPressActive: Bool
+    ) -> Bool {
+        isPressActive
+            && activePressToken != nil
+            && activePressToken == candidatePressToken
+    }
+
+    static func canStartFastScan(
+        isEnabled: Bool,
+        hasLongPressAction: Bool,
+        isPressActive: Bool,
+        hasActivePressToken: Bool,
+        hasRepeatTask: Bool,
+        hasSingleNativeTouch: Bool = true
+    ) -> Bool {
+        isEnabled
+            && hasLongPressAction
+            && isPressActive
+            && hasActivePressToken
+            && hasSingleNativeTouch
+            && !hasRepeatTask
+    }
+}
+
+nonisolated enum VideoTransportNativeTouchPhase {
+    case began
+    case ended
+    case cancelled
+    case multitouch
+}
+
+nonisolated enum VideoTransportNativeTouchLifecyclePolicy {
+    static func activeTouchIDs(
+        phase: VideoTransportNativeTouchPhase,
+        currentTouchIDs: Set<ObjectIdentifier>,
+        eventTouchIDs: Set<ObjectIdentifier>
+    ) -> Set<ObjectIdentifier> {
+        switch phase {
+        case .began:
+            return currentTouchIDs.union(eventTouchIDs)
+        case .ended:
+            return currentTouchIDs.subtracting(eventTouchIDs)
+        case .cancelled, .multitouch:
+            return []
+        }
+    }
+
+    static func cancelsRepeat(
+        phase: VideoTransportNativeTouchPhase,
+        currentTouchIDs: Set<ObjectIdentifier>,
+        eventTouchIDs: Set<ObjectIdentifier>,
+        activeTouchCount: Int
+    ) -> Bool {
+        switch phase {
+        case .began:
+            return activeTouchCount != 1
+                || !currentTouchIDs.isEmpty
+                || eventTouchIDs.count != 1
+        case .ended, .cancelled:
+            return true
+        case .multitouch:
+            return activeTouchCount > 1
+                || currentTouchIDs.count > 1
+                || eventTouchIDs.count > 1
+        }
+    }
+}
+
+private struct VideoTransportTouchLifecycleGesture: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+
+    let onPhase: (
+        VideoTransportNativeTouchPhase,
+        Set<ObjectIdentifier>,
+        Int
+    ) -> Void
+
+    func makeCoordinator(
+        converter: CoordinateSpaceConverter
+    ) -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIGestureRecognizer(
+        context: Context
+    ) -> VideoTransportTouchLifecycleRecognizer {
+        let recognizer = VideoTransportTouchLifecycleRecognizer()
+        recognizer.delegate = context.coordinator
+        recognizer.cancelsTouchesInView = false
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.onPhase = onPhase
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(
+        _ recognizer: VideoTransportTouchLifecycleRecognizer,
+        context: Context
+    ) {
+        recognizer.onPhase = onPhase
+    }
+}
+
+private final class VideoTransportTouchLifecycleRecognizer: UIGestureRecognizer {
+    var onPhase: (
+        VideoTransportNativeTouchPhase,
+        Set<ObjectIdentifier>,
+        Int
+    ) -> Void = { _, _, _ in }
+    private var activeTouches: Set<UITouch> = []
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let previousTouchCount = activeTouches.count
+        activeTouches.formUnion(touches)
+        let phase: VideoTransportNativeTouchPhase
+        if previousTouchCount > 0 || activeTouches.count > 1 {
+            phase = .multitouch
+            let touchIDs = Set(activeTouches.map { ObjectIdentifier($0) })
+            onPhase(phase, touchIDs, activeTouches.count)
+            activeTouches.removeAll()
+            state = .cancelled
+            return
+        }
+        phase = .began
+        onPhase(
+            phase,
+            Set(activeTouches.map { ObjectIdentifier($0) }),
+            activeTouches.count
+        )
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        activeTouches.formUnion(touches)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let endingTouches = activeTouches.intersection(touches)
+        activeTouches.subtract(endingTouches)
+        let endingTouchIDs = Set(endingTouches.map { ObjectIdentifier($0) })
+        onPhase(.ended, endingTouchIDs, activeTouches.count)
+        if activeTouches.isEmpty {
+            state = .ended
+        } else {
+            // A partial end is not a valid single-press lifecycle for repeat.
+            onPhase(
+                .cancelled,
+                Set(activeTouches.map { ObjectIdentifier($0) }),
+                activeTouches.count
+            )
+            activeTouches.removeAll()
+            state = .cancelled
+        }
+    }
+
+    override func touchesCancelled(
+        _ touches: Set<UITouch>,
+        with event: UIEvent?
+    ) {
+        let cancelledTouchIDs = Set(activeTouches.map { ObjectIdentifier($0) })
+        activeTouches.removeAll()
+        onPhase(.cancelled, cancelledTouchIDs, 0)
+        state = .cancelled
+    }
+
+    override func reset() {
+        if !activeTouches.isEmpty {
+            let activeTouchIDs = Set(activeTouches.map { ObjectIdentifier($0) })
+            onPhase(.cancelled, activeTouchIDs, 0)
+        }
+        activeTouches.removeAll()
+        super.reset()
+    }
+}
+
 /// Attaches the 1s reposition hold ONLY when there is an action to run.
 ///
 /// This is deliberately a conditional modifier rather than a
@@ -2488,6 +2698,9 @@ struct VideoTransportButton: View {
     let symbolName: String?
     let accessibilityID: String
     let isEnabled: Bool
+    /// A repeatable transport action must stop when playback changes, even if
+    /// the state change came from another input route (for example Space).
+    var playbackState: Bool? = nil
     var firesActionOnTouchDown = false
     var showsTabTimingIcon = false
     var accentColor: Color? = nil
@@ -2528,12 +2741,21 @@ struct VideoTransportButton: View {
     @State private var suppressReleaseTap = false
     @State private var pressLifecycleIsActive = false
     @State private var activeTouchSequenceID: String?
+    @State private var nativeTouchIDs: Set<ObjectIdentifier> = []
+    @GestureState private var isTouchGestureActive = false
 
     var body: some View {
         Button {
             if suppressReleaseTap {
                 suppressReleaseTap = false
             } else if isEnabled {
+                if accessibilityID == "button.video.playPause"
+                    || accessibilityID == "button.video_panel.fullscreen_play_pause" {
+                    NotificationCenter.default.post(
+                        name: .taptionPlaybackInteractionRequested,
+                        object: nil
+                    )
+                }
                 // Mode-toggle buttons stay interactive while the tap action
                 // is unavailable (see .disabled below), so the tap itself is
                 // gated here instead.
@@ -2601,6 +2823,15 @@ struct VideoTransportButton: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .buttonStyle(.plain)
+        .gesture(
+            VideoTransportTouchLifecycleGesture { phase, touchIDs, activeTouchCount in
+                handleNativeTouchPhase(
+                    phase: phase,
+                    touchIDs: touchIDs,
+                    activeTouchCount: activeTouchCount
+                )
+            }
+        )
         .modifier(
             WidgetRepositionHoldModifier(
                 action: repositionLongPressAction.map { activate in
@@ -2636,22 +2867,27 @@ struct VideoTransportButton: View {
         )
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
+                .updating($isTouchGestureActive) { _, state, _ in
+                    state = true
+                }
                 .onChanged { _ in
-                    guard !pressLifecycleIsActive else { return }
+                    guard VideoTransportHoldLifecyclePolicy.acceptsContact(
+                        isPressActive: pressLifecycleIsActive
+                    ) else { return }
                     pressLifecycleIsActive = true
                     onContactBegan?()
                     // A cancelled hold can leave a latch with no Button
                     // release action to consume it. A new contact always
                     // starts a clean interaction.
                     suppressReleaseTap = false
+                    let sequenceID = UUID().uuidString
+                    activeTouchSequenceID = sequenceID
                     guard firesActionOnTouchDown, isEnabled else { return }
 
                     // IMPORTANT!! Timing alignment changes visible timeline
                     // truth. Dispatch it on the first touch sample so the
                     // subtitle surface can update while the finger is still
                     // down; touch-up must only finish the gesture.
-                    let sequenceID = UUID().uuidString
-                    activeTouchSequenceID = sequenceID
                     suppressReleaseTap = true
                     let actionStartedAt = ProcessInfo.processInfo.systemUptime
                     action()
@@ -2699,9 +2935,35 @@ struct VideoTransportButton: View {
                 },
             including: .all
         )
+        .onChange(of: isTouchGestureActive) { _, isActive in
+            guard !isActive else { return }
+            // SwiftUI resets GestureState for both a normal end and a
+            // cancellation, while DragGesture.onEnded is skipped on cancel.
+            // The repeat task must therefore be stopped from this reset path.
+            activeTouchSequenceID = nil
+            pressLifecycleIsActive = false
+            nativeTouchIDs.removeAll()
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
         .onDisappear {
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
+            nativeTouchIDs.removeAll()
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
+        .onChange(of: isEnabled) { _, _ in
+            activeTouchSequenceID = nil
+            pressLifecycleIsActive = false
+            nativeTouchIDs.removeAll()
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
+        .onChange(of: playbackState) { _, _ in
+            activeTouchSequenceID = nil
+            pressLifecycleIsActive = false
+            nativeTouchIDs.removeAll()
             repeatTask?.cancel()
             repeatTask = nil
         }
@@ -2715,8 +2977,28 @@ struct VideoTransportButton: View {
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
             suppressReleaseTap = false
+            nativeTouchIDs.removeAll()
             repeatTask?.cancel()
             repeatTask = nil
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionPlaybackInteractionRequested
+            )
+        ) { _ in
+            activeTouchSequenceID = nil
+            pressLifecycleIsActive = false
+            nativeTouchIDs.removeAll()
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .taptionVideoTransportMultitouchCancelled
+            )
+        ) { _ in
+            nativeTouchIDs.removeAll()
+            cancelRepeatForNativeTouch()
         }
         // A button with a mode toggle must never disable itself: the owner
         // hit a deadlock where switching the scissors to a mode with no
@@ -2731,6 +3013,10 @@ struct VideoTransportButton: View {
 
     private func handleLongPress() {
         if let longPressToggle {
+            activeTouchSequenceID = nil
+            pressLifecycleIsActive = false
+            repeatTask?.cancel()
+            repeatTask = nil
             // Mode switching is always allowed — it is how the user escapes
             // a mode whose tap action currently has no target. The release
             // tap after this hold must not fire a cut; the latch is armed
@@ -2746,18 +3032,88 @@ struct VideoTransportButton: View {
 
 
     private func startFastScan() {
-        guard isEnabled, let longPressAction, repeatTask == nil else { return }
+        guard VideoTransportHoldLifecyclePolicy.canStartFastScan(
+            isEnabled: isEnabled,
+            hasLongPressAction: longPressAction != nil,
+            isPressActive: pressLifecycleIsActive,
+            hasActivePressToken: activeTouchSequenceID != nil,
+            hasRepeatTask: repeatTask != nil,
+            hasSingleNativeTouch: nativeTouchIDs.count == 1
+        ), let longPressAction,
+           let sequenceID = activeTouchSequenceID else { return }
         suppressReleaseTap = true
         repeatTask = Task { @MainActor in
             var repeatTick = 0
-            while !Task.isCancelled {
+            while !Task.isCancelled,
+                  VideoTransportHoldLifecyclePolicy.ownsPress(
+                      activePressToken: activeTouchSequenceID,
+                      candidatePressToken: sequenceID,
+                      isPressActive: pressLifecycleIsActive
+                  ) {
                 longPressAction()
                 let interval = VideoTransportHoldAccelerationPolicy
                     .repeatIntervalNanoseconds(repeatTick: repeatTick)
                 repeatTick += 1
-                try? await Task.sleep(nanoseconds: interval)
+                do {
+                    try await Task.sleep(nanoseconds: interval)
+                } catch {
+                    break
+                }
             }
         }
+    }
+
+    private func handleNativeTouchPhase(
+        phase: VideoTransportNativeTouchPhase,
+        touchIDs: Set<ObjectIdentifier>,
+        activeTouchCount: Int
+    ) {
+        switch phase {
+        case .began:
+            let currentTouchIDs = nativeTouchIDs
+            nativeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+                phase: phase,
+                currentTouchIDs: currentTouchIDs,
+                eventTouchIDs: touchIDs
+            )
+            if VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: phase,
+                currentTouchIDs: currentTouchIDs,
+                eventTouchIDs: touchIDs,
+                activeTouchCount: activeTouchCount
+            ) {
+                cancelRepeatForNativeTouch()
+            }
+        case .ended:
+            let currentTouchIDs = nativeTouchIDs
+            nativeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+                phase: phase,
+                currentTouchIDs: currentTouchIDs,
+                eventTouchIDs: touchIDs
+            )
+            cancelRepeatForNativeTouch()
+        case .cancelled, .multitouch:
+            nativeTouchIDs = VideoTransportNativeTouchLifecyclePolicy.activeTouchIDs(
+                phase: phase,
+                currentTouchIDs: nativeTouchIDs,
+                eventTouchIDs: touchIDs
+            )
+            if VideoTransportNativeTouchLifecyclePolicy.cancelsRepeat(
+                phase: phase,
+                currentTouchIDs: nativeTouchIDs,
+                eventTouchIDs: touchIDs,
+                activeTouchCount: activeTouchCount
+            ) {
+                cancelRepeatForNativeTouch()
+            }
+        }
+    }
+
+    private func cancelRepeatForNativeTouch() {
+        activeTouchSequenceID = nil
+        pressLifecycleIsActive = false
+        repeatTask?.cancel()
+        repeatTask = nil
     }
 
     private var resolvedAccentColor: Color? {

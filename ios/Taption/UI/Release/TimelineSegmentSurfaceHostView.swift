@@ -2711,6 +2711,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var config: TimelineSegmentSurfaceLayerConfig?
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
+    private var clipEditTopology: SubtitleTimelineClipEditTopology?
+    private var clipEditCanonicalSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
     private weak var committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
@@ -3984,6 +3986,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         isTransientSubtitlePresentation: Bool,
         source: SnapshotInputSource
     ) {
+        if let topology = clipEditTopology, source != .committedPacket {
+            let incomingRevision = canonicalSubtitleRevision ?? committedSubtitleRevision
+            if (incomingRevision ?? topology.canonicalRevision) <= topology.canonicalRevision {
+                lastFrameInput = frameInput
+                applyFrameOnlyGeometry(frameInput: frameInput)
+                return
+            }
+            clipEditTopology = nil
+            clipEditCanonicalSnapshot = nil
+            requiresDocumentGeometryRebuild = true
+        }
         guard Self.hasUniqueSubtitleIDs(snapshot) else {
             recordRejectedDuplicateSnapshotIfNeeded(
                 snapshot: snapshot,
@@ -4521,6 +4534,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
         }
         wholeMoveRejectedPacketCount = 0
+
+        if packet.phase == .cancelled, let canonical = clipEditCanonicalSnapshot,
+           let frameInput = lastFrameInput {
+            clipEditTopology = nil
+            clipEditCanonicalSnapshot = nil
+            requiresDocumentGeometryRebuild = true
+            seed(snapshot: canonical, frameInput: frameInput)
+        } else if let topology = packet.clipEditTopology,
+                  clipEditTopology?.id != topology.id {
+            guard topology.canonicalRevision == lastCanonicalSubtitleRevision,
+                  topology.snapshot.documentVersion == lastSnapshot?.documentVersion,
+                  Self.hasUniqueSubtitleIDs(topology.snapshot),
+                  let frameInput = lastFrameInput else {
+                return .init(applied: false, generation: packet.generation,
+                             elapsedMilliseconds: 0, visibleNodeCount: visibleNodeCount)
+            }
+            clipEditCanonicalSnapshot = clipEditCanonicalSnapshot ?? lastSnapshot
+            clipEditTopology = topology
+            requiresDocumentGeometryRebuild = true
+            seed(snapshot: topology.snapshot, frameInput: frameInput)
+        }
 
         let carriesOrderedFrameRanges = packet.orderedFrameRangeTopologyID != nil
             || !packet.orderedFrameRangeSegmentIDs.isEmpty
@@ -5133,6 +5167,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // restore the previous canonical ranges during the live -> committed
         // handoff; adopting the new snapshot below either rebuilds the exact
         // canonical columns or confirms the same terminal geometry in place.
+        if clipEditTopology != nil {
+            clipEditTopology = nil
+            clipEditCanonicalSnapshot = nil
+            requiresDocumentGeometryRebuild = true
+        }
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         livePreviewReplacesAllFrameRanges = false
         livePreviewOrderedFrameRangeTopologyID = nil
