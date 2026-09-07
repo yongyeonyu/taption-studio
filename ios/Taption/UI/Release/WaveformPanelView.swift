@@ -65,6 +65,7 @@ struct WaveformPanelView: View {
     var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
+    var onSelectNLEClipForScrub: (String) -> Void = { _ in }
     var onSelectNLEClipTransition: (NLEClipTransitionPair, Int) -> Void = { _, _ in }
     var onRequestNewNLEClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     var onResizeNLEClipTransition: (NLEClipTransitionPair, Int, Bool) -> Void = { _, _, _ in }
@@ -1458,6 +1459,10 @@ struct WaveformPanelView: View {
                     onSelectClip: { clipID in
                         onClipSliceEditTargetActivated()
                         onSelectNLEClip(clipID)
+                    },
+                    onSelectClipForScrub: { clipID in
+                        onClipSliceEditTargetActivated()
+                        onSelectNLEClipForScrub(clipID)
                     },
                     onSelectClipTransition: onSelectNLEClipTransition,
                     onRequestNewClipTransition: onRequestNewNLEClipTransition,

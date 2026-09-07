@@ -6,6 +6,117 @@ import UIKit
 @testable import Taption
 
 struct ClipReorderModeCoordinatorTests {
+    @Test func filmstripAnchorsUseTheRenderedCardLayoutAfterResize() {
+        for width: CGFloat in [320, 599, 600, 1024] {
+            let layout = ClipReorderCardSlotLayoutPolicy.resolve(
+                viewportWidth: width,
+                isCompact: width < 600
+            )
+            for index in [0, 7, 19] {
+                for anchor: CGFloat in [0, 0.5, 1] {
+                    let offset = layout.scrollOffset(
+                        cardIndex: index, viewportWidth: width, anchorX: anchor
+                    )
+                    let cardStart = layout.horizontalInset
+                        + CGFloat(index) * (layout.slotWidth + layout.interCardSpacing)
+                    #expect(abs(cardStart + layout.slotWidth * anchor - offset - width * anchor) < 0.0001)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    @Test func playbackFramesKeepSelectionStableAndStoppedScrubPublishesOnce() {
+        let clips = (0..<3).map {
+            Self.clip(id: "clip_\($0)", order: $0, sourceSize: CGSize(width: 16, height: 9))
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips, preferredClipID: "clip_0"
+        ))
+        coordinator.followSelection(from: model)
+        var targets: [String] = []
+        let subscription = coordinator.navigationTargets.sink { targets.append($0) }
+        defer { subscription.cancel(); coordinator.finish() }
+        model.isPlaying = true
+        let frame = clips[2].timelineStartFrame
+        model.playTimePublisher.send((currentTime: Double(frame) / 30, currentFrame: frame))
+        #expect(coordinator.presentation.activeClipID == "clip_0")
+        #expect(targets.isEmpty)
+        model.isPlaying = false
+        model.playTimePublisher.send((currentTime: Double(frame) / 30, currentFrame: frame))
+        #expect(coordinator.presentation.activeClipID == "clip_2")
+        #expect(targets == ["clip_2"])
+        #expect(coordinator.select(clipID: "clip_2"))
+        #expect(targets == ["clip_2", "clip_2"])
+        #expect(!coordinator.select(clipID: "missing"))
+        #expect(targets.count == 2)
+    }
+
+    @MainActor
+    @Test func filmstripOffsetsApplySynchronouslyAndClampAtBothEnds() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        scrollView.contentSize = CGSize(width: 2000, height: 400)
+        scrollView.contentOffset.y = 17
+        let driver = ClipReorderFilmstripScrollDriver()
+        driver.scrollView = scrollView
+        for sample in 0..<240 {
+            let requested = CGFloat(sample % 2 == 0 ? sample * 10 : -sample)
+            let expected = min(1680, max(0, requested))
+            #expect(driver.scroll(to: requested) == expected)
+            #expect(scrollView.contentOffset == CGPoint(x: expected, y: 17))
+        }
+        let previous = scrollView.contentOffset
+        #expect(driver.scroll(to: .nan) == nil)
+        #expect(scrollView.contentOffset == previous)
+        driver.scrollView = nil
+        #expect(driver.scroll(to: 200) == nil)
+    }
+
+    @MainActor
+    @Test func scrubPositionBusSelectsClipInsideEveryInputWithoutSeekingBack() {
+        let clips = (0..<3).map {
+            Self.clip(id: "clip_\($0)", order: $0, sourceSize: CGSize(width: 16, height: 9))
+        }
+        let model = ContentViewModel(previewMode: false)
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        let coordinator = ClipReorderModeCoordinator()
+        #expect(coordinator.begin(
+            documentSnapshot: Self.documentSnapshot(clips: clips),
+            clips: clips,
+            preferredClipID: "clip_0"
+        ))
+        coordinator.followSelection(from: model)
+        let canonicalFrame = model.videoState.currentFrame
+        var navigationEventCount = 0
+        let subscription = coordinator.navigationTargets.sink { clipID in
+            navigationEventCount += 1
+            #expect(coordinator.presentation.activeClipID == clipID)
+        }
+        defer { subscription.cancel() }
+        for sample in 0..<240 {
+            let clip = clips[sample % clips.count]
+            model.playTimePublisher.send((
+                currentTime: Double(clip.timelineStartFrame) / 30,
+                currentFrame: clip.timelineStartFrame
+            ))
+            #expect(coordinator.presentation.activeClipID == clip.id)
+            #expect(model.videoState.currentFrame == canonicalFrame)
+        }
+        let revision = coordinator.navigationRevision
+        #expect(navigationEventCount == 239)
+        model.playTimePublisher.send((currentTime: 0, currentFrame: clips[2].timelineStartFrame + 1))
+        #expect(coordinator.navigationRevision == revision)
+        coordinator.finish()
+        model.playTimePublisher.send((currentTime: 0, currentFrame: 0))
+        #expect(coordinator.presentation == .idle)
+    }
+
     @MainActor
     @Test func externalSelectionAndPlayheadFollowWithoutSeekingBack() {
         let clips = (0..<3).map {

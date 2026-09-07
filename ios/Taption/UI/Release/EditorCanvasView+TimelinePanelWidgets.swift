@@ -56,7 +56,8 @@ extension EditorCanvasView {
             onClipSliceEditTargetFocusedAtFrame: { frame in
                 focusClipSliceEditTarget(
                     playheadFrame: frame,
-                    source: "waveform_panel"
+                    source: "waveform_panel",
+                    selectsSyncedClip: false
                 )
             },
             nleTimelineClips: nleTimelineClips,
@@ -110,6 +111,10 @@ extension EditorCanvasView {
             onSelectNLEClip: { clipID in
                 selectedNLEClipTransitionPair = nil
                 onSelectNLEClip(clipID)
+            },
+            onSelectNLEClipForScrub: { clipID in
+                selectedNLEClipTransitionPair = nil
+                onSelectNLEClipForScrub(clipID)
             },
             onSelectNLEClipTransition: { pair, frame in
                 onClearNLEClipSelection()

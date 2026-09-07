@@ -88,6 +88,11 @@ nonisolated struct ClipReorderCardSlotLayout: Equatable {
             + slotWidth * CGFloat(count)
             + interCardSpacing * CGFloat(max(0, count - 1))
     }
+
+    func scrollOffset(cardIndex: Int, viewportWidth: CGFloat, anchorX: CGFloat) -> CGFloat {
+        horizontalInset + CGFloat(cardIndex) * (slotWidth + interCardSpacing)
+            + (slotWidth - viewportWidth) * anchorX
+    }
 }
 
 nonisolated enum ClipReorderCardSlotLayoutPolicy {
@@ -441,6 +446,60 @@ nonisolated enum ClipReorderDragActivationPolicy {
             return false
         }
         return hypot(translation.width, translation.height) >= promotionDistance
+    }
+}
+
+@MainActor
+final class ClipReorderFilmstripScrollDriver {
+    weak var scrollView: UIScrollView?
+
+    @discardableResult
+    func scroll(to offsetX: CGFloat) -> CGFloat? {
+        guard offsetX.isFinite, let scrollView else { return nil }
+        let offset = min(max(0, offsetX), max(0, scrollView.contentSize.width - scrollView.bounds.width))
+        scrollView.setContentOffset(CGPoint(x: offset, y: scrollView.contentOffset.y), animated: false)
+        return offset
+    }
+}
+
+private struct ClipReorderFilmstripScrollResolver: UIViewRepresentable {
+    let driver: ClipReorderFilmstripScrollDriver
+
+    func makeUIView(context: Context) -> ResolverView {
+        let view = ResolverView()
+        view.driver = driver
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ResolverView, context: Context) {
+        view.driver = driver
+        view.resolve()
+    }
+
+    final class ResolverView: UIView {
+        weak var driver: ClipReorderFilmstripScrollDriver?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            resolve()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            resolve()
+        }
+
+        func resolve() {
+            var ancestor = superview
+            while let view = ancestor {
+                if let scrollView = view as? UIScrollView {
+                    driver?.scrollView = scrollView
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
     }
 }
 
@@ -1126,6 +1185,7 @@ struct ClipReorderTouchpadView: View {
     @State private var scrollRequestIsAnimated = true
     @State private var scrollRequestRevision = 0
     @State private var filmstripScrollPosition = ScrollPosition()
+    @State private var filmstripScrollDriver = ClipReorderFilmstripScrollDriver()
     @State private var filmstripScrollMetrics = ClipReorderFilmstripScrollMetrics.zero
     @State private var filmstripSeekGeometry = ClipReorderFilmstripSeekGeometry.zero
     @State private var horizontalPanOwnerClipID: String?
@@ -1194,13 +1254,9 @@ struct ClipReorderTouchpadView: View {
                 draggedClipIndex = clipIDs.firstIndex(of: draggedClipID)
             }
         }
-        .onChange(of: presentation.activeClipID) { _, clipID in
+        .onReceive(clipReorderModeCoordinator.navigationTargets) { clipID in
             guard draggedClipID == nil else { return }
             requestScroll(to: clipID, anchor: .center, animated: false)
-        }
-        .onChange(of: clipReorderModeCoordinator.navigationRevision) { _, _ in
-            guard draggedClipID == nil else { return }
-            requestScroll(to: presentation.activeClipID, anchor: .center, animated: false)
         }
         .onChange(of: activeGestureClipID) { previousClipID, currentClipID in
             guard ClipReorderDragGestureLifecyclePolicy.shouldEndLocalDrag(
@@ -1370,6 +1426,7 @@ struct ClipReorderTouchpadView: View {
                             }
                         }
                         .padding(.horizontal, cardLayout.horizontalInset)
+                        .background(ClipReorderFilmstripScrollResolver(driver: filmstripScrollDriver))
                         .animation(
                             draggedClipID == nil
                                 ? .interactiveSpring(
@@ -2024,6 +2081,17 @@ struct ClipReorderTouchpadView: View {
         animated: Bool = true
     ) {
         guard let clipID else { return }
+        if !animated, let scrollView = filmstripScrollDriver.scrollView,
+           let index = clipReorderModeCoordinator.presentation.orderedThumbnails.firstIndex(where: { $0.id == clipID }) {
+            let width = scrollView.bounds.width
+            let slots = ClipReorderCardSlotLayoutPolicy.resolve(viewportWidth: width, isCompact: width < 600)
+            setFilmstripOffset(slots.scrollOffset(
+                cardIndex: index,
+                viewportWidth: width,
+                anchorX: anchor.x
+            ))
+            return
+        }
         scrollRequestClipID = clipID
         scrollRequestAnchor = anchor
         scrollRequestIsAnimated = animated
@@ -2100,6 +2168,15 @@ struct ClipReorderTouchpadView: View {
 
     private func setFilmstripOffset(_ offsetX: CGFloat) {
         guard offsetX.isFinite else { return }
+        if let offset = filmstripScrollDriver.scroll(to: offsetX),
+           let scrollView = filmstripScrollDriver.scrollView {
+            scrollRequestClipID = nil
+            filmstripScrollMetrics = .init(contentOffsetX: offset,
+                                          contentWidth: scrollView.contentSize.width,
+                                          viewportWidth: scrollView.bounds.width)
+            filmstripScrollPosition.scrollTo(x: offset)
+            return
+        }
         let boundedOffset = min(
             filmstripScrollMetrics.maximumOffsetX,
             max(0, offsetX)

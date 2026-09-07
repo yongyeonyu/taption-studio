@@ -733,7 +733,9 @@ struct NLEClipStripTimelineLayoutTests {
             from: "private func handleClipBodyTap(",
             to: "nonisolated static func interactionWidth("
         )
-        #expect(bodyTapSource.contains("onSelectClip(block.id)"))
+        #expect(bodyTapSource.contains("(onSelectClipForScrub ?? onSelectClip)(block.id)"))
+        #expect(!bodyTapSource.contains("onSelectClip(block.id)"))
+        #expect(bodyTapSource.contains("onEdgeAutoScrollFrameNudge(targetFrame, true)"))
         #expect(bodyTapSource.contains("NLEClipTapSeekPolicy.targetFrame("))
         #expect(!source.contains("onBeginClipReorderMode"))
         #expect(!waveformSource.contains("onBeginNLEClipReorderMode"))
@@ -2579,6 +2581,22 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(drawSegmentsSource.contains("context.stroke(overlapStrokePath, with: .color(overlapStroke), lineWidth: 1.4)"))
         #expect(!drawSegmentsSource.contains("context.fill(Path(rect)"))
         #expect(!drawSegmentsSource.contains("context.stroke(Path(rect)"))
+    }
+
+    @Test func clipScrubSelectionDoesNotSeekThroughTheClipStart() throws {
+        let root = try sourceText("Taption/ContentView.swift")
+        let callback = try sourceSlice(in: root, from: "onSelectNLEClipForScrub:", to: "onClearNLEClipSelection:")
+        #expect(callback.contains("model.selectedNLEClipID = clipID"))
+        #expect(!callback.contains("focusNLEClip"))
+        #expect(!callback.contains("seek("))
+        for path in [
+            "Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift",
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        ] {
+            let source = try sourceText(path)
+            #expect(source.contains("selectsSyncedClip: false"))
+            #expect(source.contains("onSelectNLEClipForScrub(clipID)"))
+        }
     }
 
     @Test func globalCanvasUsesPlaybackPublisherWithoutASecondPlayheadLine() throws {

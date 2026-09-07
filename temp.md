@@ -4,9 +4,16 @@
 
 ## 승인된 통합 구현
 
+- `RFR908A001` — 전체 실행: 현재 편집 변경의 리팩토링·라이브러리/팩토리 적합성 검토, 다방면 리뷰 및 수정, main 통합 커밋·push, TestFlight Internal 배포와 iPad 클라이언트 다운로드, 다음 작업 프롬프트 작성. 원인: 탐색·스크롤 계산과 UI 연결이 혼재하고 미봉인 컷 후보가 앱 수정과 함께 존재한다. 해결: 기존 정책 소유자로 계산을 모으고 리뷰·집중 테스트를 먼저 통과시킨다. 별도 패키지/팩토리는 실제 재사용·생성 분기가 있을 때만 도입한다. 허용 경로는 현재 dirty 경로, 기존 ClipReorder 소유자/집중 테스트, 개발 문서 및 새 후보 버전 네 소유자이다. 미완료 컷 후보는 앱 봉인 런타임과 구분하며 전체 동기화·컷 수정 완료로 표시하지 않는다. Git과 업로드는 이번 요청으로 승인되었다.
+
+- `INT908A001` — 남은 전체 동기화·컷 수정·실기기 검증 계속 진행 승인. 우선순위: (1) 선택/탐색의 중복 seek와 세션 표시 연결 (2) 실제 영상 컷 오검출 및 보수적 자막 복구 (3) 집중 테스트 후 새 후보 실기기 검증. 원인: 208은 부분 구현 checkpoint이며 display-tick/lift-only 경로와 컷 runtime이 남아 있음. 해결: 기존 허용 소유자 안에서 입력 프레임/세션 revision을 단일화하고 원본을 보존해 검증. 타임라인 변경은 주 담당 한 명, 컷 근거/검증 검토는 읽기 전용 Luna 병렬 작업.
+  - 추가 범위 승인 완료: `UI/Release/EditorCanvasView.swift`, `EditorCanvasView+Actions.swift`, `EditorCanvasView+TimelineContextFactory.swift`, `EditorCanvasView+TimelinePanelWidgets.swift`, `Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `SubtitleEditorPanelView.swift` 및 해당 집중 테스트. 바깥 화면의 선택 콜백이 클립 시작 seek를 실행한 뒤 scrub target seek를 다시 실행하며, 새 retained 자막 행의 실제 터치/접근성은 기존 SwiftUI 행에 남는다. 기존 일반·가로 화면 콜백과 행 소유자를 함께 연결한다.
+  - 추가 연결부 승인 대기: `UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift`의 `SubtitleEditorPanelView` 생성부가 실제 자막 행을 전달한다. 준비된 세션 행과 원본 ID/시점 매핑을 이 경로로 전달해야 표시·터치·접근성 대상을 일치시킬 수 있다. 기존 승인 목록에는 없는 파일이므로 아직 수정하지 않았다. 세션 중 편집 기능을 임의로 끄는 우회는 적용하지 않는다.
+
 - `SYN907K001` — 첫 무음 I는 끝을 현재 프레임으로 맞추고 뒤 자막을 ripple 이동. 일반 무음 축소는 남은 구간에 새 무음을 만들고 뒤 시각 유지. 자막 캔버스 화면 이동을 클립 캔버스로 옮기고 경계/길게 누르기는 유지. 클립 내부 자막 목록은 하단 스크롤바까지 확장하고 세로 스크롤은 탐색만 수행. 모든 선택 표면은 동일 프로젝트 프레임과 클립 중앙 선택을 공유. 기존 스페셜 버튼의 간격/반지름 적용. 원인 후보: 무음 경계 고정 정책, 별도 선택 상태, 기본/수동 스크롤 경쟁. 해결: 명시적 입력 의미와 단일 탐색/스크롤 소유자, 동기적 표시 발행.
 - `CLP907K005` — 좌우 기본 탐색, 왼쪽 Move 토글을 켠 경우만 순서 변경; 진입마다 꺼짐, 길게 눌러 정렬 유지. stable ID/세션 revision/프로젝트 프레임으로 전체 표시를 연결하고 변경 구간만 갱신. 원인: display-tick 클립 반영과 lift-only 자막 재구성의 서로 다른 시점. 해결: 입력 내 동일 revision 표시, confirm 한 번 문서/Undo/저장, cancel 원복, 오래된 seek 차단.
 - `DUP907K002` — 기기 현재 576/백업 451개의 연속 동일 문장 분할 정황. 컷 과검출과 전체 문장 복제는 별도로 진단. 실제 영상 경계 전후 프레임과 실행된 분석 경로 확인 후 조정. 단어 시간+VAD로 단어를 단일 조각에 배정; 부족한 시간은 발화 범위 내 원문 재정렬, 불확실 시 원문 보존/검토. VAD만으로 영상 컷 확정 금지. 기존 프로젝트 보존, 확실한 분할 중복만 별도 복구본에 반영. ETA는 STT와 선택된 컷의 병렬 잔여시간을 반영하고 미상은 계산 중, 모두 완료 시만 00:00.
+  - 컷 후보 허용 소유자: `ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/GradualTransitionDetector.swift`와 `Tests/TaptionCutAnalysisKitTests/GradualTransitionDetectorTests.swift`. 실제 6개 오검출 사례와 기존 moving-dissolve 양성/63 경계 ladder를 비교한다. 현재 1.3.3 태그·봉인 바이너리는 그대로 두며, 수정 소스는 미봉인 후보이다. 재봉인 및 앱 연결 전 별도 후보 버전/태그와 정확도·7회 timing·API/ABI·3 slice 검증이 필요하다.
 - `PLY907K003` — 1,312회 프레임 이동과 재생 후 잔류 반복 입력. 최초 장치는 미확정. 화면/키보드 누름 세션을 검사하고 손 뗌·취소·포커스/모드/화면 변경·재생/정지에서 반복 종료. 늦은 long-press 콜백은 종료된 누름을 재개하지 않음.
 - `THM907K004` — 발열 상태 편집/재생 우선. 분석/프리워밍/캐시 중복을 억제하고 분석 감속/대기 후 점진 재개. OS thermal 제한을 우회하지 않음.
 

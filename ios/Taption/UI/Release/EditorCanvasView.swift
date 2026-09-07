@@ -358,6 +358,7 @@ struct EditorCanvasView: View {
     var onCommitCanvasAdjustment: ((VideoCanvasDisplaySettings) -> Void)? = nil
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onSelectNLEClip: (String) -> Void
+    var onSelectNLEClipForScrub: (String) -> Void = { _ in }
     let onClearNLEClipSelection: () -> Void
     let onSplitNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (

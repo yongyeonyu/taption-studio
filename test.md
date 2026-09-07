@@ -7,6 +7,13 @@ screenshot alone.
 
 ## Approved integration verification gates
 
+- [ ] `RFR908A001` — New Internal checkpoint: archive/export/upload acceptance,
+  Apple processing validity, Internal group build and tester visibility, then
+  physical iPad TestFlight-client download, installed identity and launch.
+  Developer direct installation is not a substitute. Verify stopped scrub
+  centering, stable playback selection and rapid alternating input separately;
+  focused tests do not establish physical motion or the 240 Hz budget.
+
 `DEP908A001` requests a developer checkpoint installation of the current partial
 implementation, not completion of the entire batch. The active release note
 owns its candidate label; exact commit, signed build, install, readback and

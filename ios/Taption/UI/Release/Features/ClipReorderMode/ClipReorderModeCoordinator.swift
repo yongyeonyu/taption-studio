@@ -275,6 +275,7 @@ final class ClipReorderDocumentPreviewScheduler: SceneDisplayRefreshClient {
 final class ClipReorderModeCoordinator: ObservableObject {
     @Published private(set) var presentation: ClipReorderModePresentation = .idle
     @Published private(set) var navigationRevision: UInt64 = 0
+    let navigationTargets = PassthroughSubject<String, Never>()
 
     private(set) var documentSnapshot: ClipReorderDocumentSnapshot?
     private(set) var expectedTimelineRevision: Int?
@@ -296,8 +297,14 @@ final class ClipReorderModeCoordinator: ObservableObject {
                 guard let self, self.presentation.draggedClipID == nil else { return }
                 _ = self.select(clipID: clipID)
             }
-        frameSubscription = model.$videoState
-            .map(\.currentFrame)
+        frameSubscription = Publishers.Merge(
+            model.$videoState.map(\.currentFrame),
+            model.playTimePublisher.map(\.currentFrame)
+        )
+            .filter { [weak model] _ in
+                guard let model else { return false }
+                return !model.isPlaying && !model.playbackController.isPlaying
+            }
             .removeDuplicates()
             .sink { [weak self, weak model] frame in
                 guard let self, let model,
@@ -393,7 +400,10 @@ final class ClipReorderModeCoordinator: ObservableObject {
             return false
         }
         navigationRevision &+= 1
-        guard current.selectedClipID != clipID else { return true }
+        guard current.selectedClipID != clipID else {
+            navigationTargets.send(clipID)
+            return true
+        }
         guard policySnapshot?.select(clipID: clipID) == true,
               let snapshot = policySnapshot else {
             return false
@@ -557,6 +567,7 @@ final class ClipReorderModeCoordinator: ObservableObject {
         activeClipID: String?,
         draggedClipID: String?
     ) {
+        let previousActiveClipID = presentation.activeClipID
         presentation = ClipReorderModePresentation(
             isActive: true,
             orderedThumbnails: snapshot.orderedClipIDs.compactMap { thumbnailsByID[$0] },
@@ -567,6 +578,9 @@ final class ClipReorderModeCoordinator: ObservableObject {
             canDeleteSelection: snapshot.canDeleteSelection && draggedClipID == nil,
             revision: snapshot.revision
         )
+        if let activeClipID, activeClipID != previousActiveClipID {
+            navigationTargets.send(activeClipID)
+        }
     }
 
     private func applyMove(clipID: String, to targetIndex: Int) -> Bool {

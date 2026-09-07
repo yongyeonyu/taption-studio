@@ -433,6 +433,7 @@ struct NLEClipStripView: View {
     var trimHandleSurfaceHeight: CGFloat = Self.height
     let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
+    var onSelectClipForScrub: ((String) -> Void)? = nil
     var onSelectClipTransition: (NLEClipTransitionPair, Int) -> Void = { _, _ in }
     var onRequestNewClipTransition: (NLEClipTransitionPair) -> Void = { _ in }
     let onAdjustClip: (
@@ -991,7 +992,9 @@ struct NLEClipStripView: View {
         visualWidth: CGFloat
     ) {
         let visualLocalX = location.x - max(0, hitWidth - visualWidth) / 2
-        onSelectClip(block.id)
+        // Body taps select without a clip-start seek; the shared scrub below
+        // publishes the touched frame once. Trim controls retain onSelectClip.
+        (onSelectClipForScrub ?? onSelectClip)(block.id)
         let targetFrame = NLEClipTapSeekPolicy.targetFrame(
             localX: visualLocalX,
             visualWidth: visualWidth,

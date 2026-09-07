@@ -445,6 +445,15 @@ not write project data or decode media. Session-entry preparation, cache
 provenance, production publication and the confirm/cache-ready handoff must be
 completed before activation; their pending scope is owned by `temp.md`.
 
+Clip-body taps use selection-only `onSelectNLEClipForScrub` before the existing
+shared scrub publishes the touched frame. Edge controls retain clip-start
+navigation. Normal and landscape waveform focus callbacks must not independently
+seek while the shared scrub owns the same input. The coordinator consumes both
+root and live scrub positions while stopped, without seeking back; playback
+keeps interaction selection stable. Its single explicit navigation
+targets reach the mounted filmstrip scroll driver synchronously; SwiftUI scroll
+position is reconciliation, with its existing fallback used before native mount.
+
 - `UI/Release/Features/ClipReorderMode/` owns the SwiftUI presentation for one
   transient Clip Edit session: thumbnails, one tap-or-qualified-lift gesture
   lifecycle, scrolling subtitle rows, lower horizontal touchpad lane, footer,

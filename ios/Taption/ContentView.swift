@@ -2095,6 +2095,9 @@ struct ContentView: View {
                     _ = clipReorderModeCoordinator.select(clipID: clipID)
                 }
             },
+            onSelectNLEClipForScrub: { clipID in
+                model.selectedNLEClipID = clipID
+            },
             onClearNLEClipSelection: {
                 model.clearSelectedNLEClip()
             },

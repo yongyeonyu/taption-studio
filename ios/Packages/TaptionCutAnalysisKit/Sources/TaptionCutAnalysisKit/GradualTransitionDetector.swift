@@ -514,6 +514,8 @@ enum GradualTransitionDetector {
         if let movingDissolve = validateMovingDissolve(
             candidate,
             transition: transition,
+            prePlateau: prePlateau,
+            postPlateau: postPlateau,
             configuration: configuration
         ) {
             return movingDissolve
@@ -616,6 +618,8 @@ enum GradualTransitionDetector {
     private static func validateMovingDissolve(
         _ candidate: Candidate,
         transition: [EdgeFlowStep],
+        prePlateau: [EdgeFlowStep],
+        postPlateau: [EdgeFlowStep],
         configuration: EdgeFlowConfiguration
     ) -> Candidate? {
         guard transition.count >= 25,
@@ -624,6 +628,12 @@ enum GradualTransitionDetector {
         }
         let turnover = transition.map(\.turnover)
         let turnoverMass = turnover.reduce(0, +)
+        // A moving shot can sustain balanced edge turnover without a cut.
+        // Require measured excess over both neighboring motion baselines;
+        // raw interval mass alone increases with duration even for a pan.
+        let baseline = max(median(prePlateau.map(\.turnover)), median(postPlateau.map(\.turnover)))
+        guard turnoverMass / Double(transition.count) - baseline
+                >= configuration.minimumMeaningfulStep else { return nil }
         guard turnoverMass >= configuration.minimumTurnoverMass * 3 else {
             return nil
         }
