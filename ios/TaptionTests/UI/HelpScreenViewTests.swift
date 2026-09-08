@@ -4,6 +4,10 @@ import Testing
 
 @MainActor
 struct HelpScreenViewTests {
+    @Test func mainHelpDefaultsToReferenceListAndTouchGuideOptsIntoTabs() {
+        #expect(!HelpScreenView(onClose: {}).showsGuideTabs)
+        #expect(HelpScreenView(showsGuideTabs: true, onClose: {}).showsGuideTabs)
+    }
     @Test func recordedEditorPlaybackUsesTwelveFPSAndReversesAtBothEnds() {
         #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -.infinity) == 0)
         #expect(HelpRecordedEditorPlaybackPolicy.frame(at: .nan) == 0)

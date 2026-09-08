@@ -24,6 +24,7 @@ struct HelpScreenView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let versionLabel: String
     let language: HelpLanguage
+    let showsGuideTabs: Bool
     private let showsVoiceMenu: Bool
     let onClose: () -> Void
 
@@ -44,9 +45,13 @@ struct HelpScreenView: View {
         versionLabel: String = HelpContent.versionLabel,
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
         isBetaMode: Bool = true,
+        showsGuideTabs: Bool = false,
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
+                if !showsGuideTabs, ContextHelpTopicPolicy.isContextOnly(topicID: topic.id) {
+                    return false
+                }
                 if topic.id == "help-voice" {
                     return isBetaMode
                 }
@@ -58,10 +63,13 @@ struct HelpScreenView: View {
             }
         self.versionLabel = versionLabel
         self.language = language
+        self.showsGuideTabs = showsGuideTabs
         self.showsVoiceMenu = isBetaMode
         self.onClose = onClose
-        _selectedTopicID = State(initialValue: HelpGuideSection.mainMenu
-            .topics(from: filteredTopics, language: language, showsVoiceMenu: isBetaMode).first?.id ?? "")
+        _selectedTopicID = State(initialValue: showsGuideTabs
+            ? HelpGuideSection.mainMenu.topics(from: filteredTopics, language: language,
+                showsVoiceMenu: isBetaMode).first?.id ?? ""
+            : filteredTopics.first?.id ?? "")
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
@@ -83,7 +91,7 @@ struct HelpScreenView: View {
                     onClose: onClose
                 )
 
-                sectionTabs
+                if showsGuideTabs { sectionTabs }
 
                 if compact {
                     compactBody
@@ -128,7 +136,9 @@ struct HelpScreenView: View {
     }
 
     private var sectionTopics: [HelpTopic] {
-        selectedSection.topics(from: displayedTopics, language: selectedLanguage, showsVoiceMenu: showsVoiceMenu)
+        showsGuideTabs
+            ? selectedSection.topics(from: displayedTopics, language: selectedLanguage, showsVoiceMenu: showsVoiceMenu)
+            : displayedTopics
     }
 
     private var selectedTopic: HelpTopic? {

@@ -8066,10 +8066,13 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     private func verifyRecordedEditorPlayback(language: String, locale: String) {
-        let app = launchAppWithLocalFixture(forceHelpScreen: true, extraEnvironment: [
+        let app = launchAppWithLocalFixture(extraEnvironment: [
             "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"accentTheme":"blue","whiteModeEnabled":false}"#,
             "AISS_HELP_RECORDING_TRACE": "1"
         ], language: language, locale: locale)
+        let touchHelp = app.buttons["button.context_help.trackpad"].firstMatch
+        XCTAssertTrue(touchHelp.waitForExistence(timeout: 5))
+        touchHelp.tap()
         app.buttons["button.help.section.touchWidget"].tap()
         let image = app.descendants(matching: .any)["image.help.recorded_ui"].firstMatch
         XCTAssertTrue(image.waitForExistence(timeout: 10))
@@ -8114,7 +8117,10 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     private func verifyHelpFourGuideTabsShowMatchingItem() {
-        let app = launchAppWithLocalFixture(forceHelpScreen: true)
+        let app = launchAppWithLocalFixture()
+        let touchHelp = app.buttons["button.context_help.trackpad"].firstMatch
+        XCTAssertTrue(touchHelp.waitForExistence(timeout: 5))
+        touchHelp.tap()
         for (section, slideID) in [
             ("mainMenu", "help-main-menu-exit"),
             ("touchWidget", "help-touch-widget-slide-1"),
@@ -8141,6 +8147,8 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(helpButton.waitForExistence(timeout: 5), "Missing Help button")
         openHelpScreen(in: app)
 
+        XCTAssertFalse(app.buttons["button.help.section.mainMenu"].exists,
+                       "Main Help must preserve the reference list, not touch-guide tabs")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_list"].waitForExistence(timeout: 5), "Missing Help topic list")
         XCTAssertTrue(app.descendants(matching: .any)["panel.help.topic_detail"].waitForExistence(timeout: 5), "Missing Help topic detail")
         XCTAssertTrue(app.staticTexts["Feature guide for the mobile subtitle editor."].waitForExistence(timeout: 5), "Missing Help subtitle")

@@ -51,7 +51,18 @@ struct ContextHelpPopupView: View {
         return language.immediateLocalizedTopics(from: [source]).first ?? source
     }
 
+    @ViewBuilder
     var body: some View {
+        if surface == .trackpad {
+            HelpScreenView(language: appUILocalization.language, showsGuideTabs: true,
+                           onClose: onDismiss)
+                .accessibilityIdentifier(surface.popupAccessibilityIdentifier)
+        } else {
+            contextBody
+        }
+    }
+
+    private var contextBody: some View {
         ZStack {
             palette.overlayScrim
                 .ignoresSafeArea()
