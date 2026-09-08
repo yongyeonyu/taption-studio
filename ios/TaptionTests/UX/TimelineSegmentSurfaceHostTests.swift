@@ -4310,6 +4310,45 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.selectedVisibleClipIDForTesting == "b")
     }
 
+    @Test func clipEditDeletionUsesDestinationFrameDomainAndRestoresOnCancel() throws {
+        let source = [
+            TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 600, title: "A"),
+            TimelineSnapshot.Clip(id: "b", startFrame: 600, endFrame: 1_000, title: "B")
+        ]
+        let destination = [
+            TimelineSnapshot.Clip(id: "b", startFrame: 0, endFrame: 400, title: "B")
+        ]
+        let snapshot = TimelineSnapshot(documentVersion: 10, totalFrames: 1_000,
+            fps: 30, segments: [], clips: source)
+        let input = TimelineFrameInput(playheadTime: 8, playheadFrame: 250,
+            contentOffsetX: 0, contentWidth: 400, viewportWidth: 400, isPlaying: false)
+        let host = TimelineClipSurfaceHostUIView(frame: CGRect(x: 0, y: 0, width: 400, height: 100))
+        host.configure(clipConfig)
+        host.applyFrame(snapshot: snapshot, frameInput: input)
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(coordinator)
+        defer { host.bind(nil) }
+        let map = try #require(TimelineClipEditFrameMap(sourceClips: source, clips: destination,
+            sourceTotalFrames: 1_000, totalFrames: 400))
+        #expect(coordinator.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+            .allMountedConsumersApplied)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        host.applyRenderClockFrame(snapshot: snapshot, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        #expect(coordinator.publishLive(phase: .cancelled, frameRanges: [:]).allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "a")
+        #expect(coordinator.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+            .allMountedConsumersApplied)
+        let committed = TimelineSnapshot(documentVersion: 11, totalFrames: 400,
+            fps: 30, segments: [], clips: destination)
+        _ = host.applyCommittedSubtitlePresentation(.init(revision: 11, mutationID: "delete",
+            mutationKind: "clip_delete", selectedSegmentID: nil,
+            createdUptime: ProcessInfo.processInfo.systemUptime, snapshot: committed))
+        host.applyFrame(snapshot: committed, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+    }
+
     @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {
         let clips = clipSnapshot.clips
         let first = TimelineClipSurfaceSnapshotVersion.resolve(

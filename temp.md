@@ -4,6 +4,8 @@
 
 ## 신규 요청 — 실행 대기
 
+- `TMP908P001` — 전체 통합 실행 승인. 원인: prepared-session producer·새 자막 편집 매핑·컷 후보 연결·복구본·커널 양보·도움말 변형이 미완료다. 해결: 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 통합 검증 순서로 기존 승인 소유자를 완성한다. Luna 읽기 전용 독립 검토, 타임라인 단일 담당. 복구본은 Mac에만 생성하고 iPad 원본은 변경하지 않는다. 도움말은 기본 테마/지원 언어별 실제 녹화, 사용자 지정 색상은 기본 예시임을 명시한다. 검증 후 main 커밋·푸시·새 후보 양 기기 직접 설치 승인, TestFlight 제외. 미확인 항목은 완료로 처리하지 않는다.
+
 
 
 - `TMP908H001` — 전체 통합 구현 승인: 기존 변경 보존, 편집 동기화 → 컷·자막 보존 → 반복 입력·발열 → 앱 도움말 → 통합 검증. 기존 허용 소유자에 `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh`의 별도 후보 빌드 경로를 추가 승인했다. 기존 1.3.3 봉인본을 덮어쓰지 않는다. 타임라인은 단일 담당, Luna는 독립 콘텐츠·테스트 읽기 전용 검토. Git commit/push 및 TestFlight 업로드 제외. 원인·해결·완료 기준은 아래 통합 항목을 따른다.
@@ -72,7 +74,7 @@ CLP907K005 변경 허용 목록에 포함합니다.
 프레임 매핑만 바꾸면 두 표시 경로가 불일치합니다. 두 소유자에도 동일한 세션
 매핑과 클립 구간별 그리기를 연결합니다. 두 파일을 CLP907K005 허용 목록에 포함합니다.
 실제 클립 세션의 발행 경로와 전체 클립/파형 연결은 아직 미완료입니다.
-클립 retained 소비자는 동일 길이 순열의 frame map만 받는다. 전체 producer 연결 전 staged delete처럼 총 길이가 바뀌는 미리보기는 별도 destination-total fixture와 모든 소비자의 일치 검증이 필요하다. 원본 revision/frame domain을 유지하고 완료되지 않은 producer를 활성화하지 않는다.
+클립 retained 소비자는 삭제로 줄어든 destination-total frame map을 받아 삭제된 노드를 제외하고 새 길이로 투영한다. 취소/확인·stale clock 집중 테스트 2개가 통과했다(`ios/Reports/TMP908P001-clip-domain-r2.xcresult`). 전체 producer 연결 전 나머지 소비자의 길이 변경 일치와 독립 오디오 검증이 필요하다. 원본 revision/frame domain을 유지하고 완료되지 않은 producer를 활성화하지 않는다.
 파형은 기존 GPU/Canvas를 각각 재구현하지 않고, 편집 동안 동일한 retained 파형
 표시가 둘을 덮는 경로로 통합합니다. producer 활성화 전 다음을 완료해야 합니다.
 - 세션 진입 시 canonical 파형 revision·FPS·peak grid·VAD를 고정하고 경로 준비를

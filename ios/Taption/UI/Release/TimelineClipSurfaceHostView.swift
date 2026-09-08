@@ -1107,7 +1107,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
                                             map: TimelineClipEditFrameMap) -> Bool {
         let clips = Dictionary(snapshot.clips.map { ($0.id, $0) },
                                uniquingKeysWith: { first, _ in first })
-        return snapshot.totalFrames == map.totalFrames && map.spans.allSatisfy { span in
+        return snapshot.totalFrames == map.totalFrames
+            && snapshot.clips.count == map.spans.count && map.spans.allSatisfy { span in
             clips[span.clipID]?.startFrame == span.destination.lowerBound
                 && clips[span.clipID]?.endFrame == span.destination.upperBound
         }
@@ -1133,8 +1134,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             }
         } else if let map = packet.clipEditFrameMap, map != clipEditFrameMap {
             guard let snapshot = lastSnapshot,
-                  map.sourceTotalFrames == snapshot.totalFrames,
-                  map.totalFrames == snapshot.totalFrames else { return receipt(false) }
+                  map.sourceTotalFrames == snapshot.totalFrames else { return receipt(false) }
             let sourceByID = Dictionary(snapshot.clips.map { ($0.id, $0) },
                                         uniquingKeysWith: { first, _ in first })
             guard map.spans.allSatisfy({ span in
@@ -1142,8 +1142,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
                     && sourceByID[span.clipID]?.endFrame == span.source.upperBound
             }) else { return receipt(false) }
             let spansByID = Dictionary(uniqueKeysWithValues: map.spans.map { ($0.clipID, $0) })
-            let clips = snapshot.clips.map { clip in
-                guard let span = spansByID[clip.id] else { return clip }
+            let clips = snapshot.clips.compactMap { clip -> TimelineSnapshot.Clip? in
+                guard let span = spansByID[clip.id] else { return nil }
                 return TimelineSnapshot.Clip(id: clip.id,
                     startFrame: span.destination.lowerBound, endFrame: span.destination.upperBound,
                     title: clip.title, isSelected: clip.isSelected,
@@ -1346,8 +1346,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
         let projectFrame = isPinchActive && activeProjectFrame >= 0
             ? activeProjectFrame
             : frameInput.playheadFrame
+        let totalFrames = clipEditFrameMap?.totalFrames ?? snapshot.totalFrames
         let projection = TimelineSegmentVectorSurfacePlan.projection(
-            totalFrames: snapshot.totalFrames,
+            totalFrames: totalFrames,
             contentWidth: contentWidth,
             viewportWidth: frameInput.viewportWidth,
             projectFrame: projectFrame,
@@ -1362,7 +1363,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             : marker.frame
         let markerFrame = FrameClockSync.clampedFrame(
             effectiveFrame,
-            totalFrames: snapshot.totalFrames
+            totalFrames: totalFrames
         )
         let existingNode = markerNodesByID[markerID]
 
@@ -1397,8 +1398,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
         projectFrame: Int
     ) {
         let beginUptime = CACurrentMediaTime()
+        let totalFrames = clipEditFrameMap?.totalFrames ?? snapshot.totalFrames
         guard let config,
-              snapshot.totalFrames > 0,
+              totalFrames > 0,
               (!snapshot.clips.isEmpty
                 || !visibilityOrderedMidlineMarkers.isEmpty) else {
             hideAllNodes()
@@ -1423,7 +1425,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             ? nil
             : frameInput.contentOffsetX
         let projection = TimelineSegmentVectorSurfacePlan.projection(
-            totalFrames: snapshot.totalFrames,
+            totalFrames: totalFrames,
             contentWidth: contentWidth,
             viewportWidth: frameInput.viewportWidth,
             projectFrame: projectFrame,
@@ -1455,7 +1457,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 : marker.frame
             let markerFrame = FrameClockSync.clampedFrame(
                 effectiveFrame,
-                totalFrames: snapshot.totalFrames
+                totalFrames: totalFrames
             )
             let screenX = projection.contentOffsetX
                 + projection.transform.contentX(forFrame: markerFrame)
@@ -1485,7 +1487,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
            projection.visibleFrameRange.contains(
                 FrameClockSync.clampedFrame(
                     preview.frame,
-                    totalFrames: snapshot.totalFrames
+                    totalFrames: totalFrames
                 )
            ),
            let marker = midlineMarkersByID[preview.markerID] {
@@ -1527,7 +1529,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
                         projectFrame: projectFrame,
                         startFrame: clip.startFrame,
                         endFrame: clip.endFrame,
-                        totalFrames: snapshot.totalFrames
+                        totalFrames: totalFrames
                     ),
                 showsTrimArrows:
                     NLEClipTrimHandlesVisualPolicy.isEnabled
@@ -1564,7 +1566,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             overviewNode.apply(
                 clips: visibilityOrderedClips,
                 documentVersion: snapshot.documentVersion,
-                totalFrames: snapshot.totalFrames,
+                totalFrames: totalFrames,
                 pathContentWidth: isPinchActive
                     ? baseContentWidth
                     : contentWidth,
