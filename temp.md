@@ -4,6 +4,8 @@
 
 ## 신규 요청 — 실행 대기
 
+- `REL908Q001` 검토 잔여: `TimelineClipSurfaceHostView.swift` overview LOD의 마지막 프레임 선택 검사 한 곳이 destination total 대신 `snapshot.totalFrames`를 사용한다. 동일 함수의 `totalFrames`로 통일하고 삭제 후 마지막 프레임의 overview 하이라이트 회귀 테스트를 추가해야 한다. 현재 211은 설치 checkpoint이며 이 경계의 동작 PASS가 아니다.
+
 - `TMP908P001` — 전체 통합 실행 승인. 원인: prepared-session producer·새 자막 편집 매핑·컷 후보 연결·복구본·커널 양보·도움말 변형이 미완료다. 해결: 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 통합 검증 순서로 기존 승인 소유자를 완성한다. Luna 읽기 전용 독립 검토, 타임라인 단일 담당. 복구본은 Mac에만 생성하고 iPad 원본은 변경하지 않는다. 도움말은 기본 테마/지원 언어별 실제 녹화, 사용자 지정 색상은 기본 예시임을 명시한다. 검증 후 main 커밋·푸시·새 후보 양 기기 직접 설치 승인, TestFlight 제외. 미확인 항목은 완료로 처리하지 않는다.
 
 
