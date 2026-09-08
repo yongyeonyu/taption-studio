@@ -42,18 +42,18 @@ nonisolated enum AudioEnhancementComparison: String, CaseIterable, Sendable {
     case enhanced
 }
 
-nonisolated enum AudioEnhancementPreset: Int, CaseIterable, Sendable {
-    case weak = 1
-    case balanced = 2
-    case strong = 3
-}
-
 nonisolated struct AudioEnhancementFeatureState: Equatable, Sendable {
+    var pipeline = AudioEnhancementPipelineSettings()
+    var comparison: AudioEnhancementComparison = .original
     var isEnabled = false
     var requestedEngine: AudioEnhancementRequestedEngineID = .webRTCAudioProcessing
     var phase: AudioEnhancementFeaturePhase = .idle
     var activeDerivativeID: String?
     var resultMetadata: AudioEnhancementDerivativeMetadata? = nil
+
+    var resultMatchesPipeline: Bool {
+        resultMetadata?.settings.pipeline.map { $0 == pipeline } ?? true
+    }
 }
 
 nonisolated enum AudioEnhancementFeatureError: Error, Equatable {
@@ -67,9 +67,12 @@ nonisolated enum AudioEnhancementFeatureError: Error, Equatable {
 final class AudioEnhancementFeatureCoordinator: ObservableObject {
     @Published private(set) var state: AudioEnhancementFeatureState
     private let availableEngines: Set<AudioEnhancementRequestedEngineID>
+    private let preferences: UserDefaults?
+    private static let pipelineKey = "audioEnhancement.pipeline.v1"
 
     init(
         state: AudioEnhancementFeatureState = .init(),
+        preferences: UserDefaults? = nil,
         availableEngines: Set<AudioEnhancementRequestedEngineID> = [
             .webRTCAudioProcessing,
             .taptionClearVoice
@@ -77,23 +80,56 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
     ) {
         self.state = state
         self.availableEngines = availableEngines
+        self.preferences = preferences
+        if let data = preferences?.data(forKey: Self.pipelineKey),
+           let pipeline = try? JSONDecoder().decode(AudioEnhancementPipelineSettings.self, from: data) {
+            self.state.pipeline = pipeline
+        }
+    }
+
+    func setPipeline(_ pipeline: AudioEnhancementPipelineSettings) {
+        guard pipeline.isValid else { return }
+        if case .running = state.phase { return }
+        state.pipeline = pipeline
+        if let data = try? JSONEncoder().encode(pipeline) {
+            preferences?.set(data, forKey: Self.pipelineKey)
+        }
     }
 
     func selectEngine(_ engine: AudioEnhancementRequestedEngineID) {
         state.requestedEngine = engine
     }
 
+    func setComparison(_ comparison: AudioEnhancementComparison) {
+        state.comparison = comparison
+    }
+
     @discardableResult
-    func beginRun() throws -> AudioEnhancementFeatureRun {
-        let requestedEngine = state.requestedEngine
+    func beginRun(settings: AudioEnhancementSettings? = nil) throws -> AudioEnhancementFeatureRun {
+        if let pipeline = settings?.pipeline {
+            guard settings?.isValid == true else { throw AudioEnhancementFeatureError.invalidTransition }
+            let engines = pipeline.enabledStages.map { AudioEnhancementRequestedEngineID(runtimeID: $0.engine) }
+            guard !engines.isEmpty else { throw AudioEnhancementFeatureError.invalidTransition }
+            for engine in engines where !availableEngines.contains(engine) {
+                throw AudioEnhancementFeatureError.engineUnavailable(engine)
+            }
+            state.pipeline = pipeline
+        }
+        let requestedEngine = settings.map { AudioEnhancementRequestedEngineID(runtimeID: $0.engine) }
+            ?? state.requestedEngine
         guard availableEngines.contains(requestedEngine) else {
             throw AudioEnhancementFeatureError.engineUnavailable(requestedEngine)
         }
+        state.requestedEngine = requestedEngine
 
         let run = AudioEnhancementFeatureRun(
             generationID: UUID(),
             requestedEngine: requestedEngine
         )
+        state.comparison = .original
+        state.isEnabled = false
+        state.activeDerivativeID = nil
+        state.resultMetadata = nil
         state.phase = .running(run)
         return run
     }
@@ -117,6 +153,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
     }
 
     func apply(generationID: UUID) throws {
+        guard state.resultMatchesPipeline else { throw AudioEnhancementFeatureError.invalidTransition }
         guard case .ready(let run, let derivativeID) = state.phase else {
             throw AudioEnhancementFeatureError.invalidTransition
         }
@@ -125,6 +162,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
         }
         state.activeDerivativeID = derivativeID
         state.isEnabled = true
+        state.comparison = .enhanced
         state.phase = .applied(run, derivativeID: derivativeID)
     }
 
@@ -139,6 +177,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
     }
 
     func bypass() {
+        state.comparison = .original
         state.isEnabled = false
         state.activeDerivativeID = nil
         state.resultMetadata = nil
@@ -149,6 +188,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
     /// composed for playback. The project manifest remains untouched; this
     /// only prevents stale enabled state from leaking into the next route.
     func clearPlaybackSelection() {
+        state.comparison = .original
         state.isEnabled = false
         state.activeDerivativeID = nil
         state.resultMetadata = nil
@@ -168,6 +208,7 @@ final class AudioEnhancementFeatureCoordinator: ObservableObject {
         state.activeDerivativeID = selection == .enhanced ? derivativeID : nil
         state.resultMetadata = selection == .enhanced ? metadata : nil
         state.isEnabled = selection == .enhanced && derivativeID?.isEmpty == false
+        state.comparison = state.isEnabled ? .enhanced : .original
         guard state.isEnabled, let derivativeID else {
             state.phase = .idle
             return

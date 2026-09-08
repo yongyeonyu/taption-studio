@@ -935,6 +935,18 @@ extension ContentViewModel {
                     _ = await predecessorTask.value
                     try Task.checkCancellation()
                 }
+                while true {
+                    try Task.checkCancellation()
+                    let signals = AdaptiveResourceGovernor.shared.currentEffectiveSignals
+                    if Self.whisperMenuPassivePrewarmIsEnabled(
+                        isPhone: false,
+                        isInteractionCritical: signals.isInteractionCritical,
+                        thermalState: signals.thermalState
+                    ) { break }
+                    try await Task.sleep(
+                        nanoseconds: BackgroundAnalysisCheckpointPolicy.seriousThermalDelayNanoseconds
+                    )
+                }
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
                 let installChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
@@ -1004,8 +1016,13 @@ extension ContentViewModel {
         return !disabledFlags.contains { environment[$0] == "1" }
     }
 
-    nonisolated static func whisperMenuPassivePrewarmIsEnabled(isPhone: Bool) -> Bool {
-        !isPhone
+    nonisolated static func whisperMenuPassivePrewarmIsEnabled(
+        isPhone: Bool,
+        isInteractionCritical: Bool = false,
+        thermalState: ProcessInfo.ThermalState = .nominal
+    ) -> Bool {
+        !isPhone && !isInteractionCritical
+            && thermalState != .serious && thermalState != .critical
     }
 
     @discardableResult

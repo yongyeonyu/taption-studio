@@ -1707,7 +1707,7 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
-      "variable": "audioEnhancementSectionDetail", "source": "Run a separate audio derivative. The original media stays unchanged.", "eng": "Run a separate audio derivative. The original media stays unchanged.", "kor": "별도의 오디오 파생 파일을 처리합니다. 원본 미디어는 변경되지 않습니다.",
+      "variable": "audioEnhancementSectionDetail", "source": "Enable either engine or both. WebRTC APM runs before Taption Clear Voice. Each level ranges from 1 to 10 and defaults to 5. Choose Original or Filtered to compare the sound; VAD starts the enabled filters without changing the original.", "eng": "Enable either engine or both. WebRTC APM runs before Taption Clear Voice. Each level ranges from 1 to 10 and defaults to 5. Choose Original or Filtered to compare the sound; VAD starts the enabled filters without changing the original.", "kor": "필요한 엔진을 각각 켜세요. 둘 다 켜면 WebRTC APM 다음에 Taption Clear Voice를 적용합니다. 각 레벨은 1~10이며 기본값은 5입니다. 원본 또는 필터 적용을 선택해 소리를 비교하고, VAD를 시작하면 켜진 필터가 적용됩니다. 원본은 변경되지 않습니다.",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
@@ -1779,7 +1779,7 @@
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {
-      "variable": "audioEnhancementComparisonTitle", "source": "A/B Preview", "eng": "A/B Preview", "kor": "A/B 미리보기",
+      "variable": "audioEnhancementComparisonTitle", "source": "Filter Application", "eng": "Filter Application", "kor": "필터 적용",
       "jpn": "N/A", "spa": "N/A", "fra": "N/A", "deu": "N/A", "por": "N/A", "hin": "N/A", "zho": "N/A"
     },
     {

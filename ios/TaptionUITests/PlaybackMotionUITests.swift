@@ -49,6 +49,28 @@ final class PlaybackMotionUITests: XCTestCase {
     }
 
     @MainActor
+    func testHelpNatureWholeEditorPlayback() throws {
+        guard ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"] != nil,
+              ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"] != nil else {
+            throw XCTSkip("Provide the licensed Help video and authored subtitle fixture.")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchFixture(interfaceSettingsJSON: #"{"accentTheme":"blue","whiteModeEnabled":false}"#,
+            language: ProcessInfo.processInfo.environment["TAPTION_HELP_CAPTURE_LANGUAGE"] ?? "en",
+            locale: ProcessInfo.processInfo.environment["TAPTION_HELP_CAPTURE_LOCALE"] ?? "en_US")
+        XCTAssertTrue(app.descendants(matching: .any)["panel.global_canvas"].firstMatch.waitForExistence(timeout: 20))
+        let frames = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")).firstMatch
+        XCTAssertTrue(frames.waitForExistence(timeout: 10))
+        let initialFrame = try XCTUnwrap(parseFrame(frames.label))
+        attach(XCUIScreen.main.screenshot(), named: "help-nature-editor-before")
+        app.descendants(matching: .any)["button.video.playPause"].firstMatch.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        let finalFrame = try XCTUnwrap(parseFrame(frames.label))
+        XCTAssertGreaterThan(finalFrame, initialFrame + 200)
+        attach(XCUIScreen.main.screenshot(), named: "help-nature-editor-after")
+    }
+
+    @MainActor
     func testPlaybackPlayheadAdvancesAndUIResponsive() throws {
         let app = launchFixture()
 
@@ -782,7 +804,8 @@ final class PlaybackMotionUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func launchFixture() -> XCUIApplication {
+    private func launchFixture(interfaceSettingsJSON: String? = nil, language: String = "en",
+                               locale: String = "en_US") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
@@ -791,7 +814,10 @@ final class PlaybackMotionUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
-        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        if let interfaceSettingsJSON {
+            app.launchEnvironment["AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON"] = interfaceSettingsJSON
+        }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(\(language))", "-AppleLocale", locale])
         installSystemDialogAllowMonitor()
         app.launch()
         return app

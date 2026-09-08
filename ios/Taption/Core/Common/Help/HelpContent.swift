@@ -1,5 +1,71 @@
 import Foundation
 import TaptionSubtitlePolicy
+import TaptionBottomMenuKit
+
+enum HelpGuideSection: String, CaseIterable {
+    case mainMenu, touchWidget, specialButtons, canvasBars
+
+    var titleKey: String { "help.guide.section.\(rawValue)" }
+
+    func topics(from topics: [HelpTopic], language: HelpLanguage, showsVoiceMenu: Bool = true) -> [HelpTopic] {
+        let localization = AppUILocalization(language: language)
+        func slides(_ topicID: String, matching predicate: (HelpSlide) -> Bool = { _ in true }) -> [HelpTopic] {
+            let topic = topics.first(where: { $0.id == topicID })
+            let sourceSlides = topic?.slides ?? Self.fallbackSlides(topicID, localization: localization)
+            return sourceSlides.filter(predicate).map { slide in
+                HelpTopic(id: slide.id,
+                    title: localization.text(key: "help.guide.item.\(slide.id)", source: topic?.title ?? AppUIStrings.helpScreenTitle),
+                    summary: "", slides: [slide])
+            }
+        }
+        switch self {
+        case .mainMenu:
+            let menu = slides("help-main-menu")
+            let order = PadBottomMenuCatalog.visibleItemIDs(showsVoiceMenu: showsVoiceMenu)
+                .map { "help-main-menu-\($0.rawValue)" }
+            return order.compactMap { id in menu.first { $0.id == id } }
+                + topics.filter {
+                    !["help-main-menu", "help-touch-widget", "help-timeline-segments"].contains($0.id)
+                }
+        case .touchWidget:
+            return slides("help-touch-widget") { !Self.specialSlideIDs.contains($0.id) }
+        case .specialButtons:
+            return slides("help-touch-widget") { Self.specialSlideIDs.contains($0.id) }
+                + slides("help-clip-cut-editing") { $0.id == "help-clip-cut-editing-slide-1" }
+        case .canvasBars:
+            return slides("help-timeline-segments")
+        }
+    }
+
+    private static let specialSlideIDs: Set<String> = Set(
+        ([8, 9] + Array(17...34)).map { "help-touch-widget-slide-\($0)" }
+    )
+
+    // Localizable.strings is generated independently of the Help metadata.
+    // Keep navigation usable if LanguageCatalog cannot be decoded, without
+    // maintaining a second authored copy of descriptions in Swift.
+    private static func fallbackSlides(_ topicID: String, localization: AppUILocalization) -> [HelpSlide] {
+        let keys: [(String, String)]
+        switch topicID {
+        case "help-main-menu":
+            keys = PadBottomMenuCatalog.visibleItemIDs(showsVoiceMenu: true).map {
+                ("help-main-menu-\($0.rawValue)", "help-main-menu.\($0.rawValue)")
+            }
+        case "help-touch-widget":
+            keys = (1...34).map { ("help-touch-widget-slide-\($0)", "helpTouchWidgetSlide\($0)") }
+        case "help-timeline-segments":
+            keys = (1...8).map { ("help-timeline-segments-slide-\($0)", "helpTimelineSegmentsSlide\($0)") }
+        case "help-clip-cut-editing":
+            keys = [("help-clip-cut-editing-slide-1", "help-clip-cut-editing-slide-1.description")]
+        default:
+            return []
+        }
+        return keys.map { id, key in
+            HelpSlide(id: id, imageName: nil, description: localization.text(
+                key: key, source: AppUIStrings.helpVersionUnavailableTitle))
+        }
+    }
+}
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let id: String
@@ -55,6 +121,31 @@ struct HelpGestureAnimationFrame: Equatable, Sendable {
     let count: Int
     let progress: Double
     let isTerminal: Bool
+}
+
+enum HelpRecordedEditorPlaybackPolicy {
+    static let frameCount = 120
+    static let framesPerSecond = 12
+
+    static func frame(at elapsed: TimeInterval) -> Int {
+        guard elapsed.isFinite, elapsed > 0 else { return 0 }
+        let last = frameCount - 1
+        let period = Double(last * 2) / Double(framesPerSecond)
+        let tick = Int(floor(elapsed.truncatingRemainder(dividingBy: period) * Double(framesPerSecond)))
+        return tick <= last ? tick : last * 2 - tick
+    }
+
+    static func clampedFrame(_ frame: Int) -> Int {
+        min(frameCount - 1, max(0, frame))
+    }
+
+    static func matches(slideID: String, language: HelpLanguage?, paletteIdentity: String,
+                        whiteModeEnabled: Bool) -> Bool {
+        // This recording depicts ordinary horizontal exploration only. It is
+        // not a split, shuttle, button-action or alternate-theme recording.
+        slideID == "help-touch-widget-slide-1" && (language == .english || language == .korean)
+            && paletteIdentity == "blue" && !whiteModeEnabled
+    }
 }
 
 enum HelpGestureAnimationPolicy {

@@ -147,7 +147,9 @@ final class TaptionUITests: XCTestCase {
         forceKeyboardLayout: Bool = false,
         forceHelpScreen: Bool = false,
         maxPreloadSegments: String = "40",
-        extraEnvironment: [String: String] = [:]
+        extraEnvironment: [String: String] = [:],
+        language: String = "en",
+        locale: String = "en_US"
     ) -> XCUIApplication {
         let resolvedLocalVideoPath =
             extraEnvironment["AISS_PRELOAD_VIDEO_PATH"] ?? localVideoPath
@@ -214,7 +216,7 @@ final class TaptionUITests: XCTestCase {
         if forceHelpScreen {
             app.launchEnvironment["AISS_FORCE_HELP_SCREEN"] = "1"
         }
-        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(\(language))", "-AppleLocale", locale])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
         app.setValue(false, forKey: "idleAnimationWaitEnabled")
@@ -8043,6 +8045,95 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPortraitHelpFourGuideTabsShowMatchingItem() throws {
+        verifyHelpFourGuideTabsShowMatchingItem()
+    }
+
+    @MainActor
+    func testHelpFourGuideTabsShowMatchingItem() throws {
+        verifyHelpFourGuideTabsShowMatchingItem()
+    }
+
+    @MainActor
+    func testPortraitHelpRecordedEditorPlaybackStopsOnInput() throws {
+        verifyRecordedEditorPlayback(language: "en", locale: "en_US")
+    }
+
+    @MainActor
+    func testPortraitKoreanHelpRecordedEditorPlaybackStopsOnInput() throws {
+        verifyRecordedEditorPlayback(language: "ko", locale: "ko_KR")
+    }
+
+    @MainActor
+    private func verifyRecordedEditorPlayback(language: String, locale: String) {
+        let app = launchAppWithLocalFixture(forceHelpScreen: true, extraEnvironment: [
+            "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"accentTheme":"blue","whiteModeEnabled":false}"#,
+            "AISS_HELP_RECORDING_TRACE": "1"
+        ], language: language, locale: locale)
+        app.buttons["button.help.section.touchWidget"].tap()
+        let image = app.descendants(matching: .any)["image.help.recorded_ui"].firstMatch
+        XCTAssertTrue(image.waitForExistence(timeout: 10))
+        let initial = image.value as? String
+        let advanced = expectation(for: NSPredicate { _, _ in image.value as? String != initial }, evaluatedWith: image)
+        wait(for: [advanced], timeout: 5)
+        RunLoop.current.run(until: Date().addingTimeInterval(20))
+        app.buttons["button.help.recorded_pause"].tap()
+        let held = image.value as? String
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(image.value as? String, held)
+        let slider = app.sliders["slider.help.recorded_frame"]
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        let seekSettled = expectation(for: NSPredicate { _, _ in
+            guard let text = image.value as? String, let frame = Int(text) else { return false }
+            return (55...65).contains(frame)
+        }, evaluatedWith: image)
+        wait(for: [seekSettled], timeout: 5)
+        let selected = image.value as? String
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(image.value as? String, selected)
+        image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            .press(forDuration: 0.1, thenDragTo: image.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
+        let dragged = expectation(for: NSPredicate { _, _ in image.value as? String != selected }, evaluatedWith: image)
+        wait(for: [dragged], timeout: 5)
+        let dragHeld = image.value as? String
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(image.value as? String, dragHeld)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "help-native-recording-held"
+        capture.lifetime = .keepAlways
+        add(capture)
+        app.buttons["button.help.recorded_replay"].tap()
+        let replayed = expectation(for: NSPredicate { _, _ in image.value as? String != selected }, evaluatedWith: image)
+        wait(for: [replayed], timeout: 5)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let resumed = image.value as? String
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(image.value as? String, resumed)
+    }
+
+    @MainActor
+    private func verifyHelpFourGuideTabsShowMatchingItem() {
+        let app = launchAppWithLocalFixture(forceHelpScreen: true)
+        for (section, slideID) in [
+            ("mainMenu", "help-main-menu-exit"),
+            ("touchWidget", "help-touch-widget-slide-1"),
+            ("specialButtons", "help-touch-widget-slide-8"),
+            ("canvasBars", "help-timeline-segments-slide-1")
+        ] {
+            let tab = app.buttons["button.help.section.\(section)"]
+            XCTAssertTrue(tab.waitForExistence(timeout: 5))
+            XCTAssertTrue(tab.isHittable)
+            tab.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["help.slide.\(slideID)"].firstMatch.waitForExistence(timeout: 5))
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "help-guide-\(section)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
+    }
+
+    @MainActor
     func testHelpButtonOpensHelpScreen() throws {
         let app = launchAppWithLocalFixture()
 
@@ -9653,10 +9744,12 @@ final class TaptionUITests: XCTestCase {
 
         for identifier in [
             "group.audio_enhancement",
-            "picker.audio_enhancement.engine",
-            "picker.audio_enhancement.preset",
-            "slider.audio_enhancement.noise_reduction",
-            "slider.audio_enhancement.speech_enhancement",
+            "toggle.audio_enhancement.webrtc-audio-processing",
+            "toggle.audio_enhancement.taption-clear-voice",
+            "slider.audio_enhancement.webrtc-audio-processing.noise_reduction",
+            "slider.audio_enhancement.webrtc-audio-processing.speech_enhancement",
+            "slider.audio_enhancement.taption-clear-voice.noise_reduction",
+            "slider.audio_enhancement.taption-clear-voice.speech_enhancement",
             "group.audio_enhancement.actions"
         ] {
             let control = app.descendants(matching: .any)[identifier].firstMatch
@@ -9670,6 +9763,57 @@ final class TaptionUITests: XCTestCase {
             )
         }
         attachDeviceScreenshot(name: "physical-shared-theme-noise-filter")
+    }
+
+    @MainActor
+    func testNoiseFilterIndependentEngineControls() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launchAppForRealDocumentPicker()
+        attachDeviceScreenshot(name: "NSF908C002-editor-before-menu")
+        let menu = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: menu
+        )], timeout: 10), .completed)
+        menu.tap()
+        let vad = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        XCTAssertTrue(vad.waitForExistence(timeout: 5))
+        vad.tap()
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 30))
+        let scroll = popup.scrollViews.firstMatch
+        XCTAssertTrue(scroll.exists)
+        attachDeviceScreenshot(name: "NSF908C002-vad-before-scroll")
+        for engine in ["webrtc-audio-processing", "taption-clear-voice"] {
+            let toggle = app.descendants(matching: .any)["toggle.audio_enhancement.\(engine)"].firstMatch
+            for _ in 0..<8 where !scroll.frame.contains(toggle.frame) { scroll.swipeUp() }
+            attachDeviceScreenshot(name: "NSF908C002-\(engine)-scrolled")
+            let hierarchy = XCTAttachment(string: app.debugDescription)
+            hierarchy.name = "NSF908C002-\(engine)-accessibility"
+            hierarchy.lifetime = .keepAlways
+            add(hierarchy)
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertTrue(toggle.isHittable)
+            if (toggle.value as? String)?.lowercased() == "on" { toggle.tap() }
+            let noise = app.sliders["slider.audio_enhancement.\(engine).noise_reduction"].firstMatch
+            let speech = app.sliders["slider.audio_enhancement.\(engine).speech_enhancement"].firstMatch
+            XCTAssertFalse(noise.isEnabled)
+            XCTAssertFalse(speech.isEnabled)
+            toggle.tap()
+            XCTAssertEqual((toggle.value as? String)?.lowercased(), "on")
+            XCTAssertTrue(noise.isEnabled)
+            XCTAssertTrue(speech.isEnabled)
+            for _ in 0..<8 where !scroll.frame.contains(speech.frame) { scroll.swipeUp() }
+            XCTAssertTrue(scroll.frame.contains(noise.frame))
+            XCTAssertTrue(scroll.frame.contains(speech.frame))
+            noise.adjust(toNormalizedSliderPosition: 0)
+            XCTAssertEqual(noise.value as? String, "1")
+            speech.adjust(toNormalizedSliderPosition: 1)
+            XCTAssertEqual(speech.value as? String, "10")
+            attachDeviceScreenshot(name: "NSF908C002-\(engine)-controls")
+        }
+        XCTAssertEqual((app.descendants(matching: .any)["toggle.audio_enhancement.webrtc-audio-processing"].firstMatch.value as? String)?.lowercased(), "on")
+        XCTAssertEqual((app.descendants(matching: .any)["toggle.audio_enhancement.taption-clear-voice"].firstMatch.value as? String)?.lowercased(), "on")
     }
 
     @MainActor

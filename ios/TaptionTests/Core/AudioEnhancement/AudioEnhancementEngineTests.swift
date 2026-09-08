@@ -2,6 +2,77 @@ import XCTest
 @testable import Taption
 
 final class AudioEnhancementEngineTests: XCTestCase {
+    func testPipelineRunsInDeclaredOrderAndPreservesStereoFrames() throws {
+        let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 2,
+                                        interleavedSamples: Self.fixtureSamples(count: 3_214))
+        let pipeline = AudioEnhancementPipelineSettings(
+            webRTC: .init(enabled: true, noiseReductionLevel: 3, speechEnhancementLevel: 8),
+            clearVoice: .init(enabled: true, noiseReductionLevel: 7, speechEnhancementLevel: 2)
+        )
+        let settings = AudioEnhancementSettings(pipeline: pipeline)
+        let token = AudioEnhancementRunCoordinator().begin()
+        let progress = ProgressBox()
+        let actual = try AudioEnhancementProcessingEngine.process(source, settings: settings, run: token,
+                                                                 onProgress: { progress.append($0) })
+        let first = try WebRTCAudioEnhancementEngine().process(
+            source, settings: .init(suppressionLevel: 3), controls: pipeline.webRTC, run: token
+        )
+        let second = try TaptionClearVoiceAudioEnhancementEngine().process(
+            .init(sampleRate: source.sampleRate, channelCount: source.channelCount, interleavedSamples: first.samples),
+            settings: .init(engine: .taptionClearVoice, suppressionLevel: 3), controls: pipeline.clearVoice, run: token
+        )
+        XCTAssertEqual(actual.samples, second.samples)
+        XCTAssertEqual(actual.inputSamples, source.interleavedSamples)
+        XCTAssertEqual(actual.samples.count, source.interleavedSamples.count)
+        XCTAssertEqual(actual.processedFrameCount, 22)
+        XCTAssertEqual(actual.engine, .taptionClearVoice)
+        XCTAssertEqual(progress.last?.fractionComplete, 1)
+        XCTAssertTrue(zip(progress.all, progress.all.dropFirst()).allSatisfy { $0.fractionComplete <= $1.fractionComplete })
+        XCTAssertTrue(settings.processingVersion.contains("webrtc-audio-processing"))
+        XCTAssertTrue(settings.processingVersion.contains("taption-clear-voice"))
+        XCTAssertEqual(try JSONDecoder().decode(AudioEnhancementSettings.self, from: JSONEncoder().encode(settings)), settings)
+    }
+
+    func testDisabledStageIsSkippedAndEveryLevelChangesProcessing() throws {
+        let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 1,
+                                        interleavedSamples: (0..<3_200).map { Int16(($0 % 31) * 23 - 350) })
+        for engine in [AudioEnhancementEngineID.webRTCAudioProcessing, .taptionClearVoice] {
+            for noiseControl in [true, false] {
+                var outputs = Set<[Int16]>()
+                for level: Int32 in 1...10 {
+                    let controls = AudioEnhancementStageControls(enabled: true,
+                        noiseReductionLevel: noiseControl ? level : 5,
+                        speechEnhancementLevel: noiseControl ? 5 : level)
+                    let pipeline = AudioEnhancementPipelineSettings(
+                        webRTC: engine == .webRTCAudioProcessing ? controls : .init(),
+                        clearVoice: engine == .taptionClearVoice ? controls : .init())
+                    let result = try AudioEnhancementProcessingEngine.process(
+                        source, settings: .init(pipeline: pipeline), run: AudioEnhancementRunCoordinator().begin())
+                    XCTAssertEqual(result.engine, engine)
+                    XCTAssertEqual(result.processedFrameCount, 20)
+                    outputs.insert(result.samples)
+                }
+                XCTAssertEqual(outputs.count, 10, "\(engine) noiseControl=\(noiseControl)")
+            }
+        }
+    }
+
+    func testPipelineRejectsInvalidLevelsAndCancellationBetweenStages() throws {
+        let invalid = Data(#"{"enabled":true,"noiseReductionLevel":11,"speechEnhancementLevel":5}"#.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(AudioEnhancementStageControls.self, from: invalid))
+        let source = AudioEnhancementPCM(sampleRate: 16_000, channelCount: 1,
+                                        interleavedSamples: Self.fixtureSamples(count: 1_600))
+        XCTAssertThrowsError(try AudioEnhancementProcessingEngine.process(
+            source, settings: .init(pipeline: .init()), run: AudioEnhancementRunCoordinator().begin()))
+        let token = AudioEnhancementRunCoordinator().begin()
+        let settings = AudioEnhancementSettings(pipeline: .init(webRTC: .init(enabled: true), clearVoice: .init(enabled: true)))
+        XCTAssertThrowsError(try AudioEnhancementProcessingEngine.process(source, settings: settings, run: token) {
+            if $0.fractionComplete >= 0.5 { token.cancel() }
+        }) { error in
+            XCTAssertEqual(error as? AudioEnhancementError, .cancelled)
+        }
+    }
+
     func testAdmissionAcceptsSupportedChannelsAndRejectsUnsupportedInput() throws {
         XCTAssertNoThrow(
             try AudioEnhancementInputAdmission.validate(
@@ -206,6 +277,12 @@ final class AudioEnhancementEngineTests: XCTestCase {
 private final class ProgressBox: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [AudioEnhancementProgress] = []
+
+    var all: [AudioEnhancementProgress] {
+        lock.lock()
+        defer { lock.unlock() }
+        return values
+    }
 
     var last: AudioEnhancementProgress? {
         lock.lock()

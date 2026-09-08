@@ -89,6 +89,7 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
     nonisolated struct PreviewPlan: Equatable, Sendable {
         let clips: [AISSProjectMappedClip]
         let subtitles: [SubtitleSegment]
+        let sourceSubtitleIDBySegmentID: [UUID: UUID]
         let subtitleReconciliationMetrics:
             NLESubtitleTrimSync.ClipEditSubtitleReconciliationMetrics
         let transitions: [NLEClipTransition]
@@ -228,9 +229,11 @@ nonisolated enum NLEClipEditSessionEngineAdapter {
             guard reconciliation.isSafeToCommit else {
                 return nil
             }
+            let presentedIDs = Set(reconciliation.subtitles.map(\.id))
             return PreviewPlan(
                 clips: clips,
                 subtitles: reconciliation.subtitles,
+                sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID.filter { presentedIDs.contains($0.key) },
                 subtitleReconciliationMetrics: reconciliation.metrics,
                 transitions: plan.transitions,
                 transitionDetails: plan.transitionDetails,

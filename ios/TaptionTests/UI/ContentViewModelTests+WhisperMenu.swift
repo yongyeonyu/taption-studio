@@ -1878,6 +1878,17 @@ extension ContentViewModelTests {
         #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(isPhone: false))
     }
 
+    @Test func whisperPassivePrewarmWaitsForEditingAndThermalRecovery() {
+        for thermal in [ProcessInfo.ThermalState.nominal, .fair, .serious, .critical] {
+            #expect(!ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
+                isPhone: false, isInteractionCritical: true, thermalState: thermal
+            ))
+            #expect(ContentViewModel.whisperMenuPassivePrewarmIsEnabled(
+                isPhone: false, isInteractionCritical: false, thermalState: thermal
+            ) == (thermal == .nominal || thermal == .fair))
+        }
+    }
+
     @Test func whisperContinuedPreparationProgressIsMonotonicAndBounded() {
         let progress = WhisperMenuContinuedPreparationStage.allCases.map(\.autoCaptionProgress)
 

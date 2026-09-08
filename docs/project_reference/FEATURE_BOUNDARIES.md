@@ -5,6 +5,26 @@ baseline. It prevents feature state, async lifecycle, persistence and UI
 coordination from accumulating in the app-wide `ContentViewModel` extension
 set.
 
+## Help guide navigation
+
+- `Core/Common/Help/HelpContent.swift` owns stable four-section and per-slide
+  navigation identities. Labels and descriptions come from `Language/screens/help.json`.
+- `UI/Release/Components/Help/HelpScreenView.swift` owns section/item selection
+  and renders one selected guide slide. Existing legal and reference topics
+  remain accessible; guide selection does not mutate editor or project state.
+- Existing Help translation/cache owners retain language persistence. Recorded
+  UI media must match the selected action, language and theme; navigation alone
+  is not proof of recorded or physical action playback.
+- Focused navigation/copy proof belongs to `HelpScreenViewTests.swift`.
+- Missing Help metadata falls back to independently generated localized
+  strings under the same stable slide IDs, without a second authored copy.
+- `HelpContent.swift` also owns recorded-example frame selection (12 fps,
+  forward/reverse and direct-input hold). `HelpScreenView.swift` owns the
+  selected example's cancellable image loading and playback lifecycle, with
+  no player, project or persistence mutation. Local `Resources/Help*.bundle`
+  assets retain capture provenance; only matching action/language/theme
+  variants are selected. Missing variants retain the existing illustration.
+
 ## Temporary/cache storage routing boundary
 
 - State and policy live in `Core/Common/Diagnostics/TaptionTemporaryWorkspace.swift`:
@@ -437,6 +457,12 @@ implicitly reorders. A session-local Move toggle admits arrow-button reorder;
 confirm remains the only durable document/Undo/save transaction. Missing word
 alignment must preserve original text rather than clone it across preview slices.
 
+`SubtitleTimelineClipEditTopology` carries each visible row's canonical source
+subtitle ID, including many split rows owned by one original subtitle. Live
+packets require exactly one mapping for every visible row and reject missing
+or extra mapping keys before fanout. The map does not itself authorize editing
+the source document; session row input routing remains a separate connection.
+
 The prepared Clip Edit waveform API uses `TimelineClipEditFrameMap` for the
 canonical-cache source domain and destination frame spans. A single retained
 host in `DetailedWaveformView.swift`, mounted above the ordinary GPU/Canvas
@@ -444,6 +470,13 @@ waveform band by `TimelineViewportCanvas.swift`, owns transient pixels. It does
 not write project data or decode media. Session-entry preparation, cache
 provenance, production publication and the confirm/cache-ready handoff must be
 completed before activation; their pending scope is owned by `temp.md`.
+
+`TimelineClipSurfaceHostView.swift` consumes the same transient frame map for
+retained clip geometry, titles and arrows. It retains the entry frame domain
+against stale clock snapshots, restores it on cancellation, and keeps the
+final placement visible until the committed clip spans are acknowledged by
+the normal snapshot path. This consumer does not activate the unfinished
+session producer or mutate canonical clip/subtitle data.
 
 Clip-body taps use selection-only `onSelectNLEClipForScrub` before the existing
 shared scrub publishes the touched frame. Edge controls retain clip-start
@@ -924,8 +957,9 @@ position is reconciliation, with its existing fallback used before native mount.
 ## Audio enhancement boundary (`NF8R4M2Q7V`, `NR8R4M2Q7V`, `DFNOUT0903`, P2 project-store foundation)
 
 The Noise Filter/Clear Voice slice owns a separate project audio derivative;
-it never rewrites or deletes the original media audio and remains Off until an
-explicit Run and Apply. Its current engine scope is limited to the already
+it never rewrites or deletes the original media audio. Original/filtered selection
+auditions a matching derivative without committing it; explicit VAD start prepares
+and applies the enabled chain before analysis (`VAD908D001`). Its current engine scope is limited to the already
 admitted WebRTC APM and an independently authored Taption Clear Voice. The
 historically researched DeepFilterNet path is explicitly excluded from the
 current product and release scope: it must not be bundled, fetched, referenced
@@ -961,9 +995,14 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   `taption.audio_enhancement_result.v1` metadata was never a persisted project
   format; project restore admits only the current exact metadata and otherwise
   fails closed without migration.
-- Planned `UI/Release/Features/AudioEnhancement/` owns only draft and
-  presentation state. `WaveformVADRunPopupView.swift` hosts the tab and its
-  existing VAD controls remain unchanged. Planned
+- `UI/Release/Features/AudioEnhancement/` owns independent engine draft controls,
+  persisted preferences and presentation state. Both switches default Off;
+  noise reduction and speech enhancement each range 1...10, default 5.
+  `WaveformVADRunPopupView.swift` hosts them inside VAD; the existing VAD-only
+  analysis compatibility toggle remains separate. When both engines are On,
+  WebRTC APM precedes Taption Clear Voice on the same PCM source; disabled
+  stages are skipped. The runtime preserves legacy single-engine settings and
+  records the complete ordered settings in one final ALAC derivative.
   `ContentViewModel+AudioEnhancement.swift` is a composition bridge to player,
   waveform, VAD, Auto Caption, speaker and export owners; it is not the filter
   state machine, job, cache or persistence owner.
@@ -973,14 +1012,16 @@ or exposed, and no third-party model or substitute is implied by this boundary.
   license/artifact/localization review before integration. Taption Clear Voice
   remains independently authored and requires its own algorithm/artifact,
   quality and device-resource admission before shipping.
-- Focused P2 foundation proof covers PCM determinism, interleaved channel/frame
+- Focused tests cover PCM determinism, interleaved channel/frame
   preservation, ALAC readback, original immutability, source/hash binding,
   atomic replacement, project restore/bypass, generation cancellation, stale
-  source rejection, payload tampering and symlink containment. This store is not
-  yet wired to real FCPXML save/open, player, waveform, VAD, STT, speaker or
-  export owners, so full product reopen, UI/localization, background/low-space
-  handling and the Korean/English physical quality/resource matrix remain
-  pending. This slice adds no dependency, model weight or active audio route.
+  source rejection, payload tampering and symlink containment. The project
+  preview/VAD-start/reopen bridge and player route consume the validated store.
+  Standalone and combined VAD starts await the enabled filter chain; audition
+  does not commit selection, and disabled chains use the original. Preview and
+  VAD intent tasks are independent and reject cancelled or changed inputs.
+  Physical quality, background/low-space handling and Korean/English device
+  resource proof remain separate gates; UI exposure alone proves neither.
 
 ## Shared speech runtime package boundary (`RF4L8P2K7M`)
 
@@ -1182,6 +1223,12 @@ resolution -> exact-cut finalizer once -> publish`.
   `vad_ratio_30_70` evidence remains decodable for project reopen.
 - The exact-cut finalizer is the last timing mutation and has the highest
   priority. No DL, VAD, readability or gap pass may run after it.
+  Its cut-only shared alignment uses a three-second per-edge limit, independent
+  of the interactive magnet. Neighboring captions meet at the same exact cut;
+  covered silence and short residual cut gaps are reconciled before publication.
+  Protected user-edited caption/silence ranges are immutable barriers. Distinct
+  exact-cut anchors remain fixed, and no real caption text or identity is merged
+  or deleted by this finalizer (`CUT908E001`–`CUT908E003`).
 - `WhisperRecognitionProgressiveSnapshotPacket` is the immutable runtime seam
   for externally prepared boundary decisions. A missing external decision does
   not claim neural success: the final owner attempts the verified bundled model

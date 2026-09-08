@@ -24,10 +24,12 @@ struct HelpScreenView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let versionLabel: String
     let language: HelpLanguage
+    private let showsVoiceMenu: Bool
     let onClose: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
+    @State private var selectedSection: HelpGuideSection = .mainMenu
     @State private var selectedLanguage: HelpLanguage = .english
     @State private var sourceTopics: [HelpTopic]
     @State private var displayedTopics: [HelpTopic]
@@ -44,17 +46,22 @@ struct HelpScreenView: View {
         isBetaMode: Bool = true,
         onClose: @escaping () -> Void
     ) {
-        let filteredTopics = ContextHelpTopicPolicy.mainScreenTopics(topics)
-            .filter { topic in
+        let filteredTopics = topics.filter { topic in
                 if topic.id == "help-voice" {
                     return isBetaMode
                 }
                 return true
+            }.map { topic in
+                guard !isBetaMode, topic.id == "help-main-menu" else { return topic }
+                return HelpTopic(id: topic.id, title: topic.title, summary: topic.summary,
+                    slides: topic.slides.filter { $0.id != "help-main-menu-voice" })
             }
         self.versionLabel = versionLabel
         self.language = language
+        self.showsVoiceMenu = isBetaMode
         self.onClose = onClose
-        _selectedTopicID = State(initialValue: filteredTopics.first?.id ?? "")
+        _selectedTopicID = State(initialValue: HelpGuideSection.mainMenu
+            .topics(from: filteredTopics, language: language, showsVoiceMenu: isBetaMode).first?.id ?? "")
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
@@ -75,6 +82,8 @@ struct HelpScreenView: View {
                     },
                     onClose: onClose
                 )
+
+                sectionTabs
 
                 if compact {
                     compactBody
@@ -97,6 +106,9 @@ struct HelpScreenView: View {
         .onChange(of: language) { _, nextLanguage in
             applyLanguage(nextLanguage)
         }
+        .onChange(of: selectedSection) { _, _ in
+            selectedTopicID = sectionTopics.first?.id ?? ""
+        }
         .overlay {
             if isKeyboardShortcutsPresented {
                 KeyboardShortcutsHelpView {
@@ -115,14 +127,48 @@ struct HelpScreenView: View {
         }
     }
 
+    private var sectionTopics: [HelpTopic] {
+        selectedSection.topics(from: displayedTopics, language: selectedLanguage, showsVoiceMenu: showsVoiceMenu)
+    }
+
     private var selectedTopic: HelpTopic? {
-        displayedTopics.first(where: { $0.id == selectedTopicID }) ?? displayedTopics.first
+        sectionTopics.first(where: { $0.id == selectedTopicID }) ?? sectionTopics.first
+    }
+
+    private var sectionTabs: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        let palette = editorInterfaceSettings.palette
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                ForEach(HelpGuideSection.allCases, id: \.self) { section in
+                    Button {
+                        selectedSection = section
+                    } label: {
+                        Text(AppUILocalization(language: selectedLanguage)
+                            .text(key: section.titleKey, source: ""))
+                            .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                            .padding(.horizontal, metrics.horizontalPadding)
+                            .frame(minHeight: metrics.minimumHitHeight)
+                            .foregroundStyle(palette.accentPrimary)
+                            .background(selectedSection == section
+                                ? palette.accentPrimary.opacity(0.12) : palette.subtleControlFill)
+                            .taptionSoftControlChrome(border: selectedSection == section
+                                ? palette.accentPrimary : palette.border)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedSection == section ? .isSelected : [])
+                    .accessibilityIdentifier("button.help.section.\(section.rawValue)")
+                }
+            }
+            .padding(.horizontal, TaptionPopupMetrics.contentPadding)
+            .padding(.vertical, TaptionPopupMetrics.rowSpacing)
+        }
     }
 
     private var regularBody: some View {
         HStack(spacing: 0) {
             HelpTopicListView(
-                topics: displayedTopics,
+                topics: sectionTopics,
                 selectedTopicID: $selectedTopicID,
                 isCompact: false,
                 onShowKeyboardShortcuts: {
@@ -140,7 +186,7 @@ struct HelpScreenView: View {
                         .frame(maxHeight: .infinity)
 
                     HelpTopicNavigationControlView(
-                        topics: displayedTopics,
+                        topics: sectionTopics,
                         selectedTopicID: $selectedTopicID,
                         language: selectedLanguage
                     )
@@ -152,14 +198,15 @@ struct HelpScreenView: View {
     private var compactBody: some View {
         VStack(spacing: 0) {
             HelpTopicListView(
-                topics: displayedTopics,
+                topics: sectionTopics,
                 selectedTopicID: $selectedTopicID,
                 isCompact: true,
                 onShowKeyboardShortcuts: {
                     isKeyboardShortcutsPresented = true
                 }
             )
-            .frame(height: 52)
+            .frame(height: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight
+                + 2 * TaptionPopupMetrics.rowSpacing)
 
             DividerLine()
 
@@ -169,7 +216,7 @@ struct HelpScreenView: View {
                         .frame(maxHeight: .infinity)
 
                     HelpTopicNavigationControlView(
-                        topics: displayedTopics,
+                        topics: sectionTopics,
                         selectedTopicID: $selectedTopicID,
                         language: selectedLanguage
                     )
@@ -211,7 +258,7 @@ struct HelpScreenView: View {
         case "help-privacy-policy":
             HelpPrivacyPolicyView(topic: topic)
         default:
-            HelpTopicDetailView(topic: topic)
+            HelpTopicDetailView(topic: topic, language: selectedLanguage)
         }
     }
 
@@ -593,7 +640,7 @@ private struct HelpTopicListView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, TaptionPopupMetrics.rowSpacing)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -742,17 +789,19 @@ private struct HelpTopicListView: View {
     }
 
     private func compactTopicLabel(_ topic: HelpTopic, selected: Bool) -> some View {
-        topicTitle(topic, selected: selected, size: 13)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return topicTitle(topic, selected: selected, size: metrics.fontSize)
+            .padding(.horizontal, metrics.horizontalPadding)
+            .frame(minHeight: metrics.minimumHitHeight)
             .background(topicBackground(selected: selected))
             .overlay(topicBorder(selected: selected))
     }
 
     private func regularTopicLabel(_ topic: HelpTopic, selected: Bool) -> some View {
-        topicTitle(topic, selected: selected, size: 14)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return topicTitle(topic, selected: selected, size: metrics.fontSize)
+            .padding(.horizontal, metrics.horizontalPadding)
+            .frame(maxWidth: .infinity, minHeight: metrics.minimumHitHeight, alignment: .leading)
             .background(topicBackground(selected: selected))
             .overlay(topicBorder(selected: selected))
     }
@@ -761,16 +810,16 @@ private struct HelpTopicListView: View {
         Text(topic.title)
             .font(.system(size: size, weight: selected ? .bold : .semibold))
             .foregroundStyle(selected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.76))
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func topicBackground(selected: Bool) -> some View {
-        Rectangle()
+        RoundedRectangle(cornerRadius: TaptionButtonFamily.listRowAction.metrics.cornerRadius)
             .fill(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12) : editorInterfaceSettings.palette.chromeWash(0.025))
     }
 
     private func topicBorder(selected: Bool) -> some View {
-        Rectangle()
+        RoundedRectangle(cornerRadius: TaptionButtonFamily.listRowAction.metrics.cornerRadius)
             .stroke(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78) : editorInterfaceSettings.palette.chromeInk(0.10), lineWidth: 1)
     }
 }
@@ -832,9 +881,171 @@ private struct HelpTranslationEntry {
 /// private) because the trackpad / ruler `?` popups render the very same topic
 /// shape — one renderer means the owner's screenshots land identically in the
 /// Help screen and in the context popups.
+private struct HelpRecordedEditorReplayView: View {
+    @Environment(\.editorInterfaceSettings) private var settings
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let directory: URL
+    let language: HelpLanguage
+    @State private var frameIndex = 0
+    @State private var renderedFrame = 0
+    @State private var image: UIImage?
+    @State private var isPlaying = true
+    @State private var replayGeneration = 0
+    @State private var dragStartFrame: Int?
+    @GestureState private var isDragging = false
+    @State private var failed = false
+    @FocusState private var keyboardFocused: Bool
+
+    private var localization: AppUILocalization { AppUILocalization(language: language) }
+
+    var body: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        let palette = settings.palette
+        VStack(spacing: TaptionPopupMetrics.rowSpacing) {
+            if failed {
+                HelpTouchWidgetGestureIllustration(slideID: "help-touch-widget-slide-1")
+            } else {
+                GeometryReader { proxy in
+                    ZStack {
+                        if let image {
+                            Image(uiImage: image).resizable().scaledToFit()
+                            Circle()
+                                .stroke(palette.accentPrimary, lineWidth: TaptionDesignMetrics.standardBorderWidth)
+                                .frame(width: proxy.size.width * 0.035, height: proxy.size.width * 0.035)
+                                .position(x: proxy.size.width * (0.15 + 0.6 * Double(renderedFrame) / 119),
+                                          y: proxy.size.height * 0.72)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .updating($isDragging) { _, active, _ in active = true }
+                        .onChanged { value in
+                            if dragStartFrame == nil {
+                                isPlaying = false
+                                dragStartFrame = renderedFrame
+                                keyboardFocused = true
+                            }
+                            frameIndex = HelpRecordedEditorPlaybackPolicy.clampedFrame(
+                                (dragStartFrame ?? renderedFrame)
+                                + Int((value.translation.width / max(1, proxy.size.width) * 119).rounded()))
+                        }
+                        .onEnded { _ in dragStartFrame = nil })
+                }
+                .aspectRatio(820.0 / 1180.0, contentMode: .fit)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(localization.text(key: "help.recorded.frame", source: ""))
+                .accessibilityValue(String(renderedFrame))
+                .accessibilityIdentifier("image.help.recorded_ui")
+                .accessibilityAdjustableAction { direction in
+                    seek(renderedFrame + (direction == .increment ? 1 : -1))
+                }
+                .focusable()
+                .focused($keyboardFocused)
+                .onKeyPress(.leftArrow) { seek(renderedFrame - 1); return .handled }
+                .onKeyPress(.rightArrow) { seek(renderedFrame + 1); return .handled }
+                .onKeyPress(.home) { seek(0); return .handled }
+                .onKeyPress(.end) { seek(119); return .handled }
+
+                Slider(value: Binding(get: { Double(renderedFrame) }, set: { seek(Int($0)) }),
+                       in: 0...119, step: 1,
+                       onEditingChanged: { _ in isPlaying = false })
+                    .tint(palette.accentPrimary)
+                    .accessibilityLabel(localization.text(key: "help.recorded.frame", source: ""))
+                    .accessibilityIdentifier("slider.help.recorded_frame")
+                HStack(spacing: TaptionPopupMetrics.rowSpacing) {
+                    Button {
+                        frameIndex = 0
+                        isPlaying = true
+                        replayGeneration &+= 1
+                    } label: {
+                        Text(localization.text(key: "help.recorded.replay", source: ""))
+                            .padding(.horizontal, metrics.horizontalPadding)
+                            .frame(minHeight: metrics.minimumHitHeight)
+                            .background(palette.subtleControlFill)
+                            .taptionSoftControlChrome(border: palette.border)
+                    }
+                    .accessibilityIdentifier("button.help.recorded_replay")
+                    Button {
+                        seek(renderedFrame)
+                    } label: {
+                        Text(localization.text(key: "help.recorded.pause", source: ""))
+                            .padding(.horizontal, metrics.horizontalPadding)
+                            .frame(minHeight: metrics.minimumHitHeight)
+                            .background(palette.subtleControlFill)
+                            .taptionSoftControlChrome(border: palette.border)
+                    }
+                    .accessibilityIdentifier("button.help.recorded_pause")
+                }
+                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                .buttonStyle(.plain)
+                .foregroundStyle(palette.accentPrimary)
+                Text(localization.text(key: "help.recorded.notice", source: ""))
+                    .font(.system(size: metrics.fontSize))
+                    .foregroundStyle(palette.chromeInk(0.72))
+            }
+        }
+        .onAppear { if reduceMotion { isPlaying = false } }
+        .onDisappear { isPlaying = false }
+        .onChange(of: isDragging) { _, active in
+            if !active { dragStartFrame = nil }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { isPlaying = false }
+        }
+        .onChange(of: reduceMotion) { _, _ in isPlaying = false }
+        .task(id: replayGeneration) {
+            let start = ProcessInfo.processInfo.systemUptime
+            while isPlaying && !Task.isCancelled {
+                let now = ProcessInfo.processInfo.systemUptime
+                let nextTick = floor((now - start) * 12) + 1
+                let delay = max(0, start + nextTick / 12 - now)
+                do { try await Task.sleep(for: .seconds(delay)) }
+                catch { return }
+                guard isPlaying, scenePhase == .active, !Task.isCancelled else { return }
+                frameIndex = HelpRecordedEditorPlaybackPolicy.frame(
+                    at: ProcessInfo.processInfo.systemUptime - start)
+            }
+        }
+        .task(id: frameIndex) {
+            let requested = frameIndex
+            let url = directory.appendingPathComponent(String(format: "frame-%03d.jpg", requested))
+            // Only the selected frame is read; no 120-image decoded cache.
+            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: url) }.value
+            guard !Task.isCancelled, requested == frameIndex else { return }
+            guard let data, let decoded = UIImage(data: data) else {
+                failed = true
+                isPlaying = false
+                return
+            }
+            image = decoded
+            renderedFrame = requested
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["AISS_HELP_RECORDING_TRACE"] == "1" {
+                AutomationLogger.shared.log("help_recorded_ui_frame", fields: [
+                    "frame": .int(requested),
+                    "uptime": .double(ProcessInfo.processInfo.systemUptime),
+                    "status": .string("published_not_display_ack")
+                ])
+            }
+            #endif
+        }
+    }
+
+    private func seek(_ frame: Int) {
+        isPlaying = false
+        frameIndex = HelpRecordedEditorPlaybackPolicy.clampedFrame(frame)
+    }
+}
+
 struct HelpTopicDetailView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topic: HelpTopic
+    var language: HelpLanguage? = nil
 
     var body: some View {
         localSlidesView
@@ -860,7 +1071,8 @@ struct HelpTopicDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 // Topic Summary Section
-                VStack(alignment: .leading, spacing: 6) {
+                if !topic.summary.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
                     Text(topic.summary)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
@@ -869,6 +1081,7 @@ struct HelpTopicDetailView: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 14)
                 .padding(.bottom, 6)
+                }
 
                 // Slide cards — numbered sub-points that keep each consolidated
                 // category readable as a compact, grouped step list.
@@ -890,11 +1103,21 @@ struct HelpTopicDetailView: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 0) {
-                            if topic.id == "help-touch-widget" {
-                                HelpTouchWidgetGestureIllustration(
-                                    slideID: slide.id
-                                )
-                                .padding(.bottom, 12)
+                            if slide.id.hasPrefix("help-touch-widget-slide-") {
+                                if HelpRecordedEditorPlaybackPolicy.matches(
+                                    slideID: slide.id, language: language,
+                                    paletteIdentity: editorInterfaceSettings.paletteIdentity,
+                                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                                ), let directory = Bundle.main.url(
+                                    forResource: language == .korean ? "HelpNatureBlueKO" : "HelpNatureBlue",
+                                    withExtension: "bundle") {
+                                    HelpRecordedEditorReplayView(directory: directory, language: language ?? .english)
+                                        .id(directory)
+                                        .padding(.bottom, TaptionPopupMetrics.rowSpacing)
+                                } else {
+                                    HelpTouchWidgetGestureIllustration(slideID: slide.id)
+                                        .padding(.bottom, 12)
+                                }
 
                                 Text(slide.description)
                                     .font(.system(size: 14, weight: .medium))
@@ -997,15 +1220,15 @@ private struct HelpTopicNavigationControlView: View {
             } label: {
                 HStack(spacing: 6) {
                     Text("<-")
-                    Text(language.id == "ko" ? "이전" : "Prev")
+                    Text(AppUILocalization(language: language).text(key: "help.guide.previous", source: ""))
                 }
-                .font(.system(size: 13, weight: .bold))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(currentIndex == 0 ? editorInterfaceSettings.palette.chromeInk(0.25) : editorInterfaceSettings.palette.accentPrimary)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
+                .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
+                .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.04))
                 .overlay(
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: TaptionButtonFamily.listRowAction.metrics.cornerRadius)
                         .stroke(currentIndex == 0 ? editorInterfaceSettings.palette.chromeInk(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }
@@ -1021,16 +1244,16 @@ private struct HelpTopicNavigationControlView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(language.id == "ko" ? "다음" : "Next")
+                    Text(AppUILocalization(language: language).text(key: "help.guide.next", source: ""))
                     Text("->")
                 }
-                .font(.system(size: 13, weight: .bold))
+                .font(TaptionPopupTextRole.action.font)
                 .foregroundStyle(currentIndex == (topics.count - 1) ? editorInterfaceSettings.palette.chromeInk(0.25) : editorInterfaceSettings.palette.accentPrimary)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
+                .padding(.horizontal, TaptionButtonFamily.listRowAction.metrics.horizontalPadding)
+                .frame(minHeight: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.04))
                 .overlay(
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: TaptionButtonFamily.listRowAction.metrics.cornerRadius)
                         .stroke(currentIndex == (topics.count - 1) ? editorInterfaceSettings.palette.chromeInk(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }

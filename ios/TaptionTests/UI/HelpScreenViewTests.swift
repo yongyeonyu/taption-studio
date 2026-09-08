@@ -4,6 +4,121 @@ import Testing
 
 @MainActor
 struct HelpScreenViewTests {
+    @Test func recordedEditorPlaybackUsesTwelveFPSAndReversesAtBothEnds() {
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -.infinity) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: .nan) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.frame(at: -1) == 0)
+        let frames = (0..<240).map {
+            HelpRecordedEditorPlaybackPolicy.frame(at: Double($0) / 12 + 0.000001)
+        }
+        #expect(Array(frames.prefix(120)) == Array(0..<120))
+        #expect(frames[120] == 118)
+        #expect(frames[238] == 0)
+        #expect(frames[239] == 1)
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { abs($0 - $1) == 1 })
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(-1) == 0)
+        #expect(HelpRecordedEditorPlaybackPolicy.clampedFrame(120) == 119)
+    }
+
+    @Test func recordedEditorVariantNeverSubstitutesForOtherActionsOrThemes() {
+        #expect(HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+            language: .english, paletteIdentity: "blue", whiteModeEnabled: false))
+        #expect(HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+            language: .korean, paletteIdentity: "blue", whiteModeEnabled: false))
+        for language in HelpLanguage.allCases where language != .english && language != .korean {
+            #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+                language: language, paletteIdentity: "blue", whiteModeEnabled: false))
+        }
+        for slide in 2...34 {
+            #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-\(slide)",
+                language: .english, paletteIdentity: "blue", whiteModeEnabled: false))
+        }
+        #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+            language: .english, paletteIdentity: "custom", whiteModeEnabled: false))
+        #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+            language: .english, paletteIdentity: "blue", whiteModeEnabled: true))
+        #expect(!HelpRecordedEditorPlaybackPolicy.matches(slideID: "help-touch-widget-slide-1",
+            language: nil, paletteIdentity: "blue", whiteModeEnabled: false))
+    }
+
+    @Test func recordedEditorBundleContainsAll120LocalFrames() throws {
+        for name in ["HelpNatureBlue", "HelpNatureBlueKO"] {
+            let directory = try #require(Bundle.main.url(forResource: name, withExtension: "bundle"))
+            for index in 0..<120 {
+                let data = try Data(contentsOf: directory.appendingPathComponent(String(format: "frame-%03d.jpg", index)))
+                #expect(data.starts(with: [0xff, 0xd8]))
+            }
+            #expect(try Data(contentsOf: directory.appendingPathComponent("frame-000.jpg"))
+                != Data(contentsOf: directory.appendingPathComponent("frame-119.jpg")))
+        }
+    }
+
+    @Test func fourGuideSectionsPreserveEveryTouchActionAndOriginalSlide() {
+        let source = HelpContent.topics
+        let touch = HelpGuideSection.touchWidget.topics(from: source, language: .english)
+        let special = HelpGuideSection.specialButtons.topics(from: source, language: .english)
+        let original = source.first { $0.id == "help-touch-widget" }!.slides
+        let routed = (touch + special).flatMap(\.slides)
+            .filter { $0.id.hasPrefix("help-touch-widget-slide-") }
+        #expect(HelpGuideSection.allCases.count == 4)
+        #expect(routed.count == original.count)
+        #expect(Set(routed.map(\.id)) == Set(original.map(\.id)))
+        #expect(routed.allSatisfy { original.contains($0) })
+        #expect((touch + special).allSatisfy { $0.slides.count == 1 })
+        #expect(special.contains { $0.id == "help-clip-cut-editing-slide-1" })
+    }
+
+    @Test func mainGuideHasHomeThroughHelpAndKeepsReferenceTopics() {
+        let source = HelpContent.topics
+        let main = HelpGuideSection.mainMenu.topics(from: source, language: .korean)
+        #expect(Array(main.prefix(12).map(\.id)) == [
+            "exit", "openFiles", "openVideo", "openProject", "save", "subtitleExport",
+            "voice", "youTubeChapters", "style", "stt", "settings", "help"
+        ].map { "help-main-menu-\($0)" })
+        #expect(main.first?.title == "홈")
+        for topic in source where !["help-main-menu", "help-touch-widget", "help-timeline-segments"].contains(topic.id) {
+            #expect(main.contains(topic))
+        }
+        #expect(Set(main.map(\.id)).count == main.count)
+    }
+
+    @Test func guideRoutingDoesNotParseTranslatedDescriptions() {
+        let slide = HelpSlide(id: "help-touch-widget-slide-6", imageName: "split", description: "임의 설명 — 구분 기호가 있어도 메뉴 이름은 변하지 않습니다.")
+        let topic = HelpTopic(id: "help-touch-widget", title: "임의 제목", summary: "", slides: [slide])
+        let result = HelpGuideSection.touchWidget.topics(from: [topic], language: .korean)
+        #expect(result.first?.title == "문자 분할 위치 이동")
+        #expect(result.first?.slides == [slide])
+    }
+
+    @Test func canvasGuideKeepsAllEightOriginalActions() {
+        let source = HelpContent.topics
+        let canvas = HelpGuideSection.canvasBars.topics(from: source, language: .english)
+        #expect(canvas.count == 8)
+        #expect(canvas.allSatisfy { $0.slides.count == 1 })
+        #expect(canvas.flatMap(\.slides) == source.first { $0.id == "help-timeline-segments" }?.slides)
+    }
+
+    @Test func guideSectionTitlesExistInEverySupportedLanguage() {
+        for language in HelpLanguage.allCases {
+            for section in HelpGuideSection.allCases {
+                let title = AppUILocalization(language: language).text(key: section.titleKey, source: "")
+                #expect(!title.isEmpty && title != section.titleKey && title != "N/A")
+            }
+        }
+    }
+
+    @Test func missingHelpMetadataStillHasGuideItemsFromBundledStrings() {
+        let expectedCounts = [12, 14, 21, 8]
+        for (section, count) in zip(HelpGuideSection.allCases, expectedCounts) {
+            let fallback = section.topics(from: [], language: .korean)
+            #expect(fallback.count == count)
+            #expect(fallback.allSatisfy { !$0.title.isEmpty && !$0.slides[0].description.isEmpty })
+            #expect(fallback.allSatisfy { $0.slides[0].description != AppUIStrings.helpVersionUnavailableTitle })
+        }
+        #expect(HelpGuideSection.mainMenu.topics(from: [], language: .english, showsVoiceMenu: false)
+            .allSatisfy { $0.id != "help-main-menu-voice" })
+    }
+
     private let sampleTopics = [
         HelpTopic(
             id: "quick-start",

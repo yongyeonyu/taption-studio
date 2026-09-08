@@ -22,6 +22,16 @@
 "Chapters" = "章节";
 
 /* Screen: help */
+"help.recorded.replay" = "重新观看";
+"help.recorded.pause" = "暂停";
+"help.recorded.frame" = "示例帧";
+"help.recorded.notice" = "这是录制的编辑器播放画面。圆圈演示导航方式，不会编辑您的项目。";
+"help.guide.previous" = "上一项";
+"help.guide.next" = "下一项";
+"help.guide.section.mainMenu" = "主菜单";
+"help.guide.section.touchWidget" = "触控组件";
+"help.guide.section.specialButtons" = "特殊按钮";
+"help.guide.section.canvasBars" = "画布栏";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

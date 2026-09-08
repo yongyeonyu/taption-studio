@@ -41,6 +41,8 @@ OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime"
 VERIFY_EXISTING=0
 ACCURACY_EVIDENCE=""
 TIMING_EVIDENCE=""
+CANDIDATE_VERSION=""
+OUTPUT_EXPLICIT=0
 
 SOURCE_PATHS=()
 SOURCE_FILES=()
@@ -65,11 +67,16 @@ usage() {
   cat <<'USAGE'
 Usage: build_taption_cut_analysis_runtime_xcframework.sh --accuracy-evidence JSON --timing-evidence JSON [--output DIRECTORY]
        build_taption_cut_analysis_runtime_xcframework.sh [--output DIRECTORY] --verify-existing
+       build_taption_cut_analysis_runtime_xcframework.sh --candidate-version 1.3.4 --accuracy-evidence JSON --timing-evidence JSON
 
 Builds the annotated cut-analysis-v1.3.3 source as an arm64 iOS device,
 arm64 iOS simulator and arm64 macOS XCFramework. It verifies the v1.2 public
 interface, typechecks a public consumer against every slice and runs a macOS
 v1.2-linked client with the replacement v1.3 binary.
+Candidate versions must be newer 1.3 patch releases. Their annotated source
+tag and all existing evidence gates remain mandatory. Candidate output is
+fixed under TaptionCutAnalysisRuntime/Candidates/VERSION and cannot overwrite
+the shipping runtime; --output cannot be combined with --candidate-version.
 USAGE
 }
 
@@ -78,6 +85,12 @@ while (( $# > 0 )); do
     --output)
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       OUTPUT_DIRECTORY="$2"
+      OUTPUT_EXPLICIT=1
+      shift 2
+      ;;
+    --candidate-version)
+      [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+      CANDIDATE_VERSION="$2"
       shift 2
       ;;
     --verify-existing)
@@ -104,6 +117,20 @@ while (( $# > 0 )); do
       ;;
   esac
 done
+
+if [[ -n "$CANDIDATE_VERSION" ]]; then
+  [[ "$CANDIDATE_VERSION" =~ ^1\.3\.([4-9]|[1-9][0-9]+)$ ]] || {
+    echo "Candidate version must be a 1.3 patch release newer than 1.3.3." >&2
+    exit 2
+  }
+  (( OUTPUT_EXPLICIT == 0 )) || {
+    echo "Candidate output is fixed; do not combine --candidate-version and --output." >&2
+    exit 2
+  }
+  CONTRACT_VERSION="$CANDIDATE_VERSION"
+  CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"
+  OUTPUT_DIRECTORY="$IOS_ROOT/Packages/TaptionCutAnalysisRuntime/Candidates/$CONTRACT_VERSION"
+fi
 
 OUTPUT_DIRECTORY="$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve())' "$OUTPUT_DIRECTORY")"
 ARTIFACT_PATH="$OUTPUT_DIRECTORY/$MODULE_NAME.xcframework"

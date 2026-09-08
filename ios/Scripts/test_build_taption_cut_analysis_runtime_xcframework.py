@@ -157,6 +157,28 @@ class CutAnalysisV13XCFrameworkSealScriptTests(unittest.TestCase):
     def test_shell_syntax_is_valid(self) -> None:
         subprocess.run(["bash", "-n", str(SCRIPT)], check=True)
 
+    def test_candidate_rejects_shipping_versions_and_output_override(self) -> None:
+        for arguments in [
+            ["--candidate-version", "1.3.3"],
+            ["--candidate-version", "../1.3.4"],
+            ["--candidate-version", "1.3.04"],
+            ["--candidate-version", "1.3.4", "--output", str(IOS_ROOT)],
+        ]:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["bash", str(SCRIPT), *arguments],
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_candidate_keeps_source_tag_and_seal_gates(self) -> None:
+        self.assertIn('CONTRACT_TAG="cut-analysis-v$CONTRACT_VERSION"', self.source)
+        self.assertIn('Candidates/$CONTRACT_VERSION', self.source)
+        self.assertIn(
+            "collect_source_paths\nrequire_source_tag\nverify_frozen_source\ncompute_hashes\nvalidate_evidence",
+            self.source,
+        )
+
     def test_help_is_read_only(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             output = pathlib.Path(temporary_directory) / "runtime"

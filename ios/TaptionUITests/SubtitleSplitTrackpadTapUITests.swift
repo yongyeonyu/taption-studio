@@ -30,6 +30,23 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     // MARK: - 1. 한 번 탭 = 취소 (dismiss, commit nothing)
 
     @MainActor
+    func testValidScissorsHoldStillTogglesBothModes() throws {
+        let app = launchFixture(forceEnglish: true)
+        waitForEditorReady(app)
+        app.setValue(false, forKey: "idleAnimationWaitEnabled")
+        let scissors = app.descendants(matching: .any)["button.video.slice"].firstMatch
+        XCTAssertTrue(scissors.waitForExistence(timeout: 10))
+        let initialMode = scissors.screenshot().pngRepresentation
+        scissors.press(forDuration: 0.8)
+        let firstMode = scissors.screenshot().pngRepresentation
+        XCTAssertNotEqual(firstMode, initialMode, "A valid hold must change the scissors target glyph")
+        scissors.press(forDuration: 0.8)
+        let secondMode = scissors.screenshot().pngRepresentation
+        XCTAssertNotEqual(secondMode, firstMode, "The next hold must change the target back")
+        XCTAssertEqual(secondMode, initialMode, "Two holds must restore the original target glyph")
+    }
+
+    @MainActor
     func testSingleTapOnTouchWidgetCancelsSubtitleSplitWithoutCommitting() throws {
         let app = launchFixture()
         waitForEditorReady(app)
@@ -376,9 +393,12 @@ final class SubtitleSplitTrackpadTapUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchFixture(forceSubtitleSplitPopup: Bool = false) -> XCUIApplication {
+    private func launchFixture(forceSubtitleSplitPopup: Bool = false, forceEnglish: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.applyTaptionTestDefaults()
+        if forceEnglish {
+            app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        }
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"

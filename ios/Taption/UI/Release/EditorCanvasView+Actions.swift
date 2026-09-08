@@ -515,7 +515,7 @@ extension EditorCanvasView {
               syncedClipID != selectedNLEClipID else {
             return
         }
-        onSelectNLEClip(syncedClipID)
+        onSelectNLEClipForScrub(syncedClipID)
         logEditorInteractionTrace(
             action: "nle_clip_focus",
             phase: "selected",

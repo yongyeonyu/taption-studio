@@ -21,7 +21,8 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         let topology = SubtitleTimelineClipEditTopology(
             id: UUID(), canonicalRevision: 1,
             snapshot: .build(documentVersion: 1, subtitles: split, clips: [], totalFrames: 60, fps: 30),
-            subtitles: split)
+            subtitles: split,
+            sourceSubtitleIDBySegmentID: Dictionary(uniqueKeysWithValues: split.map { ($0.id, fixture.segments[0].id) }))
         let broker = SubtitleTimelineCommittedPresentationCoordinator()
         fixture.host.setSubtitlePresentationCoordinator(broker)
         func publish() -> SubtitleTimelineCommittedPresentationCoordinator.PublishSummary {

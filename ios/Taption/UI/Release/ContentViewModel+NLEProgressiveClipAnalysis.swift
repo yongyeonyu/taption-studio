@@ -337,6 +337,18 @@ extension ContentViewModel {
            expectedRevision != subtitleSourceRevision {
             progressiveClipAnalysisHasConcurrentSubtitleEdits = true
         }
+        if progressiveClipAnalysisHasConcurrentSubtitleEdits,
+           autoCaptionDefersCutAlignmentUntilBothComplete,
+           autoCaptionRunAlignsCutsAndGaps {
+            autoCaptionRunAlignsCutsAndGaps = false
+            logAutomation(
+                "auto_caption_cut_alignment_readiness",
+                fields: [
+                    "reason": .string("foreground_edit_conflict"),
+                    "status": .string("not_ready")
+                ]
+            )
+        }
         return progressiveClipAnalysisHasConcurrentSubtitleEdits
     }
 

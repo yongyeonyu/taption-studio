@@ -55,7 +55,7 @@ struct WaveformVADRunPopupView: View {
     let autoCaptionTab: STTRecognitionPopupView
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     @ObservedObject var audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator
-    let onRunAudioEnhancement: (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void
+    let onRunAudioEnhancement: (AudioEnhancementSettings) -> Void
     let onApplyAudioEnhancement: () -> Void
     let onBypassAudioEnhancement: () -> Void
     let onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void
@@ -149,7 +149,7 @@ struct WaveformVADRunPopupView: View {
         autoCaptionTab: STTRecognitionPopupView,
         whisperRecognitionMenuState: WhisperRecognitionMenuState,
         audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator,
-        onRunAudioEnhancement: @escaping (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void = { _, _, _ in },
+        onRunAudioEnhancement: @escaping (AudioEnhancementSettings) -> Void = { _ in },
         onApplyAudioEnhancement: @escaping () -> Void = {},
         onBypassAudioEnhancement: @escaping () -> Void = {},
         onSelectAudioEnhancementComparison: @escaping (AudioEnhancementComparison) -> Void = { _ in },
@@ -913,10 +913,6 @@ struct WaveformVADRunPopupView: View {
         AudioEnhancementView(
             coordinator: audioEnhancementCoordinator,
             hasLoadedMedia: hasLoadedMedia,
-            onSelectEngine: audioEnhancementCoordinator.selectEngine,
-            onRun: onRunAudioEnhancement,
-            onApply: onApplyAudioEnhancement,
-            onBypass: onBypassAudioEnhancement,
             onSelectComparison: onSelectAudioEnhancementComparison,
             onCancel: onCancelAudioEnhancement,
             progress: audioEnhancementProgress

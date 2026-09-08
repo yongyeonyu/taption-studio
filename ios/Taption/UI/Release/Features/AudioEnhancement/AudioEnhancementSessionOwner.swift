@@ -11,17 +11,23 @@ final class AudioEnhancementSessionOwner {
 
     var runToken: AudioEnhancementRunToken?
     var task: Task<Void, Never>?
+    var previewTask: Task<Void, Never>?
+    var vadStartTask: Task<Void, Never>?
     var sourceIdentity: AudioEnhancementAssetStore.SourceIdentity?
 
     init(
         featureCoordinator: AudioEnhancementFeatureCoordinator? = nil,
         runCoordinator: AudioEnhancementRunCoordinator? = nil
     ) {
-        self.featureCoordinator = featureCoordinator ?? AudioEnhancementFeatureCoordinator()
+        self.featureCoordinator = featureCoordinator ?? AudioEnhancementFeatureCoordinator(preferences: .standard)
         self.runCoordinator = runCoordinator ?? AudioEnhancementRunCoordinator()
     }
 
     func cancelRuntime() {
+        previewTask?.cancel()
+        previewTask = nil
+        vadStartTask?.cancel()
+        vadStartTask = nil
         runToken?.cancel()
         task?.cancel()
         runToken = nil

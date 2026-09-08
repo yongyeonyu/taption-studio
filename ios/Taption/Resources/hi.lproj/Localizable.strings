@@ -22,6 +22,16 @@
 "Chapters" = "अध्याय";
 
 /* Screen: help */
+"help.recorded.replay" = "फिर से देखें";
+"help.recorded.pause" = "रोकें";
+"help.recorded.frame" = "उदाहरण फ़्रेम";
+"help.recorded.notice" = "एडिटर के प्लेबैक की रिकॉर्डिंग। वृत्त नेविगेशन दिखाता है; यह आपके प्रोजेक्ट को संपादित नहीं करता।";
+"help.guide.previous" = "पिछला";
+"help.guide.next" = "अगला";
+"help.guide.section.mainMenu" = "मुख्य मेनू";
+"help.guide.section.touchWidget" = "टच विजेट";
+"help.guide.section.specialButtons" = "विशेष बटन";
+"help.guide.section.canvasBars" = "कैनवस बार";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

@@ -25,9 +25,11 @@ nonisolated struct TimelineClipEditFrameMap: Equatable, Sendable {
     let totalFrames: Int
     let spans: [Span]
     let sourceWaveformID: String?
+    let sourceWaveformRevision: UInt64?
 
     init?(sourceClips: [TimelineSnapshot.Clip], clips: [TimelineSnapshot.Clip],
-          sourceTotalFrames: Int, totalFrames: Int, sourceWaveformID: String? = nil) {
+          sourceTotalFrames: Int, totalFrames: Int, sourceWaveformID: String? = nil,
+          sourceWaveformRevision: UInt64? = nil) {
         guard sourceTotalFrames > 0, totalFrames > 0,
               Set(sourceClips.map(\.id)).count == sourceClips.count,
               Set(clips.map(\.id)).count == clips.count,
@@ -55,6 +57,7 @@ nonisolated struct TimelineClipEditFrameMap: Equatable, Sendable {
         self.totalFrames = totalFrames
         self.spans = spans
         self.sourceWaveformID = sourceWaveformID
+        self.sourceWaveformRevision = sourceWaveformRevision
     }
 
     func sourceFrame(at frame: Int) -> Int? {
@@ -150,6 +153,9 @@ struct SubtitleTimelineClipEditTopology {
     let canonicalRevision: Int
     let snapshot: TimelineSnapshot
     let subtitles: [SubtitleSegment]
+    /// Split rows retain their canonical owner; visible IDs must never be
+    /// substituted for document IDs when routing a preview edit.
+    let sourceSubtitleIDBySegmentID: [UUID: UUID]
 }
 
 /// One input-callback subtitle preview handed directly to the retained lane.
@@ -252,6 +258,7 @@ struct SubtitleTimelineLivePresentationPacket {
               orderedFrameRangeSegmentIDs == topology.snapshot.segments.map(\.id),
               orderedFrameRangeSegmentIDs == topology.subtitles.map(\.id),
               Set(orderedFrameRangeSegmentIDs).count == count,
+              Set(topology.sourceSubtitleIDBySegmentID.keys) == Set(orderedFrameRangeSegmentIDs),
               orderedFrameRanges.count == count,
               presentationOrderRowOffsets.count == count,
               Set(presentationOrderRowOffsets) == Set(0..<count),
@@ -593,6 +600,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         let previousMap = latestActiveLivePacket?.clipEditFrameMap
         let mapDomainMatches = previousMap == nil || packet.clipEditFrameMap == nil
             || (previousMap?.sourceWaveformID == packet.clipEditFrameMap?.sourceWaveformID
+                && previousMap?.sourceWaveformRevision == packet.clipEditFrameMap?.sourceWaveformRevision
                 && previousMap?.sourceTotalFrames == packet.clipEditFrameMap?.sourceTotalFrames)
         guard packet.hasValidClipEditTopology, mapDomainMatches else {
             return PublishSummary(liveGeneration: liveGeneration,

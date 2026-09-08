@@ -128,6 +128,29 @@ final class GradualTransitionDetectorTests: XCTestCase {
         XCTAssertTrue(results.isEmpty)
     }
 
+    func testMovingShotWithOneSidedEdgeReplacementIsRejected() {
+        let sceneA = pattern(seed: 71)
+        let sceneB = pattern(seed: 97)
+        var grids = Array(repeating: sceneA, count: 7)
+        let start = grids.count - 1
+        grids.append(contentsOf: linearPath(from: sceneA, to: sceneB, steps: 30))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 7))
+
+        let results = GradualTransitionDetector.detect(
+            in: features(grids, fps: 60, includesGlobalAppearance: true),
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                baselineBirth: 0.050,
+                baselineDeath: 0.040,
+                baselineCoverage: 0.18,
+                spans: [FlowSpan(range: start ..< end, birth: 0.080, death: 0.044, coverage: 0.26)]
+            )
+        )
+
+        XCTAssertTrue(results.isEmpty)
+    }
+
     func testPhotometricGainAndOffsetDoNotHideDissolve() {
         let sceneA = pattern(seed: 5)
         let sceneB = pattern(seed: 41)

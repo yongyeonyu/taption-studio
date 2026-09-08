@@ -155,6 +155,9 @@ final class TimelineVectorSurfaceBudgetAccumulator {
     private var windowTotalMilliseconds: Double = 0
     private var windowMaximumMilliseconds: Double = 0
     private var windowOverBudgetCount = 0
+    private var windowMaximumProjectFrame = 0
+    private var windowMaximumVisibleNodeCount = 0
+    private var windowMaximumIsPinchActive = false
 
     init(surfaceRole: String) {
         self.surfaceRole = surfaceRole
@@ -176,14 +179,16 @@ final class TimelineVectorSurfaceBudgetAccumulator {
         sampleCount &+= 1
         windowSampleCount += 1
         windowTotalMilliseconds += milliseconds
-        windowMaximumMilliseconds = max(
-            windowMaximumMilliseconds,
-            milliseconds
-        )
+        if windowSampleCount == 1 || milliseconds > windowMaximumMilliseconds {
+            windowMaximumMilliseconds = milliseconds
+            windowMaximumProjectFrame = projectFrame
+            windowMaximumVisibleNodeCount = visibleNodeCount
+            windowMaximumIsPinchActive = isPinchActive
+        }
         if milliseconds > budget {
             windowOverBudgetCount += 1
         }
-        guard sampleCount == 1 || sampleCount.isMultiple(of: 240) else {
+        guard sampleCount == 1 || windowSampleCount >= 240 else {
             return
         }
         AutomationLogger.shared.log(
@@ -206,6 +211,11 @@ final class TimelineVectorSurfaceBudgetAccumulator {
                         : 0
                 ),
                 "max_ms": .double(windowMaximumMilliseconds),
+                "max_sample_project_frame": .int(windowMaximumProjectFrame),
+                "max_sample_visible_node_count": .int(windowMaximumVisibleNodeCount),
+                "max_sample_presentation_mode": .string(
+                    windowMaximumIsPinchActive ? "pinch" : "persistent"
+                ),
                 "over_240hz_budget_count":
                     .int(windowOverBudgetCount),
                 "frame_budget_ms": .double(budget),

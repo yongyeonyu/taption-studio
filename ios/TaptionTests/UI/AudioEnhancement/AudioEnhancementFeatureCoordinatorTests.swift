@@ -3,6 +3,87 @@ import XCTest
 
 @MainActor
 final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
+    func testVADFilterPreparationFailsClosedWithoutLocalMedia() async {
+        let model = ContentViewModel(previewMode: true)
+        var pipeline = AudioEnhancementPipelineSettings()
+        pipeline.webRTC.enabled = true
+        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(pipeline)
+        let ready = await model.prepareAudioEnhancementForVAD()
+        XCTAssertFalse(ready)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+    }
+
+    func testVADWithBothFiltersOffDoesNotStartProcessing() async {
+        let model = ContentViewModel(previewMode: true)
+        model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(.init())
+        let ready = await model.prepareAudioEnhancementForVAD()
+        XCTAssertTrue(ready)
+        XCTAssertNil(model.audioEnhancementSessionOwner.task)
+        XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+    }
+
+    func testPipelineDefaultsAndIndependentPreferencesSurviveReopen() throws {
+        let suite = "AudioEnhancementTests.\(UUID().uuidString)"
+        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { preferences.removePersistentDomain(forName: suite) }
+        let coordinator = AudioEnhancementFeatureCoordinator(preferences: preferences)
+        var pipeline = coordinator.state.pipeline
+        XCTAssertFalse(pipeline.webRTC.enabled)
+        XCTAssertFalse(pipeline.clearVoice.enabled)
+        XCTAssertEqual(pipeline.webRTC.noiseReductionLevel, 5)
+        XCTAssertEqual(pipeline.webRTC.speechEnhancementLevel, 5)
+        XCTAssertEqual(pipeline.clearVoice.noiseReductionLevel, 5)
+        XCTAssertEqual(pipeline.clearVoice.speechEnhancementLevel, 5)
+        pipeline.webRTC.enabled = true
+        pipeline.webRTC.noiseReductionLevel = 10
+        pipeline.clearVoice.speechEnhancementLevel = 1
+        coordinator.setPipeline(pipeline)
+        let reopened = AudioEnhancementFeatureCoordinator(preferences: preferences)
+        XCTAssertEqual(reopened.state.pipeline, pipeline)
+        pipeline.webRTC.enabled = false
+        reopened.setPipeline(pipeline)
+        XCTAssertEqual(reopened.state.pipeline.webRTC.noiseReductionLevel, 10)
+        XCTAssertEqual(reopened.state.pipeline.clearVoice.noiseReductionLevel, 5)
+    }
+
+    func testPipelineRejectsDisabledAndUnavailableStagesWithoutStarting() {
+        let coordinator = AudioEnhancementFeatureCoordinator(availableEngines: [.taptionClearVoice])
+        var pipeline = AudioEnhancementPipelineSettings()
+        XCTAssertThrowsError(try coordinator.beginRun(settings: .init(pipeline: pipeline)))
+        pipeline.webRTC.enabled = true
+        pipeline.clearVoice.enabled = true
+        coordinator.selectEngine(.taptionClearVoice)
+        XCTAssertThrowsError(try coordinator.beginRun(settings: .init(pipeline: pipeline))) { error in
+            XCTAssertEqual(error as? AudioEnhancementFeatureError, .engineUnavailable(.webRTCAudioProcessing))
+        }
+        XCTAssertEqual(coordinator.state.phase, .idle)
+    }
+
+    func testRunningPipelineCannotBeChangedByControls() throws {
+        let coordinator = AudioEnhancementFeatureCoordinator()
+        var pipeline = AudioEnhancementPipelineSettings()
+        pipeline.webRTC.enabled = true
+        _ = try coordinator.beginRun(settings: .init(pipeline: pipeline))
+        var changed = pipeline
+        changed.clearVoice.enabled = true
+        coordinator.setPipeline(changed)
+        XCTAssertEqual(coordinator.state.pipeline, pipeline)
+    }
+
+    func testRebuildKeepsDraftPreferencesAndRunResetsComparison() throws {
+        let coordinator = AudioEnhancementFeatureCoordinator()
+        var pipeline = AudioEnhancementPipelineSettings()
+        pipeline.webRTC.enabled = true
+        pipeline.webRTC.noiseReductionLevel = 9
+        coordinator.setPipeline(pipeline)
+        coordinator.restorePersistedSelection(engine: .taptionClearVoice, selection: .enhanced, derivativeID: "old")
+        XCTAssertEqual(coordinator.state.pipeline, pipeline)
+        XCTAssertEqual(coordinator.state.comparison, .enhanced)
+        _ = try coordinator.beginRun(settings: .init(pipeline: pipeline))
+        XCTAssertEqual(coordinator.state.comparison, .original)
+        XCTAssertEqual(coordinator.state.pipeline, pipeline)
+    }
+
     func testDefaultsOffWithWebRTCRequested() {
         let coordinator = AudioEnhancementFeatureCoordinator()
 
@@ -101,6 +182,19 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
     }
 
     func testRunAutoCreatesProjectBeforeProcessingUnsavedLocalMedia() async throws {
+        try await assertRunCreatesProject(settings: .init(noiseReductionLevel: 1, speechEnhancementLevel: 1))
+    }
+
+    func testPipelineRunPersistsBothStagesAndReopensWithoutRerunning() async throws {
+        var pipeline = AudioEnhancementPipelineSettings()
+        pipeline.webRTC.enabled = true
+        pipeline.clearVoice.enabled = true
+        pipeline.webRTC.noiseReductionLevel = 3
+        pipeline.clearVoice.speechEnhancementLevel = 8
+        try await assertRunCreatesProject(settings: .init(pipeline: pipeline))
+    }
+
+    private func assertRunCreatesProject(settings: AudioEnhancementSettings) async throws {
         let mediaURL = try XCTUnwrap(
             Bundle(for: Self.self).url(
                 forResource: "waveform_frame_alignment_5994",
@@ -142,14 +236,16 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         ]
         XCTAssertNil(model.loadedAISSProjectURL)
 
-        model.runAudioEnhancement(
-            engine: .webRTCAudioProcessing,
-            noiseReductionLevel: 1,
-            speechEnhancementLevel: 1
-        )
-
-        XCTAssertEqual(model.audioEnhancementProgress, 0)
-        XCTAssertNotNil(model.audioEnhancementSessionOwner.task)
+        if let pipeline = settings.pipeline {
+            model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(pipeline)
+            let previewReady = await model.prepareAudioEnhancementForVAD(apply: false)
+            XCTAssertTrue(previewReady)
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+        } else {
+            model.runAudioEnhancement(settings: settings)
+            XCTAssertEqual(model.audioEnhancementProgress, 0)
+            XCTAssertNotNil(model.audioEnhancementSessionOwner.task)
+        }
 
         var becameReady = false
         for _ in 0..<1_000 {
@@ -163,6 +259,34 @@ final class AudioEnhancementFeatureCoordinatorTests: XCTestCase {
         XCTAssertTrue(becameReady, model.statusMessage)
         let projectURL = try XCTUnwrap(model.loadedAISSProjectURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.path))
+        XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.resultMetadata?.settings, settings)
+        if let pipeline = settings.pipeline {
+            var changed = pipeline
+            changed.clearVoice.noiseReductionLevel = 9
+            model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(changed)
+            model.applyAudioEnhancement()
+            XCTAssertFalse(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(pipeline)
+            let applied = await model.prepareAudioEnhancementForVAD()
+            XCTAssertTrue(applied)
+            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            let derivative = model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID
+            model.previewAudioEnhancement(.original)
+            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            let reused = await model.prepareAudioEnhancementForVAD()
+            XCTAssertTrue(reused)
+            XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.activeDerivativeID, derivative)
+            XCTAssertNil(model.audioEnhancementSessionOwner.task)
+            model.restoreAudioEnhancementOnProjectOpen(projectURL: projectURL, sourceMediaURL: mediaURL)
+            XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.pipeline, pipeline)
+            XCTAssertTrue(model.audioEnhancementSessionOwner.featureCoordinator.state.isEnabled)
+            XCTAssertNil(model.audioEnhancementSessionOwner.task)
+            var draft = pipeline
+            draft.webRTC.noiseReductionLevel = 10
+            model.audioEnhancementSessionOwner.featureCoordinator.setPipeline(draft)
+            model.restoreAudioEnhancementOnProjectOpen(projectURL: projectURL, sourceMediaURL: mediaURL)
+            XCTAssertEqual(model.audioEnhancementSessionOwner.featureCoordinator.state.pipeline, draft)
+        }
         XCTAssertTrue(
             recorder.events.contains {
                 $0.0 == "audio_enhancement_project_prepare_finished"

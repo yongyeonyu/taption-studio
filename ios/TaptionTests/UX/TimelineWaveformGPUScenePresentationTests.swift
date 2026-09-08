@@ -17,11 +17,11 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         let source = [TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 60),
                       TimelineSnapshot.Clip(id: "b", startFrame: 60, endFrame: 90)]
         let baseline = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source, clips: source,
-            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform"))
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform", sourceWaveformRevision: 1))
         let swapped = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source,
             clips: [.init(id: "b", startFrame: 0, endFrame: 30),
                     .init(id: "a", startFrame: 30, endFrame: 90)],
-            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform"))
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform", sourceWaveformRevision: 1))
         let cache = WaveformLowResolutionCache.build(peaks: Array(repeating: 0.5, count: 90),
             duration: 3, fps: 30, sourceID: "clip-edit-waveform", maxLevels: 4)
         let config = TimelineWaveformGPUSceneConfiguration(waveformRevision: 1, styleRevision: 1,
@@ -43,9 +43,15 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         let firstLayer = try XCTUnwrap(host.layer.sublayers?.first)
         XCTAssertEqual(firstLayer.frame.minX, 0)
         let wrongCache = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source, clips: source,
-            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "different-project"))
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "different-project", sourceWaveformRevision: 1))
         XCTAssertFalse(broker.publishLive(phase: .changed, frameRanges: [:],
                                           clipEditFrameMap: wrongCache).allMountedConsumersApplied)
+        XCTAssertEqual(firstLayer.frame.minX, 0)
+        XCTAssertEqual(host.pathPreparationCount, paths)
+        let staleRevision = try XCTUnwrap(TimelineClipEditFrameMap(sourceClips: source, clips: source,
+            sourceTotalFrames: 90, totalFrames: 90, sourceWaveformID: "clip-edit-waveform", sourceWaveformRevision: 2))
+        XCTAssertFalse(broker.publishLive(phase: .changed, frameRanges: [:],
+            clipEditFrameMap: staleRevision).allMountedConsumersApplied)
         XCTAssertEqual(firstLayer.frame.minX, 0)
         XCTAssertEqual(host.pathPreparationCount, paths)
         for _ in 0..<240 {

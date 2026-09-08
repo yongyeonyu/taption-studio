@@ -140,7 +140,7 @@ nonisolated struct AudioEnhancementALACDerivativeStore {
             audioTrackIdentity: source.audioTrackIdentity,
             projectRevision: source.projectRevision,
             engineID: engineResult.engine,
-            engineVersion: engineResult.engine.version,
+            engineVersion: settings.processingVersion,
             settings: settings,
             outputCodec: .alac,
             outputContainer: .m4a,

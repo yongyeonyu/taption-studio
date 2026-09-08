@@ -170,6 +170,7 @@ nonisolated enum AudioEnhancementAssetStore {
         source: SourceIdentity,
         run: AudioEnhancementRunToken,
         projectURL: URL,
+        initialSelection: Selection = .enhanced,
         fileManager: FileManager = .default
     ) throws -> RestoredAsset {
         try run.check()
@@ -250,7 +251,7 @@ nonisolated enum AudioEnhancementAssetStore {
                 source: source,
                 channelLayout: derivative.metadata.channelLayout,
                 algorithmicDelayFrames: derivative.metadata.algorithmicDelayFrames,
-                selection: .enhanced,
+                selection: initialSelection,
                 payloadFilename: payloadFilename,
                 payloadSHA256: derivativeSHA,
                 payloadByteSize: derivativeByteSize,
@@ -751,7 +752,8 @@ nonisolated enum AudioEnhancementAssetStore {
               metadata.projectRevision == source.projectRevision,
               metadata.originalMediaSHA256 == source.originalMediaSHA256,
               metadata.engineID == metadata.settings.engine,
-              metadata.engineVersion == metadata.engineID.version,
+              metadata.settings.isValid,
+              metadata.engineVersion == metadata.settings.processingVersion,
               metadata.outputCodec == .alac,
               metadata.outputContainer == .m4a,
               AudioEnhancementInputAdmission.supportedSampleRates.contains(metadata.sampleRate),

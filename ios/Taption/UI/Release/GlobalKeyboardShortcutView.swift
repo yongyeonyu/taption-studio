@@ -328,7 +328,11 @@ nonisolated enum GlobalKeyboardArrowHoldAccelerationPolicy {
 }
 
 final class GlobalKeyboardShortcutResponder: UIView {
-    var keyboardLifecycleID: UUID?
+    var keyboardLifecycleID: UUID? {
+        didSet {
+            if oldValue != keyboardLifecycleID { stopRepeatForLifecycleChange() }
+        }
+    }
     var onPlayPause: (() -> Void)?
     var onDeleteSelected: (() -> Void)?
     var onEditSelected: (() -> Void)?
@@ -360,7 +364,11 @@ final class GlobalKeyboardShortcutResponder: UIView {
     /// Language for the ⌘-HUD `discoverabilityTitle`s. Same catalog + same
     /// localisation keys the help sheet uses.
     var shortcutLocalization: AppUILocalization = .english
-    var editorModeDescription = "unknown"
+    var editorModeDescription = "unknown" {
+        didSet {
+            if oldValue != editorModeDescription { stopRepeatForLifecycleChange() }
+        }
+    }
     var suppressesFocusAcquisitionForKeyboardDismissal = false
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
         .unavailable
@@ -1288,6 +1296,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        stopRepeat()
         isShiftOnlyPressActive = false
         shiftOnlyPressWasChorded = false
         resetEscapeChordCandidate()

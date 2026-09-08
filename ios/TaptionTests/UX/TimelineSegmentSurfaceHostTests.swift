@@ -20,7 +20,8 @@ struct TimelineSegmentSurfaceHostTests {
         let topology = SubtitleTimelineClipEditTopology(
             id: UUID(), canonicalRevision: 1,
             snapshot: .build(documentVersion: 1, subtitles: split, clips: [], totalFrames: 120, fps: 30),
-            subtitles: split)
+            subtitles: split,
+            sourceSubtitleIDBySegmentID: Dictionary(uniqueKeysWithValues: split.map { ($0.id, original.id) }))
         let host = TimelineSegmentSurfaceHostUIView(frame: CGRect(x: 0, y: 0, width: 800, height: 80))
         host.configure(config(subtitleFill: .systemBlue))
         let input = TimelineFrameInput(playheadTime: 0, playheadFrame: 0,
@@ -39,6 +40,29 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(!rejected.allMountedConsumersApplied)
         #expect(host.frameRangeForTesting(segmentID: original.id) == .init(startFrame: 0, endFrame: 60))
         #expect(host.frameRangeForTesting(segmentID: split[0].id) == nil)
+        // Neither an orphaned visible row nor an invisible extra owner may
+        // replace the current packet. Multiple pieces sharing one owner are valid.
+        for sourceMap in [
+            [:],
+            [split[0].id: original.id],
+            [split[0].id: original.id, UUID(): original.id],
+            [split[0].id: original.id, split[1].id: original.id, UUID(): original.id]
+        ] as [[UUID: UUID]] {
+            let invalidTopology = SubtitleTimelineClipEditTopology(
+                id: topology.id, canonicalRevision: topology.canonicalRevision,
+                snapshot: topology.snapshot, subtitles: split,
+                sourceSubtitleIDBySegmentID: sourceMap)
+            let receipt = broker.publishLive(
+                phase: .changed, replacesAllFrameRanges: true,
+                orderedFrameRangeTopologyID: topology.id,
+                orderedFrameRangeSegmentIDs: split.map(\.id),
+                orderedFrameRanges: [.init(startFrame: 30, endFrame: 60), .init(startFrame: 0, endFrame: 30)],
+                presentationOrderRowOffsets: [1, 0], presentationPrefixMaximumEndFrames: [30, 60],
+                presentationSubtitleFrameRuns: [0...60], frameRanges: [:], clipEditTopology: invalidTopology)
+            #expect(!receipt.allMountedConsumersApplied)
+            #expect(host.frameRangeForTesting(segmentID: original.id) == .init(startFrame: 0, endFrame: 60))
+            #expect(host.frameRangeForTesting(segmentID: split[0].id) == nil)
+        }
         let result = broker.publishLive(
             phase: .changed, replacesAllFrameRanges: true,
             orderedFrameRangeTopologyID: topology.id,
@@ -4214,6 +4238,76 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(host.selectedVisibleClipIDForTesting == "clip-2")
         #expect(host.fixedArrowNodeCount == 2)
+    }
+
+    @Test func clipEditMapPublishesInlineAndSurvivesStaleClockUntilCancel() throws {
+        let source = [
+            TimelineSnapshot.Clip(id: "a", startFrame: 0, endFrame: 600, title: "A"),
+            TimelineSnapshot.Clip(id: "b", startFrame: 600, endFrame: 1_000, title: "B")
+        ]
+        let destination = [
+            TimelineSnapshot.Clip(id: "b", startFrame: 0, endFrame: 400, title: "B"),
+            TimelineSnapshot.Clip(id: "a", startFrame: 400, endFrame: 1_000, title: "A")
+        ]
+        let snapshot = TimelineSnapshot(documentVersion: 10, totalFrames: 1_000,
+                                        fps: 30, segments: [], clips: source)
+        let input = TimelineFrameInput(playheadTime: 8, playheadFrame: 250,
+            contentOffsetX: -50, contentWidth: 1_000, viewportWidth: 400, isPlaying: false)
+        let host = TimelineClipSurfaceHostUIView(frame: CGRect(x: 0, y: 0, width: 400, height: 100))
+        host.configure(clipConfig)
+        host.applyFrame(snapshot: snapshot, frameInput: input)
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(coordinator)
+        defer { host.bind(nil) }
+        let map = try #require(TimelineClipEditFrameMap(sourceClips: source, clips: destination,
+                                                       sourceTotalFrames: 1_000, totalFrames: 1_000))
+        #expect(host.selectedVisibleClipIDForTesting == "a")
+        let receipt = coordinator.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+        #expect(receipt.allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        #expect(host.fixedArrowNodeCount == 2)
+
+        host.applyFrame(snapshot: snapshot, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        _ = host.applyCommittedSubtitlePresentation(.init(revision: 11, mutationID: "text",
+            mutationKind: "text", selectedSegmentID: nil,
+            createdUptime: ProcessInfo.processInfo.systemUptime, snapshot: snapshot))
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+
+        #expect(coordinator.publishLive(phase: .cancelled, frameRanges: [:]).allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "a")
+
+        #expect(coordinator.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+            .allMountedConsumersApplied)
+        let committed = TimelineSnapshot(documentVersion: 11, totalFrames: 1_000,
+                                         fps: 30, segments: [], clips: destination)
+        let stale = host.applyCommittedSubtitlePresentation(.init(revision: 10, mutationID: "stale",
+            mutationKind: "clip_reorder", selectedSegmentID: nil,
+            createdUptime: ProcessInfo.processInfo.systemUptime, snapshot: committed))
+        #expect(!stale.applied)
+        #expect(coordinator.publishLive(phase: .cancelled, frameRanges: [:]).allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "a")
+        #expect(coordinator.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+            .allMountedConsumersApplied)
+        _ = host.applyCommittedSubtitlePresentation(.init(revision: 11, mutationID: "confirm",
+            mutationKind: "clip_reorder", selectedSegmentID: nil,
+            createdUptime: ProcessInfo.processInfo.systemUptime, snapshot: committed))
+        host.applyFrame(snapshot: snapshot, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        #expect(coordinator.publishLive(phase: .cancelled, frameRanges: [:]).allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+        host.applyFrame(snapshot: committed, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+
+        host.applyRenderClockFrame(snapshot: snapshot, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
+
+        let replacement = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(replacement, snapshot: snapshot, frameInput: input)
+        #expect(host.selectedVisibleClipIDForTesting == "a")
+        #expect(replacement.publishLive(phase: .changed, frameRanges: [:], clipEditFrameMap: map)
+            .allMountedConsumersApplied)
+        #expect(host.selectedVisibleClipIDForTesting == "b")
     }
 
     @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {

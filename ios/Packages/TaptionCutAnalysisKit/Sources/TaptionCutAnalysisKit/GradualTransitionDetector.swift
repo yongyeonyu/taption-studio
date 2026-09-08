@@ -85,7 +85,7 @@ enum GradualTransitionDetector {
             minimumTemporalCoverage: Double = 0.60,
             minimumTurnoverEntropy: Double = 0.75,
             maximumSingleStepShare: Double = 0.35,
-            minimumBirthDeathBalance: Double = 0.50,
+            minimumBirthDeathBalance: Double = 0.60,
             // A dissolve replaces edges across the scene. Narrow subtitle,
             // badge and moving-object fades must not become a scene boundary.
             minimumSpatialCoverage: Double = 0.16,

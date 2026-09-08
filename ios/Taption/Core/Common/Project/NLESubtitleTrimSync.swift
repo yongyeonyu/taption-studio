@@ -434,6 +434,7 @@ nonisolated enum NLESubtitleTrimSync {
         struct PreviewResult: Sendable {
             let subtitles: [SubtitleSegment]
             let frameRanges: [ClosedRange<Int>]
+            let sourceSubtitleIDBySegmentID: [UUID: UUID]
             let subtitleReconciliationMetrics: ClipEditSubtitleReconciliationMetrics
         }
 
@@ -492,6 +493,7 @@ nonisolated enum NLESubtitleTrimSync {
             speechTimelineAnalysis: SpeechTimelineAnalysis? = nil,
             vadSpeechRanges: [WaveformSpeechRange] = []
         ) {
+            guard Set(subtitles.map(\.id)).count == subtitles.count else { return nil }
             let rate = FrameTimeQuantizer.rate(for: fps)
             let numerator = Double(rate.numerator)
             let denominator = Double(rate.denominator)
@@ -773,6 +775,7 @@ nonisolated enum NLESubtitleTrimSync {
                 return PreviewResult(
                     subtitles: sourceRows,
                     frameRanges: sourceFrameRanges,
+                    sourceSubtitleIDBySegmentID: Dictionary(uniqueKeysWithValues: sourceRows.map { ($0.id, $0.id) }),
                     subtitleReconciliationMetrics: ClipEditSubtitleReconciliationMetrics(
                         inputPieceCount: sourceRows.count,
                         outputSubtitleCount: sourceRows.count,
@@ -985,9 +988,11 @@ nonisolated enum NLESubtitleTrimSync {
                 let startFrame = frame(for: subtitle.start)
                 return startFrame...max(startFrame + 1, frame(for: subtitle.end))
             }
+            let presentedIDs = Set(reconciliation.subtitles.map(\.id))
             return PreviewResult(
                 subtitles: reconciliation.subtitles,
                 frameRanges: resultFrameRanges,
+                sourceSubtitleIDBySegmentID: sourceSubtitleIDBySegmentID.filter { presentedIDs.contains($0.key) },
                 subtitleReconciliationMetrics: reconciliation.metrics
             )
         }

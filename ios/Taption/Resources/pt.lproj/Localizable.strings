@@ -22,6 +22,16 @@
 "Chapters" = "Capítulos";
 
 /* Screen: help */
+"help.recorded.replay" = "Repetir";
+"help.recorded.pause" = "Pausar";
+"help.recorded.frame" = "Quadro do exemplo";
+"help.recorded.notice" = "Reprodução gravada do editor. O círculo ilustra a navegação; não altera seu projeto.";
+"help.guide.previous" = "Anterior";
+"help.guide.next" = "Próximo";
+"help.guide.section.mainMenu" = "Menu principal";
+"help.guide.section.touchWidget" = "Widget de toque";
+"help.guide.section.specialButtons" = "Botões especiais";
+"help.guide.section.canvasBars" = "Barras de tela";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

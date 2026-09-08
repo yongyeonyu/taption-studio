@@ -1526,8 +1526,7 @@ extension ContentViewModel {
             fps: fps
         )
         let cutSnapThresholdFrames = whisperProgressiveCutBoundarySnapThresholdFrames(
-            fps: fps,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            fps: fps
         )
         // STT1's decoder-final packet is deliberately republished as
         // non-final while an optional STT2 pass runs. Resolve its authoritative
@@ -1548,7 +1547,8 @@ extension ContentViewModel {
                 cutSnapThresholdFrames: cutSnapThresholdFrames,
                 vadSpeechRanges: packet.vadSpeechRanges,
                 vadAnalysisStatus: packet.vadAnalysisStatus,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                protectedSegments: protectedSegments
             )
             : SubtitleAutoCaptionFinalTimingResult(
                 segments: generatedSegments,
@@ -1670,13 +1670,10 @@ extension ContentViewModel {
     }
 
     nonisolated private static func whisperProgressiveCutBoundarySnapThresholdFrames(
-        fps: Double,
-        magnetSnappingStrengthStep: Int
+        fps: Double
     ) -> Int {
-        let baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
-        let clampedStep = min(max(magnetSnappingStrengthStep, -15), 5)
-        let multiplier = 1 + Double(clampedStep) * 0.1
-        return max(1, Int((Double(baseThreshold) * multiplier).rounded()))
+        // Final analysis alignment is independent of the interactive magnet.
+        return max(1, FrameClockSync.frame(for: 3.0, fps: fps, mode: .floor))
     }
 
     nonisolated private static func subtitleSegments(

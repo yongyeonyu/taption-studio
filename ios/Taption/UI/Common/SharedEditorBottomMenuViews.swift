@@ -2508,6 +2508,14 @@ nonisolated enum VideoTransportHoldLifecyclePolicy {
             && hasSingleNativeTouch
             && !hasRepeatTask
     }
+
+    static func canStartModeToggle(
+        isPressActive: Bool,
+        hasActivePressToken: Bool,
+        hasSingleNativeTouch: Bool
+    ) -> Bool {
+        isPressActive && hasActivePressToken && hasSingleNativeTouch
+    }
 }
 
 nonisolated enum VideoTransportNativeTouchPhase {
@@ -3013,6 +3021,11 @@ struct VideoTransportButton: View {
 
     private func handleLongPress() {
         if let longPressToggle {
+            guard VideoTransportHoldLifecyclePolicy.canStartModeToggle(
+                isPressActive: pressLifecycleIsActive,
+                hasActivePressToken: activeTouchSequenceID != nil,
+                hasSingleNativeTouch: nativeTouchIDs.count == 1
+            ) else { return }
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
             repeatTask?.cancel()

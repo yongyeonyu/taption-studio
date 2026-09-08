@@ -1707,7 +1707,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                             contentWidth: layout.contentWidth,
                             viewportWidth: layout.viewportWidth,
                             isPlaying: isInterpolatingPlayback
-                        )
+                        ),
+                        presentationCoordinator: committedSubtitlePresentationCoordinator ?? clipEditPresentationCoordinator
                     )
                     .frame(
                         width: laneViewportWidth,

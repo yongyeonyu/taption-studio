@@ -18,6 +18,36 @@ import Testing
 /// wrong menu.
 @MainActor
 struct AutoCaptionMergedMenuTests {
+    @Test func completedConcurrentCutUsesTerminalIdentityAfterProgressIsCleared() {
+        let model = ContentViewModel(previewMode: false)
+        let generation = UUID()
+        let cutRequest = UUID()
+        model.combinedAutoCaptionMenuRunGenerationID = generation
+        model.combinedAutoCaptionConcurrentCutAnalysisRequestID = cutRequest
+        model.cutBoundaryDetectionLastTerminalRequestID = cutRequest
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_ok"
+        model.clipAnalysisProgress = nil
+        model.autoCaptionMenuRunState = AutoCaptionMenuRunState(
+            plannedStages: [.autoCaption, .cutAnalysis], activeStage: .autoCaption,
+            timing: .started(generationID: generation,
+                plannedStages: [.autoCaption, .cutAnalysis], uptime: 0)
+        )
+        AutoCaptionMenuRunTimingPolicy.recordStageStart(
+            in: &model.autoCaptionMenuRunState.timing,
+            generationID: generation, stage: .autoCaption, uptime: 0
+        )
+        model.whisperRecognitionMenuState.progressFraction = 0.1
+        model.refreshCombinedAutoCaptionMenuRunTiming(generationID: generation, uptime: 0)
+        model.whisperRecognitionMenuState.progressFraction = 0.3
+        model.refreshCombinedAutoCaptionMenuRunTiming(generationID: generation, uptime: 2)
+        #expect(model.autoCaptionMenuRunState.timing.estimatedRemainingSeconds != nil)
+        #expect((model.autoCaptionMenuRunState.timing.estimatedRemainingSeconds ?? 0) > 0)
+        model.cutBoundaryDetectionLastTerminalRequestID = UUID()
+        model.whisperRecognitionMenuState.progressFraction = 0.5
+        model.refreshCombinedAutoCaptionMenuRunTiming(generationID: generation, uptime: 4)
+        #expect(model.autoCaptionMenuRunState.timing.estimatedRemainingSeconds == nil)
+    }
+
     private static let menuPath = "Taption/UI/Release/WaveformVADRunPopupView.swift"
     private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
     private static let canvasPopupsPath = "Taption/UI/Release/EditorCanvasView+Popups.swift"
@@ -49,6 +79,26 @@ struct AutoCaptionMergedMenuTests {
         #expect(vad.contains("audioEnhancementTab"))
         #expect(!menu.contains("case noiseFilter"))
         #expect(!menu.contains("case .noiseFilter"))
+    }
+
+    @Test func noiseFilterUsesOrderedIndependentEngineCards() throws {
+        let view = try sourceFile("Taption/UI/Release/Features/AudioEnhancement/AudioEnhancementView.swift")
+        let webRTC = try #require(view.range(of: "engineCard(.webRTCAudioProcessing, controls: \\.webRTC)"))
+        let clearVoice = try #require(view.range(of: "engineCard(.taptionClearVoice, controls: \\.clearVoice)"))
+        #expect(webRTC.lowerBound < clearVoice.lowerBound)
+        #expect(view.contains("Slider(value: value, in: 1...10, step: 1)"))
+        #expect(view.contains(".disabled(!controls.enabled || isRunning)"))
+        #expect(view.contains("level: \\.noiseReductionLevel"))
+        #expect(view.contains("level: \\.speechEnhancementLevel"))
+        #expect(view.contains("audioEnhancementComparisonTitle"))
+        #expect(view.contains("source: \"Filter Application\""))
+        #expect(view.contains(".disabled(!hasLoadedMedia || isRunning)"))
+        #expect(!view.contains("private var actionBar"))
+        #expect(!view.contains("button.audio_enhancement.run"))
+        #expect(!view.contains("button.audio_enhancement.apply"))
+        #expect(!view.contains("button.audio_enhancement.bypass"))
+        #expect(!view.contains("presetControl"))
+        #expect(!view.contains("enginePicker"))
     }
 
     @Test func menuRendersOneTabBarAndNamesItselfAutoCaption() throws {

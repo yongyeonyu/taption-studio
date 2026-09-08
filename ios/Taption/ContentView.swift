@@ -1544,12 +1544,8 @@ struct ContentView: View {
             voiceScriptState: model.voiceScriptState,
             whisperRecognitionMenuState: model.whisperRecognitionMenuState,
             audioEnhancementCoordinator: model.audioEnhancementSessionOwner.featureCoordinator,
-            onRunAudioEnhancement: { engine, noiseReductionLevel, speechEnhancementLevel in
-                model.runAudioEnhancement(
-                    engine: engine,
-                    noiseReductionLevel: noiseReductionLevel,
-                    speechEnhancementLevel: speechEnhancementLevel
-                )
+            onRunAudioEnhancement: { settings in
+                model.runAudioEnhancement(settings: settings)
             },
             onApplyAudioEnhancement: {
                 model.applyAudioEnhancement()
@@ -1558,7 +1554,7 @@ struct ContentView: View {
                 model.bypassAudioEnhancement()
             },
             onSelectAudioEnhancementComparison: { comparison in
-                model.setAudioEnhancementComparison(comparison)
+                model.previewAudioEnhancement(comparison)
             },
             onCancelAudioEnhancement: {
                 model.stopAudioEnhancement()
@@ -1731,7 +1727,7 @@ struct ContentView: View {
                 )
             },
             onStartWaveformVADDetection: {
-                model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
+                model.startFilteredWaveformSpeechRegionDetection()
             },
             onStartVideoClipAnalysis: {
                 model.startVideoClipAnalysisDetection(intent: .standaloneManual)

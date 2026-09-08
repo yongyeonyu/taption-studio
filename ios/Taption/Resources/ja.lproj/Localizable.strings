@@ -22,6 +22,16 @@
 "Chapters" = "チャプター";
 
 /* Screen: help */
+"help.recorded.replay" = "もう一度見る";
+"help.recorded.pause" = "一時停止";
+"help.recorded.frame" = "例のフレーム";
+"help.recorded.notice" = "録画したエディターの再生画面です。円は移動方法を示し、プロジェクトは編集しません。";
+"help.guide.previous" = "前へ";
+"help.guide.next" = "次へ";
+"help.guide.section.mainMenu" = "メインメニュー";
+"help.guide.section.touchWidget" = "タッチウィジェット";
+"help.guide.section.specialButtons" = "スペシャルボタン";
+"help.guide.section.canvasBars" = "キャンバスバー";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

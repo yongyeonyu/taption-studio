@@ -2,18 +2,54 @@
 
 `temp.md`에는 소스 구현이 남은 항목만 유지합니다. 실기기·TestFlight·출력 픽셀·VoiceOver·성능·thermal 검증은 `test.md`가 소유하며, 완료 이력은 Git과 `ios/Reports/`에서 확인합니다.
 
+## 신규 요청 — 실행 대기
+
+
+
+- `TMP908H001` — 전체 통합 구현 승인: 기존 변경 보존, 편집 동기화 → 컷·자막 보존 → 반복 입력·발열 → 앱 도움말 → 통합 검증. 기존 허용 소유자에 `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh`의 별도 후보 빌드 경로를 추가 승인했다. 기존 1.3.3 봉인본을 덮어쓰지 않는다. 타임라인은 단일 담당, Luna는 독립 콘텐츠·테스트 읽기 전용 검토. Git commit/push 및 TestFlight 업로드 제외. 원인·해결·완료 기준은 아래 통합 항목을 따른다.
+  - `TMP908J001` — 대표님 전체 승인으로 검증된 컷 후보의 로컬 commit·annotated tag 생성 승인 완료. 유선 iPad 실기기 재현·로깅·개선도 승인. 기존 봉인본과 사용자 프로젝트를 보존하고, 현재 설치본 진단과 새 후보 검증은 구분한다. 앞서 제외한 push·업로드는 실행하지 않는다. 기존 태그 검증을 우회하지 않는다.
+
+- `CUT908G002` — 범위 확대 승인 (`temp.md ㄱㄱ`): 현재 컷 후보는 미봉인이며 앱은 1.3.3 runtime을 참조한다. `ios/Packages/TaptionCutAnalysisRuntime/Package.swift`, 기존 봉인본을 보존할 별도 `ios/Packages/TaptionCutAnalysisRuntime/Candidates/` 후보 바이너리 경로, 후보 버전 계약(`TaptionCutAnalysisKitVersion.swift`의 별도 후보 사본), `ios/TaptionTests/Core/TaptionCutAnalysisRuntimeBoundaryTests.swift`를 변경 허용한다. 원본 봉인 파일·태그를 덮어쓰지 않는다.
+- `HLP908G003` — 남은 구현: 일반 화면 이동 외 동작별 실제 UI 기록(문자 분할 커서·버튼 전후 포함), 영어·한국어 외 언어 및 blue/non-white 외 테마 기록을 추가한다. 없는 변형에 다른 동작·언어·테마 기록을 대신 사용하지 않는다. 영어·한국어 일반 화면 이동의 네이티브 기록 연결·직접 입력 정지·마지막 위치 유지·다시 보기·백그라운드 복귀 정지는 구현 및 집중 검증 완료(`ios/Reports/TMP908H001-sync-checkpoint.md`); 실제 표시·실기기·동작 줄이기 검증은 `test.md`에 남긴다. 허용: 기존 Help capture/playback 집중 UITest 소유자, Reports 도움말 자산/기존 preview, Help 콘텐츠 및 검증 문서. 원본 프로젝트는 보존한다.
+
+- `TMP908G001` — 전체 미완료 통합 구현 승인. 기존 dirty 작업 보존, 타임라인 단일 담당, 독립 콘텐츠/테스트는 Luna 읽기 전용 검토. 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 집중 테스트/직렬 빌드 순서. 원인: display-tick 문서 미리보기와 lift-only 자막 반영 및 세션 행 연결 미완료. 해결: 준비된 revision/frame 데이터를 입력 안에서 발행하고 확인 시 한 번 확정. 아래 기존 허용 소유자와 집중 테스트, Help 소유자/카탈로그/실제 미디어 자산, 기존 preview, 문서만 수정한다. Git push와 신규 TestFlight 업로드는 포함하지 않는다.
+- `HLP908F009` — 자연 풍경 10초 구간과 12fps 터치·영상·플레이헤드 동기화 승인. 실제 UI 기반, 재사용 라이선스 확인, 좌우 왕복 시연/직접 입력 시 자동 정지/끝 위치 유지/재시작; 분할은 문자 이동. 기존 두 사진 전환을 실제 연속 프레임으로 대체하고 합성 설명과 실기기 실행 증거를 구분한다.
+
+- `HLP908F008` 진행 상태: 테마 토큰·버튼 규격·원형 표시·탐색 전후·분할 범위 체험·클립 편집모드 미리보기 반영. 나머지 동작별 전후 캡처, 테마 일치 사진, 실제 분할 커서 이동 기록은 미완료. 증거: `ios/Reports/HLP908F008/status.md`; QA blocked 유지.
+
+- `HLP908F008` — 도움말 미리보기 수정 승인: 앱 테마·색상·공통 버튼 크기/패딩/반지름을 재사용하고 터치·버튼 입력에 따른 화면 변화, 정확한 원형 터치 표시, 자막 분할 위치의 이동 가능 범위, 스페셜 버튼의 클립 편집모드 항목을 추가한다. 원인: 이전 미리보기는 임의 CSS 규격과 정적 배경 위 터치 표시만 사용하며 클립 편집모드가 누락됐다. 해결안: 실제 테마 JSON·컴포넌트 토큰을 미리보기에서 해석하고 확보된 실제 UI 상태 화면을 동작 단계에 연결한다. 실제 캡처와 설명용 표시를 구분하며 사진이 없는 결과를 실제 앱 실행으로 주장하지 않는다. 허용 경로: `ios/Reports/HLP908F007/preview/`, `ios/Reports/HLP908F008/`, `temp.md`. 앱 소스·기기·릴리스 변경은 이번 범위가 아니다.
+
+
+
+
+- `HLP908F003` — 각 도움말 탭의 본문은 그림 1개와 설명 1개로 구성한다. 원인/요구: 조작 방법을 그림과 설명으로 함께 이해할 수 있어야 한다. 해결안: HLP908F001의 4개 상단 탭 및 HLP908F002의 왼쪽 탐색 메뉴를 유지하면서 그림·설명 한 쌍을 표시하는 본문 구성을 적용한다. 그림·설명의 구체적인 내용과 왼쪽 메뉴 선택에 따른 전환 단위는 구현 전에 확정하며, 현재는 요구사항만 기록하고 함께 실행 대기한다.
+
+- `HLP908F004` — 도움말의 각 그림은 실제 앱 UI 화면을 사용하고, 터치패드 동작은 해당 화면 위에 원으로 터치 동작을 표시해 설명한다. 원인/요구: 실제 조작 화면과 도움말 그림이 일치해야 하며 터치 위치와 동작을 알아볼 수 있어야 한다. 해결안: HLP908F003의 그림·설명 구성에 실제 UI 화면을 사용하고 터치패드 안내에는 원형 터치 표시를 겹친다. 임의로 그린 대체 UI는 사용하지 않으며, 구체적인 동작별 표현은 실제 지원 동작과 대조한다. HLP908F001~003과 함께 실행 대기한다.
+
+- `HLP908F005` — 터치패드 도움말의 그림 영역은 실제 UI 사진을 기반으로 하는 12fps 애니메이션으로 구성한다. 원인/요구: 정적인 그림만으로는 터치 동작의 시간 흐름을 설명하기 어려우므로 원형 터치 표시의 동작을 애니메이션으로 보여주려는 요청이다. 해결안: HLP908F004의 실제 UI 화면과 원형 터치 표시를 유지하고 터치패드 안내를 초당 12프레임으로 표현한다. HLP908F003의 그림 1개 영역을 해당 애니메이션으로 사용하며 설명 1개 구성은 유지한다. 다른 도움말 그림도 실제 UI 사진을 사용한다. 파일 형식과 재생 제어는 아직 확정하지 않았으며 HLP908F001~004와 함께 실행 대기한다.
+
+- `HLP908F006` — 도움말은 앱에서 지원하는 각 언어로 제공한다. 원인/요구: 도움말의 메뉴·설명과 실제 UI 이미지의 언어가 사용자 선택 언어와 일치해야 한다. 해결안: 실행 시 현재 지원 언어 목록을 확인하고 4개 탭, 왼쪽 메뉴, 본문 설명 및 접근성 문구를 기존 번역 카탈로그로 연결한다. 실제 UI 사진과 12fps 터치패드 애니메이션에 포함된 UI 문구도 해당 언어 화면을 사용해 일치시키고, 언어별 누락·잘림·화면과 설명 불일치를 검증한다. HLP908F001~005와 함께 실행 대기한다.
+
 ## 승인된 통합 구현
+
+
+
+
+
+
+- `SYN908B001` — 전체 동기화·컷 수정·TestFlight 설치 경로 증명 재개. 원인: 전체 prepared-session 발행/행 매핑이 미연결이며 컷 후보에 실제 오검출이 남고, 설치 버전만으로 배포 경로를 확정할 수 없다. 우선순위: 기존 후보의 설치 증거를 읽기 전용으로 확인, 허용된 세션/컷 소유자 검증, 승인 대기 연결부가 확정되면 전체 표시 연결. 기존 209를 이유 없이 재빌드·재업로드하지 않는다.
 
 - `INT908A001` — 남은 전체 동기화·컷 수정·실기기 검증 계속 진행 승인. 우선순위: (1) 선택/탐색의 중복 seek와 세션 표시 연결 (2) 실제 영상 컷 오검출 및 보수적 자막 복구 (3) 집중 테스트 후 새 후보 실기기 검증. 원인: 208은 부분 구현 checkpoint이며 display-tick/lift-only 경로와 컷 runtime이 남아 있음. 해결: 기존 허용 소유자 안에서 입력 프레임/세션 revision을 단일화하고 원본을 보존해 검증. 타임라인 변경은 주 담당 한 명, 컷 근거/검증 검토는 읽기 전용 Luna 병렬 작업.
   - 추가 범위 승인 완료: `UI/Release/EditorCanvasView.swift`, `EditorCanvasView+Actions.swift`, `EditorCanvasView+TimelineContextFactory.swift`, `EditorCanvasView+TimelinePanelWidgets.swift`, `Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`, `SubtitleEditorPanelView.swift` 및 해당 집중 테스트. 바깥 화면의 선택 콜백이 클립 시작 seek를 실행한 뒤 scrub target seek를 다시 실행하며, 새 retained 자막 행의 실제 터치/접근성은 기존 SwiftUI 행에 남는다. 기존 일반·가로 화면 콜백과 행 소유자를 함께 연결한다.
-  - 추가 연결부 승인 대기: `UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift`의 `SubtitleEditorPanelView` 생성부가 실제 자막 행을 전달한다. 준비된 세션 행과 원본 ID/시점 매핑을 이 경로로 전달해야 표시·터치·접근성 대상을 일치시킬 수 있다. 기존 승인 목록에는 없는 파일이므로 아직 수정하지 않았다. 세션 중 편집 기능을 임의로 끄는 우회는 적용하지 않는다.
+  - 추가 연결부 승인 완료 (`TMP908G001`): `UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift`의 `SubtitleEditorPanelView` 생성부와 집중 테스트. 준비된 세션 행과 원본 ID/시점 매핑을 전달해 표시·터치·접근성 대상을 일치시킨다. 세션 중 편집 기능을 임의로 끄는 우회는 적용하지 않는다.
 
 - `SYN907K001` — 첫 무음 I는 끝을 현재 프레임으로 맞추고 뒤 자막을 ripple 이동. 일반 무음 축소는 남은 구간에 새 무음을 만들고 뒤 시각 유지. 자막 캔버스 화면 이동을 클립 캔버스로 옮기고 경계/길게 누르기는 유지. 클립 내부 자막 목록은 하단 스크롤바까지 확장하고 세로 스크롤은 탐색만 수행. 모든 선택 표면은 동일 프로젝트 프레임과 클립 중앙 선택을 공유. 기존 스페셜 버튼의 간격/반지름 적용. 원인 후보: 무음 경계 고정 정책, 별도 선택 상태, 기본/수동 스크롤 경쟁. 해결: 명시적 입력 의미와 단일 탐색/스크롤 소유자, 동기적 표시 발행.
 - `CLP907K005` — 좌우 기본 탐색, 왼쪽 Move 토글을 켠 경우만 순서 변경; 진입마다 꺼짐, 길게 눌러 정렬 유지. stable ID/세션 revision/프로젝트 프레임으로 전체 표시를 연결하고 변경 구간만 갱신. 원인: display-tick 클립 반영과 lift-only 자막 재구성의 서로 다른 시점. 해결: 입력 내 동일 revision 표시, confirm 한 번 문서/Undo/저장, cancel 원복, 오래된 seek 차단.
 - `DUP907K002` — 기기 현재 576/백업 451개의 연속 동일 문장 분할 정황. 컷 과검출과 전체 문장 복제는 별도로 진단. 실제 영상 경계 전후 프레임과 실행된 분석 경로 확인 후 조정. 단어 시간+VAD로 단어를 단일 조각에 배정; 부족한 시간은 발화 범위 내 원문 재정렬, 불확실 시 원문 보존/검토. VAD만으로 영상 컷 확정 금지. 기존 프로젝트 보존, 확실한 분할 중복만 별도 복구본에 반영. ETA는 STT와 선택된 컷의 병렬 잔여시간을 반영하고 미상은 계산 중, 모두 완료 시만 00:00.
-  - 컷 후보 허용 소유자: `ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/GradualTransitionDetector.swift`와 `Tests/TaptionCutAnalysisKitTests/GradualTransitionDetectorTests.swift`. 실제 6개 오검출 사례와 기존 moving-dissolve 양성/63 경계 ladder를 비교한다. 현재 1.3.3 태그·봉인 바이너리는 그대로 두며, 수정 소스는 미봉인 후보이다. 재봉인 및 앱 연결 전 별도 후보 버전/태그와 정확도·7회 timing·API/ABI·3 slice 검증이 필요하다.
+  - 컷 후보 허용 소유자: `ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/GradualTransitionDetector.swift`와 `Tests/TaptionCutAnalysisKitTests/GradualTransitionDetectorTests.swift`. 실제 의심 경계 6개 중 A 구간 223은 실제 hard cut이므로 보존하고 나머지 점진 전환 후보 5개를 기존 moving-dissolve 양성/63 경계 ladder와 비교한다. 원인 후보는 이동 중 한쪽에 치우친 edge birth/death를 점진 전환으로 수용하는 조건이다. 균형 조건을 강화한 미봉인 후보를 검증하되 실제 전환 보존이 우선이다. 현재 1.3.3 태그·봉인 바이너리는 그대로 둔다. 재봉인 및 앱 연결 전 별도 후보 버전/태그와 정확도·7회 timing·API/ABI·3 slice 검증이 필요하다.
 - `PLY907K003` — 1,312회 프레임 이동과 재생 후 잔류 반복 입력. 최초 장치는 미확정. 화면/키보드 누름 세션을 검사하고 손 뗌·취소·포커스/모드/화면 변경·재생/정지에서 반복 종료. 늦은 long-press 콜백은 종료된 누름을 재개하지 않음.
 - `THM907K004` — 발열 상태 편집/재생 우선. 분석/프리워밍/캐시 중복을 억제하고 분석 감속/대기 후 점진 재개. OS thermal 제한을 우회하지 않음.
+  - 잔여: 이미 시작된 분석/프리워밍 커널의 편집·재생 중 양보 및 정상/발열 상태 측정. passive prewarm 진입 대기 정책과 실제 kernel 중단은 별도이다.
 
 ### 변경 허용 소유자
 
@@ -36,15 +72,18 @@ CLP907K005 변경 허용 목록에 포함합니다.
 프레임 매핑만 바꾸면 두 표시 경로가 불일치합니다. 두 소유자에도 동일한 세션
 매핑과 클립 구간별 그리기를 연결합니다. 두 파일을 CLP907K005 허용 목록에 포함합니다.
 실제 클립 세션의 발행 경로와 전체 클립/파형 연결은 아직 미완료입니다.
+클립 retained 소비자는 동일 길이 순열의 frame map만 받는다. 전체 producer 연결 전 staged delete처럼 총 길이가 바뀌는 미리보기는 별도 destination-total fixture와 모든 소비자의 일치 검증이 필요하다. 원본 revision/frame domain을 유지하고 완료되지 않은 producer를 활성화하지 않는다.
 파형은 기존 GPU/Canvas를 각각 재구현하지 않고, 편집 동안 동일한 retained 파형
 표시가 둘을 덮는 경로로 통합합니다. producer 활성화 전 다음을 완료해야 합니다.
 - 세션 진입 시 canonical 파형 revision·FPS·peak grid·VAD를 고정하고 경로 준비를
-  끝냅니다. 이후 이동 입력은 경로를 만들지 않고 위치만 바꿉니다. 현재 source ID와
-  전체 프레임 검증만 있으므로 같은 ID의 다른 cache revision도 구분해야 합니다.
+  끝냅니다. 이후 이동 입력은 경로를 만들지 않고 위치만 바꿉니다. source ID/cache
+  revision 검증에 맞는 실제 producer의 revision 공급과 VAD/source 도메인 고정이 남았습니다.
 - 기존 coordinator에서 세션 ID/단어별 topology/클립 프레임 매핑을 함께 발행합니다.
   display-tick 예약과 lift-only canonical 재구성을 제거하는 일은 아직 남았습니다.
 - 새 자막 ID의 표시뿐 아니라 실제 행 탭/선택/플레이어 탐색도 같은 세션에 연결합니다.
   retained 자막 표시와 아래 canonical hit target의 행 개수가 다르면 안 됩니다.
+  `ClipReorderPlan.PreviewResult`, adapter `PreviewPlan`, session topology의 원본
+  ID 매핑을 실제 producer와 행 편집·탐색 입력까지 전달하는 연결이 남았습니다.
 - 취소는 원본 파형을 즉시 복원하고, 확인은 최종 매핑의 파형이 준비될 때까지 유지한
   뒤 같은 cache revision으로 넘깁니다. 현재 일반 종료/확인 handoff는 연결되지 않았습니다.
 - 독립 오디오 트랙이 섞인 cache를 영상 클립 이동과 함께 잘라 옮기지 않도록 source
@@ -59,6 +98,7 @@ CLP907K005 변경 허용 목록에 포함합니다.
 - SYN/CLP: `ClipReorderModeCoordinator.swift`, `ClipReorderThumbnailProvider.swift`, `ContentViewModel+NLEClipReorderMode.swift`, `NLEClipReorderModeEngineAdapter.swift`, `NLEClipEditSessionPolicy.swift`, `NLEClipEditProjectionCache.swift`, `NLESubtitleTrimSync.swift`, `NLEClipStripView.swift`, `SubtitleFrameTrack*`, `SubtitleFrameTrackGestureManager*`, `ContentViewModel+SubtitleSegmentEdit.swift`, `ContentViewModel+SubtitleDrag.swift`, `SubtitleBoundary*`, `SubtitleEditing/`, 기존 탐색 연결부 `ContentViewModel+Playback*`, `VideoTimelinePanels.swift`, `TimelineLandscapeEditingFrameControls.swift`, `TrackpadSpecialTouchAreaView.swift`와 해당 집중 테스트.
 - DUP/ETA: 기존 컷 분석/자막 최종화/소스 자막 투영/단어 정렬/VAD 소유자와 `ContentViewModel+AutoCaptionMenuRun.swift`, 해당 집중 테스트. 실제 경로 확인 후 정확한 파일을 확정하며 원본 프로젝트 변경 금지.
 - PLY: `SharedEditorBottomMenuViews.swift`, `GlobalKeyboardShortcutView.swift`, 재생/키보드 반복 정책 및 집중 테스트.
+- PLY 터치 순서 검증: 기존 `ios/TaptionUITests/SubtitleSplitTrackpadTapUITests.swift`에 정상 0.8초 hold의 양방향 scissors 모드 전환 검사를 추가한다. 순수 정책 테스트와 UIKit/SwiftUI 실제 입력 순서를 구분한다.
 - THM: `AdaptiveResourceGovernor.swift`, 기존 분석/프리워밍 리소스 호출부와 집중 테스트. 신규 패키지/외부 서비스 없음.
 - UI 문자열: 해당 `Language/screens/*.json`과 로컬라이제이션 생성 결과. 소스 동결 후 새 기기 후보 버전의 네 소유자와 활성 릴리스 노트.
 

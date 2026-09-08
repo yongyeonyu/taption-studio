@@ -21,6 +21,33 @@ import UIKit
 /// and identical chrome for the same projection.
 @MainActor
 struct TimelineSegmentVectorSurfaceCostCurveTests {
+    @Test func budgetWindowReportsTheSlowSampleRatherThanTheLastFrame() throws {
+        let role = "budget_test_\(UUID().uuidString)"
+        let accumulator = TimelineVectorSurfaceBudgetAccumulator(surfaceRole: role)
+        for frame in 0...240 {
+            accumulator.record(
+                beginUptime: CACurrentMediaTime() - (frame == 42 ? 30 : 0),
+                projectFrame: frame,
+                visibleNodeCount: frame == 42 ? 17 : 3,
+                isPinchActive: frame == 42
+            )
+        }
+        AutomationLogger.shared.flush()
+        let records = try String(contentsOf: AutomationLogger.shared.logURL, encoding: .utf8)
+            .split(separator: "\n")
+            .compactMap { line -> [String: Any]? in
+                try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            }
+            .filter { $0["surface_role"] as? String == role }
+        #expect(records.count == 2)
+        let window = try #require(records.last)
+        #expect(window["sample_count"] as? Int == 240)
+        #expect(window["project_frame"] as? Int == 240)
+        #expect(window["max_sample_project_frame"] as? Int == 42)
+        #expect(window["max_sample_visible_node_count"] as? Int == 17)
+        #expect(window["max_sample_presentation_mode"] as? String == "pinch")
+    }
+
     private static let viewportWidth: CGFloat = 1_000
     private static let segmentFrameSpan = 60
     private static let totalSegmentCount = 2_000

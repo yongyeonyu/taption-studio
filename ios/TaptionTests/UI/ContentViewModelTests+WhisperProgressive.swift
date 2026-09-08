@@ -9,6 +9,30 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func finalAutoCaptionClosesCutSilenceBeyondInteractiveMagnet() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 10, currentFrame: 0, totalFrames: 300,
+            fps: 30, resolution: CGSize(width: 640, height: 360), sourceName: "cut-gap.mov"
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [75], totalFrames: 300)
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        let leftID = UUID()
+        let rightID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(id: leftID, start: 0, end: 1, text: "left",
+                state: .stableDraft, sourceWindowID: UUID()),
+            WhisperRecognitionDraftRow(id: rightID, start: 4, end: 6, text: "right",
+                state: .stableDraft, sourceWindowID: UUID())
+        ], isFinal: true))
+        let left = try #require(model.subtitles.first { $0.id == leftID })
+        let right = try #require(model.subtitles.first { $0.id == rightID })
+        #expect(FrameClockSync.segmentFrameRange(for: left, fps: 30).upperBound == 75)
+        #expect(FrameClockSync.segmentFrameRange(for: right, fps: 30).lowerBound == 75)
+        #expect(!model.subtitles.contains { $0.isGap && $0.start < 4 && $0.end > 1 })
+        #expect(left.text == "left" && right.text == "right")
+    }
+
     @Test func projectTransitionCancelsProgressiveProofAndClearsDeferredState() {
         let model = ContentViewModel(previewMode: false)
         let packet = makeWhisperProgressiveSnapshotPacket(

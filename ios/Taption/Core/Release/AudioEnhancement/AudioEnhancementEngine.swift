@@ -22,10 +22,122 @@ nonisolated enum AudioEnhancementOutputContainer: String, Codable, Hashable, Sen
     case m4a
 }
 
+nonisolated struct AudioEnhancementStageControls: Codable, Equatable, Hashable, Sendable {
+    static let defaultLevel: Int32 = 5
+
+    var enabled: Bool
+    var noiseReductionLevel: Int32
+    var speechEnhancementLevel: Int32
+
+    init(
+        enabled: Bool = false,
+        noiseReductionLevel: Int32 = Self.defaultLevel,
+        speechEnhancementLevel: Int32 = Self.defaultLevel
+    ) {
+        self.enabled = enabled
+        self.noiseReductionLevel = noiseReductionLevel
+        self.speechEnhancementLevel = speechEnhancementLevel
+    }
+
+    var isValid: Bool {
+        Self.isValidLevel(noiseReductionLevel)
+            && Self.isValidLevel(speechEnhancementLevel)
+    }
+
+    static func isValidLevel(_ level: Int32) -> Bool {
+        (1...10).contains(level)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case enabled
+        case noiseReductionLevel
+        case speechEnhancementLevel
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        noiseReductionLevel = try container.decodeIfPresent(
+            Int32.self,
+            forKey: .noiseReductionLevel
+        ) ?? Self.defaultLevel
+        speechEnhancementLevel = try container.decodeIfPresent(
+            Int32.self,
+            forKey: .speechEnhancementLevel
+        ) ?? Self.defaultLevel
+        guard Self.isValidLevel(noiseReductionLevel) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .noiseReductionLevel,
+                in: container,
+                debugDescription: "Audio enhancement level must be between 1 and 10."
+            )
+        }
+        guard Self.isValidLevel(speechEnhancementLevel) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .speechEnhancementLevel,
+                in: container,
+                debugDescription: "Audio enhancement level must be between 1 and 10."
+            )
+        }
+    }
+}
+
+nonisolated struct AudioEnhancementPipelineStage: Equatable, Hashable, Sendable {
+    let engine: AudioEnhancementEngineID
+    let controls: AudioEnhancementStageControls
+}
+
+nonisolated struct AudioEnhancementPipelineSettings: Codable, Equatable, Hashable, Sendable {
+    var webRTC: AudioEnhancementStageControls
+    var clearVoice: AudioEnhancementStageControls
+
+    init(
+        webRTC: AudioEnhancementStageControls = .init(),
+        clearVoice: AudioEnhancementStageControls = .init()
+    ) {
+        self.webRTC = webRTC
+        self.clearVoice = clearVoice
+    }
+
+    var isValid: Bool {
+        webRTC.isValid && clearVoice.isValid
+    }
+
+    var isRunnable: Bool {
+        isValid && (webRTC.enabled || clearVoice.enabled)
+    }
+
+    /// The order is intentionally fixed and is part of the persisted settings
+    /// contract. No user-defined or synthetic chain engine is introduced.
+    var enabledStages: [AudioEnhancementPipelineStage] {
+        [
+            webRTC.enabled
+                ? AudioEnhancementPipelineStage(
+                    engine: .webRTCAudioProcessing,
+                    controls: webRTC
+                )
+                : nil,
+            clearVoice.enabled
+                ? AudioEnhancementPipelineStage(
+                    engine: .taptionClearVoice,
+                    controls: clearVoice
+                )
+                : nil
+        ].compactMap { $0 }
+    }
+
+    /// Legacy metadata keeps one engine ID. For a pipeline this is the last
+    /// actual engine, never a synthetic chain identifier.
+    var effectiveEngine: AudioEnhancementEngineID {
+        enabledStages.last?.engine ?? .webRTCAudioProcessing
+    }
+}
+
 nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Sendable {
     let engine: AudioEnhancementEngineID
     let noiseReductionLevel: Int32
     let speechEnhancementLevel: Int32
+    let pipeline: AudioEnhancementPipelineSettings?
 
     /// Kept as the v1 compatibility spelling for callers and persisted
     /// manifests. New runs use the two independent controls above.
@@ -36,6 +148,7 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
         case suppressionLevel
         case noiseReductionLevel
         case speechEnhancementLevel
+        case pipeline
     }
 
     init(
@@ -47,6 +160,33 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
         self.engine = engine
         self.noiseReductionLevel = noiseReductionLevel ?? suppressionLevel
         self.speechEnhancementLevel = speechEnhancementLevel ?? suppressionLevel
+        self.pipeline = nil
+    }
+
+    init(pipeline: AudioEnhancementPipelineSettings) {
+        self.pipeline = pipeline
+        self.engine = pipeline.effectiveEngine
+        let controls = pipeline.enabledStages.last?.controls
+            ?? AudioEnhancementStageControls()
+        self.noiseReductionLevel = controls.noiseReductionLevel
+        self.speechEnhancementLevel = controls.speechEnhancementLevel
+    }
+
+    var isValid: Bool {
+        if let pipeline {
+            guard pipeline.isRunnable, let last = pipeline.enabledStages.last else { return false }
+            return engine == last.engine
+                && noiseReductionLevel == last.controls.noiseReductionLevel
+                && speechEnhancementLevel == last.controls.speechEnhancementLevel
+        }
+        return (0...3).contains(noiseReductionLevel) && (0...3).contains(speechEnhancementLevel)
+    }
+
+    var processingVersion: String {
+        guard let pipeline else { return engine.version }
+        return "pipeline-v1/levels-v1/" + pipeline.enabledStages.map {
+            "\($0.engine.rawValue)@\($0.engine.version)"
+        }.joined(separator: "->")
     }
 
     init(from decoder: Decoder) throws {
@@ -62,6 +202,10 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
             Int32.self,
             forKey: .speechEnhancementLevel
         ) ?? legacyLevel
+        pipeline = try container.decodeIfPresent(
+            AudioEnhancementPipelineSettings.self,
+            forKey: .pipeline
+        )
     }
 
     func encode(to encoder: Encoder) throws {
@@ -70,6 +214,7 @@ nonisolated struct AudioEnhancementSettings: Codable, Equatable, Hashable, Senda
         try container.encode(noiseReductionLevel, forKey: .suppressionLevel)
         try container.encode(noiseReductionLevel, forKey: .noiseReductionLevel)
         try container.encode(speechEnhancementLevel, forKey: .speechEnhancementLevel)
+        try container.encodeIfPresent(pipeline, forKey: .pipeline)
     }
 }
 
@@ -135,6 +280,7 @@ nonisolated enum AudioEnhancementError: Error, Equatable {
     case invalidSampleCount
     case invalidChannelLayout
     case invalidSuppressionLevel(Int32)
+    case invalidPipelineSettings
     case cancelled
     case staleGeneration
     case destinationIsOriginal
@@ -297,6 +443,7 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
     func process(
         _ source: AudioEnhancementPCM,
         settings: AudioEnhancementSettings = .init(engine: .taptionClearVoice),
+        controls: AudioEnhancementStageControls? = nil,
         run: AudioEnhancementRunToken,
         onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
     ) throws -> AudioEnhancementEngineResult {
@@ -305,7 +452,8 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
         guard (0...3).contains(Int(settings.noiseReductionLevel)),
-              (0...3).contains(Int(settings.speechEnhancementLevel)) else {
+              (0...3).contains(Int(settings.speechEnhancementLevel)),
+              controls?.isValid != false else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
 
@@ -320,8 +468,11 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
         var previousInput = Array(repeating: 0.0, count: channelCount)
         var previousOutput = Array(repeating: 0.0, count: channelCount)
         var noiseFloor = Array(repeating: 0.008, count: channelCount)
-        let attenuation = [0.62, 0.44, 0.28, 0.16][Int(settings.noiseReductionLevel)]
-        let speechGain = [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
+        let noiseStrength = controls.map { Double($0.noiseReductionLevel - 1) / 9 }
+        let attenuation = noiseStrength.map { 0.62 - 0.46 * $0 }
+            ?? [0.62, 0.44, 0.28, 0.16][Int(settings.noiseReductionLevel)]
+        let speechGain = controls.map { 1 + 0.12 * Double($0.speechEnhancementLevel - 1) / 9 }
+            ?? [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
 
         for frameStart in stride(from: 0, to: frameCount, by: frameSize) {
             try run.check()
@@ -345,7 +496,8 @@ nonisolated struct TaptionClearVoiceAudioEnhancementEngine {
                         noiseFloor[channel] * 0.999
                     )
                 }
-                let gate = noiseFloor[channel] * (1.3 + Double(settings.noiseReductionLevel) * 0.15)
+                let gate = noiseFloor[channel] * (1.3 + (noiseStrength.map { $0 * 3 }
+                    ?? Double(settings.noiseReductionLevel)) * 0.15)
                 for frame in frameStart..<frameEnd {
                     let index = frame * channelCount + channel
                     let input = Double(inputSamples[index]) / 32_768.0
@@ -401,6 +553,48 @@ nonisolated enum AudioEnhancementProcessingEngine {
         run: AudioEnhancementRunToken,
         onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
     ) throws -> AudioEnhancementEngineResult {
+        if let pipeline = settings.pipeline {
+            guard settings.isValid else { throw AudioEnhancementError.invalidPipelineSettings }
+            let stages = pipeline.enabledStages
+            try AudioEnhancementInputAdmission.validate(source)
+            let start = DispatchTime.now().uptimeNanoseconds
+            let frameCount = (source.frameCount + source.sampleRate / 100 - 1) / (source.sampleRate / 100)
+            var pcm = source
+            var delay = 0
+            for (index, stage) in stages.enumerated() {
+                try run.check()
+                let progress: @Sendable (AudioEnhancementProgress) -> Void = { value in
+                    onProgress?(AudioEnhancementProgress(
+                        processedFrameCount: index * frameCount + value.processedFrameCount,
+                        totalFrameCount: stages.count * frameCount,
+                        fractionComplete: (Double(index) + value.fractionComplete) / Double(stages.count)
+                    ))
+                }
+                let stageSettings = AudioEnhancementSettings(engine: stage.engine, suppressionLevel: 3)
+                let result: AudioEnhancementEngineResult
+                switch stage.engine {
+                case .webRTCAudioProcessing:
+                    result = try WebRTCAudioEnhancementEngine().process(
+                        pcm, settings: stageSettings, controls: stage.controls, run: run, onProgress: progress
+                    )
+                case .taptionClearVoice:
+                    result = try TaptionClearVoiceAudioEnhancementEngine().process(
+                        pcm, settings: stageSettings, controls: stage.controls, run: run, onProgress: progress
+                    )
+                }
+                delay += result.algorithmicDelayFrames
+                pcm = AudioEnhancementPCM(sampleRate: source.sampleRate, channelCount: source.channelCount,
+                                          interleavedSamples: result.samples)
+            }
+            try run.check()
+            return AudioEnhancementEngineResult(
+                engine: settings.engine, inputSamples: source.interleavedSamples, samples: pcm.interleavedSamples,
+                inputMetrics: .measure(samples: source.interleavedSamples, sampleRate: source.sampleRate, channelCount: source.channelCount),
+                outputMetrics: .measure(samples: pcm.interleavedSamples, sampleRate: source.sampleRate, channelCount: source.channelCount),
+                processedFrameCount: frameCount * stages.count, algorithmicDelayFrames: delay,
+                processingElapsedMilliseconds: Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            )
+        }
         switch settings.engine {
         case .webRTCAudioProcessing:
             return try WebRTCAudioEnhancementEngine().process(
@@ -426,6 +620,7 @@ nonisolated struct WebRTCAudioEnhancementEngine {
     func process(
         _ source: AudioEnhancementPCM,
         settings: AudioEnhancementSettings = .init(),
+        controls: AudioEnhancementStageControls? = nil,
         run: AudioEnhancementRunToken,
         onProgress: (@Sendable (AudioEnhancementProgress) -> Void)? = nil
     ) throws -> AudioEnhancementEngineResult {
@@ -434,7 +629,8 @@ nonisolated struct WebRTCAudioEnhancementEngine {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
         guard let level = WebRTCAPMNoiseSuppressor.Level(rawValue: settings.noiseReductionLevel),
-              (0...3).contains(Int(settings.speechEnhancementLevel)) else {
+              (0...3).contains(Int(settings.speechEnhancementLevel)),
+              controls?.isValid != false else {
             throw AudioEnhancementError.invalidSuppressionLevel(settings.noiseReductionLevel)
         }
 
@@ -488,12 +684,19 @@ nonisolated struct WebRTCAudioEnhancementEngine {
                 actual: outputByChannel.reduce(0) { $0 + $1.count }
             )
         }
-        let speechGain = [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
+        // APM has four native modes; the new ten-step control mixes its strongest
+        // output with the aligned original instead of pretending it has ten modes.
+        let wetMix = controls.map { Double($0.noiseReductionLevel) / 10 } ?? 1
+        let speechGain = controls.map { 1 + 0.12 * Double($0.speechEnhancementLevel - 1) / 9 }
+            ?? [1.0, 1.04, 1.08, 1.12][Int(settings.speechEnhancementLevel)]
         var outputSamples: [Int16] = []
         outputSamples.reserveCapacity(inputSamples.count)
         for frame in 0..<totalFrameCount {
+            if frame.isMultiple(of: frameSize) { try run.check() }
             for channel in 0..<channelCount {
-                let sample = Double(outputByChannel[channel][frame]) * speechGain
+                let original = Double(inputSamples[frame * channelCount + channel])
+                let filtered = Double(outputByChannel[channel][frame])
+                let sample = (original * (1 - wetMix) + filtered * wetMix) * speechGain
                 outputSamples.append(Int16(max(
                     Double(Int16.min),
                     min(Double(Int16.max), sample)

@@ -61,6 +61,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
     let config: TimelineClipSurfaceLayerConfig
     let initialSnapshot: TimelineSnapshot
     let initialFrameInput: TimelineFrameInput
+    var presentationCoordinator: SubtitleTimelineCommittedPresentationCoordinator? = nil
 
     func makeUIView(context: Context) -> TimelineClipSurfaceHostUIView {
         let view = TimelineClipSurfaceHostUIView()
@@ -69,10 +70,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         view.configureMaterializedGeometry(
             contentWidth: initialFrameInput.contentWidth
         )
-        view.applyFrame(
-            snapshot: initialSnapshot,
-            frameInput: initialFrameInput
-        )
+        view.bind(presentationCoordinator, snapshot: initialSnapshot, frameInput: initialFrameInput)
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
         // A-2 readout: this surface draws the clip boxes, so contract 1 has to
         // be able to name it. A mounted lane that never records is the defect;
@@ -86,7 +84,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         ) {
             [weak view, weak clock = renderClock] snapshot, frameInput in
             guard let view else { return }
-            view.applyFrame(snapshot: snapshot, frameInput: frameInput)
+            view.applyRenderClockFrame(snapshot: snapshot, frameInput: frameInput)
             view.recordLaneFrameSample(
                 frameInput: frameInput,
                 clockInstanceID: clock?.instanceID ?? 0,
@@ -98,6 +96,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
+            view.bind(nil)
             TimelinePinchSurfaceCoordinator.shared
                 .unregisterGeometrySurface(view)
             TimelineRetainedLaneFrameSyncLedger.shared.unregisterMountedLane(
@@ -121,10 +120,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         view.configureMaterializedGeometry(
             contentWidth: initialFrameInput.contentWidth
         )
-        view.applyFrame(
-            snapshot: initialSnapshot,
-            frameInput: initialFrameInput
-        )
+        view.bind(presentationCoordinator, snapshot: initialSnapshot, frameInput: initialFrameInput)
         renderClock.requestSettlingTick()
     }
 
@@ -138,7 +134,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
 
 @MainActor
 final class TimelineClipSurfaceHostUIView: UIView,
-    TimelinePinchGeometrySurfaceParticipant {
+    TimelinePinchGeometrySurfaceParticipant, SubtitleTimelineCommittedPresentationConsumer {
     /// A compact retained marker pin. The root is inserted before clip nodes,
     /// which deliberately keeps it under clip borders, filename glyphs and
     /// trim controls while preserving its visibility above the waveform lane.
@@ -763,6 +759,11 @@ final class TimelineClipSurfaceHostUIView: UIView,
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
+    private weak var presentationCoordinator: SubtitleTimelineCommittedPresentationCoordinator?
+    private var clipEditFrameMap: TimelineClipEditFrameMap?
+    private var clipEditCommittedSnapshot: TimelineSnapshot?
+    private var clipEditGeneration: UInt64 = 0
+    private var committedRevision: Int = -1
     private var visibilityOrderedClips: [TimelineSnapshot.Clip] = []
     private var clipVisibilityIndex = TimelineIntervalIndex<Int>.empty
     private var nodesByClipID: [String: ClipNode] = [:]
@@ -1022,6 +1023,19 @@ final class TimelineClipSurfaceHostUIView: UIView,
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput
     ) {
+        if let map = clipEditFrameMap {
+            // Clock/SwiftUI may still carry the entry snapshot while the
+            // synchronous session map owns geometry. Only commit/cancel can
+            // hand that ownership back.
+            if clipEditCommittedSnapshot != nil, matchesClipEditDestination(snapshot, map: map) {
+                clipEditFrameMap = nil
+                clipEditCommittedSnapshot = nil
+                lastSnapshot = nil
+            } else {
+                lastFrameInput = frameInput
+                return
+            }
+        }
         if lastSnapshot?.documentVersion != snapshot.documentVersion {
             let nextVisibilityOrderedClips =
                 TimelineClipVectorSurfacePlan.orderedForVisibility(
@@ -1046,6 +1060,112 @@ final class TimelineClipSurfaceHostUIView: UIView,
         // Clip nodes mirror subtitle nodes: materialize only the binary-search
         // visibility window. Off-screen clips stay as exact frame data and do
         // not allocate a CALayer tree during project open or a root refresh.
+    }
+
+    func bind(_ coordinator: SubtitleTimelineCommittedPresentationCoordinator?,
+              snapshot: TimelineSnapshot? = nil, frameInput: TimelineFrameInput? = nil) {
+        let changed = presentationCoordinator !== coordinator
+        let nextSnapshot = snapshot ?? lastSnapshot
+        let nextInput = frameInput ?? lastFrameInput
+        if changed {
+            presentationCoordinator?.unregister(self)
+            presentationCoordinator = coordinator
+            clipEditFrameMap = nil
+            clipEditCommittedSnapshot = nil
+            clipEditGeneration = 0
+            committedRevision = -1
+            lastSnapshot = nil
+            configurationGeneration &+= 1
+        }
+        if let nextSnapshot, let nextInput {
+            applyFrame(snapshot: nextSnapshot, frameInput: nextInput)
+        }
+        if changed { coordinator?.register(self) }
+    }
+
+    func applyCommittedSubtitlePresentation(_ packet: SubtitleTimelineCommittedPresentationPacket)
+        -> SubtitleTimelineCommittedPresentationReceipt {
+        let started = ProcessInfo.processInfo.systemUptime
+        guard packet.revision >= committedRevision else {
+            return .init(applied: false, revision: packet.revision,
+                         elapsedMilliseconds: 0, visibleNodeCount: visibleNodeCount)
+        }
+        committedRevision = packet.revision
+        if let map = clipEditFrameMap {
+            // A subtitle-only commit is not proof that the final clip order
+            // has caught up. Keep the preview until every mapped span agrees.
+            if matchesClipEditDestination(packet.snapshot, map: map) {
+                clipEditCommittedSnapshot = packet.snapshot
+            }
+        }
+        return .init(applied: true, revision: packet.revision,
+                     elapsedMilliseconds: (ProcessInfo.processInfo.systemUptime - started) * 1_000,
+                     visibleNodeCount: visibleNodeCount)
+    }
+
+    private func matchesClipEditDestination(_ snapshot: TimelineSnapshot,
+                                            map: TimelineClipEditFrameMap) -> Bool {
+        let clips = Dictionary(snapshot.clips.map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        return snapshot.totalFrames == map.totalFrames && map.spans.allSatisfy { span in
+            clips[span.clipID]?.startFrame == span.destination.lowerBound
+                && clips[span.clipID]?.endFrame == span.destination.upperBound
+        }
+    }
+
+    func applyLiveSubtitlePresentation(_ packet: SubtitleTimelineLivePresentationPacket)
+        -> SubtitleTimelineLivePresentationReceipt {
+        let started = ProcessInfo.processInfo.systemUptime
+        func receipt(_ applied: Bool) -> SubtitleTimelineLivePresentationReceipt {
+            .init(applied: applied, generation: packet.generation,
+                  elapsedMilliseconds: (ProcessInfo.processInfo.systemUptime - started) * 1_000,
+                  visibleNodeCount: visibleNodeCount)
+        }
+        guard packet.generation >= clipEditGeneration else { return receipt(false) }
+        if packet.phase == .cancelled {
+            if clipEditFrameMap != nil,
+               let snapshot = clipEditCommittedSnapshot ?? lastSnapshot, let input = lastFrameInput {
+                clipEditFrameMap = nil
+                clipEditCommittedSnapshot = nil
+                lastSnapshot = nil
+                configurationGeneration &+= 1
+                applyFrame(snapshot: snapshot, frameInput: input)
+            }
+        } else if let map = packet.clipEditFrameMap, map != clipEditFrameMap {
+            guard let snapshot = lastSnapshot,
+                  map.sourceTotalFrames == snapshot.totalFrames,
+                  map.totalFrames == snapshot.totalFrames else { return receipt(false) }
+            let sourceByID = Dictionary(snapshot.clips.map { ($0.id, $0) },
+                                        uniquingKeysWith: { first, _ in first })
+            guard map.spans.allSatisfy({ span in
+                sourceByID[span.clipID]?.startFrame == span.source.lowerBound
+                    && sourceByID[span.clipID]?.endFrame == span.source.upperBound
+            }) else { return receipt(false) }
+            let spansByID = Dictionary(uniqueKeysWithValues: map.spans.map { ($0.clipID, $0) })
+            let clips = snapshot.clips.map { clip in
+                guard let span = spansByID[clip.id] else { return clip }
+                return TimelineSnapshot.Clip(id: clip.id,
+                    startFrame: span.destination.lowerBound, endFrame: span.destination.upperBound,
+                    title: clip.title, isSelected: clip.isSelected,
+                    deletesTrailingBoundary: clip.deletesTrailingBoundary)
+            }
+            visibilityOrderedClips = TimelineClipVectorSurfacePlan.orderedForVisibility(clips)
+            clipVisibilityIndex = TimelineIntervalIndex(visibilityOrderedClips.enumerated().map {
+                (id: $0.offset, start: $0.element.startFrame, end: $0.element.endFrame)
+            })
+            clipEditFrameMap = map
+            clipEditCommittedSnapshot = nil
+            configurationGeneration &+= 1
+            renderCurrentGeometryIfNeeded()
+        }
+        clipEditGeneration = packet.generation
+        return receipt(true)
+    }
+
+    func applyRenderClockFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
+        // Scheduled clock snapshots may predate a synchronous clip commit.
+        // The mounted scene owns clip geometry; the clock owns only its frame.
+        applyFrame(snapshot: lastSnapshot ?? snapshot, frameInput: frameInput)
     }
 
     func applyFrame(

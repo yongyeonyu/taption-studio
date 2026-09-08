@@ -638,6 +638,290 @@ struct SubtitleTimingPolicyTests {
         #expect(decision.resolvedBoundaryFrame == 33)
     }
 
+    @Test func finalCutRemovesBoundarySilenceAndAttachesBothCaptionsAtTheCut() throws {
+        let left = SubtitleSegment(index: 1, start: 0, end: 1, text: "앞")
+        let silence = SubtitleSegment(
+            index: 2, start: 1, end: 2, text: "", isGap: true,
+            source: "WhisperKit Progressive Silence"
+        )
+        let right = SubtitleSegment(index: 3, start: 2, end: 3, text: "뒤")
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [left, silence, right],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 59.94,
+            exactCutFrames: [90],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "complete",
+            totalFrames: 240
+        )
+
+        let finalLeft = try #require(result.segments.first(where: { $0.id == left.id }))
+        let finalRight = try #require(result.segments.first(where: { $0.id == right.id }))
+        let cut = FrameClockSync.frame(for: 90.0 / 59.94, fps: 59.94, mode: .nearest)
+        #expect(!result.segments.contains(where: { $0.id == silence.id }))
+        #expect(FrameClockSync.segmentFrameRange(for: finalLeft, fps: 59.94).upperBound == cut)
+        #expect(FrameClockSync.segmentFrameRange(for: finalRight, fps: 59.94).lowerBound == cut)
+        #expect(result.segments.map(\.id) == [left.id, right.id])
+    }
+
+    @Test func finalCutMagnetUsesTheFullThreeSecondWindowAtRealDeviceFPS() throws {
+        let left = SubtitleSegment(index: 1, start: 0, end: 1, text: "앞")
+        let right = SubtitleSegment(index: 2, start: 3.9, end: 4.9, text: "뒤")
+        let cut = FrameClockSync.frame(for: 2.5, fps: 59.94, mode: .nearest)
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [left, right],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 59.94,
+            exactCutFrames: [cut],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 600
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 59.94).upperBound == cut)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 59.94).lowerBound == cut)
+        #expect(result.metrics.exactCutFinalizedEdgeCount == 2)
+    }
+
+    @Test func finalCutTakesPrecedenceOverResolvedVADSeamWithinThreeSeconds() throws {
+        let left = SubtitleSegment(index: 1, start: 0, end: 1, text: "앞")
+        let right = SubtitleSegment(index: 2, start: 3, end: 4, text: "뒤")
+        let cut = 60
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [left, right],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [cut],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0, end: 1),
+                RecognitionTimeRange(start: 3, end: 4)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 180
+        )
+
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == cut)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == cut)
+        #expect(result.metrics.exactCutFinalizedEdgeCount == 0)
+        #expect(try #require(result.boundaryDecisions.first).source == .exactCut)
+    }
+
+    @Test func finalCutDoesNotCrossProtectedUserEditedSegment() throws {
+        let leftID = UUID()
+        let protectedID = UUID()
+        let rightID = UUID()
+        let left = SubtitleSegment(
+            id: leftID, index: 1, start: 0, end: 1, text: "생성 앞"
+        )
+        let protected = SubtitleSegment(
+            id: protectedID, index: 2,
+            start: FrameClockSync.time(for: 40, fps: 30),
+            end: FrameClockSync.time(for: 50, fps: 30),
+            text: "사용자 편집", speaker: "editor"
+        )
+        let right = SubtitleSegment(
+            id: rightID, index: 3,
+            start: FrameClockSync.time(for: 60, fps: 30),
+            end: FrameClockSync.time(for: 120, fps: 30),
+            text: "생성 뒤"
+        )
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [left, right],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [45],
+            cutSnapThresholdFrames: 90,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 180,
+            protectedSegments: [protected]
+        )
+
+        let finalLeft = try #require(result.segments.first(where: { $0.id == leftID }))
+        let finalRight = try #require(result.segments.first(where: { $0.id == rightID }))
+        #expect(result.segments.map(\.id) == [leftID, rightID])
+        #expect(result.segments.map(\.text) == ["생성 앞", "생성 뒤"])
+        #expect(FrameClockSync.segmentFrameRange(for: finalLeft, fps: 30) == 0...30)
+        #expect(FrameClockSync.segmentFrameRange(for: finalRight, fps: 30) == 60...120)
+        #expect(result.metrics.exactCutFinalizedEdgeCount == 0)
+    }
+
+    @Test func finalCutMayEndGeneratedCaptionAtProtectedStartButNeverPullsNextCaptionThroughIt() throws {
+        let left = SubtitleSegment(index: 1, start: 0, end: FrameClockSync.time(for: 39, fps: 30), text: "앞")
+        let protected = SubtitleSegment(
+            index: 2,
+            start: FrameClockSync.time(for: 40, fps: 30),
+            end: FrameClockSync.time(for: 50, fps: 30),
+            text: "보호된 구간",
+            isGap: true,
+            source: "user-edit"
+        )
+        let right = SubtitleSegment(index: 3, start: FrameClockSync.time(for: 60, fps: 30), end: FrameClockSync.time(for: 120, fps: 30), text: "뒤")
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            [left, right],
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [40],
+            cutSnapThresholdFrames: 30,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 180,
+            protectedSegments: [protected]
+        )
+
+        let finalLeft = try #require(result.segments.first(where: { $0.id == left.id }))
+        let finalRight = try #require(result.segments.first(where: { $0.id == right.id }))
+        #expect(FrameClockSync.segmentFrameRange(for: finalLeft, fps: 30).upperBound == 40)
+        #expect(FrameClockSync.segmentFrameRange(for: finalRight, fps: 30).lowerBound >= 50)
+        #expect(result.segments.map(\.text) == ["앞", "뒤"])
+    }
+
+    @Test func finalPipelineHandlesActualIPadCutFrameCasesAt5994FPS() throws {
+        let fps = 60_000.0 / 1_001.0
+        let cases: [(Int, Int, Int)] = [
+            (2_139, 2_243, 2_243),
+            (2_679, 2_721, 2_695),
+            (26_602, 26_697, 26_620),
+            (28_540, 28_743, 28_584),
+            (31_859, 32_171, 32_012)
+        ]
+
+        for (offset, values) in cases.enumerated() {
+            let (leftEnd, rightStart, cut) = values
+            let leftID = UUID()
+            let silenceID = UUID()
+            let rightID = UUID()
+            let left = SubtitleSegment(
+                id: leftID, index: offset * 3 + 1,
+                start: FrameClockSync.time(for: max(0, leftEnd - 120), fps: fps),
+                end: FrameClockSync.time(for: leftEnd, fps: fps),
+                text: "ipad-left-\(offset)"
+            )
+            let silence = SubtitleSegment(
+                id: silenceID, index: offset * 3 + 2,
+                start: FrameClockSync.time(for: leftEnd, fps: fps),
+                end: FrameClockSync.time(for: rightStart, fps: fps),
+                text: "", isGap: true,
+                source: "WhisperKit Progressive Silence"
+            )
+            let right = SubtitleSegment(
+                id: rightID, index: offset * 3 + 3,
+                start: FrameClockSync.time(for: rightStart, fps: fps),
+                end: FrameClockSync.time(for: rightStart + 120, fps: fps),
+                text: "ipad-right-\(offset)"
+            )
+            let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+                [left, silence, right],
+                profile: nil,
+                boundaryDLDecisions: [],
+                framesPerSecond: fps,
+                exactCutFrames: [cut],
+                cutSnapThresholdFrames: 0,
+                vadSpeechRanges: [],
+                vadAnalysisStatus: "unavailable",
+                totalFrames: rightStart + 240
+            )
+
+            let finalLeft = try #require(result.segments.first(where: { $0.id == leftID }))
+            let finalRight = try #require(result.segments.first(where: { $0.id == rightID }))
+            #expect(!result.segments.contains(where: { $0.id == silenceID }))
+            #expect(result.segments.map(\.id) == [leftID, rightID])
+            #expect(result.segments.map(\.text) == [left.text, right.text])
+            #expect(FrameClockSync.segmentFrameRange(for: finalLeft, fps: fps).upperBound == cut)
+            #expect(FrameClockSync.segmentFrameRange(for: finalRight, fps: fps).lowerBound == cut)
+        }
+    }
+
+    @Test func finalPipelinePreservesExistingVADAlignedEdgesWhenThereIsNoCut() throws {
+        let input = [
+            SubtitleSegment(index: 1, start: 0, end: 1.4, text: "앞"),
+            SubtitleSegment(index: 2, start: 1.4, end: 2.8, text: "뒤")
+        ]
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0, end: 1.2),
+                RecognitionTimeRange(start: 1.4, end: 2.8)
+            ],
+            vadAnalysisStatus: "complete",
+            totalFrames: 120
+        )
+
+        #expect(result.segments.map(\.id) == input.map(\.id))
+        #expect(result.segments.map(\.text) == input.map(\.text))
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 39)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 39)
+        #expect(result.metrics.exactCutFinalizedEdgeCount == 0)
+    }
+
+    @Test func finalPipelineIgnoresOutOfRangeCutsAndPreservesRepeatedTextIdentity() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let input = [
+            SubtitleSegment(id: firstID, index: 1, start: 0, end: 1, text: "반복"),
+            SubtitleSegment(id: secondID, index: 2, start: 2, end: 3, text: "반복")
+        ]
+        let result = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 30,
+            exactCutFrames: [-1, 999],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 90
+        )
+
+        #expect(result.segments.map(\.id) == [firstID, secondID])
+        #expect(result.segments.map(\.text) == ["반복", "반복"])
+    }
+
+    @Test func finalPipelineIsIdempotentWhenNoNewBoundaryEvidenceExists() {
+        let input = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "앞"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "뒤")
+        ]
+        let first = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            input,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 59.94,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 240
+        )
+        let second = SubtitleAutoCaptionFinalTimingPipeline.finalized(
+            first.segments,
+            profile: nil,
+            boundaryDLDecisions: [],
+            framesPerSecond: 59.94,
+            exactCutFrames: [],
+            cutSnapThresholdFrames: 0,
+            vadSpeechRanges: [],
+            vadAnalysisStatus: "unavailable",
+            totalFrames: 240
+        )
+
+        #expect(second.segments == first.segments)
+        #expect(second.metrics.exactCutFinalizedEdgeCount == 0)
+    }
+
     @Test func boundaryFallbackUsesSharedCutGapAlignmentWindowBeyondTwoSeconds() throws {
         let leftID = UUID()
         let rightID = UUID()
@@ -1131,7 +1415,7 @@ struct SubtitleTimingPolicyTests {
         #expect(long.boundaryDecisions.isEmpty)
     }
 
-    @Test func oneFrameVADGapUsesTheOneFrameMidpointMinimum() throws {
+    @Test func finalCutWinsOverOneFrameVADGapAtTheExactCut() throws {
         let input = [
             SubtitleSegment(index: 1, start: 0.2, end: 1.0, text: "앞"),
             SubtitleSegment(index: 2, start: 31.0 / 30.0, end: 2.0, text: "뒤")
@@ -1151,9 +1435,9 @@ struct SubtitleTimingPolicyTests {
             totalFrames: 300
         )
 
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 31)
-        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 31)
-        #expect(try #require(result.boundaryDecisions.first).source == .midpointFallback)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[0], fps: 30).upperBound == 30)
+        #expect(FrameClockSync.segmentFrameRange(for: result.segments[1], fps: 30).lowerBound == 30)
+        #expect(try #require(result.boundaryDecisions.first).source == .exactCut)
         #expect(result.metrics.boundaryCandidateGapCount == 1)
     }
 

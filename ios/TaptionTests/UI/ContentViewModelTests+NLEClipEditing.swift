@@ -1098,6 +1098,29 @@ extension ContentViewModelTests {
         ])
     }
 
+    @Test func clipReorderSettlePreservesNavigationAfterSessionEntry() {
+        let fixture = makeMarkerOnlyClipReorderFixture(sourcePrefix: "settle_navigation")
+        let model = fixture.model
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        model.seek(toFrame: 12, exact: true, clearsSelection: false)
+        let snapshot = model.makeNLEClipReorderDocumentSnapshot()
+        model.beginNLEClipReorderPreviewSession(from: snapshot)
+        #expect(model.previewNLEClipReorder(
+            from: snapshot,
+            orderedClipIDs: ["clip_1_second", "clip_0_first"],
+            activeClipID: "clip_1_second"
+        ))
+        model.seek(toFrame: 105, exact: true, clearsSelection: false)
+        model.settleNLEClipReorderPreview(from: snapshot)
+
+        #expect(model.videoState.currentFrame == 105)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first"])
+        #expect(!model.canUndoSubtitleEdit)
+        model.cancelNLEClipReorder(from: snapshot)
+        model.endNLEClipReorderPreviewSession()
+        #expect(model.videoState.currentFrame == snapshot.playheadFrame)
+    }
+
     @Test func clipReorderConflictCancelPreservesNewerSubtitleInOriginalClipOrder() {
         let model = ContentViewModel(previewMode: false)
         model.editorInterfaceSettings.enableMagnetSnapping = false
@@ -2916,6 +2939,31 @@ extension ContentViewModelTests {
 
         #expect(!model.autoCaptionDefersCutAlignmentUntilBothComplete)
         #expect(!model.appliesAutoCaptionCutBoundaryMagnetNow)
+    }
+
+    @Test func deferredCutCompletionKeepsForegroundEditAlignmentDisarmed() async {
+        let model = ContentViewModel(previewMode: false)
+        let recognitionRequestID = model.beginWhisperRecognitionRequest()
+        let cutRequestID = UUID()
+        model.autoCaptionRunAlignsCutsAndGaps = true
+        model.autoCaptionDefersCutAlignmentUntilBothComplete = true
+        model.autoCaptionDeferredCutAnalysisRequestID = cutRequestID
+        model.subtitles = [SubtitleSegment(index: 1, start: 1, end: 2, text: "original")]
+        model.beginProgressiveClipAnalysisEditBatch()
+        model.subtitles = [SubtitleSegment(
+            id: model.subtitles[0].id, index: 1, start: 1, end: 2, text: "user edit"
+        )]
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: nil)
+        #expect(!model.autoCaptionRunAlignsCutsAndGaps)
+        model.cutBoundaryDetectionLastTerminalRequestID = cutRequestID
+        model.cutBoundaryDetectionLastStatus = "clip_analysis_ok"
+        await model.awaitConcurrentCutAnalysisForFinalAutoCaptionPublication(
+            task: Task {}, cutRequestID: cutRequestID,
+            recognitionRequestID: recognitionRequestID,
+            sourceRevision: model.metadataRequestID
+        )
+        #expect(!model.appliesAutoCaptionCutBoundaryMagnetNow)
+        #expect(model.subtitles.first?.text == "user edit")
     }
 
     @Test func existingCutAlignsSRTImmediatelyDuringImportEvenWhenProgressiveToggleIsOff() throws {

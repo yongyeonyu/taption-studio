@@ -2589,6 +2589,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(callback.contains("model.selectedNLEClipID = clipID"))
         #expect(!callback.contains("focusNLEClip"))
         #expect(!callback.contains("seek("))
+        let actions = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let synchronizedSelection = try sourceSlice(
+            in: actions,
+            from: "private func selectPlayheadSyncedNLEClipIfNeeded",
+            to: "func requestTrackpadTwoFingerSlice"
+        )
+        #expect(synchronizedSelection.contains("onSelectNLEClipForScrub(syncedClipID)"))
+        #expect(!synchronizedSelection.contains("onSelectNLEClip(syncedClipID)"))
         for path in [
             "Taption/UI/Release/EditorCanvasView+TimelinePanelWidgets.swift",
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"

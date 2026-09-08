@@ -29,14 +29,7 @@ extension ContentViewModel {
         // magnet threshold (owner: "컷경계에 자막이 근처에 있으면 경계 기준으로 이전,
         // 이후 자막 스냅해서 정렬"): a subtitle edge within ~3.0s of a new cut snaps
         // onto it so the previous subtitle ends AT the cut and the next starts AT it.
-        let magnetThreshold = SubtitleBoundarySnapping.snapThresholdFrames(
-            fps: fps,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-        )
-        let snapThreshold = max(
-            magnetThreshold,
-            max(1, FrameClockSync.frame(for: 3.0, fps: fps, mode: .ceil))
-        )
+        let snapThreshold = max(1, FrameClockSync.frame(for: 3.0, fps: fps, mode: .floor))
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
         var snappedEdgeCount = 0
         var changedSegmentIDs: Set<UUID> = []
@@ -96,7 +89,8 @@ extension ContentViewModel {
             alignsNearbyCutEdges: false
         )
         let totalSnappedEdgeCount = snappedEdgeCount + gapAlignment.changedEdgeCount
-        guard totalSnappedEdgeCount > 0 || reconciliation.mergedSubtitleCount > 0 else {
+        guard totalSnappedEdgeCount > 0 || reconciliation.mergedSubtitleCount > 0
+                || gapAlignment.didChange else {
             return .empty
         }
         let subtitleCountBeforeEdgeSnap = subtitles.count

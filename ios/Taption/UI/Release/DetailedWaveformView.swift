@@ -120,6 +120,7 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
             if frameMap == nil { applied = prepare(map) }
             if applied {
                 applied = map.sourceWaveformID == configuration?.cache.descriptor.sourceID
+                    && map.sourceWaveformRevision == configuration?.waveformRevision
                     && (frameMap == nil || frameMap?.sourceTotalFrames == map.sourceTotalFrames)
                     && map.spans.allSatisfy { nodes[$0.clipID]?.source == $0.source }
             }
@@ -139,9 +140,12 @@ final class TimelineClipEditWaveformUIView: UIView, SubtitleTimelineCommittedPre
               input.contentWidth.isFinite, input.contentWidth > 0,
               configuration.height.isFinite, configuration.height > 0,
               !configuration.cache.isEmpty,
-              map.sourceWaveformID == configuration.cache.descriptor.sourceID else { return false }
+              map.sourceWaveformID == configuration.cache.descriptor.sourceID,
+              map.sourceWaveformRevision == configuration.waveformRevision else { return false }
         let fps = configuration.cache.descriptor.fps
-        guard fps.isFinite, fps > 0 else { return false }
+        guard fps.isFinite, fps > 0,
+              FrameClockSync.frame(for: configuration.cache.descriptor.duration, fps: fps)
+                == map.sourceTotalFrames else { return false }
         for span in map.spans {
             let width = CGFloat(span.source.count) / CGFloat(map.totalFrames) * input.contentWidth
             let sampleCount = min(

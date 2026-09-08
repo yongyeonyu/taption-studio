@@ -4,6 +4,40 @@ import UIKit
 
 @MainActor
 struct GlobalKeyboardShortcutResponderTests {
+    @Test func modeToggleRejectsExpiredOrAmbiguousContact() {
+        for active in [false, true] {
+            for token in [false, true] {
+                for singleTouch in [false, true] {
+                    #expect(VideoTransportHoldLifecyclePolicy.canStartModeToggle(
+                        isPressActive: active,
+                        hasActivePressToken: token,
+                        hasSingleNativeTouch: singleTouch
+                    ) == (active && token && singleTouch))
+                }
+            }
+        }
+    }
+
+    @Test func modeAndSessionChangesAndEmptyCancellationStopRepeat() {
+        let responder = GlobalKeyboardShortcutResponder()
+        func startRepeat() {
+            _ = responder.handleShortcutKeyBegan(
+                keyName: "right", keyCode: .keyboardRightArrow, modifiers: []
+            )
+            #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        }
+        startRepeat()
+        responder.editorModeDescription = "clip-edit"
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        startRepeat()
+        responder.keyboardLifecycleID = UUID()
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        startRepeat()
+        responder.pressesCancelled([], with: nil)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        responder.tearDownForDismantle()
+    }
+
     @Test func heldHorizontalArrowsAccelerateWithoutChangingSingleTapPrecision() {
         #expect(
             GlobalKeyboardArrowHoldAccelerationPolicy.horizontalFrameStride(

@@ -643,6 +643,11 @@ extension ContentViewModel {
         )
         switch stage {
         case .vad:
+            guard await prepareAudioEnhancementForVAD(),
+                  !Task.isCancelled,
+                  combinedAutoCaptionMenuRunGenerationID == generationID else {
+                return .failed(Task.isCancelled ? .cancelled : .failed, statusMessage)
+            }
             // A combined run is an explicit recognition preflight. Do not
             // inherit the settings-change debounce; it only adds latency to
             // the first stage and is not needed for this run-scoped request.
@@ -1055,8 +1060,9 @@ extension ContentViewModel {
             cutAnalysisRemainingUpperSeconds: clipAnalysisProgressDetail?.estimatedRemainingUpperSeconds,
             concurrentCutAnalysisStarted: combinedAutoCaptionConcurrentCutAnalysisTask != nil,
             concurrentCutAnalysisCompleted: combinedAutoCaptionConcurrentCutAnalysisRequestID != nil
-                && combinedAutoCaptionConcurrentCutAnalysisRequestID == cutBoundaryDetectionRequestID
-                && (clipAnalysisProgress ?? 0) >= 1,
+                && combinedAutoCaptionConcurrentCutAnalysisRequestID == cutBoundaryDetectionLastTerminalRequestID
+                && (cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_ok")
+                    || cutBoundaryDetectionLastStatus.hasPrefix("clip_analysis_empty")),
             uptime: uptime
         )
     }
@@ -1163,6 +1169,7 @@ extension ContentViewModel {
 
     @discardableResult
     private func stopCombinedAutoCaptionMenuRunSpeechRegionWork() -> Bool {
+        if audioEnhancementSessionOwner.task != nil { stopAudioEnhancement() }
         let hadSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
             || waveformSpeechRegionSession.deferredStartTask != nil
             || waveformSpeechRegionCombinedLoadTask != nil

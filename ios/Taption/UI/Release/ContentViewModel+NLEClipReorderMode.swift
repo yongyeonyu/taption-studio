@@ -828,6 +828,7 @@ extension ContentViewModel {
                 || waveformSpeechRanges != snapshot.timeline.waveformSpeechRanges else {
             return
         }
+        let focusFrame = videoState.currentFrame
         guard materializeNLEClipReorderDependents(from: snapshot) else {
             cancelNLEClipReorder(from: snapshot)
             return
@@ -841,7 +842,7 @@ extension ContentViewModel {
             ]
         )
         publishNLEClipReorderPresentation(
-            focusFrame: snapshot.playheadFrame,
+            focusFrame: focusFrame,
             reason: "clip_reorder_preview_settled"
         )
     }

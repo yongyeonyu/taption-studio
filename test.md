@@ -7,11 +7,45 @@ screenshot alone.
 
 ## Approved integration verification gates
 
-- [ ] `RFR908A001` — Independently establish TestFlight-client installation
-  origin and device-side embedded source/hash. Archive/export/upload,
+- [ ] `HLP908F001` / `HLP908F002`: 네이티브 도움말 4개 탭, 홈~도움말 항목, 개별 동작, 클립 편집모드와 기존 법률 문서 접근을 iPad 가로·세로 및 언어·테마별로 확인한다. 시뮬레이터의 탭 전환 실행과 화면 방향/전체 픽셀 적합성은 구분한다. 첫 가로 방향 요청의 실패 원인은 확정 전이며, 실제 UI 12fps 기록 재생은 별도 미완료 항목이다.
+
+- [ ] `TMP908H001`: 클립 순서 미리보기 중 다른 위치로 탐색한 뒤 lift/settle 시 현재 프레임을 유지하고, 명시적 취소 시 진입 프레임으로 복원하는지 새 iPad 후보에서 확인한다. 집중 테스트 2개 통과는 실제 영상·터치·저장/재열기 증거가 아니다 (`ios/Reports/TMP908H001-sync-checkpoint.md`).
+
+- [ ] `TMP908J001`: 새 후보에서 최대 지연 샘플의 프레임·노드 수·모드 로그와 실제 화면을 대조하고 작업별 240개 이상의 전체 표시 지연을 재측정한다. 기존 iPad209 로그 수집/전면 실행은 새 소스 설치·실기기 동작 PASS가 아니다. 컷 builder 후보 옵션의 스크립트 테스트와 실제 3-slice 봉인·설치도 별도로 판정한다.
+
+- [ ] `TMP908G001`: 새 후보에서 cache revision 교체 중 파형 잔상, 키보드 mode/session 변경·빈 취소 후 반복 종료, 정상/취소/다중 터치 가위 hold를 확인한다. Simulator의 0.8초 hold 두 번 원복은 실기기 증거가 아니다.
+- [ ] `TMP908G001`: 컷 선완료 후 ETA, 편집 충돌 후 최종 STT 발행, passive prewarm 대기·취소·재개를 실제 미디어와 정상/발열 상태에서 확인한다. 정책 테스트는 진행 중 ML 커널의 양보를 증명하지 않는다.
+- [ ] `HLP908F009`, `HLP908G003`: 영어·한국어 blue/non-white 일반 화면 이동의 네이티브 기록 재생을 실제 iPad에서 검증한다. 직접 입력 정지·다시 보기·역탐색·백그라운드·동작 줄이기·VoiceOver와 전체 UI 표시 간격을 확인한다. 시뮬레이터 25개 집중 테스트 및 약 12fps 상태 발행은 실기기 표시 증거가 아니며 최대 약 157ms 간격도 별도로 재측정한다. 다른 동작/언어/테마 자산은 `temp.md`의 미완료 구현으로 남는다. 재생 기록과 실제 편집기 터치 실행을 구분한다.
+
+- [ ] `CUT908E001` / `CUT908E002` / `CUT908E003` — After a new candidate:
+  verify exact cut seams, silence removal,
+  three-second limit, short residual gaps, unchanged real text/IDs, Undo and
+  save/reopen on the iPad project. Read-only device evidence and 117 passing
+  final integration tests are in `ios/Reports/CUT908E001/summary.md`.
+  Source implementation is complete; no device project was overwritten.
+
+- [ ] `VAD908D001` — Physical iPad/iPhone: Original/Filtered audition at the same
+  playback position, first-preview generation/cancel, all-Off original fallback,
+  VAD-only and combined-run filtered input, stop/project switch during filtering,
+  persisted final selection/reopen and VoiceOver. The separate Run/Apply/Bypass
+  controls are removed; VAD start commits enabled filters. Focused simulator tests:
+  23 executed/passed, 0 failed/skipped; `ios/Reports/VAD908D001/summary.md`.
+  No new device installation or TestFlight upload for this source.
+
+- [ ] `NSF908C001` / `NSF908C002` — New candidate physical iPad/iPhone proof:
+  independent engine switches and 1...10 controls (factory 5), disabled controls,
+  saved draft/reopen, WebRTC → Clear Voice real-speech listening, cancellation,
+  VAD-start application/original comparison and VoiceOver; measure memory and thermal behavior.
+  Source tests and simulator controls passed separately; details and historical
+  harness failures are in `ios/Reports/NSF908C002/summary.md`. No changed-source
+  physical install or TestFlight upload was performed for this request.
+
+- [ ] `RFR908A001` — Independently establish device-side embedded source/hash. Archive/export/upload,
   processing and Internal build/tester visibility are proved in the active
-  release note. iPad version readback and launch passed, but the download action
-  was not observed and the tester screen still reports the older install.
+  release note. iPad version readback and launch passed. The newer device-specific
+  TestFlight installation record now matches iPad209; see
+  `ios/Reports/SYN908B001/testflight-device-readback.md`. The download-button
+  interaction was not observed.
   Developer direct installation is not a substitute. Verify stopped scrub
   centering, stable playback selection and rapid alternating input separately;
   focused tests do not establish physical motion or the 240 Hz budget.

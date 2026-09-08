@@ -22,6 +22,16 @@
 "Chapters" = "Kapitel";
 
 /* Screen: help */
+"help.recorded.replay" = "Erneut ansehen";
+"help.recorded.pause" = "Pause";
+"help.recorded.frame" = "Beispielbild";
+"help.recorded.notice" = "Aufgezeichnete Editor-Wiedergabe. Der Kreis zeigt die Navigation; Ihr Projekt wird nicht bearbeitet.";
+"help.guide.previous" = "Zurück";
+"help.guide.next" = "Weiter";
+"help.guide.section.mainMenu" = "Hauptmenü";
+"help.guide.section.touchWidget" = "Touch-Widget";
+"help.guide.section.specialButtons" = "Spezialtasten";
+"help.guide.section.canvasBars" = "Canvas-Leisten";
 "helpVersionLibrariesTitle" = "Libraries";
 "help.version.libraries" = "Libraries";
 "Libraries" = "Libraries";

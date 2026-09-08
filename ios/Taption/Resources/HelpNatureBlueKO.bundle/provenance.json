@@ -1,0 +1,23 @@
+{
+  "action": "horizontal-exploration",
+  "appLanguage": "ko",
+  "systemStatusBarLanguage": "ko",
+  "paletteIdentity": "blue",
+  "whiteModeEnabled": false,
+  "captureType": "native-simulator-editor-playback",
+  "gestureCircle": "explanatory-overlay-not-native-touch-evidence",
+  "sourceBase": "608312196488e703b0bcb44882fcbe22d37d4c93",
+  "sourceDirty": true,
+  "captureSHA256": "214c50f894ebac5ba8ebc9d8064cb7db45e11cf500b30f0d3498fcb7d42f9381",
+  "captureResult": "TMP908H001-help-ko-capture-r2.xcresult",
+  "captureStartSeconds": 66.6,
+  "durationSeconds": 10,
+  "framesPerSecond": 12,
+  "frameCount": 120,
+  "width": 820,
+  "height": 1180,
+  "natureSource": "https://www.pexels.com/video/waterfall-in-the-forest-5673653/",
+  "natureAuthor": "Ambient_Nature_ Atmosphere",
+  "natureLicense": "https://www.pexels.com/license/",
+  "natureSourceSHA256": "a1d7fa2645971c47c1a4c6fd71188130613286fa04fd3d95e5f195fc9e1827dd"
+}

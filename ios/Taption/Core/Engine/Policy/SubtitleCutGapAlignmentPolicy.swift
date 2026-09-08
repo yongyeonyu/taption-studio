@@ -79,13 +79,15 @@ enum SubtitleCutGapAlignmentPolicy {
         exactCutFrames: Set<Int>,
         speechRanges: [WaveformSpeechRange],
         nearbyCutSnapThresholdFrames: Int,
-        alignsNearbyCutEdges: Bool = true
+        alignsNearbyCutEdges: Bool = true,
+        alignsNonCutGaps: Bool = true,
+        protectedSegmentIDs: Set<UUID> = []
     ) -> SubtitleCutGapAlignmentResult {
         guard !subtitles.isEmpty else { return .unchanged(subtitles) }
 
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let realOffsets = subtitles.indices
-            .filter { !subtitles[$0].isGap }
+            .filter { !subtitles[$0].isGap || protectedSegmentIDs.contains(subtitles[$0].id) }
             .sorted { lhs, rhs in
                 let left = subtitles[lhs]
                 let right = subtitles[rhs]
@@ -125,12 +127,52 @@ enum SubtitleCutGapAlignmentPolicy {
             FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil)
         )
         var nearbyCutSnappedEdgeCount = 0
+        var closedGapCount = 0
+        var cutAlignedGapCount = 0
+        let cutSnapLimit = max(1, FrameClockSync.frame(
+            for: 3.0, fps: normalizedFPS, mode: .floor
+        ))
+
+        // A cut owns a shared seam, not just the nearer of its two captions.
+        // Resolve both sides before the single-edge magnet can claim the cut.
+        // Different existing exact anchors remain authoritative.
+        func closeCutSeams() {
+            for position in realOffsets.indices.dropLast() {
+                let leftOffset = realOffsets[position]
+                let rightOffset = realOffsets[position + 1]
+                guard !protectedSegmentIDs.contains(subtitles[leftOffset].id),
+                      !protectedSegmentIDs.contains(subtitles[rightOffset].id) else { continue }
+                guard let left = rangesByOffset[leftOffset],
+                      let right = rangesByOffset[rightOffset],
+                      right.lowerBound > left.upperBound else { continue }
+                let leftExact = cuts.contains(left.upperBound)
+                let rightExact = cuts.contains(right.lowerBound)
+                guard !(leftExact && rightExact) else { continue }
+                let lower = max(left.upperBound, right.lowerBound - cutSnapLimit)
+                let upper = min(right.lowerBound, left.upperBound + cutSnapLimit)
+                guard lower <= upper,
+                      let cut = nearestFrameInside(
+                        midpoint: left.upperBound + (right.lowerBound - left.upperBound) / 2,
+                        frames: sortedCuts,
+                        lowerBound: lower,
+                        upperBound: upper
+                      ),
+                      !leftExact || cut == left.upperBound,
+                      !rightExact || cut == right.lowerBound else { continue }
+                rangesByOffset[leftOffset] = left.lowerBound...cut
+                rangesByOffset[rightOffset] = cut...right.upperBound
+                closedGapCount += 1
+                cutAlignedGapCount += 1
+            }
+        }
+        closeCutSeams()
 
         if alignsNearbyCutEdges, !sortedCuts.isEmpty {
-            let threshold = max(0, nearbyCutSnapThresholdFrames)
+            let threshold = min(cutSnapLimit, max(0, nearbyCutSnapThresholdFrames))
             var candidates: [NearbyCutCandidate] = []
             candidates.reserveCapacity(realOffsets.count * 2)
             for (position, offset) in realOffsets.enumerated() {
+                guard !protectedSegmentIDs.contains(subtitles[offset].id) else { continue }
                 guard let range = rangesByOffset[offset] else { continue }
                 if !cuts.contains(range.lowerBound) {
                     for cutFrame in sortedCuts where abs(cutFrame - range.lowerBound) <= threshold {
@@ -171,8 +213,9 @@ enum SubtitleCutGapAlignmentPolicy {
 
             var claimedCuts = Set(
                 sortedCuts.filter { cutFrame in
-                    rangesByOffset.values.contains {
-                        $0.lowerBound == cutFrame || $0.upperBound == cutFrame
+                    rangesByOffset.contains { offset, range in
+                        !protectedSegmentIDs.contains(subtitles[offset].id)
+                            && (range.lowerBound == cutFrame || range.upperBound == cutFrame)
                     }
                 }
             )
@@ -214,6 +257,10 @@ enum SubtitleCutGapAlignmentPolicy {
             }
         }
 
+        // A single-edge snap can expose a short residual silence beside its
+        // newly exact edge. Close it in this pass, not on a second invocation.
+        closeCutSeams()
+
         let maximumShortGapFrames = max(
             1,
             FrameClockSync.frame(
@@ -222,8 +269,6 @@ enum SubtitleCutGapAlignmentPolicy {
                 mode: .ceil
             )
         )
-        var closedGapCount = 0
-        var cutAlignedGapCount = 0
         var vadAlignedGapCount = 0
         var midpointAlignedGapCount = 0
         var repairedOverlapCount = 0
@@ -239,13 +284,17 @@ enum SubtitleCutGapAlignmentPolicy {
                 repairedOverlapCount: 0,
                 cutAlignedGapCount: 0,
                 vadAlignedGapCount: 0,
-                midpointAlignedGapCount: 0
+                midpointAlignedGapCount: 0,
+                protectedSegmentIDs: protectedSegmentIDs
             )
         }
 
         for position in 0..<(realOffsets.count - 1) {
+            guard alignsNonCutGaps else { continue }
             let leftOffset = realOffsets[position]
             let rightOffset = realOffsets[position + 1]
+            guard !protectedSegmentIDs.contains(subtitles[leftOffset].id),
+                  !protectedSegmentIDs.contains(subtitles[rightOffset].id) else { continue }
             guard let leftRange = rangesByOffset[leftOffset],
                   let rightRange = rangesByOffset[rightOffset] else {
                 continue
@@ -362,7 +411,8 @@ enum SubtitleCutGapAlignmentPolicy {
             repairedOverlapCount: repairedOverlapCount,
             cutAlignedGapCount: cutAlignedGapCount,
             vadAlignedGapCount: vadAlignedGapCount,
-            midpointAlignedGapCount: midpointAlignedGapCount
+            midpointAlignedGapCount: midpointAlignedGapCount,
+            protectedSegmentIDs: protectedSegmentIDs
         )
     }
 
@@ -393,7 +443,8 @@ enum SubtitleCutGapAlignmentPolicy {
         repairedOverlapCount: Int,
         cutAlignedGapCount: Int,
         vadAlignedGapCount: Int,
-        midpointAlignedGapCount: Int
+        midpointAlignedGapCount: Int,
+        protectedSegmentIDs: Set<UUID>
     ) -> SubtitleCutGapAlignmentResult {
         var updated = subtitles
         var changedEdgeCount = 0
@@ -410,7 +461,8 @@ enum SubtitleCutGapAlignmentPolicy {
         }
         let silenceReconciliation = reconcileSilenceRows(
             in: updated,
-            fps: fps
+            fps: fps,
+            protectedSegmentIDs: protectedSegmentIDs
         )
         return SubtitleCutGapAlignmentResult(
             subtitles: silenceReconciliation.subtitles,
@@ -431,7 +483,8 @@ enum SubtitleCutGapAlignmentPolicy {
     /// across the caption's new cut-aligned edge.
     private static func reconcileSilenceRows(
         in subtitles: [SubtitleSegment],
-        fps: Double
+        fps: Double,
+        protectedSegmentIDs: Set<UUID>
     ) -> (subtitles: [SubtitleSegment], changedCount: Int) {
         let realRanges = subtitles
             .filter { !$0.isGap }
@@ -461,6 +514,10 @@ enum SubtitleCutGapAlignmentPolicy {
 
         for gap in orderedGaps {
             let originalRange = FrameClockSync.segmentFrameRange(for: gap, fps: fps)
+            if protectedSegmentIDs.contains(gap.id) {
+                acceptedGapRanges.append(originalRange)
+                continue
+            }
             var freeRanges = [originalRange]
 
             for occupiedRange in realRanges + acceptedGapRanges {

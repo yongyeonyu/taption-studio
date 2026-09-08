@@ -1460,7 +1460,8 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         cutSnapThresholdFrames: Int,
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadAnalysisStatus: String = "unavailable",
-        totalFrames: Int = 0
+        totalFrames: Int = 0,
+        protectedSegments: [SubtitleSegment] = []
     ) -> SubtitleAutoCaptionFinalTimingResult {
         let learnedTiming = SubtitleDLFinalTimingPipeline.finalized(
             segments,
@@ -1533,8 +1534,6 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         var gapResolvedSegments = learnedTiming.segments
         var finalBoundaryDecisions: [SubtitleFinalBoundaryDecision] = []
         var boundaryProvenances: [SpeechAnalysisProvenance] = []
-        var protectedAuthoritativeVADLeftEndIDs: Set<UUID> = []
-        var protectedAuthoritativeVADRightStartIDs: Set<UUID> = []
         let vadEvidence = vadAnalysisStatus == "complete"
             ? SubtitleDLFinalTimingPipeline.vadSilenceGaps(
                 speechRanges: vadSpeechRanges,
@@ -1592,8 +1591,6 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                     continue
                 }
                 let vadGap = vadEvidence.gaps[vadGapIndex]
-                protectedAuthoritativeVADLeftEndIDs.insert(left.id)
-                protectedAuthoritativeVADRightStartIDs.insert(right.id)
 
                 var pairDecisions = boundaryDLDecisions.filter {
                     $0.leftSegmentID == left.id && $0.rightSegmentID == right.id
@@ -1729,20 +1726,22 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             }
         }
 
+        let finalCutSnapThresholdFrames = max(1, FrameClockSync.frame(
+            for: 3.0, fps: fps, mode: .floor
+        ))
         let cutProvenance = SpeechAnalysisKnownArtifacts.subtitleBoundaryExactCutFinalizer(
             sourceFPS: fps,
-            snapThresholdFrames: max(0, cutSnapThresholdFrames)
+            snapThresholdFrames: finalCutSnapThresholdFrames
         )
         let cutFinalization = finalizeExactCuts(
             gapResolvedSegments,
             boundaryDecisions: finalBoundaryDecisions,
             fps: fps,
             exactCutFrames: exactCutFrames,
-            cutSnapThresholdFrames: cutSnapThresholdFrames,
+            cutSnapThresholdFrames: finalCutSnapThresholdFrames,
             totalFrames: totalFrames,
             provenanceStrategyID: cutProvenance.strategyID,
-            protectedAuthoritativeVADLeftEndIDs: protectedAuthoritativeVADLeftEndIDs,
-            protectedAuthoritativeVADRightStartIDs: protectedAuthoritativeVADRightStartIDs
+            protectedSegments: protectedSegments
         )
         metrics.exactCutOverrideGapCount = cutFinalization.exactCutOverrideGapCount
         metrics.exactCutFinalizedEdgeCount = cutFinalization.snappedEdgeCountsByID.values.reduce(0, +)
@@ -1802,8 +1801,7 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         cutSnapThresholdFrames: Int,
         totalFrames: Int,
         provenanceStrategyID: String,
-        protectedAuthoritativeVADLeftEndIDs: Set<UUID>,
-        protectedAuthoritativeVADRightStartIDs: Set<UUID>
+        protectedSegments: [SubtitleSegment]
     ) -> CutFinalizationResult {
         let inferredTotalFrames = input
             .map { FrameClockSync.segmentFrameRange(for: $0, fps: fps).upperBound }
@@ -1820,17 +1818,16 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
                 exactCutOverrideGapCount: 0
             )
         }
-        let sortedCuts = cuts.sorted()
         var segments = input
         var snappedEdgeCountsByID: [UUID: Int] = [:]
         var finalizedDecisions = boundaryDecisions
         var exactCutOverrideGapCount = 0
+        let protectedRanges = protectedSegments.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
 
         func offset(for id: UUID) -> Int? {
             segments.firstIndex { $0.id == id }
-        }
-        func recordChangedEdge(for id: UUID) {
-            snappedEdgeCountsByID[id, default: 0] += 1
         }
 
         // Any exact cut inside the original eligible short gap is authoritative,
@@ -1854,11 +1851,13 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             let right = segments[rightOffset]
             let leftRange = FrameClockSync.segmentFrameRange(for: left, fps: fps)
             let rightRange = FrameClockSync.segmentFrameRange(for: right, fps: fps)
-            guard cut > leftRange.lowerBound, cut < rightRange.upperBound else {
+            guard cut > leftRange.lowerBound, cut < rightRange.upperBound,
+                  !protectedRanges.contains(where: {
+                      ($0.lowerBound < cut && $0.upperBound > leftRange.lowerBound)
+                          || ($0.lowerBound < rightRange.upperBound && $0.upperBound > cut)
+                  }) else {
                 continue
             }
-            if leftRange.upperBound != cut { recordChangedEdge(for: left.id) }
-            if rightRange.lowerBound != cut { recordChangedEdge(for: right.id) }
             segments[leftOffset] = left.updatingTiming(
                 startFrame: leftRange.lowerBound,
                 endFrame: cut,
@@ -1876,39 +1875,40 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
             exactCutOverrideGapCount += 1
         }
 
-        let protectedLeftEndIDs = protectedAuthoritativeVADLeftEndIDs.union(
-            boundaryDecisions.map(\.leftSegmentID)
+        // Cut-only reconciliation must not rerun the VAD/DL/midpoint policy.
+        // It runs before publication and before new silence placeholders exist.
+        let protectedIDs = Set(protectedSegments.map(\.id))
+        let aligned = SubtitleCutGapAlignmentPolicy.align(
+            segments.filter { !protectedIDs.contains($0.id) } + protectedSegments,
+            fps: fps,
+            totalFrames: resolvedTotalFrames,
+            exactCutFrames: cuts,
+            speechRanges: [],
+            nearbyCutSnapThresholdFrames: cutSnapThresholdFrames,
+            alignsNonCutGaps: false,
+            protectedSegmentIDs: protectedIDs
         )
-        let protectedRightStartIDs = protectedAuthoritativeVADRightStartIDs.union(
-            boundaryDecisions.map(\.rightSegmentID)
-        )
-        let threshold = max(0, cutSnapThresholdFrames)
-        for offset in segments.indices where !segments[offset].isGap {
-            let segment = segments[offset]
-            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
-            var start = range.lowerBound
-            var end = range.upperBound
-            if !protectedRightStartIDs.contains(segment.id),
-               let cut = nearestFrame(to: start, candidates: sortedCuts),
-               abs(cut - start) <= threshold,
-               cut < end {
-                start = cut
-            }
-            if !protectedLeftEndIDs.contains(segment.id),
-               let cut = nearestFrame(to: end, candidates: sortedCuts),
-               abs(cut - end) <= threshold,
-               cut > start {
-                end = cut
-            }
-            guard start != range.lowerBound || end != range.upperBound else {
-                continue
-            }
-            if start != range.lowerBound { recordChangedEdge(for: segment.id) }
-            if end != range.upperBound { recordChangedEdge(for: segment.id) }
-            segments[offset] = segment.updatingTiming(
-                startFrame: start,
-                endFrame: end,
-                fps: fps
+        segments = aligned.subtitles.filter { !protectedIDs.contains($0.id) }
+        exactCutOverrideGapCount += aligned.cutAlignedGapCount
+        let finalRanges = Dictionary(uniqueKeysWithValues: segments.map {
+            ($0.id, FrameClockSync.segmentFrameRange(for: $0, fps: fps))
+        })
+        for segment in input where !segment.isGap {
+            guard let final = finalRanges[segment.id] else { continue }
+            let before = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            let count = (before.lowerBound == final.lowerBound ? 0 : 1)
+                + (before.upperBound == final.upperBound ? 0 : 1)
+            if count > 0 { snappedEdgeCountsByID[segment.id] = count }
+        }
+        for index in finalizedDecisions.indices {
+            let decision = finalizedDecisions[index]
+            guard let left = finalRanges[decision.leftSegmentID],
+                  let right = finalRanges[decision.rightSegmentID],
+                  left.upperBound == right.lowerBound,
+                  cuts.contains(left.upperBound) else { continue }
+            finalizedDecisions[index] = decision.replacingWithExactCut(
+                frame: left.upperBound,
+                provenanceStrategyID: provenanceStrategyID
             )
         }
 
@@ -1920,14 +1920,6 @@ nonisolated enum SubtitleAutoCaptionFinalTimingPipeline {
         )
     }
 
-    private static func nearestFrame(to frame: Int, candidates: [Int]) -> Int? {
-        candidates.min { lhs, rhs in
-            let leftDistance = abs(lhs - frame)
-            let rightDistance = abs(rhs - frame)
-            if leftDistance != rightDistance { return leftDistance < rightDistance }
-            return lhs < rhs
-        }
-    }
 }
 
 /// `subtitle_timing_policy_probe` — one record per refinement run.

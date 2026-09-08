@@ -337,6 +337,11 @@ struct NLESubtitleTrimSyncTests {
         #expect(result.subtitles.map(\.text) == ["second", "first"])
         #expect(result.subtitles.count == 2)
         #expect(result.subtitles.map(\.text).joined(separator: " ") == "second first")
+        #expect(Set(result.sourceSubtitleIDBySegmentID.keys) == Set(result.subtitles.map(\.id)))
+        #expect(Set(result.sourceSubtitleIDBySegmentID.values) == [subtitle.id])
+        let repeated = try #require(plan.recomputedPreview(updatedClips: reordered))
+        #expect(repeated.subtitles.map(\.id) == result.subtitles.map(\.id))
+        #expect(repeated.sourceSubtitleIDBySegmentID == result.sourceSubtitleIDBySegmentID)
     }
 
     @Test func adapterPreviewUsesStableWordFragmentsAfterReorder() throws {
@@ -383,6 +388,39 @@ struct NLESubtitleTrimSyncTests {
 
         #expect(preview.subtitles.map(\.text) == ["second", "first"])
         #expect(preview.subtitles.map(\.text).joined(separator: " ") == "second first")
+        #expect(Set(preview.sourceSubtitleIDBySegmentID.keys) == Set(preview.subtitles.map(\.id)))
+        #expect(Set(preview.sourceSubtitleIDBySegmentID.values) == [subtitle.id])
+    }
+
+    @Test func preparedClipReorderRejectsDuplicateSourceSubtitleIDs() {
+        let subtitle = SubtitleSegment(index: 1, start: t(0), end: t(20), text: "same ID")
+        #expect(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: [clip("A", tl: 0, src: 0, frames: 60)],
+            subtitles: [subtitle, subtitle], fps: fps) == nil)
+    }
+
+    @Test func uncertainMergedPreviewRetainsOnlyVisibleSourceMappings() throws {
+        let clips = [clip("A", tl: 0, src: 0, frames: 30), clip("B", tl: 30, src: 30, frames: 30)]
+        let subtitle = SubtitleSegment(index: 1, start: t(0), end: t(60), text: "unaligned sentence")
+        let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: clips, subtitles: [subtitle], fps: fps))
+        let result = try #require(plan.recomputedPreview(updatedClips: clips))
+        #expect(result.subtitles.count == 1)
+        #expect(result.subtitles.first?.text == subtitle.text)
+        #expect(result.subtitleReconciliationMetrics.requiresReview)
+        #expect(result.sourceSubtitleIDBySegmentID == [result.subtitles[0].id: subtitle.id])
+    }
+
+    @Test func identicalTextWithDistinctSourcesKeepsDistinctPreviewOwnership() throws {
+        let clips = [clip("A", tl: 0, src: 0, frames: 30), clip("B", tl: 30, src: 30, frames: 30)]
+        let subtitles = [SubtitleSegment(index: 1, start: t(0), end: t(30), text: "repeat"),
+                         SubtitleSegment(index: 2, start: t(30), end: t(60), text: "repeat")]
+        let plan = try #require(NLESubtitleTrimSync.ClipReorderPlan(
+            previousClips: clips, subtitles: subtitles, fps: fps))
+        let result = try #require(plan.recomputedPreview(updatedClips: [
+            clip("B", tl: 0, src: 30, frames: 30), clip("A", tl: 30, src: 0, frames: 30)]))
+        #expect(result.subtitles.map(\.id) == subtitles.reversed().map(\.id))
+        #expect(result.sourceSubtitleIDBySegmentID == Dictionary(uniqueKeysWithValues: subtitles.map { ($0.id, $0.id) }))
     }
 
     @Test func adapterStageDeleteRejectDoesNotMutateRevision() throws {

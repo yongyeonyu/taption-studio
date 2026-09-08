@@ -101,13 +101,9 @@ extension ContentViewModel {
         alignsNearbyCutEdges: Bool = true
     ) -> SubtitleCutGapAlignmentResult {
         let fps = currentImportedSubtitleNormalizationFPS
-        let magnetThreshold = SubtitleBoundarySnapping.snapThresholdFrames(
-            fps: fps,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-        )
         let threeSecondSnapThreshold = max(
             1,
-            FrameClockSync.frame(for: 3.0, fps: fps, mode: .ceil)
+            FrameClockSync.frame(for: 3.0, fps: fps, mode: .floor)
         )
         return SubtitleCutGapAlignmentPolicy.align(
             source,
@@ -120,7 +116,7 @@ extension ContentViewModel {
                 additionalFrames: additionalExactCutFrames
             ),
             speechRanges: waveformSpeechRanges,
-            nearbyCutSnapThresholdFrames: max(magnetThreshold, threeSecondSnapThreshold),
+            nearbyCutSnapThresholdFrames: threeSecondSnapThreshold,
             alignsNearbyCutEdges: alignsNearbyCutEdges
         )
     }

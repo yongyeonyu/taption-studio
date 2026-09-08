@@ -142,7 +142,7 @@ struct EditorCanvasView: View {
     let voiceScriptState: VoiceScriptAuthoringState
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     @ObservedObject var audioEnhancementCoordinator: AudioEnhancementFeatureCoordinator
-    var onRunAudioEnhancement: (AudioEnhancementRequestedEngineID, Int32, Int32) -> Void = { _, _, _ in }
+    var onRunAudioEnhancement: (AudioEnhancementSettings) -> Void = { _ in }
     var onApplyAudioEnhancement: () -> Void = {}
     var onBypassAudioEnhancement: () -> Void = {}
     var onSelectAudioEnhancementComparison: (AudioEnhancementComparison) -> Void = { _ in }

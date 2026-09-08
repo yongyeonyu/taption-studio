@@ -62,6 +62,25 @@ private final class AudioEnhancementSourceMutatingFileManager: FileManager {
 struct AudioEnhancementAssetStoreTests {
     private typealias Store = AudioEnhancementAssetStore
 
+    @Test func readyDerivativePublishesOriginalSelectionAtomically() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
+        let installed = try Store.install(
+            derivative: fixture.derivative,
+            source: fixture.sourceIdentity,
+            run: fixture.run,
+            projectURL: fixture.projectURL,
+            initialSelection: .original
+        )
+        #expect(installed.manifest.selection == .original)
+        guard case .restored(let restored) = restore(fixture) else {
+            Issue.record("Expected prepared original selection")
+            return
+        }
+        #expect(restored.manifest.selection == .original)
+        #expect(!restored.consumeSelectedEnhancedURL { _ in })
+    }
+
     @Test func validatedDerivativeRoundTripsWithoutChangingOriginalMedia() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.rootURL) }
