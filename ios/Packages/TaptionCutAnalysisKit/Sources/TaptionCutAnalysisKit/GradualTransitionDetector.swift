@@ -78,6 +78,7 @@ enum GradualTransitionDetector {
         let minimumEdgeSupport: Double
         let maximumPlateauBaseline: Double
         let minimumPlateauContrast: Double
+        let minimumHighMotionCoverageContrast: Double
 
         init(
             minimumTurnoverMass: Double = 0.075,
@@ -91,7 +92,8 @@ enum GradualTransitionDetector {
             minimumSpatialCoverage: Double = 0.16,
             minimumEdgeSupport: Double = 0.025,
             maximumPlateauBaseline: Double = 0.015,
-            minimumPlateauContrast: Double = 1.50
+            minimumPlateauContrast: Double = 1.50,
+            minimumHighMotionCoverageContrast: Double = 1.25
         ) {
             self.minimumTurnoverMass = minimumTurnoverMass
             self.minimumMeaningfulStep = minimumMeaningfulStep
@@ -103,6 +105,7 @@ enum GradualTransitionDetector {
             self.minimumEdgeSupport = minimumEdgeSupport
             self.maximumPlateauBaseline = maximumPlateauBaseline
             self.minimumPlateauContrast = minimumPlateauContrast
+            self.minimumHighMotionCoverageContrast = minimumHighMotionCoverageContrast
         }
     }
 
@@ -632,6 +635,16 @@ enum GradualTransitionDetector {
         // Require measured excess over both neighboring motion baselines;
         // raw interval mass alone increases with duration even for a pan.
         let baseline = max(median(prePlateau.map(\.turnover)), median(postPlateau.map(\.turnover)))
+        let plateauCoverage = max(
+            median(prePlateau.map(\.coverage)),
+            median(postPlateau.map(\.coverage))
+        )
+        let transitionCoverage = median(transition.map(\.coverage))
+        let coverageContrast = transitionCoverage / max(1e-12, plateauCoverage)
+        guard baseline <= configuration.maximumPlateauBaseline
+            || coverageContrast >= configuration.minimumHighMotionCoverageContrast else {
+            return nil
+        }
         guard turnoverMass / Double(transition.count) - baseline
                 >= configuration.minimumMeaningfulStep else { return nil }
         guard turnoverMass >= configuration.minimumTurnoverMass * 3 else {

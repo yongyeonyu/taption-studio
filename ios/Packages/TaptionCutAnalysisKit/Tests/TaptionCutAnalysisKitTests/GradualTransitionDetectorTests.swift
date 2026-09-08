@@ -110,6 +110,40 @@ final class GradualTransitionDetectorTests: XCTestCase {
         XCTAssertEqual(results.first?.midpointFrame, (start + end) / 2)
     }
 
+    func testLongMovingShotWithHighPlateauTurnoverIsRejected() {
+        let sceneA = pattern(seed: 71)
+        let sceneB = pattern(seed: 97)
+        var grids = Array(repeating: sceneA, count: 7)
+        let start = grids.count - 1
+        grids.append(contentsOf: linearPath(from: sceneA, to: sceneB, steps: 30))
+        let end = grids.count - 1
+        grids.append(contentsOf: Array(repeating: sceneB, count: 7))
+
+        let results = GradualTransitionDetector.detect(
+            in: features(
+                grids,
+                fps: 60,
+                includesGlobalAppearance: true
+            ),
+            edgeFlowEvidence: flowEvidence(
+                frameCount: grids.count,
+                baselineBirth: 0.08,
+                baselineDeath: 0.08,
+                baselineCoverage: 0.70,
+                spans: [
+                    FlowSpan(
+                        range: start ..< end,
+                        birth: 0.12,
+                        death: 0.11,
+                        coverage: 0.70
+                    ),
+                ]
+            )
+        )
+
+        XCTAssertTrue(results.isEmpty)
+    }
+
     func testMovingShotWithoutTurnoverAboveNeighboringMotionIsRejected() {
         let sceneA = pattern(seed: 71)
         let sceneB = pattern(seed: 97)
