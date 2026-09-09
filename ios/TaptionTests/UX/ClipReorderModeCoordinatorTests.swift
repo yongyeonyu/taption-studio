@@ -1675,7 +1675,9 @@ struct ClipReorderModeCoordinatorTests {
         #expect(model.subtitles == subtitles)
         #expect(model.waveformSpeechRanges == entrySpeechRanges)
         #expect(model.nleClipReorderPendingSubtitles == nil)
-        #expect(probe.livePacketCount == 0)
+        #expect(probe.livePacketCount == 124)
+        #expect(probe.allLivePacketsChanged)
+        #expect(probe.lastFrameRangeCount == 0)
         #expect(sorted[p95Index] <= 4.167)
         #expect(sortedDensitySamples[densityP95Index] <= 4.167)
         #expect((sorted.last ?? .infinity) <= 4.167)
@@ -1716,7 +1718,11 @@ struct ClipReorderModeCoordinatorTests {
         #expect(model.subtitles.map(\.text) == ["first", "second"])
         #expect(model.subtitleSourceRevision == entryRevision)
         #expect(model.nleClipReorderPendingSubtitles == nil)
-        #expect(probe.livePackets.isEmpty)
+        let previewPacket = try #require(probe.livePackets.last)
+        #expect(probe.livePackets.count == 1)
+        #expect(previewPacket.phase == .changed)
+        #expect(previewPacket.clipEditFrameMap?.spans.map(\.clipID) == ["clip_1", "clip_0"])
+        #expect(previewPacket.clipEditFrameMap?.totalFrames == 60)
 
         model.settleNLEClipReorderPreview(from: snapshot)
 
@@ -1809,7 +1815,10 @@ struct ClipReorderModeCoordinatorTests {
             activeClipID: "clip_1"
         ))
         #expect(model.nleClipReorderPendingSubtitles == nil)
-        #expect(probe.livePackets.isEmpty)
+        let previewPacket = try #require(probe.livePackets.last)
+        #expect(probe.livePackets.count == 1)
+        #expect(previewPacket.phase == .changed)
+        #expect(previewPacket.clipEditFrameMap?.spans.map(\.clipID) == ["clip_1", "clip_0"])
         #expect(model.subtitles == snapshot.subtitles)
 
         model.settleNLEClipReorderPreview(from: snapshot)
@@ -1865,7 +1874,8 @@ struct ClipReorderModeCoordinatorTests {
         #expect(model.subtitles.map(\.text) == ["first", "second"])
         #expect(model.subtitleSourceRevision == entryRevision)
         #expect(model.nleClipReorderPendingSubtitles == nil)
-        #expect(probe.livePackets.isEmpty)
+        #expect(probe.livePackets.map(\.phase) == [.changed, .cancelled])
+        #expect(probe.livePackets.first?.clipEditFrameMap?.spans.map(\.clipID) == ["clip_1", "clip_0"])
     }
 
     @MainActor
@@ -1902,7 +1912,8 @@ struct ClipReorderModeCoordinatorTests {
 
         #expect(model.subtitles.map(\.text) == ["second", "first"])
         #expect(model.subtitleSourceRevision == entryRevision + 1)
-        #expect(probe.livePackets.isEmpty)
+        #expect(probe.livePackets.map(\.phase) == [.changed, .cancelled])
+        #expect(probe.livePackets.first?.clipEditFrameMap?.spans.map(\.clipID) == ["clip_1", "clip_0"])
         #expect(probe.committedPackets.count == 1)
         #expect(model.nleClipReorderPendingSubtitles == nil)
     }

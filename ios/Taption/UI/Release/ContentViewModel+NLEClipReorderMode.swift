@@ -438,6 +438,99 @@ nonisolated struct NLEClipReorderSpeechPreviewPlan: Sendable {
 }
 
 extension ContentViewModel {
+    private func nleClipReorderTimelineSnapshotClips(
+        _ clips: [AISSProjectMappedClip]
+    ) -> [TimelineSnapshot.Clip] {
+        clips
+            .filter(\.isVideoTimelineClip)
+            .sorted(by: AISSProjectMappedClip.timelineOrderPrecedes)
+            .map { clip in
+                TimelineSnapshot.Clip(
+                    id: clip.id,
+                    startFrame: clip.timelineStartFrame,
+                    endFrame: clip.timelineEndFrame,
+                    title: clip.displayName
+                )
+            }
+    }
+
+    private func nleClipReorderSourceTotalFrames(
+        from snapshot: ClipReorderDocumentSnapshot
+    ) -> Int {
+        let fps = FrameClockSync.normalizeFPS(
+            snapshot.timeline.nleTimelinePrimaryFPS
+        )
+        return max(
+            1,
+            snapshot.timeline.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+            snapshot.timeline.timelineFillerState.totalFrames,
+            FrameClockSync.maxUpperFrame(
+                for: snapshot.subtitles,
+                fps: fps
+            ),
+            videoState.totalFrames
+        )
+    }
+
+    private func nleClipReorderFrameMap(
+        from snapshot: ClipReorderDocumentSnapshot,
+        to clips: [AISSProjectMappedClip]
+    ) -> TimelineClipEditFrameMap? {
+        let sourceClips = nleClipReorderTimelineSnapshotClips(
+            snapshot.timeline.nleTimelineClips
+        )
+        let destinationClips = nleClipReorderTimelineSnapshotClips(clips)
+        let sourceTotalFrames = nleClipReorderSourceTotalFrames(from: snapshot)
+        let destinationMediaTotalFrames =
+            destinationClips.map(\.endFrame).max() ?? 0
+        let sourceIDs = Set(sourceClips.map(\.id))
+        let destinationIDs = Set(destinationClips.map(\.id))
+        let destinationTotalFrames = sourceIDs == destinationIDs
+            ? max(
+                sourceTotalFrames,
+                destinationMediaTotalFrames,
+                snapshot.timeline.timelineFillerState.totalFrames
+            )
+            : max(
+                1,
+                destinationMediaTotalFrames,
+                snapshot.timeline.timelineFillerState.totalFrames
+            )
+        return TimelineClipEditFrameMap(
+            sourceClips: sourceClips,
+            clips: destinationClips,
+            sourceTotalFrames: sourceTotalFrames,
+            totalFrames: destinationTotalFrames
+        )
+    }
+
+    private func publishNLEClipReorderLiveFrameMap(
+        phase: SubtitleTimelineLivePresentationPacket.Phase,
+        from snapshot: ClipReorderDocumentSnapshot,
+        to clips: [AISSProjectMappedClip]
+    ) {
+        guard phase != .cancelled else {
+            _ = committedSubtitlePresentationCoordinator.publishLive(
+                phase: .cancelled,
+                frameRanges: [:]
+            )
+            nleClipReorderLiveFrameMapIsActive = false
+            return
+        }
+        guard let frameMap = nleClipReorderFrameMap(
+            from: snapshot,
+            to: clips
+        ) else {
+            return
+        }
+        _ = committedSubtitlePresentationCoordinator.publishLive(
+            phase: phase,
+            frameRanges: [:],
+            clipEditFrameMap: frameMap
+        )
+        nleClipReorderLiveFrameMapIsActive = true
+    }
+
     func makeNLEClipReorderDocumentSnapshot() -> ClipReorderDocumentSnapshot {
         ClipReorderDocumentSnapshot(
             documentIdentity: nleClipReorderDocumentIdentity(),
@@ -517,6 +610,7 @@ extension ContentViewModel {
         isNLEClipReorderPreviewSessionActive = true
         nleClipReorderPreviewDocumentSnapshot = snapshot
         nleClipReorderDependentsAreSettled = true
+        nleClipReorderLiveFrameMapIsActive = false
         nleClipReorderPendingSubtitles = nil
         nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
         nleClipReorderPendingSubtitleSourceRevision = nil
@@ -563,10 +657,18 @@ extension ContentViewModel {
 
     func endNLEClipReorderPreviewSession() {
         guard isNLEClipReorderPreviewSessionActive else { return }
+        let sessionSnapshot = nleClipReorderPreviewDocumentSnapshot
         if !nleClipReorderDependentsAreSettled,
            let snapshot = nleClipReorderPreviewDocumentSnapshot,
            !materializeNLEClipReorderDependents(from: snapshot) {
             cancelNLEClipReorder(from: snapshot)
+        }
+        if nleClipReorderLiveFrameMapIsActive, let sessionSnapshot {
+            publishNLEClipReorderLiveFrameMap(
+                phase: .cancelled,
+                from: sessionSnapshot,
+                to: nleTimelineClips
+            )
         }
         isNLEClipReorderPreviewSessionActive = false
         nleClipReorderPreviewDocumentSnapshot = nil
@@ -640,6 +742,11 @@ extension ContentViewModel {
            !plan.subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
         }
+        publishNLEClipReorderLiveFrameMap(
+            phase: .changed,
+            from: snapshot,
+            to: plan.clips
+        )
         logAutomation(
             "nle_clip_edit_preview_updated",
             fields: [
@@ -693,6 +800,11 @@ extension ContentViewModel {
            reordered.contains(where: { $0.id == activeClipID }) {
             selectedNLEClipID = activeClipID
         }
+        publishNLEClipReorderLiveFrameMap(
+            phase: .changed,
+            from: snapshot,
+            to: reordered
+        )
         return true
     }
 
@@ -889,6 +1001,11 @@ extension ContentViewModel {
             focusFrame: snapshot.playheadFrame,
             reason: "clip_reorder_cancel"
         )
+        publishNLEClipReorderLiveFrameMap(
+            phase: .cancelled,
+            from: snapshot,
+            to: snapshot.timeline.nleTimelineClips
+        )
     }
 
     /// Removes only the reorder permutation after a newer clip/subtitle mutation
@@ -1007,6 +1124,11 @@ extension ContentViewModel {
             focusFrame: videoState.currentFrame,
             reason: "clip_reorder_conflict_cancel"
         )
+        publishNLEClipReorderLiveFrameMap(
+            phase: .cancelled,
+            from: snapshot,
+            to: restoredClips
+        )
         return true
     }
 
@@ -1014,6 +1136,11 @@ extension ContentViewModel {
     func confirmNLEClipReorder(from snapshot: ClipReorderDocumentSnapshot) -> Bool {
         guard nleTimelineClips != snapshot.timeline.nleTimelineClips else {
             discardNLEClipReorderSubtitlePreview()
+            publishNLEClipReorderLiveFrameMap(
+                phase: .cancelled,
+                from: snapshot,
+                to: snapshot.timeline.nleTimelineClips
+            )
             return true
         }
         if !nleClipReorderDependentsAreSettled,
@@ -1072,6 +1199,11 @@ extension ContentViewModel {
         publishNLEClipReorderPresentation(
             focusFrame: snapshot.playheadFrame,
             reason: "clip_reorder_confirm"
+        )
+        publishNLEClipReorderLiveFrameMap(
+            phase: .cancelled,
+            from: snapshot,
+            to: nleTimelineClips
         )
         logAutomation(
             "nle_clip_reorder_confirmed",
@@ -1374,10 +1506,6 @@ extension ContentViewModel {
         nleClipReorderPendingSubtitles = nil
         nleClipReorderPendingSubtitlesArePreparedInTimelineOrder = false
         nleClipReorderPendingSubtitleSourceRevision = nil
-        _ = committedSubtitlePresentationCoordinator.publishLive(
-            phase: .cancelled,
-            frameRanges: [:]
-        )
     }
 
     private func publishNLEClipReorderPresentation(

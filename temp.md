@@ -4,16 +4,14 @@
 
 ## 신규 요청 — 실행 대기
 
-- `REL908Q001` 검토 잔여: `TimelineClipSurfaceHostView.swift` overview LOD의 마지막 프레임 선택 검사 한 곳이 destination total 대신 `snapshot.totalFrames`를 사용한다. 동일 함수의 `totalFrames`로 통일하고 삭제 후 마지막 프레임의 overview 하이라이트 회귀 테스트를 추가해야 한다. 현재 211은 설치 checkpoint이며 이 경계의 동작 PASS가 아니다.
-
-- `TMP908P001` — 전체 통합 실행 승인. 원인: prepared-session producer·새 자막 편집 매핑·컷 후보 연결·복구본·커널 양보·도움말 변형이 미완료다. 해결: 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 통합 검증 순서로 기존 승인 소유자를 완성한다. Luna 읽기 전용 독립 검토, 타임라인 단일 담당. 복구본은 Mac에만 생성하고 iPad 원본은 변경하지 않는다. 도움말은 기본 테마/지원 언어별 실제 녹화, 사용자 지정 색상은 기본 예시임을 명시한다. 검증 후 main 커밋·푸시·새 후보 양 기기 직접 설치 승인, TestFlight 제외. 미확인 항목은 완료로 처리하지 않는다.
+- `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
 
 
 
 - `TMP908H001` — 전체 통합 구현 승인: 기존 변경 보존, 편집 동기화 → 컷·자막 보존 → 반복 입력·발열 → 앱 도움말 → 통합 검증. 기존 허용 소유자에 `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh`의 별도 후보 빌드 경로를 추가 승인했다. 기존 1.3.3 봉인본을 덮어쓰지 않는다. 타임라인은 단일 담당, Luna는 독립 콘텐츠·테스트 읽기 전용 검토. Git commit/push 및 TestFlight 업로드 제외. 원인·해결·완료 기준은 아래 통합 항목을 따른다.
   - `TMP908J001` — 대표님 전체 승인으로 검증된 컷 후보의 로컬 commit·annotated tag 생성 승인 완료. 유선 iPad 실기기 재현·로깅·개선도 승인. 기존 봉인본과 사용자 프로젝트를 보존하고, 현재 설치본 진단과 새 후보 검증은 구분한다. 앞서 제외한 push·업로드는 실행하지 않는다. 기존 태그 검증을 우회하지 않는다.
 
-- `CUT908G002` — 범위 확대 승인 (`temp.md ㄱㄱ`): 현재 컷 후보는 미봉인이며 앱은 1.3.3 runtime을 참조한다. `ios/Packages/TaptionCutAnalysisRuntime/Package.swift`, 기존 봉인본을 보존할 별도 `ios/Packages/TaptionCutAnalysisRuntime/Candidates/` 후보 바이너리 경로, 후보 버전 계약(`TaptionCutAnalysisKitVersion.swift`의 별도 후보 사본), `ios/TaptionTests/Core/TaptionCutAnalysisRuntimeBoundaryTests.swift`를 변경 허용한다. 원본 봉인 파일·태그를 덮어쓰지 않는다.
+- `CUT908G002` — 별도 후보 `1.3.4`는 정확도·canonical cold 7 timing·3-slice/API/ABI 검증과 로컬 artifact 보존을 완료했다(`ios/Packages/TaptionCutAnalysisRuntime/Candidates/1.3.4/`). 앱은 계속 shipping 1.3.3 runtime을 참조하며, 앱 연결·실기기 검증·TestFlight는 남아 있다. 원본 봉인 파일·태그와 사용자 프로젝트를 덮어쓰지 않는다.
 - `HLP908G003` — 남은 구현: 일반 화면 이동 외 동작별 실제 UI 기록(문자 분할 커서·버튼 전후 포함), 영어·한국어 외 언어 및 blue/non-white 외 테마 기록을 추가한다. 없는 변형에 다른 동작·언어·테마 기록을 대신 사용하지 않는다. 영어·한국어 일반 화면 이동의 네이티브 기록 연결·직접 입력 정지·마지막 위치 유지·다시 보기·백그라운드 복귀 정지는 구현 및 집중 검증 완료(`ios/Reports/TMP908H001-sync-checkpoint.md`); 실제 표시·실기기·동작 줄이기 검증은 `test.md`에 남긴다. 허용: 기존 Help capture/playback 집중 UITest 소유자, Reports 도움말 자산/기존 preview, Help 콘텐츠 및 검증 문서. 원본 프로젝트는 보존한다.
 
 - `TMP908G001` — 전체 미완료 통합 구현 승인. 기존 dirty 작업 보존, 타임라인 단일 담당, 독립 콘텐츠/테스트는 Luna 읽기 전용 검토. 편집 동기화 → 컷/자막 보존 → 반복 입력/발열 → 도움말 → 집중 테스트/직렬 빌드 순서. 원인: display-tick 문서 미리보기와 lift-only 자막 반영 및 세션 행 연결 미완료. 해결: 준비된 revision/frame 데이터를 입력 안에서 발행하고 확인 시 한 번 확정. 아래 기존 허용 소유자와 집중 테스트, Help 소유자/카탈로그/실제 미디어 자산, 기존 preview, 문서만 수정한다. Git push와 신규 TestFlight 업로드는 포함하지 않는다.
@@ -50,8 +48,7 @@
 - `SYN907K001` — 첫 무음 I는 끝을 현재 프레임으로 맞추고 뒤 자막을 ripple 이동. 일반 무음 축소는 남은 구간에 새 무음을 만들고 뒤 시각 유지. 자막 캔버스 화면 이동을 클립 캔버스로 옮기고 경계/길게 누르기는 유지. 클립 내부 자막 목록은 하단 스크롤바까지 확장하고 세로 스크롤은 탐색만 수행. 모든 선택 표면은 동일 프로젝트 프레임과 클립 중앙 선택을 공유. 기존 스페셜 버튼의 간격/반지름 적용. 원인 후보: 무음 경계 고정 정책, 별도 선택 상태, 기본/수동 스크롤 경쟁. 해결: 명시적 입력 의미와 단일 탐색/스크롤 소유자, 동기적 표시 발행.
 - `CLP907K005` — 좌우 기본 탐색, 왼쪽 Move 토글을 켠 경우만 순서 변경; 진입마다 꺼짐, 길게 눌러 정렬 유지. stable ID/세션 revision/프로젝트 프레임으로 전체 표시를 연결하고 변경 구간만 갱신. 원인: display-tick 클립 반영과 lift-only 자막 재구성의 서로 다른 시점. 해결: 입력 내 동일 revision 표시, confirm 한 번 문서/Undo/저장, cancel 원복, 오래된 seek 차단.
 - `DUP907K002` — 기기 현재 576/백업 451개의 연속 동일 문장 분할 정황. 컷 과검출과 전체 문장 복제는 별도로 진단. 실제 영상 경계 전후 프레임과 실행된 분석 경로 확인 후 조정. 단어 시간+VAD로 단어를 단일 조각에 배정; 부족한 시간은 발화 범위 내 원문 재정렬, 불확실 시 원문 보존/검토. VAD만으로 영상 컷 확정 금지. 기존 프로젝트 보존, 확실한 분할 중복만 별도 복구본에 반영. ETA는 STT와 선택된 컷의 병렬 잔여시간을 반영하고 미상은 계산 중, 모두 완료 시만 00:00.
-  - 컷 후보 허용 소유자: `ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/GradualTransitionDetector.swift`와 `Tests/TaptionCutAnalysisKitTests/GradualTransitionDetectorTests.swift`. 실제 의심 경계 6개 중 A 구간 223은 실제 hard cut이므로 보존하고 나머지 점진 전환 후보 5개를 기존 moving-dissolve 양성/63 경계 ladder와 비교한다. 원인 후보는 이동 중 한쪽에 치우친 edge birth/death를 점진 전환으로 수용하는 조건이다. 균형 조건을 강화한 미봉인 후보를 검증하되 실제 전환 보존이 우선이다. 현재 1.3.3 태그·봉인 바이너리는 그대로 둔다. 재봉인 및 앱 연결 전 별도 후보 버전/태그와 정확도·7회 timing·API/ABI·3 slice 검증이 필요하다.
-- `PLY907K003` — 1,312회 프레임 이동과 재생 후 잔류 반복 입력. 최초 장치는 미확정. 화면/키보드 누름 세션을 검사하고 손 뗌·취소·포커스/모드/화면 변경·재생/정지에서 반복 종료. 늦은 long-press 콜백은 종료된 누름을 재개하지 않음.
+  - 컷 후보 허용 소유자: `ios/Packages/TaptionCutAnalysisKit/Sources/TaptionCutAnalysisKit/GradualTransitionDetector.swift`와 `Tests/TaptionCutAnalysisKitTests/GradualTransitionDetectorTests.swift`. 실제 의심 경계 6개 중 A 구간 223은 실제 hard cut이므로 보존하고 나머지 점진 전환 후보 5개를 기존 moving-dissolve 양성/63 경계 ladder와 비교했다. 균형 조건을 강화한 1.3.4 후보는 정확도·7회 timing·API/ABI·3 slice 검증과 로컬 artifact 보존을 완료했다. shipping 1.3.3 태그·봉인 바이너리는 그대로 두며, 앱 연결과 실기기 검증은 별도 미완료다.
 - `THM907K004` — 발열 상태 편집/재생 우선. 분석/프리워밍/캐시 중복을 억제하고 분석 감속/대기 후 점진 재개. OS thermal 제한을 우회하지 않음.
   - 잔여: 이미 시작된 분석/프리워밍 커널의 편집·재생 중 양보 및 정상/발열 상태 측정. passive prewarm 진입 대기 정책과 실제 kernel 중단은 별도이다.
 

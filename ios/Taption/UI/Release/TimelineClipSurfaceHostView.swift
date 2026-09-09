@@ -1592,7 +1592,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
                         projectFrame: projectFrame,
                         startFrame: clip.startFrame,
                         endFrame: clip.endFrame,
-                        totalFrames: snapshot.totalFrames
+                        totalFrames: totalFrames
                     ) else {
                         continue
                     }

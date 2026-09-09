@@ -1252,6 +1252,7 @@ final class ContentViewModel: ObservableObject {
     var isApplyingNLEClipReorderTransientPreview = false
     var nleClipReorderPreviewDocumentSnapshot: ClipReorderDocumentSnapshot?
     var nleClipReorderDependentsAreSettled = true
+    var nleClipReorderLiveFrameMapIsActive = false
     // Legacy live-row packet storage remains nil in the project-cache path.
     // It is retained only for fail-closed compatibility with an older helper.
     var nleClipReorderPreviewLayoutPlan: NLEClipReorderPreviewLayoutPlan?

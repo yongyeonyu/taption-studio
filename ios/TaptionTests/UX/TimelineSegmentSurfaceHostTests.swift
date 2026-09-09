@@ -4349,6 +4349,74 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.selectedVisibleClipIDForTesting == "b")
     }
 
+    @Test func clipEditOverviewHighlightsDestinationFinalFrame() throws {
+        let clipCount = 1_288
+        let framesPerClip = 10
+        let sourceTotalFrames = clipCount * framesPerClip
+        let source = (0..<clipCount).map { index in
+            TimelineSnapshot.Clip(
+                id: "overview-\(index)",
+                startFrame: index * framesPerClip,
+                endFrame: (index + 1) * framesPerClip,
+                title: "Overview \(index)"
+            )
+        }
+        let deletedIndex = clipCount / 2
+        let destination = source.enumerated().compactMap { index, clip -> TimelineSnapshot.Clip? in
+            guard index != deletedIndex else { return nil }
+            let destinationIndex = index < deletedIndex ? index : index - 1
+            return TimelineSnapshot.Clip(
+                id: clip.id,
+                startFrame: destinationIndex * framesPerClip,
+                endFrame: (destinationIndex + 1) * framesPerClip,
+                title: clip.title
+            )
+        }
+        let destinationTotalFrames = destination.count * framesPerClip
+        let snapshot = TimelineSnapshot(
+            documentVersion: 12,
+            totalFrames: sourceTotalFrames,
+            fps: 30,
+            segments: [],
+            clips: source
+        )
+        let input = TimelineFrameInput(
+            playheadTime: Double(destinationTotalFrames) / 30,
+            playheadFrame: destinationTotalFrames,
+            contentOffsetX: 0,
+            contentWidth: 400,
+            viewportWidth: 400,
+            isPlaying: false
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig)
+        host.applyFrame(snapshot: snapshot, frameInput: input)
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bind(coordinator)
+        defer { host.bind(nil) }
+
+        let map = try #require(
+            TimelineClipEditFrameMap(
+                sourceClips: source,
+                clips: destination,
+                sourceTotalFrames: sourceTotalFrames,
+                totalFrames: destinationTotalFrames
+            )
+        )
+        #expect(
+            coordinator.publishLive(
+                phase: .changed,
+                frameRanges: [:],
+                clipEditFrameMap: map
+            ).allMountedConsumersApplied
+        )
+        #expect(host.usesOverviewLODForTesting)
+        #expect(host.overviewRepresentedClipCountForTesting == destination.count)
+        #expect(host.selectedVisibleClipIDForTesting == destination.last?.id)
+    }
+
     @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {
         let clips = clipSnapshot.clips
         let first = TimelineClipSurfaceSnapshotVersion.resolve(

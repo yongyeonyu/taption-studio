@@ -11,13 +11,13 @@ screenshot alone.
 
 - [ ] `TMP908H001`: 클립 순서 미리보기 중 다른 위치로 탐색한 뒤 lift/settle 시 현재 프레임을 유지하고, 명시적 취소 시 진입 프레임으로 복원하는지 새 iPad 후보에서 확인한다. 집중 테스트 2개 통과는 실제 영상·터치·저장/재열기 증거가 아니다 (`ios/Reports/TMP908H001-sync-checkpoint.md`).
 
-- [ ] `TMP908J001`: 새 후보에서 최대 지연 샘플의 프레임·노드 수·모드 로그와 실제 화면을 대조하고 작업별 240개 이상의 전체 표시 지연을 재측정한다. 기존 iPad209 로그 수집/전면 실행은 새 소스 설치·실기기 동작 PASS가 아니다. 컷 builder 후보 옵션의 스크립트 테스트와 실제 3-slice 봉인·설치도 별도로 판정한다.
+- [ ] `TMP908J001`: 새 후보에서 최대 지연 샘플의 프레임·노드 수·모드 로그와 실제 화면을 대조하고 작업별 240개 이상의 전체 표시 지연을 재측정한다. 기존 iPad209 로그 수집/전면 실행은 새 소스 설치·실기기 동작 PASS가 아니다. 컷 후보 1.3.4의 정확도·cold 7·3-slice 봉인은 완료됐지만, 실제 후보 설치·화면·동작은 별도 미완료다.
 
 - [ ] `TMP908G001`: 새 후보에서 cache revision 교체 중 파형 잔상, 키보드 mode/session 변경·빈 취소 후 반복 종료, 정상/취소/다중 터치 가위 hold를 확인한다. Simulator의 0.8초 hold 두 번 원복은 실기기 증거가 아니다.
 - [ ] `TMP908G001`: 컷 선완료 후 ETA, 편집 충돌 후 최종 STT 발행, passive prewarm 대기·취소·재개를 실제 미디어와 정상/발열 상태에서 확인한다. 정책 테스트는 진행 중 ML 커널의 양보를 증명하지 않는다.
 - [ ] `HLP908F009`, `HLP908G003`: 영어·한국어 blue/non-white 일반 화면 이동의 네이티브 기록 재생을 실제 iPad에서 검증한다. 직접 입력 정지·다시 보기·역탐색·백그라운드·동작 줄이기·VoiceOver와 전체 UI 표시 간격을 확인한다. 시뮬레이터 25개 집중 테스트 및 약 12fps 상태 발행은 실기기 표시 증거가 아니며 최대 약 157ms 간격도 별도로 재측정한다. 다른 동작/언어/테마 자산은 `temp.md`의 미완료 구현으로 남는다. 재생 기록과 실제 편집기 터치 실행을 구분한다.
 
-- [ ] `CUT908E001` / `CUT908E002` / `CUT908E003` — After a new candidate:
+- [ ] `CUT908E001` / `CUT908E002` / `CUT908E003` — Candidate 1.3.4 is sealed separately; on a new candidate device:
   verify exact cut seams, silence removal,
   three-second limit, short residual gaps, unchanged real text/IDs, Undo and
   save/reopen on the iPad project. Read-only device evidence and 117 passing
@@ -85,11 +85,11 @@ finished candidate and are not evidence that its source is complete.
   VAD supports speech alignment without confirming visual cuts, uncertain text
   remains reviewable, and only a separate recovered project changes. Verify
   combined STT/cut ETA under either completion order and unknown estimates.
-- [ ] `PLY907K003` — Touch/keyboard hold, additional contacts, cancellation,
+- [ ] `PLY907K003` — Simulator source-focused proof is 88 executed/passed with 0 failed/skipped; physical UIKit touch/keyboard hold, additional contacts, cancellation,
   focus/mode/scene changes and redundant play/pause requests must leave no
   repeat running and allow normal use without restarting the app. Pure press
   policy tests do not prove UIKit multitouch cancellation.
-- [ ] `THM907K004` — Repeat editing/navigation under nominal and sustained
+- [ ] `THM907K004` — Simulator resource-policy proof is included in the 88 passed tests; repeat editing/navigation under nominal and sustained
   elevated thermal states; verify background analysis pacing, cancellation and
   staged recovery without starving foreground playback or editing. Record
   actual thermal state and full input latency separately from worker counts.
