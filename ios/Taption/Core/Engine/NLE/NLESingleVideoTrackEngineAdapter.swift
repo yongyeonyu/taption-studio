@@ -162,21 +162,27 @@ nonisolated enum NLESingleVideoTrackEngineAdapter {
         var rebuilt: [AISSProjectMappedClip] = []
         rebuilt.reserveCapacity(packagedClips.count)
         for clip in packagedClips {
-            let sourceTemplates = originals.filter {
-                $0.sourceInstanceID == clip.sourceInstanceID &&
-                $0.timelineTrackID == clip.trackID &&
-                $0.isVideoTimelineClip == clip.isVideo &&
-                $0.sourceStartFrame <= clip.sourceStartFrame &&
-                $0.sourceEndFrame >= clip.sourceEndFrame
-            }
-            guard let template = originalsByID[clip.id]
-                    ?? (sourceTemplates.count == 1 ? sourceTemplates[0] : fallbackTemplate) else {
-                return nil
-            }
-            if let original = originalsByID[clip.id], packageClip(original) == clip {
+            let original = originalsByID[clip.id]
+            if let original, packageClip(original) == clip {
                 rebuilt.append(original)
                 continue
             }
+            var template = original
+            if template == nil {
+                for candidate in originals where
+                    candidate.sourceInstanceID == clip.sourceInstanceID &&
+                    candidate.timelineTrackID == clip.trackID &&
+                    candidate.isVideoTimelineClip == clip.isVideo &&
+                    candidate.sourceStartFrame <= clip.sourceStartFrame &&
+                    candidate.sourceEndFrame >= clip.sourceEndFrame {
+                    if template != nil {
+                        template = fallbackTemplate
+                        break
+                    }
+                    template = candidate
+                }
+            }
+            guard let template = template ?? fallbackTemplate else { return nil }
             let sourceFPS = FrameClockSync.normalizeFPS(clip.sourceFPS)
             let sourceFrameCount = max(1, clip.sourceEndFrame - clip.sourceStartFrame)
             rebuilt.append(AISSProjectMappedClip(

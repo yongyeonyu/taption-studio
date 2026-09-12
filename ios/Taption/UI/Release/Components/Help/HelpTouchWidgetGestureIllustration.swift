@@ -594,25 +594,6 @@ struct HelpTouchWidgetGestureIllustration: View {
         context.stroke(path, with: .color(palette.accentPrimary), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 
-    private func drawButtonGrid(in context: inout GraphicsContext, size: CGSize) {
-        let cell = CGSize(width: 42, height: 24)
-        let gap: CGFloat = 7
-        let startX = (size.width - cell.width * 2 - gap) / 2
-        let startY = (size.height - cell.height * 3 - gap * 2) / 2
-        for row in 0..<3 {
-            for column in 0..<2 {
-                let rect = CGRect(
-                    x: startX + CGFloat(column) * (cell.width + gap),
-                    y: startY + CGFloat(row) * (cell.height + gap),
-                    width: cell.width,
-                    height: cell.height
-                )
-                context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(palette.accentPrimary.opacity(0.14)))
-                context.stroke(Path(roundedRect: rect, cornerRadius: 5), with: .color(palette.accentPrimary.opacity(0.6)), lineWidth: 1)
-            }
-        }
-    }
-
     private func drawZoomControls(in context: inout GraphicsContext, size: CGSize) {
         drawButtonRail(in: &context, size: size, count: 4, highlighted: 2)
         let center = point(0.5, 0.51, size)

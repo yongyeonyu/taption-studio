@@ -130,12 +130,14 @@ forbidden edges apply before implementation:
   project/interchange DTOs, stable coding keys, schema identity and deterministic
   validation. It owns the FCPXML-assets manifest, project-browser metadata,
   marker and edit-environment sidecars, their deterministic migrations,
-  FCPXML/SRT time codecs and byte/hash integrity without changing persisted
-  coding keys.
+  FCPXML/SRT time codecs, shared chapter text formatting and byte/hash integrity
+  without changing persisted coding keys.
 - The canonical writer, reader and managed-project store consume package DTOs
   directly. App adapters remain only when they convert app models or add frame
   semantics; file coordination, path containment, atomic publication, rollback
   and security-scoped access remain app-owned.
+- Chapter marker filtering, frame conversion and the export's first-chapter
+  zero origin remain app-owned; export and navigation use the package text codec.
 - The package must not import SwiftUI, UIKit, AppKit or AVFoundation. CryptoKit
   is admitted only for deterministic project-asset SHA-256 validation. It owns no
   app models, project stores or security-scoped URL owners. It does not create a

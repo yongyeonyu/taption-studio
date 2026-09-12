@@ -308,55 +308,50 @@ extension ContentViewModel {
             projectPath: projectPath,
             sourceKey: key
         ) {
-            Task.detached(priority: .utility) { [weak self] in
-                // An overlay the user emptied (every revision reverted) must
-                // OVERWRITE its previously persisted asset — skipping it would
-                // resurrect the cleared edits on reopen. An overlay that is
-                // empty AND has no asset on disk is already in sync and only
-                // needs its bookkeeping mark.
-                if overlay.isEmpty,
-                   !FileManager.default.fileExists(
-                       atPath: AISSProjectSourceSubtitleAssetStore.overlayManifestURL(
-                           projectURL: projectURL,
-                           sourceKey: key
-                       ).path
-                   ) {
-                    await MainActor.run { [weak self] in
-                        self?.nleSourceSubtitleStore.markOverlayPersisted(
-                            projectPath: projectPath,
-                            sourceKey: key
-                        )
+            nleSourceSubtitleStore.persistOverlay(
+                overlay,
+                projectPath: projectPath,
+                sourceKey: key
+            ) { [weak self] in
+                await Task.detached(priority: .utility) { [weak self] in
+                    // An overlay the user emptied (every revision reverted) must
+                    // OVERWRITE its previously persisted asset — skipping it would
+                    // resurrect the cleared edits on reopen. An overlay that is
+                    // empty AND has no asset on disk is already in sync and only
+                    // needs its bookkeeping mark.
+                    if overlay.isEmpty,
+                       !FileManager.default.fileExists(
+                           atPath: AISSProjectSourceSubtitleAssetStore.overlayManifestURL(
+                               projectURL: projectURL,
+                               sourceKey: key
+                           ).path
+                       ) {
+                        return true
                     }
-                    return
-                }
-                let saved = AISSProjectSourceSubtitleAssetStore.save(
-                    overlay: overlay,
-                    sourceKey: key,
-                    projectURL: projectURL
-                )
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    if saved {
-                        self.nleSourceSubtitleStore.markOverlayPersisted(
-                            projectPath: projectPath,
-                            sourceKey: key
-                        )
-                    }
-                    self.logAutomation(
-                        "project_source_subtitle_asset_saved",
-                        fields: [
-                            "saved": .bool(saved),
-                            "project": .string(projectName),
-                            "role": .string("overlay"),
-                            "source_digest": .string(
-                                AISSProjectSourceSubtitleAssetStore.digest(key)
-                            ),
-                            "revision_count": .int(overlay.revisions.count),
-                            "insertion_count": .int(overlay.insertions.count),
-                            "status": .string(saved ? "ok" : "encode_or_write_failed")
-                        ]
+                    let saved = AISSProjectSourceSubtitleAssetStore.save(
+                        overlay: overlay,
+                        sourceKey: key,
+                        projectURL: projectURL
                     )
-                }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.logAutomation(
+                            "project_source_subtitle_asset_saved",
+                            fields: [
+                                "saved": .bool(saved),
+                                "project": .string(projectName),
+                                "role": .string("overlay"),
+                                "source_digest": .string(
+                                    AISSProjectSourceSubtitleAssetStore.digest(key)
+                                ),
+                                "revision_count": .int(overlay.revisions.count),
+                                "insertion_count": .int(overlay.insertions.count),
+                                "status": .string(saved ? "ok" : "encode_or_write_failed")
+                            ]
+                        )
+                    }
+                    return saved
+                }.value
             }
         }
     }

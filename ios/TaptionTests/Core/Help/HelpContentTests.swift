@@ -334,7 +334,7 @@ struct HelpContentTests {
             "dependency-taptioncutanalysisruntime": "1.3.3",
             "dependency-taptioncutanalysiskit": "1.3.3",
             "dependency-taptiondav1d": "1.0.0",
-            "dependency-taptionprojectformatkit": "01.00.00",
+            "dependency-taptionprojectformatkit": "01.01.00",
             "dependency-taptionspeechservercore": "01.00.00",
             "dependency-taptionspeechpolicy": "01.02.00",
             "dependency-taptionsubtitlepolicy": "01.02.00",

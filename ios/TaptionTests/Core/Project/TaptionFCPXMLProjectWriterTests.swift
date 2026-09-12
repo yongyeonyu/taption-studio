@@ -5,10 +5,66 @@ import TaptionSubtitlePolicy
 import Testing
 @testable import Taption
 
+private final class SubtitleBackupWriteFailingFileManager: FileManager, @unchecked Sendable {
+    let blockedBackupURL: URL
+
+    init(blockedBackupURL: URL) {
+        self.blockedBackupURL = blockedBackupURL
+        super.init()
+    }
+
+    override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        // The rollback snapshot has already been captured. A directory at the
+        // backup destination makes the subsequent atomic file write fail.
+        try createDirectory(at: blockedBackupURL, withIntermediateDirectories: true)
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+    }
+}
+
 /// Native FCPXML + `<name>.assets` round trip.
 struct TaptionFCPXMLProjectWriterTests {
     private func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
     private func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+
+    @Test func explicitBackupFailurePreservesCanonicalGeneration() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BackupFailure-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let projectURL = directory.appendingPathComponent("Project.fcpxml")
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/backup-source.mov"),
+            displayName: "Source", duration: 2, fps: 30, width: 1920, height: 1080
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL, video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Before")],
+            clips: [], environment: .empty, styleSettings: .desktopDefault
+        )
+        let srtURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL)
+        let urls = [projectURL, srtURL, TaptionFCPXMLProjectWriter.manifestURL(for: projectURL)]
+        let before = try urls.map { try Data(contentsOf: $0) }
+        let backupURL = srtURL.deletingLastPathComponent().appendingPathComponent("Project.backup.srt")
+        let writer = TaptionFCPXMLProjectWriter(
+            fileManager: SubtitleBackupWriteFailingFileManager(blockedBackupURL: backupURL)
+        )
+        do {
+            _ = try writer.write(
+                to: projectURL, video: video,
+                subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "After")],
+                clips: [], environment: .empty, styleSettings: .desktopDefault
+            )
+            Issue.record("An explicit backup failure must fail the save")
+        } catch {
+            // The existing transaction rollback preserves the previous save.
+        }
+        #expect(try urls.map { try Data(contentsOf: $0) } == before)
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL) != nil)
+        #expect(!FileManager.default.fileExists(atPath: backupURL.path))
+    }
 
     @Test func writesFcpxmlSidecarAndSrtThatRoundTrip() throws {
         let fm = FileManager.default

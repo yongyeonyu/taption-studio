@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 /// Owner 07-29: the chapter menu used to hide itself.
 ///
@@ -38,7 +39,7 @@ nonisolated enum ChapterMenuVisibilityContract {
         existing markers: [TimelineMarker]
     ) -> String {
         let trimmed = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = trimmed.isEmpty ? YouTubeChapterExport.defaultTitlePrefix : trimmed
+        let base = trimmed.isEmpty ? TaptionChapterTextCodec.defaultTitlePrefix : trimmed
         let chapterCount = markers.filter { $0.hasChapterTitle }.count
         return "\(base) \(chapterCount + 1)"
     }

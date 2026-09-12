@@ -1,9 +1,55 @@
 import CoreGraphics
 import Foundation
+import TaptionCoreEngine
 import Testing
 @testable import Taption
 
 struct NLESingleVideoTrackEditorTests {
+    @Test(arguments: [1, 10, 100, 300])
+    func rebuildPreservesEveryUnchangedOriginal(count: Int) {
+        let clips = (0..<count).map {
+            mappedClip(id: "clip_\($0)", order: $0, startFrame: $0 * 30, endFrame: ($0 + 1) * 30)
+        }
+        #expect(NLESingleVideoTrackEngineAdapter.rebuild(
+            clips.map(packageClip), originals: clips, timelineFPS: 30
+        ) == clips)
+    }
+
+    @Test func rebuildResolvesUniqueAmbiguousAndMissingSourceTemplates() throws {
+        let original = mappedClip(id: "original", order: 0, startFrame: 0, endFrame: 60)
+        let sharedSource = try #require(NLESingleVideoTrackEngineAdapter.rebuild(
+            [packageClip(original).remapped(id: "shared")], originals: [original], timelineFPS: 30
+        )?.first)
+        let fallback = mappedClip(id: "fallback", order: 2, startFrame: 60, endFrame: 120)
+        let renamed = packageClip(original).remapped(id: "new", sourceStartFrame: 10, sourceEndFrame: 30)
+        let unique = try #require(NLESingleVideoTrackEngineAdapter.rebuild(
+            [renamed], originals: [original, fallback], splitTemplateID: fallback.id, timelineFPS: 30
+        )?.first)
+        #expect(unique.sourceURL == original.sourceURL)
+        #expect(unique.sourceStartFrame == 10)
+        #expect(unique.sourceEndFrame == 30)
+        let ambiguous = try #require(NLESingleVideoTrackEngineAdapter.rebuild(
+            [renamed], originals: [original, sharedSource, fallback],
+            splitTemplateID: fallback.id, timelineFPS: 30
+        )?.first)
+        #expect(ambiguous.sourceURL == fallback.sourceURL)
+        #expect(NLESingleVideoTrackEngineAdapter.rebuild(
+            [renamed], originals: [original, sharedSource], timelineFPS: 30
+        ) == nil)
+        #expect(NLESingleVideoTrackEngineAdapter.rebuild(
+            [renamed], originals: [fallback], timelineFPS: 30
+        ) == nil)
+        #expect(NLESingleVideoTrackEngineAdapter.rebuild(
+            [packageClip(original)], originals: [original, original], timelineFPS: 30
+        ) == nil)
+        let sameID = try #require(NLESingleVideoTrackEngineAdapter.rebuild(
+            [packageClip(original).remapped(sourceEndFrame: 90)],
+            originals: [original, sharedSource, fallback], splitTemplateID: fallback.id, timelineFPS: 30
+        )?.first)
+        #expect(sameID.sourceURL == original.sourceURL)
+        #expect(sameID.sourceEndFrame == 90)
+    }
+
     @Test func trimChangesTimelineAndSourceRangeOnOneVideoTrack() throws {
         let clip = mappedClip(
             id: "clip_a",

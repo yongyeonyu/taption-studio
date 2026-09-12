@@ -261,7 +261,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             // Explicit Save preserves the previous latest subtitle as one fixed
             // backup. Autosave skips this and updates only the latest subtitle.
             let subtitleBackupURL = createsSubtitleBackup
-                ? backupPreviousSRTIfPresent(srtURL: srtURL)
+                ? try backupPreviousSRTIfPresent(srtURL: srtURL)
                 : nil
 
             // SRT uses the normalized style (matches the .aissproj / FCPXML export
@@ -497,7 +497,7 @@ nonisolated struct TaptionFCPXMLProjectWriter {
     /// Copies the existing `<name>.srt` to `<name>.backup.srt`. The fixed path
     /// atomically replaces the previous backup so exactly one is retained.
     /// No-op on the first save. Backs up the subtitle file only.
-    private nonisolated func backupPreviousSRTIfPresent(srtURL: URL) -> URL? {
+    private nonisolated func backupPreviousSRTIfPresent(srtURL: URL) throws -> URL? {
         guard fileManager.fileExists(atPath: srtURL.path) else { return nil }
         let directory = srtURL.deletingLastPathComponent()
         let stem = srtURL.deletingPathExtension().lastPathComponent
@@ -513,13 +513,9 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         }
 
         let backupURL = directory.appendingPathComponent("\(stem).backup.srt")
-        do {
-            let previousLatest = try Data(contentsOf: srtURL)
-            try previousLatest.write(to: backupURL, options: .atomic)
-            return backupURL
-        } catch {
-            return nil
-        }
+        let previousLatest = try Data(contentsOf: srtURL)
+        try previousLatest.write(to: backupURL, options: .atomic)
+        return backupURL
     }
 
     private nonisolated static func fixedSubtitleBackupURL(for srtURL: URL) -> URL {

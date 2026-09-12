@@ -133,13 +133,6 @@ enum BottomMenuItemPresentation {
         max(0, containerHeight) * mainMenuVerticalCenterRatio
     }
 
-    static func selectedColor(whiteModeEnabled: Bool) -> Color {
-        if whiteModeEnabled {
-            return EditorChromePalette(isWhiteModeEnabled: true).accentPrimary
-        }
-        return EditorAccentThemeRuntime.currentTheme.menuSelectionAccent
-    }
-
     static func foregroundHex(isEnabled: Bool, isSelected: Bool, isPressed: Bool = false) -> String {
         guard isEnabled else { return normalTextHex }
         return (isSelected || isPressed) ? selectedTextHex : normalTextHex

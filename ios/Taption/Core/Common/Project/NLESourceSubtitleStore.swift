@@ -32,6 +32,8 @@ final class NLESourceSubtitleStore {
     /// save is idempotent.
     private var persistedDomainPairs: Set<String> = []
     private var persistedOverlayPairs: Set<String> = []
+    private var overlayPersistenceTasks: [String: (id: UUID, task: Task<Void, Never>)] = [:]
+    private var persistenceSessionID = UUID()
 
     // MARK: - Raw domain
 
@@ -128,7 +130,45 @@ final class NLESourceSubtitleStore {
         persistedOverlayPairs.contains("\(projectPath)|\(sourceKey)")
     }
 
+    /// Order writes to one project/source and acknowledge only the saved value.
+    /// The writer stays outside this resident store; its task includes disk
+    /// completion so an older write cannot overtake a newer revision.
+    @discardableResult
+    func persistOverlay(
+        _ overlay: NLESourceSubtitleOverlay,
+        projectPath: String,
+        sourceKey: String,
+        write: @escaping @Sendable () async -> Bool
+    ) -> Task<Void, Never> {
+        let pair = "\(projectPath)|\(sourceKey)"
+        let predecessor = overlayPersistenceTasks[pair]?.task
+        let requestID = UUID()
+        let sessionID = persistenceSessionID
+        let task = Task { [weak self] in
+            await predecessor?.value
+            guard let self else { return }
+            defer {
+                if self.overlayPersistenceTasks[pair]?.id == requestID {
+                    self.overlayPersistenceTasks.removeValue(forKey: pair)
+                }
+            }
+            guard !Task.isCancelled, self.persistenceSessionID == sessionID,
+                  self.overlays[sourceKey] == overlay else { return }
+            let saved = await write()
+            guard saved, !Task.isCancelled, self.persistenceSessionID == sessionID,
+                  self.overlays[sourceKey] == overlay else { return }
+            self.markOverlayPersisted(projectPath: projectPath, sourceKey: sourceKey)
+        }
+        overlayPersistenceTasks[pair] = (requestID, task)
+        return task
+    }
+
     func removeAll() {
+        persistenceSessionID = UUID()
+        // Keep the chains until in-flight disk writes drain, including when the
+        // same project is reopened immediately. Their completions cannot mark
+        // the new session clean.
+        for pending in overlayPersistenceTasks.values { pending.task.cancel() }
         domains.removeAll()
         overlays.removeAll()
         accessOrder.removeAll()

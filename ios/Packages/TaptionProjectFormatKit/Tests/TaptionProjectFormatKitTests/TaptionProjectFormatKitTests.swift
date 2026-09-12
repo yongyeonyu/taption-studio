@@ -182,7 +182,7 @@ import Testing
 }
 
 @Test func packageVersionIsStable() {
-    #expect(TaptionProjectFormatKitVersion.current == "01.00.00")
+    #expect(TaptionProjectFormatKitVersion.current == "01.01.00")
 }
 
 @Test func editEnvironmentKeepsSchemaKeysAndPartialDecode() throws {

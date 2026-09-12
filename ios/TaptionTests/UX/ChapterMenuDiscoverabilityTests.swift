@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 import TaptionBottomMenuKit
 import Testing
 @testable import Taption
@@ -49,7 +50,7 @@ struct ChapterMenuDiscoverabilityTests {
         // Blank prefix falls back rather than producing a leading-space title.
         #expect(
             ChapterMenuVisibilityContract.nextDefaultChapterTitle(prefix: "   ", existing: [])
-                == "\(YouTubeChapterExport.defaultTitlePrefix) 1"
+                == "\(TaptionChapterTextCodec.defaultTitlePrefix) 1"
         )
     }
 

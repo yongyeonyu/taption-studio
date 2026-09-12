@@ -204,6 +204,34 @@ class DependencyVersionCatalogTests(unittest.TestCase):
 
             self.assertEqual(set(manifests), {"LocalKit"})
 
+    def test_package_manifest_discovery_preserves_nested_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package_root = root / "ios/Packages/LocalKit"
+            candidate = package_root / "Candidates/1.3.4/Package.swift"
+            candidate.parent.mkdir(parents=True)
+            content = 'let package = Package(name: "LocalKit")'
+            (package_root / "Package.swift").write_text(content, encoding="utf-8")
+            candidate.write_text(content, encoding="utf-8")
+
+            manifests = catalog.package_manifests(root)
+
+            self.assertEqual(set(manifests), {"LocalKit"})
+            self.assertEqual(manifests["LocalKit"].relative_path,
+                             "ios/Packages/LocalKit/Package.swift")
+            self.assertEqual(candidate.read_text(encoding="utf-8"), content)
+
+    def test_duplicate_root_package_names_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ("First", "Second"):
+                manifest = root / "ios/Packages" / folder / "Package.swift"
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text('let package = Package(name: "Duplicate")',
+                                    encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate local package name"):
+                catalog.package_manifests(root)
+
     def test_revision_only_pin_is_rejected(self) -> None:
         pin = {
             "identity": "example",

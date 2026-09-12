@@ -4,6 +4,10 @@
 
 ## 신규 요청 — 실행 대기
 
+- `REL913A001` — 승인된 리팩토링 변경을 main에 commit/push하고 새 TestFlight 후보를 배포한다. 원인: 검증 소스가 아직 미커밋이며 기존 213과 다르다. 해결: 버전 소유자·checkpoint·활성 릴리스 노트만 추가 변경해 214를 고정하고, build_lock 직렬 archive/export/upload 후 VALID와 Internal 그룹 빌드·테스터 브라우저 화면을 readback한다. 기존 미완료 큐와 봉인본은 보존한다.
+- `RFR913A008` — 기존 도움말 구성 테스트 4개가 main-menu 원복 상태와 불일치한다(목록 10/기대9, 슬라이드51/기대39, prefix 누락). 이번 코드 변경과 분리하여 현재 도움말 계약 대조 후 정비할 항목으로 유지한다.
+- `RFR913A009` — 프로세스 강제종료 시 FCPXML/sidecar 다중 파일 세대의 원자성이 보장되지 않는 구조를 검토했다. 기존 형식을 보존하는 복구 journal 또는 세대 저장/reader 계약 설계가 필요하며 완료로 처리하지 않는다.
+
 - `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
 
 

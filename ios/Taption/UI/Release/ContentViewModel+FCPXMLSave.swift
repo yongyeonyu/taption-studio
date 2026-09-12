@@ -210,16 +210,7 @@ extension ContentViewModel {
                     fps: videoState.normalizedFPS
                 )
             )
-            await persistProjectNLEClipEditCache(
-                projectURL: result.projectURL,
-                canonicalSRTURL: result.srtSidecarURL,
-                savedClips: nleCacheClips,
-                savedSubtitles: subtitles,
-                savedTransitions: nleCacheTransitions,
-                savedTransitionDetails: nleCacheTransitionDetails,
-                fps: videoState.normalizedFPS,
-                totalFrames: nleCacheTotalFrames
-            )
+            let nleCacheFPS = videoState.normalizedFPS
             // Source-subtitle structure: a newly minted bundle opts in; the
             // marker plus every resident raw-caption domain and revision
             // overlay are persisted beside the other sidecar assets (each
@@ -278,6 +269,18 @@ extension ContentViewModel {
                     "video_mode": .string(videoMode.rawValue),
                     "status": .string("ok")
                 ]
+            )
+            // Publish the saved snapshot and its baseline before suspending.
+            // Edits made while the optional cache writes must remain dirty.
+            await persistProjectNLEClipEditCache(
+                projectURL: result.projectURL,
+                canonicalSRTURL: result.srtSidecarURL,
+                savedClips: nleCacheClips,
+                savedSubtitles: subtitles,
+                savedTransitions: nleCacheTransitions,
+                savedTransitionDetails: nleCacheTransitionDetails,
+                fps: nleCacheFPS,
+                totalFrames: nleCacheTotalFrames
             )
             return true
         } catch {

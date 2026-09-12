@@ -109,9 +109,9 @@ def framework_version(
 
 def package_manifests(root: Path) -> dict[str, PackageManifest]:
     manifests: dict[str, PackageManifest] = {}
-    for manifest in sorted((root / "ios/Packages").rglob("Package.swift")):
-        if ".build" in manifest.parts or ".swiftpm" in manifest.parts:
-            continue
+    # Match the dependency graph's package roots, not nested frozen candidates
+    # or SwiftPM checkouts owned by those packages.
+    for manifest in sorted((root / "ios/Packages").glob("*/Package.swift")):
         relative = str(manifest.relative_to(root))
         text = manifest.read_text(encoding="utf-8")
         name = require_match(

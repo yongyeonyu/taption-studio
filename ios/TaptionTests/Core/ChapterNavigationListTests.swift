@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 
@@ -94,7 +95,7 @@ struct ChapterNavigationListTests {
             markers: [TimelineMarker(id: "a", frame: 0, chapterTitle: long)],
             fps: fps
         )
-        #expect(entries[0].title.count == YouTubeChapterExport.maximumTitleLength)
+        #expect(entries[0].title.count == TaptionChapterTextCodec.maximumTitleLength)
     }
 
     @Test func currentChapterIsTheLastOneAtOrBeforeThePlayhead() {
@@ -248,7 +249,7 @@ struct ChapterNavigationListTests {
     @Test func aTitleDerivedFromTheMemoShowsOnlyWhatTheLengthCapDropped() {
         // The one case where a title-from-memo row still has something to add:
         // the title cap truncated the memo, so the remainder is new text.
-        let head = String(repeating: "a", count: YouTubeChapterExport.maximumTitleLength)
+        let head = String(repeating: "a", count: TaptionChapterTextCodec.maximumTitleLength)
         let tail = " and the part the title had to drop"
         let marker = TimelineMarker(id: "a", frame: 0, label: head + tail)
         let entries = ChapterNavigationList.entries(markers: [marker], fps: fps)
@@ -290,13 +291,13 @@ struct ChapterNavigationListTests {
     @Test func exportTitleFlatteningIsUnchangedByTheMemoLine() {
         // memoLine reuses the export's flattening helper; the export's own
         // output must be byte-identical to before the split.
-        #expect(YouTubeChapterExport.singleLineText("one\n\n two \r three") == "one two three")
-        #expect(YouTubeChapterExport.singleLineText("   ") == "")
+        #expect(TaptionChapterTextCodec.singleLineText("one\n\n two \r three") == "one two three")
+        #expect(TaptionChapterTextCodec.singleLineText("   ") == "")
         #expect(
-            YouTubeChapterExport.chapterTitle("one\n\n two \r three", index: 0)
+            TaptionChapterTextCodec.chapterTitle("one\n\n two \r three", index: 0)
                 == "one two three"
         )
-        #expect(YouTubeChapterExport.chapterTitle("   ", index: 4) == "Chapter 5")
+        #expect(TaptionChapterTextCodec.chapterTitle("   ", index: 4) == "Chapter 5")
     }
 
     @Test func chapterRowRendersTheMemoAsAGraySecondaryLine() throws {

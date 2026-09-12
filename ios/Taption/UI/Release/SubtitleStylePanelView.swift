@@ -553,31 +553,6 @@ struct SubtitleStylePopupView: View {
         }
     }
 
-    // Preset library trigger. Moved from the top-right header to the footer's
-    // bottom-left (owner 345). Behavior unchanged: opens the preset overlay
-    // which provides save/load (apply-a-preset).
-    private var presetsButton: some View {
-        Button(uiText(key: "subtitle_style.presets", source: AppUIStrings.subtitleStylePresetsTitle)) {
-            presetErrorMessage = nil
-            presetNameDraft = ""
-            reloadPresetLibrary()
-            isPresetOverlayPresented = true
-        }
-        .buttonStyle(.plain)
-        .font(.system(
-            size: TaptionTypographyMetrics.buttonFontSize,
-            weight: .semibold
-        ))
-        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-        .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-        .padding(.horizontal, 12)
-        .background(editorInterfaceSettings.palette.chromeWash(0.05))
-        .taptionSoftControlChrome(
-            border: editorInterfaceSettings.palette.chromeOutline(0.16)
-        )
-        .accessibilityIdentifier("button.subtitle_style.presets")
-    }
-
     private var styleTabs: some View {
         CompactPopupSegmentedControl(
             items: Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings),

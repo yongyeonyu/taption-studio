@@ -2016,17 +2016,6 @@ struct FooterVideoTransportControlsView: View {
         return repositionPlan.previewOffset(translation: repositionTranslation)
     }
 
-    private func activatePlaybackWidgetReposition() {
-        guard repositionPlan != nil else { return }
-        repositionTranslation = 0
-        repositionController.activate(.playbackWidget)
-    }
-
-    private var playbackWidgetRepositionLongPressAction: (() -> Void)? {
-        guard repositionPlan != nil else { return nil }
-        return activatePlaybackWidgetReposition
-    }
-
     @ViewBuilder
     private func repositionGuides(_ plan: WidgetRepositionDragPlan) -> some View {
         ForEach(plan.destinations.indices, id: \.self) { index in

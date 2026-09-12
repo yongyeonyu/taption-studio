@@ -497,6 +497,87 @@ struct NLESourceSubtitleRecognitionSchedulerTests {
         #expect(resolved[0].provenance == .revised)
     }
 
+    @Test func staleOverlaySaveCannotAcknowledgeANewerEdit() async {
+        let store = NLESourceSubtitleStore()
+        let entry = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "A", origin: .importedFile)
+        let first = NLESourceSubtitleOverlay().applyingEdit(entry)
+        let newer = first.applyingEdit(entry.updatingText("B"))
+        let started = AsyncGate()
+        let release = AsyncGate()
+        store.setOverlay(first, for: Self.sourceKey)
+        let save = store.persistOverlay(first, projectPath: "/project", sourceKey: Self.sourceKey) {
+            await started.open()
+            await release.wait()
+            return true
+        }
+        await started.wait()
+        store.setOverlay(newer, for: Self.sourceKey)
+        await release.open()
+        await save.value
+        #expect(store.overlay(for: Self.sourceKey) == newer)
+        #expect(!store.isOverlayPersisted(projectPath: "/project", sourceKey: Self.sourceKey))
+    }
+
+    @Test func overlayWritesAreOrderedAndEmptyRevisionSurvivesReopen() async throws {
+        let projectURL = try Self.makeProjectURL()
+        defer { try? FileManager.default.removeItem(at: projectURL.deletingLastPathComponent()) }
+        let store = NLESourceSubtitleStore()
+        let entry = NLESourceSubtitleEntry(startFrame: 0, endFrame: 30, text: "A", origin: .importedFile)
+        let first = NLESourceSubtitleOverlay().applyingEdit(entry)
+        let started = AsyncGate()
+        let release = AsyncGate()
+        let completions = ChunkRecorder()
+        store.setOverlay(first, for: Self.sourceKey)
+        let firstSave = store.persistOverlay(first, projectPath: projectURL.path, sourceKey: Self.sourceKey) {
+            await started.open()
+            await release.wait()
+            let saved = AISSProjectSourceSubtitleAssetStore.save(
+                overlay: first, sourceKey: Self.sourceKey, projectURL: projectURL
+            )
+            completions.append(0..<1)
+            return saved
+        }
+        await started.wait()
+        store.setOverlay(.empty, for: Self.sourceKey)
+        let nextSave = store.persistOverlay(.empty, projectPath: projectURL.path, sourceKey: Self.sourceKey) {
+            #expect(completions.recognizedRanges == [0..<1])
+            return AISSProjectSourceSubtitleAssetStore.save(
+                overlay: .empty, sourceKey: Self.sourceKey, projectURL: projectURL
+            )
+        }
+        await Task.yield()
+        await release.open()
+        await firstSave.value
+        await nextSave.value
+        #expect(store.isOverlayPersisted(projectPath: projectURL.path, sourceKey: Self.sourceKey))
+        #expect(AISSProjectSourceSubtitleAssetStore.restoreOverlay(
+            projectURL: projectURL, sourceKey: Self.sourceKey
+        ) == .restored(.empty))
+    }
+
+    @Test func oldSessionCannotAcknowledgeAnIdenticalNewSessionOverlay() async {
+        let store = NLESourceSubtitleStore()
+        let started = AsyncGate()
+        let release = AsyncGate()
+        store.setOverlay(.empty, for: Self.sourceKey)
+        let save = store.persistOverlay(.empty, projectPath: "/project", sourceKey: Self.sourceKey) {
+            await started.open()
+            await release.wait()
+            return true
+        }
+        await started.wait()
+        let queued = store.persistOverlay(.empty, projectPath: "/project", sourceKey: Self.sourceKey) {
+            Issue.record("An old-session queued writer must not start")
+            return true
+        }
+        store.removeAll()
+        store.setOverlay(.empty, for: Self.sourceKey)
+        await release.open()
+        await save.value
+        await queued.value
+        #expect(!store.isOverlayPersisted(projectPath: "/project", sourceKey: Self.sourceKey))
+    }
+
     @Test("An emptied overlay overwrites its persisted asset so cleared edits stay cleared")
     func emptiedOverlayOverwritesPersistedAsset() async throws {
         let projectURL = try Self.makeProjectURL()

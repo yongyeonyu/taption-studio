@@ -11,6 +11,48 @@ import Testing
 // the non-ad tests recovered from the removed monetization test file, adapted to
 // the direct-save flow.
 extension ContentViewModelTests {
+    @Test(arguments: [false, true])
+    func editsDuringProjectCacheCompletionRemainUnsaved(initiallyEmpty: Bool) async throws {
+        let localProject = makeLocalProjectStore()
+        var editingModel: ContentViewModel?
+        defer {
+            editingModel = nil
+            try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent())
+        }
+        let editedText = "Edited while the saved snapshot cache completed"
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, _ in
+                guard event == "nle_clip_edit_projection_cache_saved",
+                      let model = editingModel else { return }
+                guard let subtitleID = model.subtitles.first?.id else {
+                    Issue.record("Saved video-only placeholder must exist before cache completion")
+                    return
+                }
+                model.updateSubtitleText(for: subtitleID, to: editedText)
+            }
+        )
+        editingModel = model
+        model.selectedPhotoLibraryVideoIdentifier = "photos-save-interleaving-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0, duration: 3, currentFrame: 0, totalFrames: 90,
+            fps: 30, resolution: CGSize(width: 1920, height: 1080), sourceName: "Save.mov"
+        )
+        model.subtitles = initiallyEmpty ? [] : [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Saved snapshot")
+        ]
+        let projectURL = localProject.directory.appendingPathComponent("Interleaving.fcpxml")
+        #expect(await model.saveProjectAsFCPXML(to: projectURL, reason: "save_interleaving_test", silent: true))
+        #expect(model.subtitles.first?.text == editedText)
+        #expect(model.hasAutosaveEligibleEditChanges)
+        let savedSRT = try String(
+            contentsOf: TaptionFCPXMLProjectWriter.srtSidecarURL(for: projectURL),
+            encoding: .utf8
+        )
+        #expect(!savedSRT.contains(editedText))
+    }
+
     @Test func subtitleStyleSRTExportStaysSubtitleOnlyWithVideoLoaded() {
         let model = ContentViewModel(previewMode: false)
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/subtitle-style-video.mov")

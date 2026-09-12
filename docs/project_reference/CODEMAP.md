@@ -146,6 +146,10 @@ measurement contract. The app-wide publication order is defined in
 
 ## Project persistence
 
+- Source-caption overlay save ordering and completion admission:
+  `Core/Common/Project/NLESourceSubtitleStore.swift` owns per-project/source task
+  chains and stale-session rejection; `ContentViewModel+SourceSubtitleDomain.swift`
+  supplies the existing asset writer. Focused proof: `NLESourceSubtitleRecognitionSchedulerTests`.
 - Canonical project writer:
   `Core/Common/Project/TaptionFCPXMLProjectWriter.swift`
 - Managed-project listing:
@@ -159,6 +163,8 @@ measurement contract. The app-wide publication order is defined in
 - Home poster:
   `HomeProjectPosterStore.swift`, `ContentViewModel+HomePosterCapture.swift`
 - Chapter export:
+  `Packages/TaptionProjectFormatKit/Sources/TaptionProjectFormatKit/TaptionChapterTextCodec.swift`
+  owns shared title/timestamp formatting; app marker selection and ordering use
   `ChapterNavigationList.swift`, `YouTubeChapterExport.swift`,
   `ContentViewModel+ChapterExport.swift`
 

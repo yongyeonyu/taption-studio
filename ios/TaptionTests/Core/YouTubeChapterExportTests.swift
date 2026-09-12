@@ -1,3 +1,4 @@
+import TaptionProjectFormatKit
 import Testing
 @testable import Taption
 
@@ -62,10 +63,10 @@ struct YouTubeChapterExportTests {
     }
 
     @Test func timestampFormatsSecondsMinutesAndHours() {
-        #expect(YouTubeChapterExport.timestamp(forSeconds: 0) == "0:00")
-        #expect(YouTubeChapterExport.timestamp(forSeconds: 5) == "0:05")
-        #expect(YouTubeChapterExport.timestamp(forSeconds: 83) == "1:23")
-        #expect(YouTubeChapterExport.timestamp(forSeconds: 3_723) == "1:02:03")
+        #expect(TaptionChapterTextCodec.timestamp(forSeconds: 0) == "0:00")
+        #expect(TaptionChapterTextCodec.timestamp(forSeconds: 5) == "0:05")
+        #expect(TaptionChapterTextCodec.timestamp(forSeconds: 83) == "1:23")
+        #expect(TaptionChapterTextCodec.timestamp(forSeconds: 3_723) == "1:02:03")
     }
 
     @Test func onlyChapterKindMarkersFeedTheExport() {

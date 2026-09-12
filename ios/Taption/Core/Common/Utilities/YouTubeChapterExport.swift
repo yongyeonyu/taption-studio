@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 /// Builds a YouTube-description "chapters" block from the project's timeline
 /// markers. Each marker becomes a `m:ss Title` line (the marker's memo/`label`
@@ -10,9 +11,6 @@ import Foundation
 /// only `.youtubeChapter` markers feed this export (`chapterMarkers`); plain
 /// memos stay private to the editor.
 nonisolated enum YouTubeChapterExport {
-    nonisolated static let defaultTitlePrefix = "Chapter"
-    nonisolated static let maximumTitleLength = 100
-
     /// The subset of markers that participate in the chapter export —
     /// owner 07-18 round 2: any marker whose chapter field is filled.
     static func chapterMarkers(_ markers: [TimelineMarker]) -> [TimelineMarker] {
@@ -25,7 +23,7 @@ nonisolated enum YouTubeChapterExport {
     static func chapterText(
         markers: [TimelineMarker],
         fps: Double,
-        titlePrefix: String = defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> String? {
         let lines = chapterLines(markers: markers, fps: fps, titlePrefix: titlePrefix)
         guard !lines.isEmpty else { return nil }
@@ -36,7 +34,7 @@ nonisolated enum YouTubeChapterExport {
     static func chapterLines(
         markers: [TimelineMarker],
         fps: Double,
-        titlePrefix: String = defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> [String] {
         guard !markers.isEmpty else { return [] }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -47,49 +45,12 @@ nonisolated enum YouTubeChapterExport {
             let seconds = index == 0
                 ? 0
                 : FrameClockSync.time(for: marker.frame, fps: normalizedFPS)
-            let title = chapterTitle(
+            let title = TaptionChapterTextCodec.chapterTitle(
                 marker.hasChapterTitle ? marker.chapterTitle : marker.label,
                 index: index,
                 titlePrefix: titlePrefix
             )
-            return "\(timestamp(forSeconds: seconds)) \(title)"
+            return "\(TaptionChapterTextCodec.timestamp(forSeconds: seconds)) \(title)"
         }
-    }
-
-    /// `h:mm:ss` past an hour, otherwise `m:ss`. Minutes/hours are not
-    /// zero-padded; seconds always are — matching YouTube's accepted forms.
-    static func timestamp(forSeconds seconds: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(seconds.isFinite ? seconds : 0))
-        let hours = totalSeconds / 3_600
-        let minutes = (totalSeconds % 3_600) / 60
-        let secondsWithinMinute = totalSeconds % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secondsWithinMinute)
-        }
-        return String(format: "%d:%02d", minutes, secondsWithinMinute)
-    }
-
-    /// The single-line, *uncapped* form of a marker field: newlines collapse to
-    /// spaces and blank lines disappear. `chapterTitle(_:index:)` is this value
-    /// capped at `maximumTitleLength`; `ChapterNavigationList` needs the uncapped
-    /// form so it can show exactly the remainder the cap dropped.
-    static func singleLineText(_ label: String) -> String {
-        label
-            .split(whereSeparator: { $0 == "\n" || $0 == "\r" })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
-    /// Single-line, length-capped chapter title. Falls back to
-    /// `"<prefix> <n>"` when the marker has no memo so every line has a title.
-    static func chapterTitle(_ label: String, index: Int, titlePrefix: String = defaultTitlePrefix) -> String {
-        let singleLine = singleLineText(label)
-        guard !singleLine.isEmpty else {
-            let prefix = titlePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolvedPrefix = prefix.isEmpty ? defaultTitlePrefix : prefix
-            return "\(resolvedPrefix) \(index + 1)"
-        }
-        return String(singleLine.prefix(maximumTitleLength))
     }
 }

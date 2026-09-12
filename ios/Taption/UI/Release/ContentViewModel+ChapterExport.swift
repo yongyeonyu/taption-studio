@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 import UIKit
 
 extension ContentViewModel {
@@ -7,7 +8,7 @@ extension ContentViewModel {
     /// 0:00), or `nil` when no marker is marked as a YouTube chapter. Plain
     /// memo markers never leave the editor.
     func youTubeChaptersExportText(
-        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> String? {
         YouTubeChapterExport.chapterText(
             markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
@@ -39,7 +40,7 @@ extension ContentViewModel {
     /// the export; only the formatting differs (real timeline positions instead
     /// of the export's pinned `0:00` first line).
     func chapterNavigationEntries(
-        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> [ChapterNavigationEntry] {
         ChapterNavigationList.entries(
             markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
@@ -123,7 +124,7 @@ extension ContentViewModel {
     /// `0:00 Title` block.
     @discardableResult
     func copyYouTubeChaptersToClipboard(
-        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> Bool {
         guard let text = youTubeChaptersExportText(titlePrefix: titlePrefix) else {
             // Reachable only if the button is tapped while disabled; the empty
@@ -150,7 +151,7 @@ extension ContentViewModel {
     /// contract.
     @discardableResult
     func copyChapterNavigationListToClipboard(
-        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> Bool {
         let entries = chapterNavigationEntries(titlePrefix: titlePrefix)
         guard let text = ChapterNavigationList.copyText(entries: entries) else {

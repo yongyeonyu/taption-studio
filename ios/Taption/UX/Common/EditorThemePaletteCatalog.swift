@@ -72,7 +72,4 @@ extension EditorThemePaletteCatalog {
         ))
     }
 
-    func globalCanvasColor(themeID: String) -> Color {
-        Color(editorThemeRGB: globalCanvasRGB(themeID: themeID))
-    }
 }

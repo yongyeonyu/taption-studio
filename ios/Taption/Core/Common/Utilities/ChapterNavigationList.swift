@@ -1,4 +1,5 @@
 import Foundation
+import TaptionProjectFormatKit
 
 /// One navigable row in the chapter list panel.
 ///
@@ -37,14 +38,14 @@ nonisolated enum ChapterNavigationList {
     static func entries(
         markers: [TimelineMarker],
         fps: Double,
-        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+        titlePrefix: String = TaptionChapterTextCodec.defaultTitlePrefix
     ) -> [ChapterNavigationEntry] {
         guard !markers.isEmpty else { return [] }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let sorted = markers.sorted { $0.frame < $1.frame }
         return sorted.enumerated().map { index, marker in
             let seconds = FrameClockSync.time(for: marker.frame, fps: normalizedFPS)
-            let title = YouTubeChapterExport.chapterTitle(
+            let title = TaptionChapterTextCodec.chapterTitle(
                 marker.hasChapterTitle ? marker.chapterTitle : marker.label,
                 index: index,
                 titlePrefix: titlePrefix
@@ -53,7 +54,7 @@ nonisolated enum ChapterNavigationList {
                 id: marker.id,
                 index: index,
                 frame: marker.frame,
-                timestamp: YouTubeChapterExport.timestamp(forSeconds: seconds),
+                timestamp: TaptionChapterTextCodec.timestamp(forSeconds: seconds),
                 title: title,
                 memo: memoLine(marker: marker, title: title)
             )
@@ -75,7 +76,7 @@ nonisolated enum ChapterNavigationList {
     /// - The marker has NO chapter title, so the title line was derived from
     ///   this very memo.  Reprinting it would render the same sentence twice, so
     ///   only the part the title could not show is returned — the tail past
-    ///   `YouTubeChapterExport.maximumTitleLength` — and `""` when the title
+    ///   `TaptionChapterTextCodec.maximumTitleLength` — and `""` when the title
     ///   already shows all of it.  Adding information, never duplicating it.
     static func memoLine(marker: TimelineMarker, title: String) -> String {
         let memo = marker.label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -84,7 +85,7 @@ nonisolated enum ChapterNavigationList {
 
         // Title-from-memo: the title is the flattened memo capped at
         // `maximumTitleLength`, so the remainder is what the cap dropped.
-        let flattened = YouTubeChapterExport.singleLineText(marker.label)
+        let flattened = TaptionChapterTextCodec.singleLineText(marker.label)
         guard flattened.hasPrefix(title) else { return memo }
         return String(flattened.dropFirst(title.count))
             .trimmingCharacters(in: .whitespacesAndNewlines)
