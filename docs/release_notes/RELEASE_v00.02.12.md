@@ -4,8 +4,8 @@
 - Document version: `00.02.12-ios`
 - App build number: `214`
 - Request: `REL913A001`, main commit/push and Internal TestFlight distribution.
-- Candidate source: the release commit containing this candidate cut; archive
-  provenance and `ios/Reports/REL913A001/summary.md` record its exact SHA.
+- Candidate source: `c76f082de1108448fa3cd1b62156d3543a366fbe`;
+  archive and exported IPA provenance agree with this SHA.
 - Shipping cut-analysis runtime remains sealed 1.3.3; separate 1.3.4 artifacts
   and user projects remain untouched.
 
@@ -29,8 +29,13 @@
   their runtime content was not changed or their tests weakened.
 - Candidate version checkpoint: 1 executed / 1 passed / 0 failed / 0 skipped,
   `ios/Reports/REL913A001/checkpoint.xcresult`; static version/docs checks pass.
-- Signed archive/export, upload processing and Internal build/tester browser
-  visibility are pending this distribution run.
+- Signed archive/export and upload succeeded; evidence:
+  `ios/Reports/REL913A001/summary.md`.
+- App Store Connect build `daad04e1-b52a-4700-9b7c-b053d2eb1d15` is
+  VALID / INTERNAL_ONLY / IN_BETA_TESTING. Internal automatically included 214;
+  API and browser group-build readback confirm 00.02.12 (214), 테스트 중.
+- Internal tester screen is visible with one tester; its installed label remains
+  00.02.07 (209). This does not establish 214 TestFlight-client installation.
 - Crash-consistent multi-file recovery design (RFR913A009), physical save/reopen,
   touch/render/performance, and existing temp.md/test.md gates remain open.
 - This is an internal test candidate, not a stable public release or proof of
