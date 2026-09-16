@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import Combine
-import TaptionCoreEngine
 
 nonisolated enum EditorThemePreviewLayout {
     static let iPadLandscapeCanvasSize = CGSize(width: 1024, height: 768)
@@ -545,10 +544,7 @@ private final class EditorThemePreviewFixture: ObservableObject {
             cutBoundaryCandidates: .empty,
             nleTimelineClips: clips,
             selectedNLEClipTransitionPair: nil,
-            trackpadSegmentBoundaryIndex: .init(
-                subtitleFrames: [],
-                clipFrames: []
-            ),
+            trackpadSegmentBoundaryIndex: .empty,
             selectedNLEClipID: nil,
             isPlayheadSnapped: false,
             forceTrackpadPlayheadMovementMode: false,

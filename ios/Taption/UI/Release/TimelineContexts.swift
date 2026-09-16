@@ -516,3 +516,13 @@ struct TimelineInteractionCallbacks {
         }
     }
 }
+
+// MARK: - TouchWidgetSegmentBoundaryIndex
+
+extension TouchWidgetSegmentBoundaryIndex {
+    /// A boundary index with no frames, used for previews and initial states
+    /// where the full interaction model is not yet active.
+    static var empty: TouchWidgetSegmentBoundaryIndex {
+        .init(subtitleFrames: [], clipFrames: [])
+    }
+}
