@@ -524,6 +524,26 @@ def match_frames(expected: list[int], detected: list[int], tolerance: int) -> di
     }
 
 
+def detection_scores(matched: int, missed: int, extra: int) -> dict[str, float]:
+    """Precision, recall and F1 for one ladder level.
+
+    ``matched`` counts true positives, ``extra`` false positives and ``missed``
+    false negatives, which is exactly what ``match_frames`` already returns.
+
+    An empty denominator means nothing was expected or nothing was detected. It
+    scores as 1.0 rather than 0.0 so a level cannot fail on a division artefact.
+    F1 is the harmonic mean and is 0.0 only when precision and recall are both
+    0.0.
+    """
+    predicted = matched + extra
+    expected = matched + missed
+    precision = 1.0 if predicted == 0 else matched / predicted
+    recall = 1.0 if expected == 0 else matched / expected
+    total = precision + recall
+    f1 = 0.0 if total == 0 else 2.0 * precision * recall / total
+    return {"precision": precision, "recall": recall, "f1": f1}
+
+
 def canonical_detections(runs: list[dict[str, Any]]) -> tuple[list[int], bool, int]:
     sequences = [tuple(run["detected_frames"]) for run in runs]
     counts = Counter(sequences)
@@ -636,6 +656,11 @@ def evaluate(
             "matched": len(matching["matches"]),
             "missed": len(matching["missed_frames"]),
             "extra": len(matching["extra_frames"]),
+            **detection_scores(
+                len(matching["matches"]),
+                len(matching["missed_frames"]),
+                len(matching["extra_frames"]),
+            ),
             "expected_frames": expected,
             "detected_frames": detected,
             "matched_expected_frames": [item["expected_frame"] for item in matching["matches"]],
@@ -674,6 +699,9 @@ def evaluate(
             and row["extra"] == 0
             and consistent
         )
+        row["precision_pass"] = row["precision"] >= 1.0
+        row["recall_pass"] = row["recall"] >= 1.0
+        row["f1_pass"] = row["f1"] >= 1.0
         per_level.append(row)
 
     detection_monotonic_steps: list[dict[str, Any]] = []
@@ -738,7 +766,24 @@ def evaluate(
     detection_monotonic_pass = all(bool(step["pass"]) for step in detection_monotonic_steps)
     plus_ten = per_level[-1]
     plus_ten_pass = plus_ten["matched"] == 63 and plus_ten["missed"] == 0 and plus_ten["extra"] == 0
-    quality_pass = accuracy_pass and detection_monotonic_pass and plus_ten_pass and timing_pass
+    precision_pass = all(bool(row["precision_pass"]) for row in per_level)
+    recall_pass = all(bool(row["recall_pass"]) for row in per_level)
+    f1_pass = all(bool(row["f1_pass"]) for row in per_level)
+    macro_precision = statistics.fmean(row["precision"] for row in per_level)
+    macro_recall = statistics.fmean(row["recall"] for row in per_level)
+    macro_f1 = statistics.fmean(row["f1"] for row in per_level)
+    plus_ten_precision = plus_ten["precision"]
+    plus_ten_recall = plus_ten["recall"]
+    plus_ten_f1 = plus_ten["f1"]
+    quality_pass = (
+        accuracy_pass
+        and precision_pass
+        and recall_pass
+        and f1_pass
+        and detection_monotonic_pass
+        and plus_ten_pass
+        and timing_pass
+    )
     seal_pass = quality_pass and not exploratory
     status = "passed" if seal_pass else ("exploratory_passed" if exploratory and quality_pass else "failed")
 
@@ -765,6 +810,15 @@ def evaluate(
             "accuracy_pass": accuracy_pass,
             "detection_monotonic_pass": detection_monotonic_pass,
             "plus_ten_63_of_63_extra_zero_pass": plus_ten_pass,
+            "precision_pass": precision_pass,
+            "recall_pass": recall_pass,
+            "f1_pass": f1_pass,
+            "macro_precision": macro_precision,
+            "macro_recall": macro_recall,
+            "macro_f1": macro_f1,
+            "precision_at_plus_ten": plus_ten_precision,
+            "recall_at_plus_ten": plus_ten_recall,
+            "f1_at_plus_ten": plus_ten_f1,
             "timing_pass": timing_pass,
             "minus_ten_fastest_with_tolerance": minus_ten_fastest,
             "plus_ten_slowest_with_tolerance": plus_ten_slowest,
@@ -797,6 +851,9 @@ def markdown_report(evaluation: dict[str, Any]) -> str:
         "",
         f"- Canonical seal: {'PASS' if summary['seal_pass'] else 'FAIL'}",
         f"- Accuracy ladder: {'PASS' if summary['accuracy_pass'] else 'FAIL'}",
+        f"- Precision: {'PASS' if summary['precision_pass'] else 'FAIL'} (macro {summary['macro_precision']:.4f})",
+        f"- Recall: {'PASS' if summary['recall_pass'] else 'FAIL'} (macro {summary['macro_recall']:.4f})",
+        f"- F1: {'PASS' if summary['f1_pass'] else 'FAIL'} (macro {summary['macro_f1']:.4f})",
         f"- Detection monotonicity: {'PASS' if summary['detection_monotonic_pass'] else 'FAIL'}",
         f"- +10 63/63, extra 0: {'PASS' if summary['plus_ten_63_of_63_extra_zero_pass'] else 'FAIL'}",
         f"- Cold timing progression: {'PASS' if summary['timing_pass'] else 'FAIL'}",
@@ -811,14 +868,15 @@ def markdown_report(evaluation: dict[str, Any]) -> str:
         "",
         "## Accuracy",
         "",
-        "| Level | Expected | Detected | Matched | Missed | Extra | Max error (f) | Runs | Verdict |",
-        "|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
+        "| Level | Expected | Detected | Matched | Missed | Extra | P | R | F1 | Max error (f) | Runs | Verdict |",
+        "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
     ]
     for row in evaluation["levels"]:
         max_error = "-" if row["max_abs_error_frames"] is None else str(row["max_abs_error_frames"])
         lines.append(
             f"| {row['level']:+d} | {row['expected']} | {row['detected']} | {row['matched']} | "
-            f"{row['missed']} | {row['extra']} | {max_error} | {row['run_count']} | "
+            f"{row['missed']} | {row['extra']} | {row['precision']:.4f} | {row['recall']:.4f} | "
+            f"{row['f1']:.4f} | {max_error} | {row['run_count']} | "
             f"{'PASS' if row['accuracy_pass'] else 'FAIL'} |"
         )
     lines.extend(
@@ -876,6 +934,9 @@ def csv_fields() -> tuple[str, ...]:
         "matched",
         "missed",
         "extra",
+        "precision",
+        "recall",
+        "f1",
         "max_abs_error_frames",
         "run_count",
         "detection_consistent_across_runs",

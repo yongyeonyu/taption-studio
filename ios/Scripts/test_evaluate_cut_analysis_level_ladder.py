@@ -268,6 +268,161 @@ class CutAnalysisLevelLadderEvaluationTests(unittest.TestCase):
         self.assertEqual(zero["extra"], 1)
         self.assertFalse(evaluation["summary"]["detection_monotonic_pass"])
 
+    def test_perfect_ladder_reports_unit_scores(self) -> None:
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())
+        for row in evaluation["levels"]:
+            with self.subTest(level=row["level"]):
+                self.assertEqual(row["precision"], 1.0)
+                self.assertEqual(row["recall"], 1.0)
+                self.assertEqual(row["f1"], 1.0)
+                self.assertTrue(row["precision_pass"])
+                self.assertTrue(row["recall_pass"])
+                self.assertTrue(row["f1_pass"])
+        summary = evaluation["summary"]
+        self.assertTrue(summary["precision_pass"])
+        self.assertTrue(summary["recall_pass"])
+        self.assertTrue(summary["f1_pass"])
+        self.assertEqual(summary["macro_precision"], 1.0)
+        self.assertEqual(summary["macro_recall"], 1.0)
+        self.assertEqual(summary["macro_f1"], 1.0)
+        self.assertEqual(summary["precision_at_plus_ten"], 1.0)
+        self.assertEqual(summary["recall_at_plus_ten"], 1.0)
+        self.assertEqual(summary["f1_at_plus_ten"], 1.0)
+
+    def test_missed_detection_lowers_recall_only(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            if run["level"] == 0:
+                run["detected_frames"] = run["detected_frames"][:-1]
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        row = next(item for item in evaluation["levels"] if item["level"] == 0)
+        self.assertEqual(row["expected"], 33)
+        self.assertEqual(row["matched"], 32)
+        self.assertEqual(row["missed"], 1)
+        self.assertEqual(row["extra"], 0)
+        self.assertEqual(row["precision"], 1.0)
+        self.assertAlmostEqual(row["recall"], 32 / 33, places=12)
+        self.assertAlmostEqual(row["f1"], 64 / 65, places=12)
+        self.assertTrue(row["precision_pass"])
+        self.assertFalse(row["recall_pass"])
+        self.assertFalse(row["f1_pass"])
+        self.assertFalse(evaluation["summary"]["quality_pass"])
+
+    def test_extra_detection_lowers_precision_only(self) -> None:
+        payload = self.inputs.results()
+        for run in payload["runs"]:
+            if run["level"] == 0:
+                run["detected_frames"] = run["detected_frames"] + [2000]
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+        row = next(item for item in evaluation["levels"] if item["level"] == 0)
+        self.assertEqual(row["matched"], 33)
+        self.assertEqual(row["missed"], 0)
+        self.assertEqual(row["extra"], 1)
+        self.assertAlmostEqual(row["precision"], 33 / 34, places=12)
+        self.assertEqual(row["recall"], 1.0)
+        self.assertAlmostEqual(row["f1"], 66 / 67, places=12)
+        self.assertFalse(row["precision_pass"])
+        self.assertTrue(row["recall_pass"])
+        self.assertFalse(row["f1_pass"])
+        self.assertFalse(evaluation["summary"]["quality_pass"])
+
+    def test_zero_denominator_score_conventions(self) -> None:
+        self.assertEqual(
+            MODULE.detection_scores(0, 0, 0),
+            {"precision": 1.0, "recall": 1.0, "f1": 1.0},
+        )
+        self.assertEqual(
+            MODULE.detection_scores(0, 0, 5),
+            {"precision": 0.0, "recall": 1.0, "f1": 0.0},
+        )
+        self.assertEqual(
+            MODULE.detection_scores(0, 5, 0),
+            {"precision": 1.0, "recall": 0.0, "f1": 0.0},
+        )
+        self.assertEqual(
+            MODULE.detection_scores(0, 3, 2),
+            {"precision": 0.0, "recall": 0.0, "f1": 0.0},
+        )
+
+    def test_f1_is_harmonic_mean(self) -> None:
+        for matched, missed, extra in ((63, 0, 0), (2, 1, 0), (3, 0, 1), (5, 2, 3), (0, 0, 0)):
+            with self.subTest(matched=matched, missed=missed, extra=extra):
+                scores = MODULE.detection_scores(matched, missed, extra)
+                precision = scores["precision"]
+                recall = scores["recall"]
+                total = precision + recall
+                expected_f1 = 0.0 if total == 0 else 2.0 * precision * recall / total
+                self.assertAlmostEqual(scores["f1"], expected_f1, places=12)
+
+    def test_score_conditions_are_redundant_with_accuracy_gate(self) -> None:
+        def legacy_quality_pass(evaluation: dict[str, object]) -> bool:
+            summary = evaluation["summary"]
+            return bool(
+                summary["accuracy_pass"]
+                and summary["detection_monotonic_pass"]
+                and summary["plus_ten_63_of_63_extra_zero_pass"]
+                and summary["timing_pass"]
+            )
+
+        payloads = {
+            "perfect": self.inputs.results(),
+            "missed": self.inputs.results(),
+            "extra": self.inputs.results(),
+            "inconsistent": self.inputs.results(),
+        }
+        for run in payloads["missed"]["runs"]:
+            if run["level"] == 0:
+                run["detected_frames"] = run["detected_frames"][:-1]
+        for run in payloads["extra"]["runs"]:
+            if run["level"] == 0:
+                run["detected_frames"] = run["detected_frames"] + [2000]
+        for run in payloads["inconsistent"]["runs"]:
+            if run["level"] == 0 and run["repetition"] == 1:
+                run["detected_frames"] = [frame + 1 for frame in run["detected_frames"]]
+
+        for name, payload in payloads.items():
+            with self.subTest(payload=name):
+                evaluation = MODULE.evaluate(self.inputs.ground_truth(), payload)
+                self.assertEqual(
+                    evaluation["summary"]["quality_pass"],
+                    legacy_quality_pass(evaluation),
+                )
+
+        inconsistent = MODULE.evaluate(self.inputs.ground_truth(), payloads["inconsistent"])
+        row = inconsistent["levels"][10]
+        self.assertEqual(row["precision"], 1.0)
+        self.assertEqual(row["recall"], 1.0)
+        self.assertEqual(row["f1"], 1.0)
+        self.assertTrue(row["precision_pass"])
+        self.assertTrue(row["recall_pass"])
+        self.assertTrue(row["f1_pass"])
+        self.assertFalse(row["accuracy_pass"])
+        self.assertFalse(inconsistent["summary"]["quality_pass"])
+        self.assertEqual(inconsistent["status"], "failed")
+
+    def test_csv_and_markdown_include_score_columns(self) -> None:
+        evaluation = MODULE.evaluate(self.inputs.ground_truth(), self.inputs.results())
+        output = self.inputs.root / "score-reports"
+        outputs = MODULE.write_reports(output, evaluation)
+        with outputs["csv"].open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len(rows), 21)
+        self.assertIn("precision", rows[0])
+        self.assertIn("recall", rows[0])
+        self.assertIn("f1", rows[0])
+        for row in rows:
+            self.assertEqual(float(row["precision"]), 1.0)
+            self.assertEqual(float(row["recall"]), 1.0)
+            self.assertEqual(float(row["f1"]), 1.0)
+        markdown = outputs["markdown"].read_text()
+        self.assertIn(
+            "| Level | Expected | Detected | Matched | Missed | Extra | P | R | F1 |",
+            markdown,
+        )
+        self.assertIn("- Precision: PASS (macro 1.0000)", markdown)
+        self.assertIn("- Recall: PASS (macro 1.0000)", markdown)
+        self.assertIn("- F1: PASS (macro 1.0000)", markdown)
+
     def test_flat_timing_fails_positive_progression(self) -> None:
         evaluation = MODULE.evaluate(
             self.inputs.ground_truth(),

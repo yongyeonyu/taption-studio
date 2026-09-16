@@ -96,6 +96,14 @@ additional boundary and contain the complete result of every lower level.
 The fixture is synthetic correctness evidence, not representative physical
 device or long-video performance evidence.
 
+Precision, recall and F1 are reported per level and as macro averages over the
+21 levels. They are derived from the same matched, missed and extra counts that
+already drive this gate, so a level satisfies those three conditions exactly
+when it matches its expected set with no additional boundary. They are named
+conditions, not a new threshold, and they do not relax the gate above: run
+consistency remains a separate requirement, so a level whose detection varies
+across repetitions still fails even though its scores read `1.0000`.
+
 ## Speed contract
 
 The configured work and measured median runtime increase from `-10` toward
