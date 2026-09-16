@@ -181,7 +181,9 @@ CLP907K005 변경 허용 목록에 포함합니다.
 - 마지막 성공적으로 배포된 빌드는 **00.02.12 (214)**이며, 이번 릴리스 후보는 중복을 피하기 위해 **00.02.13 (215)**로 절단했다.
 - 이번 후보의 version agreement와 release-note contract는 통과했고, candidate-cut 커밋 후 `main` push를 수행한다.
 - push 이후 build 215 archive → app-store export → App Store Connect API/altool 업로드 → processing/VALID 확인 → Internal TestFlight group 연동을 수행한다.
-- App Store Connect release attempt: version 00.02.13/build 215 archive and app-store IPA export succeeded. Upload is blocked before network submission because `ASC_API_ISSUER` (Issuer ID UUID) is missing; key ID is `AGB82JKGT3` and key file `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8` exists. Empty-issuer authentication probe returned 401 `NOT_AUTHORIZED`. Do not guess the issuer UUID; provide it before retrying upload.
+- App Store Connect release: version 00.02.13/build 215 **업로드 완료(2026-09-16 19:12 KST)**. 대표님이 제공한 Issuer ID로 `altool` 인증(`--list-apps` 성공) 후 `IPA_PATH=ios/Reports/TestFlight215/Export/Taption.ipa`로 업로드, 로그 `ios/Reports/TestFlight215/upload.log`. Delivery UUID `7847f3a7-1813-4772-81a2-763d123d1af6`, Apple ID `6797375445`. processing은 **VALID** 확인 완료. Internal 그룹(`bd60bcb3-e583-4915-b605-6b1deb16712b`)은 `hasAccessToAllBuilds: true`로 자동 포함되며 명시적 POST는 422 `ENTITY_UNPROCESSABLE`로 거부됨(정상 동작). 215이 그룹 목록 1위로 조회됨.
+- App Store Connect REST API 인증 시 `xcrun altool --generate-jwt` 토큰은 401 `NOT_AUTHORIZED`로 거부된다. ES256 JWT를 직접 서명하되 서명은 **DER가 아니라 raw 64-byte `r||s`**로 변환해야 한다(`openssl dgst -sha256 -sign` 후 DER 파싱). 미래 업로드 시 이 방식을 재사용한다.
+- 남은 릴리스 게이트: TestFlight 클라이언트 실제 설치 확인과 실기기 동작 검증은 `test.md` 소유이며 아직 수행하지 않았다.
 
 ### 정리 원칙
 
