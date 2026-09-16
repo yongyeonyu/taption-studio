@@ -511,18 +511,25 @@ private func canonicalManagedStoragePath(_ url: URL) -> String {
     return resolved.standardizedFileURL.path
 }
 
-/// Bounded defaults keep all app-owned, reproducible media caches below 2 GiB
+/// Bounded defaults keep all app-owned, reproducible media caches below 3 GiB
 /// while quiescent. Active staging is allowed to exceed this target and is
 /// removed after publication or cancellation.
+///
+/// The seek-preview lane carries a single entry per source rather than many
+/// small entries, and one entry is a full-length proxy. At 960x540/60fps its
+/// budget seats about nineteen minutes of source at 512 MiB, so every longer
+/// source finished a full encode and was then rejected on store. Doubling the
+/// lane to 1 GiB seats about thirty-seven minutes; the aggregate moves with it
+/// so the lane ceilings still fit inside it.
 nonisolated enum TaptionManagedCacheBudgetPolicy {
     static let encodedMediaMaximumByteCount: Int64 =
         1 * 1_024 * 1_024 * 1_024
     static let previewProxyMaximumByteCount: Int64 =
         512 * 1_024 * 1_024
     static let nleSeekPreviewMaximumByteCount: Int64 =
-        512 * 1_024 * 1_024
+        1 * 1_024 * 1_024 * 1_024
     static let aggregateMaximumByteCount: Int64 =
-        2 * 1_024 * 1_024 * 1_024
+        3 * 1_024 * 1_024 * 1_024
 }
 
 struct TaptionE5RTPurgeFailure: LocalizedError, Sendable {

@@ -51,14 +51,27 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!TaptionManagedCacheTransactionCoordinator.isActiveStorage(directURL))
     }
 
-    @Test func managedCacheBudgetKeepsAggregateAtTwoGiB() {
+    @Test func managedCacheBudgetKeepsAggregateAtThreeGiB() {
         let gibibyte: Int64 = 1_024 * 1_024 * 1_024
         #expect(AV1EncodedMediaCache.defaultMaximumByteCount == gibibyte)
         #expect(VideoPreviewProxyCache.defaultMaximumByteCount == gibibyte / 2)
-        #expect(NLESeekOptimizedPreviewCache.maximumByteCount == gibibyte / 2)
+        #expect(NLESeekOptimizedPreviewCache.maximumByteCount == gibibyte)
         #expect(
             TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount
-                == 2 * gibibyte
+                == 3 * gibibyte
+        )
+    }
+
+    /// A lane ceiling larger than the aggregate would make the enforcer evict
+    /// what a lane just published, so the ceilings must still fit inside it.
+    @Test func managedCacheLaneCeilingsFitInsideTheAggregateBudget() {
+        let laneCeilings =
+            TaptionManagedCacheBudgetPolicy.encodedMediaMaximumByteCount
+            + TaptionManagedCacheBudgetPolicy.previewProxyMaximumByteCount
+            + TaptionManagedCacheBudgetPolicy.nleSeekPreviewMaximumByteCount
+        #expect(
+            laneCeilings
+                <= TaptionManagedCacheBudgetPolicy.aggregateMaximumByteCount
         )
     }
 
