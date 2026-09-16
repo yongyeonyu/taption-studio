@@ -21,6 +21,41 @@
 
 - `TMP908P001` — producer·새 자막 편집 매핑과 destination frame-map 발행은 구현 및 집중 검증을 완료했다(`ios/Reports/TMP908P001-reorder-r3.xcresult`, `TMP908P001-coordinator-r4.xcresult`, `TMP908P001-content-r5.xcresult`). 남은 범위는 전체 retained waveform/audio producer 연결, Mac 별도 복구본, 도움말 변형, kernel 양보·thermal, 실기기 검증이며 미확인 항목은 완료로 처리하지 않는다.
 
+- `AVD917A001` — **자막입힌 영상 내보내기 A/V 싱크 드리프트 수정 (TestFlight 215 근본 원인)**.
+  증상: 내보낸 파일에서 영상이 먼저, 음성이 뒤로 갈수록 밀림(앱 재생은 정상).
+  원인: `NLEMultisourceCompositionBuilder.audioTimelineMapping`의 클록 스큐 정규화가 컴포지션 오디오 트랙에
+  `scaleTimeRange`를 걸 때, `BurnedSubtitleVideoExportRenderer.renderViaAVAssetWriter`의 **압축 패스스루 분기**는
+  압축 오디오를 그대로 통과시키고 PTS만 재기록한다. 내용(content)은 원래 속도로 재생되므로 영상과 음성 속도가 달라져
+  뒤로 갈수록 싱크가 틀어진다(드리프트 = `(1 − scale)` 초당, 끝에서 최대).
+  - **구현 완료(2026-09-17 01:0x KST)**: `BurnedSubtitleVideoExportRenderer.swift`만 변경.
+    1. `compositionAudioHasNonUnitScale(_:)` 헬퍼 추가 — `AVCompositionTrack.segments` 각 `AVCompositionTrackSegment`의
+       `timeMapping.source.duration != timeMapping.target.duration`이면 true.
+    2. `renderViaAVAssetWriter` 분기 조건에 `|| audioHasNonUnitScale` 추가 → 비단위 스케일 시 AAC 재인코딩 강제.
+    3. `makePlan`에서도 동일 검사 → `sourceAudioPreservationPolicy` 로그 라벨이 실제 경로와 일치.
+    - 변경 허용: 렌더러 단일 파일. 빌더/detached product/runtime asset API 변경 없음(회귀 리스크 최소).
+    - 시뮬레이터 빌드 `BUILD SUCCEEDED`(2026-09-16 23:59), 기기 빌드·설치 `BUILD SUCCEEDED`(2026-09-17 01:0x).
+    - 커밋: `7e3d89aa3` on branch `fix/export-progress-heartbeat` (216 heartbeat 작업과 동일 브랜치—같은 파일 수정이므로
+      머지 시 216 PR과 충돌 가능성 있음, 기준 브랜치 결정은 대표님 승인 대기).
+    - 보고서: `ios/Reports/TestFlight215/export-av-drift-root-cause.md` (원인·통제실험 측정표·수정 적용 기록 포함).
+  - **남은 항목 (대표님 검증 + 실자산 측정)** — 구현만으로 완료 처리하지 않음:
+    1. **대표님 기기 검증 대기**: 설치된 빌드에서 215와 동일 프로젝트(133 clips)를 내보내 A/V 싱크가 맞는지 육안 확인.
+       결과는 대표님이 알려주시면 기록.
+    2. **실자산 재인코딩 경로 선택 확인**: export 로그의 `source_audio_preservation_policy`가 스케일된 컴포지션에서
+       `reencode_edited_audio_aac`로 바뀌는지, `audio_copy=28.71 ms`(패스스루 특징)가 사라지는지 확인.
+       패스스루일 때는 수십 초 걸려야 할 AAC 재인코딩이 28ms면 안 됨.
+    3. **Δ 측정 필요 (원본 소스 영상 1개)**: Δ = `|mediaDur − audioTrackDuration|` 값이 아직 미측정.
+       프로젝트 파일(`source_duration_ms=1269168`, `sourceMediaFrameCount=76074`, fps `60000/1001` → 1269.168초)과
+       FCPXML/Waveform peaks는 모두 프레임 기반이라 트랙 duration 차이를 줄 수 없음. 대표님 Photos의 원본
+       (`E92B7E37-…`, 약 21분) 1개면 트랙 duration 2개만 읽어 Δ 즉시 확정, 끝 오프셋 예측 가능.
+    4. **잔차 측정 (실자산 규모)**: 재인코딩 경로도 잔차가 0이 아님 — 통제실험에서 scale 0.998→+0.059 ms/s,
+       1.05→+0.788 ms/s, 0.95→+0.788 ms/s. 실제 자산의 스케일은 훨씬 작을 것으로 추정되나 그 규모에서의 잔차는
+       미측정. 1250초로 외삽 시 0.07~1.0초 범위. "완전 수정"으로 보고하지 않음.
+  - **검증 방법 (대표님 또는 차기 세션)**: `ios/Reports/TestFlight215/`의 스킬
+    `~/.workbuddy-ai/skills/taption-export-av-drift/` (`probe2.swift`, `av_offset.py`, `make_clicks.py`)로
+    클릭−플래시 오프셋 측정. 드리프트 프로파일은 `offset(T) = (T / mediaDur) × Δ` 선형 램프.
+  - **AV1/WebM 경로는 영향 없음**: 이미 LPCM 디코드를 사용하므로 패스스루 버그 대상 아님.
+  - **롤백 경계**: `BurnedSubtitleVideoExportRenderer.swift` 1개 파일 되돌리면 패스스루 원상복구. 다른 소유자 변경 없음.
+
 
 
 - `TMP908H001` — 전체 통합 구현 승인: 기존 변경 보존, 편집 동기화 → 컷·자막 보존 → 반복 입력·발열 → 앱 도움말 → 통합 검증. 기존 허용 소유자에 `ios/Scripts/build_taption_cut_analysis_runtime_xcframework.sh`의 별도 후보 빌드 경로를 추가 승인했다. 기존 1.3.3 봉인본을 덮어쓰지 않는다. 타임라인은 단일 담당, Luna는 독립 콘텐츠·테스트 읽기 전용 검토. Git commit/push 및 TestFlight 업로드 제외. 원인·해결·완료 기준은 아래 통합 항목을 따른다.
