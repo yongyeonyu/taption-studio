@@ -26,4 +26,7 @@
 ## Evidence status
 
 - This is a distribution checkpoint, not proof of physical-device Help behavior, TestFlight-client installation, or completion of the retained waveform/audio producer, project-save atomicity, cut-runtime app integration, or thermal/performance gates listed in `temp.md`.
-- Archive, signing, export, App Store Connect upload, processing state, and Internal-group association will be recorded here only after each operation succeeds.
+- Archive/signing: **PASS**. `ios/Reports/TestFlight215/Taption-00.02.13.xcarchive`; automatic signing used `iOS Team Provisioning Profile: com.taption.studio`.
+- IPA export: **PASS**. `ios/Reports/TestFlight215/Export/Taption.ipa` (93 MB), `EXPORT SUCCEEDED`.
+- App Store Connect upload: **BLOCKED** before network upload. `ASC_API_KEY` is known (`AGB82JKGT3`) and the local key file exists, but the required App Store Connect Issuer ID UUID is not configured. A direct authentication probe with an empty issuer returned HTTP 401 `NOT_AUTHORIZED`; no build was uploaded.
+- Processing state and Internal-group association: **NOT RUN** because upload authentication is blocked.

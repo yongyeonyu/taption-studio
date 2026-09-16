@@ -181,7 +181,7 @@ CLP907K005 변경 허용 목록에 포함합니다.
 - 마지막 성공적으로 배포된 빌드는 **00.02.12 (214)**이며, 이번 릴리스 후보는 중복을 피하기 위해 **00.02.13 (215)**로 절단했다.
 - 이번 후보의 version agreement와 release-note contract는 통과했고, candidate-cut 커밋 후 `main` push를 수행한다.
 - push 이후 build 215 archive → app-store export → App Store Connect API/altool 업로드 → processing/VALID 확인 → Internal TestFlight group 연동을 수행한다.
-- 현재 로컬에는 App Store Connect key 파일 `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8`가 있으나 `ASC_API_ISSUER` 환경값이 없어 업로드 인증 정보가 아직 완전하지 않다. key ID는 `AGB82JKGT3`로 확인되지만 issuer UUID는 추정하지 않는다.
+- App Store Connect release attempt: version 00.02.13/build 215 archive and app-store IPA export succeeded. Upload is blocked before network submission because `ASC_API_ISSUER` (Issuer ID UUID) is missing; key ID is `AGB82JKGT3` and key file `~/.appstoreconnect/private_keys/AuthKey_AGB82JKGT3.p8` exists. Empty-issuer authentication probe returned 401 `NOT_AUTHORIZED`. Do not guess the issuer UUID; provide it before retrying upload.
 
 ### 정리 원칙
 
