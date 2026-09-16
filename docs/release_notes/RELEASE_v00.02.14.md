@@ -29,9 +29,10 @@
 ## Evidence status
 
 - This is a distribution checkpoint. It is not proof of physical-device export behavior, TestFlight-client installation, or completion of the gates listed in `temp.md`.
-- Archive/signing: **PENDING**.
-- IPA export: **PENDING**.
-- App Store Connect upload: **PENDING**.
-- Processing state: **PENDING**.
-- Internal-group association: **PENDING**.
-- Device re-export of the same 1250s 4K10 source under the same encoding settings: **PENDING**, owner-run on the iPad after build 216 is installed.
+- Archive/signing: **PASS**. Built in a clean detached worktree at `af8cabc5a` because the main worktree carried another lane's unfinished Help tutorial edits. `ios/Reports/TestFlight216/Taption-00.02.14.xcarchive` (446 MB); automatic signing, team `4FWG8XXYM7`, bundle `com.taption.studio`.
+- IPA export: **PASS**. `ios/Reports/TestFlight216/Export/Taption.ipa` (97,968,856 bytes), `Exported Taption to:`.
+- App Store Connect upload: **PASS** (2026-09-16 22:06 KST). `xcrun altool` with API key `AGB82JKGT3` and the owner-supplied Issuer ID. Delivery UUID `1b786233-c4b3-4a97-aedb-b007b840d3b7`, `VERSION 216`, `UPLOADED-DATE 9/16/26, 10:06:38 PM`, `No errors uploading archive`. Log: `ios/Reports/TestFlight216/upload.log`.
+- Processing state: **VALID**. Reported by the `--wait` result (`PROCESSINGSTATE: VALID`, `MIN-OS-VERSION 18.0`).
+- Distribution audience: **INTERNAL_ONLY** (`BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`). Build 215 reported `APP_STORE_ELIGIBLE`; 216 is internal-only, so it is available to the Internal group without an explicit build association.
+- Physical-device install: **PASS** (2026-09-16 22:00 KST). `xcrun devicectl device install app` to iPad Pro 12.9-inch `00008112-000964980E45401E`, then launched `com.taption.studio`. Log: `ios/Reports/TestFlight216/device-install.log`.
+- Device re-export of the same 1250s 4K10 source under the same encoding settings: **UNPROVED**, owner-run on the iPad. The installed build carries the fix and the new `first_encoded_sample` stage, but no export has been executed yet.
