@@ -977,6 +977,31 @@ enum BurnedSubtitleVideoExportRenderer {
             : "copy_source_audio_tracks"
     }
 
+    /// Detects whether any audio track segment in a composition has a non-unit
+    /// time scale (i.e. `scaleTimeRange` was applied). When this is true, the
+    /// compressed-audio passthrough branch must NOT be used: passthrough copies
+    /// compressed packets verbatim and only rewrites PTS, so the audio *content*
+    /// plays at the original speed while video follows the scaled timeline —
+    /// producing progressive A/V drift that grows linearly toward the end.
+    ///
+    /// See: `export-av-drift-root-cause.md` (TestFlight 215 investigation).
+    private nonisolated static func compositionAudioHasNonUnitScale(
+        _ audioTracks: [AVAssetTrack]
+    ) async -> Bool {
+        for track in audioTracks {
+            guard let compositionTrack = track as? AVCompositionTrack else { continue }
+            for segment in compositionTrack.segments {
+                let sourceDuration = segment.timeMapping.source.duration
+                let targetDuration = segment.timeMapping.target.duration
+                guard sourceDuration > .zero, targetDuration > .zero else { continue }
+                if sourceDuration != targetDuration {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     private nonisolated static func makePlan(
         asset: AVAsset,
         sourceDisplayName: String,
@@ -996,6 +1021,12 @@ enum BurnedSubtitleVideoExportRenderer {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
         let sourceAudioTrackCount = tracks?.filter { $0.mediaType == .audio }.count ?? 0
+
+        // Check for non-unit audio scale at plan time so the preservation
+        // policy label is accurate and the plan reflects the forced reencode.
+        let audioTracksForScaleCheck = tracks?.filter { $0.mediaType == .audio } ?? []
+        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracksForScaleCheck)
+        let effectiveRequiresAudioMix = requiresAudioMix || audioHasNonUnitScale
 
         let sourceSize = await normalizedRenderSize(for: videoTrack)
         let renderSize = canvasSettings.canvasSize(sourceSize: sourceSize)
@@ -1057,7 +1088,7 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceAudioTrackCount: sourceAudioTrackCount,
             sourceAudioPreservationPolicy: audioPreservationPolicy(
                 sourceAudioTrackCount: sourceAudioTrackCount,
-                requiresAudioMix: requiresAudioMix
+                requiresAudioMix: effectiveRequiresAudioMix
             ),
             deviceTier: deviceProfile.tierLabel,
             encoderPerformanceMode: TaptionEncoderHardwarePipelinePolicy.finalOutputPerformanceMode,
@@ -1137,6 +1168,12 @@ enum BurnedSubtitleVideoExportRenderer {
         }
         let audioTracks = tracks?.filter { $0.mediaType == .audio } ?? []
         let audioTrack = audioTracks.first
+
+        // Detect non-unit audio scale (clock-skew normalization or any other
+        // scaleTimeRange applied to composition audio). When present, force
+        // the reencode branch — passthrough only rewrites PTS, not content,
+        // causing progressive A/V drift. (TestFlight 215 root cause fix.)
+        let audioHasNonUnitScale = await compositionAudioHasNonUnitScale(audioTracks)
 
         let width = plan.renderWidth
         let height = plan.renderHeight
@@ -1225,7 +1262,7 @@ enum BurnedSubtitleVideoExportRenderer {
         writer.add(videoInput)
         var audioInput: AVAssetWriterInput?
         var audioOutput: AVAssetReaderOutput?
-        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC), !audioTracks.isEmpty {
+        if (sourceAudioMix != nil || runtimeOptions.reencodesAudioAsAAC || audioHasNonUnitScale), !audioTracks.isEmpty {
             let candidateAudioInput = AVAssetWriterInput(
                 mediaType: .audio,
                 outputSettings: [
