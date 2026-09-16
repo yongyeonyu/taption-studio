@@ -324,7 +324,6 @@ struct EditorThemePreviewScene: View {
             onRequestVideoInfo: {},
             clipDeletionConfirmation: nil,
             allowsVideoClose: true,
-            showsContextHelpBadge: true,
             onCloseVideo: {},
             onDeleteNLEClip: {}
         )
@@ -350,8 +349,7 @@ struct EditorThemePreviewScene: View {
             activeSubtitleText: previewText(AppUIStrings.settingsAccentThemePreviewSubtitle),
             playTimePublisher: fixture.playTimePublisher,
             canonicalLaneViewportWidth: EditorThemePreviewLayout.iPadLandscapeCanvasSize.width,
-            nleTimelineClips: fixture.clips,
-            contextHelpEditorUIMode: .landscapeNormal
+            nleTimelineClips: fixture.clips
         )
     }
 

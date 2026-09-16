@@ -60,19 +60,19 @@
     {"variable":"help.guide.item.help-main-menu-exit","source":"Home","eng":"Home","kor":"홈","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-exit","emitSource":false},
     {"variable":"help-main-menu.exit","source":"Return to Home to browse recent projects. Finish or cancel an active edit before leaving.","eng":"Return to Home to browse recent projects. Finish or cancel an active edit before leaving.","kor":"홈으로 돌아가 최근 프로젝트를 찾아봅니다. 진행 중인 편집은 적용하거나 취소한 뒤 나갑니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.exit","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-exit","slideOrder":1,"imageName":"help_main_menu_exit"},
     {"variable":"help.guide.item.help-main-menu-openFiles","source":"File","eng":"File","kor":"파일","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-openFiles","emitSource":false},
-    {"variable":"help-main-menu.openFiles","source":"Open a video or subtitle from Files. Matching names in the same folder can open together.","eng":"Open a video or subtitle from Files. Matching names in the same folder can open together.","kor":"파일 앱에서 영상 또는 자막을 엽니다. 같은 폴더의 이름이 같은 영상과 자막은 함께 열 수 있습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openFiles","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openFiles","slideOrder":2,"imageName":"help_main_menu_openFiles"},
+    {"variable":"help-main-menu.openFiles","source":"Open a video or subtitle from Files. Matching names in the same folder can open together.","eng":"Open a video or subtitle from Files. Matching names in the same folder can open together.","kor":"파일 앱에서 영상 또는 자막을 엽니다. 같은 폴더의 이름이 같은 영상과 자막은 함께 열 수 있습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openFiles","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openFiles","slideOrder":2,"imageName":"help_main_menu_open_files"},
     {"variable":"help.guide.item.help-main-menu-openVideo","source":"Video","eng":"Video","kor":"영상","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-openVideo","emitSource":false},
-    {"variable":"help-main-menu.openVideo","source":"Choose a video from Photos to load it into the editor.","eng":"Choose a video from Photos to load it into the editor.","kor":"사진 보관함에서 영상을 선택해 편집기에 불러옵니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openVideo","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openVideo","slideOrder":3,"imageName":"help_main_menu_openVideo"},
+    {"variable":"help-main-menu.openVideo","source":"Choose a video from Photos to load it into the editor.","eng":"Choose a video from Photos to load it into the editor.","kor":"사진 보관함에서 영상을 선택해 편집기에 불러옵니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openVideo","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openVideo","slideOrder":3,"imageName":"help_main_menu_open_video"},
     {"variable":"help.guide.item.help-main-menu-openProject","source":"Project","eng":"Project","kor":"프로젝트","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-openProject","emitSource":false},
-    {"variable":"help-main-menu.openProject","source":"Open a saved project and restore its clips, subtitles and settings.","eng":"Open a saved project and restore its clips, subtitles and settings.","kor":"저장한 프로젝트를 열어 클립, 자막, 설정을 복원합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openProject","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openProject","slideOrder":4,"imageName":"help_main_menu_openProject"},
+    {"variable":"help-main-menu.openProject","source":"Open a saved project and restore its clips, subtitles and settings.","eng":"Open a saved project and restore its clips, subtitles and settings.","kor":"저장한 프로젝트를 열어 클립, 자막, 설정을 복원합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.openProject","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-openProject","slideOrder":4,"imageName":"help_main_menu_open_project"},
     {"variable":"help.guide.item.help-main-menu-save","source":"Save","eng":"Save","kor":"저장","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-save","emitSource":false},
     {"variable":"help-main-menu.save","source":"Save the current project. Confirm or cancel Clip Edit before saving its final order.","eng":"Save the current project. Confirm or cancel Clip Edit before saving its final order.","kor":"현재 프로젝트를 저장합니다. 클립 편집모드를 확인하거나 취소한 뒤 최종 순서를 저장합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.save","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-save","slideOrder":5,"imageName":"help_main_menu_save"},
     {"variable":"help.guide.item.help-main-menu-subtitleExport","source":"Export","eng":"Export","kor":"내보내기","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-subtitleExport","emitSource":false},
-    {"variable":"help-main-menu.subtitleExport","source":"Choose a subtitle or project export format and its destination.","eng":"Choose a subtitle or project export format and its destination.","kor":"자막 또는 프로젝트 내보내기 형식과 저장 위치를 선택합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.subtitleExport","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-subtitleExport","slideOrder":6,"imageName":"help_main_menu_subtitleExport"},
+    {"variable":"help-main-menu.subtitleExport","source":"Choose a subtitle or project export format and its destination.","eng":"Choose a subtitle or project export format and its destination.","kor":"자막 또는 프로젝트 내보내기 형식과 저장 위치를 선택합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.subtitleExport","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-subtitleExport","slideOrder":6,"imageName":"help_main_menu_subtitle_export"},
     {"variable":"help.guide.item.help-main-menu-voice","source":"Voice","eng":"Voice","kor":"음성","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-voice","emitSource":false},
     {"variable":"help-main-menu.voice","source":"Open voice input controls. Microphone permission is requested when input starts.","eng":"Open voice input controls. Microphone permission is requested when input starts.","kor":"음성 입력 제어를 엽니다. 입력을 시작할 때 마이크 권한을 요청합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.voice","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-voice","slideOrder":7,"imageName":"help_main_menu_voice"},
     {"variable":"help.guide.item.help-main-menu-youTubeChapters","source":"Chapters","eng":"Chapters","kor":"챕터","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-youTubeChapters","emitSource":false},
-    {"variable":"help-main-menu.youTubeChapters","source":"Review chapter markers and edit their titles and positions.","eng":"Review chapter markers and edit their titles and positions.","kor":"챕터 마커를 확인하고 제목과 위치를 편집합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.youTubeChapters","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-youTubeChapters","slideOrder":8,"imageName":"help_main_menu_youTubeChapters"},
+    {"variable":"help-main-menu.youTubeChapters","source":"Review chapter markers and edit their titles and positions.","eng":"Review chapter markers and edit their titles and positions.","kor":"챕터 마커를 확인하고 제목과 위치를 편집합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.youTubeChapters","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-youTubeChapters","slideOrder":8,"imageName":"help_main_menu_youtube_chapters"},
     {"variable":"help.guide.item.help-main-menu-style","source":"Style","eng":"Style","kor":"스타일","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-style","emitSource":false},
     {"variable":"help-main-menu.style","source":"Adjust subtitle appearance and preview the result on the video.","eng":"Adjust subtitle appearance and preview the result on the video.","kor":"자막 모양을 조절하고 영상에서 결과를 미리 봅니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help-main-menu.style","emitSource":false,"kind":"helpSlide","topicID":"help-main-menu","topicOrder":0,"slideID":"help-main-menu-style","slideOrder":9,"imageName":"help_main_menu_style"},
     {"variable":"help.guide.item.help-main-menu-stt","source":"Auto Caption","eng":"Auto Caption","kor":"자동 자막","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","key":"help.guide.item.help-main-menu-stt","emitSource":false},
@@ -158,7 +158,7 @@
       "slideID": "help-clip-cut-editing-slide-1",
       "slideOrder": 1,
       "imageName": "help_clip_select_box",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing-slide-2.description",
@@ -177,7 +177,7 @@
       "slideID": "help-clip-cut-editing-slide-2",
       "slideOrder": 2,
       "imageName": "help_clip_split_merge",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing-slide-3.description",
@@ -196,7 +196,7 @@
       "slideID": "help-clip-cut-editing-slide-3",
       "slideOrder": 3,
       "imageName": "help_clip_delete_and_cut_analysis",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing-slide-4.description",
@@ -215,7 +215,7 @@
       "slideID": "help-clip-cut-editing-slide-4",
       "slideOrder": 4,
       "imageName": "help_clip_ruler_cut_pins",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing-slide-5.description",
@@ -234,7 +234,7 @@
       "slideID": "help-clip-cut-editing-slide-5",
       "slideOrder": 5,
       "imageName": "help_clip_magnetic_snap",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing.summary",
@@ -250,7 +250,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-clip-cut-editing",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-clip-cut-editing.title",
@@ -266,7 +266,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-clip-cut-editing",
-      "topicOrder": 4
+      "topicOrder": 5
     },
     {
       "variable": "help-getting-started-slide-1.description",
@@ -430,7 +430,7 @@
       "topicID": "help-open-source-licenses",
       "slideID": "help-open-source-licenses-slide-1",
       "slideOrder": 1,
-      "topicOrder": 8
+      "topicOrder": 11
     },
     {
       "variable": "help-open-source-licenses.summary",
@@ -446,7 +446,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-open-source-licenses",
-      "topicOrder": 8
+      "topicOrder": 11
     },
     {
       "variable": "help-open-source-licenses.title",
@@ -462,7 +462,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-open-source-licenses",
-      "topicOrder": 8
+      "topicOrder": 11
     },
     {
       "variable": "help-privacy-policy-slide-1.description",
@@ -480,7 +480,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-1",
       "slideOrder": 1,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-2.description",
@@ -498,7 +498,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-2",
       "slideOrder": 2,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-3.description",
@@ -516,7 +516,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-3",
       "slideOrder": 3,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-4.description",
@@ -534,7 +534,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-4",
       "slideOrder": 4,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-5.description",
@@ -552,7 +552,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-5",
       "slideOrder": 5,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-6.description",
@@ -570,7 +570,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-6",
       "slideOrder": 6,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-7.description",
@@ -588,7 +588,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-7",
       "slideOrder": 7,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-8.description",
@@ -606,7 +606,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-8",
       "slideOrder": 8,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-9.description",
@@ -624,7 +624,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-9",
       "slideOrder": 9,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy-slide-10.description",
@@ -642,7 +642,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-10",
       "slideOrder": 10,
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy.summary",
@@ -658,7 +658,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-privacy-policy",
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-privacy-policy.title",
@@ -674,7 +674,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-privacy-policy",
-      "topicOrder": 7
+      "topicOrder": 10
     },
     {
       "variable": "help-speech-analysis-slide-1.description",
@@ -693,7 +693,7 @@
       "slideID": "help-speech-analysis-slide-1",
       "slideOrder": 1,
       "imageName": "help_speech_stt_start",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis-slide-2.description",
@@ -712,7 +712,7 @@
       "slideID": "help-speech-analysis-slide-2",
       "slideOrder": 2,
       "imageName": "help_speech_recognition_progress",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis-slide-3.description",
@@ -731,7 +731,7 @@
       "slideID": "help-speech-analysis-slide-3",
       "slideOrder": 3,
       "imageName": "help_speech_model_storage",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis-slide-4.description",
@@ -750,7 +750,7 @@
       "slideID": "help-speech-analysis-slide-4",
       "slideOrder": 4,
       "imageName": "help_speech_video_analysis_tabs",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis-slide-5.description",
@@ -769,7 +769,7 @@
       "slideID": "help-speech-analysis-slide-5",
       "slideOrder": 5,
       "imageName": "help_speech_cut_precision",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis-slide-6.description",
@@ -788,7 +788,7 @@
       "slideID": "help-speech-analysis-slide-6",
       "slideOrder": 6,
       "imageName": "help_speech_vad_options",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis.summary",
@@ -804,7 +804,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-speech-analysis",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-speech-analysis.title",
@@ -820,7 +820,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-speech-analysis",
-      "topicOrder": 5
+      "topicOrder": 7
     },
     {
       "variable": "help-style-export-slide-1.description",
@@ -839,7 +839,7 @@
       "slideID": "help-style-export-slide-1",
       "slideOrder": 1,
       "imageName": "help_style_text_tab",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export-slide-2.description",
@@ -858,7 +858,7 @@
       "slideID": "help-style-export-slide-2",
       "slideOrder": 2,
       "imageName": "help_style_background_effect_tabs",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export-slide-3.description",
@@ -877,7 +877,7 @@
       "slideID": "help-style-export-slide-3",
       "slideOrder": 3,
       "imageName": "help_style_save_srt",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export-slide-4.description",
@@ -896,7 +896,7 @@
       "slideID": "help-style-export-slide-4",
       "slideOrder": 4,
       "imageName": "help_style_export_video",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export-slide-5.description",
@@ -915,7 +915,7 @@
       "slideID": "help-style-export-slide-5",
       "slideOrder": 5,
       "imageName": "help_style_export_fcpxml",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export.summary",
@@ -931,7 +931,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-style-export",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-style-export.title",
@@ -947,7 +947,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-style-export",
-      "topicOrder": 6
+      "topicOrder": 8
     },
     {
       "variable": "help-subtitle-editing-slide-1.description",
@@ -966,7 +966,7 @@
       "slideID": "help-subtitle-editing-slide-1",
       "slideOrder": 1,
       "imageName": "help_subtitle_state_colors",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-2.description",
@@ -985,7 +985,7 @@
       "slideID": "help-subtitle-editing-slide-2",
       "slideOrder": 2,
       "imageName": "help_subtitle_edit_buttons",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-3.description",
@@ -1004,7 +1004,7 @@
       "slideID": "help-subtitle-editing-slide-3",
       "slideOrder": 3,
       "imageName": "help_subtitle_resize_handles",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-4.description",
@@ -1023,7 +1023,7 @@
       "slideID": "help-subtitle-editing-slide-4",
       "slideOrder": 4,
       "imageName": "help_subtitle_diamond_handle",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-5.description",
@@ -1042,7 +1042,7 @@
       "slideID": "help-subtitle-editing-slide-5",
       "slideOrder": 5,
       "imageName": "help_subtitle_playhead_split",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-6.description",
@@ -1061,7 +1061,7 @@
       "slideID": "help-subtitle-editing-slide-6",
       "slideOrder": 6,
       "imageName": "help_subtitle_floating_keyboard",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-7.description",
@@ -1080,7 +1080,7 @@
       "slideID": "help-subtitle-editing-slide-7",
       "slideOrder": 7,
       "imageName": "help_subtitle_keyboard_shortcuts",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing-slide-8.description",
@@ -1099,7 +1099,7 @@
       "slideID": "help-subtitle-editing-slide-8",
       "slideOrder": 8,
       "imageName": "help_subtitle_undo_redo",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing.summary",
@@ -1115,7 +1115,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-subtitle-editing",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-subtitle-editing.title",
@@ -1131,7 +1131,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-subtitle-editing",
-      "topicOrder": 3
+      "topicOrder": 4
     },
     {
       "variable": "help-timeline-navigation-slide-1.description",
@@ -1150,7 +1150,7 @@
       "slideID": "help-timeline-navigation-slide-1",
       "slideOrder": 1,
       "imageName": "help_timeline_global_canvas",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation-slide-2.description",
@@ -1169,7 +1169,7 @@
       "slideID": "help-timeline-navigation-slide-2",
       "slideOrder": 2,
       "imageName": "help_timeline_zoom_buttons",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation-slide-3.description",
@@ -1188,7 +1188,7 @@
       "slideID": "help-timeline-navigation-slide-3",
       "slideOrder": 3,
       "imageName": "help_timeline_fit_presets",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation-slide-4.description",
@@ -1207,7 +1207,7 @@
       "slideID": "help-timeline-navigation-slide-4",
       "slideOrder": 4,
       "imageName": "help_timeline_touch_zoom",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation-slide-5.description",
@@ -1226,7 +1226,7 @@
       "slideID": "help-timeline-navigation-slide-5",
       "slideOrder": 5,
       "imageName": "help_timeline_frame_scrub",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation-slide-6.description",
@@ -1245,7 +1245,7 @@
       "slideID": "help-timeline-navigation-slide-6",
       "slideOrder": 6,
       "imageName": "help_timeline_nav_loop_buttons",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation.summary",
@@ -1261,7 +1261,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-timeline-navigation",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "help-timeline-navigation.title",
@@ -1277,7 +1277,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-timeline-navigation",
-      "topicOrder": 2
+      "topicOrder": 3
     },
     {
       "variable": "helpCloseTitle",
@@ -1559,7 +1559,7 @@
       "slideID": "help-touch-widget-slide-1",
       "slideOrder": 1,
       "imageName": "help_touch_widget_touch_widget",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide10",
@@ -1578,7 +1578,7 @@
       "slideID": "help-touch-widget-slide-10",
       "slideOrder": 10,
       "imageName": "help_touch_widget_zoom_buttons",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide2",
@@ -1597,7 +1597,7 @@
       "slideID": "help-touch-widget-slide-2",
       "slideOrder": 2,
       "imageName": "help_touch_widget_precise_scrub",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide3",
@@ -1616,7 +1616,7 @@
       "slideID": "help-touch-widget-slide-3",
       "slideOrder": 3,
       "imageName": "help_touch_widget_shuttle",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide4",
@@ -1635,7 +1635,7 @@
       "slideID": "help-touch-widget-slide-4",
       "slideOrder": 4,
       "imageName": "help_touch_widget_two_finger",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide5",
@@ -1654,7 +1654,7 @@
       "slideID": "help-touch-widget-slide-5",
       "slideOrder": 5,
       "imageName": "help_touch_widget_taps",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide6",
@@ -1673,7 +1673,7 @@
       "slideID": "help-touch-widget-slide-6",
       "slideOrder": 6,
       "imageName": "help_touch_widget_subtitle_split",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide7",
@@ -1692,7 +1692,7 @@
       "slideID": "help-touch-widget-slide-7",
       "slideOrder": 7,
       "imageName": "help_touch_widget_keyboard",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide8",
@@ -1711,7 +1711,7 @@
       "slideID": "help-touch-widget-slide-8",
       "slideOrder": 8,
       "imageName": "help_touch_widget_playback_menu",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetSlide9",
@@ -1730,32 +1730,32 @@
       "slideID": "help-touch-widget-slide-9",
       "slideOrder": 9,
       "imageName": "help_touch_widget_special_buttons",
-      "topicOrder": 23
+      "topicOrder": 6
     },
-    {"variable":"helpTouchWidgetSlide11","source":"Split or delete a subtitle — Two-finger swipe down to the 50% catch, then push down once more. The selected subtitle is split or deleted at the settled frame; without an eligible subtitle the gesture is unavailable and a cancelled swipe changes nothing.","eng":"Split or delete a subtitle — Two-finger swipe down to the 50% catch, then push down once more. The selected subtitle is split or deleted at the settled frame; without an eligible subtitle the gesture is unavailable and a cancelled swipe changes nothing.","kor":"자막 분할·삭제 — 두 손가락으로 아래로 쓸어 50% 지점에 고정한 뒤 한 번 더 아래로 밉니다. 선택한 자막이 해당 프레임에서 분할되거나 삭제되며, 대상 자막이 없으면 동작하지 않고 취소하면 아무것도 바뀌지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-11","slideOrder":11,"imageName":"help_touch_widget_subtitle_slice_down","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide12","source":"Split or merge a clip — Two-finger swipe up to the 50% catch, then push up once more. The cut boundary is created or removed at the settled frame; without an editable clip the gesture is unavailable and cancellation preserves the timeline.","eng":"Split or merge a clip — Two-finger swipe up to the 50% catch, then push up once more. The cut boundary is created or removed at the settled frame; without an editable clip the gesture is unavailable and cancellation preserves the timeline.","kor":"클립 분할·합치기 — 두 손가락으로 위로 쓸어 50% 지점에 고정한 뒤 한 번 더 위로 밉니다. 해당 프레임에 컷 경계를 만들거나 삭제하며, 편집할 클립이 없으면 동작하지 않고 취소하면 타임라인을 보존합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-12","slideOrder":12,"imageName":"help_touch_widget_clip_slice_up","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide13","source":"Undo the last subtitle edit — Two-finger tap. One completed edit is reverted when history is available; with an empty history the button is disabled and the document remains unchanged.","eng":"Undo the last subtitle edit — Two-finger tap. One completed edit is reverted when history is available; with an empty history the button is disabled and the document remains unchanged.","kor":"최근 자막 편집 실행 취소 — 두 손가락 탭. 편집 기록이 있으면 완료된 편집 한 건을 되돌리고, 기록이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-13","slideOrder":13,"imageName":"help_touch_widget_undo_gesture","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide14","source":"Redo the last undone subtitle edit — Three-finger tap. One undone edit is restored when redo history is available; otherwise the gesture is unavailable and the document remains unchanged.","eng":"Redo the last undone subtitle edit — Three-finger tap. One undone edit is restored when redo history is available; otherwise the gesture is unavailable and the document remains unchanged.","kor":"최근 실행 취소 편집 다시 실행 — 세 손가락 탭. 다시 실행 기록이 있으면 되돌린 편집 한 건을 복원하고, 기록이 없으면 동작하지 않아 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-14","slideOrder":14,"imageName":"help_touch_widget_redo_gesture","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide15","source":"Apply Split Subtitle — One-finger double tap while the split popup is open. The preview divider is committed as one edit; if the popup is closed or the split is invalid, the action is unavailable and no change is saved.","eng":"Apply Split Subtitle — One-finger double tap while the split popup is open. The preview divider is committed as one edit; if the popup is closed or the split is invalid, the action is unavailable and no change is saved.","kor":"자막 분할 적용 — 자막 분할 팝업이 열린 상태에서 한 손가락 더블 탭. 미리보기 구분선을 하나의 편집으로 적용하며, 팝업이 닫혔거나 분할할 수 없으면 동작하지 않고 저장하지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-15","slideOrder":15,"imageName":"help_touch_widget_split_confirm","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide16","source":"Cancel Split Subtitle — One-finger tap while the split popup is open. The popup closes and the original subtitle remains; when no split popup is open, the action is unavailable.","eng":"Cancel Split Subtitle — One-finger tap while the split popup is open. The popup closes and the original subtitle remains; when no split popup is open, the action is unavailable.","kor":"자막 분할 취소 — 자막 분할 팝업이 열린 상태에서 한 손가락 탭. 팝업을 닫고 원래 자막을 유지하며, 분할 팝업이 없으면 동작하지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-16","slideOrder":16,"imageName":"help_touch_widget_split_cancel","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide17","source":"Change playback search mode — Touch and hold the play button. The control cycles the available search mode while media is loaded; with no media or while a popup owns the rail, it is disabled and playback stays unchanged.","eng":"Change playback search mode — Touch and hold the play button. The control cycles the available search mode while media is loaded; with no media or while a popup owns the rail, it is disabled and playback stays unchanged.","kor":"재생 탐색 모드 변경 — 재생 버튼을 길게 누릅니다. 영상이 있으면 사용할 수 있는 탐색 모드를 순환하고, 영상이 없거나 팝업이 제어 열을 사용하면 비활성화되어 재생 상태를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-17","slideOrder":17,"imageName":"help_touch_widget_playback_search_mode","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide18","source":"Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.","eng":"Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.","kor":"가위 또는 지우개 대상 변경 — 해당 제어 버튼을 길게 누릅니다. 다음 탭까지 대상 모드만 바뀌고 편집하지 않으며, 사용할 대상이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-18","slideOrder":18,"imageName":"help_touch_widget_playback_target_mode","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide19","source":"Move the playback menu — Touch and hold << or >>, then choose one of five vertical guides. The transport settles at the selected slot; releasing before a guide cancels without changing layout, and unavailable slots are not selectable.","eng":"Move the playback menu — Touch and hold << or >>, then choose one of five vertical guides. The transport settles at the selected slot; releasing before a guide cancels without changing layout, and unavailable slots are not selectable.","kor":"재생 메뉴 이동 — << 또는 >>를 길게 누른 뒤 다섯 개 세로 기준선 중 하나를 선택합니다. 재생 제어가 선택한 위치에 고정되며, 기준선 전에 손을 떼면 배치를 바꾸지 않고 취소되고 사용할 수 없는 위치는 선택할 수 없습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-19","slideOrder":19,"imageName":"help_touch_widget_playback_menu_move","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide20","source":"Step one frame — Tap the assigned < or > Special button half. The playhead moves exactly one frame in that direction and stays paused; at the media boundary that half is disabled.","eng":"Step one frame — Tap the assigned < or > Special button half. The playhead moves exactly one frame in that direction and stays paused; at the media boundary that half is disabled.","kor":"한 프레임 이동 — 지정한 < 또는 > 스페셜 버튼의 해당 절반을 탭합니다. 플레이헤드가 그 방향으로 정확히 한 프레임 이동하고 멈추며, 미디어 경계에서는 해당 절반이 비활성화됩니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-20","slideOrder":20,"imageName":"help_touch_widget_special_step_frames","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide21","source":"Play or pause — Tap the assigned Play / Pause Special button. Ready media starts or pauses at the current frame; without loaded media the button is disabled and the playhead stays still.","eng":"Play or pause — Tap the assigned Play / Pause Special button. Ready media starts or pauses at the current frame; without loaded media the button is disabled and the playhead stays still.","kor":"재생·일시정지 — 지정한 재생·일시정지 스페셜 버튼을 탭합니다. 준비된 영상이 현재 프레임에서 재생 또는 일시정지되고, 영상이 없으면 버튼이 비활성화되어 플레이헤드가 멈춰 있습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-21","slideOrder":21,"imageName":"help_touch_widget_special_play_pause","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide22","source":"Loop the selected subtitle — Tap the assigned Loop Special button. A selected subtitle range repeats while media is ready; with no eligible selection the button is disabled, and stopping playback ends the loop without editing the document.","eng":"Loop the selected subtitle — Tap the assigned Loop Special button. A selected subtitle range repeats while media is ready; with no eligible selection the button is disabled, and stopping playback ends the loop without editing the document.","kor":"선택 자막 반복 재생 — 지정한 반복 스페셜 버튼을 탭합니다. 영상이 준비되면 선택한 자막 구간을 반복하고, 대상 선택이 없으면 버튼이 비활성화되며 재생을 멈추면 문서를 편집하지 않고 반복을 끝냅니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-22","slideOrder":22,"imageName":"help_touch_widget_special_loop_playback","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide23","source":"Align subtitle timing — Tap the assigned Align Timing Special button. The nearest eligible subtitle edge snaps to the playhead as one edit; with no eligible edge the button is disabled and no text or timing changes.","eng":"Align subtitle timing — Tap the assigned Align Timing Special button. The nearest eligible subtitle edge snaps to the playhead as one edit; with no eligible edge the button is disabled and no text or timing changes.","kor":"자막 타이밍 정렬 — 지정한 타이밍 정렬 스페셜 버튼을 탭합니다. 조정 가능한 가장 가까운 자막 경계를 플레이헤드에 맞춰 하나의 편집으로 반영하며, 대상 경계가 없으면 버튼이 비활성화되어 텍스트와 시간이 바뀌지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-23","slideOrder":23,"imageName":"help_touch_widget_special_align_timing","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide24","source":"Cut the selected subtitle — Tap the assigned blue Cut Subtitle Special button. The eligible subtitle splits at the playhead as one edit; with no selected subtitle or an invalid boundary, the button is disabled and the timeline is unchanged.","eng":"Cut the selected subtitle — Tap the assigned blue Cut Subtitle Special button. The eligible subtitle splits at the playhead as one edit; with no selected subtitle or an invalid boundary, the button is disabled and the timeline is unchanged.","kor":"선택 자막 자르기 — 지정한 파란색 자막 자르기 스페셜 버튼을 탭합니다. 대상 자막을 플레이헤드에서 하나의 편집으로 분할하며, 선택 자막이 없거나 경계가 올바르지 않으면 버튼이 비활성화되어 타임라인을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-24","slideOrder":24,"imageName":"help_touch_widget_special_cut_subtitle","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide25","source":"Cut the selected clip — Tap the assigned yellow Cut Clip Special button. The eligible clip splits at the playhead; with one clip, a locked boundary, or no media, the button is disabled and the document is unchanged.","eng":"Cut the selected clip — Tap the assigned yellow Cut Clip Special button. The eligible clip splits at the playhead; with one clip, a locked boundary, or no media, the button is disabled and the document is unchanged.","kor":"선택 클립 자르기 — 지정한 노란색 클립 자르기 스페셜 버튼을 탭합니다. 대상 클립을 플레이헤드에서 분할하며, 클립이 하나뿐이거나 경계가 잠겼거나 영상이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-25","slideOrder":25,"imageName":"help_touch_widget_special_cut_clip","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide26","source":"Erase the selected subtitle — Tap the assigned Erase Special button. The selected subtitle is removed as one undoable edit; with no eligible selection the button is disabled and the project stays unchanged.","eng":"Erase the selected subtitle — Tap the assigned Erase Special button. The selected subtitle is removed as one undoable edit; with no eligible selection the button is disabled and the project stays unchanged.","kor":"선택 자막 지우기 — 지정한 지우개 스페셜 버튼을 탭합니다. 선택한 자막을 한 번의 실행 취소 편집으로 삭제하며, 대상 선택이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-26","slideOrder":26,"imageName":"help_touch_widget_special_erase_selection","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide27","source":"Enter lasso selection — Tap the assigned Lasso Select Special button. The selection surface opens for cover, merge, or delete choices; with no selectable subtitle or clip it is disabled, and cancelling the surface preserves the project.","eng":"Enter lasso selection — Tap the assigned Lasso Select Special button. The selection surface opens for cover, merge, or delete choices; with no selectable subtitle or clip it is disabled, and cancelling the surface preserves the project.","kor":"올가미 선택 시작 — 지정한 올가미 선택 스페셜 버튼을 탭합니다. 덮어쓰기·병합·삭제를 고르는 선택 화면이 열리며, 선택할 자막이나 클립이 없으면 비활성화되고 화면을 취소하면 프로젝트를 보존합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-27","slideOrder":27,"imageName":"help_touch_widget_special_lasso_selection","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide28","source":"Apply spelling corrections — Tap the assigned Spelling Special button. Stored word corrections are applied to eligible subtitles as one edit; with no stored rule or eligible text the button is disabled and no text changes.","eng":"Apply spelling corrections — Tap the assigned Spelling Special button. Stored word corrections are applied to eligible subtitles as one edit; with no stored rule or eligible text the button is disabled and no text changes.","kor":"맞춤법 교정 적용 — 지정한 맞춤법 스페셜 버튼을 탭합니다. 저장된 단어 교정 규칙을 대상 자막에 하나의 편집으로 적용하며, 저장된 규칙이나 대상 텍스트가 없으면 버튼이 비활성화되어 텍스트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-28","slideOrder":28,"imageName":"help_touch_widget_special_spell_correction","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide29","source":"Prepare English translation — Tap the assigned Translate Special button. The bilingual English track is prepared for eligible subtitles and remains a separate track; without source text or a translation result the button is unavailable and the original track is unchanged.","eng":"Prepare English translation — Tap the assigned Translate Special button. The bilingual English track is prepared for eligible subtitles and remains a separate track; without source text or a translation result the button is unavailable and the original track is unchanged.","kor":"영어 번역 준비 — 지정한 번역 스페셜 버튼을 탭합니다. 대상 자막에 이중 언어 영어 트랙을 준비해 별도 트랙으로 유지하며, 원문이나 번역 결과가 없으면 동작하지 않고 원래 트랙을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-29","slideOrder":29,"imageName":"help_touch_widget_special_translate_english","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide30","source":"Edit subtitle text — Tap the assigned Edit Text Special button. The selected subtitle enters text-edit mode; with no editable subtitle the button is disabled, and ending without applying keeps the original text.","eng":"Edit subtitle text — Tap the assigned Edit Text Special button. The selected subtitle enters text-edit mode; with no editable subtitle the button is disabled, and ending without applying keeps the original text.","kor":"자막 텍스트 편집 — 지정한 텍스트 편집 스페셜 버튼을 탭합니다. 선택한 자막이 텍스트 편집 모드로 들어가며, 편집할 자막이 없으면 버튼이 비활성화되고 적용하지 않고 끝내면 원래 텍스트를 유지합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-30","slideOrder":30,"imageName":"help_touch_widget_special_edit_mode","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide31","source":"Save the project — Tap the assigned Save Special button. The current subtitle project is written or exported through the save path; without a writable destination the action reports failure without discarding the open document.","eng":"Save the project — Tap the assigned Save Special button. The current subtitle project is written or exported through the save path; without a writable destination the action reports failure without discarding the open document.","kor":"프로젝트 저장 — 지정한 저장 스페셜 버튼을 탭합니다. 현재 자막 프로젝트를 저장 경로로 기록하거나 내보내며, 쓸 수 있는 대상이 없으면 실패를 알리고 열린 문서는 버리지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-31","slideOrder":31,"imageName":"help_touch_widget_special_save_project","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide32","source":"Start voice input — Tap the assigned Microphone Special button. The microphone permission and voice-input route are requested only when needed; if permission or an input route is unavailable, the action stops without changing subtitles.","eng":"Start voice input — Tap the assigned Microphone Special button. The microphone permission and voice-input route are requested only when needed; if permission or an input route is unavailable, the action stops without changing subtitles.","kor":"음성 입력 시작 — 지정한 마이크 스페셜 버튼을 탭합니다. 필요할 때만 마이크 권한과 음성 입력 경로를 요청하며, 권한이나 입력 경로를 사용할 수 없으면 중단하고 자막을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-32","slideOrder":32,"imageName":"help_touch_widget_special_microphone","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide33","source":"Undo from the Special rail — Tap the assigned Undo Special button. The last completed subtitle edit is reverted as one history step; with no undo history the button is disabled and the project stays unchanged.","eng":"Undo from the Special rail — Tap the assigned Undo Special button. The last completed subtitle edit is reverted as one history step; with no undo history the button is disabled and the project stays unchanged.","kor":"스페셜 레일에서 실행 취소 — 지정한 실행 취소 스페셜 버튼을 탭합니다. 최근 완료된 자막 편집을 기록 한 단계로 되돌리며, 실행 취소 기록이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-33","slideOrder":33,"imageName":"help_touch_widget_special_undo","topicOrder":23},
-    {"variable":"helpTouchWidgetSlide34","source":"Redo from the Special rail — Tap the assigned Redo Special button. The last undone subtitle edit is restored as one history step; with no redo history the button is disabled and the project stays unchanged.","eng":"Redo from the Special rail — Tap the assigned Redo Special button. The last undone subtitle edit is restored as one history step; with no redo history the button is disabled and the project stays unchanged.","kor":"스페셜 레일에서 다시 실행 — 지정한 다시 실행 스페셜 버튼을 탭합니다. 최근 실행 취소한 자막 편집을 기록 한 단계 복원하며, 다시 실행 기록이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-34","slideOrder":34,"imageName":"help_touch_widget_special_redo","topicOrder":23},
+    {"variable":"helpTouchWidgetSlide11","source":"Split or delete a subtitle — Two-finger swipe down to the 50% catch, then push down once more. The selected subtitle is split or deleted at the settled frame; without an eligible subtitle the gesture is unavailable and a cancelled swipe changes nothing.","eng":"Split or delete a subtitle — Two-finger swipe down to the 50% catch, then push down once more. The selected subtitle is split or deleted at the settled frame; without an eligible subtitle the gesture is unavailable and a cancelled swipe changes nothing.","kor":"자막 분할·삭제 — 두 손가락으로 아래로 쓸어 50% 지점에 고정한 뒤 한 번 더 아래로 밉니다. 선택한 자막이 해당 프레임에서 분할되거나 삭제되며, 대상 자막이 없으면 동작하지 않고 취소하면 아무것도 바뀌지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-11","slideOrder":11,"imageName":"help_touch_widget_subtitle_slice_down","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide12","source":"Split or merge a clip — Two-finger swipe up to the 50% catch, then push up once more. The cut boundary is created or removed at the settled frame; without an editable clip the gesture is unavailable and cancellation preserves the timeline.","eng":"Split or merge a clip — Two-finger swipe up to the 50% catch, then push up once more. The cut boundary is created or removed at the settled frame; without an editable clip the gesture is unavailable and cancellation preserves the timeline.","kor":"클립 분할·합치기 — 두 손가락으로 위로 쓸어 50% 지점에 고정한 뒤 한 번 더 위로 밉니다. 해당 프레임에 컷 경계를 만들거나 삭제하며, 편집할 클립이 없으면 동작하지 않고 취소하면 타임라인을 보존합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-12","slideOrder":12,"imageName":"help_touch_widget_clip_slice_up","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide13","source":"Undo the last subtitle edit — Two-finger tap. One completed edit is reverted when history is available; with an empty history the button is disabled and the document remains unchanged.","eng":"Undo the last subtitle edit — Two-finger tap. One completed edit is reverted when history is available; with an empty history the button is disabled and the document remains unchanged.","kor":"최근 자막 편집 실행 취소 — 두 손가락 탭. 편집 기록이 있으면 완료된 편집 한 건을 되돌리고, 기록이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-13","slideOrder":13,"imageName":"help_touch_widget_undo_gesture","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide14","source":"Redo the last undone subtitle edit — Three-finger tap. One undone edit is restored when redo history is available; otherwise the gesture is unavailable and the document remains unchanged.","eng":"Redo the last undone subtitle edit — Three-finger tap. One undone edit is restored when redo history is available; otherwise the gesture is unavailable and the document remains unchanged.","kor":"최근 실행 취소 편집 다시 실행 — 세 손가락 탭. 다시 실행 기록이 있으면 되돌린 편집 한 건을 복원하고, 기록이 없으면 동작하지 않아 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-14","slideOrder":14,"imageName":"help_touch_widget_redo_gesture","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide15","source":"Apply Split Subtitle — One-finger double tap while the split popup is open. The preview divider is committed as one edit; if the popup is closed or the split is invalid, the action is unavailable and no change is saved.","eng":"Apply Split Subtitle — One-finger double tap while the split popup is open. The preview divider is committed as one edit; if the popup is closed or the split is invalid, the action is unavailable and no change is saved.","kor":"자막 분할 적용 — 자막 분할 팝업이 열린 상태에서 한 손가락 더블 탭. 미리보기 구분선을 하나의 편집으로 적용하며, 팝업이 닫혔거나 분할할 수 없으면 동작하지 않고 저장하지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-15","slideOrder":15,"imageName":"help_touch_widget_split_confirm","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide16","source":"Cancel Split Subtitle — One-finger tap while the split popup is open. The popup closes and the original subtitle remains; when no split popup is open, the action is unavailable.","eng":"Cancel Split Subtitle — One-finger tap while the split popup is open. The popup closes and the original subtitle remains; when no split popup is open, the action is unavailable.","kor":"자막 분할 취소 — 자막 분할 팝업이 열린 상태에서 한 손가락 탭. 팝업을 닫고 원래 자막을 유지하며, 분할 팝업이 없으면 동작하지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-16","slideOrder":16,"imageName":"help_touch_widget_split_cancel","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide17","source":"Change playback search mode — Touch and hold the play button. The control cycles the available search mode while media is loaded; with no media or while a popup owns the rail, it is disabled and playback stays unchanged.","eng":"Change playback search mode — Touch and hold the play button. The control cycles the available search mode while media is loaded; with no media or while a popup owns the rail, it is disabled and playback stays unchanged.","kor":"재생 탐색 모드 변경 — 재생 버튼을 길게 누릅니다. 영상이 있으면 사용할 수 있는 탐색 모드를 순환하고, 영상이 없거나 팝업이 제어 열을 사용하면 비활성화되어 재생 상태를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-17","slideOrder":17,"imageName":"help_touch_widget_playback_search_mode","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide18","source":"Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.","eng":"Change the scissors or eraser target — Touch and hold that control. The target mode changes without editing until the next tap; when the relevant target is unavailable, the control is disabled and the document is unchanged.","kor":"가위 또는 지우개 대상 변경 — 해당 제어 버튼을 길게 누릅니다. 다음 탭까지 대상 모드만 바뀌고 편집하지 않으며, 사용할 대상이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-18","slideOrder":18,"imageName":"help_touch_widget_playback_target_mode","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide19","source":"Move the playback menu — Touch and hold << or >>, then choose one of five vertical guides. The transport settles at the selected slot; releasing before a guide cancels without changing layout, and unavailable slots are not selectable.","eng":"Move the playback menu — Touch and hold << or >>, then choose one of five vertical guides. The transport settles at the selected slot; releasing before a guide cancels without changing layout, and unavailable slots are not selectable.","kor":"재생 메뉴 이동 — << 또는 >>를 길게 누른 뒤 다섯 개 세로 기준선 중 하나를 선택합니다. 재생 제어가 선택한 위치에 고정되며, 기준선 전에 손을 떼면 배치를 바꾸지 않고 취소되고 사용할 수 없는 위치는 선택할 수 없습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-19","slideOrder":19,"imageName":"help_touch_widget_playback_menu_move","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide20","source":"Step one frame — Tap the assigned < or > Special button half. The playhead moves exactly one frame in that direction and stays paused; at the media boundary that half is disabled.","eng":"Step one frame — Tap the assigned < or > Special button half. The playhead moves exactly one frame in that direction and stays paused; at the media boundary that half is disabled.","kor":"한 프레임 이동 — 지정한 < 또는 > 스페셜 버튼의 해당 절반을 탭합니다. 플레이헤드가 그 방향으로 정확히 한 프레임 이동하고 멈추며, 미디어 경계에서는 해당 절반이 비활성화됩니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-20","slideOrder":20,"imageName":"help_touch_widget_special_step_frames","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide21","source":"Play or pause — Tap the assigned Play / Pause Special button. Ready media starts or pauses at the current frame; without loaded media the button is disabled and the playhead stays still.","eng":"Play or pause — Tap the assigned Play / Pause Special button. Ready media starts or pauses at the current frame; without loaded media the button is disabled and the playhead stays still.","kor":"재생·일시정지 — 지정한 재생·일시정지 스페셜 버튼을 탭합니다. 준비된 영상이 현재 프레임에서 재생 또는 일시정지되고, 영상이 없으면 버튼이 비활성화되어 플레이헤드가 멈춰 있습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-21","slideOrder":21,"imageName":"help_touch_widget_special_play_pause","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide22","source":"Loop the selected subtitle — Tap the assigned Loop Special button. A selected subtitle range repeats while media is ready; with no eligible selection the button is disabled, and stopping playback ends the loop without editing the document.","eng":"Loop the selected subtitle — Tap the assigned Loop Special button. A selected subtitle range repeats while media is ready; with no eligible selection the button is disabled, and stopping playback ends the loop without editing the document.","kor":"선택 자막 반복 재생 — 지정한 반복 스페셜 버튼을 탭합니다. 영상이 준비되면 선택한 자막 구간을 반복하고, 대상 선택이 없으면 버튼이 비활성화되며 재생을 멈추면 문서를 편집하지 않고 반복을 끝냅니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-22","slideOrder":22,"imageName":"help_touch_widget_special_loop_playback","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide23","source":"Align subtitle timing — Tap the assigned Align Timing Special button. The nearest eligible subtitle edge snaps to the playhead as one edit; with no eligible edge the button is disabled and no text or timing changes.","eng":"Align subtitle timing — Tap the assigned Align Timing Special button. The nearest eligible subtitle edge snaps to the playhead as one edit; with no eligible edge the button is disabled and no text or timing changes.","kor":"자막 타이밍 정렬 — 지정한 타이밍 정렬 스페셜 버튼을 탭합니다. 조정 가능한 가장 가까운 자막 경계를 플레이헤드에 맞춰 하나의 편집으로 반영하며, 대상 경계가 없으면 버튼이 비활성화되어 텍스트와 시간이 바뀌지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-23","slideOrder":23,"imageName":"help_touch_widget_special_align_timing","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide24","source":"Cut the selected subtitle — Tap the assigned blue Cut Subtitle Special button. The eligible subtitle splits at the playhead as one edit; with no selected subtitle or an invalid boundary, the button is disabled and the timeline is unchanged.","eng":"Cut the selected subtitle — Tap the assigned blue Cut Subtitle Special button. The eligible subtitle splits at the playhead as one edit; with no selected subtitle or an invalid boundary, the button is disabled and the timeline is unchanged.","kor":"선택 자막 자르기 — 지정한 파란색 자막 자르기 스페셜 버튼을 탭합니다. 대상 자막을 플레이헤드에서 하나의 편집으로 분할하며, 선택 자막이 없거나 경계가 올바르지 않으면 버튼이 비활성화되어 타임라인을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-24","slideOrder":24,"imageName":"help_touch_widget_special_cut_subtitle","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide25","source":"Cut the selected clip — Tap the assigned yellow Cut Clip Special button. The eligible clip splits at the playhead; with one clip, a locked boundary, or no media, the button is disabled and the document is unchanged.","eng":"Cut the selected clip — Tap the assigned yellow Cut Clip Special button. The eligible clip splits at the playhead; with one clip, a locked boundary, or no media, the button is disabled and the document is unchanged.","kor":"선택 클립 자르기 — 지정한 노란색 클립 자르기 스페셜 버튼을 탭합니다. 대상 클립을 플레이헤드에서 분할하며, 클립이 하나뿐이거나 경계가 잠겼거나 영상이 없으면 버튼이 비활성화되어 문서를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-25","slideOrder":25,"imageName":"help_touch_widget_special_cut_clip","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide26","source":"Erase the selected subtitle — Tap the assigned Erase Special button. The selected subtitle is removed as one undoable edit; with no eligible selection the button is disabled and the project stays unchanged.","eng":"Erase the selected subtitle — Tap the assigned Erase Special button. The selected subtitle is removed as one undoable edit; with no eligible selection the button is disabled and the project stays unchanged.","kor":"선택 자막 지우기 — 지정한 지우개 스페셜 버튼을 탭합니다. 선택한 자막을 한 번의 실행 취소 편집으로 삭제하며, 대상 선택이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-26","slideOrder":26,"imageName":"help_touch_widget_special_erase_selection","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide27","source":"Enter lasso selection — Tap the assigned Lasso Select Special button. The selection surface opens for cover, merge, or delete choices; with no selectable subtitle or clip it is disabled, and cancelling the surface preserves the project.","eng":"Enter lasso selection — Tap the assigned Lasso Select Special button. The selection surface opens for cover, merge, or delete choices; with no selectable subtitle or clip it is disabled, and cancelling the surface preserves the project.","kor":"올가미 선택 시작 — 지정한 올가미 선택 스페셜 버튼을 탭합니다. 덮어쓰기·병합·삭제를 고르는 선택 화면이 열리며, 선택할 자막이나 클립이 없으면 비활성화되고 화면을 취소하면 프로젝트를 보존합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-27","slideOrder":27,"imageName":"help_touch_widget_special_lasso_selection","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide28","source":"Apply spelling corrections — Tap the assigned Spelling Special button. Stored word corrections are applied to eligible subtitles as one edit; with no stored rule or eligible text the button is disabled and no text changes.","eng":"Apply spelling corrections — Tap the assigned Spelling Special button. Stored word corrections are applied to eligible subtitles as one edit; with no stored rule or eligible text the button is disabled and no text changes.","kor":"맞춤법 교정 적용 — 지정한 맞춤법 스페셜 버튼을 탭합니다. 저장된 단어 교정 규칙을 대상 자막에 하나의 편집으로 적용하며, 저장된 규칙이나 대상 텍스트가 없으면 버튼이 비활성화되어 텍스트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-28","slideOrder":28,"imageName":"help_touch_widget_special_spell_correction","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide29","source":"Prepare English translation — Tap the assigned Translate Special button. The bilingual English track is prepared for eligible subtitles and remains a separate track; without source text or a translation result the button is unavailable and the original track is unchanged.","eng":"Prepare English translation — Tap the assigned Translate Special button. The bilingual English track is prepared for eligible subtitles and remains a separate track; without source text or a translation result the button is unavailable and the original track is unchanged.","kor":"영어 번역 준비 — 지정한 번역 스페셜 버튼을 탭합니다. 대상 자막에 이중 언어 영어 트랙을 준비해 별도 트랙으로 유지하며, 원문이나 번역 결과가 없으면 동작하지 않고 원래 트랙을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-29","slideOrder":29,"imageName":"help_touch_widget_special_translate_english","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide30","source":"Edit subtitle text — Tap the assigned Edit Text Special button. The selected subtitle enters text-edit mode; with no editable subtitle the button is disabled, and ending without applying keeps the original text.","eng":"Edit subtitle text — Tap the assigned Edit Text Special button. The selected subtitle enters text-edit mode; with no editable subtitle the button is disabled, and ending without applying keeps the original text.","kor":"자막 텍스트 편집 — 지정한 텍스트 편집 스페셜 버튼을 탭합니다. 선택한 자막이 텍스트 편집 모드로 들어가며, 편집할 자막이 없으면 버튼이 비활성화되고 적용하지 않고 끝내면 원래 텍스트를 유지합니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-30","slideOrder":30,"imageName":"help_touch_widget_special_edit_mode","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide31","source":"Save the project — Tap the assigned Save Special button. The current subtitle project is written or exported through the save path; without a writable destination the action reports failure without discarding the open document.","eng":"Save the project — Tap the assigned Save Special button. The current subtitle project is written or exported through the save path; without a writable destination the action reports failure without discarding the open document.","kor":"프로젝트 저장 — 지정한 저장 스페셜 버튼을 탭합니다. 현재 자막 프로젝트를 저장 경로로 기록하거나 내보내며, 쓸 수 있는 대상이 없으면 실패를 알리고 열린 문서는 버리지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-31","slideOrder":31,"imageName":"help_touch_widget_special_save_project","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide32","source":"Start voice input — Tap the assigned Microphone Special button. The microphone permission and voice-input route are requested only when needed; if permission or an input route is unavailable, the action stops without changing subtitles.","eng":"Start voice input — Tap the assigned Microphone Special button. The microphone permission and voice-input route are requested only when needed; if permission or an input route is unavailable, the action stops without changing subtitles.","kor":"음성 입력 시작 — 지정한 마이크 스페셜 버튼을 탭합니다. 필요할 때만 마이크 권한과 음성 입력 경로를 요청하며, 권한이나 입력 경로를 사용할 수 없으면 중단하고 자막을 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-32","slideOrder":32,"imageName":"help_touch_widget_special_microphone","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide33","source":"Undo from the Special rail — Tap the assigned Undo Special button. The last completed subtitle edit is reverted as one history step; with no undo history the button is disabled and the project stays unchanged.","eng":"Undo from the Special rail — Tap the assigned Undo Special button. The last completed subtitle edit is reverted as one history step; with no undo history the button is disabled and the project stays unchanged.","kor":"스페셜 레일에서 실행 취소 — 지정한 실행 취소 스페셜 버튼을 탭합니다. 최근 완료된 자막 편집을 기록 한 단계로 되돌리며, 실행 취소 기록이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-33","slideOrder":33,"imageName":"help_touch_widget_special_undo","topicOrder":6},
+    {"variable":"helpTouchWidgetSlide34","source":"Redo from the Special rail — Tap the assigned Redo Special button. The last undone subtitle edit is restored as one history step; with no redo history the button is disabled and the project stays unchanged.","eng":"Redo from the Special rail — Tap the assigned Redo Special button. The last undone subtitle edit is restored as one history step; with no redo history the button is disabled and the project stays unchanged.","kor":"스페셜 레일에서 다시 실행 — 지정한 다시 실행 스페셜 버튼을 탭합니다. 최근 실행 취소한 자막 편집을 기록 한 단계 복원하며, 다시 실행 기록이 없으면 버튼이 비활성화되어 프로젝트를 바꾸지 않습니다.","jpn":"N/A","spa":"N/A","fra":"N/A","deu":"N/A","por":"N/A","hin":"N/A","zho":"N/A","kind":"helpSlide","topicID":"help-touch-widget","slideID":"help-touch-widget-slide-34","slideOrder":34,"imageName":"help_touch_widget_special_redo","topicOrder":6},
     {
       "variable": "helpTouchWidgetSummary",
       "source": "The bottom band of the screen: every touch-widget gesture that moves the playhead, plus the control rail beside it.",
@@ -1770,7 +1770,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-touch-widget",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpTouchWidgetTitle",
@@ -1786,7 +1786,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-touch-widget",
-      "topicOrder": 23
+      "topicOrder": 6
     },
     {
       "variable": "helpVersionAppKey",
@@ -2304,7 +2304,7 @@
       "slideID": "help-video-and-editor-slide-1",
       "slideOrder": 1,
       "imageName": "help_video_editor_video_player",
-      "topicOrder": 21
+      "topicOrder": 2
     },
     {
       "variable": "helpVideoEditorSlide2",
@@ -2323,7 +2323,7 @@
       "slideID": "help-video-and-editor-slide-2",
       "slideOrder": 2,
       "imageName": "help_video_editor_top_menu",
-      "topicOrder": 21
+      "topicOrder": 2
     },
     {
       "variable": "helpVideoEditorSlide3",
@@ -2342,7 +2342,7 @@
       "slideID": "help-video-and-editor-slide-3",
       "slideOrder": 3,
       "imageName": "help_video_editor_subtitle_editor",
-      "topicOrder": 21
+      "topicOrder": 2
     },
     {
       "variable": "helpVideoEditorSummary",
@@ -2358,7 +2358,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-video-and-editor",
-      "topicOrder": 21
+      "topicOrder": 2
     },
     {
       "variable": "helpVideoEditorTitle",
@@ -2374,7 +2374,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-video-and-editor",
-      "topicOrder": 21
+      "topicOrder": 2
     },
     {
       "variable": "keyboardShortcutAdjustEnd",
@@ -3221,5 +3221,693 @@
       "zho": "N/A",
       "emitSource": false
     }
-  ]
+  ,
+    {
+      "variable": "help.animation.before",
+      "source": "Before",
+      "eng": "Before",
+      "kor": "변경 전",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.animation.before",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.animation.after",
+      "source": "After",
+      "eng": "After",
+      "kor": "변경 후",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.animation.after",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-1",
+      "source": "Open from Files",
+      "eng": "Open from Files",
+      "kor": "파일에서 열기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-2",
+      "source": "Open from Photos or a project",
+      "eng": "Open from Photos or a project",
+      "kor": "사진·프로젝트에서 열기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-3",
+      "source": "Waveform is drawn automatically",
+      "eng": "Waveform is drawn automatically",
+      "kor": "파형 자동 생성",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-4",
+      "source": "Play and pause",
+      "eng": "Play and pause",
+      "kor": "재생·일시정지",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-5",
+      "source": "Resize the video area",
+      "eng": "Resize the video area",
+      "kor": "재생 영역 크기 조절",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-getting-started-slide-6",
+      "source": "Media info",
+      "eng": "Media info",
+      "kor": "미디어 정보",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-6",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-1",
+      "source": "Global canvas",
+      "eng": "Global canvas",
+      "kor": "글로벌 캔버스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-2",
+      "source": "Zoom buttons",
+      "eng": "Zoom buttons",
+      "kor": "확대·축소 버튼",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-3",
+      "source": "Fit to seconds or whole view",
+      "eng": "Fit to seconds or whole view",
+      "kor": "초 단위 맞춤·전체 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-4",
+      "source": "Pinch to zoom, drag to scrub",
+      "eng": "Pinch to zoom, drag to scrub",
+      "kor": "집어 확대·밀어 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-5",
+      "source": "Precise scrub",
+      "eng": "Precise scrub",
+      "kor": "정밀 탐색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-6",
+      "source": "Jump to previous or next",
+      "eng": "Jump to previous or next",
+      "kor": "이전·다음으로 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-6",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-1",
+      "source": "Subtitle state colors",
+      "eng": "Subtitle state colors",
+      "kor": "자막 상태 색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-2",
+      "source": "Edit timing and text",
+      "eng": "Edit timing and text",
+      "kor": "시간·텍스트 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-3",
+      "source": "Drag to change length",
+      "eng": "Drag to change length",
+      "kor": "길이 조절 드래그",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-4",
+      "source": "Diamond handle",
+      "eng": "Diamond handle",
+      "kor": "마름모 핸들",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-5",
+      "source": "Split or delete at the playhead",
+      "eng": "Split or delete at the playhead",
+      "kor": "플레이헤드 분할·삭제",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-6",
+      "source": "Move the floating keyboard",
+      "eng": "Move the floating keyboard",
+      "kor": "플로팅 키보드 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-6",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-7",
+      "source": "Playback and editing shortcuts",
+      "eng": "Playback and editing shortcuts",
+      "kor": "재생·편집 단축키",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-7",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-8",
+      "source": "Text editing shortcuts",
+      "eng": "Text editing shortcuts",
+      "kor": "텍스트 편집 단축키",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-8",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-2",
+      "source": "Split and merge clips",
+      "eng": "Split and merge clips",
+      "kor": "클립 분할·합치기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-3",
+      "source": "Hard cut transition",
+      "eng": "Hard cut transition",
+      "kor": "하드컷 전환",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-4",
+      "source": "Markers and memos",
+      "eng": "Markers and memos",
+      "kor": "마커와 메모",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-5",
+      "source": "Magnetic cut boundaries",
+      "eng": "Magnetic cut boundaries",
+      "kor": "자석처럼 붙는 컷 경계",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-1",
+      "source": "Run Auto Caption",
+      "eng": "Run Auto Caption",
+      "kor": "자동 자막 실행",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-2",
+      "source": "Recognition progress",
+      "eng": "Recognition progress",
+      "kor": "인식 진행률",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-3",
+      "source": "Model storage",
+      "eng": "Model storage",
+      "kor": "모델 저장 공간",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-4",
+      "source": "VAD, cuts, speakers, translation",
+      "eng": "VAD, cuts, speakers, translation",
+      "kor": "VAD·컷·화자·번역",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-5",
+      "source": "Cut-analysis precision",
+      "eng": "Cut-analysis precision",
+      "kor": "컷 분석 정밀도",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-6",
+      "source": "Auto boundaries and snapping",
+      "eng": "Auto boundaries and snapping",
+      "kor": "자동 경계·자막 정렬",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-6",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-style-export-slide-1",
+      "source": "Font and text style",
+      "eng": "Font and text style",
+      "kor": "글꼴과 텍스트 스타일",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-style-export-slide-2",
+      "source": "Background, border, shadow",
+      "eng": "Background, border, shadow",
+      "kor": "배경·테두리·그림자",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-style-export-slide-3",
+      "source": "Save or share SRT",
+      "eng": "Save or share SRT",
+      "kor": "SRT 저장·공유",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-style-export-slide-4",
+      "source": "Export video",
+      "eng": "Export video",
+      "kor": "영상으로 내보내기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-4",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-style-export-slide-5",
+      "source": "FCPXML for Final Cut",
+      "eng": "FCPXML for Final Cut",
+      "kor": "FCPXML 내보내기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-5",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-1",
+      "source": "What it learns",
+      "eng": "What it learns",
+      "kor": "학습 대상",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-2",
+      "source": "LoRA training on a Mac",
+      "eng": "LoRA training on a Mac",
+      "kor": "Mac에서 LoRA 학습",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-3",
+      "source": "Choose training material",
+      "eng": "Choose training material",
+      "kor": "학습 자료 선택",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-3",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-1",
+      "source": "Video player",
+      "eng": "Video player",
+      "kor": "비디오 플레이어",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-1",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-2",
+      "source": "Top menu",
+      "eng": "Top menu",
+      "kor": "상단 메뉴",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-2",
+      "emitSource": false
+    }
+,
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-3",
+      "source": "Subtitle editor",
+      "eng": "Subtitle editor",
+      "kor": "자막 에디터",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-3",
+      "emitSource": false
+    }
+]
 }

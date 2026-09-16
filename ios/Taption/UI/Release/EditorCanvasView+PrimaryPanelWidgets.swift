@@ -165,16 +165,6 @@ extension EditorCanvasView {
         .environment(\.editorInterfaceSettings, effectiveEditorInterfaceSettings)
     }
 
-    /// Whether the video player's `?` badge shows. Owner: normal mode only,
-    /// iPad only, both orientations — decided in `ContextHelpBadgePolicy`, one
-    /// function for all three badges, never re-derived here.
-    private func showsVideoPlayerContextHelpBadge(editorUIMode: EditorUIMode?) -> Bool {
-        ContextHelpBadgePolicy.showsBadges(
-            editorUIMode: editorUIMode,
-            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
-        )
-    }
-
     func videoPlayerWidgetView(
         editorUIMode: EditorUIMode?,
         topReservedHeight: CGFloat,
@@ -186,8 +176,6 @@ extension EditorCanvasView {
                 editorUIMode: editorUIMode,
                 keyboardHeight: layoutKeyboardHeight
             )
-        let showsContextHelpBadge = showsVideoPlayerContextHelpBadge(editorUIMode: editorUIMode)
-
         return VideoPlayerPanelView(
             player: player,
             subtitleTimingPreviewFillerState: subtitleTimingPreviewFillerState,
@@ -259,7 +247,6 @@ extension EditorCanvasView {
             onRequestVideoInfo: requestVideoInfo,
             clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
             allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome,
-            showsContextHelpBadge: showsContextHelpBadge,
             onCloseVideo: {
                 _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                 onCloseVideo()

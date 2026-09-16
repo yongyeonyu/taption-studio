@@ -584,7 +584,26 @@ final class GlobalKeyboardShortcutResponder: UIView {
             // Apply the same editing/foreign-input/dismissal policy used by
             // updateUIView so a software-keyboard entry yields directly to the
             // subtitle text view instead of waiting for a later trackpad drag.
-            applyRepresentableFocusPolicy()
+            //
+            // Deferred one main-queue turn — deliberately NOT synchronous.
+            // `didMoveToWindow` runs *inside* `DisplayList.ViewUpdater.render`
+            // while SwiftUI is applying the display list (`_addSubview:`).
+            // Claiming first responder from there makes UIKit walk the responder
+            // chain into `_UIHostingView._didChange(toFirstResponder:)`, which
+            // forces a synchronous attribute-graph update of the responder
+            // preference. That re-evaluates the timeline `body` — whose
+            // view-builder frames are large — on top of an already-deep
+            // ViewUpdater stack, and the main thread stack overflows:
+            // `EXC_BAD_ACCESS` / "Thread stack size exceeded due to excessive
+            // recursion", terminating the app as soon as a project opens
+            // (owner report 2026-09-16; six device crash logs, all thread 0,
+            // leaf `SubtitleSegmentsPanelView.touchWidgetArea`).
+            // One turn later the render has unwound and the identical policy
+            // runs on a shallow stack — the same work every ordinary render
+            // already performs without crashing.
+            DispatchQueue.main.async { [weak self] in
+                self?.applyRepresentableFocusPolicy()
+            }
         } else {
             logKeyboardResponderLifecycle(phase: "window_detached")
             stopRepeat()
@@ -634,7 +653,21 @@ final class GlobalKeyboardShortcutResponder: UIView {
         clearCallbacks()
     }
 
+    /// True while a focus-policy pass is on the stack.
+    ///
+    /// `becomeFirstResponder()` re-enters the SwiftUI attribute graph
+    /// synchronously — through `_UIHostingView._didChange(toFirstResponder:)`
+    /// whenever this view lives inside a hosting view — and that re-entry can
+    /// land back here. The guard caps the pass at one level no matter how UIKit
+    /// re-enters, so a future caller that applies the policy from inside a
+    /// first-responder callback cannot reintroduce the stack-overflow crash
+    /// described in `didMoveToWindow()`.
+    private var isApplyingRepresentableFocusPolicy = false
+
     func applyRepresentableFocusPolicy() {
+        guard !isApplyingRepresentableFocusPolicy else { return }
+        isApplyingRepresentableFocusPolicy = true
+        defer { isApplyingRepresentableFocusPolicy = false }
         let _ = logKeyboardLifecycleFunction()
         let hasBlockingForeignTextInputFirstResponder =
             Self.hasBlockingForeignTextInputFirstResponder(

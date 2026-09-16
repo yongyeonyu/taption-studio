@@ -29,27 +29,51 @@ struct GlobalKeyboardShortcutResponderFocusAcquisitionTests {
     /// responder when not editing (drives `didMoveToWindow` ->
     /// `attemptBecomeFirstResponder`). This is the exact link whose regression
     /// yields an empty external-keyboard route matrix on device.
-    @Test func attachingToKeyWindowAcquiresFirstResponder() {
+    ///
+    /// The acquisition is deferred one main-queue turn — see
+    /// `windowAttachmentDoesNotApplyFocusPolicySynchronously` for why — so the
+    /// assertion waits for that turn instead of reading the responder the
+    /// instant the subview lands.
+    @Test func attachingToKeyWindowAcquiresFirstResponder() async {
+        let window = makeKeyWindow()
+        defer { teardown(window) }
+        let responder = GlobalKeyboardShortcutResponder()
+
+        window.addSubview(responder)
+        await flushMainQueueTurn()
+
+        #expect(responder.isFirstResponder == true)
+    }
+
+    /// The regression guard for the project-open stack overflow
+    /// (owner report 2026-09-16): `didMoveToWindow` runs inside
+    /// `DisplayList.ViewUpdater.render`, and claiming first responder there
+    /// re-enters the attribute graph deep enough to exhaust the main thread
+    /// stack. Attaching must therefore leave first responder untouched until
+    /// the deferred pass runs — asserting `false` *synchronously* is what pins
+    /// the deferral in place.
+    @Test func windowAttachmentDoesNotApplyFocusPolicySynchronously() {
         let window = makeKeyWindow()
         defer { teardown(window) }
         let responder = GlobalKeyboardShortcutResponder()
 
         window.addSubview(responder)
 
-        #expect(responder.isFirstResponder == true)
+        #expect(responder.isFirstResponder == false)
     }
 
     /// A SwiftUI edit-layout rebuild mounts a fresh shortcut overlay after the
     /// pencil has already selected the subtitle editing scene. That overlay
     /// must not steal first responder before the subtitle UITextView attaches,
     /// otherwise the software keyboard waits for a later trackpad interaction.
-    @Test func attachingWhileTextEditingDoesNotAcquireFirstResponder() {
+    @Test func attachingWhileTextEditingDoesNotAcquireFirstResponder() async {
         let window = makeKeyWindow()
         defer { teardown(window) }
         let responder = GlobalKeyboardShortcutResponder()
         responder.isEditingText = true
 
         window.addSubview(responder)
+        await flushMainQueueTurn()
 
         #expect(responder.isFirstResponder == false)
     }
@@ -58,11 +82,12 @@ struct GlobalKeyboardShortcutResponderFocusAcquisitionTests {
     /// text view / retention field owns input), and leaving editing must
     /// re-acquire it. Exercised through the representable focus policy that
     /// `updateUIView` drives on every SwiftUI update.
-    @Test func focusPolicyResignsWhileEditingAndReacquiresAfter() {
+    @Test func focusPolicyResignsWhileEditingAndReacquiresAfter() async {
         let window = makeKeyWindow()
         defer { teardown(window) }
         let responder = GlobalKeyboardShortcutResponder()
         window.addSubview(responder)
+        await flushMainQueueTurn()
         #expect(responder.isFirstResponder == true)
 
         responder.isEditingText = true
@@ -86,11 +111,12 @@ struct GlobalKeyboardShortcutResponderFocusAcquisitionTests {
 
     /// Detaching from the window must drop first responder and stop any active
     /// repeat, so a backgrounded/removed overlay does not keep swallowing keys.
-    @Test func detachingFromWindowReleasesFirstResponder() {
+    @Test func detachingFromWindowReleasesFirstResponder() async {
         let window = makeKeyWindow()
         defer { teardown(window) }
         let responder = GlobalKeyboardShortcutResponder()
         window.addSubview(responder)
+        await flushMainQueueTurn()
         #expect(responder.isFirstResponder == true)
 
         responder.removeFromSuperview()
@@ -99,6 +125,14 @@ struct GlobalKeyboardShortcutResponderFocusAcquisitionTests {
     }
 
     // MARK: - Helpers
+
+    /// Suspends until the main queue has drained one turn, so a
+    /// `DispatchQueue.main.async` focus pass has run.
+    private func flushMainQueueTurn() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
 
     private func makeKeyWindow() -> UIWindow {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))

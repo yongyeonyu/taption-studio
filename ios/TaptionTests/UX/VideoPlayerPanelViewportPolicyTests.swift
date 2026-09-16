@@ -324,9 +324,11 @@ struct VideoPlayerPanelViewportPolicyTests {
                 .count >= 3
         )
         #expect(panel.contains("videoMaxX: safeVideoRect.maxX"))
-        #expect(panel.contains("showsContextHelpBadge"))
-        #expect(panel.contains("forHitTargetSize: ContextHelpBadgePolicy.touchTargetSize"))
-        #expect(primaryWidgets.contains("showsContextHelpBadge: showsContextHelpBadge"))
+        // Owner 2026-09-16: the video panel's `?` badge is gone, so the only
+        // things sharing the trailing gutter are the volume slider, the
+        // fullscreen handle and the close indicator — none of them a help badge.
+        #expect(!panel.contains("ContextHelpBadgeOverlay(surface:"))
+        #expect(!primaryWidgets.contains("showsContextHelpBadge"))
         #expect(!primaryWidgets.contains(".overlay(alignment: .topTrailing)"))
     }
 

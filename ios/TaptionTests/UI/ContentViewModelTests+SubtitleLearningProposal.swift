@@ -134,7 +134,12 @@ struct ContentViewModelSubtitleLearningProposalTests {
     }
 }
 
-private actor ImmediateSubtitleLearningProposalRuntime:
+/// The app target compiles with `default-isolation = MainActor`, so
+/// `SubtitleLearningProposalRuntimeProtocol` is main-actor isolated and an
+/// `actor` cannot adopt it. A `@MainActor final class` is the matching shape
+/// for a test double: everything it does is synchronous bookkeeping.
+@MainActor
+private final class ImmediateSubtitleLearningProposalRuntime:
     SubtitleLearningProposalRuntimeProtocol {
     let result: SubtitleLearningProposalRuntimeResult
 

@@ -5,31 +5,22 @@ import Testing
 /// Owner 2026-08-05: "메뉴 하단 음성을 누르면 팝업이 나오는데 '?' 도움말 버튼보다
 /// 앞에 나오게 해줘. 지금 '?' 버튼이 가림."
 struct EditorTouchWidgetPopupZOrderTests {
-    @Test func voicePanelPaintsInFrontOfTheContextHelpBadge() {
+    @Test func voicePanelPaintsInFrontOfTheTrackpad() {
         #expect(
-            EditorTouchWidgetPopupZOrder.popupIsInFrontOfContextHelpBadge(
+            EditorTouchWidgetPopupZOrder.popupIsInFrontOfTrackpad(
                 EditorTouchWidgetPopupZOrder.voicePanel
             )
         )
         #expect(
             EditorTouchWidgetPopupZOrder.voicePanel
-                > EditorTouchWidgetPopupZOrder.contextHelpBadge
+                > EditorTouchWidgetPopupZOrder.trackpadSurface
         )
     }
 
-    /// The badge was raised over, not lowered: with no popup on screen it still
-    /// sits above the trackpad surface and keeps its own hit target.
-    @Test func contextHelpBadgeIsNotDemotedBelowTheTrackpad() {
-        #expect(EditorTouchWidgetPopupZOrder.contextHelpBadgeRemainsAboveTrackpad)
-        #expect(
-            EditorTouchWidgetPopupZOrder.contextHelpBadge
-                > EditorTouchWidgetPopupZOrder.trackpadSurface
-        )
-        #expect(
-            !EditorTouchWidgetPopupZOrder.popupIsInFrontOfContextHelpBadge(
-                EditorTouchWidgetPopupZOrder.trackpadSurface
-            )
-        )
+    @Test func retiredContextHelpBadgeHasNoZOrderContract() throws {
+        let source = try zOrderSource()
+        #expect(!source.contains("contextHelpBadge"))
+        #expect(!source.contains("ContextHelpBadge"))
     }
 
     /// Voice input is a direct trackpad mode. It must not mount a popup that
@@ -40,7 +31,10 @@ struct EditorTouchWidgetPopupZOrderTests {
         #expect(source.contains("mode: voiceSurfaceState.specialMode"))
         #expect(source.contains("specialAreaRemainsEnabled"))
         #expect(source.contains(".allowsHitTesting(!isTouchWidgetPopupPresented)"))
-        #expect(source.contains("ContextHelpBadgePolicy.edgeInset"))
+        // Owner 2026-09-16: the trackpad must NOT host a `?` badge any more —
+        // it is the app's busiest scrub surface, and its guide now lives in the
+        // main Help screen. All context-help badges are retired.
+        #expect(!source.contains("ContextHelpBadgeOverlay(surface:"))
     }
 
     @Test func directVoiceTapPresentsAndStartsRecognitionInTheSameCallback() throws {
@@ -94,6 +88,19 @@ struct EditorTouchWidgetPopupZOrderTests {
 
         #expect(overlay.contains("if isVoiceInputBoundaryPanelVisible"))
         #expect(!overlay.contains("if isVoiceInputPanelVisible"))
+    }
+
+    private func zOrderSource() throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UX/Release/EditorTouchWidgetPopupZOrder.swift"
+            ),
+            encoding: .utf8
+        )
     }
 
     private func panelsSource() throws -> String {

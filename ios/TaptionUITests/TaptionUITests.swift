@@ -8045,101 +8045,6 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPortraitHelpFourGuideTabsShowMatchingItem() throws {
-        verifyHelpFourGuideTabsShowMatchingItem()
-    }
-
-    @MainActor
-    func testHelpFourGuideTabsShowMatchingItem() throws {
-        verifyHelpFourGuideTabsShowMatchingItem()
-    }
-
-    @MainActor
-    func testPortraitHelpRecordedEditorPlaybackStopsOnInput() throws {
-        verifyRecordedEditorPlayback(language: "en", locale: "en_US")
-    }
-
-    @MainActor
-    func testPortraitKoreanHelpRecordedEditorPlaybackStopsOnInput() throws {
-        verifyRecordedEditorPlayback(language: "ko", locale: "ko_KR")
-    }
-
-    @MainActor
-    private func verifyRecordedEditorPlayback(language: String, locale: String) {
-        let app = launchAppWithLocalFixture(extraEnvironment: [
-            "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"accentTheme":"blue","whiteModeEnabled":false}"#,
-            "AISS_HELP_RECORDING_TRACE": "1"
-        ], language: language, locale: locale)
-        let touchHelp = app.buttons["button.context_help.trackpad"].firstMatch
-        XCTAssertTrue(touchHelp.waitForExistence(timeout: 5))
-        touchHelp.tap()
-        app.buttons["button.help.section.touchWidget"].tap()
-        let image = app.descendants(matching: .any)["image.help.recorded_ui"].firstMatch
-        XCTAssertTrue(image.waitForExistence(timeout: 10))
-        let initial = image.value as? String
-        let advanced = expectation(for: NSPredicate { _, _ in image.value as? String != initial }, evaluatedWith: image)
-        wait(for: [advanced], timeout: 5)
-        RunLoop.current.run(until: Date().addingTimeInterval(20))
-        app.buttons["button.help.recorded_pause"].tap()
-        let held = image.value as? String
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        XCTAssertEqual(image.value as? String, held)
-        let slider = app.sliders["slider.help.recorded_frame"]
-        slider.adjust(toNormalizedSliderPosition: 0.5)
-        let seekSettled = expectation(for: NSPredicate { _, _ in
-            guard let text = image.value as? String, let frame = Int(text) else { return false }
-            return (55...65).contains(frame)
-        }, evaluatedWith: image)
-        wait(for: [seekSettled], timeout: 5)
-        let selected = image.value as? String
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        XCTAssertEqual(image.value as? String, selected)
-        image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-            .press(forDuration: 0.1, thenDragTo: image.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)))
-        let dragged = expectation(for: NSPredicate { _, _ in image.value as? String != selected }, evaluatedWith: image)
-        wait(for: [dragged], timeout: 5)
-        let dragHeld = image.value as? String
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        XCTAssertEqual(image.value as? String, dragHeld)
-        let capture = XCTAttachment(screenshot: app.screenshot())
-        capture.name = "help-native-recording-held"
-        capture.lifetime = .keepAlways
-        add(capture)
-        app.buttons["button.help.recorded_replay"].tap()
-        let replayed = expectation(for: NSPredicate { _, _ in image.value as? String != selected }, evaluatedWith: image)
-        wait(for: [replayed], timeout: 5)
-        XCUIDevice.shared.press(.home)
-        app.activate()
-        let resumed = image.value as? String
-        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        XCTAssertEqual(image.value as? String, resumed)
-    }
-
-    @MainActor
-    private func verifyHelpFourGuideTabsShowMatchingItem() {
-        let app = launchAppWithLocalFixture()
-        let touchHelp = app.buttons["button.context_help.trackpad"].firstMatch
-        XCTAssertTrue(touchHelp.waitForExistence(timeout: 5))
-        touchHelp.tap()
-        for (section, slideID) in [
-            ("mainMenu", "help-main-menu-exit"),
-            ("touchWidget", "help-touch-widget-slide-1"),
-            ("specialButtons", "help-touch-widget-slide-8"),
-            ("canvasBars", "help-timeline-segments-slide-1")
-        ] {
-            let tab = app.buttons["button.help.section.\(section)"]
-            XCTAssertTrue(tab.waitForExistence(timeout: 5))
-            XCTAssertTrue(tab.isHittable)
-            tab.tap()
-            XCTAssertTrue(app.descendants(matching: .any)["help.slide.\(slideID)"].firstMatch.waitForExistence(timeout: 5))
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
-            screenshot.name = "help-guide-\(section)"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
-        }
-    }
-
-    @MainActor
     func testHelpButtonOpensHelpScreen() throws {
         let app = launchAppWithLocalFixture()
 
@@ -10286,7 +10191,6 @@ final class TaptionUITests: XCTestCase {
 
         let controls = [
             app.buttons["button.video.close"].firstMatch,
-            app.buttons["button.context_help.videoPlayer"].firstMatch,
             app.descendants(matching: .any)["button.video_panel.mute_toggle"].firstMatch,
             app.descendants(matching: .any)["slider.video_panel.volume"].firstMatch,
             app.buttons["button.video_panel.fullscreen"].firstMatch
@@ -10297,6 +10201,12 @@ final class TaptionUITests: XCTestCase {
                 "Missing video side-rail control: \(control.identifier)"
             )
         }
+        // Owner 2026-09-16: the video panel's `?` badge is deleted — its guide
+        // lives in the main Help screen with every other feature.
+        XCTAssertFalse(
+            app.buttons["button.context_help.videoPlayer"].firstMatch.exists,
+            "The video-player help badge was removed and must not come back"
+        )
 
         let expectedCenterX = controls[3].frame.midX
         let frameSummary = controls

@@ -7,14 +7,28 @@ import Testing
 /// scenario runner. Deterministic, no device.
 struct HelpScreenshotScenarioRegistryTests {
 
-    /// All non-legal Help slide imageNames (the ones the spec must illustrate).
+    /// Topics the automated capture registry covers.
     ///
-    /// Scoped to the Help SCREEN's topics: the trackpad / ruler `?` badge topics
-    /// carry imageNames too, but the owner captures those two screenshots by hand
-    /// (2026-07-29: "스크린샷하고 그림 그려서 설명을 추가할 거야"), so they are
-    /// deliberately outside the automated capture registry.
+    /// Owner 2026-09-16: the touch-widget and video-player topics used to be
+    /// badge-only ("the owner captures those by hand"), which is why they were
+    /// outside this registry. Deleting their `?` badges moved them into the main
+    /// Help list, but they stay outside the automated registry on purpose —
+    /// their slides are rendered by `HelpFeatureAnimationView` (procedural
+    /// before/after animation), not by captured screenshots. Only the topics the
+    /// screenshot pipeline actually illustrates belong here.
+    private static let automaticallyCapturedTopicIDs: Set<String> = [
+        "help-getting-started",
+        "help-timeline-navigation",
+        "help-subtitle-editing",
+        "help-clip-cut-editing",
+        "help-speech-analysis",
+        "help-style-export",
+        "help-subtitle-learning"
+    ]
+
     private var helpImageNames: [String] {
         ContextHelpTopicPolicy.mainScreenTopics(HelpContent.topics)
+            .filter { Self.automaticallyCapturedTopicIDs.contains($0.id) }
             .flatMap(\.slides)
             .compactMap(\.imageName)
     }

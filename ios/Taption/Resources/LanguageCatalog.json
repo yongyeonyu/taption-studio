@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "8d7278285e98d29943679d51",
+  "signature": "362ff6f7487b51a3bcd8508c",
   "languageFields": [
     "eng",
     "kor",
@@ -3404,7 +3404,7 @@
       "topicOrder": 0,
       "slideID": "help-main-menu-openFiles",
       "slideOrder": 2,
-      "imageName": "help_main_menu_openFiles",
+      "imageName": "help_main_menu_open_files",
       "screen": "help"
     },
     {
@@ -3442,7 +3442,7 @@
       "topicOrder": 0,
       "slideID": "help-main-menu-openVideo",
       "slideOrder": 3,
-      "imageName": "help_main_menu_openVideo",
+      "imageName": "help_main_menu_open_video",
       "screen": "help"
     },
     {
@@ -3480,7 +3480,7 @@
       "topicOrder": 0,
       "slideID": "help-main-menu-openProject",
       "slideOrder": 4,
-      "imageName": "help_main_menu_openProject",
+      "imageName": "help_main_menu_open_project",
       "screen": "help"
     },
     {
@@ -3556,7 +3556,7 @@
       "topicOrder": 0,
       "slideID": "help-main-menu-subtitleExport",
       "slideOrder": 6,
-      "imageName": "help_main_menu_subtitleExport",
+      "imageName": "help_main_menu_subtitle_export",
       "screen": "help"
     },
     {
@@ -3632,7 +3632,7 @@
       "topicOrder": 0,
       "slideID": "help-main-menu-youTubeChapters",
       "slideOrder": 8,
-      "imageName": "help_main_menu_youTubeChapters",
+      "imageName": "help_main_menu_youtube_chapters",
       "screen": "help"
     },
     {
@@ -3868,7 +3868,7 @@
       "slideID": "help-clip-cut-editing-slide-1",
       "slideOrder": 1,
       "imageName": "help_clip_select_box",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3888,7 +3888,7 @@
       "slideID": "help-clip-cut-editing-slide-2",
       "slideOrder": 2,
       "imageName": "help_clip_split_merge",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3908,7 +3908,7 @@
       "slideID": "help-clip-cut-editing-slide-3",
       "slideOrder": 3,
       "imageName": "help_clip_delete_and_cut_analysis",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3928,7 +3928,7 @@
       "slideID": "help-clip-cut-editing-slide-4",
       "slideOrder": 4,
       "imageName": "help_clip_ruler_cut_pins",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3948,7 +3948,7 @@
       "slideID": "help-clip-cut-editing-slide-5",
       "slideOrder": 5,
       "imageName": "help_clip_magnetic_snap",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3965,7 +3965,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-clip-cut-editing",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -3982,7 +3982,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-clip-cut-editing",
-      "topicOrder": 4,
+      "topicOrder": 5,
       "screen": "help"
     },
     {
@@ -4155,7 +4155,7 @@
       "topicID": "help-open-source-licenses",
       "slideID": "help-open-source-licenses-slide-1",
       "slideOrder": 1,
-      "topicOrder": 8,
+      "topicOrder": 11,
       "screen": "help"
     },
     {
@@ -4172,7 +4172,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-open-source-licenses",
-      "topicOrder": 8,
+      "topicOrder": 11,
       "screen": "help"
     },
     {
@@ -4189,7 +4189,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-open-source-licenses",
-      "topicOrder": 8,
+      "topicOrder": 11,
       "screen": "help"
     },
     {
@@ -4208,7 +4208,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-1",
       "slideOrder": 1,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4227,7 +4227,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-2",
       "slideOrder": 2,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4246,7 +4246,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-3",
       "slideOrder": 3,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4265,7 +4265,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-4",
       "slideOrder": 4,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4284,7 +4284,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-5",
       "slideOrder": 5,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4303,7 +4303,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-6",
       "slideOrder": 6,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4322,7 +4322,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-7",
       "slideOrder": 7,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4341,7 +4341,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-8",
       "slideOrder": 8,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4360,7 +4360,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-9",
       "slideOrder": 9,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4379,7 +4379,7 @@
       "topicID": "help-privacy-policy",
       "slideID": "help-privacy-policy-slide-10",
       "slideOrder": 10,
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4396,7 +4396,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-privacy-policy",
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4413,7 +4413,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-privacy-policy",
-      "topicOrder": 7,
+      "topicOrder": 10,
       "screen": "help"
     },
     {
@@ -4433,7 +4433,7 @@
       "slideID": "help-speech-analysis-slide-1",
       "slideOrder": 1,
       "imageName": "help_speech_stt_start",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4453,7 +4453,7 @@
       "slideID": "help-speech-analysis-slide-2",
       "slideOrder": 2,
       "imageName": "help_speech_recognition_progress",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4473,7 +4473,7 @@
       "slideID": "help-speech-analysis-slide-3",
       "slideOrder": 3,
       "imageName": "help_speech_model_storage",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4493,7 +4493,7 @@
       "slideID": "help-speech-analysis-slide-4",
       "slideOrder": 4,
       "imageName": "help_speech_video_analysis_tabs",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4513,7 +4513,7 @@
       "slideID": "help-speech-analysis-slide-5",
       "slideOrder": 5,
       "imageName": "help_speech_cut_precision",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4533,7 +4533,7 @@
       "slideID": "help-speech-analysis-slide-6",
       "slideOrder": 6,
       "imageName": "help_speech_vad_options",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4550,7 +4550,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-speech-analysis",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4567,7 +4567,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-speech-analysis",
-      "topicOrder": 5,
+      "topicOrder": 7,
       "screen": "help"
     },
     {
@@ -4587,7 +4587,7 @@
       "slideID": "help-style-export-slide-1",
       "slideOrder": 1,
       "imageName": "help_style_text_tab",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4607,7 +4607,7 @@
       "slideID": "help-style-export-slide-2",
       "slideOrder": 2,
       "imageName": "help_style_background_effect_tabs",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4627,7 +4627,7 @@
       "slideID": "help-style-export-slide-3",
       "slideOrder": 3,
       "imageName": "help_style_save_srt",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4647,7 +4647,7 @@
       "slideID": "help-style-export-slide-4",
       "slideOrder": 4,
       "imageName": "help_style_export_video",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4667,7 +4667,7 @@
       "slideID": "help-style-export-slide-5",
       "slideOrder": 5,
       "imageName": "help_style_export_fcpxml",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4684,7 +4684,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-style-export",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4701,7 +4701,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-style-export",
-      "topicOrder": 6,
+      "topicOrder": 8,
       "screen": "help"
     },
     {
@@ -4721,7 +4721,7 @@
       "slideID": "help-subtitle-editing-slide-1",
       "slideOrder": 1,
       "imageName": "help_subtitle_state_colors",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4741,7 +4741,7 @@
       "slideID": "help-subtitle-editing-slide-2",
       "slideOrder": 2,
       "imageName": "help_subtitle_edit_buttons",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4761,7 +4761,7 @@
       "slideID": "help-subtitle-editing-slide-3",
       "slideOrder": 3,
       "imageName": "help_subtitle_resize_handles",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4781,7 +4781,7 @@
       "slideID": "help-subtitle-editing-slide-4",
       "slideOrder": 4,
       "imageName": "help_subtitle_diamond_handle",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4801,7 +4801,7 @@
       "slideID": "help-subtitle-editing-slide-5",
       "slideOrder": 5,
       "imageName": "help_subtitle_playhead_split",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4821,7 +4821,7 @@
       "slideID": "help-subtitle-editing-slide-6",
       "slideOrder": 6,
       "imageName": "help_subtitle_floating_keyboard",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4841,7 +4841,7 @@
       "slideID": "help-subtitle-editing-slide-7",
       "slideOrder": 7,
       "imageName": "help_subtitle_keyboard_shortcuts",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4861,7 +4861,7 @@
       "slideID": "help-subtitle-editing-slide-8",
       "slideOrder": 8,
       "imageName": "help_subtitle_undo_redo",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4878,7 +4878,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-subtitle-editing",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4895,7 +4895,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-subtitle-editing",
-      "topicOrder": 3,
+      "topicOrder": 4,
       "screen": "help"
     },
     {
@@ -4915,7 +4915,7 @@
       "slideID": "help-timeline-navigation-slide-1",
       "slideOrder": 1,
       "imageName": "help_timeline_global_canvas",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -4935,7 +4935,7 @@
       "slideID": "help-timeline-navigation-slide-2",
       "slideOrder": 2,
       "imageName": "help_timeline_zoom_buttons",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -4955,7 +4955,7 @@
       "slideID": "help-timeline-navigation-slide-3",
       "slideOrder": 3,
       "imageName": "help_timeline_fit_presets",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -4975,7 +4975,7 @@
       "slideID": "help-timeline-navigation-slide-4",
       "slideOrder": 4,
       "imageName": "help_timeline_touch_zoom",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -4995,7 +4995,7 @@
       "slideID": "help-timeline-navigation-slide-5",
       "slideOrder": 5,
       "imageName": "help_timeline_frame_scrub",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -5015,7 +5015,7 @@
       "slideID": "help-timeline-navigation-slide-6",
       "slideOrder": 6,
       "imageName": "help_timeline_nav_loop_buttons",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -5032,7 +5032,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-timeline-navigation",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -5049,7 +5049,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-timeline-navigation",
-      "topicOrder": 2,
+      "topicOrder": 3,
       "screen": "help"
     },
     {
@@ -5348,7 +5348,7 @@
       "slideID": "help-touch-widget-slide-1",
       "slideOrder": 1,
       "imageName": "help_touch_widget_touch_widget",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5368,7 +5368,7 @@
       "slideID": "help-touch-widget-slide-10",
       "slideOrder": 10,
       "imageName": "help_touch_widget_zoom_buttons",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5388,7 +5388,7 @@
       "slideID": "help-touch-widget-slide-2",
       "slideOrder": 2,
       "imageName": "help_touch_widget_precise_scrub",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5408,7 +5408,7 @@
       "slideID": "help-touch-widget-slide-3",
       "slideOrder": 3,
       "imageName": "help_touch_widget_shuttle",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5428,7 +5428,7 @@
       "slideID": "help-touch-widget-slide-4",
       "slideOrder": 4,
       "imageName": "help_touch_widget_two_finger",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5448,7 +5448,7 @@
       "slideID": "help-touch-widget-slide-5",
       "slideOrder": 5,
       "imageName": "help_touch_widget_taps",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5468,7 +5468,7 @@
       "slideID": "help-touch-widget-slide-6",
       "slideOrder": 6,
       "imageName": "help_touch_widget_subtitle_split",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5488,7 +5488,7 @@
       "slideID": "help-touch-widget-slide-7",
       "slideOrder": 7,
       "imageName": "help_touch_widget_keyboard",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5508,7 +5508,7 @@
       "slideID": "help-touch-widget-slide-8",
       "slideOrder": 8,
       "imageName": "help_touch_widget_playback_menu",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5528,7 +5528,7 @@
       "slideID": "help-touch-widget-slide-9",
       "slideOrder": 9,
       "imageName": "help_touch_widget_special_buttons",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5548,7 +5548,7 @@
       "slideID": "help-touch-widget-slide-11",
       "slideOrder": 11,
       "imageName": "help_touch_widget_subtitle_slice_down",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5568,7 +5568,7 @@
       "slideID": "help-touch-widget-slide-12",
       "slideOrder": 12,
       "imageName": "help_touch_widget_clip_slice_up",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5588,7 +5588,7 @@
       "slideID": "help-touch-widget-slide-13",
       "slideOrder": 13,
       "imageName": "help_touch_widget_undo_gesture",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5608,7 +5608,7 @@
       "slideID": "help-touch-widget-slide-14",
       "slideOrder": 14,
       "imageName": "help_touch_widget_redo_gesture",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5628,7 +5628,7 @@
       "slideID": "help-touch-widget-slide-15",
       "slideOrder": 15,
       "imageName": "help_touch_widget_split_confirm",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5648,7 +5648,7 @@
       "slideID": "help-touch-widget-slide-16",
       "slideOrder": 16,
       "imageName": "help_touch_widget_split_cancel",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5668,7 +5668,7 @@
       "slideID": "help-touch-widget-slide-17",
       "slideOrder": 17,
       "imageName": "help_touch_widget_playback_search_mode",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5688,7 +5688,7 @@
       "slideID": "help-touch-widget-slide-18",
       "slideOrder": 18,
       "imageName": "help_touch_widget_playback_target_mode",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5708,7 +5708,7 @@
       "slideID": "help-touch-widget-slide-19",
       "slideOrder": 19,
       "imageName": "help_touch_widget_playback_menu_move",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5728,7 +5728,7 @@
       "slideID": "help-touch-widget-slide-20",
       "slideOrder": 20,
       "imageName": "help_touch_widget_special_step_frames",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5748,7 +5748,7 @@
       "slideID": "help-touch-widget-slide-21",
       "slideOrder": 21,
       "imageName": "help_touch_widget_special_play_pause",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5768,7 +5768,7 @@
       "slideID": "help-touch-widget-slide-22",
       "slideOrder": 22,
       "imageName": "help_touch_widget_special_loop_playback",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5788,7 +5788,7 @@
       "slideID": "help-touch-widget-slide-23",
       "slideOrder": 23,
       "imageName": "help_touch_widget_special_align_timing",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5808,7 +5808,7 @@
       "slideID": "help-touch-widget-slide-24",
       "slideOrder": 24,
       "imageName": "help_touch_widget_special_cut_subtitle",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5828,7 +5828,7 @@
       "slideID": "help-touch-widget-slide-25",
       "slideOrder": 25,
       "imageName": "help_touch_widget_special_cut_clip",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5848,7 +5848,7 @@
       "slideID": "help-touch-widget-slide-26",
       "slideOrder": 26,
       "imageName": "help_touch_widget_special_erase_selection",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5868,7 +5868,7 @@
       "slideID": "help-touch-widget-slide-27",
       "slideOrder": 27,
       "imageName": "help_touch_widget_special_lasso_selection",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5888,7 +5888,7 @@
       "slideID": "help-touch-widget-slide-28",
       "slideOrder": 28,
       "imageName": "help_touch_widget_special_spell_correction",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5908,7 +5908,7 @@
       "slideID": "help-touch-widget-slide-29",
       "slideOrder": 29,
       "imageName": "help_touch_widget_special_translate_english",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5928,7 +5928,7 @@
       "slideID": "help-touch-widget-slide-30",
       "slideOrder": 30,
       "imageName": "help_touch_widget_special_edit_mode",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5948,7 +5948,7 @@
       "slideID": "help-touch-widget-slide-31",
       "slideOrder": 31,
       "imageName": "help_touch_widget_special_save_project",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5968,7 +5968,7 @@
       "slideID": "help-touch-widget-slide-32",
       "slideOrder": 32,
       "imageName": "help_touch_widget_special_microphone",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -5988,7 +5988,7 @@
       "slideID": "help-touch-widget-slide-33",
       "slideOrder": 33,
       "imageName": "help_touch_widget_special_undo",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -6008,7 +6008,7 @@
       "slideID": "help-touch-widget-slide-34",
       "slideOrder": 34,
       "imageName": "help_touch_widget_special_redo",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -6025,7 +6025,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-touch-widget",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -6042,7 +6042,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-touch-widget",
-      "topicOrder": 23,
+      "topicOrder": 6,
       "screen": "help"
     },
     {
@@ -6598,7 +6598,7 @@
       "slideID": "help-video-and-editor-slide-1",
       "slideOrder": 1,
       "imageName": "help_video_editor_video_player",
-      "topicOrder": 21,
+      "topicOrder": 2,
       "screen": "help"
     },
     {
@@ -6618,7 +6618,7 @@
       "slideID": "help-video-and-editor-slide-2",
       "slideOrder": 2,
       "imageName": "help_video_editor_top_menu",
-      "topicOrder": 21,
+      "topicOrder": 2,
       "screen": "help"
     },
     {
@@ -6638,7 +6638,7 @@
       "slideID": "help-video-and-editor-slide-3",
       "slideOrder": 3,
       "imageName": "help_video_editor_subtitle_editor",
-      "topicOrder": 21,
+      "topicOrder": 2,
       "screen": "help"
     },
     {
@@ -6655,7 +6655,7 @@
       "zho": "N/A",
       "kind": "helpTopicSummary",
       "topicID": "help-video-and-editor",
-      "topicOrder": 21,
+      "topicOrder": 2,
       "screen": "help"
     },
     {
@@ -6672,7 +6672,7 @@
       "zho": "N/A",
       "kind": "helpTopicTitle",
       "topicID": "help-video-and-editor",
-      "topicOrder": 21,
+      "topicOrder": 2,
       "screen": "help"
     },
     {
@@ -7574,6 +7574,694 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.animation.before",
+      "source": "Before",
+      "eng": "Before",
+      "kor": "변경 전",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.animation.before",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.animation.after",
+      "source": "After",
+      "eng": "After",
+      "kor": "변경 후",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.animation.after",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-1",
+      "source": "Open from Files",
+      "eng": "Open from Files",
+      "kor": "파일에서 열기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-2",
+      "source": "Open from Photos or a project",
+      "eng": "Open from Photos or a project",
+      "kor": "사진·프로젝트에서 열기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-3",
+      "source": "Waveform is drawn automatically",
+      "eng": "Waveform is drawn automatically",
+      "kor": "파형 자동 생성",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-4",
+      "source": "Play and pause",
+      "eng": "Play and pause",
+      "kor": "재생·일시정지",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-5",
+      "source": "Resize the video area",
+      "eng": "Resize the video area",
+      "kor": "재생 영역 크기 조절",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-getting-started-slide-6",
+      "source": "Media info",
+      "eng": "Media info",
+      "kor": "미디어 정보",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-getting-started-slide-6",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-1",
+      "source": "Global canvas",
+      "eng": "Global canvas",
+      "kor": "글로벌 캔버스",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-2",
+      "source": "Zoom buttons",
+      "eng": "Zoom buttons",
+      "kor": "확대·축소 버튼",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-3",
+      "source": "Fit to seconds or whole view",
+      "eng": "Fit to seconds or whole view",
+      "kor": "초 단위 맞춤·전체 보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-4",
+      "source": "Pinch to zoom, drag to scrub",
+      "eng": "Pinch to zoom, drag to scrub",
+      "kor": "집어 확대·밀어 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-5",
+      "source": "Precise scrub",
+      "eng": "Precise scrub",
+      "kor": "정밀 탐색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-timeline-navigation-slide-6",
+      "source": "Jump to previous or next",
+      "eng": "Jump to previous or next",
+      "kor": "이전·다음으로 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-timeline-navigation-slide-6",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-1",
+      "source": "Subtitle state colors",
+      "eng": "Subtitle state colors",
+      "kor": "자막 상태 색",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-2",
+      "source": "Edit timing and text",
+      "eng": "Edit timing and text",
+      "kor": "시간·텍스트 편집",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-3",
+      "source": "Drag to change length",
+      "eng": "Drag to change length",
+      "kor": "길이 조절 드래그",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-4",
+      "source": "Diamond handle",
+      "eng": "Diamond handle",
+      "kor": "마름모 핸들",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-5",
+      "source": "Split or delete at the playhead",
+      "eng": "Split or delete at the playhead",
+      "kor": "플레이헤드 분할·삭제",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-6",
+      "source": "Move the floating keyboard",
+      "eng": "Move the floating keyboard",
+      "kor": "플로팅 키보드 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-6",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-7",
+      "source": "Playback and editing shortcuts",
+      "eng": "Playback and editing shortcuts",
+      "kor": "재생·편집 단축키",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-7",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-editing-slide-8",
+      "source": "Text editing shortcuts",
+      "eng": "Text editing shortcuts",
+      "kor": "텍스트 편집 단축키",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-editing-slide-8",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-2",
+      "source": "Split and merge clips",
+      "eng": "Split and merge clips",
+      "kor": "클립 분할·합치기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-3",
+      "source": "Hard cut transition",
+      "eng": "Hard cut transition",
+      "kor": "하드컷 전환",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-4",
+      "source": "Markers and memos",
+      "eng": "Markers and memos",
+      "kor": "마커와 메모",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-clip-cut-editing-slide-5",
+      "source": "Magnetic cut boundaries",
+      "eng": "Magnetic cut boundaries",
+      "kor": "자석처럼 붙는 컷 경계",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-clip-cut-editing-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-1",
+      "source": "Run Auto Caption",
+      "eng": "Run Auto Caption",
+      "kor": "자동 자막 실행",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-2",
+      "source": "Recognition progress",
+      "eng": "Recognition progress",
+      "kor": "인식 진행률",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-3",
+      "source": "Model storage",
+      "eng": "Model storage",
+      "kor": "모델 저장 공간",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-4",
+      "source": "VAD, cuts, speakers, translation",
+      "eng": "VAD, cuts, speakers, translation",
+      "kor": "VAD·컷·화자·번역",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-5",
+      "source": "Cut-analysis precision",
+      "eng": "Cut-analysis precision",
+      "kor": "컷 분석 정밀도",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-speech-analysis-slide-6",
+      "source": "Auto boundaries and snapping",
+      "eng": "Auto boundaries and snapping",
+      "kor": "자동 경계·자막 정렬",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-speech-analysis-slide-6",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-style-export-slide-1",
+      "source": "Font and text style",
+      "eng": "Font and text style",
+      "kor": "글꼴과 텍스트 스타일",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-style-export-slide-2",
+      "source": "Background, border, shadow",
+      "eng": "Background, border, shadow",
+      "kor": "배경·테두리·그림자",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-style-export-slide-3",
+      "source": "Save or share SRT",
+      "eng": "Save or share SRT",
+      "kor": "SRT 저장·공유",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-style-export-slide-4",
+      "source": "Export video",
+      "eng": "Export video",
+      "kor": "영상으로 내보내기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-4",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-style-export-slide-5",
+      "source": "FCPXML for Final Cut",
+      "eng": "FCPXML for Final Cut",
+      "kor": "FCPXML 내보내기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-style-export-slide-5",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-1",
+      "source": "What it learns",
+      "eng": "What it learns",
+      "kor": "학습 대상",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-2",
+      "source": "LoRA training on a Mac",
+      "eng": "LoRA training on a Mac",
+      "kor": "Mac에서 LoRA 학습",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-subtitle-learning-slide-3",
+      "source": "Choose training material",
+      "eng": "Choose training material",
+      "kor": "학습 자료 선택",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-subtitle-learning-slide-3",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-1",
+      "source": "Video player",
+      "eng": "Video player",
+      "kor": "비디오 플레이어",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-1",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-2",
+      "source": "Top menu",
+      "eng": "Top menu",
+      "kor": "상단 메뉴",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-2",
+      "emitSource": false,
+      "screen": "help"
+    },
+    {
+      "variable": "help.guide.item.help-video-and-editor-slide-3",
+      "source": "Subtitle editor",
+      "eng": "Subtitle editor",
+      "kor": "자막 에디터",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "help.guide.item.help-video-and-editor-slide-3",
       "emitSource": false,
       "screen": "help"
     },

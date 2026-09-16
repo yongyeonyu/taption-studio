@@ -399,6 +399,32 @@ enum SubtitleVideoExportRenderer {
         category: "SubtitleVideoExportRenderer"
     )
 
+    /// How often the export loop re-reads the thermal state while it is
+    /// proceeding normally. Thermal state changes on the order of seconds, so a
+    /// throttled loop re-evaluates on its own duty-cycle window instead.
+    nonisolated static let thermalEvaluationIntervalSeconds: TimeInterval = 0.25
+
+    /// Wall-clock gap until the thermal state is re-read after `decision`.
+    ///
+    /// `.slow(d)` returns `d * 2`: the loop sleeps for `d`, works for `d`, then
+    /// re-evaluates — a 50% duty cycle. Paying `d` on every iteration instead
+    /// is what made a 1250 s / 74,944-frame 4K60 export spend 3,747 s asleep
+    /// (57% of a 6,585 s export) while the device stayed at `.serious` from the
+    /// first sample to the last and only returned to `.nominal` after
+    /// `finishWriting`. The sleep bought no recovery; it only stretched the hot
+    /// period. Both export loops must route through this so the duty cycle is
+    /// defined in exactly one place.
+    nonisolated static func thermalReevaluationInterval(
+        for decision: ExportThermalThrottleDecision
+    ) -> TimeInterval {
+        switch decision {
+        case .proceed, .pause:
+            return thermalEvaluationIntervalSeconds
+        case .slow(let interFrameDelaySec):
+            return interFrameDelaySec * 2
+        }
+    }
+
     nonisolated static func overlayRenderHeight(
         settings: SubtitleStyleSettings,
         width: Int,
@@ -967,6 +993,11 @@ enum SubtitleVideoExportRenderer {
         var appendedAnyFrame = false
         var lastAppendedFrame = -1
 
+        // Thermal throttle state. The policy delay is a *sleep budget per
+        // evaluation window*, not a per-event penalty: see the block below.
+        var pendingThermalDelay: TimeInterval = 0
+        var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
+
         await reportProgress(0)
 
         for frame in 0..<plan.totalFrames {
@@ -1085,29 +1116,59 @@ enum SubtitleVideoExportRenderer {
                 // stays cancellable and tears the writer down on cancel exactly
                 // like the loop's other exits, so the export Task's cancel lever
                 // still works while thermally paused.
-                switch ExportThermalThrottlePolicy.decision(
-                    thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
-                    lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
-                ) {
-                case .proceed:
-                    break
-                case .slow(let interFrameDelaySec):
-                    try await Task.sleep(
-                        nanoseconds: UInt64(interFrameDelaySec * 1_000_000_000)
+                // The policy's delay is an *inter-frame* budget, which is the
+                // right shape only when the loop does about that much work per
+                // iteration. This loop is VFR: it can spend many frame steps
+                // doing no encoder work at all and then append once, so paying
+                // the delay on every append still compounds it into idle time
+                // that buys no thermal recovery. It is spent at most once per
+                // `delay * 2` of wall time — sleep for the delay, work for the
+                // delay — which holds a 50% duty cycle instead. The burned
+                // export path measured 3,747 s of pure throttle sleep on a
+                // 6,585 s export while the device stayed at `.serious` from
+                // the first sample to the last, so the fixed per-event delay
+                // demonstrably does not cool the device.
+                let thermalStartedAt = ProcessInfo.processInfo.systemUptime
+                if thermalStartedAt >= nextThermalEvaluationAt {
+                    let decision = ExportThermalThrottlePolicy.decision(
+                        thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
+                        lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
                     )
-                case .pause:
-                    while !ExportThermalThrottlePolicy.canResumeFromPause(
-                        thermalState: AdaptiveResourceGovernor.shared.currentThermalState
-                    ) {
-                        if Task.isCancelled {
-                            writerInput.markAsFinished()
-                            writer.cancelWriting()
-                            throw SubtitleVideoExportRenderError.cancelled
+                    switch decision {
+                    case .proceed:
+                        pendingThermalDelay = 0
+                        nextThermalEvaluationAt =
+                            thermalStartedAt
+                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
+                    case .slow(let interFrameDelaySec):
+                        pendingThermalDelay = interFrameDelaySec
+                        nextThermalEvaluationAt =
+                            thermalStartedAt
+                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
+                    case .pause:
+                        pendingThermalDelay = 0
+                        while !ExportThermalThrottlePolicy.canResumeFromPause(
+                            thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                        ) {
+                            if Task.isCancelled {
+                                writerInput.markAsFinished()
+                                writer.cancelWriting()
+                                throw SubtitleVideoExportRenderError.cancelled
+                            }
+                            // 200ms cool-down poll — long enough to shed heat, short
+                            // enough that a user cancel is honored promptly.
+                            try await Task.sleep(nanoseconds: 200_000_000)
                         }
-                        // 200ms cool-down poll — long enough to shed heat, short
-                        // enough that a user cancel is honored promptly.
-                        try await Task.sleep(nanoseconds: 200_000_000)
+                        nextThermalEvaluationAt =
+                            ProcessInfo.processInfo.systemUptime
+                            + SubtitleVideoExportRenderer.thermalReevaluationInterval(for: decision)
                     }
+                }
+                if pendingThermalDelay > 0 {
+                    try await Task.sleep(
+                        nanoseconds: UInt64(pendingThermalDelay * 1_000_000_000)
+                    )
+                    pendingThermalDelay = 0
                 }
             }
 

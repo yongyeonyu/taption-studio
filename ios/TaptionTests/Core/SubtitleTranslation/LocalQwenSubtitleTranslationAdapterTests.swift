@@ -3,6 +3,11 @@ import TaptionSpeechRuntimeKit
 import Testing
 @testable import Taption
 
+// The app target compiles with `default-isolation = MainActor`, so the
+// adapter and its runtime protocol are main-actor isolated. The suite has to
+// run there too (the sibling `SubtitleLearningProposalCoordinatorTests` already
+// does) rather than leaving each test to hop across the boundary.
+@MainActor
 @Suite("Local Qwen subtitle translation adapter")
 struct LocalQwenSubtitleTranslationAdapterTests {
     @Test
@@ -200,7 +205,10 @@ struct LocalQwenSubtitleTranslationAdapterTests {
         )
     }
 
-    private static func makeSegments() -> [SubtitleSegment] {
+    // Default-argument expressions are evaluated in a nonisolated context, so
+    // this fixture builder cannot be main-actor isolated — it only assembles
+    // value literals and touches no isolated state.
+    private nonisolated static func makeSegments() -> [SubtitleSegment] {
         [
             SubtitleSegment(
                 id: UUID(uuidString: "00000000-0000-0000-0000-000000000101")!,
@@ -224,7 +232,13 @@ struct LocalQwenSubtitleTranslationAdapterTests {
     }
 }
 
-private actor FakeRuntime: LocalSubtitleTranslationRuntimeProtocol {
+/// The app target compiles with `default-isolation = MainActor`, so
+/// `LocalSubtitleTranslationRuntimeProtocol` is main-actor isolated and an
+/// `actor` cannot adopt it. A `@MainActor final class` is the matching shape
+/// for a test double: its state is only ever touched from the test's own
+/// main-actor context.
+@MainActor
+private final class FakeRuntime: LocalSubtitleTranslationRuntimeProtocol {
     let proposal: SubtitleTranslationProposal
     let delayNanoseconds: UInt64
     let progressValues: [Double]

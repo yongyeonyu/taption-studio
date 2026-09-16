@@ -348,6 +348,19 @@ struct SubtitleOverlayPresentationMetricsTests {
         #expect(abs(tall.minX - 387.5) < 0.001)
     }
 
+    /// The burned strip's geometry must come from the shared presentation
+    /// metrics — nothing here is hardcoded — but the shared bottom inset must
+    /// NOT be applied a second time on top of the strip.
+    ///
+    /// `makeRenderStyle` seeds `bottomInset` from that very same metric and
+    /// `makeFrameImage` lays the text out `bottomInset` above the strip's own
+    /// bottom edge, so the inset already lives INSIDE the raster. Lifting the
+    /// strip by it here reserved the inset twice and burned the subtitle one
+    /// inset higher than the preview shows — measured on device at 1280x720:
+    /// player bottom gap 53px vs burned bottom gap 65px with inset 12px. That
+    /// is the reported "encoded subtitles sit differently from the settings"
+    /// bug. The strip now sits flush with the render bottom; see
+    /// `BurnedSubtitleBottomPlacementParityTests` for the parity proof.
     @Test func burnedOverlayBottomInsetUsesSharedPresentationMetrics() {
         let settings = SubtitleStyleSettings.desktopDefault
         let frame = BurnedSubtitleVideoExportRenderer.subtitleOverlayFrame(
@@ -355,10 +368,22 @@ struct SubtitleOverlayPresentationMetricsTests {
             renderHeight: 1080,
             settings: settings
         )
+        let expectedHeight = CGFloat(
+            SubtitleVideoExportRenderer.overlayRenderHeight(
+                settings: settings,
+                width: 1920,
+                height: 1080
+            )
+        )
         let expectedInset = SubtitleOverlayPresentationMetrics.bottomInset(
             containerWidth: 1920
         )
 
-        #expect(frame.minY == CGFloat(1080) - frame.height - expectedInset)
+        // Geometry is still derived from the shared metrics...
+        #expect(frame.height == expectedHeight)
+        #expect(expectedInset > 0) // ...and the inset is real...
+        // ...it is just already inside the raster, so it is not applied twice.
+        #expect(frame.minY == CGFloat(1080) - frame.height)
+        #expect(frame.maxY == CGFloat(1080))
     }
 }

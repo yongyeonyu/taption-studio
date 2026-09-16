@@ -49,9 +49,6 @@ struct HelpScreenView: View {
         onClose: @escaping () -> Void
     ) {
         let filteredTopics = topics.filter { topic in
-                if !showsGuideTabs, ContextHelpTopicPolicy.isContextOnly(topicID: topic.id) {
-                    return false
-                }
                 if topic.id == "help-voice" {
                     return isBetaMode
                 }
@@ -1054,12 +1051,23 @@ private struct HelpRecordedEditorReplayView: View {
 
 struct HelpTopicDetailView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
     let topic: HelpTopic
     var language: HelpLanguage? = nil
 
     var body: some View {
         localSlidesView
             .accessibilityIdentifier("panel.help.topic_detail")
+    }
+
+    /// The slide's own name, authored in `Language/screens/help.json` as
+    /// `help.guide.item.<slideID>` — the same key the guide's section list uses,
+    /// so one string serves both. Empty (never a placeholder) when a slide has
+    /// no title yet, which keeps un-titled slides on today's layout.
+    private func slideTitle(for slide: HelpSlide) -> String {
+        let key = "help.guide.item.\(slide.id)"
+        guard let language else { return appUILocalization.text(key: key, source: "") }
+        return AppUILocalization(language: language).text(key: key, source: "")
     }
 
     /// Loads the slide's screenshot from the asset catalog, or `nil` when the
@@ -1113,7 +1121,40 @@ struct HelpTopicDetailView: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 0) {
-                            if slide.id.hasPrefix("help-touch-widget-slide-") {
+                            // Owner 2026-09-16: a one-line name per slide. The
+                            // numbered description alone made a topic read as a
+                            // wall of text — with a label the reader can scan
+                            // for the feature they came for. Empty when the
+                            // slide has no authored title, so slides without one
+                            // keep today's layout exactly.
+                            if !slideTitle(for: slide).isEmpty {
+                                Text(slideTitle(for: slide))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.95))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.bottom, 6)
+                            }
+
+                            if HelpFeatureAnimationPolicy.scene(for: slide.id) != nil {
+                                // Owner 2026-09-16: a drawn before/after
+                                // animation — the slide shows the action
+                                // happening and then parks on the result, so
+                                // the reader sees the difference instead of
+                                // reading about it.
+                                HelpFeatureAnimationView(slideID: slide.id)
+
+                                Text(slide.description)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(
+                                        editorInterfaceSettings.palette
+                                            .chromeInk(0.92)
+                                    )
+                                    .lineSpacing(5)
+                                    .frame(
+                                        maxWidth: .infinity,
+                                        alignment: .leading
+                                    )
+                            } else if slide.id.hasPrefix("help-touch-widget-slide-") {
                                 if HelpRecordedEditorPlaybackPolicy.matches(
                                     slideID: slide.id, language: language,
                                     paletteIdentity: editorInterfaceSettings.paletteIdentity,

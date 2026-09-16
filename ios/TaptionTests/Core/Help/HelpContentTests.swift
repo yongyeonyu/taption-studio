@@ -9,11 +9,21 @@ struct HelpContentTests {
         "help-open-source-licenses"
     ]
 
-    /// The topics the Help SCREEN lists. The trackpad / ruler `?` badge topics
-    /// (`ContextHelpTopicPolicy.contextOnlyTopicIDs`) are real help topics with
-    /// real slides — every all-topic guard below still covers them — but they are
-    /// reachable only from their badge, so the pinned "8 topics / 36 illustrated
-    /// slides" shape of the Help screen is stated over this list.
+    /// The main Help screen lists every topic. Context-help `?` badges were
+    /// retired on 2026-09-16, so no topic is hidden behind a surface badge.
+    ///
+    /// Topics the automated screenshot pipeline illustrates (a subset: the
+    /// re-homed topics are animated procedurally instead of captured).
+    private static let automaticallyCapturedTopicIDs: Set<String> = [
+        "help-getting-started",
+        "help-timeline-navigation",
+        "help-subtitle-editing",
+        "help-clip-cut-editing",
+        "help-speech-analysis",
+        "help-style-export",
+        "help-subtitle-learning"
+    ]
+
     private var mainScreenTopics: [HelpTopic] {
         ContextHelpTopicPolicy.mainScreenTopics(HelpContent.topics)
     }
@@ -21,16 +31,23 @@ struct HelpContentTests {
     // The 16 granular feature topics (+2 legal = 18) were consolidated into
     // 6 merged categories (+2 legal = 8) so the topic list displays compactly.
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
+        // Owner 2026-09-16: every topic is now on the main list because all
+        // surface `?` badges were deleted. The order is driven by `topicOrder`
+        // in `Language/screens/help.json`.
         let expectedTopics = [
+            "Main Menu",
             "1. Get Started: Open and Play",
+            "Video Player, Top Menu and Subtitle Editor",
             "2. Navigate and Zoom the Timeline",
             "3. Edit Subtitles and Shortcuts",
             "4. Edit Clips and Cuts",
+            "Touch Widget, Playback Menu and Special Buttons",
             "5. Speech Recognition and Auto Caption Analysis",
             "6. Style and Export",
+            "9. Subtitle Learning and AI Training",
             "Privacy Policy",
             "Open Source Notices",
-            "9. Subtitle Learning and AI Training"
+            "Ruler, Playhead and Segment Stack"
         ]
 
         #expect(mainScreenTopics.map(\.title) == expectedTopics)
@@ -41,13 +58,13 @@ struct HelpContentTests {
     // smaller than the previous 18-topic layout.
     @Test func helpTopicsAreConsolidatedIntoFewerCategories() async throws {
         let previousTopicCount = 18
-        #expect(mainScreenTopics.count == 9)
+        #expect(mainScreenTopics.count == 13)
         #expect(mainScreenTopics.count < previousTopicCount)
 
         let featureTopicCount = mainScreenTopics
             .filter { !legalTopicIDs.contains($0.id) }
             .count
-        #expect(featureTopicCount == 7)
+        #expect(featureTopicCount == 11)
     }
 
     @Test func everyHelpTopicHasAtLeastOneSlide() async throws {
@@ -91,8 +108,10 @@ struct HelpContentTests {
             .compactMap(\.imageName)
 
         #expect(Set(names).count == names.count)
-        // 6 + 6 + 8 + 5 + 6 + 5 + 3 illustrated feature slides on the Help screen.
+        // 6 + 6 + 8 + 5 + 6 + 5 + 3 illustrated feature slides on the Help
+        // screen that the screenshot pipeline covers.
         let mainScreenNames = mainScreenTopics
+            .filter { Self.automaticallyCapturedTopicIDs.contains($0.id) }
             .flatMap(\.slides)
             .compactMap(\.imageName)
         #expect(mainScreenNames.count == 39)
@@ -102,14 +121,15 @@ struct HelpContentTests {
     // stays grouped and collision-free.
     @Test func slideImageNamesFollowTopicPrefixConvention() async throws {
         let prefixes: [String: String] = [
+            "help-main-menu": "help_main_menu_",
             "help-getting-started": "help_getting_started_",
             "help-timeline-navigation": "help_timeline_",
             "help-subtitle-editing": "help_subtitle_",
             "help-clip-cut-editing": "help_clip_",
             "help-speech-analysis": "help_speech_",
             "help-style-export": "help_style_",
-            // Badge-only context topics (owner captures these screenshots by
-            // hand, so they are outside the automated capture registry).
+            // The ruler badge topic and the two topics re-homed from deleted
+            // badges (owner captures these by hand / they are animated).
             "help-video-and-editor": "help_video_editor_",
             "help-timeline-segments": "help_timeline_segments_",
             "help-touch-widget": "help_touch_widget_",

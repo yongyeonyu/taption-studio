@@ -170,26 +170,6 @@ struct SubtitleSegmentsPanelView: View {
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
     }
 
-    /// Whether the `?` badges show at all. Owner: normal mode only, iPad only,
-    /// both orientations. Decided in `ContextHelpBadgePolicy` — one function for
-    /// all three badges — never re-derived here.
-    private var showsContextHelpBadge: Bool {
-        ContextHelpBadgePolicy.showsBadges(
-            editorUIMode: context.editorUIMode,
-            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
-        )
-    }
-
-    /// Bottom corner the trackpad `?` badge occupies — always the complement of
-    /// the special-button column, derived (never re-decided) from the same
-    /// setting the column reads.
-    private var trackpadContextHelpAlignment: Alignment {
-        ContextHelpBadgePolicy.trackpadBadgeSide(
-            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
-            forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
-        ) == .leading ? .bottomLeading : .bottomTrailing
-    }
-
     private var forceRightControlColumnForLandscapeTextEditing: Bool {
         let fallback = context.isTimelineTextEditingOrPreservingKeyboard
             && context.isSoftwareKeyboardVisibleDuringEditing
@@ -809,32 +789,10 @@ struct SubtitleSegmentsPanelView: View {
 
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
-        // Owner 2026-07-29: the trackpad help "?" sits in the bottom corner
-        // OPPOSITE the special-button column, so flipping the tool column in
-        // Settings moves the badge with it. The side is derived from the same
-        // `trackpadToolColumnSide` input the column itself reads — see
-        // `ContextHelpBadgePolicy.trackpadBadgeSide`, whose test fails if the two
-        // ever land on the same side.
-        //
-        // The badge is an ordinary SwiftUI button layered over the trackpad's
-        // touch surface (same pattern as the automation replay control inside
-        // `TimelineTrackpadView`), so it takes only the taps that land on its own
-        // 30pt box; drags starting anywhere else still scrub. Unlike the ruler
-        // badge there is no blocking UIKit scrub overlay here, so no exclusion
-        // rect is needed — see
-        // `ContextHelpBadgePolicy.timelineSegmentsBadgeScrubExclusionRects`
-        // for the case that does.
-        //
-        // Anchored to the touch widget itself, not to a screen corner: in
-        // portrait with `portraitKeyboardPosition == .aboveTrackpad` the widget
-        // moves to the TOP of the timeline stack and the badge has to ride along.
-        .overlay(alignment: trackpadContextHelpAlignment) {
-            if showsContextHelpBadge && !context.clipReorderModePresentation.isActive {
-                ContextHelpBadgeOverlay(surface: .trackpad)
-                    .padding(ContextHelpBadgePolicy.edgeInset)
-                    .allowsHitTesting(!isTouchWidgetPopupPresented)
-            }
-        }
+        // Owner 2026-09-16: the trackpad's own `?` badge is REMOVED. It sat on
+        // the app's busiest scrub surface, and its 34-slide gesture guide now
+        // lives in the main Help screen (하단 메뉴 › 도움말) next to every other
+        // feature instead of behind a second, partial entry point.
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
             .allowsHitTesting(

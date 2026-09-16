@@ -59,6 +59,49 @@ extension ContentViewModel {
         return entries.joined(separator: ",")
     }
 
+    /// Encoded A/V alignment: how far the last appended audio sample sits from
+    /// the last appended video frame on the shared composition timeline. A
+    /// non-zero value that grows with timeline length is the drift signal the
+    /// preview (AVPlayer) cannot show.
+    private static func avEndGapSeconds(
+        videoLast: Double?,
+        audioLast: Double?
+    ) -> Double {
+        guard let videoLast, let audioLast,
+              videoLast.isFinite, audioLast.isFinite else {
+            return -1
+        }
+        return audioLast - videoLast
+    }
+
+    /// Wall-clock span each stream actually covered, and how far they disagree.
+    ///
+    /// `av_end_gap_seconds` alone cannot see a progressive drift: the
+    /// composition pads every audio run back to its requested timeline end
+    /// (`NLEMultisourceCompositionBuilder` -> `insertGapIfNeeded`), so a
+    /// stretched audio stream still *finishes* on time and the end gap reads
+    /// ~0 while the middle is seconds out. Comparing the two spans exposes
+    /// exactly that: a linear stretch of `r` shows up as
+    /// `av_span_delta_seconds ≈ videoSpan * r` — e.g. the 0.2% audio
+    /// clock-skew correction in `audioTimelineMapping` would read ~2.5 s over
+    /// the 1250 s owner export, which is the reported "drift grows toward the
+    /// end" symptom.
+    private static func avSpanSeconds(
+        videoFirst: Double?,
+        videoLast: Double?,
+        audioFirst: Double?,
+        audioLast: Double?
+    ) -> (video: Double, audio: Double, delta: Double) {
+        guard let videoFirst, let videoLast, let audioFirst, let audioLast,
+              videoFirst.isFinite, videoLast.isFinite,
+              audioFirst.isFinite, audioLast.isFinite else {
+            return (-1, -1, -1)
+        }
+        let videoSpan = videoLast - videoFirst
+        let audioSpan = audioLast - audioFirst
+        return (videoSpan, audioSpan, audioSpan - videoSpan)
+    }
+
     private func hardwareEncoderDiagnosticsLogFields(
         _ diagnostics: HardwareVideoEncoderDiagnostics?
     ) -> [String: AutomationLogValue] {
@@ -679,6 +722,12 @@ extension ContentViewModel {
                     self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
                     let renderElapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - renderStartedUptime)
                     let renderedBytes = ((try? FileManager.default.attributesOfItem(atPath: exportResult.0.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                    let avSpan = Self.avSpanSeconds(
+                        videoFirst: exportResult.1.videoFirstPTSSeconds,
+                        videoLast: exportResult.1.videoLastPTSSeconds,
+                        audioFirst: exportResult.1.audioFirstPTSSeconds,
+                        audioLast: exportResult.1.audioLastPTSSeconds
+                    )
                     self.logAutomation(
                         "video_with_subtitles_export_rendered",
                         fields: Self.appendingCodecRouteAutomationFields(
@@ -716,6 +765,17 @@ extension ContentViewModel {
                                 ),
                                 "compositor_backend": .string(exportResult.1.compositorBackend),
                                 "stage_timings_ms": .string(Self.jsonString(from: exportResult.1.stageTimingsMilliseconds)),
+                                "video_first_pts_seconds": .double(exportResult.1.videoFirstPTSSeconds ?? -1),
+                                "video_last_pts_seconds": .double(exportResult.1.videoLastPTSSeconds ?? -1),
+                                "audio_first_pts_seconds": .double(exportResult.1.audioFirstPTSSeconds ?? -1),
+                                "audio_last_pts_seconds": .double(exportResult.1.audioLastPTSSeconds ?? -1),
+                                "av_end_gap_seconds": .double(Self.avEndGapSeconds(
+                                    videoLast: exportResult.1.videoLastPTSSeconds,
+                                    audioLast: exportResult.1.audioLastPTSSeconds
+                                )),
+                                "video_span_seconds": .double(avSpan.video),
+                                "audio_span_seconds": .double(avSpan.audio),
+                                "av_span_delta_seconds": .double(avSpan.delta),
                                 "encoding_policy": .string("hardware_required"),
                                 "elapsed_ms": .double(renderElapsedSeconds * 1000),
                                 "output_bytes": .int(Int(renderedBytes))

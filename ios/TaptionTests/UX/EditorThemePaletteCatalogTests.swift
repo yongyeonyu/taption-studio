@@ -489,18 +489,6 @@ struct EditorThemePaletteCatalogTests {
                     on: palette.globalCanvasBackground
                 ) >= 3
             )
-            #expect(
-                ContrastMath.ratio(
-                    of: palette.contextHelpBadgeAccent,
-                    on: palette.contextHelpBadgeFill(onGlobalCanvas: false)
-                ) >= 3
-            )
-            #expect(
-                ContrastMath.ratio(
-                    of: palette.globalCanvasContextHelpBadgeAccent,
-                    on: palette.contextHelpBadgeFill(onGlobalCanvas: true)
-                ) >= 3
-            )
         }
     }
 
@@ -569,14 +557,13 @@ struct EditorThemePaletteCatalogTests {
         #expect(closeIndicator.contains("palette.subtitleEditorCloseAccent"))
         #expect(closeIndicator.contains("palette.videoCanvasCloseAccent"))
 
-        let help = try Self.sourceFile(
+        // Context-help `?` badges were retired. Their deleted popup must not be
+        // treated as a palette consumer; the remaining question-mark controls
+        // are settings info buttons and use the shared settings accent path.
+        let helpPopupURL = Self.sourceFileURL(
             "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift"
         )
-        #expect(help.contains("palette.globalCanvasContextHelpBadgeAccent"))
-        #expect(help.contains("palette.contextHelpBadgeAccent"))
-        #expect(help.contains("onGlobalCanvas: surface == .trackpad"))
-        #expect(help.contains(".foregroundStyle(badgeAccent)"))
-        #expect(help.contains("Circle().stroke(badgeAccent, lineWidth: 1)"))
+        #expect(!FileManager.default.fileExists(atPath: helpPopupURL.path))
     }
 
     private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {

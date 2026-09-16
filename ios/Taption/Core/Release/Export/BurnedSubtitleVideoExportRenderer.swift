@@ -153,6 +153,12 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var prioritizeEncodingSpeedOverQualityApplied = false
     var compositorBackend: String = "unknown"
     var stageTimingsMilliseconds: [String: Double] = [:]
+    /// Encoded A/V alignment evidence: first/last source PTS appended per
+    /// writer input. A video/audio end-time gap is the encoded drift signal.
+    var videoFirstPTSSeconds: Double? = nil
+    var videoLastPTSSeconds: Double? = nil
+    var audioFirstPTSSeconds: Double? = nil
+    var audioLastPTSSeconds: Double? = nil
 }
 
 struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
@@ -178,6 +184,77 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let prioritizeEncodingSpeedOverQualityApplied: Bool
     let compositorBackend: String
     let stageTimingsMilliseconds: [String: Double]
+    /// First/last source presentation timestamps actually appended to each
+    /// writer input. Both tracks share the composition timeline, so a growing
+    /// gap between the video and audio spans is the direct evidence of an
+    /// encoded-file A/V drift that the preview (AVPlayer) never shows.
+    let videoFirstPTSSeconds: Double?
+    let videoLastPTSSeconds: Double?
+    let audioFirstPTSSeconds: Double?
+    let audioLastPTSSeconds: Double?
+
+    init(
+        encodingBackend: String,
+        hardwareEncoderUsed: Bool,
+        effectiveEncoderID: String?,
+        prioritizeEncodingSpeedOverQualityApplied: Bool,
+        compositorBackend: String,
+        stageTimingsMilliseconds: [String: Double],
+        videoFirstPTSSeconds: Double? = nil,
+        videoLastPTSSeconds: Double? = nil,
+        audioFirstPTSSeconds: Double? = nil,
+        audioLastPTSSeconds: Double? = nil
+    ) {
+        self.encodingBackend = encodingBackend
+        self.hardwareEncoderUsed = hardwareEncoderUsed
+        self.effectiveEncoderID = effectiveEncoderID
+        self.prioritizeEncodingSpeedOverQualityApplied =
+            prioritizeEncodingSpeedOverQualityApplied
+        self.compositorBackend = compositorBackend
+        self.stageTimingsMilliseconds = stageTimingsMilliseconds
+        self.videoFirstPTSSeconds = videoFirstPTSSeconds
+        self.videoLastPTSSeconds = videoLastPTSSeconds
+        self.audioFirstPTSSeconds = audioFirstPTSSeconds
+        self.audioLastPTSSeconds = audioLastPTSSeconds
+    }
+}
+
+/// Lock-protected first/last PTS recorder shared by the video loop and the
+/// audio pump. Both run on different queues, so the values must not be read
+/// until the writer inputs are finished.
+private nonisolated final class BurnedSubtitlePTSRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var videoFirst: Double?
+    private var videoLast: Double?
+    private var audioFirst: Double?
+    private var audioLast: Double?
+
+    func recordVideo(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        lock.lock()
+        if videoFirst == nil { videoFirst = seconds }
+        videoLast = seconds
+        lock.unlock()
+    }
+
+    func recordAudio(_ seconds: Double) {
+        guard seconds.isFinite else { return }
+        lock.lock()
+        if audioFirst == nil { audioFirst = seconds }
+        audioLast = seconds
+        lock.unlock()
+    }
+
+    func snapshot() -> (
+        videoFirst: Double?,
+        videoLast: Double?,
+        audioFirst: Double?,
+        audioLast: Double?
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (videoFirst, videoLast, audioFirst, audioLast)
+    }
 }
 
 private nonisolated final class BurnedSubtitleVideoStageAccumulator: @unchecked Sendable {
@@ -661,6 +738,10 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
+        renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
+        renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
+        renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
         return (outputURL, renderedPlan)
     }
 
@@ -775,6 +856,10 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
+        renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
+        renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
+        renderedPlan.audioLastPTSSeconds = diagnostics.audioLastPTSSeconds
         return (outputURL, renderedPlan)
     }
 
@@ -1152,22 +1237,31 @@ enum BurnedSubtitleVideoExportRenderer {
             reader.add(audioOutput)
         }
 
+        // Stage timings start before the writer/reader handshake: on a long
+        // multi-segment composition `startWriting`/`startReading` are the
+        // unmeasured setup costs that a wall-clock-only `elapsed_ms` hides.
+        let stageAccumulator = BurnedSubtitleVideoStageAccumulator()
+        let writerStartStartedAt = ProcessInfo.processInfo.systemUptime
         guard writer.startWriting() else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
                 writer.error?.localizedDescription ?? unavailableReason
             )
         }
+        stageAccumulator.add("writer_start", startedAt: writerStartStartedAt)
+        let readerStartStartedAt = ProcessInfo.processInfo.systemUptime
         guard reader.startReading() else {
             writer.cancelWriting()
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
                 reader.error?.localizedDescription ?? unavailableReason
             )
         }
+        stageAccumulator.add("reader_start", startedAt: readerStartStartedAt)
         writer.startSession(atSourceTime: .zero)
 
+        let overlaySetupStartedAt = ProcessInfo.processInfo.systemUptime
         let timeline = makeOverlayTimeline(plan: plan, cues: cues, settings: settings)
+        stageAccumulator.add("overlay_setup", startedAt: overlaySetupStartedAt)
         let compositorBackend = compositor.backend
-        let stageAccumulator = BurnedSubtitleVideoStageAccumulator()
         guard let pool = directEncoder.compressionPixelBufferPool else {
             reader.cancelReading()
             writer.cancelWriting()
@@ -1187,6 +1281,17 @@ enum BurnedSubtitleVideoExportRenderer {
         // test run) indefinitely. A healthy CFR pass drains ~duration*fps frames.
         let maxVideoFrames = Int((durationSeconds * Double(max(plan.fps, 1))).rounded(.up)) * 4 + 240
         var processedVideoFrames = 0
+        let ptsRecorder = BurnedSubtitlePTSRecorder()
+        // Progress is published for the UI only. Reporting it once per frame
+        // suspends the loop on an actor hop tens of thousands of times per
+        // export, so it is gated by both a wall-clock interval and a visible
+        // progress delta; the terminal 0 and 1 reports are unconditional.
+        var lastReportedProgress = 0.0
+        var lastReportUptime = ProcessInfo.processInfo.systemUptime
+        // Thermal throttle state. The policy delay is a *sleep budget per
+        // evaluation window*, not a per-frame penalty: see the block below.
+        var pendingThermalDelay: TimeInterval = 0
+        var nextThermalEvaluationAt = ProcessInfo.processInfo.systemUptime
         do {
             // Feed audio on its own writer-ready queue. The writer still bounds
             // both inputs, while audio copy/encoding can now overlap the serial
@@ -1197,7 +1302,8 @@ enum BurnedSubtitleVideoExportRenderer {
                 output: audioOutput,
                 reader: reader,
                 writer: writer,
-                stageAccumulator: stageAccumulator
+                stageAccumulator: stageAccumulator,
+                ptsRecorder: ptsRecorder
             )
             var videoSourceFinished = false
             var videoFinished = false
@@ -1249,6 +1355,7 @@ enum BurnedSubtitleVideoExportRenderer {
                         }
                         stageAccumulator.add("pixel_buffer_allocation", startedAt: pixelBufferAllocationStartedAt)
                         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                        ptsRecorder.recordVideo(FrameTimeQuantizer.seconds(from: presentationTime))
                         let subtitleRasterStartedAt = ProcessInfo.processInfo.systemUptime
                         let overlay = autoreleasepool {
                             timeline.overlay(at: presentationTime)
@@ -1287,30 +1394,84 @@ enum BurnedSubtitleVideoExportRenderer {
                         stageAccumulator.add("encode_submit", startedAt: encodeSubmitStartedAt)
                         didWork = true
 
-                        // Per-frame thermal throttle (the hook this rewrite unlocks for
-                        // the burned path). Same policy the overlay path uses.
-                        switch ExportThermalThrottlePolicy.decision(
-                            thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
-                            lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
-                        ) {
-                        case .proceed:
-                            break
-                        case .slow(let interFrameDelaySec):
-                            try await Task.sleep(nanoseconds: UInt64(interFrameDelaySec * 1_000_000_000))
-                        case .pause:
-                            while !ExportThermalThrottlePolicy.canResumeFromPause(
-                                thermalState: AdaptiveResourceGovernor.shared.currentThermalState
-                            ) {
-                                if Task.isCancelled { try cancelAndThrowCancelled() }
-                                try await Task.sleep(nanoseconds: 200_000_000)
+                        // Thermal throttle (the hook this rewrite unlocks for the
+                        // burned path), same policy the overlay path uses — but
+                        // applied as a wall-clock duty cycle instead of a per-frame
+                        // penalty.
+                        //
+                        // `ExportThermalThrottlePolicy` returns an *inter-frame*
+                        // delay, which is the right shape for a loop whose frame
+                        // costs about that much work. This loop's frame cost is
+                        // fixed by the source frame rate instead, so paying the
+                        // delay on every frame compounds it: a 1250 s / 74,944-frame
+                        // 4K60 export measured 3,747 s of pure throttle sleep
+                        // (57% of a 6,585 s export) while the device sat at
+                        // `.serious` from the first sample to the last and only
+                        // returned to `.nominal` after `finishWriting`. The sleep
+                        // bought no recovery and only stretched the hot period.
+                        //
+                        // The delay is now spent at most once per `delay * 2` of
+                        // wall time — sleep for the delay, work for the delay,
+                        // re-evaluate — which holds a 50% duty cycle (still half
+                        // the sustained power) without turning a 60 fps source
+                        // into 15 fps of progress.
+                        let thermalStartedAt = ProcessInfo.processInfo.systemUptime
+                        if thermalStartedAt >= nextThermalEvaluationAt {
+                            let decision = ExportThermalThrottlePolicy.decision(
+                                thermalState: AdaptiveResourceGovernor.shared.currentThermalState,
+                                lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+                            )
+                            switch decision {
+                            case .proceed:
+                                pendingThermalDelay = 0
+                                nextThermalEvaluationAt =
+                                    thermalStartedAt
+                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
+                                        for: decision
+                                    )
+                            case .slow(let interFrameDelaySec):
+                                pendingThermalDelay = interFrameDelaySec
+                                nextThermalEvaluationAt =
+                                    thermalStartedAt
+                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
+                                        for: decision
+                                    )
+                            case .pause:
+                                pendingThermalDelay = 0
+                                while !ExportThermalThrottlePolicy.canResumeFromPause(
+                                    thermalState: AdaptiveResourceGovernor.shared.currentThermalState
+                                ) {
+                                    if Task.isCancelled { try cancelAndThrowCancelled() }
+                                    try await Task.sleep(nanoseconds: 200_000_000)
+                                }
+                                nextThermalEvaluationAt =
+                                    ProcessInfo.processInfo.systemUptime
+                                    + SubtitleVideoExportRenderer.thermalReevaluationInterval(
+                                        for: decision
+                                    )
                             }
                         }
+                        if pendingThermalDelay > 0 {
+                            try await Task.sleep(
+                                nanoseconds: UInt64(pendingThermalDelay * 1_000_000_000)
+                            )
+                            pendingThermalDelay = 0
+                        }
+                        stageAccumulator.add("thermal_throttle", startedAt: thermalStartedAt)
 
                         let progress = min(
                             max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
                             0.98
                         )
-                        await reportProgress(progress)
+                        let progressUptime = ProcessInfo.processInfo.systemUptime
+                        if progress - lastReportedProgress >= 0.005
+                            || progressUptime - lastReportUptime >= 0.25 {
+                            let progressStartedAt = progressUptime
+                            await reportProgress(progress)
+                            stageAccumulator.add("progress_report", startedAt: progressStartedAt)
+                            lastReportedProgress = progress
+                            lastReportUptime = ProcessInfo.processInfo.systemUptime
+                        }
                     } else {
                         try directEncoder.completeFrames()
                         videoSourceFinished = true
@@ -1379,10 +1540,12 @@ enum BurnedSubtitleVideoExportRenderer {
             )
         }
 
+        let writerFinishStartedAt = ProcessInfo.processInfo.systemUptime
         writer.endSession(atSourceTime: CMTime(seconds: durationSeconds, preferredTimescale: 600))
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
+        stageAccumulator.add("writer_finish", startedAt: writerFinishStartedAt)
 
         guard writer.status == .completed, outputFileIsUsable(outputURL) else {
             throw BurnedSubtitleVideoExportRenderError.exportFailed(
@@ -1397,6 +1560,9 @@ enum BurnedSubtitleVideoExportRenderer {
         stageTimings["encode_submit", default: 0] += 0
         stageTimings["encoder_backpressure", default: 0] += 0
         stageTimings["writer_backpressure", default: 0] += 0
+        stageTimings["thermal_throttle", default: 0] += 0
+        stageTimings["progress_report", default: 0] += 0
+        let pts = ptsRecorder.snapshot()
         return (
             outputURL,
             BurnedSubtitleVideoExportDiagnostics(
@@ -1405,7 +1571,11 @@ enum BurnedSubtitleVideoExportRenderer {
                 effectiveEncoderID: directEncoder.encoderID,
                 prioritizeEncodingSpeedOverQualityApplied: directEncoder.prioritizeEncodingSpeedOverQualityApplied,
                 compositorBackend: compositorBackend,
-                stageTimingsMilliseconds: stageTimings
+                stageTimingsMilliseconds: stageTimings,
+                videoFirstPTSSeconds: pts.videoFirst,
+                videoLastPTSSeconds: pts.videoLast,
+                audioFirstPTSSeconds: pts.audioFirst,
+                audioLastPTSSeconds: pts.audioLast
             )
         )
     }
@@ -1622,7 +1792,8 @@ enum BurnedSubtitleVideoExportRenderer {
         output: AVAssetReaderOutput?,
         reader: AVAssetReader,
         writer: AVAssetWriter,
-        stageAccumulator: BurnedSubtitleVideoStageAccumulator
+        stageAccumulator: BurnedSubtitleVideoStageAccumulator,
+        ptsRecorder: BurnedSubtitlePTSRecorder
     ) async throws {
         guard let input, let output else { return }
         let completion = BurnedSubtitleAudioPumpCompletion()
@@ -1658,6 +1829,11 @@ enum BurnedSubtitleVideoExportRenderer {
                             return
                         }
                         let audioCopyStartedAt = ProcessInfo.processInfo.systemUptime
+                        ptsRecorder.recordAudio(
+                            FrameTimeQuantizer.seconds(
+                                from: CMSampleBufferGetPresentationTimeStamp(sample)
+                            )
+                        )
                         guard input.append(sample) else {
                             reader.cancelReading()
                             writer.cancelWriting()
@@ -2335,19 +2511,17 @@ enum BurnedSubtitleVideoExportRenderer {
                 presentationReferenceWidth: presentationReferenceWidth
             )
         )
-        let bottomInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: CGFloat(renderWidth),
-            containerHeight: CGFloat(renderHeight),
-            referenceWidth: presentationReferenceWidth
-                ?? SubtitleOverlayPresentationMetrics.referenceVideoWidth
-        )
-        let effectiveBottomInset = min(
-            bottomInset,
-            max(0, safeRenderHeight - 1)
-        )
-        let availableOverlayHeight = max(1, safeRenderHeight - effectiveBottomInset)
+        // The raster already reserves the bottom safe inset INSIDE the strip.
+        // `makeRenderStyle` seeds `bottomInset` from the shared render plan and
+        // `makeFrameImage` lays the text out at `verticalOffset + bottomInset`
+        // above the strip's own bottom edge. The player displays that same
+        // raster flush with the bottom of the video content rect, so lifting the
+        // strip here reserves the inset a second time and burns the subtitle one
+        // inset higher than the preview shows. Measured on device at 1280x720:
+        // player bottom gap 53px vs burned bottom gap 65px with inset 12px.
+        let availableOverlayHeight = max(1, safeRenderHeight)
         let overlayHeight = min(desiredOverlayHeight, availableOverlayHeight)
-        let y = max(0, safeRenderHeight - overlayHeight - effectiveBottomInset)
+        let y = max(0, safeRenderHeight - overlayHeight)
         return CGRect(
             x: 0,
             y: y.rounded(.down),

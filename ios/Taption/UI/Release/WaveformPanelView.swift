@@ -117,21 +117,6 @@ struct WaveformPanelView: View {
     /// but becomes the synchronous visible waveform during paused non-pinch
     /// interactions; the persistent GPU scene stays mounted across every zoom.
     @State private var gpuWaveformReady = false
-    /// Editor mode used ONLY to decide whether the `?` badge shows.
-    ///
-    /// Defaulted to `nil` on purpose: the landscape-editing frame builder never
-    /// passes it, and `ContextHelpBadgePolicy.showsBadges` is fail-closed on
-    /// `nil`, so the edit-mode timeline gets no badge without that call site
-    /// needing to know the rule.
-    var contextHelpEditorUIMode: EditorUIMode?
-
-    private var showsContextHelpBadge: Bool {
-        ContextHelpBadgePolicy.showsBadges(
-            editorUIMode: contextHelpEditorUIMode,
-            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
-        )
-    }
-
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
         let timelineDuration = WaveformVideoDurationContract.authoritativeDuration(
@@ -374,22 +359,10 @@ struct WaveformPanelView: View {
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
                     scrubTouchExclusionRects: { layout, size in
-                        // ⚠️ The scrub recognizer is `.highPriority`, i.e. a
-                        // blocking overlay across the WHOLE lane including the
-                        // ruler. The `?` badge drawn in `foregroundContent`
-                        // below is invisible to touches unless its real rect is
-                        // registered here — the exact
-                        // `nleClipTrimHandleScrubExclusionRects` trap. Both the
-                        // rect and the drawn position come from
-                        // `ContextHelpBadgePolicy`, so they cannot drift.
-                        var rects = showsContextHelpBadge
-                            ? ContextHelpBadgePolicy
-                                .timelineSegmentsBadgeScrubExclusionRects(
-                                    viewportWidth: layout.viewportWidth,
-                                    rulerHeight: rulerHeight,
-                                    canvasSize: size
-                                )
-                            : []
+                        // Owner 2026-09-16: the ruler `?` badge is REMOVED.
+                        // No badge rect needs to be carved out of the scrub
+                        // overlay anymore — the whole lane is a scrub surface.
+                        var rects: [CGRect] = []
                         guard showsTimelineBlocks else { return rects }
                         rects.append(
                             contentsOf: nleClipInteractionScrubExclusionRects(
@@ -486,10 +459,6 @@ struct WaveformPanelView: View {
                                     waveformTopY:
                                         rulerHeight + rulerDividerHeight,
                                     waveformHeight: waveformPanelHeight
-                                )
-                                timelineSegmentsContextHelpBadge(
-                                    layout: foregroundLayout,
-                                    rulerHeight: rulerHeight
                                 )
                             }
                         )
@@ -982,35 +951,6 @@ struct WaveformPanelView: View {
                 // the retained placeholder surface; duplicating it here would
                 // announce the same sentence twice.
                 .accessibilityHidden(true)
-        }
-    }
-
-    /// The ruler's bottom-right `?`.
-    ///
-    /// Lives in the canvas's screen-space foreground slot and cancels the parent's
-    /// `contentOffsetX` (the same `fallbackViewportPinnedOffsetX` trick the
-    /// waveform status label uses), so it stays pinned to the visible ruler corner
-    /// while the timeline scrolls and zooms underneath. Its position comes from
-    /// `ContextHelpBadgePolicy.timelineSegmentsBadgeRect` — the same function that
-    /// produces the scrub-exclusion rect, so moving one moves the other.
-    @ViewBuilder
-    private func timelineSegmentsContextHelpBadge(
-        layout: TimelineViewportLayout,
-        rulerHeight: CGFloat
-    ) -> some View {
-        if showsContextHelpBadge,
-           let rect = ContextHelpBadgePolicy.timelineSegmentsBadgeRect(
-            viewportWidth: layout.viewportWidth,
-            rulerHeight: rulerHeight
-           ) {
-            ContextHelpBadgeOverlay(surface: .timelineSegments)
-                .frame(width: rect.width, height: rect.height)
-                .offset(
-                    x: Self.fallbackViewportPinnedOffsetX(
-                        contentOffsetX: layout.contentOffsetX
-                    ) + rect.minX,
-                    y: rect.minY
-                )
         }
     }
 

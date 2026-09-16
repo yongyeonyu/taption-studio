@@ -509,11 +509,6 @@ struct SubtitleVideoExportRendererTests {
             renderHeight: 1080,
             settings: settings
         )
-        let expectedInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: 1920,
-            containerHeight: 1080
-        )
-
         #expect(frame.width == 1920)
         #expect(
             Int(frame.height.rounded())
@@ -522,11 +517,15 @@ struct SubtitleVideoExportRendererTests {
                     width: 1920
                 )
         )
-        #expect(Int(frame.minY.rounded()) == 1080 - Int(frame.height.rounded()) - Int(expectedInset.rounded()))
-        #expect(frame.maxY < 1080)
+        // The bottom safe inset is rasterised INSIDE the strip, so the strip
+        // itself is placed flush with the bottom edge of the encoded frame.
+        // Reserving the inset here as well burns the subtitle one inset higher
+        // than the player preview shows.
+        #expect(Int(frame.minY.rounded()) == 1080 - Int(frame.height.rounded()))
+        #expect(abs(frame.maxY - 1080) <= 0.5)
     }
 
-    @Test func burnedOverlayFramePreservesBottomInsetWhenStripWouldOverflow() {
+    @Test func burnedOverlayFrameClampsStripHeightInsideShortCanvas() {
         var settings = SubtitleStyleSettings.desktopDefault
         settings.fontSize = 96
         let renderHeight: CGFloat = 120
@@ -535,15 +534,10 @@ struct SubtitleVideoExportRendererTests {
             renderHeight: Int(renderHeight),
             settings: settings
         )
-        let expectedInset = SubtitleOverlayPresentationMetrics.bottomInset(
-            containerWidth: 1920,
-            containerHeight: renderHeight
-        )
-        let expectedMaxY = renderHeight - expectedInset
 
         #expect(frame.minY >= 0)
-        #expect(frame.height <= expectedMaxY)
-        #expect(abs(frame.maxY - expectedMaxY) <= 0.5)
+        #expect(frame.height <= renderHeight)
+        #expect(abs(frame.maxY - renderHeight) <= 0.5)
     }
 
     @Test func burnedOverlayFrameDoesNotScaleSubtitleStripWithRenderHeight() {
@@ -560,7 +554,7 @@ struct SubtitleVideoExportRendererTests {
         )
 
         #expect(tallerFrame.height == standardHeightFrame.height)
-        #expect(tallerFrame.maxY < 1440)
+        #expect(abs(tallerFrame.maxY - 1440) <= 0.5)
     }
 
     @Test func burnedVideoTransformNormalizesNegativeBoundsFromRotation() {
