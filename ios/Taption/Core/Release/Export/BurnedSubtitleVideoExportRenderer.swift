@@ -153,6 +153,10 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     var prioritizeEncodingSpeedOverQualityApplied = false
     var compositorBackend: String = "unknown"
     var stageTimingsMilliseconds: [String: Double] = [:]
+    /// When the bar first read each percent, in milliseconds from the start of
+    /// the video loop. Carried next to the stage timings so the UI can log it
+    /// without reaching back into the renderer.
+    var progressMilestonesMilliseconds: [String: Double] = [:]
     /// Encoded A/V alignment evidence: first/last source PTS appended per
     /// writer input. A video/audio end-time gap is the encoded drift signal.
     var videoFirstPTSSeconds: Double? = nil
@@ -173,6 +177,48 @@ struct BurnedSubtitleVideoExportRuntimeOptions: Equatable, Sendable {
     )
 }
 
+/// Wall-clock offsets at which the export progress bar first crossed each
+/// milestone, measured from entering the video loop.
+///
+/// The popup renders the fraction as `Int((progress * 100).rounded())`, so a bar
+/// that looks frozen can only be diagnosed by knowing *when* each percent was
+/// reached. A per-report event stream would add thousands of lines to every
+/// export, so the curve is sampled at 1% steps up to 10% — the window where a
+/// startup stall would show — and at 10% steps afterwards.
+nonisolated struct BurnedSubtitleVideoExportProgressMilestones: Equatable {
+    /// Percentages that get a timestamp, ascending.
+    static let percentages: [Int] =
+        Array(1...10) + Array(stride(from: 20, through: 90, by: 10))
+
+    private var offsets: [String: Double] = [:]
+    private var nextIndex = 0
+
+    /// Declared explicitly: the stored properties are private, so the implicit
+    /// memberwise initializer would be private too and the recorder could not be
+    /// constructed outside this file.
+    init() {}
+
+    /// Records every milestone the frame has just passed. Milestones are crossed
+    /// in order and never revisited, so one monotonic cursor is enough even when
+    /// a single frame jumps several steps.
+    mutating func record(progress: Double, elapsedSeconds: TimeInterval) {
+        guard progress.isFinite, elapsedSeconds.isFinite, elapsedSeconds >= 0 else { return }
+        while nextIndex < Self.percentages.count,
+              progress >= Double(Self.percentages[nextIndex]) / 100 {
+            offsets[Self.key(forPercent: Self.percentages[nextIndex])] = elapsedSeconds * 1000
+            nextIndex += 1
+        }
+    }
+
+    /// Milestone key to milliseconds elapsed since the video loop started.
+    var millisecondsByMilestone: [String: Double] { offsets }
+
+    /// `p01`…`p09`, then `p10`, `p20`… so the keys sort chronologically.
+    static func key(forPercent percent: Int) -> String {
+        percent < 10 ? "p0\(percent)" : "p\(percent)"
+    }
+}
+
 /// Runtime evidence for one burned-video export. Capability catalogs are not
 /// enough here: the encoder is marked hardware-backed only after a required
 /// VideoToolbox session is created and its read-only hardware property is
@@ -184,6 +230,10 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
     let prioritizeEncodingSpeedOverQualityApplied: Bool
     let compositorBackend: String
     let stageTimingsMilliseconds: [String: Double]
+    /// When the bar first read each percent, in milliseconds from the start of
+    /// the video loop. Answers "how long did the bar sit on N%?" for a device
+    /// log without emitting one event per progress report.
+    let progressMilestonesMilliseconds: [String: Double]
     /// First/last source presentation timestamps actually appended to each
     /// writer input. Both tracks share the composition timeline, so a growing
     /// gap between the video and audio spans is the direct evidence of an
@@ -200,6 +250,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
         prioritizeEncodingSpeedOverQualityApplied: Bool,
         compositorBackend: String,
         stageTimingsMilliseconds: [String: Double],
+        progressMilestonesMilliseconds: [String: Double] = [:],
         videoFirstPTSSeconds: Double? = nil,
         videoLastPTSSeconds: Double? = nil,
         audioFirstPTSSeconds: Double? = nil,
@@ -212,6 +263,7 @@ struct BurnedSubtitleVideoExportDiagnostics: Equatable, Sendable {
             prioritizeEncodingSpeedOverQualityApplied
         self.compositorBackend = compositorBackend
         self.stageTimingsMilliseconds = stageTimingsMilliseconds
+        self.progressMilestonesMilliseconds = progressMilestonesMilliseconds
         self.videoFirstPTSSeconds = videoFirstPTSSeconds
         self.videoLastPTSSeconds = videoLastPTSSeconds
         self.audioFirstPTSSeconds = audioFirstPTSSeconds
@@ -496,8 +548,10 @@ enum BurnedSubtitleVideoExportRenderer {
                     forceKeyFrame: frameIndex == 1
                 )
                 try await stream.send(frame)
+                // Same no-floor rule as the HEVC loop: the old `0.02` floor held
+                // the label on "2%" for the first few percent of every export.
                 await reportProgress(
-                    min(max(seconds / max(duration, 0.001), 0.02), 0.98)
+                    min(seconds / max(duration, 0.001), 0.98)
                 )
                 await Task.yield()
             }
@@ -738,6 +792,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.progressMilestonesMilliseconds = diagnostics.progressMilestonesMilliseconds
         renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
@@ -856,6 +911,7 @@ enum BurnedSubtitleVideoExportRenderer {
         renderedPlan.prioritizeEncodingSpeedOverQualityApplied = diagnostics.prioritizeEncodingSpeedOverQualityApplied
         renderedPlan.compositorBackend = diagnostics.compositorBackend
         renderedPlan.stageTimingsMilliseconds = diagnostics.stageTimingsMilliseconds
+        renderedPlan.progressMilestonesMilliseconds = diagnostics.progressMilestonesMilliseconds
         renderedPlan.videoFirstPTSSeconds = diagnostics.videoFirstPTSSeconds
         renderedPlan.videoLastPTSSeconds = diagnostics.videoLastPTSSeconds
         renderedPlan.audioFirstPTSSeconds = diagnostics.audioFirstPTSSeconds
@@ -1322,6 +1378,9 @@ enum BurnedSubtitleVideoExportRenderer {
         // publish. Carrying the last real value lets the backpressure branch
         // keep the UI heartbeat alive instead of leaving the bar frozen.
         var latestFrameProgress = 0.0
+        // When each percent was first reached, so a device log can separate a
+        // genuinely slow start from a bar that simply could not move.
+        var progressMilestones = BurnedSubtitleVideoExportProgressMilestones()
         // Thermal throttle state. The policy delay is a *sleep budget per
         // evaluation window*, not a per-frame penalty: see the block below.
         var pendingThermalDelay: TimeInterval = 0
@@ -1510,11 +1569,21 @@ enum BurnedSubtitleVideoExportRenderer {
                         }
                         stageAccumulator.add("thermal_throttle", startedAt: thermalStartedAt)
 
+                        // No floor. The old `max(..., 0.02)` pinned the bar at 2%
+                        // until the source passed 2.5% of its duration, and the
+                        // label rounds to whole percents, so a healthy 20-minute
+                        // export opened with ~30s of a motionless "2%" that read
+                        // as a stalled bar. The ceiling stays: 100% is reported
+                        // only after `finishWriting`.
                         let progress = min(
-                            max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
+                            FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds,
                             0.98
                         )
                         latestFrameProgress = max(latestFrameProgress, progress)
+                        progressMilestones.record(
+                            progress: progress,
+                            elapsedSeconds: ProcessInfo.processInfo.systemUptime - videoLoopStartedAt
+                        )
                         let progressUptime = ProcessInfo.processInfo.systemUptime
                         // 0.001 instead of 0.005: on a 1250s source the old gate
                         // quantized a long export to one report per 6.25s of
@@ -1667,6 +1736,7 @@ enum BurnedSubtitleVideoExportRenderer {
                 prioritizeEncodingSpeedOverQualityApplied: directEncoder.prioritizeEncodingSpeedOverQualityApplied,
                 compositorBackend: compositorBackend,
                 stageTimingsMilliseconds: stageTimings,
+                progressMilestonesMilliseconds: progressMilestones.millisecondsByMilestone,
                 videoFirstPTSSeconds: pts.videoFirst,
                 videoLastPTSSeconds: pts.videoLast,
                 audioFirstPTSSeconds: pts.audioFirst,

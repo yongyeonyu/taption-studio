@@ -16,6 +16,12 @@ struct SubtitleVideoExportProgressPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
+    /// Polled rather than passed in. The render loop reads this same value to
+    /// decide how hard to pace itself, and it is the only source that can say
+    /// *why* the bar is crawling. A one-second tick matches the governor's own
+    /// sampling cadence and is cheap for a phase that lasts minutes.
+    @State private var isThermallyPaced = false
+
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
 
@@ -44,6 +50,17 @@ struct SubtitleVideoExportProgressPopupView: View {
                     ))
                     .foregroundStyle(chromeStyle.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if showsThermalNotice, isThermallyPaced {
+                    Text(uiText(AppUIStrings.subtitleVideoExportThermalSlowdownMessage))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(chromeStyle.accentPrimaryStroke)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("text.subtitle_video_export_progress.thermal_slowdown")
+                }
 
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: clampedProgress, total: 1)
@@ -96,6 +113,14 @@ struct SubtitleVideoExportProgressPopupView: View {
             .padding(.horizontal, 18)
             .accessibilityIdentifier("popup.subtitle_video_export_progress")
         }
+        .task {
+            while !Task.isCancelled {
+                isThermallyPaced = SubtitleVideoExportThermalNotice.isPacedForHeat(
+                    AdaptiveResourceGovernor.shared.currentThermalState
+                )
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
     }
 
     private var formatTitle: String {
@@ -137,6 +162,10 @@ struct SubtitleVideoExportProgressPopupView: View {
 
     private var showsFormatRow: Bool {
         operation != .fcpxmlIncludeVideo && operation != .lumaProjectPackage
+    }
+
+    private var showsThermalNotice: Bool {
+        SubtitleVideoExportThermalNotice.applies(to: operation)
     }
 
     private var clampedProgress: Double {

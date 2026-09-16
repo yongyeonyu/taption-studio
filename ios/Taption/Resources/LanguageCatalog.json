@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "65be77b2db533588c500a113",
+  "signature": "d3951ebc2062d5b886d13ccd",
   "languageFields": [
     "eng",
     "kor",
@@ -13299,6 +13299,20 @@
       "hin": "N/A",
       "zho": "N/A",
       "template": true,
+      "screen": "import_export"
+    },
+    {
+      "variable": "subtitleVideoExportThermalSlowdownMessage",
+      "source": "The device is warm, so rendering slows down for a while. It keeps running.",
+      "eng": "The device is warm, so rendering slows down for a while. It keeps running.",
+      "kor": "기기 발열로 잠시 느려집니다. 렌더링은 계속 진행됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "import_export"
     },
     {

@@ -1341,6 +1341,8 @@
 "Subtitle video ready: {value1}" = "Subtitle video ready: {value1}";
 "subtitleVideoExportSavedToPhotosMessage" = "Subtitle video saved to Photos: {value1}";
 "Subtitle video saved to Photos: {value1}" = "Subtitle video saved to Photos: {value1}";
+"subtitleVideoExportThermalSlowdownMessage" = "The device is warm, so rendering slows down for a while. It keeps running.";
+"The device is warm, so rendering slows down for a while. It keeps running." = "The device is warm, so rendering slows down for a while. It keeps running.";
 "subtitleVideoExportTitle" = "Subtitle Video";
 "Subtitle Video" = "Subtitle Video";
 "subtitleVideoExportUnavailableMessage" = "Subtitle video export unavailable.";
