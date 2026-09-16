@@ -24,8 +24,11 @@ struct BurnedSubtitleVideoDeviceProfile: Equatable, Sendable {
 }
 
 struct BurnedSubtitleVideoSessionPolicy: Equatable, Sendable {
+    // No multi-pass flag. This pipeline hands VideoToolbox-compressed samples
+    // to an AVAssetWriterInput built with a nil outputSettings dictionary, so
+    // the writer never re-encodes and multi-pass cannot apply. Carrying the
+    // flag only produced a diagnostic field that read as a real setting.
     let presetCandidates: [String]
-    let allowsMultiPass: Bool
     let shouldOptimizeForNetworkUse: Bool
     let progressPollNanoseconds: UInt64
 }
@@ -116,7 +119,6 @@ enum BurnedSubtitleVideoEncodingPolicy {
         }
 
         let uniquePresetCandidates = Array(NSOrderedSet(array: presetCandidates)) as? [String] ?? presetCandidates
-        let allowsMultiPass = deviceProfile.tierLabel != "safe"
         let progressPollNanoseconds: UInt64
         switch deviceProfile.tierLabel {
         case "high":
@@ -129,7 +131,6 @@ enum BurnedSubtitleVideoEncodingPolicy {
 
         return BurnedSubtitleVideoSessionPolicy(
             presetCandidates: uniquePresetCandidates,
-            allowsMultiPass: allowsMultiPass,
             shouldOptimizeForNetworkUse: false,
             progressPollNanoseconds: progressPollNanoseconds
         )
