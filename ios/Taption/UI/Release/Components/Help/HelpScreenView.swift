@@ -30,6 +30,8 @@ struct HelpScreenView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedTopicID: String
+    @State private var selectedStepID: String
+    @State private var selectedLegalTopicID: String?
     @State private var selectedSection: HelpGuideSection = .mainMenu
     @State private var selectedLanguage: HelpLanguage = .english
     @State private var sourceTopics: [HelpTopic]
@@ -67,6 +69,9 @@ struct HelpScreenView: View {
             ? HelpGuideSection.mainMenu.topics(from: filteredTopics, language: language,
                 showsVoiceMenu: isBetaMode).first?.id ?? ""
             : filteredTopics.first?.id ?? "")
+        _selectedStepID = State(
+            initialValue: HelpTutorialCatalog.steps(from: filteredTopics).first?.id ?? ""
+        )
         _selectedLanguage = State(initialValue: language)
         _sourceTopics = State(initialValue: filteredTopics)
         _displayedTopics = State(initialValue: language.immediateLocalizedTopics(from: filteredTopics))
@@ -88,12 +93,17 @@ struct HelpScreenView: View {
                     onClose: onClose
                 )
 
-                if showsGuideTabs { sectionTabs }
-
-                if compact {
-                    compactBody
+                if tutorialSteps.isEmpty {
+                    if showsGuideTabs { sectionTabs }
+                    if compact {
+                        compactBody
+                    } else {
+                        regularBody
+                    }
+                } else if compact {
+                    compactTutorialBody
                 } else {
-                    regularBody
+                    regularTutorialBody
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -140,6 +150,168 @@ struct HelpScreenView: View {
 
     private var selectedTopic: HelpTopic? {
         sectionTopics.first(where: { $0.id == selectedTopicID }) ?? sectionTopics.first
+    }
+
+    // MARK: Tutorial
+
+    /// The ordered tutorial steps, or empty when the catalog has none. Empty
+    /// keeps the pre-existing reference layout, so a catalog that cannot be read
+    /// degrades instead of showing an empty tutorial.
+    private var tutorialSteps: [HelpTutorialStep] {
+        HelpTutorialCatalog.steps(from: displayedTopics)
+    }
+
+    private var selectedStep: HelpTutorialStep? {
+        tutorialSteps.first(where: { $0.id == selectedStepID }) ?? tutorialSteps.first
+    }
+
+    private var legalTopics: [HelpTopic] {
+        displayedTopics.filter { HelpLegalTopicPolicy.requiresReviewedSource($0) }
+    }
+
+    private var selectedLegalTopic: HelpTopic? {
+        guard let selectedLegalTopicID else { return nil }
+        return legalTopics.first(where: { $0.id == selectedLegalTopicID })
+    }
+
+    private var regularTutorialBody: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                HelpTutorialStepListView(
+                    steps: tutorialSteps,
+                    selectedStepID: $selectedStepID
+                )
+                .frame(maxHeight: .infinity)
+
+                if !legalTopics.isEmpty {
+                    DividerLine()
+                        .frame(height: 1)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(legalTopics) { topic in
+                            legalButton(topic)
+                        }
+                    }
+                    .padding(.bottom, 18)
+                }
+            }
+            .frame(width: 260)
+
+            DividerLine()
+                .frame(width: 1)
+
+            VStack(spacing: 0) {
+                tutorialContent
+                    .frame(maxHeight: .infinity)
+
+                HelpTutorialNavigationView(
+                    steps: tutorialSteps,
+                    selectedStepID: $selectedStepID,
+                    language: selectedLanguage
+                )
+            }
+        }
+    }
+
+    private var compactTutorialBody: some View {
+        VStack(spacing: 0) {
+            HelpTutorialStepListView(
+                steps: tutorialSteps,
+                selectedStepID: $selectedStepID
+            )
+            .frame(height: TaptionButtonFamily.listRowAction.metrics.minimumHitHeight
+                + 2 * TaptionPopupMetrics.rowSpacing)
+
+            DividerLine()
+
+            VStack(spacing: 0) {
+                tutorialContent
+                    .frame(maxHeight: .infinity)
+
+                HelpTutorialNavigationView(
+                    steps: tutorialSteps,
+                    selectedStepID: $selectedStepID,
+                    language: selectedLanguage
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tutorialContent: some View {
+        if let topic = selectedLegalTopic {
+            VStack(spacing: 0) {
+                legalBackBar
+                detailView(for: topic)
+            }
+        } else if let step = selectedStep {
+            HelpTutorialPageView(
+                step: step,
+                stepCount: tutorialSteps.count,
+                referenceTopics: displayedTopics,
+                language: selectedLanguage
+            )
+        }
+    }
+
+    private var legalBackBar: some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return HStack {
+            Button {
+                selectedLegalTopicID = nil
+            } label: {
+                HStack(spacing: 6) {
+                    Text("<-")
+                    Text(AppUILocalization(language: selectedLanguage)
+                        .text(key: "help.tutorial.back", source: "Back to the tutorial"))
+                }
+                .font(.system(size: metrics.fontSize, weight: metrics.fontWeight))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .frame(minHeight: metrics.minimumHitHeight)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .taptionSoftControlChrome(border: editorInterfaceSettings.palette.border)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.help.tutorial_back")
+
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+    }
+
+    private func legalButton(_ topic: HelpTopic) -> some View {
+        let selected = topic.id == selectedLegalTopicID
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        return Button {
+            selectedLegalTopicID = topic.id
+        } label: {
+            Text(topic.title)
+                .font(.system(size: metrics.fontSize, weight: selected ? .bold : .semibold))
+                .foregroundStyle(selected
+                    ? editorInterfaceSettings.palette.accentPrimary
+                    : editorInterfaceSettings.palette.chromeInk(0.76))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: metrics.minimumHitHeight, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: metrics.cornerRadius)
+                        .fill(selected
+                            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12)
+                            : editorInterfaceSettings.palette.chromeWash(0.025))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: metrics.cornerRadius)
+                        .stroke(selected
+                            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78)
+                            : editorInterfaceSettings.palette.chromeInk(0.10), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .accessibilityIdentifier("button.help.legal.\(topic.id)")
     }
 
     private var sectionTabs: some View {
@@ -1250,6 +1422,96 @@ struct HelpTopicDetailView: View {
     }
 }
 
+
+/// Bottom bar for the tutorial: a progress readout plus previous/next. The
+/// tutorial is a sequence, so unlike the topic list these buttons always mean
+/// "the step before" and "the step after".
+struct HelpTutorialNavigationView: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    let steps: [HelpTutorialStep]
+    @Binding var selectedStepID: String
+    let language: HelpLanguage
+
+    private var currentIndex: Int? {
+        steps.firstIndex(where: { $0.id == selectedStepID })
+    }
+
+    var body: some View {
+        HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+            navButton(
+                isPrevious: true,
+                enabled: (currentIndex ?? 0) > 0,
+                identifier: "button.help.tutorial.prev"
+            ) {
+                if let currentIndex, currentIndex > 0 {
+                    selectedStepID = steps[currentIndex - 1].id
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if let currentIndex {
+                // A numeric readout, not translatable copy.
+                Text(verbatim: "\(currentIndex + 1) / \(steps.count)")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.6))
+                    .accessibilityIdentifier("label.help.tutorial_progress")
+            }
+
+            Spacer(minLength: 0)
+
+            navButton(
+                isPrevious: false,
+                enabled: (currentIndex ?? 0) + 1 < steps.count,
+                identifier: "button.help.tutorial.next"
+            ) {
+                if let currentIndex, currentIndex + 1 < steps.count {
+                    selectedStepID = steps[currentIndex + 1].id
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+        .background(editorInterfaceSettings.palette.appBackground)
+        .overlay(alignment: .top) {
+            DividerLine()
+        }
+    }
+
+    private func navButton(
+        isPrevious: Bool,
+        enabled: Bool,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let metrics = TaptionButtonFamily.listRowAction.metrics
+        let key = isPrevious ? "help.tutorial.previous" : "help.tutorial.next"
+        let source = isPrevious ? "Previous" : "Next"
+        return Button(action: action) {
+            HStack(spacing: 6) {
+                if isPrevious { Text("<-") }
+                Text(AppUILocalization(language: language).text(key: key, source: source))
+                if !isPrevious { Text("->") }
+            }
+            .font(TaptionPopupTextRole.action.font)
+            .foregroundStyle(enabled
+                ? editorInterfaceSettings.palette.accentPrimary
+                : editorInterfaceSettings.palette.chromeInk(0.25))
+            .padding(.horizontal, metrics.horizontalPadding)
+            .frame(minHeight: metrics.minimumHitHeight)
+            .background(editorInterfaceSettings.palette.chromeWash(0.04))
+            .overlay(
+                RoundedRectangle(cornerRadius: metrics.cornerRadius)
+                    .stroke(enabled
+                        ? editorInterfaceSettings.palette.accentPrimary.opacity(0.35)
+                        : editorInterfaceSettings.palette.chromeInk(0.1), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityIdentifier(identifier)
+    }
+}
 
 private struct HelpTopicNavigationControlView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings

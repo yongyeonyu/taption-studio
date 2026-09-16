@@ -52,6 +52,25 @@ paid/no-ad surface changed. Add speech tests only when speech owners changed;
 add broad simulator/device regression only when release closeout or the actual
 NLE/playback/speech change radius requires it.
 
+## Prove the harness measures something
+
+A suite that only calls the same code twice proves nothing. Two habits keep a
+focused suite honest:
+
+- **Compare against something that shares no code with the subject.** Prefer an
+  independent implementation, a bundled tool or a recorded ground-truth artifact
+  over a second call into the path under test.
+- **Include one discriminating case.** Feed the two sides deliberately different
+  input and require them to disagree. If a mutated input still passes, the
+  assertion is not measuring what it claims to measure.
+
+Ground-truth scoring is not a substitute for a negative control. A ladder or
+parity script that matches its fixture proves the fixture is reproducible; only
+a case that must fail proves the script can fail. Add the negative control to
+the scoring and parity scripts under `ios/Scripts/` when they gate a verdict.
+
+Report a suite that cannot be made to fail as no evidence, not as PASS.
+
 ## Build safely
 
 - Serialize every Xcode build by sourcing `ios/Scripts/build_lock.sh` and

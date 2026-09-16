@@ -4,6 +4,18 @@
 
 ## 신규 요청 — 실행 대기
 
+- `HLP916T001` — 도움말 튜토리얼 개편의 **미디어 캡처 캠페인**이 남아 있다. 구조·콘텐츠·UI·테스트는 완료.
+  남은 범위: `ios/Scripts/capture_help_tutorial.sh --all-immediate` 로 15개 launch-reproducible 단계의
+  실제 UI 스크린샷과 예시 영상을 캡처해 스테이징에 생성하고, 검수 후 `Assets.xcassets`의
+  `help_tutorial_NN_*` imageset과 `HelpTutorialClips.bundle`로 승격한다.
+  나머지 13단계는 강제 상태 seam이 없어 follow-up으로 남기며 **placeholder로 대체하지 않는다**.
+  원인: 단계별 실제 UI 자산이 한 장도 없고, 기존 예시 영상은 터치위젯 슬라이드 1개의
+  `HelpNatureBlue*.bundle` 프레임 시퀀스뿐이다. 해결안: 시나리오별 런치 플래그로 실제 에디터를
+  해당 단계 상태로 진입시켜 스크린샷(마커 게이트·fail-closed)과 화면 녹화(`simctl io recordVideo`)를 생성한다.
+  허용 경로: `ios/Reports/HelpTutorial/`, `ios/Taption/Assets.xcassets/HelpTutorial*`,
+  `ios/Taption/Resources/HelpTutorialClips.bundle`, `ios/Scripts/lib/help_tutorial_registry.py`,
+  `ios/Scripts/capture_help_tutorial.sh`. 실기기·언어·테마 일치 검증은 `test.md` 소유다.
+
 - `RFR913A008` — **해결 완료(2026-09-16)**. 도움말 카탈로그 계약과 테스트를 대조해 topic 순서/수, slide asset prefix 및 lowercase snake case를 정비하고 생성 리소스를 재생성했다. 현재 기준은 아래 2026-09-16 점검 섹션을 따른다.
 - `RFR913A009` — 프로세스 강제종료 시 FCPXML/sidecar 다중 파일 세대의 원자성이 보장되지 않는 구조를 검토했다. 기존 형식을 보존하는 복구 journal 또는 세대 저장/reader 계약 설계가 필요하며 완료로 처리하지 않는다.
 

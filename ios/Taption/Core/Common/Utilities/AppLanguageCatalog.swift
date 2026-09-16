@@ -27,6 +27,7 @@ struct AppLanguageCatalogEntry: Codable, Equatable, Sendable {
     let slideID: String?
     let slideOrder: Int?
     let imageName: String?
+    let clipName: String?
 
     private static let notAvailable = "N/A"
 
@@ -211,7 +212,8 @@ enum AppLanguageCatalog {
                             entry,
                             language: language,
                             automaticTranslations: automaticTranslations
-                        )
+                        ),
+                        clipName: entry.clipName
                     )
                 }
             return HelpTopic(
