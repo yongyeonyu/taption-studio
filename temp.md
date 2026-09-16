@@ -2,6 +2,82 @@
 
 `temp.md`에는 소스 구현이 남은 항목만 유지합니다. 실기기·TestFlight·출력 픽셀·VoiceOver·성능·thermal 검증은 `test.md`가 소유하며, 완료 이력은 Git과 `ios/Reports/`에서 확인합니다.
 
+---
+
+## 이어가기 프로토콜 (새 채팅 진입용)
+
+새 채팅에서 `Taption 이어서` / `새 채팅 이어서` / `이어가기 프로토콜 실행`로 시작하면 아래 순서를 따른다.
+과거 채팅 요약이나 붙여넣은 인계 문서를 요구하지 않고, **리포지토리와 실측 증거에서 현재 사실을 복구**한다.
+
+### 1. 상태 복구 — 읽기 전용
+
+```bash
+cd "/Users/u_mo_c/Documents/taption studio"
+git status --short --branch                      # 브랜치·HEAD·upstream 동기화·dirty
+git log --oneline -5                             # 최근 커밋
+git ls-files --others --exclude-standard         # untracked (미커밋 작업·타 세션 산출물)
+```
+
+- 리모트: `upstream` = `https://github.com/yongyeonyu/taption-studio.git`.
+- **날짜가 지난 인계 라벨·버전·SHA를 현재 사실로 쓰지 않는다.** 항상 위 명령으로 다시 읽는다.
+- 기준값은 매 세션 재확인한다 (아래는 2026-09-17 01:4x 실측이며 이후 변할 수 있음):
+  브랜치 `fix/export-progress-heartbeat`, HEAD `868af8052`, upstream 동기, 워킹트리 클린.
+
+### 2. 활성 항목 판별
+
+- 이 파일의 미완료 항목 중 **가장 최근 항목**을 우선 확인한다.
+  현재 최신: `AVD917A001` (A/V 드리프트 수정 — 구현·커밋·푸시 완료, **기기 검증 대기**).
+- 항목 상태는 **"구현 완료"와 "검증 완료"를 구분**한다. 구현·빌드만 끝난 항목은 완료로 처리하지 않는다.
+- 증거는 `ios/Reports/` 아래 xcresult·로그로만 인정한다. 구두 보고·추정은 사실로 쓰지 않는다.
+
+### 3. 현재 블로커
+
+- **대표님 기기 검증 결과를 기다리는 중**이다. 설치된 빌드(대표님 iPad)에서 133 clips 프로젝트를
+  내보내 A/V 싱크가 맞는지 대표님이 육안 확인 후 알려주기로 했다.
+- 결과가 들어오면 `AVD917A001`에 기록하고 잔여 항목(Δ 측정, 실자산 규모 잔차 측정)으로 넘어간다.
+- **결과 없이 "완전 수정"으로 보고하지 않는다.** 재인코딩 경로도 잔차가 남는다
+  (통제실험 0.059~0.788 ms/s, 실자산 규모는 미측정).
+
+### 4. 빌드·검증 — 이 Mac의 `xcodebuild` 3중 우회 필수
+
+시뮬레이터(회귀 확인은 시뮬레이터 우선):
+
+```bash
+cd "/Users/u_mo_c/Documents/taption studio/ios" && xcodebuild -project taption.xcodeproj -scheme "Taption" \
+  -destination "platform=iOS Simulator,id=83D726FB-473D-4B1C-A8C5-0BC0CEFDA12D" \
+  -skipPackagePluginValidation -skipMacroValidation \
+  OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -disable-sandbox -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins' \
+  build
+```
+
+실기기(대표님 iPad)는 위와 동일하되 `-destination "platform=iOS,id=00008112-000964980E45401E"`.
+
+- **사전 조건 3가지** — 하나라도 빠지면 실패한다:
+  1. `defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES`
+     (되돌리기 `defaults delete com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox`)
+  2. `xcodebuild -downloadComponent MetalToolchain`
+  3. 위 `OTHER_SWIFT_FLAGS` 주입 (매크로 플러그인 샌드박스 우회)
+- Xcode 빌드는 `ios/Scripts/build_lock.sh`로 직렬화한다(bare `mkdir` 락 금지).
+- 스킴은 **`Taption`**이다. `Taption Tests`는 test action이 없다.
+- Swift Testing 선택자는 **`Target/Suite`** 형식이다. 경로형(`디렉터리/파일`)으로 쓰면
+  **0건 실행인데 SUCCEEDED로 나와** 오인할 수 있으므로 xcresult로 실 실행을 확인한다:
+  ```bash
+  xcrun xcresulttool get test-results tests --path <.xcresult>
+  ```
+- 시뮬레이터에는 **기존 실패 21건 기준선**이 있다(소스 스캔 테스트·타이밍 테스트, 내 변경과 무관).
+  새 실패인지 기준선인지 대조 없이 "회귀"로 판정하지 않는다.
+
+### 5. 금지 사항
+
+- `git add -A` / `git add .` 금지 — 다른 세션 작업이 섞인다. 승인된 경로만 스테이징한다.
+- 커밋·푸시·머지·브랜치 삭제·워크트리 정리는 **대표님 명시 요청 없이 실행하지 않는다**.
+- TestFlight / App Store Connect 업로드는 외부 쓰기이며 별도 명시 요청이 필요하다
+  (archive·export 승인만으로는 업로드 권한이 아니다).
+- 과거 채팅 요약·인계 문서의 날짜 라벨을 현재 SHA·버전·빌드로 신뢰하지 않는다.
+- 타 세션의 dirty 작업(Help 튜토리얼 등)을 정리·되돌리지 않는다.
+
+---
+
 ## 신규 요청 — 실행 대기
 
 - `HLP916T001` — 도움말 튜토리얼 개편의 **미디어 캡처 캠페인**이 남아 있다. 구조·콘텐츠·UI·테스트는 완료.
