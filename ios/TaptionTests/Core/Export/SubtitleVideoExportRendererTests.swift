@@ -1735,6 +1735,44 @@ struct SubtitleVideoExportRendererTests {
         #expect(try await outputAsset.loadTracks(withMediaType: .video).count == 1)
         #expect(try await outputAsset.loadTracks(withMediaType: .audio).count == 1)
     }
+
+    // MARK: - Backpressure wait
+
+    @Test func backpressureWaitStaysAtTheBasePollForShortWaits() {
+        let base = HardwareVideoPipelinePolicy.writerBackpressureNanoseconds
+        // A wait that has not proven long yet must not add latency: the encoder
+        // often frees a slot within a poll or two.
+        #expect(BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 1) == base)
+        #expect(BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 7) == base)
+    }
+
+    @Test func backpressureWaitGrowsOnlyAfterAWaitHasAlreadyGoneLong() {
+        let base = HardwareVideoPipelinePolicy.writerBackpressureNanoseconds
+        let short = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 7)
+        let medium = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 8)
+        let long = BurnedSubtitleVideoExportRenderer.backpressureWaitNanoseconds(idleSpins: 64)
+
+        #expect(medium > short)
+        #expect(long > medium)
+        #expect(short == base)
+    }
+
+    @Test func backpressureWaitNeverShrinksAsTheIdleRunGrows() {
+        var previous: UInt64 = 0
+        for spins in [1, 7, 8, 20, 63, 64, 500, 100_000] {
+            let current = BurnedSubtitleVideoExportRenderer
+                .backpressureWaitNanoseconds(idleSpins: spins)
+            #expect(current >= previous)
+            previous = current
+        }
+    }
+
+    @Test func writerStallCeilingRemainsSixtySeconds() {
+        // The spin budget is derived from a fixed 0.1ms poll, so once the wait
+        // is adaptive the ceiling has to be enforced against wall clock.
+        #expect(BurnedSubtitleVideoExportRenderer.writerStallCeilingSeconds == 60)
+    }
+
 }
 
 /// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to

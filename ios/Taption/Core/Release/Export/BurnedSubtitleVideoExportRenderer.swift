@@ -875,6 +875,33 @@ enum BurnedSubtitleVideoExportRenderer {
         let endTime: TimeInterval
     }
 
+    /// Wall-clock ceiling for a single unbroken idle run, matching the package
+    /// stall budget so the guarantee does not depend on how long one wait is.
+    nonisolated static var writerStallCeilingSeconds: TimeInterval {
+        TimeInterval(TaptionEncoderHardwarePipelinePolicy.maximumWriterStallNanoseconds)
+            / 1_000_000_000
+    }
+
+    /// Adaptive wait for a writer/encoder that cannot take a frame yet.
+    ///
+    /// A long export spends about half its time here (measured 495.7s of
+    /// 1003.4s), so a flat 0.1ms poll means roughly five million suspend/resume
+    /// cycles. Lengthening the poll outright would instead add latency on every
+    /// frame, which is worse when the encoder frees quickly. Backing off only
+    /// after a wait has already proven long keeps short waits short and drops
+    /// the cycle count once the encoder is clearly saturated.
+    nonisolated static func backpressureWaitNanoseconds(idleSpins: Int) -> UInt64 {
+        let base = TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds
+        switch idleSpins {
+        case ..<8:
+            return base
+        case ..<64:
+            return base * 10
+        default:
+            return base * 40
+        }
+    }
+
     private nonisolated static func containsRenderableSubtitle(in subtitles: [SubtitleSegment]) -> Bool {
         subtitles.contains { segment in
             !segment.isGap
@@ -1288,6 +1315,13 @@ enum BurnedSubtitleVideoExportRenderer {
         // progress delta; the terminal 0 and 1 reports are unconditional.
         var lastReportedProgress = 0.0
         var lastReportUptime = ProcessInfo.processInfo.systemUptime
+        // Highest progress derived from a real submitted frame. The render loop
+        // spends about half of a long export in the writer/encoder backpressure
+        // branch (measured 495.7s of 1003.4s on a 1250s 4K10 HEVC export), and
+        // that branch processes no frame, so it has no progress of its own to
+        // publish. Carrying the last real value lets the backpressure branch
+        // keep the UI heartbeat alive instead of leaving the bar frozen.
+        var latestFrameProgress = 0.0
         // Thermal throttle state. The policy delay is a *sleep budget per
         // evaluation window*, not a per-frame penalty: see the block below.
         var pendingThermalDelay: TimeInterval = 0
@@ -1309,6 +1343,16 @@ enum BurnedSubtitleVideoExportRenderer {
             var videoFinished = false
             var idleSpins = 0
             let maximumIdleSpins = TaptionEncoderHardwarePipelinePolicy.maximumWriterIdleSpins()
+            // Time from entering the loop to the first compressed sample coming back
+            // out of the hardware encoder. This is the only way to tell an encoder
+            // warm-up stall (first output is late, then the stream flows) from a
+            // queue-saturation stall (steady micro-waits for the whole export);
+            // both of them land in "encoder_backpressure" otherwise.
+            let videoLoopStartedAt = ProcessInfo.processInfo.systemUptime
+            var didRecordFirstEncodedSample = false
+            // Start of the current unbroken idle run, used to keep the sixty
+            // second stall ceiling measured in wall clock rather than in spins.
+            var idleWindowStartedAt: TimeInterval? = nil
 
             while !videoFinished {
                 if Task.isCancelled { try cancelAndThrowCancelled() }
@@ -1333,6 +1377,13 @@ enum BurnedSubtitleVideoExportRenderer {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(unavailableReason)
                     }
                     stageAccumulator.add("encode_mux", startedAt: muxStartedAt)
+                    if !didRecordFirstEncodedSample {
+                        didRecordFirstEncodedSample = true
+                        stageAccumulator.add(
+                            "first_encoded_sample",
+                            startedAt: videoLoopStartedAt
+                        )
+                    }
                     didWork = true
                 }
 
@@ -1463,8 +1514,13 @@ enum BurnedSubtitleVideoExportRenderer {
                             max(FrameTimeQuantizer.seconds(from: presentationTime) / durationSeconds, 0.02),
                             0.98
                         )
+                        latestFrameProgress = max(latestFrameProgress, progress)
                         let progressUptime = ProcessInfo.processInfo.systemUptime
-                        if progress - lastReportedProgress >= 0.005
+                        // 0.001 instead of 0.005: on a 1250s source the old gate
+                        // quantized a long export to one report per 6.25s of
+                        // video, which reads as a stalled bar even while frames
+                        // are being produced.
+                        if progress - lastReportedProgress >= 0.001
                             || progressUptime - lastReportUptime >= 0.25 {
                             let progressStartedAt = progressUptime
                             await reportProgress(progress)
@@ -1487,12 +1543,31 @@ enum BurnedSubtitleVideoExportRenderer {
 
                 if didWork {
                     idleSpins = 0
+                    idleWindowStartedAt = nil
                 } else {
                     // Taption Encoder's cooperative 0.1ms wait replaces the old
                     // 2ms polling gap. Keep the same sixty-second hard ceiling so
                     // a failed writer/encoder still cannot hang indefinitely.
+                    //
+                    // The wait itself is now adaptive. A fixed 0.1ms poll costs
+                    // about five million suspend/resume cycles across a long
+                    // export (measured 495.7s of backpressure), but simply
+                    // lengthening it would add up to that much latency per frame
+                    // while the encoder is saturated, which is the common case.
+                    // So a short wait stays short, and only a wait that has
+                    // already gone long backs off.
+                    if idleWindowStartedAt == nil {
+                        idleWindowStartedAt = ProcessInfo.processInfo.systemUptime
+                    }
                     idleSpins += 1
-                    if idleSpins > maximumIdleSpins {
+                    // The spin budget is derived from a fixed 0.1ms wait, so it
+                    // no longer bounds wall clock once the wait grows. Bound the
+                    // idle window by elapsed time as well and keep the ceiling at
+                    // sixty seconds.
+                    if idleSpins > maximumIdleSpins
+                        || ProcessInfo.processInfo.systemUptime
+                            - (idleWindowStartedAt ?? ProcessInfo.processInfo.systemUptime)
+                            > Self.writerStallCeilingSeconds {
                         throw BurnedSubtitleVideoExportRenderError.exportFailed(
                             "writer stalled: no input drained ["
                                 + "writerStatus=\(writer.status.rawValue) "
@@ -1504,7 +1579,9 @@ enum BurnedSubtitleVideoExportRenderer {
                     let backpressureStartedAt =
                         ProcessInfo.processInfo.systemUptime
                     try await Task.sleep(
-                        nanoseconds: TaptionEncoderHardwarePipelinePolicy.writerBackpressureNanoseconds
+                        nanoseconds: Self.backpressureWaitNanoseconds(
+                            idleSpins: idleSpins
+                        )
                     )
                     stageAccumulator.add(
                         videoInput.isReadyForMoreMediaData
@@ -1512,6 +1589,21 @@ enum BurnedSubtitleVideoExportRenderer {
                             : "writer_backpressure",
                         startedAt: backpressureStartedAt
                     )
+                    // The encoder is still draining queued frames here, but no
+                    // frame is submitted, so the branch above never runs and the
+                    // bar would sit on a stale value for the whole wait. Re-publish
+                    // the last real progress on the same 0.25s cadence.
+                    let idleReportUptime = ProcessInfo.processInfo.systemUptime
+                    if idleReportUptime - lastReportUptime >= 0.25 {
+                        let idleProgressStartedAt = idleReportUptime
+                        let idleProgress = max(latestFrameProgress, lastReportedProgress)
+                        await reportProgress(idleProgress)
+                        stageAccumulator.add(
+                            "progress_report",
+                            startedAt: idleProgressStartedAt
+                        )
+                        lastReportUptime = ProcessInfo.processInfo.systemUptime
+                    }
                 }
             }
             try await audioPump
@@ -1562,6 +1654,9 @@ enum BurnedSubtitleVideoExportRenderer {
         stageTimings["writer_backpressure", default: 0] += 0
         stageTimings["thermal_throttle", default: 0] += 0
         stageTimings["progress_report", default: 0] += 0
+        // Present even when the encoder never produced a sample, so "absent"
+        // and "0 ms" stay distinguishable in a device log.
+        stageTimings["first_encoded_sample", default: -1] += 0
         let pts = ptsRecorder.snapshot()
         return (
             outputURL,
